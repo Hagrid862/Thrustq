@@ -6,12 +6,37 @@ import { z } from 'zod';
 
 /**
  * Why a notification exists (P7): `assigned` (the issue was assigned to you), `mentioned` (you were mentioned),
- * `commented` (a new comment on an issue you are subscribed to) and `status_changed` (the status of an issue you are
- * subscribed to changed).
+ * `commented` (a new comment on an issue you are subscribed to), `status_changed` (the status of an issue you are
+ * subscribed to changed), `reacted` (someone added a reaction to your comment, or to the description of an issue you
+ * created, #695), `reminder` (a reminder you set on an issue came due, #704) and `due_soon` (the due date of an issue
+ * you follow is near or has passed, #704). The last two are made by a job, not by a person: their `actor_id` is the
+ * recipient, and nothing shows it. They also carry triage and SLA notices (#708): a `reminder` with `{ snooze: true }`
+ * (an issue you snoozed is back) and a `due_soon` with `{ sla: 'at_risk' | 'breached' }`.
+ *
+ * Documents and initiatives have notifications too (#810): `mentioned` and `commented` on a document, and
+ * `initiative_updated` (a new status update of an initiative you are subscribed to).
  */
-export const notificationTypeSchema = z.enum(['assigned', 'mentioned', 'commented', 'status_changed']);
+export const notificationTypeSchema = z.enum([
+  'assigned',
+  'mentioned',
+  'commented',
+  'status_changed',
+  'reacted',
+  'reminder',
+  'due_soon',
+  'initiative_updated',
+]);
 
 export type NotificationType = z.infer<typeof notificationTypeSchema>;
+
+/** The types a notification about an issue can have. */
+export const ISSUE_NOTIFICATION_TYPES = notificationTypeSchema.exclude(['initiative_updated']).options;
+/** The types a notification about a document or an initiative can have (#810). */
+export const PAGE_NOTIFICATION_TYPES = notificationTypeSchema.extract([
+  'mentioned',
+  'commented',
+  'initiative_updated',
+]).options;
 
 /** What a person has for one type until they set it: the in-app and the email switch. */
 export interface NotificationPreferenceValues {

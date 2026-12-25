@@ -7,12 +7,14 @@
  *
  * Rejections and drops roll back and run the dangling rule (after a push answer, and inside the pull's local
  * transaction), and are reported per batch through `onRollback`; the connection state and sync status are
- * `getStatus` / `subscribeStatus`; failed rounds retry with backoff; a `401` stops sync and keeps everything local
- * (#168).
+ * `getStatus` / `subscribeStatus`; failed rounds retry with backoff, and nothing is pushed before the retry time,
+ * from any tab; a `401` stops sync and keeps everything local (#168). A change the server refuses with a `400` is
+ * found by sending changes one at a time, stops sync, and waits for the person to discard it (#678).
  *
  * Framework-free: the UI reads the store through its selectors and calls `mutate`.
  */
 import {
+  asNotificationChanges,
   type MutationArgs,
   type MutationDefinition,
   type MutationName,
@@ -35,28 +37,52 @@ import { ApiRequestError } from '../api/error';
 import { issueKey } from '../issue/issue-key';
 import {
   applyPullChanges,
+  type CommentHold,
+  CopyTakenError,
+  copyIsFromBeforeStatuses,
   type DescriptionDraft,
   descriptionSaveOf,
   ENTITY_TABLES,
   enqueueMutation,
+  foldSave,
+  forgetDraft,
+  forgetMutations,
+  forgetUsedDraft,
   getResultMark,
   getSyncState,
+  grownFrom,
+  journalDraft,
+  journaledDraft,
+  journalMutation,
   type LocalDatabase,
+  markMutationRefused,
+  mergeIntoDraft,
   type PullChanges,
+  type PushHold,
   pendingMutations,
   pruneDrafts,
+  type QueuedMutation,
   type QueueEntry,
   type RecordedPushResults,
   readDrafts,
   readQueue,
+  readSyncMeta,
   recordPushResults,
+  recoverJournal,
   removeMutations,
   resetConfirmedCopy,
   type SyncState,
+  savedTextOf,
+  spendDraft,
+  type UsedDraft,
   uuid7,
+  watchComment,
+  watchDrafts,
+  writePushHold,
 } from '../local-db';
 import { safeReportError } from '../report-error';
 import { loadStore, readConfirmedRows } from '../store/load';
+import { snapshotRows } from '../store/pull';
 import type { Store } from '../store/store';
 import type { TableRows } from '../store/tables';
 import type { OptimisticLayer } from '../store/view';
@@ -65,14 +91,20 @@ import { anchorsOf, findDangling } from './dangling';
 import { DraftStore } from './drafts';
 import { browserEnvironment, type SyncEnvironment } from './environment';
 import { browserLock, type SyncLock, syncLockName } from './lock';
+import type { PullShare } from './pull-channel';
+import { ParsedPull } from './pull-lines';
+import { type DiscardOutcome, discardRefused, type RefusedChange, refusedChangeOf, refusesChange } from './refused';
 import type { Rollback, RollbackReason } from './rollbacks';
 import { type SyncStatus, SyncStatusTracker, type SyncStopReason } from './status';
 
 /** Sends a push request and returns the response body. Throws when there is no `200` answer. */
 export type PushSender = (request: PushRequest, signal: AbortSignal) => Promise<unknown>;
 
-/** Sends a pull request and returns the response body. Throws when there is no `200` answer. */
-export type PullSender = (request: PullRequest, signal: AbortSignal) => Promise<unknown>;
+/**
+ * Sends a pull request and returns the response body. Throws when there is no `200` answer. `answering` may be called
+ * when the answer starts to arrive, which for a large one is long before it is all here.
+ */
+export type PullSender = (request: PullRequest, signal: AbortSignal, answering?: () => void) => Promise<unknown>;
 
 export type SyncEngineOptions = {
   db: LocalDatabase;
@@ -84,6 +116,8 @@ export type SyncEngineOptions = {
   sendPull: PullSender;
   /** Defaults to the Web Locks API across tabs. */
   lock?: SyncLock;
+  /** Hands applied pulls to the other tabs, and takes theirs. Without it their pulls are read from the database. */
+  pulls?: PullShare;
   /** Debounce of the push after a local change, in ms. `null`: only explicit `push()` calls push. */
   pushDelay?: number | null;
   /** The pull timer of a started loop, in ms: every 30 seconds while the tab is visible by default. */
@@ -113,13 +147,25 @@ export type SyncEngineOptions = {
    * Sync stopped; called once. The caller deletes the local database, queue included (ADR 0002, point 3).
    */
   onRemoved?: (error: unknown) => void;
+  /**
+   * A push was answered `409 conflict`: the server holds results of this `client_id` for another person. Sync stopped;
+   * called once. The caller deletes the local database and starts again with a new one (spec, Request errors).
+   */
+  onConflict?: (clientId: string) => void;
   /** Random numbers in `[0, 1)` for the backoff jitter. */
   random?: () => number;
+  /** The clock of the retry times, in ms since the epoch. Defaults to `Date.now`. */
+  now?: () => number;
   /**
    * The server no longer speaks this protocol version. Called at most once per engine, which then stops pushing and
    * pulling; the web reloads once (`reloadForUpgrade`).
    */
   onUpgradeRequired?: (minProtocolVersion: number) => void;
+  /**
+   * A pull found the confirmed copy taken over by another build (`CopyTakenError`) and wrote nothing. The web closes
+   * the engine and loads the newer code.
+   */
+  onCopyTaken?: () => void;
 };
 
 /** How a mutation ended, as far as this tab saw it. */
@@ -154,8 +200,12 @@ type PushStatus =
   | { status: 'pushed'; batches: number }
   /** A mutation got an `error` result: it stays at the head of the queue. Pushed again with backoff. */
   | { status: 'retry'; batches: number }
+  /** Nothing more was sent: the last push failed and its retry time hasn't come. Push again at `retryAt`. */
+  | { status: 'waiting'; batches: number; retryAt: number }
   /** No usable answer (network, 5xx, 401, an invalid body). The queue is as it was; push again later. */
   | { status: 'failed'; batches: number; error: unknown }
+  /** The server refuses one change (#678): sync stopped until the person discards it. */
+  | { status: 'refused'; batches: number }
   | { status: 'upgrade_required'; batches: number }
   /** `close()` was called. */
   | { status: 'closed'; batches: number };
@@ -183,8 +233,22 @@ export type PullOutcome =
   /** `close()` was called, or an earlier answer was `upgrade_required`. */
   | { status: 'closed' };
 
+export type PushOptions = {
+  /**
+   * Don't wait out the backoff of a failed request, as when the connection comes back: the person signs out, and there
+   * is no later. A `Retry-After` and the wait after an `error` result stay.
+   */
+  endBackoff?: boolean;
+};
+
+/**
+ * The connection a request went out on (`connectionEpoch` when it was sent). Not when the call was made: the browser
+ * runs the `online` wake-up, which starts a round, before the listener that counts the connection change.
+ */
+type Sent = { sentOn: number };
+
 /** What one `push()` has done so far, kept where its error handler can read it. */
-type PushProgress = { batches: number; callbackError?: unknown };
+type PushProgress = Sent & { batches: number; callbackError?: unknown };
 
 /** A mutation waiting for its outcome; `enqueuedAt` is the `epoch` when its queue write finished. */
 type Waiter = { resolve: (outcome: MutationOutcome) => void; enqueuedAt: number | null };
@@ -202,7 +266,15 @@ export function isRemoved(error: unknown): boolean {
   return error instanceof ApiRequestError && error.status === 404 && error.code === 'not_found';
 }
 
-/** A `400` is a bug in this client (spec, Request errors): stop syncing until the app reloads. */
+/** The push's `409`: the `client_id` belongs to another person on the server. */
+function isConflict(error: unknown): boolean {
+  return error instanceof ApiRequestError && error.status === 409 && error.code === 'conflict';
+}
+
+/**
+ * A `400` is a bug in this client (spec, Request errors): stop syncing until the app reloads. A push's `400` about one of
+ * its changes is handled before this (`refusesChange`).
+ */
 function isClientError(error: unknown): boolean {
   return error instanceof ApiRequestError && error.status === 400;
 }
@@ -210,6 +282,19 @@ function isClientError(error: unknown): boolean {
 /** The `Retry-After` of a `429` or `503`, in ms. */
 function retryAfterMs(error: unknown): number {
   return error instanceof ApiRequestError && error.retryAfterSeconds !== undefined ? error.retryAfterSeconds * 1000 : 0;
+}
+
+/**
+ * A `503` with `Retry-After` from the API itself: it is at its limit of first syncs (sync-protocol.md, Request errors).
+ * The person waits their turn; nothing failed.
+ */
+function isBusy(error: unknown): boolean {
+  return error instanceof ApiRequestError && error.code === 'service_unavailable' && retryAfterMs(error) > 0;
+}
+
+/** A success that didn't arrive whole: the line dropped, or the server cut a first sync that was holding others up. */
+function isCutOff(error: unknown): boolean {
+  return error instanceof ApiRequestError && error.status === 200;
 }
 
 const DEFAULT_PUSH_DELAY = 25;
@@ -241,6 +326,9 @@ function sentSomething(outcome: PushOutcome): boolean {
 /** A queue entry the dangling rule removed, with the anchor it lost. */
 type Dropped = { entry: QueueEntry; reason: Extract<RollbackReason, { kind: 'dangling' }> };
 
+/** What the transaction of a pull reads for the store, as the database holds it after the pull. */
+type Committed = { dangling: Dropped[]; queue: QueueEntry[]; state: SyncState; rows: TableRows | null };
+
 /** The cursor and held sets as one comparable key. */
 function stateKey(state: Pick<SyncState, 'cursor' | 'held'>): string {
   return JSON.stringify([state.cursor, [...state.held.teams].sort(), [...state.held.projects].sort()]);
@@ -252,7 +340,7 @@ function isOffline(definition: MutationDefinition | undefined): definition is Mu
 
 /**
  * Oldest first, at most 100 entries and `SYNC_LIMITS.pushBytes`, but always at least one. A second description save
- * of an issue waits for the next request: it is written against the version the first one makes, and the server tracks
+ * of an issue, or content save of a document, waits for the next request: it is written against the version the first one makes, and the server tracks
  * no dependencies. Sent together, it could land on a version someone else's edit made and silently replace their text
  * after the first was refused. Apart, the answer to the first comes before the second is sent (`foldIntoDrafts`).
  */
@@ -262,9 +350,10 @@ function takeBatch(entries: readonly QueueEntry[]): QueueEntry[] {
   let bytes = REQUEST_OVERHEAD_BYTES;
   for (const entry of entries) {
     const { mutation_id, name, args } = entry;
-    if (name === 'issue.set_description' && typeof args.issue_id === 'string') {
-      if (saving.has(args.issue_id)) break;
-      saving.add(args.issue_id);
+    const saved = savedTextOf(entry);
+    if (saved !== null) {
+      if (saving.has(saved)) break;
+      saving.add(saved);
     }
     bytes += encoder.encode(JSON.stringify({ mutation_id, name, args })).length + 1;
     if (batch.length > 0 && bytes > SYNC_LIMITS.pushBytes) break;
@@ -272,6 +361,9 @@ function takeBatch(entries: readonly QueueEntry[]): QueueEntry[] {
   }
   return batch;
 }
+
+/** The draft a save was made from is gone: nothing is queued. */
+class DraftGone extends Error {}
 
 export class SyncEngine {
   private readonly db: LocalDatabase;
@@ -284,11 +376,21 @@ export class SyncEngine {
   private readonly abort = new AbortController();
   private readonly localLayers = new Map<string, LocalLayer>();
   private readonly draftStore = new DraftStore();
+  /** The server refused a push: up to this `seq`, changes are sent one at a time, so that its answer names one. */
+  private isolateThrough: number | null = null;
+  /** Mutations whose queue write this tab is waiting for: their journal copy is not left over. */
+  private readonly writing = new Set<string>();
+  /** Another tab deleted the database (sign-out, removal): nothing of this person is written beside it any more. */
+  private databaseDeleted = false;
   private readonly environment: SyncEnvironment;
   private inFlight: Promise<PushOutcome> | null = null;
   private pushAgain = false;
   private pullInFlight: Promise<PullOutcome> | null = null;
+  /** A `refreshQueue` waiting for the lock. */
+  private queueRefresh: Promise<void> | null = null;
   private pullAgain = false;
+  /** The copy came from an older API and was dropped for a full download (`copyIsFromBeforeStatuses`). */
+  private downloadedAgain = false;
   /**
    * Counts the moments the copy starts needing a pull (a connection change, a push that sent something, a failure).
    * A pull clears `catchingUp` only if none came since it started: an in-flight pull can't hold what a push sent
@@ -299,21 +401,40 @@ export class SyncEngine {
   private pullTimer: ReturnType<typeof setInterval> | null = null;
   private stopWaking: (() => void) | null = null;
   private started = false;
+  /** `start()` was called: a sync that stopped before or since starts again after a discard. */
+  private startRequested = false;
   private closed = false;
   private upgradeRequired = false;
   private stopped: SyncStopReason | null = null;
   private readonly status: SyncStatusTracker;
   private stopWatchingConnection: (() => void) | null = null;
-  /** Failed pushes and pulls in a row: the backoff's attempt. A success of the same kind resets it. */
+  /** Whether the last push, or pull, failed: each recovers on its own. */
+  private pushFailing = false;
+  private pullFailing = false;
+  /** The first sync was cut off once, and is being asked for again. */
+  private firstPullCut = false;
+  /**
+   * Failures in a row behind the retry timers: the backoff's attempt. A push that reached the network or the server
+   * counts in the database instead (`PushHold`), so only local push failures are counted here.
+   */
   private pushFailures = 0;
   private pullFailures = 0;
-  private retryTimer: ReturnType<typeof setTimeout> | null = null;
-  private lastError: unknown = null;
+  private pushRetryTimer: ReturnType<typeof setTimeout> | null = null;
+  private pullRetryTimer: ReturnType<typeof setTimeout> | null = null;
+  /** The retry time the last push met or set, for its timer. */
+  private pushHeldUntil: number | null = null;
+  /** When the connection last came back, or sign-out asked to send: a backoff from before is over. */
+  private backoffEndedAt = 0;
+  private conflictedClientId = '';
+  private stopWatchingDrafts: (() => void) | null = null;
   /** Counts connection changes: a request that failed across one says nothing about the connection now. */
   private connectionEpoch = 0;
   /** Counts queue writes and queue reads, to order them (`LocalLayer`). */
   private epoch = 0;
-  /** The cursor and held sets the store's confirmed copy belongs to; `null` before `load()`. */
+  /**
+   * The cursor and held sets the store's confirmed copy belongs to. `null` before `load()`, and while the store shows
+   * a download that is not in the database.
+   */
   private storeState: string | null = null;
 
   constructor(options: SyncEngineOptions) {
@@ -324,6 +445,15 @@ export class SyncEngine {
     this.lockName = syncLockName(options.db.name);
     this.environment = options.environment ?? browserEnvironment();
     this.status = new SyncStatusTracker({ online: this.environment.isOnline() });
+    options.db.on('versionchange', (event) => {
+      if (event.newVersion !== null) return;
+      this.databaseDeleted = true;
+      this.unwatchDrafts();
+    });
+  }
+
+  private now(): number {
+    return (this.options.now ?? Date.now)();
   }
 
   /** The sync status the UI shows (`useSyncStatus`). The same object until it changes. */
@@ -344,15 +474,47 @@ export class SyncEngine {
   /**
    * Reads the confirmed copy and the queue into the store in one batch: the person's pending changes are visible
    * from the first frame, also after a reload or a tab closed mid-push. Sends nothing: what is pending goes with the
-   * first round of `start()`, once the app knows who is signed in.
+   * first round of `start()`, once the app knows who is signed in. `onShown` is called when the screen can be drawn,
+   * before comments, Activity and old IDs are read (`loadStore`).
    */
-  async load(): Promise<void> {
+  async load(onShown?: () => void): Promise<void> {
+    // What the last page showed but IndexedDB may not have (#566) goes in first, so the first read has it.
+    await this.recoverLeftBehind();
     const readAt = ++this.epoch;
-    const state = await loadStore(this.store, this.db, (queue) => this.layersOf(queue, readAt));
+    const state = await loadStore(
+      this.store,
+      this.db,
+      (queue) => this.layersOf(queue, readAt),
+      (shown) => {
+        this.storeState = stateKey(shown);
+        onShown?.();
+      },
+    );
     this.storeState = stateKey(state);
     this.draftStore.load(await readDrafts(this.db));
+    // A change refused before this page loaded shows at once. The first push sends it once more (#678).
+    this.showRefused(refusedChangeOf(await readQueue(this.db)));
+    // Every tab shows the drafts as they are now: another one may make, edit or discard them.
+    this.unwatchDrafts();
+    if (!this.closed) this.stopWatchingDrafts = watchDrafts(this.db, (drafts) => this.draftStore.merge(drafts));
     this.status.update({ hasCopy: state.cursor !== null });
     await this.refreshPending();
+  }
+
+  /**
+   * Tells where this device has a comment, whichever tab posted it, now and as the queue changes: the store has only
+   * what this tab has read. A closed engine says nothing, so nothing is taken for refused. Returns a function that
+   * stops it.
+   */
+  watchComment(commentId: string, change: (hold: CommentHold) => void): () => void {
+    return watchComment(
+      this.db,
+      commentId,
+      (hold) => {
+        if (!this.closed) change(hold);
+      },
+      safeReportError,
+    );
   }
 
   /** The description draft of an issue (a save the server refused, ADR 0002), or `undefined`. */
@@ -364,21 +526,33 @@ export class SyncEngine {
   subscribeDrafts = (listener: () => void): (() => void) => this.draftStore.subscribe(listener);
 
   /**
-   * The person changed the text of a draft: it keeps their version, and nothing replaces it any more. No draft, or
-   * the same text, no change.
+   * The person changed the text of a draft: it keeps their version, and nothing replaces it any more. `over` is the
+   * text they typed on top of: when the draft has moved on since (another tab's save folded into it), only that is
+   * replaced and the rest stays (`mergeDraftText`). No draft, or nothing to change, no change.
    */
-  async editDraft(issueId: string, text: string): Promise<void> {
+  async editDraft(issueId: string, text: string, over?: string): Promise<void> {
+    // A closed engine writes nothing, as in `mutate`: after a sign-out no text may be left in `localStorage`.
+    if (this.closed) return;
     const draft = this.draftStore.get(issueId);
-    if (!draft || draft.text === text) return;
-    const next: DescriptionDraft = { ...draft, text, source: 'edited', updated_at: new Date().toISOString() };
+    if (!draft) return;
+    const changed = mergeIntoDraft(draft, text, over ?? draft.text);
+    if (changed === draft) return;
+    const next: DescriptionDraft = {
+      ...changed,
+      grew_from: grownFrom(draft, changed.text, over ?? draft.text),
+      source: 'edited',
+    };
     // The page sees it at once (a click on Use mine right after leaving the field reads it); the table keeps up in
     // order, since Dexie runs transactions on one table in the order they were made.
     this.draftStore.set(next);
+    if (!this.databaseDeleted) journalDraft(this.db.name, next);
     await this.db.drafts.put(next);
+    forgetDraft(this.db.name, issueId, next);
   }
 
   /** Discard: the person gives their version up. */
   async discardDraft(issueId: string): Promise<void> {
+    forgetDraft(this.db.name, issueId);
     await this.db.drafts.delete(issueId);
     this.draftStore.remove([issueId]);
   }
@@ -386,20 +560,39 @@ export class SyncEngine {
   /**
    * Use mine: queues the draft's text as a new `issue.set_description` against `baseVersion` (the version the person
    * has seen), and deletes the draft in the same local transaction, so a reload finds the text in the queue or in the
-   * draft, never in neither. A refusal again makes a new draft. Returns `null` when there is no draft.
+   * draft, never in neither. A refusal again makes a new draft. Returns `null` when there is no draft, or when another
+   * tab has newer text on its way to the database: that text is shown, and nothing is sent. Newer text already stored
+   * is not deleted either (`spendDraft`). `null` also when another tab discarded or used the draft first.
    */
   async sendDraft(issueId: string, baseVersion: number): Promise<MutationHandle | null> {
     const draft = this.draftStore.get(issueId);
     if (!draft) return null;
+    // Read synchronously: the page changes before the first `await`, and a reload from then on keeps the send.
+    const coming = journaledDraft(this.db.name, issueId);
+    if (coming && coming.updated_at > draft.updated_at && coming.text !== draft.text) {
+      this.draftStore.set(coming);
+      return null;
+    }
     this.draftStore.remove([issueId]);
     try {
-      return await this.mutate(
-        'issue.set_description',
-        { issue_id: issueId, description: draft.text, base_version: baseVersion },
-        { consumeDraft: issueId },
-      );
+      // `over: null`: a draft another save made meanwhile gets this text added, not replaced by it.
+      const options = {
+        consumeDraft: { issue_id: issueId, text: draft.text, updated_at: draft.updated_at },
+        over: null,
+      };
+      if (draft.kind !== 'document') {
+        const args = { issue_id: issueId, description: draft.text, base_version: baseVersion };
+        return await this.mutate('issue.set_description', args, options);
+      }
+      // A version of its own in the history: the text it replaces stays there.
+      const args = { document_id: issueId, content: draft.text, base_version: baseVersion, new_version: true };
+      return await this.mutate('document.set_content', args, options);
     } catch (error) {
+      if (error instanceof DraftGone) return null;
       this.draftStore.set(draft);
+      // Another tab may have queued the save from its copy, which takes the row (`writeFailed` takes the save back).
+      // `add` puts it back and leaves a row that is there.
+      if (!this.closed && !this.databaseDeleted) await this.db.drafts.add(draft).catch(() => {});
       throw error;
     }
   }
@@ -410,10 +603,11 @@ export class SyncEngine {
    * is visible. Call it after `load()`: the store shows the local copy without waiting for the network.
    */
   start(): void {
+    this.startRequested = true;
     if (this.started || this.closed || this.stopped) return;
     this.started = true;
     this.stopWaking = this.environment.onWake(() => {
-      // A wake-up runs a round now: a retry waiting for its backoff is not needed any more.
+      // A wake-up runs a round now; a push still waits for its retry time, and sets its timer again.
       this.cancelRetry();
       void this.round();
     });
@@ -448,6 +642,9 @@ export class SyncEngine {
       return;
     }
     // Back online: what failed while offline is not an error; the round the `online` wake-up runs decides.
+    this.backoffEndedAt = this.now();
+    this.pushFailing = false;
+    this.pullFailing = false;
     this.pushFailures = 0;
     this.pullFailures = 0;
     this.status.update({ online, failing: false, catchingUp: this.needCatchUp() });
@@ -456,13 +653,14 @@ export class SyncEngine {
   /**
    * Validates the arguments with the shared schema (a `ZodError` for bad ones: a bug in the caller), applies an
    * offline mutation to the store at once, before the first `await`, then stores it in the queue and schedules a
-   * push. An online mutation is only queued: its effect arrives with the pull after its result. If the queue write
-   * fails, the optimistic change is rolled back and the error rethrown.
+   * push. A synchronous copy covers the time until the queue has it (`journal.ts`). An online mutation is only queued:
+   * its effect arrives with the pull after its result. If the queue write fails, the optimistic change is rolled back
+   * and the error rethrown.
    */
   async mutate<N extends MutationName>(
     name: N,
     args: MutationArgs<N>,
-    options: { consumeDraft?: string } = {},
+    options: { consumeDraft?: UsedDraft; over?: string | null } = {},
   ): Promise<MutationHandle> {
     if (this.closed) throw new Error('The sync engine is closed');
     const definition: MutationDefinition | undefined = mutationRegistry.get(name);
@@ -482,29 +680,47 @@ export class SyncEngine {
       waiter.resolve = resolve;
     });
     this.waiters.set(mutationId, waiter);
+    const { consumeDraft, over } = options;
+    const queued: QueuedMutation = {
+      mutation_id: mutationId,
+      name,
+      args: parsed,
+      ...(over !== undefined && { over }),
+    };
+    this.journal(queued, consumeDraft);
+    let newer: DescriptionDraft | undefined;
 
     try {
-      const { consumeDraft } = options;
       if (consumeDraft === undefined) {
-        await enqueueMutation(this.db, { mutation_id: mutationId, name, args: parsed });
+        await enqueueMutation(this.db, queued);
       } else {
         const { db } = this;
         await db.transaction('rw', db.queue, db.drafts, async () => {
-          await enqueueMutation(db, { mutation_id: mutationId, name, args: parsed });
-          await db.drafts.delete(consumeDraft);
+          // Discarded or used in another tab before this one heard of it. Not when that tab has already queued this
+          // very save from the journal (`writeFailed` takes it back).
+          const gone = (await db.drafts.get(consumeDraft.issue_id)) === undefined;
+          if (gone && (await db.queue.get({ mutation_id: mutationId })) === undefined) throw new DraftGone();
+          await enqueueMutation(db, queued);
+          newer = await spendDraft(db, consumeDraft);
         });
       }
     } catch (error) {
+      this.writeFailed([mutationId]);
       this.waiters.delete(mutationId);
       this.layerStates.delete(mutationId);
       this.localLayers.delete(mutationId);
       if (layer) this.store.batch((tx) => tx.removeLayers([mutationId]));
       throw error;
     }
+    this.written([mutationId]);
+    if (newer) this.draftStore.set(newer);
+    // Only the copy of the text that was used: another tab may have typed since.
+    else if (consumeDraft !== undefined) forgetUsedDraft(this.db.name, consumeDraft);
     const enqueuedAt = ++this.epoch;
     waiter.enqueuedAt = enqueuedAt;
     if (local) local.enqueuedAt = enqueuedAt;
     this.status.update({ pending: this.status.inputsNow.pending + 1 });
+    if (this.refused) void this.refreshPending();
     this.schedulePush();
     return { mutationId, settled };
   }
@@ -548,6 +764,9 @@ export class SyncEngine {
       this.waiters.set(mutationId, waiter);
       return { mutationId, settled };
     });
+    for (const { name, parsed, mutationId } of prepared) {
+      this.journal({ mutation_id: mutationId, name, args: parsed });
+    }
 
     try {
       const { db } = this;
@@ -558,6 +777,7 @@ export class SyncEngine {
       });
     } catch (error) {
       const ids = prepared.map(({ mutationId }) => mutationId);
+      this.writeFailed(ids);
       for (const mutationId of ids) {
         this.waiters.delete(mutationId);
         this.layerStates.delete(mutationId);
@@ -566,6 +786,7 @@ export class SyncEngine {
       if (locals.length > 0) this.store.batch((tx) => tx.removeLayers(ids));
       throw error;
     }
+    this.written(prepared.map(({ mutationId }) => mutationId));
     const enqueuedAt = ++this.epoch;
     for (const { mutationId } of prepared) {
       const waiter = this.waiters.get(mutationId);
@@ -574,22 +795,60 @@ export class SyncEngine {
       if (local) local.enqueuedAt = enqueuedAt;
     }
     this.status.update({ pending: this.status.inputsNow.pending + prepared.length });
+    if (this.refused) void this.refreshPending();
     this.schedulePush();
     return handles;
+  }
+
+  /** The synchronous copy of a mutation, until the queue has it (#566). Before the first `await` of the caller. */
+  private journal(envelope: QueuedMutation, consumeDraft?: UsedDraft): void {
+    this.writing.add(envelope.mutation_id);
+    if (!this.databaseDeleted) journalMutation(this.db.name, envelope, consumeDraft);
+  }
+
+  /** The queue has these: their journal copies go. */
+  private written(mutationIds: readonly string[]): void {
+    for (const mutationId of mutationIds) this.writing.delete(mutationId);
+    forgetMutations(this.db.name, mutationIds);
+  }
+
+  /**
+   * The queue write failed and the caller tells the person, so the copies go too, and so does an entry another tab
+   * made from one meanwhile: nothing is sent after that. On a closed engine nobody is told, so they stay for the next
+   * page.
+   */
+  private writeFailed(mutationIds: readonly string[]): void {
+    if (this.closed) return;
+    this.written(mutationIds);
+    // Made after the other tab's transaction, so it runs after it and before that tab reads the queue to push.
+    if (!this.databaseDeleted) void removeMutations(this.db, mutationIds).catch(safeReportError);
+  }
+
+  /** Never fails the caller: what can't be moved stays where it is for the next time. */
+  private async recoverLeftBehind(): Promise<void> {
+    try {
+      const { written, used } = await recoverJournal(this.db, this.writing);
+      // The page shows the drafts from memory: without this "use mine" would send the text from before.
+      for (const draft of written) this.draftStore.set(draft);
+      this.draftStore.remove(used);
+    } catch (error) {
+      safeReportError(error);
+    }
   }
 
   /**
    * Pushes every pending entry, oldest first, in batches, under the sync lock. One push at a time: a call while one
    * runs returns it and pushes once more after it, for entries queued meanwhile. Never rejects.
    */
-  push(): Promise<PushOutcome> {
+  push({ endBackoff = false }: PushOptions = {}): Promise<PushOutcome> {
+    if (endBackoff) this.backoffEndedAt = this.now();
     this.cancelScheduledPush();
     if (this.inFlight) {
       this.pushAgain = true;
       return this.inFlight;
     }
-    const progress: PushProgress = { batches: 0 };
-    const epoch = this.connectionEpoch;
+    const progress: PushProgress = { batches: 0, sentOn: this.connectionEpoch };
+    this.pushHeldUntil = null;
     const run = this.withSyncLock(() => this.pushPending(progress))
       // A local failure (the database closed, storage full) is a failed push too: nothing was stored, push again.
       .catch((error: unknown): PushOutcome => ({ status: 'failed', batches: progress.batches, error }))
@@ -606,7 +865,7 @@ export class SyncEngine {
       });
     void run.then(async (outcome) => {
       // First, before anything awaits: a `401` stops the loop before the round that ran this sends anything else.
-      this.pushEnded(outcome, epoch);
+      this.pushEnded(outcome, progress.sentOn);
       await this.refreshPending();
       this.notify(this.options.onPush, outcome);
       // The pull after a push brings its effect, and lets the `applied` entries leave the queue.
@@ -629,14 +888,18 @@ export class SyncEngine {
       this.pullAgain = true;
       return this.pullInFlight;
     }
-    const epoch = this.connectionEpoch;
+    const sent: Sent = { sentOn: this.connectionEpoch };
     let startedAt = this.catchUpSeq;
     const run = this.withSyncLock(() => {
       // Taken when the lock is held: a push that ended after this point is not in the pull's answer.
       startedAt = this.catchUpSeq;
-      return this.pullOnce();
+      return this.pullOnce(sent);
     })
-      .catch((error: unknown): PullOutcome => ({ status: 'failed', error, resets: 0 }))
+      .catch((error: unknown): PullOutcome => {
+        if (!(error instanceof CopyTakenError)) return { status: 'failed', error, resets: 0 };
+        this.notify(this.options.onCopyTaken, undefined);
+        return { status: 'closed' };
+      })
       .finally(() => {
         this.pullInFlight = null;
         if (this.pullAgain) {
@@ -648,7 +911,7 @@ export class SyncEngine {
     this.pullInFlight = run;
     void run.then(async (outcome) => {
       // First, before anything awaits: a `401` stops the loop before the round that ran this sends anything else.
-      this.pullEnded(outcome, epoch, startedAt);
+      this.pullEnded(outcome, sent.sentOn, startedAt);
       await this.refreshPending();
       this.notify(this.options.onPull, outcome);
     });
@@ -663,6 +926,11 @@ export class SyncEngine {
     return this.lock(this.lockName, run);
   }
 
+  /** `close()` was called: nothing more is queued, and nothing is left to report about what was not. */
+  get isClosed(): boolean {
+    return this.closed;
+  }
+
   /**
    * Stops pushing and pulling: aborts a request in flight (its answer is not stored; the queue keeps the entries) and
    * stops the loop.
@@ -671,6 +939,7 @@ export class SyncEngine {
     this.closed = true;
     this.stopLoop();
     this.cancelScheduledPush();
+    this.unwatchDrafts();
     this.abort.abort();
     this.stopWatchingConnection?.();
     this.stopWatchingConnection = null;
@@ -699,19 +968,113 @@ export class SyncEngine {
     try {
       const pending = await this.db.queue.filter((entry) => entry.state === 'pending').count();
       this.status.update({ pending });
+      // What goes with a refused change, and what waits behind it, follow the queue too.
+      if (this.refused) this.followRefused(refusedChangeOf(await readQueue(this.db)));
     } catch {
       // The database closed meanwhile: the status keeps its last count.
     }
   }
 
+  private unwatchDrafts(): void {
+    this.stopWatchingDrafts?.();
+    this.stopWatchingDrafts = null;
+  }
+
+  /**
+   * Discards the refused change and what depends on it, then syncs again. `told`: the `mutation_id`s the person was
+   * told would go; if the queue says otherwise now, nothing is discarded (`changed`).
+   */
+  async discardRefused(mutationId: string, told: readonly string[]): Promise<DiscardOutcome['status']> {
+    if (this.closed) return 'gone';
+    const status = await this.withSyncLock(async (): Promise<DiscardOutcome['status']> => {
+      if (this.closed || this.databaseDeleted) return 'gone';
+      // What a closed tab left behind is queued first, so it is counted in what the person is told.
+      await this.recoverLeftBehind();
+      const outcome = await discardRefused(this.db, mutationId, told);
+      const readAt = ++this.epoch;
+      const queue = await readQueue(this.db);
+      if (outcome.status === 'discarded') {
+        forgetMutations(this.db.name, outcome.mutationIds);
+        for (const id of outcome.mutationIds) {
+          this.layerStates.delete(id);
+          this.localLayers.delete(id);
+          this.settle(id, { status: 'dropped' });
+        }
+        this.isolateThrough = null;
+        const layers = this.layersOf(queue, readAt);
+        this.store.batch((tx) => tx.replaceLayers(layers));
+      }
+      this.showRefused(refusedChangeOf(queue));
+      return outcome.status;
+    });
+    if (status !== 'changed' && !this.refused) {
+      await this.refreshPending();
+      this.resume();
+    }
+    return status;
+  }
+
+  /** The change the server refuses, as the status has it. */
+  private get refused(): RefusedChange | null {
+    return this.status.inputsNow.refused ?? null;
+  }
+
+  /** Puts the refused change in the status: the same object while it and what goes with it stay the same. */
+  private showRefused(next: RefusedChange | null): void {
+    const key = (change: RefusedChange | null) =>
+      change &&
+      JSON.stringify([change.entry.mutation_id, change.dependents.map((entry) => entry.mutation_id), change.waiting]);
+    if (key(next) !== key(this.refused)) this.status.update({ refused: next });
+  }
+
+  /**
+   * The queue as it is now, which another tab may have changed: a change refused there stops this tab too, and one
+   * discarded or taken after all there lets it go on.
+   */
+  private followRefused(next: RefusedChange | null): void {
+    if (this.closed) return;
+    const before = this.refused?.entry.mutation_id;
+    this.showRefused(next);
+    if (next && next.entry.mutation_id !== before) this.stop('refused');
+    else if (!next && before) this.resume();
+  }
+
+  /** The refused change is gone: a sync that stopped for it starts again. */
+  private resume(): void {
+    if (this.closed || this.upgradeRequired) return;
+    if (this.stopped !== 'refused') return;
+    this.stopped = null;
+    this.isolateThrough = null;
+    this.pushFailing = false;
+    this.pushFailures = 0;
+    this.status.update({ stopped: null, failing: this.pullFailing, catchingUp: this.needCatchUp() });
+    if (!this.startRequested) return;
+    this.started = false;
+    this.stopWatchingConnection?.();
+    this.start();
+  }
+
   /** How a push ended decides the status and whether to retry. */
   private pushEnded(outcome: PushOutcome, epoch: number): void {
     if (outcome.status === 'idle' || outcome.status === 'pushed') {
-      this.pushFailures = 0;
       // What the push sent shows in the copy only with the pull that follows: until it ends the copy is catching up, so
       // a row the push created (a new project) is not "missing" yet. `pullEnded` clears it.
       if (sentSomething(outcome)) this.status.update({ catchingUp: this.needCatchUp() });
-      this.succeeded();
+      this.succeeded('push');
+      return;
+    }
+    if (outcome.status === 'waiting') {
+      // Nothing new failed: the status says what the failure said, and the timer waits for the retry time.
+      if (this.closed || this.stopped || !this.environment.isOnline()) return;
+      this.pushFailing = true;
+      this.status.update({ failing: true });
+      this.scheduleRetry('push', null);
+      return;
+    }
+    if (outcome.status === 'refused') {
+      // Discarded in another tab since: what is left goes now.
+      if (this.refused) this.stop('refused');
+      else this.schedulePush();
       return;
     }
     if (outcome.status === 'retry') {
@@ -729,26 +1092,37 @@ export class SyncEngine {
 
   private pullEnded(outcome: PullOutcome, epoch: number, startedAt: number): void {
     if (outcome.status === 'pulled') {
-      this.pullFailures = 0;
       // Only a pull that started after the last reason to catch up clears it; the pull that follows will.
       this.status.update(startedAt === this.catchUpSeq ? { catchingUp: false, hasCopy: true } : { hasCopy: true });
-      this.succeeded();
+      this.succeeded('pull');
       return;
     }
     if (outcome.status === 'failed') this.failed('pull', outcome.error, epoch);
   }
 
-  private succeeded(): void {
-    if (this.pushFailures > 0 || this.pullFailures > 0) return;
-    this.lastError = null;
-    this.cancelRetry();
-    this.status.update({ failing: false });
+  /** A push that works says nothing about a failing pull, and the other way round: each keeps its own retry. */
+  private succeeded(kind: 'push' | 'pull'): void {
+    if (kind === 'push') {
+      this.pushFailing = false;
+      this.pushFailures = 0;
+      this.cancelPushRetry();
+    } else {
+      this.pullFailing = false;
+      this.pullFailures = 0;
+      this.firstPullCut = false;
+      this.status.update({ waiting: false });
+      this.cancelPullRetry();
+    }
+    if (!this.pushFailing && !this.pullFailing) this.status.update({ failing: false });
   }
 
   /**
-   * A failed push or pull: a `401` stops sync and hands over to sign-in; a `404` (removed from the workspace) stops it and hands over to the caller, which deletes the copy; a `400` stops it (a client bug); anything
-   * else retries with backoff, unless the browser is offline (the `online` wake-up runs the next round) or the
-   * connection changed while the request was out (the round after the change decides).
+   * A failed push or pull: a `401` stops sync and hands over to sign-in; a `404` (removed from the workspace) stops it
+   * and hands over to the caller, which deletes the copy; so does a push's `409`, after which the caller starts again;
+   * a `400` stops it (a client bug); a pull the API is too busy for waits its `Retry-After` without counting as a
+   * failure, and so does, once, a first sync that is cut off; anything else retries with backoff, unless the browser is offline (the `online`
+   * wake-up runs the next round) or the connection changed while the request was out (the round after the change
+   * decides).
    */
   private failed(kind: 'push' | 'pull', error: unknown, epoch: number): void {
     if (this.closed || this.upgradeRequired || this.stopped) return;
@@ -762,35 +1136,142 @@ export class SyncEngine {
       this.notify(this.options.onRemoved, error);
       return;
     }
+    if (kind === 'push' && isConflict(error)) {
+      this.stop('conflict');
+      this.notify(this.options.onConflict, this.conflictedClientId);
+      return;
+    }
     if (error !== null && isClientError(error)) {
       safeReportError(error);
       this.stop('client_error');
       return;
     }
     if (!this.environment.isOnline() || epoch !== this.connectionEpoch) return;
-    if (error !== null) this.lastError = error;
+    // On a new device the first answer that is cut off is asked for again without a word; a second one is a failure.
+    const firstCut = kind === 'pull' && isCutOff(error) && !this.status.inputsNow.hasCopy && !this.firstPullCut;
+    if (firstCut || (kind === 'pull' && isBusy(error))) {
+      if (firstCut) this.firstPullCut = true;
+      // The server answered, so what failed before is over and the backoff starts again. The status stays `syncing`:
+      // on a new device the lists keep loading instead of saying they couldn't be loaded.
+      this.pullFailing = false;
+      this.pullFailures = 0;
+      this.status.update({ failing: this.pushFailing, catchingUp: this.needCatchUp(), waiting: !firstCut });
+      this.scheduleRetry(kind, error);
+      return;
+    }
+    if (kind === 'push') this.pushFailing = true;
+    else {
+      this.pullFailing = true;
+      this.status.update({ waiting: false });
+    }
     this.status.update({ failing: true, catchingUp: this.needCatchUp() });
-    this.scheduleRetry(kind);
+    this.scheduleRetry(kind, error);
   }
 
-  /** One retry at a time: a failure while one is waiting doesn't move it or count again. */
-  private scheduleRetry(kind: 'push' | 'pull'): void {
-    if (!this.started || this.retryTimer !== null) return;
-    const attempt = kind === 'push' ? ++this.pushFailures : ++this.pullFailures;
-    const delay = backoffDelay(attempt, this.options.random, retryAfterMs(this.lastError));
-    this.retryTimer = setTimeout(() => {
-      this.retryTimer = null;
+  /**
+   * One retry of each kind at a time. A push's retry time is the database's when it has one; otherwise a failure while
+   * a timer is waiting doesn't move it or count again.
+   */
+  private scheduleRetry(kind: 'push' | 'pull', error: unknown): void {
+    if (!this.started) return;
+    const until = kind === 'push' ? this.pushHeldUntil : null;
+    if (until !== null) this.cancelPushRetry();
+    else if ((kind === 'push' ? this.pushRetryTimer : this.pullRetryTimer) !== null) return;
+    let delay: number;
+    if (until !== null) delay = Math.max(0, until - this.now());
+    else {
+      const attempt = kind === 'push' ? ++this.pushFailures : ++this.pullFailures;
+      delay = backoffDelay(attempt, this.options.random, retryAfterMs(error));
+    }
+    const timer = setTimeout(() => {
+      if (kind === 'push') this.pushRetryTimer = null;
+      else this.pullRetryTimer = null;
       // Paused while offline or hidden: the `online` or `visibilitychange` wake-up runs the round instead.
       if (this.closed || this.stopped || this.upgradeRequired) return;
       if (!this.environment.isOnline() || !this.environment.isVisible()) return;
       void this.round();
     }, delay);
+    if (kind === 'push') this.pushRetryTimer = timer;
+    else this.pullRetryTimer = timer;
   }
 
   private cancelRetry(): void {
-    if (this.retryTimer === null) return;
-    clearTimeout(this.retryTimer);
-    this.retryTimer = null;
+    this.cancelPushRetry();
+    this.cancelPullRetry();
+  }
+
+  private cancelPushRetry(): void {
+    if (this.pushRetryTimer === null) return;
+    clearTimeout(this.pushRetryTimer);
+    this.pushRetryTimer = null;
+  }
+
+  private cancelPullRetry(): void {
+    if (this.pullRetryTimer === null) return;
+    clearTimeout(this.pullRetryTimer);
+    this.pullRetryTimer = null;
+  }
+
+  /** When the next push may be sent; `null`: now. */
+  private heldUntil(hold: PushHold | undefined): number | null {
+    const now = this.now();
+    if (!hold || now < hold.at) return null;
+    const until = hold.at < this.backoffEndedAt ? hold.firm_until : hold.until;
+    return now < until ? until : null;
+  }
+
+  /**
+   * After a push that failed: nothing is pushed again before the backoff ends, or the server's `Retry-After`
+   * (sync-protocol.md, Retries).
+   */
+  private holdPush(retryAfter: number): Promise<void> {
+    return this.writeHold((failures, at) => ({
+      failures: failures + 1,
+      until: at + backoffDelay(failures + 1, this.options.random, retryAfter),
+      firm: retryAfter > 0 ? at + retryAfter : 0,
+    }));
+  }
+
+  /**
+   * After an `error` result. The server answered, so the connection coming back says nothing new and the whole wait
+   * stays. The attempt is at least the entry's `errors`, which every tab and a reload share: the waits before it is
+   * dropped are never cut short. `progressed`: the server settled something first, so the count starts again.
+   */
+  private holdErrored(errors: number, progressed: boolean): Promise<void> {
+    return this.writeHold((failures, at) => {
+      const next = Math.max(progressed ? 1 : failures + 1, errors);
+      const until = at + backoffDelay(next, this.options.random);
+      return { failures: next, until, firm: until };
+    });
+  }
+
+  /** The server told a pull to wait: the queue waits too. No push failed, so the backoff does not grow. */
+  private holdPushFor(retryAfter: number): Promise<void> {
+    return this.writeHold((failures, at, until) => ({
+      failures,
+      until: Math.max(until, at + retryAfter),
+      firm: at + retryAfter,
+    }));
+  }
+
+  private async writeHold(
+    make: (failures: number, at: number, until: number) => { failures: number; until: number; firm: number },
+  ): Promise<void> {
+    try {
+      const previous = (await readSyncMeta(this.db)).push_hold;
+      // A count from before the backoff was ended is over.
+      const counts = previous && previous.at >= this.backoffEndedAt ? previous : undefined;
+      const at = this.now();
+      const { failures, until, firm } = make(counts?.failures ?? 0, at, this.heldUntil(previous) ?? at);
+      // The longest wait still running stays: a shorter `Retry-After` never replaces a longer one.
+      const firm_until = Math.max(firm, previous && previous.at <= at ? previous.firm_until : 0);
+      const hold = { at, until: Math.max(until, firm_until), failures, firm_until };
+      this.pushHeldUntil = hold.until;
+      await writePushHold(this.db, hold);
+    } catch (error) {
+      // The database closed or is full: the retry timer of this tab still waits.
+      safeReportError(error);
+    }
   }
 
   /** Calls one of the outcome callbacks; what it throws goes to the global handler, not into the loop. */
@@ -812,7 +1293,7 @@ export class SyncEngine {
     this.notify(this.options.onUpgradeRequired, minProtocolVersion);
   }
 
-  private async pullOnce(): Promise<PullOutcome> {
+  private async pullOnce(sent: Sent): Promise<PullOutcome> {
     for (let resets = 0; ; ) {
       if (this.closed || this.upgradeRequired || this.stopped) return { status: 'closed' };
       // Read under the lock, just before sending: what another tab applied meanwhile is in it.
@@ -826,10 +1307,18 @@ export class SyncEngine {
         held: state.cursor === null ? { teams: [], projects: [] } : state.held,
       };
       let response: ReturnType<typeof parsePullResponse>;
+      sent.sentOn = this.connectionEpoch;
       try {
-        response = parsePullResponse(await this.options.sendPull(request, this.abort.signal));
+        const body = await this.options.sendPull(request, this.abort.signal, () =>
+          this.status.update({ waiting: false }),
+        );
+        response = body instanceof ParsedPull ? body.response : parsePullResponse(body);
+        // Initiative and document notifications (#810) are kept with the others.
+        if (response.type === 'changes') response = { ...response, changes: asNotificationChanges(response.changes) };
       } catch (error) {
         if (this.closed) return { status: 'closed' };
+        // "Wait" from the server is for the queue too.
+        if (retryAfterMs(error) > 0) await this.holdPushFor(retryAfterMs(error));
         return { status: 'failed', error, resets };
       }
       if (this.closed) return { status: 'closed' };
@@ -847,6 +1336,13 @@ export class SyncEngine {
         }
         continue;
       }
+      // The web went live before the API: what the old API left out never comes by itself. Once, so that no answer can
+      // make this tab download the workspace over and over.
+      if (request.cursor !== null && !this.downloadedAgain && (await copyIsFromBeforeStatuses(this.db, response))) {
+        this.downloadedAgain = true;
+        await this.resetLocalCopy();
+        continue;
+      }
       return this.applyPull(response, request, resultMark, resets);
     }
   }
@@ -854,6 +1350,7 @@ export class SyncEngine {
   /** `reset`: the confirmed copy, cursor and held sets go, on disk and in the store; the queue stays and replays. */
   private async resetLocalCopy(): Promise<void> {
     await resetConfirmedCopy(this.db);
+    this.options.pulls?.announceReset();
     this.storeState = stateKey({ cursor: null, held: { teams: [], projects: [] } });
     this.store.batch((tx) => tx.replaceConfirmed({}));
     this.status.update({ hasCopy: false });
@@ -865,30 +1362,54 @@ export class SyncEngine {
     resultMarkAtSend: number,
     resets: number,
   ): Promise<PullOutcome> {
-    // Another tab applied pulls since this store was filled: read the whole copy again instead of this delta.
-    const reload = this.storeState !== stateKey(sent);
+    const sentState = stateKey(sent);
+    // Another tab applied pulls since this store was filled: their changes go in first. Not all of them here: the
+    // whole copy is read again.
+    const missed = this.pullsUpTo(sentState);
+    // A draft another tab's push made is here before the text that refused it shows. No push runs meanwhile.
+    try {
+      this.draftStore.merge(await readDrafts(this.db));
+    } catch (error) {
+      safeReportError(error);
+    }
+    // A download of the whole copy into an empty store shows at once: writing a large workspace to the database takes
+    // several times as long as reading its answer (#610). The queue is replayed on top, as after the write.
+    const shownFirst = sent.cursor === null && this.storeState === sentState;
+    if (shownFirst) this.store.batch((tx) => tx.applyPull(response));
     const readAt = ++this.epoch;
-    const applied = await applyPullChanges(this.db, response, {
-      resultMarkAtSend,
-      sentWith: sent,
-      inTransaction: async (db) => {
-        // Step 4: entries whose rows the purge or the changes took away leave the queue in the same transaction.
-        const dangling = await this.dropDangling(db);
-        return {
-          dangling,
-          queue: await readQueue(db),
-          state: await getSyncState(db),
-          rows: reload ? await readConfirmedRows(db) : null,
-        };
-      },
-    });
-    if (applied.stale || !applied.result) return { status: 'stale' };
-    const {
-      dangling,
-      queue,
-      state,
-      rows,
-    }: { dangling: Dropped[]; queue: QueueEntry[]; state: SyncState; rows: TableRows | null } = applied.result;
+    let applied: Awaited<ReturnType<typeof applyPullChanges<Committed>>>;
+    try {
+      applied = await applyPullChanges(this.db, response, {
+        resultMarkAtSend,
+        sentWith: sent,
+        inTransaction: async (db) => {
+          // Step 4: entries whose rows the purge or the changes took away leave the queue in the same transaction.
+          const dangling = await this.dropDangling(db);
+          return {
+            dangling,
+            queue: await readQueue(db),
+            state: await getSyncState(db),
+            rows: missed === null ? await readConfirmedRows(db) : null,
+          };
+        },
+      });
+    } catch (error) {
+      if (sent.cursor === null) {
+        // The database holds no copy, so this download is the newest there is to show: what the store has from before
+        // may hold rows deleted or revoked since.
+        if (!shownFirst && !this.closed && !this.databaseDeleted) {
+          this.store.batch((tx) => tx.replaceConfirmed(snapshotRows(response)));
+        }
+        // The store has rows the database does not: the next pull that commits reads the copy, whatever it holds.
+        this.storeState = null;
+      }
+      throw error;
+    }
+    if (applied.stale || !applied.result) {
+      if (shownFirst) this.storeState = null;
+      return { status: 'stale' };
+    }
+    const { dangling, queue, state, rows } = applied.result;
     // Named as the person saw them, before the store loses the rows.
     const rollbacks = dangling.map(({ entry, reason }) => this.rollbackOf(entry, reason));
     for (const { entry } of dangling) this.settle(entry.mutation_id, { status: 'dropped' });
@@ -896,19 +1417,35 @@ export class SyncEngine {
     const layers = this.layersOf(queue, readAt);
     this.store.batch((tx) => {
       if (rows) tx.replaceConfirmed(rows);
-      else tx.applyPull(response);
+      else if (!shownFirst) {
+        for (const other of missed ?? []) tx.applyPull(other);
+        tx.applyPull(response);
+      }
       tx.replaceLayers(layers);
     });
     this.storeState = stateKey(state);
+    // Nothing to hand over when the pull changed nothing: the state is the same then.
+    if (this.storeState !== sentState) {
+      this.options.pulls?.announce({ from: sentState, to: this.storeState, response });
+    }
     if (rollbacks.length > 0) this.notify(this.options.onRollback, rollbacks);
     await this.pruneDraftsOfLostIssues();
     return { status: 'pulled', cursor: response.cursor, resets, removedMutationIds: applied.removedMutationIds };
   }
 
+  /** What other tabs' pulls changed between the store's state and `state`; `null`: the copy has to be read. */
+  private pullsUpTo(state: string): PullChanges[] | null {
+    if (this.storeState === state) return [];
+    if (this.storeState === null) return null;
+    return this.options.pulls?.path(this.storeState, state) ?? null;
+  }
+
   /** A purge took an issue away: its draft goes too, nothing of it stays on this device (ADR 0002, Access loss). */
   private async pruneDraftsOfLostIssues(): Promise<void> {
     try {
-      this.draftStore.remove(await pruneDrafts(this.db));
+      const gone = await pruneDrafts(this.db);
+      for (const issueId of gone) forgetDraft(this.db.name, issueId);
+      this.draftStore.remove(gone);
     } catch (error) {
       safeReportError(error);
     }
@@ -917,9 +1454,12 @@ export class SyncEngine {
   /**
    * The dangling rule (sync-protocol.md, Dangling mutations) over the stored queue: removes `pending` entries whose
    * anchor is neither in the confirmed copy nor created by an entry kept before them. Run it inside a transaction
-   * over the queue and the entity tables.
+   * over the queue, the sync state and the entity tables. Not without a confirmed copy (before the first pull, after a
+   * `reset` or a schema change): every anchor would look missing. The rejection itself still removes its entry, the
+   * server answers for the rest, and the next pull runs the rule.
    */
   private async dropDangling(db: LocalDatabase): Promise<Dropped[]> {
+    if ((await readSyncMeta(db)).cursor === null) return [];
     const queue = await readQueue(db);
     // Every anchor looked up first, with Dexie calls awaited directly: no other promise inside the transaction.
     const wanted = new Map<SyncEntity, Set<string>>();
@@ -980,7 +1520,8 @@ export class SyncEngine {
   /** `dropDangling` in a transaction of its own: after a push answer rolled something back. */
   private dropDanglingNow(): Promise<Dropped[]> {
     const { db } = this;
-    return db.transaction('rw', [db.queue, ...ENTITY_TABLES.map((entity) => db[entity])], () => this.dropDangling(db));
+    const tables = [db.queue, db.meta, ...ENTITY_TABLES.map((entity) => db[entity])];
+    return db.transaction('rw', tables, () => this.dropDangling(db));
   }
 
   /** A rollback as the person saw it: the issue it was about, named from the store before the rollback. */
@@ -1077,17 +1618,30 @@ export class SyncEngine {
   }
 
   private async pushPending(progress: PushProgress): Promise<PushOutcome> {
+    // A tab closed while this one stayed open may have left a change behind: it goes out with this push.
+    if (!this.closed && !this.stopped && !this.upgradeRequired) await this.recoverLeftBehind();
     for (;;) {
       const { batches } = progress;
       if (this.closed || this.stopped) return { status: 'closed', batches };
       if (this.upgradeRequired) return { status: 'upgrade_required', batches };
       // Read under the lock: entries another tab pushed meanwhile are `applied` by now and not sent again.
-      const entries = takeBatch(await this.foldIntoDrafts(await pendingMutations(this.db)));
+      const pending = await pendingMutations(this.db);
+      let entries = takeBatch(await this.foldIntoDrafts(pending));
+      const [head] = entries;
+      // A change refused before, and each one of a push the server refused, goes alone (#678).
+      if (head && (head.refused || this.isolated(head))) entries = [head];
+      // A whole batch folded into a draft: what is queued behind it goes next.
+      if (entries.length === 0 && pending.length > 0) continue;
       if (entries.length === 0) return batches === 0 ? { status: 'idle' } : { status: 'pushed', batches };
 
-      const { clientId } = await getSyncState(this.db);
+      const { client_id: clientId, push_hold: hold } = await readSyncMeta(this.db);
       // Closed or stopped while reading: send nothing more (a `401`, sign-out, the provider gone).
       if (this.closed || this.stopped) return { status: 'closed', batches };
+      const retryAt = this.heldUntil(hold);
+      if (retryAt !== null) {
+        this.pushHeldUntil = retryAt;
+        return { status: 'waiting', batches, retryAt };
+      }
       const request: PushRequest = {
         protocol_version: SYNC_PROTOCOL_VERSION,
         workspace_id: this.options.workspaceId,
@@ -1095,6 +1649,7 @@ export class SyncEngine {
         mutations: entries.map(({ mutation_id, name, args }) => ({ mutation_id, name, args })),
       };
       let results: MutationResultEntry[];
+      progress.sentOn = this.connectionEpoch;
       try {
         const response = pushResponseSchema.parse(await this.options.send(request, this.abort.signal));
         if (this.closed) return { status: 'closed', batches };
@@ -1111,6 +1666,25 @@ export class SyncEngine {
         }
       } catch (error) {
         if (this.closed) return { status: 'closed', batches };
+        if (refusesChange(error)) {
+          const first = entries[0] as QueueEntry;
+          // Refused alone, after the push that held it was: it is the one.
+          if (entries.length === 1 && (first.refused || this.isolated(first))) {
+            if (!first.refused) safeReportError(error);
+            await markMutationRefused(this.db, first.mutation_id);
+            this.showRefused(refusedChangeOf(await readQueue(this.db)));
+            return { status: 'refused', batches };
+          }
+          this.isolateThrough = (entries.at(-1) as QueueEntry).seq;
+          continue;
+        }
+        if (isConflict(error)) this.conflictedClientId = clientId;
+        // Held before the lock is let go, so no other tab sends meanwhile. Not for an answer that stops sync, nor for a
+        // request lost with the connection: coming back online runs the next one.
+        const stops = isUnauthorized(error) || isRemoved(error) || isClientError(error) || isConflict(error);
+        if (!stops && this.environment.isOnline() && progress.sentOn === this.connectionEpoch) {
+          await this.holdPush(retryAfterMs(error));
+        }
         return { status: 'failed', batches, error };
       }
 
@@ -1133,6 +1707,14 @@ export class SyncEngine {
         ...dangling.map(({ entry, reason }) => this.rollbackOf(entry, reason)),
       ];
       this.applyRecorded(recorded, dangling);
+      // After the results are in the store, so the notice names the issue by its number. Last, so a refusal of the
+      // same issue is what its one notice tells.
+      for (const entry of recorded.applied) {
+        if (entry.result?.estimate_dropped === true)
+          rollbacks.push(this.rollbackOf(entry, { kind: 'estimate_dropped' }));
+        if (entry.result?.milestone_dropped === true)
+          rollbacks.push(this.rollbackOf(entry, { kind: 'milestone_dropped' }));
+      }
       if (rollbacks.length > 0) this.notify(this.options.onRollback, rollbacks);
       try {
         this.options.onResults?.(recorded);
@@ -1141,15 +1723,25 @@ export class SyncEngine {
         // Also to the global handler: nobody reads the outcome of a scheduled push.
         safeReportError(error);
       }
-      if (recorded.errored.length > 0) return { status: 'retry', batches: progress.batches };
+      if (recorded.errored.length > 0) {
+        const settled = recorded.applied.length + recorded.rejected.length + recorded.dropped.length;
+        await this.holdErrored(Math.max(...recorded.errored.map(({ count }) => count)), settled > 0);
+        return { status: 'retry', batches: progress.batches };
+      }
+      if (hold) await writePushHold(this.db, undefined);
     }
+  }
+
+  private isolated(entry: QueueEntry): boolean {
+    return this.isolateThrough !== null && entry.seq <= this.isolateThrough;
   }
 
   /**
    * Description saves queued behind a refused one (the person kept typing): each is written against the version the
    * refused one would have made, so none may be sent while the issue has a draft. They fold into the draft instead
-   * (the newest text, unless the person edited the draft since), leave the queue and roll back without a notice of
-   * their own: the refusal already told the person. Returns the entries that stay.
+   * (`foldSave`: a save typed on the draft's text replaces it, one that never saw it is added beside it), leave the
+   * queue and roll back without a notice of their own: the refusal already told the person. Returns the entries that
+   * stay.
    */
   private async foldIntoDrafts(pending: QueueEntry[]): Promise<QueueEntry[]> {
     const saves = pending.flatMap((entry) => {
@@ -1158,28 +1750,30 @@ export class SyncEngine {
     });
     if (saves.length === 0) return pending;
     const issueIds = [...new Set(saves.map((save) => save.issueId))];
-    const found = await this.db.drafts.bulkGet(issueIds);
-    const drafts = new Map<string, DescriptionDraft>();
-    found.forEach((draft, index) => {
-      if (draft) drafts.set(issueIds[index] as string, draft);
-    });
     const folded = new Set<string>();
     const changed = new Map<string, DescriptionDraft>();
-    for (const { entry, issueId, text } of saves) {
-      const draft = drafts.get(issueId);
-      if (!draft) continue;
-      folded.add(entry.mutation_id);
-      if (draft.source !== 'rejected') continue;
-      const next = { ...draft, text, updated_at: new Date().toISOString() };
-      drafts.set(issueId, next);
-      changed.set(issueId, next);
-    }
-    if (folded.size === 0) return pending;
     const { db } = this;
+    // The drafts are read in the transaction that writes them: what is typed into one meanwhile is not written over.
     await db.transaction('rw', db.queue, db.drafts, async () => {
+      const found = await db.drafts.bulkGet(issueIds);
+      const drafts = new Map<string, DescriptionDraft>();
+      found.forEach((draft, index) => {
+        if (draft) drafts.set(issueIds[index] as string, draft);
+      });
+      for (const save of saves) {
+        const draft = drafts.get(save.issueId);
+        if (!draft) continue;
+        folded.add(save.entry.mutation_id);
+        const next = foldSave(draft, save);
+        if (next === draft) continue;
+        drafts.set(save.issueId, next);
+        changed.set(save.issueId, next);
+      }
+      if (folded.size === 0) return;
       await removeMutations(db, [...folded]);
       await db.drafts.bulkPut([...changed.values()]);
     });
+    if (folded.size === 0) return pending;
     for (const draft of changed.values()) this.draftStore.set(draft);
     for (const mutationId of folded) {
       this.layerStates.delete(mutationId);
@@ -1227,5 +1821,51 @@ export class SyncEngine {
     if (!waiter) return;
     this.waiters.delete(mutationId);
     waiter.resolve(outcome);
+  }
+
+  /**
+   * Another tab queued a change (#580), or marked, discarded or sent a refused one (#678): shows the queue as stored
+   * now, without a request. Reads the confirmed copy
+   * again too when another tab pulled since, or what that pull covered would flicker back. Waits for the sync lock, so
+   * no push or pull of this tab is between storing its results and showing them.
+   */
+  refreshQueue(): Promise<void> {
+    this.queueRefresh ??= this.withSyncLock(async () => {
+      // What is queued from here on needs another read.
+      this.queueRefresh = null;
+      if (this.closed) return;
+      const { db } = this;
+      const readAt = ++this.epoch;
+      const tables = [...ENTITY_TABLES.map((entity) => db[entity]), db.queue, db.meta, db.drafts];
+      const { state, unstored, queue, missed, rows, drafts } = await db.transaction('r', tables, async () => {
+        const state = await getSyncState(db);
+        // A download that could not be stored stays on screen while the database still holds no copy.
+        const unstored = this.storeState === null && state.cursor === null;
+        const missed = unstored ? [] : this.pullsUpTo(stateKey(state));
+        return {
+          state,
+          unstored,
+          queue: await readQueue(db),
+          missed,
+          rows: missed === null ? await readConfirmedRows(db) : null,
+          drafts: await readDrafts(db),
+        };
+      });
+      if (this.closed) return;
+      const layers = this.layersOf(queue, readAt);
+      // Before the rows, as in a pull: the text that refused a draft is not shown ahead of the draft.
+      this.draftStore.merge(drafts);
+      this.store.batch((tx) => {
+        if (rows) tx.replaceConfirmed(rows);
+        for (const other of missed ?? []) tx.applyPull(other);
+        tx.replaceLayers(layers);
+      });
+      if (!unstored) this.storeState = stateKey(state);
+      this.followRefused(refusedChangeOf(queue));
+      await this.refreshPending();
+    }).catch((error: unknown) => {
+      if (!this.closed) safeReportError(error);
+    });
+    return this.queueRefresh;
   }
 }

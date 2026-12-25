@@ -1,13 +1,16 @@
 'use client';
 
+import { isWorkspaceAdmin } from '@thrustq/shared';
 import { type RefObject, useEffect, useRef, useState } from 'react';
-import { failureText, soleOwnerId, type WorkspaceRole } from '../lib/members';
+import { failureText, matchingPeople, soleOwnerId, type WorkspaceRole } from '../lib/members';
 import { safeReportError } from '../lib/report-error';
 import { personLabel, useStoreStatus, useWorkspaceMembers, useWorkspaceRole } from '../lib/store';
 import type { MutationHandle } from '../lib/sync';
 import { useConnectionGuard, useSyncEngine, useSyncIdentity, useSyncStatus } from '../lib/sync/provider';
 import { toast } from '../lib/toast';
+import { useFocusAfterRemoval } from '../lib/use-focus-after-removal';
 import { MemberRow } from './member-row';
+import { MemberSearch } from './member-search';
 import { PendingInvitations } from './pending-invitations';
 import { RemoveMemberDialog } from './remove-member-dialog';
 import { ShellContent } from './shell-content';
@@ -18,11 +21,12 @@ type Removal = { userId: string; returnFocus: RefObject<HTMLElement | null> };
 
 /**
  * The workspace members page, `[WS-MEMBERS]` (F15, #95), opened from the workspace menu. The list is the synced
- * `workspace_member` and `user` rows, so it shows at once and offline. An owner changes a role from the role button or
+ * `workspace_member` and `user` rows, so it shows at once and offline. An owner or admin changes a role from the role button or
  * "⋯" and removes someone behind the impact dialog; both are online mutations, so offline they are disabled with
  * "Needs a connection" and the row shows the new role only after the server applied it. The last owner can be neither
  * demoted nor removed (D10): that is read from the synced rows, the server refuses it too. A member sees the same list
- * read-only. An owner also sees the pending invitations below the list (#98).
+ * read-only. Admins (#715) manage it like owners, except for owners. Both also see the pending invitations below the list
+ * (#98).
  */
 export function MembersPage() {
   const identity = useSyncIdentity();
@@ -37,12 +41,15 @@ export function MembersPage() {
   /** The person whose removal was confirmed and has no answer yet. */
   const removalInFlight = useRef<string | null>(null);
 
-  const owner = viewerRole === 'owner';
+  const manages = isWorkspaceAdmin(viewerRole);
   const guard = useConnectionGuard();
   const { online } = guard;
   const offline = !online && sync.stopped === null;
   const unavailable = guard.unavailable ?? null;
   const soleOwner = soleOwnerId(people);
+  const [query, setQuery] = useState('');
+  const shown = matchingPeople(people, query);
+  const rows = useFocusAfterRemoval(shown.map((person) => person.user.id));
 
   // A change shows as made until the server's answer reaches the local copy.
   useEffect(() => {
@@ -131,28 +138,36 @@ export function MembersPage() {
         {storeStatus === 'loading' || !identity ? (
           <SkeletonList />
         ) : (
-          <ul aria-label="Members" className="flex max-w-760 flex-col gap-2 p-16 pb-0">
-            {people.map((person) => {
-              const userId = person.user.id;
-              const name = personLabel(person.user);
-              return (
-                <MemberRow
-                  key={userId}
-                  person={person}
-                  role={pending[userId] ?? person.membership.role}
-                  isYou={userId === identity.userId}
-                  canManage={owner}
-                  soleOwner={userId === soleOwner}
-                  unavailable={unavailable}
-                  busy={userId in pending}
-                  onSetRole={(role) => void setRole(userId, name, role)}
-                  onRemove={(returnFocus) => setRemoval({ userId, returnFocus })}
-                />
-              );
-            })}
-          </ul>
+          <>
+            <MemberSearch query={query} onQueryChange={setQuery} found={shown.length} />
+            <ul
+              aria-label="Members"
+              onFocus={rows.onFocus}
+              onBlur={rows.onBlur}
+              className="flex max-w-760 flex-col gap-2 p-16 pb-0"
+            >
+              {shown.map((person) => {
+                const userId = person.user.id;
+                const name = personLabel(person.user);
+                return (
+                  <MemberRow
+                    key={userId}
+                    person={person}
+                    role={pending[userId] ?? person.membership.role}
+                    isYou={userId === identity.userId}
+                    viewerRole={viewerRole}
+                    soleOwner={userId === soleOwner}
+                    unavailable={unavailable}
+                    busy={userId in pending}
+                    onSetRole={(role) => void setRole(userId, name, role)}
+                    onRemove={(returnFocus) => setRemoval({ userId, returnFocus })}
+                  />
+                );
+              })}
+            </ul>
+          </>
         )}
-        <PendingInvitations owner={owner} />
+        <PendingInvitations manages={manages} />
       </ShellContent>
       {removal && removing && (
         <RemoveMemberDialog

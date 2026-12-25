@@ -1,10 +1,25 @@
+import { createHmac } from 'node:crypto';
 import type { INestApplication } from '@nestjs/common';
-import { apiErrorSchema, currentUserSchema } from '@thrustq/shared';
+import {
+  apiErrorSchema,
+  attachmentSchema,
+  currentPictureSchema,
+  currentUserSchema,
+  githubIntegrationWithSecretSchema,
+  userSessionListSchema,
+} from '@thrustq/shared';
+import { sentryIntegrationStateSchema } from '@thrustq/shared/sentry';
+import { eq, isNotNull, ne } from 'drizzle-orm';
+import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { TEST_USER_HEADER } from '../actor/actor-resolver.js';
+import { SessionService } from '../auth/session.service.js';
+import { documentVersion, issue, issueGitLink, project, pushSubscription, session } from '../database/schema.js';
 import { createInvitationToken, hashInvitationToken } from '../invitation/invitation-token.js';
 import { deriveUnsubscribeKey, signUnsubscribeToken } from '../notification-digest/unsubscribe-token.js';
 import { hasTestDatabase, setupTestDatabase } from '../test/database.js';
 import { createInvitation } from '../test/factories.js';
+import { pngBytes } from '../test/pictures.js';
 import {
   as,
   createWorld,
@@ -27,7 +42,9 @@ import {
 
 /** What the owner of W alone may read in the export: the rows of the world that the owner may receive. */
 const exportedByOwner = (row: TrackedRow) =>
-  row.workspace === 'W' && row.to.includes('owner') && ['team', 'project', 'issue', 'comment'].includes(row.entity); // personal rows (saved views, markers) are not workspace data
+  row.workspace === 'W' &&
+  row.to.includes('owner') &&
+  ['team', 'project', 'issue', 'comment', 'document', 'document_comment'].includes(row.entity); // personal rows (saved views, markers) are not workspace data
 
 describe.runIf(hasTestDatabase)('leak suite: routes that read workspace data', () => {
   const database = setupTestDatabase();
@@ -271,6 +288,281 @@ describe.runIf(hasTestDatabase)('leak suite: routes that read workspace data', (
     });
   });
 
+  describe('GET /api/auth/sessions, DELETE /api/auth/sessions and DELETE /api/auth/sessions/{sessionId}', () => {
+    it('lists only the person’s own sessions and ends only those, whatever their role in any workspace', async () => {
+      const made = await Promise.all(
+        viewers.map((viewer) =>
+          database.db.transaction((tx) =>
+            app.get(SessionService).create(tx, world.people[viewer], `zq-agent ${viewer}`),
+          ),
+        ),
+      );
+      expect(made).toHaveLength(viewers.length);
+      const rows = await database.db.select({ id: session.id, userId: session.userId }).from(session);
+      const sessionOf = (viewer: Viewer) => {
+        const row = rows.find((candidate) => candidate.userId === world.people[viewer]);
+        if (!row) throw new Error(`${viewer} has no session`);
+        return row.id;
+      };
+      for (const viewer of viewers) {
+        const response = await as_(viewer).get('/api/auth/sessions');
+        expect(response.status, label(viewer)).toBe(200);
+        const listed = userSessionListSchema.parse(response.body).sessions;
+        expect(
+          listed.map((row) => row.id),
+          label(viewer),
+        ).toEqual([sessionOf(viewer)]);
+        expectNothingHidden(viewer, response.text);
+        // Nobody else's session is theirs to end, not even the owner's to end a member's.
+        for (const other of viewers.filter((candidate) => candidate !== viewer)) {
+          const refused = await as_(viewer).delete(`/api/auth/sessions/${sessionOf(other)}`);
+          expect(refused.status, `${label(viewer)} ending the session of ${other}`).toBe(404);
+        }
+      }
+      expect((await as_(null).get('/api/auth/sessions')).status).toBe(401);
+      expect((await as_(null).delete('/api/auth/sessions')).status).toBe(401);
+      expect((await as_('teamMember').delete('/api/auth/sessions')).status).toBe(200);
+      const revoked = await database.db
+        .select({ userId: session.userId })
+        .from(session)
+        .where(isNotNull(session.revokedAt));
+      expect(revoked.map((row) => row.userId)).toEqual([world.people.teamMember]);
+    });
+  });
+
+  describe('GET /api/push/config, PUT /api/push/subscriptions and DELETE /api/push/subscriptions', () => {
+    // This app has no VAPID keys, the default: `push/push.spec.ts` covers them with keys.
+    it('says push is off to everyone signed in, takes no subscription, and removes only the person’s own', async () => {
+      const [made] = await database.db
+        .insert(session)
+        .values({
+          userId: world.people.teamMember,
+          tokenHash: Buffer.alloc(32, 7),
+          expiresAt: new Date(Date.now() + 60_000),
+        })
+        .returning({ id: session.id });
+      const endpoint = 'https://push.example.com/send/zq-endpoint';
+      await database.db.insert(pushSubscription).values({
+        userId: world.people.teamMember,
+        sessionId: made?.id as string,
+        endpoint,
+        p256dh: `B${'A'.repeat(86)}`,
+        auth: 'A'.repeat(22),
+      });
+      const subscription = { endpoint, keys: { p256dh: `B${'A'.repeat(86)}`, auth: 'A'.repeat(22) } };
+      const remove = (viewer: Viewer | null) => as_(viewer).delete('/api/push/subscriptions').send({ endpoint });
+      for (const viewer of viewers) {
+        const configured = await as_(viewer).get('/api/push/config');
+        expect(configured.body, label(viewer)).toEqual({ public_key: null });
+        const put = await as_(viewer).put('/api/push/subscriptions', subscription);
+        expect(put.status, label(viewer)).toBe(404);
+        expectAbsent(put.text, 'zq-', label(viewer));
+        if (viewer === 'teamMember') continue;
+        const removed = await remove(viewer);
+        expect(removed.body, label(viewer)).toEqual({ status: 'unsubscribed' });
+        expect(await database.db.select().from(pushSubscription), label(viewer)).toHaveLength(1);
+      }
+      expect((await as_(null).get('/api/push/config')).status).toBe(401);
+      expect((await as_(null).put('/api/push/subscriptions', subscription)).status).toBe(401);
+      expect((await remove(null)).status).toBe(401);
+      expect((await remove('teamMember')).status).toBe(200);
+      expect(await database.db.select().from(pushSubscription)).toEqual([]);
+      await database.db.delete(session).where(eq(session.id, made?.id as string));
+    });
+  });
+
+  describe('POST /api/issues/{issueId}/attachments, POST /api/workspaces/{workspaceId}/attachments, GET /api/attachments/{attachmentId} and DELETE /api/attachments/{attachmentId}', () => {
+    const inW = (viewer: Viewer) =>
+      ['owner', 'teamMember', 'projectMember', 'nonMember', 'otherTeamMember'].includes(viewer);
+    const add = (viewer: Viewer | null, path: string) => {
+      const call = request(app.getHttpServer()).post(path).set('Content-Type', 'application/octet-stream');
+      if (viewer) call.set(TEST_USER_HEADER, world.people[viewer]);
+      return call.send('zq-file-bytes');
+    };
+    const idOf = (body: unknown) => attachmentSchema.parse(body).id;
+    const onIssue = (issueId: string) => `/api/issues/${issueId}/attachments`;
+
+    it('lets a file be added and read by exactly those who may see its issue', async () => {
+      // Each issue with who sees it now: the moved ones go by where they are.
+      const issues = {
+        P: world.ids.issueP,
+        S: world.ids.issueS,
+        B: world.ids.issueB,
+        'S moved to P': world.ids.issueSToP,
+        'P moved to S': world.ids.issuePToS,
+      };
+      for (const [name, issueId] of Object.entries(issues)) {
+        const file = idOf((await add('owner', onIssue(issueId)).expect(201)).body);
+        for (const viewer of viewers) {
+          const sees = (await as_(viewer).get(`/api/issues/${issueId}`)).status === 200;
+          const answer = await as_(viewer).get(`/api/attachments/${file}`);
+          expect(answer.status, `${label(viewer)} reading a file of ${name}`).toBe(sees ? 200 : 404);
+          expect((await add(viewer, onIssue(issueId))).status, `${label(viewer)} adding to ${name}`).toBe(
+            sees ? 201 : 404,
+          );
+        }
+        expect((await as_(null).get(`/api/attachments/${file}`)).status).toBe(401);
+        expect((await add(null, onIssue(issueId))).status).toBe(401);
+      }
+      // A guess is the same answer as a file that may not be seen.
+      expect((await as_('owner').get(`/api/attachments/${world.workspaceId}`)).status).toBe(404);
+    });
+
+    it('lets only a current member add a file to a workspace, and only that person read or delete it', async () => {
+      const path = `/api/workspaces/${world.workspaceId}/attachments`;
+      for (const viewer of viewers) {
+        expect((await add(viewer, path)).status, label(viewer)).toBe(inW(viewer) ? 201 : 404);
+      }
+      expect((await add(null, path)).status).toBe(401);
+      const file = idOf((await add('teamMember', path).expect(201)).body);
+      for (const viewer of viewers) {
+        const mine = viewer === 'teamMember';
+        expect((await as_(viewer).get(`/api/attachments/${file}`)).status, label(viewer)).toBe(mine ? 200 : 404);
+        if (!mine) expect((await as_(viewer).delete(`/api/attachments/${file}`)).status, label(viewer)).toBe(404);
+      }
+      expect((await as_(null).delete(`/api/attachments/${file}`)).status).toBe(401);
+      expect((await as_('teamMember').delete(`/api/attachments/${file}`)).status).toBe(200);
+    });
+
+    it('lets only who sees the issue delete its file, and of them only its adder or an owner', async () => {
+      for (const viewer of viewers) {
+        const file = idOf((await add('owner', onIssue(world.ids.issueS)).expect(201)).body);
+        const sees = (await as_(viewer).get(`/api/attachments/${file}`)).status === 200;
+        const status = (await as_(viewer).delete(`/api/attachments/${file}`)).status;
+        expect(status, label(viewer)).toBe(!sees ? 404 : viewer === 'owner' ? 200 : 403);
+      }
+    });
+  });
+
+  describe('POST /api/documents/{documentId}/attachments, GET /api/documents/{documentId}/versions, GET /api/documents/{documentId}/versions/{versionId} and GET /api/workspaces/{workspaceId}/documents/trash', () => {
+    /** Each document of the world, with who sees it. */
+    const documents = () => world.rows.filter((row) => row.entity === 'document' && row.workspace === 'W');
+    const addTo = (viewer: Viewer | null, documentId: string) => {
+      const call = request(app.getHttpServer())
+        .post(`/api/documents/${documentId}/attachments`)
+        .set('Content-Type', 'application/octet-stream');
+      if (viewer) call.set(TEST_USER_HEADER, world.people[viewer]);
+      return call.send('zq-file-bytes');
+    };
+
+    it('lets a file be added to a document and read by exactly those who see it', async () => {
+      for (const row of documents().filter((entry) => entry.to.length > 0 && !entry.name.includes('archived'))) {
+        const file = attachmentSchema.parse((await addTo('owner', row.id).expect(201)).body).id;
+        for (const viewer of viewers) {
+          const sees = row.to.includes(viewer);
+          const read = await as_(viewer).get(`/api/attachments/${file}`);
+          expect(read.status, `${label(viewer)} reading a file of ${row.name}`).toBe(sees ? 200 : 404);
+          expect((await addTo(viewer, row.id)).status, `${label(viewer)} adding to ${row.name}`).toBe(sees ? 201 : 404);
+        }
+        expect((await addTo(null, row.id)).status).toBe(401);
+      }
+    });
+
+    it('gives the history of a document to exactly those who see it, and none of one in the trash', async () => {
+      // A save of the owner's, so that the documents of the world have a version to guess at.
+      const planted = new Map<string, string>();
+      for (const row of documents()) {
+        const [version] = await database.db
+          .insert(documentVersion)
+          .values({
+            documentId: row.id,
+            title: 'zq-version-title',
+            content: 'zq-version-text',
+            authorId: world.people.owner,
+          })
+          .returning({ id: documentVersion.id });
+        planted.set(row.id, version?.id ?? '');
+      }
+      for (const row of documents()) {
+        for (const viewer of viewers) {
+          const sees = row.to.includes(viewer);
+          for (const path of [
+            `/api/documents/${row.id}/versions`,
+            `/api/documents/${row.id}/versions/${planted.get(row.id)}`,
+          ]) {
+            const answer = await as_(viewer).get(path);
+            expect(answer.status, `${label(viewer)} on ${row.name}`).toBe(sees ? 200 : 404);
+            if (!sees) expectAbsent(answer.text, 'zq-version', `${label(viewer)} on ${row.name}`);
+          }
+        }
+        expect((await as_(null).get(`/api/documents/${row.id}/versions`)).status).toBe(401);
+      }
+      // A version is read only under its own document.
+      const other = planted.get(world.ids.documentS);
+      expect((await as_('owner').get(`/api/documents/${world.ids.documentP}/versions/${other}`)).status).toBe(404);
+    });
+
+    it('lists in the trash only what the person sees the place of', async () => {
+      const path = `/api/workspaces/${world.workspaceId}/documents/trash`;
+      for (const viewer of viewers) {
+        const answer = await as_(viewer).get(path);
+        const member = ['owner', 'teamMember', 'projectMember', 'nonMember', 'otherTeamMember'].includes(viewer);
+        expect(answer.status, label(viewer)).toBe(member ? 200 : 404);
+        const sees = ['owner', 'teamMember', 'projectMember'].includes(viewer);
+        if (sees) expectPresent(answer.text, 'zq-document-trashed', label(viewer));
+        else expectAbsent(answer.text, 'zq-document-trashed', label(viewer));
+      }
+      expect((await as_(null).get(path)).status).toBe(401);
+    });
+  });
+
+  describe('PUT /api/me/avatar, DELETE /api/me/avatar, PUT /api/workspaces/{workspaceId}/logo, DELETE /api/workspaces/{workspaceId}/logo and GET /api/pictures/{pictureId}', () => {
+    const inW = (viewer: Viewer) =>
+      ['owner', 'teamMember', 'projectMember', 'nonMember', 'otherTeamMember'].includes(viewer);
+    /** Who is or was in W, so their picture is named there. */
+    const namedInW = (viewer: Viewer) => inW(viewer) || viewer === 'former';
+    const put = (viewer: Viewer | null, path: string) => {
+      const call = request(app.getHttpServer()).put(path).set('Content-Type', 'image/png');
+      if (viewer) call.set(TEST_USER_HEADER, world.people[viewer]);
+      return call.send(pngBytes());
+    };
+    const idOf = (body: unknown) => currentPictureSchema.parse(body).pictureId as string;
+    const logoPath = () => `/api/workspaces/${world.workspaceId}/logo`;
+
+    it('gives a logo to the workspace’s members only, and an avatar to its person and those who share a workspace', async () => {
+      const logo = idOf((await put('owner', logoPath()).expect(200)).body);
+      const foreignLogo = idOf(
+        (await put('outsider', `/api/workspaces/${world.otherWorkspaceId}/logo`).expect(200)).body,
+      );
+      const avatars = new Map<Viewer, string>();
+      for (const viewer of viewers) {
+        avatars.set(viewer, idOf((await put(viewer, '/api/me/avatar').expect(200)).body));
+      }
+      const status = async (viewer: Viewer, id: string) => (await as_(viewer).get(`/api/pictures/${id}`)).status;
+
+      for (const viewer of viewers) {
+        expect(await status(viewer, logo), `${label(viewer)}: the logo`).toBe(inW(viewer) ? 200 : 404);
+        expect(await status(viewer, foreignLogo), `${label(viewer)}: the other logo`).toBe(
+          viewer === 'outsider' ? 200 : 404,
+        );
+        for (const [person, id] of avatars) {
+          const may = person === viewer || (inW(viewer) && namedInW(person));
+          expect(await status(viewer, id), `${label(viewer)}: the avatar of ${person}`).toBe(may ? 200 : 404);
+        }
+      }
+      expect((await as_(null).get(`/api/pictures/${logo}`)).status).toBe(401);
+      // A guess is the same answer as a picture that may not be seen.
+      expect((await as_('owner').get(`/api/pictures/${world.workspaceId}`)).status).toBe(404);
+    });
+
+    it('lets only an owner of the workspace change its logo, and only a person their own avatar', async () => {
+      for (const viewer of viewers) {
+        const expected = inW(viewer) ? 403 : 404;
+        if (viewer !== 'owner') {
+          expect((await put(viewer, logoPath())).status, `${label(viewer)} setting the logo`).toBe(expected);
+          expect((await as_(viewer).delete(logoPath())).status, `${label(viewer)} removing the logo`).toBe(expected);
+        }
+        // The route names nobody: it is always the caller's own.
+        expect((await as_(viewer).delete('/api/me/avatar')).status, label(viewer)).toBe(200);
+      }
+      expect((await put(null, logoPath())).status).toBe(401);
+      expect((await put(null, '/api/me/avatar')).status).toBe(401);
+      expect((await as_(null).delete('/api/me/avatar')).status).toBe(401);
+      expect((await as_(null).delete(logoPath())).status).toBe(401);
+      expect((await as_('owner').delete(logoPath())).status).toBe(200);
+    });
+  });
+
   describe('GET /api/auth/me', () => {
     it('names the person’s own workspace and role, and never another workspace’s, a former one’s or a private row', async () => {
       for (const viewer of viewers) {
@@ -284,6 +576,141 @@ describe.runIf(hasTestDatabase)('leak suite: routes that read workspace data', (
         expectNothingHidden(viewer, response.text);
         if (viewer !== 'outsider') expectAbsent(response.text, 'zq-foreign', 'answer');
       }
+    });
+  });
+
+  describe('POST /api/integrations/github/{integrationId}/webhook', () => {
+    it('writes only in the integration’s workspace, and answers nothing about any issue', async () => {
+      const connect = async (viewer: Viewer) => {
+        const response = await as_(viewer).post('/api/integrations/github');
+        expect(response.status, label(viewer)).toBe(201);
+        const { integration, secret } = githubIntegrationWithSecretSchema.parse(response.body);
+        return { path: new URL(integration.webhookUrl).pathname, secret };
+      };
+      // Workspace X, whose owner names everything of W it can think of.
+      const theirs = await connect('outsider');
+      const words = world.rows.filter((row) => row.workspace === 'W').flatMap((row) => row.needles);
+      const keys = (await database.db.select({ prefix: project.prefix, id: project.id }).from(project)).flatMap(
+        ({ prefix }) => [1, 2, 3, 4, 5].map((number) => `${prefix}-${number}`),
+      );
+      const payload = JSON.stringify({
+        action: 'closed',
+        repository: { full_name: 'acme/app', default_branch: 'main' },
+        pull_request: {
+          number: 77,
+          title: 'zq-hostile',
+          body: `fixes ${keys.join(', ')}`,
+          state: 'closed',
+          merged: true,
+          html_url: 'https://github.com/acme/app/pull/77',
+          updated_at: '2026-06-01T00:00:00Z',
+          user: { login: 'someone' },
+          head: { ref: 'x' },
+          base: { ref: 'main' },
+        },
+      });
+      const ofW = () =>
+        database.db
+          .select({ id: issue.id, status: issue.status })
+          .from(issue)
+          .innerJoin(project, eq(project.id, issue.projectId))
+          .where(eq(project.workspaceId, world.workspaceId))
+          .orderBy(issue.id);
+      const linksOfW = () =>
+        database.db.select().from(issueGitLink).where(eq(issueGitLink.workspaceId, world.workspaceId));
+      const before = { issues: await ofW(), links: await linksOfW() };
+
+      const send = (path: string, secret: string) =>
+        as_(null)
+          .raw(path, payload)
+          .set('content-type', 'application/json')
+          .set('x-github-event', 'pull_request')
+          .set('x-hub-signature-256', `sha256=${createHmac('sha256', secret).update(payload).digest('hex')}`);
+      const accepted = await send(theirs.path, theirs.secret);
+      expect(accepted.status).toBe(200);
+      expect(accepted.body).toEqual({ status: 'ok' });
+      for (const needle of words) expectAbsent(accepted.text, needle, 'answer');
+
+      // And W's own endpoint doesn't take X's secret.
+      const ours = await connect('owner');
+      expect((await send(ours.path, theirs.secret)).status).toBe(401);
+      expect({ issues: await ofW(), links: await linksOfW() }).toEqual(before);
+    });
+  });
+
+  describe('POST /api/integrations/gitlab/{integrationId}/webhook', () => {
+    it('writes only in the integration’s workspace, and answers nothing about any issue', async () => {
+      const read = async (viewer: Viewer) => {
+        // The workspaces are connected by the GitHub test above.
+        const response = await as_(viewer).post('/api/integrations/github/rotate-secret');
+        expect(response.status, label(viewer)).toBe(200);
+        const { integration, gitlabToken } = githubIntegrationWithSecretSchema.parse(response.body);
+        return { path: new URL(integration.gitlabWebhookUrl).pathname, token: gitlabToken };
+      };
+      const theirs = await read('outsider');
+      const ours = await read('owner');
+      const keys = (await database.db.select({ prefix: project.prefix, id: project.id }).from(project)).flatMap(
+        ({ prefix }) => [1, 2, 3, 4, 5].map((number) => `${prefix}-${number}`),
+      );
+      const payload = JSON.stringify({
+        ref: 'refs/heads/main',
+        after: 'a'.repeat(40),
+        project: { path_with_namespace: 'acme/app', web_url: 'https://gitlab.com/acme/app', default_branch: 'main' },
+        commits: [
+          { id: 'a'.repeat(40), message: `zq-hostile fixes ${keys.join(', ')}`, url: 'https://gitlab.com/acme/app' },
+        ],
+      });
+      const linksOfW = () =>
+        database.db.select().from(issueGitLink).where(eq(issueGitLink.workspaceId, world.workspaceId));
+      const before = await linksOfW();
+      const send = (path: string, token: string) =>
+        as_(null)
+          .raw(path, payload)
+          .set('content-type', 'application/json')
+          .set('x-gitlab-event', 'Push Hook')
+          .set('x-gitlab-token', token);
+      const accepted = await send(theirs.path, theirs.token);
+      expect(accepted.status).toBe(200);
+      expect(accepted.body).toEqual({ status: 'ok' });
+      // W's own endpoint doesn't take X's token.
+      expect((await send(ours.path, theirs.token)).status).toBe(401);
+      expect(await linksOfW()).toEqual(before);
+    });
+  });
+
+  describe('POST /api/integrations/sentry/{integrationId}/webhook', () => {
+    it('makes an issue only in the integration’s workspace, and answers nothing about it', async () => {
+      const secret = 'zq-sentry-client-secret-of-x';
+      const [own] = await database.db
+        .select({ id: project.id })
+        .from(project)
+        .where(ne(project.workspaceId, world.workspaceId))
+        .limit(1);
+      const saved = await as_('outsider').put('/api/integrations/sentry', {
+        projectId: own?.id,
+        clientSecret: secret,
+      });
+      expect(saved.status, saved.text).toBe(200);
+      const { integration } = sentryIntegrationStateSchema.parse(saved.body);
+      const issuesOfW = () =>
+        database.db
+          .select({ id: issue.id })
+          .from(issue)
+          .innerJoin(project, eq(project.id, issue.projectId))
+          .where(eq(project.workspaceId, world.workspaceId));
+      const before = await issuesOfW();
+      const payload = JSON.stringify({
+        action: 'triggered',
+        data: { event: { issue_id: '1', title: 'zq-hostile' } },
+      });
+      const answer = await as_(null)
+        .raw(new URL(integration?.webhookUrl ?? '').pathname, payload)
+        .set('content-type', 'application/json')
+        .set('sentry-hook-resource', 'event_alert')
+        .set('sentry-hook-signature', createHmac('sha256', secret).update(payload).digest('hex'));
+      expect(answer.status).toBe(200);
+      expect(answer.body).toEqual({ status: 'ok' });
+      expect(await issuesOfW()).toEqual(before);
     });
   });
 });

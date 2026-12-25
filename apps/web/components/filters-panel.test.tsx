@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getAnnouncements, resetAnnouncements } from '../lib/announce';
@@ -85,15 +85,28 @@ describe('the filters panel beside the list', () => {
       'Due date',
       'Created',
       'Updated',
+      // Milestone and Parent are left out while there is nothing to choose.
+      'Relation',
+      'Subscriber',
+      'Content',
+      'Completed',
     ]);
     expect(header('Status').getAttribute('aria-expanded')).toBe('true');
     expect(header('Label').getAttribute('aria-expanded')).toBe('true');
     expect(header('Priority').getAttribute('aria-expanded')).toBe('false');
     expect(header('Assignee').getAttribute('aria-expanded')).toBe('false');
     expect(header('Project').getAttribute('aria-expanded')).toBe('false');
-    for (const name of ['Creator', 'Cycle', 'Due date', 'Created', 'Updated']) {
+    for (const name of ['Creator', 'Cycle', 'Due date', 'Created', 'Updated', 'Relation']) {
       expect(header(name).getAttribute('aria-expanded'), name).toBe('false');
     }
+  });
+
+  // Its radios are `sr-only`, absolute: from outside an unpositioned scroll box they stretch the document (#589).
+  it('scrolls its sections in a positioned box', async () => {
+    const user = open('team');
+    await user.click(toggle());
+    const box = panel().querySelector('.overflow-y-auto') as HTMLElement;
+    expect(box.classList.contains('relative')).toBe(true);
   });
 
   it('moves focus to the first section header when it opens', async () => {
@@ -113,6 +126,7 @@ describe('the filters panel beside the list', () => {
       'In Review',
       'Done',
       'Canceled',
+      'Duplicate',
     ]);
     const label = within(screen.getByRole('group', { name: 'Label' }));
     expect(label.getAllByRole('checkbox').map((box) => box.closest('label')?.textContent)).toEqual([
@@ -170,7 +184,7 @@ describe('the filters panel beside the list', () => {
     expect(header('Status').getAttribute('aria-expanded')).toBe('false');
     expect(header('Priority').getAttribute('aria-expanded')).toBe('true');
     expect(window.localStorage.getItem('thrustq:filter-sections')).toBe(
-      '{"collapsed":["status","assignee","creator","project","cycle","due_date","created","updated"]}',
+      '{"collapsed":["status","assignee","creator","project","cycle","due_date","created","updated","team","milestone","parent","relation","team_status","estimate","subscriber","content","completed","sla"]}',
     );
     // A new page load reads it from storage.
     cleanup();
@@ -209,7 +223,7 @@ describe('the filters panel beside the list', () => {
     await user.click(toggle());
     expect(document.activeElement).toBe(header('Status'));
     const order: string[] = [];
-    for (let i = 0; i < 9; i++) {
+    for (let i = 0; i < 10; i++) {
       await user.tab();
       const el = document.activeElement as HTMLElement;
       order.push(el.textContent || (el as HTMLInputElement).labels?.[0]?.textContent || '');
@@ -223,6 +237,7 @@ describe('the filters panel beside the list', () => {
       'In Review',
       'Done',
       'Canceled',
+      'Duplicate',
       'Priority',
       'Label',
     ]);
@@ -355,7 +370,7 @@ describe('which sections a page has', () => {
     const user = open('project');
     await user.click(toggle());
     expect(within(panel()).queryByRole('button', { name: 'Project' })).toBeNull();
-    expect(within(panel()).getAllByRole('heading', { level: 3 })).toHaveLength(9);
+    expect(within(panel()).getAllByRole('heading', { level: 3 })).toHaveLength(13);
   });
 
   it('a team with one project has no Project section either', async () => {
@@ -381,6 +396,10 @@ describe('which sections a page has', () => {
       'Due date',
       'Created',
       'Updated',
+      'Relation',
+      'Subscriber',
+      'Content',
+      'Completed',
     ]);
     await user.click(header('Project'));
     const projects = within(screen.getByRole('group', { name: 'Project' }))
@@ -404,7 +423,7 @@ describe('the filters panel as an overlay', () => {
     await user.click(toggle());
     const dialog = await screen.findByRole('dialog', { name: 'Filters' });
     expect(screen.queryByRole('complementary')).toBeNull();
-    expect(within(dialog).getAllByRole('heading', { level: 3 })).toHaveLength(10);
+    expect(within(dialog).getAllByRole('heading', { level: 3 })).toHaveLength(14);
     expect(within(dialog).getByRole('button', { name: 'Close filters' })).toBeTruthy();
     expect(within(dialog).getByRole('button', { name: 'Show 5 issues' })).toBeTruthy();
     await user.click(within(dialog).getByRole('checkbox', { name: 'Todo' }));
@@ -441,6 +460,17 @@ describe('the filters panel as an overlay', () => {
     const user = open('team');
     await user.click(toggle());
     expect(await screen.findByRole('dialog', { name: 'Filters' })).toBeTruthy();
+  });
+
+  it('puts focus on the toggle after Esc also when opening it left focus on the body, as a tap does', async () => {
+    setViewportWidth(390, 'coarse');
+    const user = open('team');
+    const button = toggle();
+    fireEvent.click(button);
+    await screen.findByRole('dialog', { name: 'Filters' });
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await waitFor(() => expect(document.activeElement).toBe(button));
   });
 
   it('becomes the card when the window grows past 1024 px while open', async () => {

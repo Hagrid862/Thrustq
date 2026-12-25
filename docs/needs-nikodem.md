@@ -48,6 +48,8 @@ Blocks: nothing. `railway config apply` sets `TRUSTED_PROXY_HOPS=1` on `api`; yo
 
 ## #183 Background jobs on the `api` service
 
+Step 1 is done: the `Job runner started` log line is there.
+
 Blocks: nothing. The job runner (pg-boss) runs inside the `api` process: no new service and no new variable. `railway config apply` sets `RAILWAY_DEPLOYMENT_DRAINING_SECONDS=30` on `api`, so a deploy lets running jobs finish before the old instance is killed. The pre-deploy step creates pg-boss's `pgboss` schema in the database. Once, after the first deploy (#141):
 
 1. In the `api` service's deploy logs, find `Job runner started: maintenance.cleanup`. If the API fails to start with a pg-boss error instead, tell an agent, referencing #183.
@@ -83,6 +85,16 @@ Blocks: nothing. The endpoints work and are tested without it; this is the check
 2. Run the first two examples of [the issue API guide](guides/api.md) against your domain (`GET /api/auth/me`, then `GET /api/workspaces/$WS/issues?limit=3`) and check that the answers are your own issues.
 3. Make a **Read and write** token only when an agent needs it (#406), and keep it out of the repository.
 
+## #143 Turn on monitoring
+
+Blocks: closing #143. The code and the [runbook](guides/monitoring.md) are in `dev` (#538, #539) and the Sentry projects and monitors exist. The uptime monitor already watches `/api/health`; errors and backup runs are not reported from production until these are done.
+
+1. In Railway set `SENTRY_DSN` on `api` (the DSN of the Sentry project `thrustq-api`) and on `web` (of `thrustq-web`).
+2. Set `BACKUP_MONITOR_URL` on `db-backup` ([how the URL is made](guides/monitoring.md#backup-monitor)).
+3. Release `dev` into `main` when you want it ([release](guides/release.md)).
+4. Send the [test errors](guides/monitoring.md#test-error), check that both projects get an event with the release and without the address, then close #143.
+5. Check that deployment emails are on in your Railway notification settings; a spending soft limit is optional ([alerts](guides/monitoring.md#alerts)).
+
 ## #407 Run the GitHub import against production
 
 Blocks: planning in Thrustq (#403): the issues of this repository are not in the production workspace until you run it. Needs the deploy (#141) and the workspace.
@@ -117,8 +129,8 @@ Blocks: nothing in development (the server is tested against the real API and ha
 
 Blocks: nothing in development. Until you set the switch date, GitHub Issues stay the source and the old rules (`gh issue`, `Closes #N`) apply. This is the last step of the epic #403 and needs #141 (deploy), #407 (import) and #406 (MCP). The rules for agents are written already ([How work is tracked](progress-mvp.md#how-work-is-tracked)); nothing on GitHub is frozen, locked or changed until you run the commands below. Nothing is deleted at any step.
 
-1. **Run the production import** ([#407 above](#407-run-the-github-import-against-production)). Open issues are imported as Todo, so the open work moves with it: the deploy follow-ups #142 to #146, the decisions in #373 and the accessibility follow-up #391 (the dry run lists each of them as `would #142 todo`, and so on). Nothing else is needed to move them. Closed issues come as Done or Canceled.
-2. **Check the open work is there.** In Thrustq open the team and look for the seven issues (search `Imported from GitHub #142`, and so on for #143 to #146, #373, #391). Check that the header link of one of them opens its GitHub issue.
+1. **Run the production import** ([#407 above](#407-run-the-github-import-against-production)). Open issues are imported as Todo, so the open work moves with it, for example #143, #146 and the pixel comparison left in #373 (the dry run lists each of them as `would #143 todo`, and so on). Nothing else is needed to move them. Closed issues come as Done or Canceled.
+2. **Check the open work is there.** List the open issues with `gh issue list --state open`, then in Thrustq search for some of them, for example `Imported from GitHub #143`, `#146` and `#373`. Check that the header link of one of them opens its GitHub issue.
 3. **Make the tokens and add two servers** ([#406 above](#406-connect-claude-to-thrustq-through-the-mcp-server)). Keep the tokens out of the repository. The server for everyone, workers included, is read only and in the user scope; the one that can write is added only for the orchestrator's own directory (the `local` scope of `claude mcp add` is per directory):
 
    ```bash
@@ -132,14 +144,14 @@ Blocks: nothing in development. Until you set the switch date, GitHub Issues sta
 4. **Set the date.** In `docs/progress-mvp.md` replace `Planning moved to Thrustq on: not yet` by the date (`2026-MM-DD`), by hand or by telling the orchestrator, and say "the switch is on" in the thread. From then on the agents read, write and close issues in Thrustq.
 5. **Tell GitHub** (run these yourself on the switch date; an agent does not touch the issues). Set the date first: `SWITCH=2026-MM-DD`, and your Thrustq address in `THRUSTQ=https://thrustq.hagrido.com`.
 
-   Find the pinned issues (read only). Today they are the epic #403 and its five issues #404 to #408:
+   Nothing was pinned on 2026-12-22. To see whether something is pinned now (read only):
 
    ```bash
    gh api graphql -f query='query { repository(owner:"Hagrid862", name:"Thrustq") { pinnedIssues(first: 10) { nodes { issue { number title } } } } }' \
      --jq '.data.repository.pinnedIssues.nodes[].issue | "#\(.number) \(.title)"'
    ```
 
-   Put the note on the epic #403, as a comment (the pin stays, nothing is edited):
+   Put the note on the epic #403, as a comment (nothing is edited):
 
    ```bash
    gh issue comment 403 --body "Planning moved to Thrustq on $SWITCH. New work is planned in Thrustq ($THRUSTQ). The issues and the roadmap (docs/roadmap-mvp.md) here are frozen and stay readable: every issue in Thrustq that came from here starts with \`Imported from GitHub #N · <link>\`, which links back. GitHub stays for code, pull requests and CI."
@@ -164,18 +176,18 @@ If the switch goes wrong (the MCP does not work, a token leaks), set the date li
 Blocks: nothing. The [post-MVP roadmap](roadmap-post-mvp.md) is planned so that every issue can be built by an agent. These are the parts only you can do, whenever you like:
 
 1. **Decide** and tell an agent, referencing the issue:
-   - The sign-in wording: Figma's or the build's ([#373](https://github.com/Hagrid862/Thrustq/issues/373)). The other #373 items are decided (roadmap decision P18).
    - Archived projects: should their issues leave My issues and search, and should archived projects be listed and unarchived (#204)?
    - The first-user rule (D17, finding 1 of the [security review](guides/security-review-mvp.md)).
-   - Whether deleting issues is wanted (today Canceled covers it).
-   - Whether web push is ever wanted. It would need VAPID keys you generate and keep; it is not planned (roadmap decision P11).
-   - Fifteen cycle details the first cycles issues ([#419](https://github.com/Hagrid862/Thrustq/issues/419)) had to choose, listed in [cycles, open points](product/cycles.md#open-points) (points 11 to 15 are from [#426](https://github.com/Hagrid862/Thrustq/issues/426), the settings and the picker: the picker offers only the running and upcoming cycles of a team with cycles on, the Cycle row is hidden for an issue in no cycle of a team with cycles off, the row has no key of its own, the create form drops its cycle when the project is of another team, and an empty name takes a cycle's name off. There is no Figma frame for the cycle settings or the picker: they follow the settings pages and the existing pickers; points 6 to 10 are from [#421](https://github.com/Hagrid862/Thrustq/issues/421): an issue may be put in a cycle of a team with cycles off or in an ended cycle, the entry for a cycle cleared by a move names no cycle, the workspace export does not carry cycles yet, and an offline create in a cycle is dropped if its empty upcoming cycle is deleted first): days between two cycles after a start-day change, where the first cycle starts when cycles are turned on, turning off keeps the running cycle, number reuse, and a first cycle that is shorter than its length after cycles were off. Say so if one should differ.
+   - Choices made when deleting and archiving issues were built (#697, [issue lifecycle](product/issue-lifecycle.md)): anyone who sees an issue may delete and restore it; sub-issues stay when their parent is deleted; auto-close and auto-archive are off; tokens have no delete or archive route. Say so if one should differ.
+   - Choices made when label management was built (#697, [labels](product/labels.md)): any member edits labels and groups, only owners merge and delete; an issue has one label of a group; merging and deleting write no Activity; saved views are not rewritten. Say so if one should differ.
+   - Whether to turn web push on ([#704](https://github.com/Hagrid862/Thrustq/issues/704)). It is built and off: it needs a VAPID key pair you generate and keep, set as `VAPID_PUBLIC_KEY` and `VAPID_PRIVATE_KEY` on the Railway `api` service ([Web push](guides/setup.md#web-push)).
+   - 28 cycle details the cycles issues had to choose, listed in [cycles, open points](product/cycles.md#open-points) (points 1 to 5 are from [#419](https://github.com/Hagrid862/Thrustq/issues/419), 16 to 20 from [#425](https://github.com/Hagrid862/Thrustq/issues/425), the hourly job, 21 to 28 from [#427](https://github.com/Hagrid862/Thrustq/issues/427), the cycle pages; points 11 to 15 are from [#426](https://github.com/Hagrid862/Thrustq/issues/426), the settings and the picker: the picker offers only the running and upcoming cycles of a team with cycles on, the Cycle row is hidden for an issue in no cycle of a team with cycles off, the row has no key of its own, the create form drops its cycle when the project is of another team, and an empty name takes a cycle's name off. There is no Figma frame for the cycle settings or the picker: they follow the settings pages and the existing pickers; points 6 to 10 are from [#421](https://github.com/Hagrid862/Thrustq/issues/421): an issue may be put in a cycle of a team with cycles off or in an ended cycle, the entry for a cycle cleared by a move names no cycle, the workspace export carries cycles as format version 2, and an offline create in a cycle is dropped if its empty upcoming cycle is deleted first): days between two cycles after a start-day change, where the first cycle starts when cycles are turned on, turning off keeps the running cycle, number reuse, and a first cycle that is shorter than its length after cycles were off. Say so if one should differ.
    - Three relation details the first relations issue ([#424](https://github.com/Hagrid862/Thrustq/issues/424)) had to choose, decision 48 of the [sync protocol](architecture/sync-protocol.md#decisions-made-here): a relation cannot be added or removed while either issue is in an archived project (the same rule as every issue change); `A blocks B` and `B blocks A` may both exist (nothing in P15 forbids a loop, and a cycle of blocks is not checked); and a person who sees only one issue reads "another issue" in its Activity, never the other's key. Say so if one should differ.
    - Four relation details the relations-in-the-API issue ([#430](https://github.com/Hagrid862/Thrustq/issues/430)) had to choose, in [the API guide](guides/api.md#relations): adding a duplicate relation through the API or the MCP does **not** cancel the issue (P15's "mark as duplicate of" is the web screen's two mutations; an agent sends `set_issue_status` itself); the export gets a `relations` member and `version` stays `1`, because adding a member is not a break by the format's own rule; an issue answers at most 100 relations, oldest first, as it does for sub-issues; the MCP's `remove_relation` names a relation by its type and the other issue, not by an id. Say so if one should differ.
    - Adding an existing sub-issue and setting or removing a parent ([#451](https://github.com/Hagrid862/Thrustq/issues/451)): four details it had to choose, listed in [#451 Parent screens](#451-the-add-existing-sub-issue-and-set-parent-screens-have-no-figma-frame). Say so if one should differ.
    - Relations in the screens ([#429](https://github.com/Hagrid862/Thrustq/issues/429)): four details it had to choose, listed in [#429 Relations screens](#429-the-relations-screens-have-no-figma-frame). Say so if one should differ.
    - Five notification details the first notifications issue ([#431](https://github.com/Hagrid862/Thrustq/issues/431)) had to choose, decision 50 of the [sync protocol](architecture/sync-protocol.md#decisions-made-here): the in-app switch is **on** for every type when a person has set nothing (P11 only gives the email defaults); the switches are **per workspace**, not per account; a notification about an issue the person lost is hidden, not deleted, and comes back if access does; a notification keeps its comment's id after the comment is deleted (what the Inbox then shows is #436's); and subscribing, unsubscribing and reading ignore the archived state of the project. Say so if one should differ.
-2. **Look** at the new screens when they land. None has a Figma frame: inbox, notification settings, cycles, webhooks, relations, the bulk edit bar, the new filter controls. Draw them, or accept the build. The pixel comparison left in #373 needs the Figwright plugin open in Figma.
+2. **Look** at the new screens. None has a Figma frame: inbox, notification settings, cycles, webhooks, relations, the bulk edit bar, the new filter controls. Draw them, or accept the build. The pixel comparison left in #373 needs the Figwright plugin open in Figma.
 3. **Run** the Linear ([#454](https://github.com/Hagrid862/Thrustq/issues/454), [steps](#454-run-the-linear-import-against-a-real-workspace)) and Jira ([#458](https://github.com/Hagrid862/Thrustq/issues/458), [steps](#458-run-the-jira-import-against-a-real-site)) importers against real accounts, with your own keys, only if you want that data in Thrustq. They are built and tested on recorded fixtures.
 4. **Production:** nothing new to set. Email notifications ([#445](https://github.com/Hagrid862/Thrustq/issues/445)) use the Resend setup of #78 (keep click tracking off in Resend: tracked links would hand the `#token=…` of the unsubscribe page to the tracking server; and after the first real digest check that the `DKIM-Signature` of the received message lists `List-Unsubscribe` and `List-Unsubscribe-Post` in its `h=` tag, which RFC 8058 needs for the mail client's Unsubscribe button), and their unsubscribe links are signed with a key derived from `SIGN_IN_CODE_SECRET`, so changing that variable also voids the unsubscribe links already sent; webhook secrets ([#440](https://github.com/Hagrid862/Thrustq/issues/440)) are encrypted with a key derived from `SIGN_IN_CODE_SECRET`, so changing that variable means rotating every webhook secret.
 
@@ -188,7 +200,7 @@ Blocks: nothing. Filters v2 ([#422](https://github.com/Hagrid862/Thrustq/issues/
 Blocks: nothing. Relations in the issue view and the command menu ([#429](https://github.com/Hagrid862/Thrustq/issues/429)) are built from the design documents, not from a frame: the Relations block follows the sub-issues rows, the blocked icon is Tabler's `ban`, and the issue menu and `⌘K` use the same four commands. What was built is in [components.md](design/components.md#issue-view-blocks-38-page-components-21604) and [icons.md](design/icons.md). Draw it in Figma or accept the build. Four details the roadmap does not decide, so the build chose:
 
 1. **"Duplicated by" is shown.** P15 names "duplicate of" only. The other end of a duplicate (the issue that was duplicated) needs a place and a remove button, so its block has a fifth group "Duplicated by". Without it that side could not remove the relation.
-2. **"Mark as duplicate of" is two mutations, not atomic** (as decision 48 of the sync protocol says): the relation, then Canceled. If the server refuses the relation (an archived project, an issue that lost visibility) the issue is still canceled. Removing a duplicate relation later does not undo the cancel; the status is changed back like any status.
+2. **"Mark as duplicate of" was two mutations** (the relation, then Canceled). Since #708 it is one, `issue.mark_duplicate`, which gives the status Duplicate. Removing a duplicate relation later does not change the status back; it is changed like any status.
 3. **The blocked icon ignores the issue's own status.** It shows while a blocker is open, also on an issue that is Done or Canceled itself (P15 says "an open blocker", nothing else). Say so if closed issues should not show it.
 4. **Adding is from `⌘K` and the issue menu only** (the issue's scope). The Relations block has no "Add relation" button, and there is no shortcut key: P15 and the shortcut table name none.
 
@@ -218,7 +230,7 @@ Blocks: nothing in development. The importer is built and tested on recorded fix
    node scripts/import-linear/src/main.ts --verify              # all match; check the 20 listed issues by hand
    ```
 
-4. Decide the [open points](guides/import-linear.md#open-points) (Triage as Backlog, relations as header text, archived issues included) if one should differ, then revoke both keys.
+4. Decide the [open points](guides/import-linear.md#open-points) (Triage as Backlog, relations both as Thrustq relations and as header text, archived issues included) if one should differ, then revoke both keys.
 
 ## #458 Run the Jira import against a real site
 
@@ -237,4 +249,4 @@ Blocks: nothing in development. The importer is built and tested on recorded fix
    node scripts/import-jira/src/main.ts --verify              # all match; check the 20 listed issues by hand
    ```
 
-4. Decide the [open points](guides/import-jira.md#open-points) (a Backlog status is Todo, In Review is In Progress, resolutions other than Won't Do and Duplicate are Done, links as header text) if one should differ, then revoke both tokens.
+4. Decide the [open points](guides/import-jira.md#open-points) (a Backlog status is Todo, In Review is In Progress, resolutions other than Won't Do and Duplicate are Done, links both as Thrustq relations and as header text) if one should differ, then revoke both tokens.

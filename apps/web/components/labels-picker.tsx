@@ -3,10 +3,12 @@
 import { labelColorSchema, nameSchema, type SyncRow } from '@thrustq/shared';
 import { useMemo } from 'react';
 import { labelsChangeText } from '../lib/issue/change-announcement';
-import { useIssueMutation } from '../lib/issue/use-issue-mutation';
+import { applicableLabels, pickedLabels } from '../lib/issue/label-groups';
+import { useIssueEditing } from '../lib/issue/use-archived';
 import { uuid7 } from '../lib/local-db/uuid7';
-import { useIssue, useIssueLabels, useLabels } from '../lib/store';
-import { NEEDS_CONNECTION_TEXT } from '../lib/sync/connection-guard';
+import { useIssue, useIssueLabels, useLabels, useWorkspaceRole } from '../lib/store';
+import { useSyncIdentity } from '../lib/sync/provider';
+import { useNeedsConnectionText } from '../lib/sync/use-needs-connection-text';
 import { toast } from '../lib/toast';
 import type { IssuePickerProps } from './issue-picker';
 import { LabelDot } from './label-chip';
@@ -18,9 +20,16 @@ export function nextLabelColor(existing: number) {
   return colors[existing % colors.length] ?? 'blue';
 }
 
-/** The workspace's labels as picker rows, shared with the create issue form. */
+/**
+ * The workspace's labels as picker rows, shared with the create issue form. A group is not a label an issue takes, so it
+ * has no row; its labels read "Group / Name" and sit together.
+ */
 export function labelItems(labels: readonly SyncRow<'label'>[]): PickerItem[] {
-  return labels.map((label) => ({ value: label.id, label: label.name, leading: <LabelDot color={label.color} /> }));
+  return applicableLabels(labels).map(({ label, name }) => ({
+    value: label.id,
+    label: name,
+    leading: <LabelDot color={label.color} />,
+  }));
 }
 
 /**
@@ -28,13 +37,15 @@ export function labelItems(labels: readonly SyncRow<'label'>[]): PickerItem[] {
  * picker stays open. Adding and removing go out one label at a time (`issue.add_label`, `issue.remove_label`, work
  * offline), never as a replaced set. Typing a name no label matches offers "Create label": `label.create` needs a
  * connection, so offline the row is disabled with "Needs a connection". The new label is put on the issue once the
- * server has made it.
+ * server has made it. A guest can't make labels (#715), so no such row for them.
  */
 export function LabelsPicker({ issueId, trigger, open, onOpenChange, returnFocusTo }: IssuePickerProps) {
+  const needsConnection = useNeedsConnectionText();
   const issue = useIssue(issueId);
   const labels = useLabels();
   const applied = useIssueLabels(issueId);
-  const { canEdit, online, mutate } = useIssueMutation();
+  const { canEdit, online, mutate } = useIssueEditing(issueId);
+  const guest = useWorkspaceRole(useSyncIdentity()?.userId) === 'guest';
 
   const items = useMemo(() => labelItems(labels), [labels]);
   const value = useMemo(() => applied.map((label) => label.id), [applied]);
@@ -46,7 +57,8 @@ export function LabelsPicker({ issueId, trigger, open, onOpenChange, returnFocus
     const announcement = () => {
       if (said) return undefined;
       said = true;
-      return labelsChangeText(labels.filter((label) => next.includes(label.id)).map((label) => label.name));
+      const kept = pickedLabels(labels, value, next);
+      return labelsChangeText(labels.filter((label) => kept.includes(label.id)).map((label) => label.name));
     };
     for (const id of next)
       if (!value.includes(id)) void mutate('issue.add_label', { issue_id: issueId, label_id: id }, announcement());
@@ -80,11 +92,15 @@ export function LabelsPicker({ issueId, trigger, open, onOpenChange, returnFocus
       items={items}
       value={value}
       onValueChange={change}
-      create={{
-        label: (query) => `Create label “${query}”`,
-        onCreate: (query) => void create(query),
-        unavailable: online ? undefined : NEEDS_CONNECTION_TEXT,
-      }}
+      create={
+        guest
+          ? undefined
+          : {
+              label: (query) => `Create label “${query}”`,
+              onCreate: (query) => void create(query),
+              unavailable: online ? undefined : needsConnection,
+            }
+      }
       trigger={trigger}
       open={open}
       onOpenChange={onOpenChange}

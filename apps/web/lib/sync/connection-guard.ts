@@ -6,10 +6,16 @@
  * disable the same way (`aria-disabled`, never `disabled`, so the reason stays reachable by keyboard) and say the same
  * words. Framework-free here; the hook is in `provider.tsx`.
  */
-import type { SyncStatus } from './status';
+import { needsReload, type SyncStatus } from './status';
 
 /** Why an online-only action can't run now: there is no connection, or sync isn't running. */
 export const NEEDS_CONNECTION_TEXT = 'Needs a connection';
+
+/** Sync stopped and only a reload starts it again (`needsReload`): the words of the indicator and of what is disabled. */
+export const RELOAD_TEXT = 'Sync stopped. Reload the page.';
+
+/** Sync stopped for a change the server refuses (#678): the words of the indicator and of what is disabled. */
+export const REFUSED_TEXT = 'Sync stopped. A change couldn’t be sent.';
 
 export type ConnectionGuard = {
   /** Sync is running (the copy is loaded and nothing stopped it): edits can be queued, online or not. */
@@ -27,5 +33,8 @@ export type ConnectionGuard = {
 export function connectionGuard(hasEngine: boolean, status: Pick<SyncStatus, 'state' | 'stopped'>): ConnectionGuard {
   const canEdit = hasEngine && status.stopped === null;
   const online = canEdit && status.state !== 'offline' && status.state !== 'error';
-  return { canEdit, online, unavailable: online ? undefined : NEEDS_CONNECTION_TEXT };
+  // Once only a reload, or a discard, starts sync again, a connection would not help (#671, #678).
+  const stoppedText = needsReload(status.stopped) ? RELOAD_TEXT : null;
+  const reason = status.stopped === 'refused' ? REFUSED_TEXT : (stoppedText ?? NEEDS_CONNECTION_TEXT);
+  return { canEdit, online, unavailable: online ? undefined : reason };
 }

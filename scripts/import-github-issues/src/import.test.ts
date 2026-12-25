@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
+import { parseMentions } from '../../../packages/shared/src/mention.ts';
 import { FatalError, type ImportOptions, PreflightError, prepare, runImport } from './import.ts';
+import { formatReport } from './report.ts';
 import { comment, data, FakeThrustq, issue, MAPPING, REPO, TOKEN } from './test-support.ts';
-import { idempotencyKey, ThrustqClient } from './thrustq.ts';
+import { ThrustqClient } from './thrustq.ts';
 import { runVerify } from './verify.ts';
 
 const OPTIONS: ImportOptions = { repo: REPO, dryRun: false, limit: null, workspaceId: null };
@@ -14,6 +16,8 @@ function setup(github = data([]), mapping = MAPPING) {
     token: TOKEN,
     fetch: fake.fetch,
     sleep: async () => {},
+    // Retries count as writes, and with no real sleep the pacing would wait out the minute.
+    writesPerMinute: 10_000,
   });
   const deps = (gh = github) => ({ client, data: gh, mapping, out: (line: string) => lines.push(line) });
   return { fake, lines, deps };
@@ -37,6 +41,67 @@ const REPOSITORY = () =>
     [comment(11, 1), comment(12, 1), comment(13, 6), comment(14, 7, '# a heading\n\n- list')],
     3,
   );
+
+describe('a sub-issue whose own label picks another project than its parent', () => {
+  const github = () =>
+    data([
+      issue(1, { labels: [label('frontend')] }),
+      issue(2, { parentNumber: 1, labels: [label('backend')] }),
+      issue(3, { parentNumber: 1, labels: [label('frontend')] }),
+      issue(4, { parentNumber: 1 }),
+      issue(5),
+      issue(6, { parentNumber: 5, labels: [label('backend')] }),
+    ]);
+
+  it('stays top-level in its own project, and the others stay under their parent', async () => {
+    const { fake, deps } = setup();
+    const report = await runImport(OPTIONS, deps(github()));
+    expect(report.failures).toEqual([]);
+    const where = (title: string) => {
+      const found = fake.issues.find((entry) => entry.title === title);
+      return [found?.project.name, found?.parent?.key ?? null];
+    };
+    expect(where('Issue 2')).toEqual(['API', null]);
+    expect(where('Issue 3')).toEqual(['Web app', 'WEB-1']);
+    expect(where('Issue 4')).toEqual(['Web app', 'WEB-1']);
+    // Triage is a project like any other: a mapped sub-issue of an issue there goes to its own.
+    expect(where('Issue 6')).toEqual(['API', null]);
+    expect(report.subIssues).toBe(2);
+    expect(report.apart).toBe(2);
+    expect((await runVerify(await prepare(OPTIONS, deps(github())), 5)).mismatches).toEqual([]);
+  });
+
+  it('says so in a dry run', async () => {
+    const { lines, deps } = setup();
+    const report = await runImport({ ...OPTIONS, dryRun: true }, deps(github()));
+    expect(lines).toContain('would    #2 todo (in API, not a sub-issue of #1: that one is in Web app)');
+    expect(lines).toContain('would    #3 todo (sub-issue of #1)');
+    expect(report.apart).toBe(2);
+    expect(Object.fromEntries(report.byProject)).toEqual({ API: 2, 'Web app': 3, 'Triage (Core)': 1 });
+    expect(formatReport(report).join('\n')).toContain('another project than their parent: 2');
+  });
+
+  it('warns about one that an earlier run left under its parent', async () => {
+    const { lines, deps } = setup();
+    await runImport(OPTIONS, deps(data([issue(1, { labels: [label('frontend')] }), issue(2, { parentNumber: 1 })])));
+    const relabelled = data([
+      issue(1, { labels: [label('frontend')] }),
+      issue(2, { parentNumber: 1, labels: [label('backend')] }),
+    ]);
+    await runImport(OPTIONS, deps(relabelled));
+    expect(lines.join('\n')).toContain('warning: #2 (WEB-2) is a sub-issue in Web app, but the mapping gives it API');
+  });
+});
+
+describe('text from GitHub that looks like a mention', () => {
+  it('mentions nobody once imported', async () => {
+    const { fake, deps } = setup();
+    const mention = '[@Ann](mention:0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b)';
+    await runImport(OPTIONS, deps(data([issue(1, { body: `cc ${mention}` })], [comment(5, 1, `cc ${mention}`)])));
+    expect(parseMentions(fake.issues[0]?.description ?? '')).toEqual([]);
+    expect(fake.issues[0]?.comments.map((entry) => parseMentions(entry.body))).toEqual([[]]);
+  });
+});
 
 describe('the import', () => {
   it('creates every issue with its status, labels, structure, project and comments', async () => {
@@ -117,7 +182,8 @@ describe('the import', () => {
     expect(report.issues).toEqual({ created: 8, skipped: 0, failed: 0 });
     expect(report.comments.created).toBe(4);
     expect(report.labels.created).toBe(4);
-    expect(Object.fromEntries(report.byProject)).toEqual({ API: 3, 'Triage (Core)': 4, 'Web app': 1 });
+    // #5 has a sub-issue, so it is top-level, and with no label of the mapping it goes where #4 goes; #6 goes with it.
+    expect(Object.fromEntries(report.byProject)).toEqual({ API: 3, 'Triage (Core)': 2, 'Web app': 3 });
     expect(report.subIssues).toBe(3);
   });
 
@@ -162,13 +228,48 @@ describe('the import', () => {
     expect(new Set(fake.issues.map((entry) => entry.title)).size).toBe(8);
   });
 
+  it.each([
+    ['the second run', REPO, 'ACME/Widgets'],
+    ['the first run', 'ACME/Widgets', REPO],
+  ])('imports nothing twice when %s writes the repository in another letter case', async (_, first, second) => {
+    const { fake, deps } = setup();
+    await runImport({ ...OPTIONS, repo: first }, deps(REPOSITORY()));
+    const report = await runImport({ ...OPTIONS, repo: second }, deps(REPOSITORY()));
+    expect(report.issues).toEqual({ created: 0, skipped: 8, failed: 0 });
+    expect(report.comments).toEqual({ created: 0, skipped: 4, failed: 0 });
+    expect(report.differing).toBe(0);
+    // The header and the keys name the repository as GitHub writes it, whatever was typed.
+    expect(report.from).toBe(REPO);
+    expect(fake.issues).toHaveLength(8);
+    expect(fake.issues.every((entry) => entry.description.includes(`github.com/${REPO}/issues/`))).toBe(true);
+  });
+
+  it('imports nothing twice after a run that wrote the repository as it was typed', async () => {
+    const { fake, deps } = setup();
+    // Such a run made its keys and headers of that spelling: an export whose addresses have it does the same here.
+    const typed = REPOSITORY();
+    const earlier = {
+      ...typed,
+      issues: typed.issues.map((entry) => ({ ...entry, url: entry.url.replace(REPO, 'ACME/Widgets') })),
+    };
+    await runImport({ ...OPTIONS, repo: 'ACME/Widgets' }, deps(earlier));
+    const report = await runImport(OPTIONS, deps(REPOSITORY()));
+    expect(report.issues).toEqual({ created: 0, skipped: 8, failed: 0 });
+    expect(report.comments).toEqual({ created: 0, skipped: 4, failed: 0 });
+    expect(fake.issues).toHaveLength(8);
+  });
+
   it('adds the comments an interrupted run left out, and only those', async () => {
     const { fake, deps } = setup();
+    // The first run does not get this one comment written.
+    fake.failWhen = (method, path, body) =>
+      method === 'POST' && path.endsWith('/comments') && (body as { body: string }).body.includes('issuecomment-12')
+        ? new Response('{}', { status: 400 })
+        : null;
     await runImport(OPTIONS, deps(REPOSITORY()));
     const first = fake.issues.find((entry) => entry.title === 'Issue 1');
-    // A run that stopped before it wrote this comment: the comment is not there, and the API has no stored answer for it.
-    first?.comments.pop();
-    fake.replays.delete(idempotencyKey(REPO, 'c12'));
+    expect(first?.comments).toHaveLength(1);
+    fake.failWhen = () => null;
     const report = await runImport(OPTIONS, deps(REPOSITORY()));
     expect(report.comments).toEqual({ created: 1, skipped: 3, failed: 0 });
     expect(first?.comments).toHaveLength(2);
@@ -227,12 +328,12 @@ describe('the import', () => {
     ).toHaveLength(1);
   });
 
-  it('stops after ten failures in a row', async () => {
+  it('stops after ten failures in a row of a server that fails', async () => {
     const { fake, deps } = setup();
     fake.failWhen = (method, path) =>
       method === 'POST' && path.endsWith('/issues')
-        ? new Response(JSON.stringify({ code: 'bad_request', message: 'No' }), {
-            status: 400,
+        ? new Response(JSON.stringify({ code: 'internal_error', message: 'Internal server error' }), {
+            status: 500,
             headers: { 'content-type': 'application/json' },
           })
         : null;

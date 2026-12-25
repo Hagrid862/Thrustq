@@ -1,14 +1,16 @@
 'use client';
 
-import type { Webhook } from '@thrustq/shared';
+import { WEBHOOK_EDITOR_NOT_OWNER_REASON, type Webhook } from '@thrustq/shared';
 import { useEffect, useRef, useState } from 'react';
 import { useStoreStatus, useTeams, useUser, useWorkspaceRole } from '../lib/store';
 import { personLabel } from '../lib/store/query';
 import { useSyncIdentity, useSyncStatus } from '../lib/sync/provider';
 import { toast } from '../lib/toast';
+import { useFocusAfterRemoval } from '../lib/use-focus-after-removal';
 import {
   deleteWebhook,
   eventsText,
+  formatLabel,
   listWebhooks,
   sendTestEvent,
   takeOverWebhook,
@@ -113,8 +115,8 @@ function Webhooks({ userId }: { userId: string }) {
       <ShellContent>
         <div className="flex max-w-760 flex-col gap-16 p-24 pt-16">
           <p className="m-0 max-w-560 text-reading text-text-secondary">
-            A webhook sends a signed request to an address of yours when something happens in the workspace, or in one
-            team. It sees what the owner who made it sees.
+            A webhook sends a signed request to an address of yours, or a message to a Slack, Discord or Teams channel,
+            when something happens in the workspace, or in one team. It sees what the owner who made it sees.
           </p>
           <WebhookList
             state={state}
@@ -132,6 +134,12 @@ function Webhooks({ userId }: { userId: string }) {
     </>
   );
 }
+
+/** A chat webhook has no secret of ours to rotate, and its address can't be read back to be checked. */
+const rotateToo = (webhook: Webhook, who: string) =>
+  webhook.format === 'json'
+    ? `, and rotate the secret, which ${who} may know`
+    : '. It is not shown in full: if you are not sure of it, enter it again under Edit first';
 
 type ClickFrom = { currentTarget: HTMLElement };
 
@@ -154,6 +162,7 @@ function WebhookList({
   onEdit: (webhook: Webhook, event: ClickFrom) => void;
   onRotate: (webhook: Webhook, event: ClickFrom) => void;
 }) {
+  const rows = useFocusAfterRemoval(state.status === 'ready' ? state.webhooks.map((webhook) => webhook.id) : null);
   if (state.status === 'loading') return <p className="m-0 py-8 text-small text-text-tertiary">Loading…</p>;
   if (state.status === 'failed') {
     return (
@@ -188,13 +197,15 @@ function WebhookList({
     );
   }
   return (
-    <ul aria-label="Webhooks" className="m-0 flex list-none flex-col p-0">
+    <ul aria-label="Webhooks" onFocus={rows.onFocus} className="m-0 flex list-none flex-col p-0">
       {state.webhooks.map((webhook) => (
         <WebhookItem
           key={webhook.id}
           webhook={webhook}
           userId={userId}
           onChanged={onChanged}
+          // What "Try again" does: the list is read anew.
+          onStale={onRetry}
           onRemoved={() => onRemoved(webhook.id)}
           onEdit={(event) => onEdit(webhook, event)}
           onRotate={(event) => onRotate(webhook, event)}
@@ -208,6 +219,7 @@ function WebhookItem({
   webhook,
   userId,
   onChanged,
+  onStale,
   onRemoved,
   onEdit,
   onRotate,
@@ -215,17 +227,28 @@ function WebhookItem({
   webhook: Webhook;
   userId: string;
   onChanged: (webhook: Webhook) => void;
+  onStale: () => void;
   onRemoved: () => void;
   onEdit: (event: ClickFrom) => void;
   onRotate: (event: ClickFrom) => void;
 }) {
   const teams = useTeams();
   const maker = useUser(webhook.createdById);
+  const makerRole = useWorkspaceRole(webhook.createdById);
+  const urlSetterRole = useWorkspaceRole(webhook.urlSetById ?? webhook.createdById);
+  const keySetterRole = useWorkspaceRole(webhook.signingKeySetById ?? webhook.createdById);
   const [expanded, setExpanded] = useState(false);
   const [refresh, setRefresh] = useState(0);
   const [busy, setBusy] = useState(false);
   const log = `webhook-log-${webhook.id}`;
   const mine = webhook.createdById === userId;
+  // Turning on a webhook that lost its creator makes this owner its creator (#527), so it asks first. So does one whose
+  // address or secret a former owner had set, whatever turned it off: a pause leaves no reason.
+  const makerLost = !mine && makerRole !== 'owner';
+  const editorLost =
+    webhook.disabledReason === WEBHOOK_EDITOR_NOT_OWNER_REASON ||
+    (!makerLost && (urlSetterRole !== 'owner' || keySetterRole !== 'owner'));
+  const adopts = !webhook.enabled && (makerLost || editorLost);
   const scope = webhook.teamId
     ? `Team ${teams.find((team) => team.id === webhook.teamId)?.name ?? ''}`.trim()
     : 'Whole workspace';
@@ -253,15 +276,33 @@ function WebhookItem({
       setRefresh((count) => count + 1);
     });
 
+  /**
+   * Answers whether the server did it; a refusal is told in a toast. `confirmedUrl` is the address the owner was asked
+   * about.
+   */
+  const setEnabled = async (enabled: boolean, confirmedUrl?: string): Promise<boolean> => {
+    const answer = await updateWebhook(webhook.id, { enabled, ...(confirmedUrl !== undefined && { confirmedUrl }) });
+    if (!answer.ok) {
+      toast(troubleText(answer.trouble, enabled ? 'turn the webhook on' : 'turn the webhook off'));
+      // The webhook is not as this page has it: read it again, so that it asks about what is there now.
+      if (answer.trouble.kind === 'conflict') onStale();
+      return false;
+    }
+    // Not from the change of creator alone: on a stale page someone else may have taken it over before.
+    const { createdById } = answer.value;
+    if (createdById === userId && webhook.createdById !== userId) toast('Turned on. You made this webhook now.');
+    onChanged(answer.value);
+    return true;
+  };
+
   const toggleEnabled = () =>
     run(async () => {
-      const answer = await updateWebhook(webhook.id, { enabled: !webhook.enabled });
-      if (!answer.ok) {
-        toast(troubleText(answer.trouble, webhook.enabled ? 'turn the webhook off' : 'turn the webhook on'));
-        return;
-      }
-      onChanged(answer.value);
+      await setEnabled(!webhook.enabled);
     });
+
+  const adopt = async () => {
+    if (!(await setEnabled(true, webhook.url))) throw new Error('turn on failed');
+  };
 
   const takeOver = async () => {
     const answer = await takeOverWebhook(webhook.id);
@@ -285,13 +326,18 @@ function WebhookItem({
 
   const inert = busy || undefined;
   return (
-    <li className="flex flex-col gap-8 border-border-default border-b py-12 first:pt-0 last:border-b-0">
+    <li
+      data-row={webhook.id}
+      className="flex flex-col gap-8 border-border-default border-b py-12 first:pt-0 last:border-b-0"
+    >
       <div className="flex min-w-0 flex-col gap-2">
         <h2 className="m-0 truncate text-body-medium text-text-primary" title={webhook.url}>
           {webhook.url}
         </h2>
         <p className="m-0 text-small text-text-secondary">
+          {webhook.format !== 'json' && `${formatLabel(webhook.format)} · `}
           {scope} · {eventsText(webhook.events)}
+          {webhook.includePrivate && ' · Private projects included'}
         </p>
         <p className="m-0 text-small text-text-secondary">
           <span className={webhook.enabled ? 'text-text-primary' : 'text-danger-text'}>
@@ -333,25 +379,44 @@ function WebhookItem({
         >
           Edit
         </Button>
-        <Button
-          type="button"
-          variant="text"
-          size="small"
-          aria-disabled={inert}
-          aria-label={`${webhook.enabled ? 'Turn off' : 'Turn on'} ${webhook.url}`}
-          onClick={() => void toggleEnabled()}
-        >
-          {webhook.enabled ? 'Turn off' : 'Turn on'}
-        </Button>
-        <Button
-          type="button"
-          variant="text"
-          size="small"
-          aria-label={`Rotate secret of ${webhook.url}`}
-          onClick={(event) => onRotate(event)}
-        >
-          Rotate secret
-        </Button>
+        {adopts ? (
+          <ConfirmDialog
+            title={`Turn on ${webhook.url}?`}
+            confirmLabel="Turn on"
+            onConfirm={adopt}
+            trigger={
+              <Button variant="text" size="small" aria-label={`Turn on ${webhook.url}`}>
+                Turn on
+              </Button>
+            }
+          >
+            {editorLost
+              ? `A former owner set its address or secret, and you answer for them from now on. Check that you trust the address${rotateToo(webhook, 'they')}.`
+              : `Its maker is no longer an owner, so you become its maker: it sends what you can see (an owner sees every project${webhook.format === 'json' || webhook.includePrivate ? '' : ', private ones left out'}) to this address. Check that you trust the address${rotateToo(webhook, 'the maker')}.`}
+          </ConfirmDialog>
+        ) : (
+          <Button
+            type="button"
+            variant="text"
+            size="small"
+            aria-disabled={inert}
+            aria-label={`${webhook.enabled ? 'Turn off' : 'Turn on'} ${webhook.url}`}
+            onClick={() => void toggleEnabled()}
+          >
+            {webhook.enabled ? 'Turn off' : 'Turn on'}
+          </Button>
+        )}
+        {webhook.format === 'json' && (
+          <Button
+            type="button"
+            variant="text"
+            size="small"
+            aria-label={`Rotate secret of ${webhook.url}`}
+            onClick={(event) => onRotate(event)}
+          >
+            Rotate secret
+          </Button>
+        )}
         {!mine && (
           <ConfirmDialog
             title={`Take over ${webhook.url}?`}

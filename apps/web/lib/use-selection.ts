@@ -1,7 +1,18 @@
 'use client';
 
-import { type MouseEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import {
+  type FocusEvent,
+  type MouseEvent,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
+import { contentId } from '../components/app-shell';
 import { announce } from './announce';
+import { hasMovedAway, restoreLostFocus } from './focus';
 import { clearGroupMemory } from './list/group-memory';
 import {
   findSelection,
@@ -13,6 +24,7 @@ import {
   type Selection,
   type SelectionColumns,
   type SelectionMove,
+  type ThingOf,
 } from './selection';
 import { useEscape, useShortcut } from './shortcuts/hooks';
 
@@ -41,6 +53,10 @@ type Options = {
    * clears). `false` (phone web) keeps one selection and binds none of those keys.
    */
   multi?: boolean;
+  /** How many things the marked ids are, for the count that is said: several rows can be one issue (#694). */
+  countMarked?: (ids: ReadonlySet<string>) => number;
+  /** What an item stands for, where several rows can be one issue (#694): the selection and the marks follow it. */
+  thingOf?: ThingOf;
 };
 
 const NO_MARKS: ReadonlySet<string> = new Set();
@@ -54,7 +70,7 @@ export type SelectionItemProps = {
   /** Bulk edit: the item is one of the marked ones. */
   'data-marked': '' | undefined;
   onFocus: () => void;
-  onBlur: () => void;
+  onBlur: (event?: FocusEvent) => void;
   /** `Shift+click` marks the range from the last marked item and takes the click from the item's link. */
   onClickCapture: (event: MouseEvent<HTMLElement>) => void;
 };
@@ -69,11 +85,20 @@ export type SelectionItemProps = {
  * selection to one that isn't yet, it takes focus (and the browser scrolls to it) as soon as it is.
  * `itemProps(id)` returns the same object while its values hold, so a memoized row doesn't re-render for it.
  */
-export function useSelection({ kind, columns, onOpen, memoryKey, enabled = true, multi = false }: Options) {
+export function useSelection({
+  kind,
+  columns,
+  onOpen,
+  memoryKey,
+  enabled = true,
+  multi = false,
+  countMarked,
+  thingOf,
+}: Options) {
   const remembered = () => (memoryKey ? (memory.get(memoryKey) ?? null) : null);
   const [state, setState] = useState(() => ({ key: memoryKey, selection: remembered() }));
   const stored = state.key === memoryKey ? state.selection : remembered();
-  const selection = reconcileSelection(columns, stored);
+  const selection = reconcileSelection(columns, stored, thingOf);
   const selectedId = selection?.id ?? null;
   const tabStop = selectedId ?? columns.find((items) => items.length > 0)?.[0];
 
@@ -82,7 +107,10 @@ export function useSelection({ kind, columns, onOpen, memoryKey, enabled = true,
     () => ({ key: memoryKey, ids: NO_MARKS, anchor: null }),
   );
   const current = marks.key === memoryKey ? marks : { key: memoryKey, ids: NO_MARKS, anchor: null };
-  const marked = useMemo(() => (multi ? pruneMarked(columns, current.ids) : NO_MARKS), [multi, columns, current.ids]);
+  const marked = useMemo(
+    () => (multi ? pruneMarked(columns, current.ids, thingOf) : NO_MARKS),
+    [multi, columns, current.ids, thingOf],
+  );
   const markedIds = useMemo(
     () => (marked.size === 0 ? [] : flattenColumns(columns).filter((id) => marked.has(id))),
     [marked, columns],
@@ -92,6 +120,8 @@ export function useSelection({ kind, columns, onOpen, memoryKey, enabled = true,
   const hasFocus = useRef(false);
   const restoreFocus = useRef(stored !== null);
   const pendingFocus = useRef<string | null>(null);
+  /** The item that had focus last, and on which page: it is still "held" while a menu or picker of it has focus. */
+  const held = useRef<{ id: string; address: string } | null>(null);
 
   const store = (next: Selection) => {
     if (memoryKey) memory.set(memoryKey, next);
@@ -113,12 +143,13 @@ export function useSelection({ kind, columns, onOpen, memoryKey, enabled = true,
 
   // The count is said when it changes: the bar shows it, a screen reader needs it said (accessibility.md).
   const announced = useRef(0);
+  const count = countMarked ? countMarked(marked) : marked.size;
   useEffect(() => {
     const before = announced.current;
-    announced.current = marked.size;
-    if (marked.size === before) return;
-    announce(marked.size === 0 ? 'Selection cleared' : `${marked.size} selected`);
-  }, [marked.size]);
+    announced.current = count;
+    if (count === before) return;
+    announce(count === 0 ? 'Selection cleared' : `${count} selected`);
+  }, [count]);
 
   // Focus follows the selection: to an item a key just moved it to (once it is drawn), to one that moved on its own
   // (its item left the list), to one a reorder took out of the page for a moment, and back with the list.
@@ -205,6 +236,8 @@ export function useSelection({ kind, columns, onOpen, memoryKey, enabled = true,
 
   const clearMarks = () => {
     if (marked.size === 0) return false;
+    // The bar leaves with the marks, and the button or `Esc` on it would leave focus nowhere.
+    if (document.activeElement?.closest('[data-bulk-bar]') && selectedId) focusItem(selectedId);
     setMarks({ key: memoryKey, ids: NO_MARKS, anchor: null });
     return true;
   };
@@ -241,14 +274,30 @@ export function useSelection({ kind, columns, onOpen, memoryKey, enabled = true,
   useEscape(clearMarks, { enabled: multi && enabled && marked.size > 0, level: 'layer' });
 
   // The same functions for the life of the hook, reaching the current render's through a ref.
-  const latest = useRef({ select, markRangeTo, multi });
+  const latest = useRef({ select, markRangeTo, multi, selectedId });
   useLayoutEffect(() => {
-    latest.current = { select, markRangeTo, multi };
+    latest.current = { select, markRangeTo, multi, selectedId };
   });
+  /**
+   * The held item left the page (into a closed group, another column, out of the filters) while focus was on it, or in a
+   * menu or picker that will try to give it back to the node that is gone. Once that is over, focus goes to the selected
+   * item, which is the neighbour or the same card in its new place; with none left, to the page's content.
+   */
+  const restoreHeld = useRef((address: string) =>
+    restoreLostFocus(() => {
+      // Left for another page: focus is that page's business.
+      if (window.location.href !== address) return;
+      const id = latest.current.selectedId;
+      const element = id === null ? undefined : elements.current.get(id);
+      (element ?? document.getElementById(contentId))?.focus();
+    }),
+  ).current;
   const handlers = useRef(new Map<string, Pick<SelectionItemProps, 'ref' | 'onFocus' | 'onClickCapture'>>());
   const cached = useRef(new Map<string, { key: string; props: SelectionItemProps }>());
-  const onBlur = useRef(() => {
+  const onBlur = useRef((event?: FocusEvent) => {
     hasFocus.current = false;
+    // Gone elsewhere, blank space too: the item no longer holds focus, and nothing that happens to it moves focus.
+    if (event && hasMovedAway(event, event.currentTarget)) held.current = null;
   }).current;
 
   const handlersOf = (id: string) => {
@@ -261,7 +310,15 @@ export function useSelection({ kind, columns, onOpen, memoryKey, enabled = true,
           return () => {
             // An item that is drawn again somewhere else (a board card in its new column) is a new node: focus that
             // was on this one goes to the new one, which takes it once it is drawn.
-            if (document.activeElement === element) restoreFocus.current = true;
+            const active = document.activeElement;
+            if (active === element) restoreFocus.current = true;
+            const holder = held.current;
+            if (
+              holder?.id === id &&
+              (active === element || active === document.body || active?.closest('[role="dialog"], [role="menu"]'))
+            ) {
+              restoreHeld(holder.address);
+            }
             elements.current.delete(id);
             handlers.current.delete(id);
             cached.current.delete(id);
@@ -269,6 +326,7 @@ export function useSelection({ kind, columns, onOpen, memoryKey, enabled = true,
         },
         onFocus: () => {
           hasFocus.current = true;
+          held.current = { id, address: window.location.href };
           latest.current.select(id);
         },
         onClickCapture: (event) => {
@@ -329,6 +387,8 @@ export function useSelection({ kind, columns, onOpen, memoryKey, enabled = true,
     select,
     move,
     itemProps,
+    /** Whether a row or card with this key is there, drawn or not. */
+    has: (id: string) => findSelection(columns, id) !== null,
     focusSelected,
     keepFocus,
     elementOf: (id: string) => elements.current.get(id),

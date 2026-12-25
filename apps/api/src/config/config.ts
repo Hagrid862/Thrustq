@@ -1,6 +1,7 @@
 import { emailSchema } from '@thrustq/shared';
 import { CronExpressionParser } from 'cron-parser';
 import { z } from 'zod';
+import { vapidKeys } from '../push/web-push.js';
 
 // Empty values (`DATABASE_URL=` in .env) count as not set.
 const optional = <T extends z.ZodType>(schema: T) =>
@@ -76,8 +77,12 @@ const envSchema = z.object({
   SIGN_IN_IP_WINDOW_MINUTES: optional(whole(1, 1440)).default(60),
   // Confirmations (link or code) from one IPv4 address, or one IPv6 /64, per window of SIGN_IN_IP_WINDOW_MINUTES.
   SIGN_IN_CONFIRM_IP_LIMIT: optional(whole(1, 100_000)).default(60),
-  // Requests per minute of one signed-in person, over every signed-in route, cookie or API token (P19).
+  // Requests per minute of one signed-in person over every signed-in route (P19), for the cookie and, apart, for tokens.
   PERSON_REQUEST_LIMIT: optional(whole(1, 1_000_000)).default(600),
+  // First syncs (a pull with no cursor) built at once: each takes memory and a database connection (#616).
+  FIRST_SYNC_CONCURRENCY: optional(whole(1, 20)).default(2),
+  // How long one waits for its turn before `503`. The web's proxy gives up on the API after 30 s.
+  FIRST_SYNC_WAIT_SECONDS: optional(whole(0, 25)).default(15),
   // How many addresses at the end of X-Forwarded-For were written by proxies we trust. 0 ignores the header and uses
   // the connection's address. Required in production (Railway: 1). See common/client-ip.ts.
   TRUSTED_PROXY_HOPS: optional(whole(0, 10)).default(0),
@@ -100,8 +105,22 @@ const envSchema = z.object({
       }),
   ).default('0 * * * *'),
   CLEANUP_TIME_ZONE: optional(z.string().refine(isTimeZone, 'Must be an IANA time zone, like UTC')).default('UTC'),
+  // Attached files (#701, docs/guides/setup.md, Attachments). The most one workspace may keep, in megabytes.
+  ATTACHMENT_WORKSPACE_LIMIT_MB: optional(whole(1, 10_000_000)).default(1024),
+  // An S3-compatible bucket for new files. Unset: they are kept in the database. The endpoint, bucket and both keys
+  // are set together (see `loadConfig`).
+  S3_ENDPOINT: optional(z.url({ protocol: /^https?$/ })),
+  S3_BUCKET: optional(z.string().regex(/^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$/, 'Must be a bucket name')),
+  S3_REGION: optional(z.string().regex(/^[a-z0-9-]{1,40}$/, 'Must be a region name, like auto or eu-central-1')),
+  S3_ACCESS_KEY_ID: optional(z.string().regex(/^[!-~]+$/, 'Must not contain spaces or line breaks')),
+  S3_SECRET_ACCESS_KEY: optional(z.string().regex(/^[!-~]+$/, 'Must not contain spaces or line breaks')),
   // Error tracking (docs/guides/monitoring.md). Unset: nothing is sent.
   SENTRY_DSN: optional(z.url({ protocol: /^https$/ })),
+  // Web push (docs/guides/setup.md, Web push). Both keys unset: push is off. `VAPID_SUBJECT` defaults to
+  // PUBLIC_APP_URL.
+  VAPID_PUBLIC_KEY: optional(z.string().trim()),
+  VAPID_PRIVATE_KEY: optional(z.string().trim()),
+  VAPID_SUBJECT: optional(z.string().regex(/^(mailto:|https:\/\/)\S+$/, 'Must start with mailto: or https://')),
   // Both set by Railway; they name the release and the environment of an error.
   RAILWAY_GIT_COMMIT_SHA: optional(z.string()),
   RAILWAY_ENVIRONMENT_NAME: optional(z.string()),
@@ -152,6 +171,20 @@ export function loadConfig(env: Record<string, string | undefined>): Config {
     if (env.SIGN_IN_CODE_SECRET === EXAMPLE_SIGN_IN_CODE_SECRET) {
       problems.push('- SIGN_IN_CODE_SECRET: The example value is not allowed in production');
     }
+  }
+  const { VAPID_PUBLIC_KEY: publicKey, VAPID_PRIVATE_KEY: privateKey } = env;
+  if (publicKey || privateKey) {
+    // Half a pair, or two halves of different pairs, would turn push on and then fail every message.
+    if (!publicKey || !privateKey) {
+      problems.push('- VAPID_PUBLIC_KEY and VAPID_PRIVATE_KEY: Set both, or neither to leave web push off');
+    } else if (!vapidKeys(publicKey.trim(), privateKey.trim(), 'mailto:check@invalid')) {
+      problems.push('- VAPID_PUBLIC_KEY and VAPID_PRIVATE_KEY: Must be one P-256 key pair, base64url');
+    }
+  }
+  const bucket = ['S3_ENDPOINT', 'S3_BUCKET', 'S3_ACCESS_KEY_ID', 'S3_SECRET_ACCESS_KEY'];
+  // A half-set bucket would quietly keep files in the database.
+  if (bucket.some((name) => env[name]) || env.S3_REGION) {
+    for (const name of bucket) if (!env[name]) problems.push(`- ${name}: Required with the other S3_ variables`);
   }
   if (result.success && problems.length === 0) {
     return {

@@ -66,10 +66,15 @@ describe('leak suite: nothing that reads or changes workspace data is left out',
   it('returns an issue, comment, alias, Activity entry or search result from no route that is not listed here', () => {
     // Pull carries them to the web app; these are the routes that answer with them as plain JSON (#405). A new route
     // that returns workspace data fails this until somebody adds it, here and in `paths.ts`.
-    const issueRoutes = operations.filter((route) => /search|issue|comment|activity|alias/i.test(route));
+    // Adding a file (#701) answers with the file's own data, nothing of the issue: `rest-paths.spec.ts` tests it.
+    const issueRoutes = operations.filter(
+      (route) => /search|issue|comment|activity|alias/i.test(route) && !route.endsWith('/attachments'),
+    );
     expect(issueRoutes.sort()).toEqual(
       [
+        'DELETE /api/issues/{idOrKey}/comments/{commentId}/resolution',
         'DELETE /api/issues/{idOrKey}/labels/{labelId}',
+        'DELETE /api/issues/{idOrKey}/reactions/{emoji}',
         'DELETE /api/issues/{idOrKey}/relations/{relationId}',
         'GET /api/issues/{idOrKey}',
         'GET /api/issues/{idOrKey}/activity',
@@ -81,15 +86,47 @@ describe('leak suite: nothing that reads or changes workspace data is left out',
         'POST /api/issues/{idOrKey}/labels',
         'POST /api/issues/{idOrKey}/relations',
         'POST /api/workspaces/{workspaceId}/issues',
+        'PUT /api/issues/{idOrKey}/comments/{commentId}/resolution',
+        'PUT /api/issues/{idOrKey}/reactions/{emoji}',
+        'DELETE /api/issues/{idOrKey}',
+        'GET /api/documents/{documentId}/comments',
+        'POST /api/documents/{documentId}/comments',
+        'PATCH /api/document-comments/{commentId}',
+        'DELETE /api/document-comments/{commentId}',
+        'PUT /api/document-comments/{commentId}/resolution',
+        'DELETE /api/document-comments/{commentId}/resolution',
+        'PUT /api/document-comments/{commentId}/reactions/{emoji}',
+        'DELETE /api/document-comments/{commentId}/reactions/{emoji}',
+        'POST /api/issues/{idOrKey}/restore',
+        'PUT /api/issues/{idOrKey}/archive',
+        'DELETE /api/issues/{idOrKey}/archive',
+        'POST /api/issues/{idOrKey}/duplicate',
+        'PUT /api/issues/{idOrKey}/duplicate-of',
+        'PATCH /api/issues/{idOrKey}/comments/{commentId}',
+        'DELETE /api/issues/{idOrKey}/comments/{commentId}',
+        'PUT /api/issues/{idOrKey}/reminder',
+        'DELETE /api/issues/{idOrKey}/reminder',
+        'PUT /api/issues/{idOrKey}/subscription',
+        'DELETE /api/issues/{idOrKey}/subscription',
+        'GET /api/issues/{idOrKey}/git-links',
+        'GET /api/project-updates/{updateId}/comments',
+        'POST /api/project-updates/{updateId}/comments',
+        'PATCH /api/project-update-comments/{commentId}',
+        'DELETE /api/project-update-comments/{commentId}',
       ].sort(),
     );
     const reads = Object.entries(ROUTES)
       .filter(([, entry]) => entry.kind === 'read')
       .map(([route]) => route);
     expect(reads).toContain('POST /api/sync/pull');
-    // Every one of them is tested as people with and without access to the private project, in one file.
-    for (const route of [...issueRoutes, ...reads.filter((route) => route.startsWith('GET /api/workspaces/'))]) {
-      expect(ROUTES[route]?.testedIn, route).toBe('issue-api-paths.spec.ts');
+    // Every one of them is tested as people with and without access to the private project, in the file of the issue
+    // API or of the resource API (#713).
+    // The documents' trash (#710) names documents only; `rest-paths.spec.ts` tests it.
+    const workspaceReads = reads.filter(
+      (route) => route.startsWith('GET /api/workspaces/') && !route.endsWith('/documents/trash'),
+    );
+    for (const route of [...issueRoutes, ...workspaceReads]) {
+      expect(['issue-api-paths.spec.ts', 'resource-api-paths.spec.ts'], route).toContain(ROUTES[route]?.testedIn);
     }
   });
 });

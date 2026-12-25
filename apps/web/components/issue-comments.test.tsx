@@ -2,7 +2,7 @@
 import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { SyncRow } from '@thrustq/shared';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { addPendingPost, pendingPosts } from '../lib/issue/comment-drafts';
 import { id, rows } from '../lib/local-db/testing';
 import { StoreProvider } from '../lib/store/hooks';
@@ -11,9 +11,12 @@ import { ANA, BEN, DEE } from '../lib/store/sidebar-fixture';
 import { Store } from '../lib/store/store';
 import type { SyncEngine } from '../lib/sync';
 import { SyncEngineProvider, SyncIdentityProvider } from '../lib/sync/provider';
-import { clearToasts } from '../lib/toast';
+import { clearToasts, getToasts } from '../lib/toast';
 import { IssueComments } from './issue-comments';
 import { fakeEngine, OFFLINE } from './issue-picker-testing';
+
+const upload = vi.hoisted(() => vi.fn());
+vi.mock('../lib/attachment/upload', () => ({ uploadAttachment: upload }));
 
 const WORKSPACE = id('1');
 const at = (minutesAgo: number) => new Date(Date.now() - minutesAgo * 60_000).toISOString();
@@ -73,6 +76,26 @@ describe('IssueComments', () => {
   });
 
   describe('the thread', () => {
+    it('says it is loading until the comments are read, and announces none of them as new', () => {
+      const store = new Store();
+      store.batch((tx) => {
+        tx.replaceConfirmed(issueRows);
+        tx.setStatus('ready');
+        tx.setPartial(true);
+      });
+      setup({ store });
+      expect(screen.getByText('Loading…')).toBeTruthy();
+
+      act(() => {
+        store.stage('comment', [comment('c1', BEN, 'Just now', { created_at: at(0) })]);
+        store.batch((tx) => tx.setPartial(false));
+      });
+
+      expect(screen.queryByText('Loading…')).toBeNull();
+      expect(thread('Comment by Ben')).toBeTruthy();
+      expect(document.querySelector('[aria-live="polite"].sr-only')?.textContent).toBe('');
+    });
+
     it('lists the comments oldest first with name, time, "edited" and the Markdown body', () => {
       setup({
         store: makeStore([
@@ -207,7 +230,7 @@ describe('IssueComments', () => {
       expect(within(thread('Comment by Ana')).getByRole('button', { name: 'Delete' })).toBeTruthy();
       expect(within(thread('Comment by Ben')).queryByRole('button', { name: 'Edit' })).toBeNull();
       expect(within(thread('Comment by Ben')).queryByRole('button', { name: 'Delete' })).toBeNull();
-      expect(within(thread('Comment by Dee')).queryByRole('button')).toBeNull();
+      expect(within(thread('Comment by Dee')).queryByRole('button', { name: 'Edit' })).toBeNull();
     });
 
     it('are reachable by keyboard and shown while focus is inside the comment', async () => {
@@ -218,7 +241,8 @@ describe('IssueComments', () => {
       expect(actions.className).toContain('opacity-0');
       expect(actions.className).toContain('group-focus-within/comment:opacity-100');
       expect(actions.className).toContain('group-hover/comment:opacity-100');
-      await user.tab();
+      // Ben's comment comes first: its three actions, then Ana's.
+      for (let step = 0; step < 4; step++) await user.tab();
       expect(document.activeElement).toBe(within(own).getByRole('button', { name: 'Edit' }));
     });
 
@@ -413,10 +437,10 @@ describe('IssueComments', () => {
   describe('a post left over from an earlier page', () => {
     const owner = { userId: ANA, workspaceId: WORKSPACE, issueId: ISSUE };
 
-    it('brings the text back when the comment is gone and was never confirmed (the server refused it)', () => {
+    it('brings the text back when the comment is gone and was never confirmed (the server refused it)', async () => {
       addPendingPost(owner, id('c7'), 'refused while the page was closed');
       setup();
-      expect(composer().value).toBe('refused while the page was closed');
+      await waitFor(() => expect(composer().value).toBe('refused while the page was closed'));
       expect(screen.getByText(/wasn’t posted/)).toBeTruthy();
       expect(pendingPosts(owner)).toEqual([]);
     });
@@ -444,18 +468,23 @@ describe('IssueComments', () => {
       expect(pendingPosts(owner)).toEqual([[id('c6'), 'queued']]);
     });
 
-    it('leaves another tab’s record alone: only records from before this page opened are judged', async () => {
-      const { store } = setup();
-      // Another tab posts now; a pull brings an unrelated comment into this page.
+    it('leaves another tab’s record alone while its comment waits, also one posted after this page opened', async () => {
+      const fake = fakeEngine();
+      vi.mocked(fake.engine.watchComment).mockImplementation((_commentId, change) => {
+        change('queued');
+        return () => {};
+      });
+      setup({ engine: fake.engine });
       addPendingPost(owner, id('c5'), 'posted in the other tab');
       await act(async () => {
-        store.batch((tx) =>
-          tx.replaceConfirmed({
-            ...issueRows,
-            comment: [BEN_COMMENT, ANA_COMMENT, DEE_COMMENT, comment('c4', BEN, 'unrelated')],
+        window.dispatchEvent(
+          new StorageEvent('storage', {
+            key: `thrustq:comment-pending:${ANA}:${WORKSPACE}:${ISSUE}:${id('c5')}`,
+            newValue: 'posted in the other tab',
           }),
         );
       });
+      expect(fake.engine.watchComment).toHaveBeenCalledWith(id('c5'), expect.any(Function));
       expect(composer().value).toBe('');
       expect(pendingPosts(owner)).toEqual([[id('c5'), 'posted in the other tab']]);
     });
@@ -505,5 +534,54 @@ describe('IssueComments', () => {
       });
       expect(document.querySelector('.sr-only[aria-live="polite"]')?.textContent).toBe('');
     });
+  });
+});
+
+describe('IssueComments attachments (#701)', () => {
+  afterEach(() => {
+    cleanup();
+    clearToasts();
+    window.localStorage.clear();
+  });
+
+  const LINK = '![shot.png](/api/attachments/1)';
+  const SHOT = new File(['x'], 'shot.png', { type: 'image/png' });
+  const picker = (near: HTMLElement) => {
+    let node: HTMLElement | null = near;
+    while (node && !node.querySelector('input[type="file"]')) node = node.parentElement;
+    return node?.querySelector('input[type="file"]') as HTMLInputElement;
+  };
+
+  it('attaches to a new comment, and does not post it while the file is on its way', async () => {
+    let done: (outcome: unknown) => void = () => {};
+    upload.mockImplementation(() => new Promise((resolve) => (done = resolve)));
+    const { user, mutate } = setup();
+    await user.type(composer(), 'See this');
+    expect(screen.getByRole('button', { name: 'Attach a file' })).toBeDefined();
+    await user.upload(picker(composer()), SHOT);
+    await waitFor(() => expect(upload).toHaveBeenCalledWith({ issueId: ISSUE }, SHOT));
+
+    await user.click(send());
+    expect(mutate).not.toHaveBeenCalled();
+    expect(getToasts().map((entry) => entry.text)).toContain('Wait for the file to finish attaching.');
+
+    await act(async () => done({ kind: 'done', markdown: LINK }));
+    await user.click(send());
+    expect(mutate).toHaveBeenCalledWith(
+      'comment.create',
+      expect.objectContaining({ body: expect.stringContaining(`See this\n\n${LINK}`) }),
+    );
+  });
+
+  it('attaches while a comment is edited, and says why a file was not attached', async () => {
+    upload.mockResolvedValue({ kind: 'failed', message: 'Couldn’t attach “shot.png”. Try again.' });
+    const { user } = setup();
+    await user.click(within(thread('Comment by Ana')).getByRole('button', { name: 'Edit' }));
+    const field = screen.getByRole('textbox', { name: 'Edit comment' }) as HTMLTextAreaElement;
+    await user.upload(picker(field), SHOT);
+    await waitFor(() =>
+      expect(getToasts().map((entry) => entry.text)).toContain('Couldn’t attach “shot.png”. Try again.'),
+    );
+    expect(field.value).toBe('I will fix it');
   });
 });

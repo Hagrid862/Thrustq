@@ -1,9 +1,36 @@
-import { isMentionUserId, MENTION_SCHEME } from '@thrustq/shared';
-import type { Root, RootContent } from 'mdast';
-import type { ComponentPropsWithoutRef, ReactNode } from 'react';
+'use client';
+
+import type { LabelColor } from '@thrustq/shared';
+import { isAttachmentPath, isMentionUserId, MENTION_SCHEME, parseMentions } from '@thrustq/shared';
+import type { Root } from 'mdast';
+import Link from 'next/link';
+import {
+  type ComponentPropsWithoutRef,
+  createContext,
+  type ReactNode,
+  startTransition,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+} from 'react';
 import ReactMarkdown, { type Components, type UrlTransform } from 'react-markdown';
-import remarkGfm from 'remark-gfm';
+import type { Processor } from 'unified';
 import { cx } from '../lib/cx';
+import { type IssueRefs, rehypeIssueRefs } from '../lib/markdown/issue-refs';
+import { treeCost } from '../lib/markdown/parse';
+import { setTask } from '../lib/markdown/tasks';
+import {
+  DRAW_BUDGET,
+  parseAhead,
+  parseLater,
+  SYNC_LENGTH,
+  startParser,
+  type Tree,
+  treeNow,
+} from '../lib/markdown/trees';
+import { CodeBlock } from './code-block';
+import { StatusIcon, statusNames } from './status-icon';
 
 /** The heading level a Markdown `#` becomes; deeper levels follow and stop at `h6`. */
 export type MarkdownHeadingLevel = 2 | 3 | 4 | 5 | 6;
@@ -22,6 +49,13 @@ type Props = {
    * never the name stored in the text; an id that is not here shows "Unknown person".
    */
   mentions?: MentionNames;
+  /** The issues the text names by key (#698): each such key is a link, with the issue's status and title. */
+  issues?: IssueRefs;
+  /**
+   * The boxes of task lists can be ticked (#698): called with the whole text, that one box changed. Without it they
+   * are read-only.
+   */
+  onToggleTask?: (markdown: string) => void;
   /**
    * The page already has its `h1` (the issue title) and the section headings, so a `#` in a
    * description must not become a second `h1`. Default 3: under the `h2` of the description or comment region.
@@ -31,8 +65,8 @@ type Props = {
 };
 
 /**
- * Every element the renderer can output. Anything else is unwrapped to its text. `img` is in the
- * list only so the `img` component below can turn it into a link: no image is ever loaded.
+ * Every element the renderer can output. Anything else is unwrapped to its text. Of images only an attachment of this
+ * instance is loaded (#701); the `img` component below turns any other into a link.
  */
 const allowedElements = [
   'p',
@@ -56,6 +90,8 @@ const allowedElements = [
   'h4',
   'h5',
   'h6',
+  'details',
+  'summary',
   'table',
   'thead',
   'tbody',
@@ -104,69 +140,88 @@ function isExternal(href: string) {
   return /^(https?:)?\/\//i.test(href);
 }
 
-/**
- * GFM footnotes are not supported (the native apps don't render them, and their fixed ids would clash
- * between comments on one page). This puts back the text the person wrote, `[^1]` and `[^1]: …`.
- */
-function remarkFootnotesAsText() {
-  return (tree: Root, file: { value: unknown }) => {
-    const source = String(file.value);
-    const asWritten = (node: RootContent, fallback: string) => {
-      const start = node.position?.start.offset;
-      const end = node.position?.end.offset;
-      return start === undefined || end === undefined ? fallback : source.slice(start, end);
-    };
-    const walk = (parent: { children: RootContent[] }) => {
-      parent.children.forEach((child, index) => {
-        if (child.type === 'footnoteReference') {
-          parent.children[index] = { type: 'text', value: asWritten(child, `[^${child.label ?? child.identifier}]`) };
-        } else if (child.type === 'footnoteDefinition') {
-          const value = asWritten(child, `[^${child.label ?? child.identifier}]:`);
-          parent.children[index] = { type: 'paragraph', children: [{ type: 'text', value }] };
-        } else if ('children' in child) {
-          walk(child as { children: RootContent[] });
-        }
-      });
-    };
-    walk(tree);
-  };
-}
-
-type LinkLike = { type: string; url?: string; identifier?: string; children?: unknown[] };
+type ElementLike = {
+  type: string;
+  tagName?: string;
+  properties?: Record<string, unknown>;
+  value?: string;
+  children?: ElementLike[];
+};
 
 /**
  * P9: a mention is `[@Name](mention:<user id>)` and shows the person's current name. This puts `@Name` (from `names`,
- * else "Unknown person") in as the whole text of each such link, whatever the writer typed, so a stale or a hostile name
- * is never shown. A reference-style link to a mention (`[x][1]`, `[1]: mention:<id>`) is the same link.
+ * else "Unknown person") in as the whole text of each link to a person, whatever the writer typed, so a stale or a
+ * hostile name is never shown. It works on the elements made from the text, not on the Markdown: a link written inline
+ * and one by reference are alike here, and the person named is the one the link goes to.
+ *
+ * A chip says the person was told, so only an id that `parseMentions` finds in the text gets one (the server tells
+ * those). Any other way of writing the link shows the name as plain text.
  */
-function remarkMentions({ names }: { names: MentionNames }) {
-  return (tree: Root) => {
-    const definitions = new Map<string, string>();
-    const collect = (node: LinkLike) => {
-      if (node.type === 'definition' && node.identifier && node.url) definitions.set(node.identifier, node.url);
-      for (const child of node.children ?? []) collect(child as LinkLike);
+function rehypeMentions({ names }: { names: MentionNames }) {
+  return (tree: unknown, file: { value: unknown }) => {
+    const told = new Set(parseMentions(String(file.value)));
+    const name = (element: ElementLike) => {
+      const href = element.tagName === 'a' ? element.properties?.href : undefined;
+      const id = typeof href === 'string' ? mentionIdOf(href) : null;
+      if (id === null) {
+        element.children?.forEach(name);
+        return;
+      }
+      element.children = [{ type: 'text', value: `@${names[id] ?? UNKNOWN_PERSON}` }];
+      // A link with no target is shown as its text.
+      if (!told.has(id)) element.properties = { ...element.properties, href: '' };
     };
-    collect(tree as LinkLike);
-
-    const label = (url: string) => [{ type: 'text', value: `@${names[mentionIdOf(url) ?? ''] ?? UNKNOWN_PERSON}` }];
-    const walk = (parent: { children?: unknown[] }) => {
-      const siblings = parent.children;
-      siblings?.forEach((child, index) => {
-        const node = child as LinkLike;
-        const url = node.type === 'linkReference' ? definitions.get(node.identifier ?? '') : node.url;
-        if ((node.type === 'link' || node.type === 'linkReference') && url !== undefined && mentionIdOf(url) !== null) {
-          siblings[index] = { type: 'link', url, children: label(url) };
-        } else {
-          walk(node);
-        }
-      });
-    };
-    walk(tree);
+    name(tree as ElementLike);
   };
 }
 
-const remarkPlugins = [remarkGfm, remarkFootnotesAsText];
+/** Marks the images that stand inside a link, which can't be a link of their own. */
+function rehypeLinkedImages() {
+  return (tree: unknown) => {
+    const visit = (element: ElementLike, linked: boolean) => {
+      if (element.tagName === 'img' && linked) element.properties = { ...element.properties, dataLinked: true };
+      for (const child of element.children ?? []) visit(child, linked || element.tagName === 'a');
+    };
+    visit(tree as ElementLike, false);
+  };
+}
+
+/** How much of a task's text names its box. */
+const TASK_LABEL_MAX = 200;
+
+/**
+ * Gives each task's box what `prepare` found about its item: where the box is in the text, and the item's own text as
+ * its name. Each text is read for the nearest item only, so this is one pass.
+ */
+function rehypeTasks() {
+  return (tree: unknown) => {
+    const visit = (element: ElementLike, task: { input?: ElementLike; text: string } | null) => {
+      if (element.tagName === 'input' && task) task.input ??= element;
+      if (element.type === 'text' && task && task.text.length < TASK_LABEL_MAX) task.text += element.value ?? '';
+      const offset = element.tagName === 'li' ? element.properties?.dataTask : undefined;
+      // A nested list is not part of the item's name.
+      const inner =
+        typeof offset === 'number'
+          ? { text: '' as string, input: undefined as ElementLike | undefined }
+          : element.tagName === 'ul' || element.tagName === 'ol'
+            ? null
+            : task;
+      for (const child of element.children ?? []) visit(child, inner);
+      if (typeof offset !== 'number' || !inner?.input) return;
+      const label = inner.text.replace(/\s+/g, ' ').trim().slice(0, TASK_LABEL_MAX);
+      inner.input.properties = { ...inner.input.properties, dataTask: offset, ariaLabel: label || 'Task' };
+    };
+    visit(tree as ElementLike, null);
+  };
+}
+
+/** In place of the parser: the text is parsed already (`trees.ts`). */
+function remarkGivenTree(this: Processor, { tree }: { tree: Root }) {
+  this.parser = () => tree;
+}
+
 const noNames: MentionNames = {};
+const noRefs: IssueRefs = {};
 
 const headingStyles = [
   'text-section text-text-primary',
@@ -178,13 +233,15 @@ const headingStyles = [
 ] as const;
 
 /** Props are picked one by one: nothing from the Markdown reaches the DOM unless it is named here. */
-function Link({ href, title, children }: { href?: string; title?: string; children: ReactNode }) {
+function TextLink({ href, title, children }: { href?: string; title?: string; children: ReactNode }) {
   if (!href) return <span>{children}</span>;
   const external = isExternal(href);
   return (
     <a
       href={href}
       title={title}
+      // A file that was attached is saved, not opened in place of the app (#701).
+      download={isAttachmentPath(href) ? true : undefined}
       target={external ? '_blank' : undefined}
       rel={external ? 'noopener noreferrer nofollow ugc' : undefined}
       className="text-accent-text underline decoration-1 underline-offset-2 hover:decoration-2"
@@ -199,7 +256,7 @@ const cellAlign = (style: ComponentPropsWithoutRef<'td'>['style']) =>
 
 /**
  * The link of a mention is not a link: it shows the person's name, as a chip of text, and goes nowhere (a mention never navigates).
- * `remarkMentions` has already put the name in as the text of the link, so what the writer typed is not shown.
+ * `rehypeMentions` has already put the name in as the text of the link, so what the writer typed is not shown.
  */
 function Anchor({ href, title, children }: { href?: string; title?: string; children?: ReactNode }) {
   if (mentionIdOf(href) !== null) {
@@ -212,49 +269,147 @@ function Anchor({ href, title, children }: { href?: string; title?: string; chil
     );
   }
   return (
-    <Link href={href} title={title}>
+    <TextLink href={href} title={title}>
+      {children}
+    </TextLink>
+  );
+}
+
+/** A key of an issue the person's copy holds (#698): its status and key, the title on hover. Opens within the app. */
+function IssueLink({
+  href,
+  title,
+  status,
+  statusName,
+  statusColor,
+  children,
+}: {
+  href: string;
+  title?: string;
+  status: string;
+  statusName?: string;
+  statusColor?: LabelColor;
+  children?: ReactNode;
+}) {
+  return (
+    <Link
+      href={href}
+      title={title}
+      className="whitespace-nowrap rounded-4 bg-surface-raised px-4 py-px font-medium text-accent-text hover:underline"
+    >
+      {Object.hasOwn(statusNames, status) && (
+        <StatusIcon
+          status={status as keyof typeof statusNames}
+          name={statusName}
+          color={statusColor}
+          className="mr-4 inline-block align-[-2px]"
+        />
+      )}
       {children}
     </Link>
   );
 }
 
+/** The text on screen and how a box in it is ticked; `toggle` says whether it was. Without it boxes are read-only. */
+const Tasks = createContext<{ markdown: string; toggle?: (offset: number, checked: boolean) => boolean }>({
+  markdown: '',
+});
+
+function TaskBox({ checked, offset, label }: { checked: boolean; offset?: number; label?: string }) {
+  const { markdown, toggle } = useContext(Tasks);
+  /** What the person ticked, until the text that says so is on screen: a long one takes a moment. */
+  const [ticked, setTicked] = useState<{ on: string; checked: boolean } | null>(null);
+  if (ticked && ticked.on !== markdown) setTicked(null);
+  const able = toggle !== undefined && offset !== undefined;
+  return (
+    <input
+      type="checkbox"
+      checked={ticked?.on === markdown ? ticked.checked : checked}
+      disabled={!able}
+      aria-label={label}
+      onChange={(event) => {
+        const next = event.target.checked;
+        if (able && toggle(offset, next)) setTicked({ on: markdown, checked: next });
+      }}
+      className="mr-6 accent-accent-button enabled:cursor-pointer"
+    />
+  );
+}
+
 const baseComponents: Components = {
-  a: ({ href, title, children }) => (
-    <Anchor href={href} title={title}>
-      {children}
-    </Anchor>
-  ),
+  a: ({ href, title, children, node }) => {
+    const status = node?.properties.dataIssue;
+    return typeof status === 'string' && href ? (
+      <IssueLink
+        href={href}
+        title={title}
+        status={status}
+        statusName={node?.properties.dataStatusName as string | undefined}
+        statusColor={node?.properties.dataStatusColor as LabelColor | undefined}
+      >
+        {children}
+      </IssueLink>
+    ) : (
+      <Anchor href={href} title={title}>
+        {children}
+      </Anchor>
+    );
+  },
   p: ({ children }) => <p>{children}</p>,
   strong: ({ children }) => <strong className="font-semibold">{children}</strong>,
   em: ({ children }) => <em>{children}</em>,
   del: ({ children }) => <del>{children}</del>,
   br: () => <br />,
   hr: () => <hr className="border-border-default" />,
-  // Images are never loaded (no uploads in the MVP, and a remote image would tell its host who read the issue).
-  img: ({ src, alt }) => {
-    const label = alt || (typeof src === 'string' ? src : '');
-    return <Link href={typeof src === 'string' ? src : undefined}>{label}</Link>;
+  // Only an attached image is loaded, from this origin, with the person's access checked (#701). A remote image would
+  // tell its host who read the issue, so any other is a link.
+  img: ({ src, alt, node }) => {
+    const url = typeof src === 'string' ? src : undefined;
+    if (url === undefined || !isAttachmentPath(url)) return <TextLink href={url}>{alt || (url ?? '')}</TextLink>;
+    const image = (
+      // Not draggable: a drag of a picture of the page counts as a file, and dropping it would attach it again.
+      // biome-ignore lint/performance/noImgElement: a file of this instance, which needs the session of the request.
+      <img
+        src={url}
+        alt={alt ?? ''}
+        loading="lazy"
+        draggable={false}
+        className="inline-block h-auto max-h-480 max-w-full rounded-6"
+      />
+    );
+    if (node?.properties.dataLinked) return image;
+    return (
+      <a href={url} target="_blank" rel="noopener" draggable={false} className="w-fit max-w-full self-start">
+        {image}
+      </a>
+    );
   },
   code: ({ className, children }) => (
     <code
       className={cx(
         'rounded-4 border border-border-default bg-surface-raised px-4 font-mono text-small',
-        // The `language-*` class from a fence, for a later highlighter. Nothing else from the input.
+        // The `language-*` class from a fence, which the highlighter reads. Nothing else from the input.
         /^language-[\w+-]+$/.test(className ?? '') && className,
       )}
     >
       {children}
     </code>
   ),
-  // Scrolls sideways instead of breaking the column; focusable so keyboard users can scroll it.
-  pre: ({ children }) => (
-    <pre
-      // biome-ignore lint/a11y/noNoninteractiveTabindex: a scrollable region must be reachable by keyboard.
-      tabIndex={0}
-      className="overflow-x-auto rounded-6 border border-border-default bg-surface-raised px-12 py-8 font-mono text-small [&>code]:border-0 [&>code]:bg-transparent [&>code]:p-0"
-    >
-      {children}
-    </pre>
+  pre: ({ children, node }) => {
+    const code = node?.children[0];
+    const classes = code?.type === 'element' ? code.properties.className : undefined;
+    const language = Array.isArray(classes) ? String(classes[0] ?? '').replace(/^language-/, '') : '';
+    const text = code?.type === 'element' && code.children[0]?.type === 'text' ? code.children[0].value : '';
+    return (
+      <CodeBlock code={text} language={language || undefined}>
+        {children}
+      </CodeBlock>
+    );
+  },
+  details: ({ children }) => <details className="group/details flex flex-col">{children}</details>,
+  // The blocks of a section have the gap of the text between them, under its title.
+  summary: ({ children }) => (
+    <summary className="cursor-pointer font-medium [&~*]:mt-12 [&~*]:ml-16">{children}</summary>
   ),
   blockquote: ({ children }) => (
     <blockquote className="flex flex-col gap-8 border-border-strong border-l-2 pl-12 text-text-secondary">
@@ -277,10 +432,14 @@ const baseComponents: Components = {
     </ol>
   ),
   li: ({ children }) => <li className="pl-4">{children}</li>,
-  // GFM task list items: read-only here, a checkbox you can't toggle.
-  input: ({ type, checked }) =>
+  // GFM task list items: read-only unless the text is given a way to change them (`onToggleTask`).
+  input: ({ type, checked, node }) =>
     type === 'checkbox' ? (
-      <input type="checkbox" checked={Boolean(checked)} disabled className="mr-6 accent-accent-button" />
+      <TaskBox
+        checked={Boolean(checked)}
+        offset={node?.properties.dataTask as number | undefined}
+        label={node?.properties.ariaLabel as string | undefined}
+      />
     ) : null,
   table: ({ children }) => (
     <div
@@ -334,25 +493,128 @@ function componentsFor(level: MarkdownHeadingLevel): Components {
   return components;
 }
 
+/** How long a text may take to arrive formatted before it is shown as typed for the time being. */
+export const PENDING_HIDDEN_MS = 300;
+/** How long after the last keystroke a long text being written is parsed, ahead of being shown. */
+const AHEAD_MS = 300;
+
+/**
+ * Parses a long text while it is still being written, so it is formatted in the first draw once it is saved. For the
+ * hosts of the editor; `null` while there is nothing being written.
+ */
+export function useParseAhead(markdown: string | null) {
+  useEffect(() => {
+    if (markdown === null || markdown.length <= SYNC_LENGTH) return;
+    let cancel = () => {};
+    const timer = setTimeout(() => {
+      cancel = parseAhead(markdown);
+    }, AHEAD_MS);
+    return () => {
+      clearTimeout(timer);
+      cancel();
+    };
+  }, [markdown]);
+}
+
 /**
  * Renders stored Markdown (issue descriptions and comments) in `type/reading`. A security boundary:
  * CommonMark + GFM (tables, strikethrough, task lists, autolinks) to React elements, never to an HTML
  * string. Raw HTML shows as the text that was typed, URLs pass `safeUrl`, only `allowedElements` render,
- * and each element gets only the props picked in its component. No hooks: works in server components.
+ * and each element gets only the props picked in its component.
+ * Past GFM it has collapsible sections (`+++`, `lib/markdown/collapsible.ts`). Code in a known language is colored,
+ * issue keys the copy knows are links, and with `onToggleTask` task boxes can be ticked (#698).
  * A mention link (P9) shows the current name from `mentions`, as text, and goes nowhere. `className` is for layout.
+ *
+ * A text the page can parse without a delay is formatted in the first draw (`lib/markdown/trees.ts`). Another comes
+ * from a worker: until then the text formatted before stays, or else the new one takes its place unseen. A text that
+ * takes long shows as typed and is formatted when it is ready.
  */
-export function Markdown({ children, mentions, headingLevel = 3, className }: Props) {
+export function Markdown({ children, mentions, issues = noRefs, onToggleTask, headingLevel = 3, className }: Props) {
+  const names = mentions ?? noNames;
+  const [answered, setAnswered] = useState<{ markdown: string; tree: Tree }>();
+  /** The last draw, with the names it had: it stays on screen while the next text is parsed. */
+  const [drawn, setDrawn] = useState<{ markdown: string; tree: Tree; names: MentionNames; issues: IssueRefs }>();
+  const tree =
+    answered?.markdown === children ? answered.tree : drawn?.markdown === children ? drawn.tree : treeNow(children);
+  const pending = tree === undefined;
+  if (!pending && (drawn?.markdown !== children || drawn.names !== names || drawn.issues !== issues)) {
+    setDrawn({ markdown: children, tree, names, issues });
+  }
+  /** The text that has been pending for long. */
+  const [late, setLate] = useState<string>();
+
+  useEffect(startParser, []);
+  useEffect(() => {
+    if (!pending) return;
+    const timer = setTimeout(() => setLate(children), PENDING_HIDDEN_MS);
+    const cancel = parseLater(children, (next) => {
+      clearTimeout(timer);
+      const show = () => setAnswered({ markdown: children, tree: next });
+      // A large tree in a transition, so React draws it in slices and the page stays usable.
+      if (treeCost(next) > DRAW_BUDGET) startTransition(show);
+      else show();
+    });
+    return () => {
+      clearTimeout(timer);
+      cancel();
+    };
+  }, [children, pending]);
+
+  const shown = !pending ? { markdown: children, tree, names, issues } : late !== children ? drawn : undefined;
+  const shownMarkdown = shown?.markdown;
+  const shownTree = shown?.tree;
+  const shownNames = shown?.names;
+  const shownIssues = shown?.issues;
+  const rendered = useMemo(
+    () =>
+      shownTree
+        ? render(shownMarkdown ?? '', shownTree, shownNames ?? noNames, shownIssues ?? noRefs, headingLevel)
+        : null,
+    [shownMarkdown, shownTree, shownNames, shownIssues, headingLevel],
+  );
+  const tasks = {
+    markdown: shownMarkdown ?? children,
+    // Only the text as it is now: a box of an older one may stand somewhere else.
+    toggle:
+      onToggleTask &&
+      ((offset: number, checked: boolean) => {
+        const next = shownMarkdown === children ? setTask(children, offset, checked) : null;
+        if (next !== null) onToggleTask(next);
+        return next !== null;
+      }),
+  };
   return (
-    <div className={cx('flex min-w-0 flex-col gap-12 break-words text-reading text-text-primary', className)}>
-      <ReactMarkdown
-        remarkPlugins={[...remarkPlugins, [remarkMentions, { names: mentions ?? noNames }]]}
-        allowedElements={allowedElements}
-        unwrapDisallowed
-        urlTransform={markdownUrl}
-        components={componentsFor(headingLevel)}
-      >
-        {children}
-      </ReactMarkdown>
+    <div
+      aria-busy={pending || undefined}
+      className={cx(
+        'min-w-0 break-words text-reading text-text-primary',
+        rendered === null ? 'whitespace-pre-wrap' : 'flex flex-col gap-12',
+        pending && rendered === null && late !== children && 'invisible',
+        className,
+      )}
+    >
+      {rendered ? <Tasks.Provider value={tasks}>{rendered}</Tasks.Provider> : children}
     </div>
   );
+}
+
+/** The elements of the tree. */
+function render(
+  markdown: string,
+  tree: Root,
+  names: MentionNames,
+  issues: IssueRefs,
+  headingLevel: MarkdownHeadingLevel,
+): ReactNode {
+  // Called, not rendered as an element, so it is worked out only when what it shows changes. It has no hooks.
+  return ReactMarkdown({
+    remarkPlugins: [[remarkGivenTree, { tree }]],
+    // Mentions first: a task's box is named by the text of its item as it shows, never by a name typed into a link.
+    rehypePlugins: [[rehypeMentions, { names }], rehypeTasks, [rehypeIssueRefs, { refs: issues }], rehypeLinkedImages],
+    allowedElements,
+    unwrapDisallowed: true,
+    urlTransform: markdownUrl,
+    components: componentsFor(headingLevel),
+    children: markdown,
+  });
 }

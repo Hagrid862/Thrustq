@@ -2,7 +2,12 @@
 
 import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import type { Webhook, WebhookDelivery } from '@thrustq/shared';
+import {
+  WEBHOOK_EDITOR_NOT_OWNER_REASON,
+  type Webhook,
+  type WebhookDelivery,
+  webhookEventSchema,
+} from '@thrustq/shared';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { api } from '../lib/api/client';
@@ -30,11 +35,15 @@ const URL_B = 'https://other.example.test/in';
 const webhook = (overrides: Partial<Webhook> = {}): Webhook => ({
   id: '0193f300-0000-7000-8000-000000000001',
   url: URL_A,
+  format: 'json',
+  includePrivate: false,
   events: ['issue.created', 'comment.created'],
   teamId: null,
   enabled: true,
   disabledReason: null,
   createdById: ANA,
+  urlSetById: null,
+  signingKeySetById: null,
   createdAt: '2026-12-16T10:00:00.000Z',
   updatedAt: '2026-12-16T10:00:00.000Z',
   ...overrides,
@@ -75,6 +84,8 @@ function server(initial: Webhook[] = [], deliveries: WebhookDelivery[] = []) {
         url: String(options?.body?.url),
         events: options?.body?.events as Webhook['events'],
         teamId: (options?.body?.teamId as string | null) ?? null,
+        format: (options?.body?.format as Webhook['format'] | undefined) ?? 'json',
+        includePrivate: options?.body?.includePrivate === true,
       });
       webhooks = [made, ...webhooks];
       return { webhook: made, secret: SECRET };
@@ -261,6 +272,13 @@ describe('WebhooksPage', () => {
       expect(items[1]?.textContent).toContain('no longer an owner');
     });
 
+    it('names only the first few of many events and counts the rest', async () => {
+      setup({ webhooks: [webhook({ events: [...webhookEventSchema.options] })] });
+      expect((await list()).textContent).toContain(
+        `Issue created, Issue updated, Issue moved, Issue deleted, Comment created and ${webhookEventSchema.options.length - 5} more`,
+      );
+    });
+
     it('says it could not load, and loads again on Try again', async () => {
       server([webhook()]);
       apiMock.mockRejectedValueOnce(new ApiRequestError('x', { code: 'internal_error', status: 500 }));
@@ -302,6 +320,27 @@ describe('WebhooksPage', () => {
       expect(await within(box).findByRole('button', { name: 'Copied' })).toBeDefined();
       // The row is already in the list behind the dialog.
       expect(screen.getByText(URL_A, { selector: 'h2' })).toBeDefined();
+    });
+
+    it('groups the events by what they are about, and sends those of other things too', async () => {
+      const { user } = setup();
+      const box = await create(user, URL_A, ['Document created', 'Milestone deleted', 'Issue deleted']);
+      expect(calls('post')[0]?.[2]).toEqual({
+        body: { url: URL_A, events: ['issue.deleted', 'milestone.deleted', 'document.created'], teamId: null },
+      });
+      expect(box).toBeDefined();
+      await user.click(screen.getByRole('button', { name: 'Done' }));
+      await user.click(headerCreate());
+      const groups = within(await dialog()).getAllByRole('group');
+      expect(groups.flatMap((group) => group.querySelector(':scope > legend')?.textContent ?? [])).toEqual([
+        'Events',
+        'Issues',
+        'Comments',
+        'Projects',
+        'Initiatives',
+        'Documents',
+        'Cycles',
+      ]);
     });
 
     it('keeps the secret open on Escape, and only Done closes it and leaves the secret nowhere', async () => {
@@ -392,6 +431,31 @@ describe('WebhooksPage', () => {
     });
   });
 
+  describe('a chat channel', () => {
+    it('sends the format and the choice of private projects, and shows no secret', async () => {
+      const { user } = setup();
+      const box = await openCreate(user);
+      await user.click(within(box).getByRole('radio', { name: 'Slack' }));
+      await user.type(within(box).getByRole('textbox', { name: 'URL' }), URL_A);
+      await user.click(within(box).getByRole('checkbox', { name: /^Issue created/ }));
+      await user.click(within(box).getByRole('checkbox', { name: /^Include private projects/ }));
+      await user.click(within(box).getByRole('button', { name: 'Create webhook' }));
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      expect(calls('post')[0]?.[2]).toMatchObject({ body: { format: 'slack', includePrivate: true, url: URL_A } });
+      expect(screen.queryByRole('button', { name: /^Rotate secret/ })).toBeNull();
+    });
+
+    it('keeps the address when an edit leaves it empty', async () => {
+      const { user } = setup({ webhooks: [webhook({ format: 'slack', url: 'https://hooks.slack.test/…1234' })] });
+      await user.click(await screen.findByRole('button', { name: /^Edit / }));
+      const box = await dialog();
+      expect((within(box).getByRole('textbox', { name: 'URL' }) as HTMLInputElement).value).toBe('');
+      await user.click(within(box).getByRole('button', { name: 'Save' }));
+      await waitFor(() => expect(calls('patch')).toHaveLength(1));
+      expect(calls('patch')[0]?.[2]).not.toHaveProperty('body.url');
+    });
+  });
+
   describe('editing', () => {
     it('opens with the current values and saves them as they are now', async () => {
       const { user } = setup({ webhooks: [webhook()] });
@@ -455,21 +519,84 @@ describe('WebhooksPage', () => {
     });
 
     it('shows the server’s sentence when it refuses, and leaves the webhook as it was', async () => {
-      const { user } = setup({ webhooks: [webhook({ enabled: false, createdById: BEN })] });
+      const { user } = setup({ webhooks: [webhook({ enabled: false })] });
       await loaded();
       apiMock.mockRejectedValueOnce(
-        new ApiRequestError('The person who made this webhook is no longer an owner. Take it over first.', {
-          code: 'conflict',
-          status: 409,
-        }),
+        new ApiRequestError('This webhook can’t be turned on.', { code: 'conflict', status: 409 }),
       );
       await user.click(await screen.findByRole('button', { name: `Turn on ${URL_A}` }));
-      await waitFor(() =>
-        expect(toast).toHaveBeenCalledWith(
-          'The person who made this webhook is no longer an owner. Take it over first.',
-        ),
-      );
+      await waitFor(() => expect(toast).toHaveBeenCalledWith('This webhook can’t be turned on.'));
       expect(screen.getByRole('button', { name: `Turn on ${URL_A}` })).toBeDefined();
+    });
+
+    it('asks first when turning it on would make the owner its maker (#527)', async () => {
+      // Whose maker is not an owner of this workspace any more.
+      const { user } = setup({ webhooks: [webhook({ enabled: false, createdById: BEN })] });
+      await user.click(await screen.findByRole('button', { name: `Turn on ${URL_A}` }));
+      const box = await dialog();
+      expect(within(box).getByText(/you become its maker/)).toBeDefined();
+      expect(calls('patch')).toHaveLength(0);
+      await user.click(within(box).getByRole('button', { name: 'Turn on' }));
+      await waitFor(() =>
+        expect(calls('patch')[0]?.[2]).toMatchObject({ body: { enabled: true, confirmedUrl: URL_A } }),
+      );
+    });
+
+    it('reads the list again when the server wants it confirmed, and then asks about the address it has', async () => {
+      const { user } = setup({ webhooks: [webhook({ enabled: false })] });
+      await loaded();
+      const real = apiMock.getMockImplementation() as (...args: unknown[]) => Promise<unknown>;
+      // Someone changed the address and lost the role since the page read the list.
+      apiMock.mockImplementation(async (...args: unknown[]) => {
+        if (args[0] === 'patch') {
+          throw new ApiRequestError('Check the address, then confirm.', { code: 'conflict', status: 409 });
+        }
+        if (args[0] === 'get' && args[1] === '/api/webhooks') {
+          return { webhooks: [webhook({ enabled: false, url: URL_B, urlSetById: BEN })] };
+        }
+        return real(...args);
+      });
+      await user.click(await screen.findByRole('button', { name: `Turn on ${URL_A}` }));
+      await waitFor(() => expect(toast).toHaveBeenCalledWith('Check the address, then confirm.'));
+      // The page had nothing to ask about, so it did not say it had asked.
+      expect(calls('patch')[0]?.[2]).toEqual({ path: expect.anything(), body: { enabled: true } });
+
+      await user.click(await screen.findByRole('button', { name: `Turn on ${URL_B}` }));
+      expect(within(await dialog()).getByText(/A former owner set its address or secret/)).toBeDefined();
+    });
+  });
+
+  describe('turning on after a former owner changed it', () => {
+    it('asks first, even for the owner who made it', async () => {
+      const off = webhook({ enabled: false, disabledReason: WEBHOOK_EDITOR_NOT_OWNER_REASON });
+      const { user } = setup({ webhooks: [off] });
+      await user.click(await screen.findByRole('button', { name: `Turn on ${URL_A}` }));
+      const box = await dialog();
+      expect(within(box).getByText(/A former owner set its address or secret/)).toBeDefined();
+      expect(calls('patch')).toHaveLength(0);
+    });
+  });
+
+  describe('turning on a paused webhook a former owner had changed', () => {
+    it.each(['urlSetById', 'signingKeySetById'] as const)('asks first (%s)', async (field) => {
+      const { user } = setup({ webhooks: [webhook({ enabled: false, [field]: BEN })] });
+      await user.click(await screen.findByRole('button', { name: `Turn on ${URL_A}` }));
+      const box = await dialog();
+      expect(within(box).getByText(/A former owner set its address or secret/)).toBeDefined();
+      expect(calls('patch')).toHaveLength(0);
+    });
+  });
+
+  describe('turning on a stale page', () => {
+    it('does not say the owner made it when another had taken it over (#527)', async () => {
+      const { user } = setup({ webhooks: [webhook({ enabled: false, createdById: BEN })] });
+      await user.click(await screen.findByRole('button', { name: `Turn on ${URL_A}` }));
+      const box = await dialog();
+      // The server's answer: on, and made by a third owner who took it over after this page loaded.
+      apiMock.mockResolvedValueOnce(webhook({ createdById: '0193f300-0000-7000-8000-0000000000cc' }));
+      await user.click(within(box).getByRole('button', { name: 'Turn on' }));
+      expect(await screen.findByRole('button', { name: `Turn off ${URL_A}` })).toBeDefined();
+      expect(toast).not.toHaveBeenCalledWith('Turned on. You made this webhook now.');
     });
   });
 
@@ -511,6 +638,32 @@ describe('WebhooksPage', () => {
         { path: { webhookId: webhook().id } },
       ]);
       expect(toast).toHaveBeenCalledWith('Webhook deleted');
+    });
+
+    it('puts focus on the next webhook once the deleted one is gone, not on the body', async () => {
+      const second = webhook({ id: '0193f300-0000-7000-8000-000000000002', url: URL_B });
+      const { user } = setup({ webhooks: [webhook(), second] });
+      await user.click(await screen.findByRole('button', { name: `Delete ${URL_A}` }));
+      const box = await screen.findByRole('alertdialog');
+      await user.click(within(box).getByRole('button', { name: 'Delete webhook' }));
+      await waitFor(() => expect(screen.getAllByRole('listitem')).toHaveLength(1));
+      await waitFor(() => expect(document.activeElement?.closest('li')?.getAttribute('data-row')).toBe(second.id));
+    });
+
+    it('still puts focus on the next webhook when Tab wrapped inside the dialog before confirming', async () => {
+      const second = webhook({ id: '0193f300-0000-7000-8000-000000000002', url: URL_B });
+      const { user } = setup({ webhooks: [webhook(), second] });
+      await user.click(await screen.findByRole('button', { name: `Delete ${URL_A}` }));
+      const box = await screen.findByRole('alertdialog');
+      await waitFor(() => expect(document.activeElement).toBe(within(box).getByRole('button', { name: 'Cancel' })));
+      // Back from the first button: past the dialog's focus guard and round to the last.
+      await user.tab({ shift: true });
+      await waitFor(() =>
+        expect(document.activeElement).toBe(within(box).getByRole('button', { name: 'Delete webhook' })),
+      );
+      await user.keyboard('{Enter}');
+      await waitFor(() => expect(screen.getAllByRole('listitem')).toHaveLength(1));
+      await waitFor(() => expect(document.activeElement?.closest('li')?.getAttribute('data-row')).toBe(second.id));
     });
 
     it('keeps the webhook and the dialog when the server fails', async () => {
@@ -678,6 +831,13 @@ describe('WebhooksPage', () => {
         await vi.advanceTimersByTimeAsync(DELIVERY_POLL_MS * 3);
       });
       expect(reads()).toBe(after);
+    });
+
+    it('says that a waiting entry waits because the receiver asked to slow down', async () => {
+      const limited = delivery({ state: 'waiting', statusCode: 429, error: 'http_429' });
+      const { user } = setup({ webhooks: [webhook()], deliveries: [limited] });
+      const table = await openLog(user);
+      expect(within(table).getByText('Waiting: the receiver asked to slow down')).toBeDefined();
     });
 
     it('does not poll for a retry that is due later, and Refresh reads it on demand', async () => {

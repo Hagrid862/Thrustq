@@ -2,7 +2,7 @@
 import { cleanup, render, screen, within } from '@testing-library/react';
 import type { IssueStatus, SyncRow } from '@thrustq/shared';
 import type { ComponentProps } from 'react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { id, rows, WEB } from '../lib/local-db/testing';
 import { StoreProvider } from '../lib/store/hooks';
 import { issueRows } from '../lib/store/issue-fixture';
@@ -10,7 +10,9 @@ import { Store } from '../lib/store/store';
 import { SyncEngineProvider, SyncIdentityProvider } from '../lib/sync/provider';
 import { setViewportWidth } from '../lib/testing/viewport';
 import { fakeEngine } from './issue-picker-testing';
+import { loadIssueBoard } from './lazy-issue-board';
 import { ProjectBoard } from './project-board';
+import { statusNames } from './status-icon';
 
 /**
  * jsdom has no layout, so a real pointer drag cannot find a drop target. These tests stand in for the library's part
@@ -23,6 +25,11 @@ const drag = vi.hoisted(() => ({
   over: null as string | null,
 }));
 
+// The command menu can leave the page (deleting and duplicating an issue), so it asks for the router.
+vi.mock('next/navigation', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('next/navigation')>()),
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
+}));
 vi.mock('@dnd-kit/react', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@dnd-kit/react')>();
   return {
@@ -67,13 +74,17 @@ function renderBoard(issues: SyncRow<'issue'>[]) {
   return fake;
 }
 
+const columnData = (status: IssueStatus) => ({ grouping: 'status', value: status, name: statusNames[status] });
 const cardOf = (n: number, status: IssueStatus = 'todo') => ({
   id: issueId(n),
-  data: { issueId: issueId(n), key: `WEB-${n}`, status },
+  data: { issueId: issueId(n), key: `WEB-${n}`, ...columnData(status) },
 });
 const dropEnd = (source: unknown, target: unknown, canceled = false) =>
   drag.provider?.onDragEnd?.({ canceled, operation: { source, target } } as never);
 const column = (name: string) => screen.getByRole('group', { name });
+
+// The board is loaded on demand; these tests are about the board once it is there (lazy-issue-board.test.tsx).
+beforeAll(() => loadIssueBoard());
 
 beforeEach(() => {
   setViewportWidth(1440);
@@ -86,16 +97,16 @@ afterEach(() => cleanup());
 describe('dropping a card', () => {
   it('sets the status of the column it was dropped on, and nothing else', () => {
     const fake = renderBoard([issue(1, 'todo')]);
-    dropEnd(cardOf(1), { data: { status: 'in_review' } });
+    dropEnd(cardOf(1), { data: columnData('in_review') });
     expect(fake.mutate).toHaveBeenCalledTimes(1);
     expect(fake.mutate).toHaveBeenCalledWith('issue.set_status', { issue_id: issueId(1), status: 'in_review' });
   });
 
   it('sends nothing for a canceled drag, a drop outside the columns or back on the same status', () => {
     const fake = renderBoard([issue(1, 'todo')]);
-    dropEnd(cardOf(1), { data: { status: 'in_review' } }, true);
+    dropEnd(cardOf(1), { data: columnData('in_review') }, true);
     dropEnd(cardOf(1), null);
-    dropEnd(cardOf(1), { data: { status: 'todo' } });
+    dropEnd(cardOf(1), { data: columnData('todo') });
     expect(fake.mutate).not.toHaveBeenCalled();
   });
 });
@@ -103,7 +114,7 @@ describe('dropping a card', () => {
 describe('the drop target', () => {
   it('tints the column the card is over and draws the line where it lands by priority, then newest', () => {
     drag.source = cardOf(1);
-    drag.over = 'in_review';
+    drag.over = 'status:in_review';
     // The medium issue goes between the urgent one and the one without priority.
     renderBoard([
       issue(1, 'todo', { priority: 'medium' }),
@@ -119,7 +130,7 @@ describe('the drop target', () => {
 
   it('shows no target over the card’s own status', () => {
     drag.source = cardOf(1);
-    drag.over = 'todo';
+    drag.over = 'status:todo';
     renderBoard([issue(1, 'todo')]);
     expect(column('Todo 1 issue').getAttribute('data-drop-target')).toBeNull();
     expect(document.querySelector('[data-insertion-line]')).toBeNull();

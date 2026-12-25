@@ -23,6 +23,7 @@ import { PermissionService } from '../permission/permission.service.js';
 import { hasTestDatabase, setupTestDatabase } from '../test/database.js';
 import { createTeam, createWorkspace, createWorkspaceMember } from '../test/factories.js';
 import { WebhookService } from './webhook.service.js';
+import { WebhookDelivery } from './webhook-delivery.service.js';
 import { decryptWebhookSecret, deriveWebhookSecretKey } from './webhook-secret.js';
 
 // #440 through the real endpoints: owners only, the secret shown once, the url rules, the team, the stored form.
@@ -82,6 +83,44 @@ describe.runIf(hasTestDatabase)('webhooks', { timeout: 30_000 }, () => {
     return webhookWithSecretSchema.parse(response.body);
   };
 
+  describe('a chat webhook (#707)', () => {
+    const address = 'https://hooks.slack.test/services/T00/B00/zqSecretToken1234';
+
+    it('never answers its address, and keeps it when the masked one is sent back', async () => {
+      const w = await setup();
+      const made = await make(w.owner, { url: address, events: ['issue.created'], format: 'slack' });
+      expect(made.webhook).toMatchObject({
+        url: expect.stringMatching(/^https:\/\/hooks\.slack\.test\/…1234 \([0-9a-f]{16}\)$/),
+        format: 'slack',
+        includePrivate: false,
+      });
+      const listed = await as(w.owner).list();
+      expect(listed.text).not.toContain('zqSecretToken');
+
+      const changed = await as(w.owner).update(made.webhook.id, { url: made.webhook.url, includePrivate: true });
+      expect(changed.status, changed.text).toBe(200);
+      expect(changed.text).not.toContain('zqSecretToken');
+      expect(changed.body).toMatchObject({ includePrivate: true });
+      expect((await row(made.webhook.id))?.url).toBe(address);
+
+      // Another address with the same end reads differently, and the old masked one is not taken for an address.
+      const other = `https://hooks.slack.test/services/T00/B11/other?x=1234`;
+      const moved = await as(w.owner).update(made.webhook.id, { url: other });
+      expect(moved.status, moved.text).toBe(200);
+      expect(moved.body.url).not.toBe(made.webhook.url);
+      expect((await as(w.owner).update(made.webhook.id, { url: made.webhook.url })).status).toBe(400);
+      expect((await row(made.webhook.id))?.url).toBe(other);
+    });
+
+    it('does not take the choice of private projects for a JSON webhook', async () => {
+      const w = await setup();
+      const made = await make(w.owner, { url: URL_OK, events: ['issue.created'], includePrivate: true });
+      expect(made.webhook).toMatchObject({ format: 'json', includePrivate: false, url: URL_OK });
+      const changed = await as(w.owner).update(made.webhook.id, { includePrivate: true });
+      expect(changed.body).toMatchObject({ includePrivate: false });
+    });
+  });
+
   describe('POST /api/webhooks', () => {
     it('makes a webhook for the workspace and returns its secret once', async () => {
       const w = await setup();
@@ -105,10 +144,14 @@ describe.runIf(hasTestDatabase)('webhooks', { timeout: 30_000 }, () => {
         'disabledReason',
         'enabled',
         'events',
+        'format',
         'id',
+        'includePrivate',
+        'signingKeySetById',
         'teamId',
         'updatedAt',
         'url',
+        'urlSetById',
       ]);
     });
 
@@ -179,7 +222,7 @@ describe.runIf(hasTestDatabase)('webhooks', { timeout: 30_000 }, () => {
         {},
         { url: URL_OK },
         { url: URL_OK, events: [] },
-        { url: URL_OK, events: ['issue.deleted'] },
+        { url: URL_OK, events: ['issue.archived'] },
         { url: URL_OK, events: ['issue.created', 'issue.created'] },
         { url: URL_OK, events: ['issue.created'], teamId: 'not-a-uuid' },
         { url: URL_OK, events: ['issue.created'], secret: 'whsec_mine' },
@@ -216,10 +259,13 @@ describe.runIf(hasTestDatabase)('webhooks', { timeout: 30_000 }, () => {
 
     it('takes https only in production, http://localhost included', async () => {
       const w = await setup();
-      const production = new WebhookService(app.get(Database), app.get(PermissionService), key, {
-        ...config,
-        NODE_ENV: 'production',
-      });
+      const production = new WebhookService(
+        app.get(Database),
+        app.get(PermissionService),
+        app.get(WebhookDelivery),
+        key,
+        { ...config, NODE_ENV: 'production' },
+      );
       await expect(
         production.create(w.owner, { url: 'http://localhost:4000/hook', events: ['issue.created'] }),
       ).rejects.toMatchObject({

@@ -75,6 +75,8 @@ function world(): World {
       ['priv', 2],
     ]),
     lastSeq: 7,
+    deletedIssueIds: new Set(),
+    goneDocumentRowIds: new Set(),
   };
 }
 
@@ -91,6 +93,13 @@ describe('the oracle of what a person may see', () => {
     expect([...visibleProjectIds(w, W, 'gone')]).toEqual([]);
     expect([...visibleTeamIds(w, W, 'ben')]).toEqual(['t']);
     expect([...visibleTeamIds(w, W, 'cy')]).toEqual([]);
+  });
+
+  it('keeps a deleted issue and what is under it out of every copy', () => {
+    const w = { ...world(), deletedIssueIds: new Set(['i-pub']) };
+    expect(idsOf(expectedCopy(w, W, 'root'), 'issue')).toEqual(['i-priv']);
+    expect(idsOf(expectedCopy(w, W, 'root'), 'activity_event')).toEqual(['e-i-priv']);
+    expect(idsOf(expectedCopy(w, W, 'root'), 'issue_alias')).toEqual(['a-i-priv']);
   });
 
   it("keeps private rows, a stranger's markers and a removed person's everything out of a copy", () => {

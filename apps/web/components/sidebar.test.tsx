@@ -5,11 +5,13 @@ import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { notification, preference } from '../lib/inbox/inbox-fixture';
 import { id, rows } from '../lib/local-db/testing';
+import { setSingleKeyShortcuts } from '../lib/shortcuts/preference';
 import { cyclePagesRows, cyclePagesStore, NOW } from '../lib/store/cycle-pages-fixture';
 import { StoreProvider } from '../lib/store/hooks';
 import { LOGIN, listStore, OPS_TASK } from '../lib/store/list-fixture';
 import { ANA, BEN, CAL, OTHER_TEAM, sidebarRows, sidebarStore, TEAM } from '../lib/store/sidebar-fixture';
 import type { Store } from '../lib/store/store';
+import { rememberWorkspaces } from '../lib/sync/identity-hint';
 import { SyncEngineProvider, SyncIdentityProvider } from '../lib/sync/provider';
 import type { SyncStatus } from '../lib/sync/status';
 import { setViewportWidth } from '../lib/testing/viewport';
@@ -20,6 +22,14 @@ import { CreateIssueProvider } from './create-issue-provider';
 import { ShellContent } from './shell-content';
 import { ShellHeader } from './shell-header';
 import { Sidebar } from './sidebar';
+
+const openWorkspacePage = vi.hoisted(() => vi.fn());
+const readUnread = vi.hoisted(() => vi.fn(async () => new Map<string, number>()));
+vi.mock('../lib/workspace/unread', () => ({ readUnread }));
+vi.mock('../lib/workspace/use-workspaces', async (original) => ({
+  ...(await original<typeof import('../lib/workspace/use-workspaces')>()),
+  openWorkspacePage,
+}));
 
 const navigation = vi.hoisted(() => ({ pathname: '/acme/my-issues', push: vi.fn() }));
 vi.mock('next/navigation', () => ({
@@ -37,7 +47,7 @@ const online: SyncStatus = { state: 'idle', pending: 0, stopped: null, hasCopy: 
 /** A running engine that answers `team.create` with `outcome`, in the status given. */
 function fakeEngine(status: SyncStatus = online, outcome: object = { status: 'applied', result: {} }) {
   const mutate = vi.fn(async () => ({ mutationId: 'm1', settled: Promise.resolve(outcome) }));
-  return { mutate, getStatus: () => status, subscribeStatus: () => () => {} };
+  return { mutate, pull: vi.fn(async () => {}), getStatus: () => status, subscribeStatus: () => () => {} };
 }
 
 function Providers({
@@ -82,6 +92,7 @@ describe('Sidebar', () => {
   afterEach(() => {
     cleanup();
     vi.clearAllMocks();
+    setSingleKeyShortcuts(true);
   });
 
   it('is the navigation landmark with the frame of the sidebar, named by the workspace', () => {
@@ -221,6 +232,7 @@ describe('Sidebar', () => {
       shared_with_team_id: null,
       filters: {},
       layout: 'list' as const,
+      display: null,
       created_at: '2026-12-01T08:00:00.000Z',
       updated_at: '2026-12-01T08:00:00.000Z',
     });
@@ -240,6 +252,30 @@ describe('Sidebar', () => {
       expect(labels(section)).toEqual(['Alpha', 'Urgent bugs']);
       expect(within(section).getByRole('link', { name: 'Alpha' }).getAttribute('href')).toBe(`/acme/views/${v2}`);
       expect(screen.queryByRole('link', { name: 'Ana only' })).toBeNull();
+    });
+
+    // jsdom lays nothing out, so this holds the structure that keeps Teams in sight however many views there are.
+    it('scrolls the views in a capped box of their own, with Teams outside it (#589)', () => {
+      renderSidebar(BEN, sidebarStore({ saved_view: [view(id('f1'), 'Mine')] }));
+      const box = screen.getByRole('region', { name: 'Saved views' }).parentElement as HTMLElement;
+      expect(box.className).toContain('max-h-[max(96px,30%)]');
+      expect(box.className).toContain('overflow-y-auto');
+      const teams = screen.getByRole('region', { name: 'Teams' });
+      expect(box.contains(teams)).toBe(false);
+      expect(teams.parentElement).toBe(box.parentElement);
+    });
+
+    // An `sr-only` text is absolutely positioned: a scroll box that isn't positioned doesn't clip it, and it stretches
+    // the whole document, which then scrolls the app off the screen. jsdom lays nothing out, so this holds the classes.
+    it('positions every scroll box, so no screen-reader text leaves it and stretches the page (#589)', () => {
+      const { nav } = renderSidebar(
+        BEN,
+        sidebarStore({ saved_view: [{ ...view(id('f1'), 'Shared'), shared_with_team_id: TEAM, user_id: ANA }] }),
+      );
+      expect(nav.querySelector('.sr-only')).not.toBeNull();
+      const boxes = [nav, ...nav.querySelectorAll('.overflow-y-auto')];
+      expect(boxes).toHaveLength(3);
+      for (const box of boxes) expect(box.classList.contains('relative'), box.outerHTML.slice(0, 120)).toBe(true);
     });
 
     it('keeps a view shared with a team out of "Saved views": it is under "Team views"', () => {
@@ -272,6 +308,7 @@ describe('Sidebar', () => {
       shared_with_team_id: teamId,
       filters: {},
       layout: 'list' as const,
+      display: null,
       created_at: '2026-12-01T08:00:00.000Z',
       updated_at: '2026-12-01T08:00:00.000Z',
       ...overrides,
@@ -481,32 +518,33 @@ describe('Sidebar', () => {
 
     it('opens the dialog for the workspace from a page that is neither a team nor a project', async () => {
       await invite('/acme/my-issues');
-      expect(screen.getByRole('dialog', { name: 'Invite people to Acme' })).toBeDefined();
+      expect(await screen.findByRole('dialog', { name: 'Invite people to Acme' })).toBeDefined();
     });
 
     it('opens it for the team on its page and its settings', async () => {
       await invite(`/acme/team/${TEAM}`);
-      expect(screen.getByRole('dialog', { name: 'Invite people to Web' })).toBeDefined();
+      expect(await screen.findByRole('dialog', { name: 'Invite people to Web' })).toBeDefined();
       cleanup();
       await invite(`/acme/team/${TEAM}/settings`);
-      expect(screen.getByRole('dialog', { name: 'Invite people to Web' })).toBeDefined();
+      expect(await screen.findByRole('dialog', { name: 'Invite people to Web' })).toBeDefined();
     });
 
     it('opens it for the project on its page and its settings', async () => {
       await invite('/acme/project/SITE');
-      expect(screen.getByRole('dialog', { name: 'Invite people to Website' })).toBeDefined();
+      expect(await screen.findByRole('dialog', { name: 'Invite people to Website' })).toBeDefined();
       cleanup();
       await invite('/acme/project/WEB/settings');
-      expect(screen.getByRole('dialog', { name: 'Invite people to Web Triage' })).toBeDefined();
+      expect(await screen.findByRole('dialog', { name: 'Invite people to Web Triage' })).toBeDefined();
     });
 
     it('falls back to the workspace for a team or project the copy does not have', async () => {
       await invite('/acme/project/NOPE');
-      expect(screen.getByRole('dialog', { name: 'Invite people to Acme' })).toBeDefined();
+      expect(await screen.findByRole('dialog', { name: 'Invite people to Acme' })).toBeDefined();
     });
 
     it('returns focus to the row when the dialog closes', async () => {
       const user = await invite('/acme/my-issues');
+      await screen.findByRole('dialog');
       await user.keyboard('{Escape}');
       await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
       expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Invite people' }));
@@ -537,13 +575,75 @@ describe('Sidebar', () => {
       return { user, menu: await screen.findByRole('menu', { name: 'Workspace menu' }) };
     };
 
+    describe('switching workspaces (#716)', () => {
+      const acme = { id: WORKSPACE, name: 'Acme', slug: 'acme' };
+      const globex = { id: id('998'), name: 'Globex', slug: 'globex' };
+      afterEach(() => localStorage.clear());
+
+      it('offers the workspaces of the person, the open one checked, and opens another', async () => {
+        rememberWorkspaces({ userId: ANA, workspaces: [acme, globex], canCreate: false });
+        const { user, menu } = await open(ANA);
+        const choices = within(menu).getAllByRole('menuitemradio');
+        expect(choices.map((item) => [item.textContent, item.getAttribute('aria-checked')])).toEqual([
+          ['Acme', 'true'],
+          ['Globex', 'false'],
+        ]);
+        expect(within(menu).queryByRole('menuitem', { name: 'Create workspace' })).toBeNull();
+        await user.click(within(menu).getByRole('menuitemradio', { name: 'Globex' }));
+        expect(openWorkspacePage).toHaveBeenCalledWith('/globex/my-issues');
+      });
+
+      it('counts the unread of the other workspaces when the menu opens, not of the open one', async () => {
+        readUnread.mockResolvedValueOnce(
+          new Map([
+            [acme.id, 5],
+            [globex.id, 3],
+          ]),
+        );
+        rememberWorkspaces({ userId: ANA, workspaces: [acme, globex], canCreate: false });
+        const { menu } = await open(ANA);
+        expect(await within(menu).findByRole('menuitemradio', { name: /^Globex.*3 unread$/ })).toBeDefined();
+        expect(within(menu).getByRole('menuitemradio', { name: 'Acme' })).toBeDefined();
+      });
+
+      it('offers Create workspace to someone who may make one', async () => {
+        rememberWorkspaces({ userId: ANA, workspaces: [acme], canCreate: true });
+        const { user, menu } = await open(ANA);
+        await user.click(within(menu).getByRole('menuitem', { name: 'Create workspace' }));
+        expect(openWorkspacePage).toHaveBeenCalledWith('/?new-workspace');
+      });
+
+      it('says nothing of workspaces to someone who has just this one and may make none', async () => {
+        rememberWorkspaces({ userId: ANA, workspaces: [acme], canCreate: false });
+        const { menu } = await open(ANA);
+        expect(within(menu).queryAllByRole('menuitemradio')).toEqual([]);
+        expect(within(menu).queryByRole('menuitem', { name: 'Create workspace' })).toBeNull();
+      });
+    });
+
     it('offers Members, Settings for an owner, and Sign out last', async () => {
       const { menu } = await open(ANA);
       expect(
         within(menu)
           .getAllByRole('menuitem')
           .map((item) => item.textContent),
-      ).toEqual(['Members', 'Settings', 'Webhooks', 'Notifications', 'API tokens', 'Sign out']);
+      ).toEqual([
+        'Members',
+        'Teams',
+        'Labels',
+        'Templates',
+        'Settings',
+        'Webhooks',
+        'Integrations',
+        'Profile',
+        'Notifications',
+        'Sessions',
+        'API tokens',
+        'Theme',
+        'Keyboard shortcuts?',
+        'Leave workspace',
+        'Sign out',
+      ]);
     });
 
     it('opens the webhooks page for an owner', async () => {
@@ -558,13 +658,55 @@ describe('Sidebar', () => {
         within(menu)
           .getAllByRole('menuitem')
           .map((item) => item.textContent),
-      ).toEqual(['Members', 'Notifications', 'API tokens', 'Sign out']);
+      ).toEqual([
+        'Members',
+        'Teams',
+        'Labels',
+        'Templates',
+        'Profile',
+        'Notifications',
+        'Sessions',
+        'API tokens',
+        'Theme',
+        'Keyboard shortcuts?',
+        'Leave workspace',
+        'Sign out',
+      ]);
+    });
+
+    it('keeps the only owner from leaving, and says why (#700)', async () => {
+      const engine = fakeEngine();
+      const { user, nav } = renderSidebar(ANA, sidebarStore(), engine);
+      await user.click(within(nav).getByRole('button', { name: 'Acme' }));
+      const item = await screen.findByRole('menuitem', { name: /Leave workspace/ });
+      expect(item.getAttribute('aria-disabled')).toBe('true');
+      await user.click(item);
+      expect(screen.queryByRole('alertdialog')).toBeNull();
+      expect(engine.mutate).not.toHaveBeenCalled();
+    });
+
+    it('asks before leaving, then sends workspace.leave (#700)', async () => {
+      const engine = fakeEngine();
+      const { user, nav } = renderSidebar(BEN, sidebarStore(), engine);
+      await user.click(within(nav).getByRole('button', { name: 'Acme' }));
+      await user.click(await screen.findByRole('menuitem', { name: 'Leave workspace' }));
+      const dialog = await screen.findByRole('alertdialog', { name: 'Leave Acme?' });
+      expect(engine.mutate).not.toHaveBeenCalled();
+      await user.click(within(dialog).getByRole('button', { name: 'Leave workspace' }));
+      expect(engine.mutate).toHaveBeenCalledWith('workspace.leave', {});
+      await waitFor(() => expect(engine.pull).toHaveBeenCalled());
     });
 
     it('opens the members page', async () => {
       const { user, menu } = await open(BEN);
       await user.click(within(menu).getByRole('menuitem', { name: 'Members' }));
       expect(navigation.push).toHaveBeenCalledWith('/acme/settings/members');
+    });
+
+    it('opens the profile page for a member', async () => {
+      const { user, menu } = await open(BEN);
+      await user.click(within(menu).getByRole('menuitem', { name: 'Profile' }));
+      expect(navigation.push).toHaveBeenCalledWith('/acme/settings/profile');
     });
 
     it('opens the API tokens page for a member, who has no Settings', async () => {
@@ -585,6 +727,29 @@ describe('Sidebar', () => {
       expect(navigation.push).toHaveBeenCalledWith('/acme/settings');
     });
 
+    it('has the switch for the single-key shortcuts, on by default, and gives focus back on close', async () => {
+      window.localStorage.removeItem('thrustq-single-key-shortcuts');
+      const { user } = await open(BEN);
+      const trigger = () => screen.getByRole('button', { name: 'Acme' });
+      const create = () => screen.getByRole('button', { name: 'Create issue' });
+      await user.click(screen.getByRole('menuitem', { name: 'Keyboard shortcuts' }));
+      const box = await screen.findByRole('dialog', { name: 'Keyboard shortcuts' });
+      const toggle = within(box).getByRole('switch', { name: /Single-key shortcuts/ }) as HTMLInputElement;
+      expect(toggle.checked).toBe(true);
+
+      await user.click(toggle);
+      expect(toggle.checked).toBe(false);
+      expect(window.localStorage.getItem('thrustq-single-key-shortcuts')).toBe('off');
+      await user.click(within(box).getByRole('button', { name: 'Done' }));
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      await waitFor(() => expect(document.activeElement).toBe(trigger()));
+      // No key is offered that does nothing: `C` is gone from the row.
+      expect(create().getAttribute('aria-keyshortcuts')).toBeNull();
+
+      act(() => setSingleKeyShortcuts(true));
+      expect(create().getAttribute('aria-keyshortcuts')).toBe('C');
+    });
+
     it('signs out from the menu, and the sidebar has no separate Sign out entry', async () => {
       expect(screen.queryByRole('button', { name: 'Sign out' })).toBeNull();
       const { user, menu } = await open(BEN);
@@ -603,13 +768,17 @@ describe('Sidebar', () => {
         order.push(el.getAttribute('aria-label') ?? el.textContent ?? '');
         await user.tab();
       }
-      // The workspace button reads "A" (the avatar's initial, hidden from assistive technology) and its name.
+      // The workspace button reads its name alone: CSS draws the avatar's initial.
       expect(order.map((text) => text.replace(/\s*(⌘|\/|C)$/, '').trim())).toEqual([
-        'AAcme',
+        'Acme',
         'Create issue',
         'Search issues…',
         'Inbox',
         'My issues',
+        'Projects',
+        'Initiatives',
+        'Documents',
+        'Insights',
         'Create team',
         'Apps',
         'Create project in Apps',
@@ -627,6 +796,7 @@ describe('Sidebar', () => {
         'Project settings of Security',
         'Website',
         'Project settings of Website',
+        'Archive',
         'Invite people',
       ]);
     });
@@ -640,7 +810,7 @@ describe('Sidebar', () => {
       await waitFor(() => expect(menu.contains(document.activeElement)).toBe(true));
       expect(document.activeElement?.textContent).toBe('Members');
       await user.keyboard('{ArrowDown}');
-      expect(document.activeElement?.textContent).toBe('Settings');
+      expect(document.activeElement?.textContent).toBe('Teams');
       await user.keyboard('{Escape}');
       await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
       expect(document.activeElement).toBe(trigger);
@@ -936,5 +1106,49 @@ describe('Sidebar in the phone drawer', () => {
     const { nav } = renderSidebar(BEN);
     await user.click(within(nav).getByRole('button', { name: /^Search issues…/ }));
     expect(screen.queryByRole('dialog')).toBeNull();
+  });
+});
+
+describe('Sidebar, roles and sub-teams (#715)', () => {
+  beforeEach(() => {
+    navigation.pathname = '/acme/my-issues';
+  });
+  afterEach(() => {
+    cleanup();
+    vi.clearAllMocks();
+  });
+
+  const admin = () =>
+    sidebarStore({
+      workspace_member: sidebarRows.workspace_member.map((row) =>
+        row.user_id === BEN ? { ...row, role: 'admin' as const } : row,
+      ),
+    });
+
+  it('gives an admin what an owner has for teams, without the owners’ pages', async () => {
+    const { user, nav } = renderSidebar(BEN, admin(), fakeEngine());
+    expect(within(nav).getByRole('button', { name: 'Create team' })).toBeDefined();
+    expect(within(nav).getByRole('link', { name: 'Settings of Web' })).toBeDefined();
+    await user.click(within(nav).getByRole('button', { name: 'Acme' }));
+    const menu = await screen.findByRole('menu', { name: 'Workspace menu' });
+    expect(within(menu).getByRole('menuitem', { name: 'Settings' })).toBeDefined();
+    expect(within(menu).queryByRole('menuitem', { name: 'Webhooks' })).toBeNull();
+    expect(within(menu).queryByRole('menuitem', { name: 'Integrations' })).toBeNull();
+  });
+
+  it('indents a sub-team under its parent', () => {
+    const [web, apps] = sidebarRows.team as [(typeof sidebarRows.team)[number], (typeof sidebarRows.team)[number]];
+    renderSidebar(ANA, sidebarStore({ team: [{ ...web, parent_id: OTHER_TEAM }, apps] }));
+    const lists = screen.getAllByRole('list').map((list) => list.getAttribute('aria-label'));
+    expect(lists.filter((name) => name === 'Apps' || name === 'Web, sub-team')).toEqual(['Apps', 'Web, sub-team']);
+  });
+
+  it('offers to browse teams only when there is a public one to join', () => {
+    renderSidebar(BEN);
+    expect(screen.queryByRole('link', { name: 'Browse teams' })).toBeNull();
+    cleanup();
+    const [web, apps] = sidebarRows.team as [(typeof sidebarRows.team)[number], (typeof sidebarRows.team)[number]];
+    renderSidebar(BEN, sidebarStore({ team: [web, { ...apps, access: 'public' as const }] }));
+    expect(screen.getByRole('link', { name: 'Browse teams' }).getAttribute('href')).toBe('/acme/teams');
   });
 });

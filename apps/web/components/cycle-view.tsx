@@ -2,6 +2,7 @@
 
 import { useMemo } from 'react';
 import { cycleStage, todayOf } from '../lib/cycle/cycles';
+import { useDisplayOptions } from '../lib/display/use-display-options';
 import { useFiltersPanel } from '../lib/filters/use-filters-panel';
 import { useIssueFilters } from '../lib/filters/use-issue-filters';
 import { useNow } from '../lib/issue/use-now';
@@ -18,14 +19,18 @@ import {
 import { useSyncIdentity, useSyncStatus } from '../lib/sync/provider';
 import { useNoBoard } from '../lib/use-phone';
 import { useCreateIssue } from './create-issue-provider';
+import { CycleDetailsButton } from './cycle-details-button';
 import { CycleBreadcrumb } from './cycle-header';
+import { DisplayButton } from './display-menu';
 import { EmptyState } from './empty-state';
+import { FavoriteButton } from './favorite-button';
 import { FilterBar } from './filter-bar';
 import { FiltersLayout, FiltersPanel } from './filters-panel';
-import { IssueBoard } from './issue-board';
 import { IssueList } from './issue-list';
+import { LazyIssueBoard } from './lazy-issue-board';
 import { ListActions } from './list-actions';
 import { ListStateBody } from './list-state-body';
+import { ListCsvMenu } from './project-csv-menu';
 import { ProjectViews } from './project-header';
 import { ShellContent } from './shell-content';
 import { ShellHeader } from './shell-header';
@@ -71,6 +76,7 @@ export function CycleView({ workspace, teamId, number }: Props) {
   const [chosenLayout, setLayout] = useProjectLayout(`cycle:${teamId}`);
   // Phones have no board (layout.md): the choice stays remembered for the larger window, the list shows meanwhile.
   const layout = useNoBoard() ? 'list' : chosenLayout;
+  const display = useDisplayOptions(`cycle:${teamId}`);
   const today = todayOf(useNow());
 
   const { kind } = teamViewState({
@@ -91,9 +97,22 @@ export function CycleView({ workspace, teamId, number }: Props) {
   const list =
     shown &&
     (layout === 'board' ? (
-      <IssueBoard scope={scope} workspace={workspace} filters={filterState.filters} create={create} />
+      <LazyIssueBoard
+        scope={scope}
+        workspace={workspace}
+        filters={filterState.filters}
+        create={create}
+        options={display.options}
+        onHiddenColumns={(keys) => display.update({ hidden_columns: keys })}
+      />
     ) : (
-      <IssueList scope={scope} workspace={workspace} filters={filterState.filters} create={create} />
+      <IssueList
+        scope={scope}
+        workspace={workspace}
+        filters={filterState.filters}
+        options={display.options}
+        create={create}
+      />
     ));
 
   return (
@@ -106,6 +125,7 @@ export function CycleView({ workspace, teamId, number }: Props) {
             matchCount={matchingCount}
             open={panel.open}
             onClose={panel.close}
+            onOpen={panel.show}
           />
         )
       }
@@ -120,7 +140,19 @@ export function CycleView({ workspace, teamId, number }: Props) {
             filters={filterState}
             onToggleFilters={panel.toggle}
             panelOpen={panel.open}
-          />
+            leading={shown && <CycleDetailsButton cycle={shown} />}
+            display={<DisplayButton display={display} kind="cycle" layout={layout} onLayoutChange={setLayout} />}
+          >
+            {shown && <FavoriteButton kind="cycle" targetId={shown.id} />}
+            {shown && (
+              <ListCsvMenu
+                // Under 400 px the header has no room for a fifth button (e2e/sync-indicator).
+                className="max-[400px]:hidden"
+                name={`${team?.name ?? 'team'} cycle ${shown.number}`}
+                view={{ scope, options: display.options, filters: filterState.filters }}
+              />
+            )}
+          </ListActions>
         }
       />
       <ShellContent className={layout === 'board' ? 'flex flex-col' : undefined}>
@@ -130,7 +162,7 @@ export function CycleView({ workspace, teamId, number }: Props) {
           list={list}
           empty={<EmptyState kind="cycle" onCreateIssue={() => createIssue.open(create)} />}
           onClearFilters={filterState.clear}
-          filterBar={<FilterBar state={filterState} onOpenPanel={panel.show} />}
+          filterBar={<FilterBar scope={scope} state={filterState} onOpenPanel={panel.show} />}
         />
       </ShellContent>
     </FiltersLayout>

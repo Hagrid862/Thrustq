@@ -12,39 +12,72 @@ import {
   type Cycle,
   comment,
   cycle,
+  type Dashboard,
+  type DocumentCommentRow,
+  type DocumentRow,
+  dashboard,
+  document,
+  documentComment,
+  documentTemplate,
+  type Favorite,
+  favorite,
   type GroupCollapse,
+  gitSettings,
   groupCollapse,
+  type Initiative,
+  type InitiativeProject,
+  type InitiativeUpdateRow,
   type Invitation,
   type Issue,
   type IssueAlias,
+  type IssueGitLink,
   type IssueLabel,
   type IssueRelation,
+  type IssueReminder,
   type IssueSubscription,
+  type IssueTemplate,
+  initiative,
+  initiativeProject,
+  initiativeUpdate,
   invitation,
   issue,
   issueAlias,
+  issueGitLink,
   issueLabel,
   issueRelation,
+  issueReminder,
   issueSubscription,
+  issueTemplate,
   type Label,
   label,
+  type Milestone,
+  milestone,
   type NewActivityEvent,
   type NewActivityEventRef,
   type NewAssignmentMarker,
   type NewComment,
   type NewCycle,
+  type NewDashboard,
+  type NewFavorite,
   type NewGroupCollapse,
   type NewInvitation,
   type NewIssue,
   type NewIssueAlias,
   type NewIssueLabel,
   type NewIssueRelation,
+  type NewIssueReminder,
   type NewIssueSubscription,
   type NewLabel,
+  type NewMilestone,
   type NewNotification,
   type NewNotificationPreference,
+  type NewPageNotification,
+  type NewPageSubscription,
   type NewProject,
   type NewProjectMember,
+  type NewProjectUpdate,
+  type NewProjectUpdateComment,
+  type NewProjectUpdateReaction,
   type NewSavedView,
   type NewTeam,
   type NewTeamMember,
@@ -55,10 +88,20 @@ import {
   type NotificationPreference,
   notification,
   notificationPreference,
+  type PageNotificationRow,
+  type PageSubscriptionRow,
   type Project,
   type ProjectMember,
+  type ProjectUpdateCommentRow,
+  type ProjectUpdateReactionRow,
+  type ProjectUpdateRow,
+  pageNotification,
+  pageSubscription,
   project,
   projectMember,
+  projectUpdate,
+  projectUpdateComment,
+  projectUpdateReaction,
   type SavedView,
   savedView,
   type Team,
@@ -73,6 +116,9 @@ import {
   workspaceMember,
 } from '../database/schema.js';
 import { createWorkspaceCounter } from '../sync/change-writer.js';
+
+type NewInitiative = typeof initiative.$inferInsert;
+type NewInitiativeUpdate = typeof initiativeUpdate.$inferInsert;
 
 // Small factories: valid rows with unique defaults, and overrides for what a test cares about.
 // One function per table, named `create<Row>`. Add them as tables arrive.
@@ -217,6 +263,155 @@ export async function createProject(db: Client, overrides: Partial<NewProject> =
         ...overrides,
         teamId,
         workspaceId,
+      })
+      .returning(),
+  );
+}
+
+/** A milestone; without `projectId`, of a new project. */
+export async function createMilestone(db: Client, overrides: Partial<NewMilestone> = {}): Promise<Milestone> {
+  const projectId = overrides.projectId ?? (await createProject(db)).id;
+  const { workspaceId } = one(await db.select().from(project).where(eq(project.id, projectId)));
+  return one(
+    await db
+      .insert(milestone)
+      .values({ name: `Milestone ${nextSequence()}`, ...overrides, projectId, workspaceId })
+      .returning(),
+  );
+}
+
+/**
+ * A document (#710), of the workspace unless a team or a project is given; without `workspaceId`, of a new one, and
+ * without `creatorId`, by a new owner of it.
+ */
+export async function createDocument(
+  db: Client,
+  overrides: Partial<typeof document.$inferInsert> = {},
+): Promise<DocumentRow> {
+  const workspaceId = overrides.workspaceId ?? (await createWorkspace(db)).id;
+  const creatorId = overrides.creatorId ?? (await createWorkspaceMember(db, { workspaceId, role: 'owner' })).userId;
+  return one(
+    await db
+      .insert(document)
+      .values({ title: `Document ${nextSequence()}`, updatedBy: creatorId, ...overrides, workspaceId, creatorId })
+      .returning(),
+  );
+}
+
+/** A comment on a document; `documentId` is needed, and without `authorId` it is the document's creator. */
+export async function createDocumentComment(
+  db: Client,
+  { documentId, ...overrides }: Partial<typeof documentComment.$inferInsert> & { documentId: string },
+): Promise<DocumentCommentRow> {
+  const target = one(await db.select().from(document).where(eq(document.id, documentId)));
+  return one(
+    await db
+      .insert(documentComment)
+      .values({
+        body: `Comment ${nextSequence()}`,
+        authorId: target.creatorId,
+        ...overrides,
+        documentId,
+        workspaceId: target.workspaceId,
+      })
+      .returning(),
+  );
+}
+
+/** A project update; without `projectId`, of a new project, and without `authorId`, by a new owner of its workspace. */
+export async function createProjectUpdate(
+  db: Client,
+  overrides: Partial<NewProjectUpdate> = {},
+): Promise<ProjectUpdateRow> {
+  const projectId = overrides.projectId ?? (await createProject(db)).id;
+  const { workspaceId } = one(await db.select().from(project).where(eq(project.id, projectId)));
+  const authorId = overrides.authorId ?? (await createWorkspaceMember(db, { workspaceId, role: 'owner' })).userId;
+  return one(
+    await db
+      .insert(projectUpdate)
+      .values({ health: 'on_track', body: `Update ${nextSequence()}`, ...overrides, projectId, workspaceId, authorId })
+      .returning(),
+  );
+}
+
+/** An initiative of `workspaceId`; without `creatorId`, made by a new owner of the workspace. */
+export async function createInitiative(
+  db: Client,
+  overrides: Partial<NewInitiative> & { workspaceId: string },
+): Promise<Initiative> {
+  const { workspaceId } = overrides;
+  const creatorId = overrides.creatorId ?? (await createWorkspaceMember(db, { workspaceId, role: 'owner' })).userId;
+  return one(
+    await db
+      .insert(initiative)
+      .values({ name: `Initiative ${nextSequence()}`, ...overrides, creatorId })
+      .returning(),
+  );
+}
+
+/** A project of an initiative, both of one workspace. */
+export async function createInitiativeProject(
+  db: Client,
+  { initiativeId, projectId }: { initiativeId: string; projectId: string },
+): Promise<InitiativeProject> {
+  const { workspaceId } = one(await db.select().from(initiative).where(eq(initiative.id, initiativeId)));
+  return one(await db.insert(initiativeProject).values({ workspaceId, initiativeId, projectId }).returning());
+}
+
+export async function createInitiativeUpdate(
+  db: Client,
+  overrides: Partial<NewInitiativeUpdate> & { initiativeId: string; authorId: string },
+): Promise<InitiativeUpdateRow> {
+  const { workspaceId } = one(await db.select().from(initiative).where(eq(initiative.id, overrides.initiativeId)));
+  return one(
+    await db
+      .insert(initiativeUpdate)
+      .values({ health: 'on_track', body: `Update ${nextSequence()}`, ...overrides, workspaceId })
+      .returning(),
+  );
+}
+
+/** A comment on a project update; without `projectUpdateId`, on a new one. In the update's project. */
+export async function createProjectUpdateComment(
+  db: Client,
+  overrides: Partial<NewProjectUpdateComment> = {},
+): Promise<ProjectUpdateCommentRow> {
+  const updateId = overrides.projectUpdateId ?? (await createProjectUpdate(db)).id;
+  const update = one(await db.select().from(projectUpdate).where(eq(projectUpdate.id, updateId)));
+  const { workspaceId, projectId } = update;
+  return one(
+    await db
+      .insert(projectUpdateComment)
+      .values({
+        body: `Comment ${nextSequence()}`,
+        authorId: update.authorId,
+        ...overrides,
+        projectUpdateId: updateId,
+        workspaceId,
+        projectId,
+      })
+      .returning(),
+  );
+}
+
+/** A reaction on a project update, or with `commentId` on a comment of it; without `projectUpdateId`, on a new one. */
+export async function createProjectUpdateReaction(
+  db: Client,
+  overrides: Partial<NewProjectUpdateReaction> = {},
+): Promise<ProjectUpdateReactionRow> {
+  const updateId = overrides.projectUpdateId ?? (await createProjectUpdate(db)).id;
+  const update = one(await db.select().from(projectUpdate).where(eq(projectUpdate.id, updateId)));
+  const { workspaceId, projectId } = update;
+  return one(
+    await db
+      .insert(projectUpdateReaction)
+      .values({
+        emoji: '👍',
+        userId: update.authorId,
+        ...overrides,
+        projectUpdateId: updateId,
+        workspaceId,
+        projectId,
       })
       .returning(),
   );
@@ -505,6 +700,19 @@ export async function createSavedView(
   );
 }
 
+/** An empty personal dashboard of a person in a workspace. */
+export async function createDashboard(
+  db: Client,
+  overrides: Partial<NewDashboard> & Pick<NewDashboard, 'userId' | 'workspaceId'>,
+): Promise<Dashboard> {
+  return one(
+    await db
+      .insert(dashboard)
+      .values({ name: `Dashboard ${nextSequence()}`, charts: [], ...overrides })
+      .returning(),
+  );
+}
+
 /**
  * A notification of a person about an issue: of type `assigned`, unread, made by another new person. Without `userId` it
  * is for a new person who can see the issue's project. The workspace is the issue's.
@@ -548,6 +756,32 @@ export async function createIssueSubscription(
   );
 }
 
+/** A notification about an initiative or a document: an initiative update, unless overridden. */
+export async function createPageNotification(
+  db: Client,
+  overrides: Partial<NewPageNotification> & Pick<NewPageNotification, 'userId' | 'workspaceId'>,
+): Promise<PageNotificationRow> {
+  return one(
+    await db
+      .insert(pageNotification)
+      .values({ type: 'initiative_updated', actorId: (await createUser(db)).id, ...overrides })
+      .returning(),
+  );
+}
+
+/** A person's own choice to follow (or not) an initiative or a document. */
+export async function createPageSubscription(
+  db: Client,
+  overrides: Partial<NewPageSubscription> & Pick<NewPageSubscription, 'userId' | 'workspaceId'>,
+): Promise<PageSubscriptionRow> {
+  return one(
+    await db
+      .insert(pageSubscription)
+      .values({ subscribed: true, ...overrides })
+      .returning(),
+  );
+}
+
 /** The switches of a person for one type in a workspace: in-app on, email off, for `commented`. */
 export async function createNotificationPreference(
   db: Client,
@@ -570,6 +804,110 @@ export async function createGroupCollapse(
     await db
       .insert(groupCollapse)
       .values({ status: 'backlog', collapsed: true, ...overrides })
+      .returning(),
+  );
+}
+
+/** A reminder of a person on an issue, far in the future unless overridden. */
+export async function createIssueReminder(
+  db: Client,
+  overrides: Partial<NewIssueReminder> = {},
+): Promise<IssueReminder> {
+  const issueId = overrides.issueId ?? (await createIssue(db)).id;
+  const target = await findIssue(db, issueId);
+  const { workspaceId } = await findProject(db, target.projectId);
+  return one(
+    await db
+      .insert(issueReminder)
+      .values({
+        workspaceId,
+        userId: overrides.userId ?? (await createViewer(db, target.projectId)),
+        remindAt: new Date('2099-01-01T09:00:00.000Z'),
+        ...overrides,
+        issueId,
+      })
+      .returning(),
+  );
+}
+
+/** A favorite of a person: an issue first in their list, unless overridden. */
+export async function createFavorite(
+  db: Client,
+  overrides: Partial<NewFavorite> & Pick<NewFavorite, 'userId' | 'workspaceId' | 'targetId'>,
+): Promise<Favorite> {
+  return one(
+    await db
+      .insert(favorite)
+      .values({ kind: 'issue', position: 1, ...overrides })
+      .returning(),
+  );
+}
+
+/** A workspace template with nothing preset, unless overridden. */
+export async function createDocumentTemplate(
+  db: Client,
+  overrides: Partial<typeof documentTemplate.$inferInsert> &
+    Pick<typeof documentTemplate.$inferInsert, 'workspaceId' | 'createdBy'>,
+) {
+  return one(
+    await db
+      .insert(documentTemplate)
+      .values({ name: `Template ${nextSequence()}`, title: 'Untitled', ...overrides })
+      .returning(),
+  );
+}
+
+export async function createIssueTemplate(
+  db: Client,
+  overrides: Partial<typeof issueTemplate.$inferInsert> &
+    Pick<typeof issueTemplate.$inferInsert, 'workspaceId' | 'createdBy'>,
+): Promise<IssueTemplate> {
+  return one(
+    await db
+      .insert(issueTemplate)
+      .values({
+        name: `Template ${nextSequence()}`,
+        title: '',
+        description: '',
+        labelIds: [],
+        subIssues: [],
+        ...overrides,
+      })
+      .returning(),
+  );
+}
+
+/** A pull request linked to an issue, open and closing it unless overridden. */
+export async function createIssueGitLink(
+  db: Client,
+  overrides: Partial<typeof issueGitLink.$inferInsert> & Pick<typeof issueGitLink.$inferInsert, 'issueId'>,
+): Promise<IssueGitLink> {
+  const { workspaceId } = await findProject(db, (await findIssue(db, overrides.issueId)).projectId);
+  const number = nextSequence();
+  return one(
+    await db
+      .insert(issueGitLink)
+      .values({
+        workspaceId,
+        kind: 'pull_request',
+        relation: 'closes',
+        repository: 'acme/app',
+        number: overrides.kind === 'commit' ? null : number,
+        title: `Pull request ${number}`,
+        url: `https://github.com/acme/app/pull/${number}`,
+        state: 'open',
+        ...overrides,
+      })
+      .returning(),
+  );
+}
+
+/** The branch name format of a workspace. */
+export async function createGitSettings(db: Client, overrides: { workspaceId: string; branchFormat?: string }) {
+  return one(
+    await db
+      .insert(gitSettings)
+      .values({ branchFormat: '{key}-{title}', ...overrides })
       .returning(),
   );
 }

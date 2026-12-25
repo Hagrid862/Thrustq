@@ -5,6 +5,9 @@
  */
 import {
   codePointLength,
+  issueFilterSize,
+  MAX_ISSUE_FILTER_CONDITIONS,
+  MAX_ISSUE_FILTER_GROUPS,
   NAME_MAX_LENGTH,
   normalizeIssueFilter,
   type SavedViewFilters,
@@ -15,7 +18,10 @@ import {
 } from '@thrustq/shared';
 import { type FilterField, type IssueFilters, restrictFilters, sameFilters } from '../filters/model';
 
-/** A project's list has no project filter: every issue is in it. */
+/** The fields of #775 and the SLA (#810) every issue page honours. */
+const DETAIL_FIELDS: readonly FilterField[] = ['team_status', 'estimate', 'subscriber', 'content', 'completed', 'sla'];
+
+/** A project's list has no project or team filter: every issue is in it. */
 export const PROJECT_FILTER_FIELDS: readonly FilterField[] = [
   'status',
   'priority',
@@ -26,6 +32,10 @@ export const PROJECT_FILTER_FIELDS: readonly FilterField[] = [
   'due_date',
   'created',
   'updated',
+  'milestone',
+  'parent',
+  'relation',
+  ...DETAIL_FIELDS,
 ];
 /** A team's list spans projects, so the project filter belongs to it. */
 export const TEAM_FILTER_FIELDS: readonly FilterField[] = [
@@ -39,8 +49,12 @@ export const TEAM_FILTER_FIELDS: readonly FilterField[] = [
   'due_date',
   'created',
   'updated',
+  'milestone',
+  'parent',
+  'relation',
+  ...DETAIL_FIELDS,
 ];
-/** The assignee is always the person, so My issues has no assignee filter. */
+/** The assignee is always the person, so My issues has no assignee filter. It spans teams, so it has a team filter. */
 export const MY_ISSUES_FILTER_FIELDS: readonly FilterField[] = [
   'status',
   'priority',
@@ -51,6 +65,11 @@ export const MY_ISSUES_FILTER_FIELDS: readonly FilterField[] = [
   'due_date',
   'created',
   'updated',
+  'team',
+  'milestone',
+  'parent',
+  'relation',
+  ...DETAIL_FIELDS,
 ];
 /**
  * A cycle's page lists one cycle's issues, so a cycle filter would only narrow it to nothing or to everything: it has
@@ -91,6 +110,16 @@ export function targetOf(
  */
 export function toStoredFilters(filters: IssueFilters): SavedViewFilters {
   return normalizeIssueFilter(filters);
+}
+
+/**
+ * Why a view can't hold these filters, or `undefined` when it can. The groups dialog stops at the limits, but the
+ * panel's sections and an address can go past them: the list is filtered all the same, a view refuses it.
+ */
+export function viewFiltersMessage(filters: IssueFilters): string | undefined {
+  const size = issueFilterSize(normalizeIssueFilter(filters));
+  if (size.conditions <= MAX_ISSUE_FILTER_CONDITIONS && size.groups <= MAX_ISSUE_FILTER_GROUPS) return undefined;
+  return `A view holds up to ${MAX_ISSUE_FILTER_CONDITIONS} conditions and ${MAX_ISSUE_FILTER_GROUPS} groups. Remove some to save it.`;
 }
 
 /**

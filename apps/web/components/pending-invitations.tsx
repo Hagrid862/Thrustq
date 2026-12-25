@@ -12,10 +12,12 @@ import {
   scopeOfInvitation,
   troubleText,
 } from '../lib/invitation/invite';
+import { roleLabel } from '../lib/members';
 import { useRow } from '../lib/store';
-import { NEEDS_CONNECTION_TEXT } from '../lib/sync/connection-guard';
 import { useConnectionGuard } from '../lib/sync/provider';
+import { useNeedsConnectionText } from '../lib/sync/use-needs-connection-text';
 import { toast } from '../lib/toast';
+import { useFocusAfterRemoval } from '../lib/use-focus-after-removal';
 import { Avatar } from './avatar';
 import { Button } from './button';
 import { Icon } from './icon';
@@ -23,8 +25,8 @@ import { IconButton } from './icon-button';
 import { DropdownMenu, type MenuItems } from './menu';
 
 type Props = {
-  /** Pending invitations are the owner's to see (the API refuses a member): a member's page renders nothing. */
-  owner: boolean;
+  /** An owner or admin. Invitations are theirs to see (the API refuses others): for anyone else nothing renders. */
+  manages: boolean;
 };
 
 type State = { status: 'loading' } | { status: 'failed' } | { status: 'ready'; invitations: Invitation[] };
@@ -92,7 +94,11 @@ function InvitationRow({ invitation, unavailable }: { invitation: Invitation; un
   ];
 
   return (
-    <li className="flex h-44 items-center gap-12 rounded-6 pr-8 pl-12 hover:bg-surface-hover">
+    // On a phone the address takes the first line, whole, and the buttons the second.
+    <li
+      data-row={invitation.id}
+      className="flex h-44 items-center gap-12 rounded-6 pr-8 pl-12 hover:bg-surface-hover max-md:h-auto max-md:min-h-44 max-md:flex-wrap max-md:gap-y-12 max-md:py-12"
+    >
       {isEmail ? (
         <Avatar name={label} userId={invitation.id} size={18} />
       ) : (
@@ -100,29 +106,35 @@ function InvitationRow({ invitation, unavailable }: { invitation: Invitation; un
           <Icon as={IconLink} />
         </span>
       )}
-      <div className="flex min-w-0 flex-1 items-baseline gap-8">
-        <span className="min-w-0 truncate text-body text-text-primary">{label}</span>
-        <span className="min-w-0 shrink-0 truncate text-small text-text-tertiary">
-          {[where, expiryText(invitation.expiresAt)].filter(Boolean).join(' · ')}
+      <div className="flex min-w-0 flex-1 items-baseline gap-8 max-md:basis-[calc(100%-30px)] max-md:flex-col max-md:gap-0">
+        <span className="min-w-0 truncate text-body text-text-primary max-md:max-w-full max-md:whitespace-normal max-md:wrap-anywhere">
+          {label}
+        </span>
+        <span className="min-w-0 shrink-0 truncate text-small text-text-tertiary max-md:max-w-full">
+          {[invitation.role === 'member' ? null : roleLabel[invitation.role], where, expiryText(invitation.expiresAt)]
+            .filter(Boolean)
+            .join(' · ')}
         </span>
       </div>
-      {isEmail && (
-        <Button
-          size="small"
-          aria-label={`Resend the invitation to ${label}`}
-          aria-disabled={unavailable !== null || busy ? true : undefined}
-          aria-busy={busy || undefined}
-          onClick={() => void resend()}
-        >
-          Resend
-        </Button>
-      )}
-      <DropdownMenu
-        label={`Actions for ${label}`}
-        items={menu}
-        align="end"
-        trigger={<IconButton icon={IconDots} label={`More for ${label}`} size="small" />}
-      />
+      <div className="flex shrink-0 items-center gap-12 max-md:ml-auto">
+        {isEmail && (
+          <Button
+            size="small"
+            aria-label={`Resend the invitation to ${label}`}
+            aria-disabled={unavailable !== null || busy ? true : undefined}
+            aria-busy={busy || undefined}
+            onClick={() => void resend()}
+          >
+            Resend
+          </Button>
+        )}
+        <DropdownMenu
+          label={`Actions for ${label}`}
+          items={menu}
+          align="end"
+          trigger={<IconButton icon={IconDots} label={`More for ${label}`} size="small" />}
+        />
+      </div>
     </li>
   );
 }
@@ -134,7 +146,9 @@ function InvitationRow({ invitation, unavailable }: { invitation: Invitation; un
  * back and whenever one was made, resent or revoked in this tab. A revoke goes at once, with a toast: it can't hurt,
  * the owner just invites again. Offline the last list stays and both actions say "Needs a connection".
  */
-export function PendingInvitations({ owner }: Props) {
+export function PendingInvitations({ manages }: Props) {
+  const needsConnection = useNeedsConnectionText();
+  const unreachable = useNeedsConnectionText('Pending invitations need a connection.');
   const { online } = useConnectionGuard();
   const version = useInvitationsVersion();
   const headingId = useId();
@@ -143,7 +157,7 @@ export function PendingInvitations({ owner }: Props) {
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: `version` and `attempt` only re-run the request
   useEffect(() => {
-    if (!owner || !online) return;
+    if (!manages || !online) return;
     const controller = new AbortController();
     listPendingInvitations({}, controller.signal).then((answer) => {
       if (controller.signal.aborted) return;
@@ -156,19 +170,28 @@ export function PendingInvitations({ owner }: Props) {
       );
     });
     return () => controller.abort();
-  }, [owner, online, version, attempt]);
+  }, [manages, online, version, attempt]);
 
-  if (!owner) return null;
+  const rows = useFocusAfterRemoval(
+    state.status === 'ready' ? state.invitations.map((invitation) => invitation.id) : null,
+  );
+
+  if (!manages) return null;
   if (state.status === 'ready' && state.invitations.length === 0) return null;
 
-  const unavailable = online ? null : NEEDS_CONNECTION_TEXT;
+  const unavailable = online ? null : needsConnection;
   return (
     <section aria-labelledby={headingId} className="flex max-w-760 flex-col px-16 pb-16">
-      <h2 id={headingId} className="px-12 pt-8 pb-4 text-small-medium text-text-tertiary">
+      <h2
+        ref={rows.headingRef}
+        tabIndex={-1}
+        id={headingId}
+        className="px-12 pt-8 pb-4 text-small-medium text-text-tertiary"
+      >
         Pending invitations
       </h2>
       {state.status === 'ready' ? (
-        <ul aria-label="Pending invitations" className="flex flex-col">
+        <ul aria-label="Pending invitations" onFocus={rows.onFocus} onBlur={rows.onBlur} className="flex flex-col">
           {state.invitations.map((invitation) => (
             <InvitationRow key={invitation.id} invitation={invitation} unavailable={unavailable} />
           ))}
@@ -181,9 +204,7 @@ export function PendingInvitations({ owner }: Props) {
           </Button>
         </p>
       ) : (
-        <p className="px-12 py-8 text-small text-text-tertiary">
-          {online ? 'Loading…' : 'Pending invitations need a connection.'}
-        </p>
+        <p className="px-12 py-8 text-small text-text-tertiary">{online ? 'Loading…' : unreachable}</p>
       )}
     </section>
   );

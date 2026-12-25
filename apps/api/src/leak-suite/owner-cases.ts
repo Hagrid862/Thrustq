@@ -1,6 +1,9 @@
-import type { MutationName } from '@thrustq/shared';
+import { addDays, type MutationName, utcDate } from '@thrustq/shared';
+import { eq } from 'drizzle-orm';
+import { teamStatus, workspace } from '../database/schema.js';
 import {
   createCycle,
+  createLabel,
   createProject,
   createProjectMember,
   createTeam,
@@ -42,8 +45,20 @@ let prefixes = 0;
 const prefix = () =>
   `ZQ${String.fromCharCode(65 + (Math.floor(prefixes / 26) % 26))}${String.fromCharCode(65 + (prefixes++ % 26))}`;
 
+/** The first status of a team, one of the six it was made with. */
+async function statusOf(world: World, teamId: string): Promise<string> {
+  const [row] = await world.db.select({ id: teamStatus.id }).from(teamStatus).where(eq(teamStatus.teamId, teamId));
+  if (!row) throw new Error('The team has no status');
+  return row.id;
+}
+
 async function spareTeam(world: World) {
   return createTeam(world.db, { workspaceId: world.workspaceId });
+}
+
+/** A spare team with cycles on, for the changes that need them. */
+async function cyclingTeam(world: World) {
+  return createTeam(world.db, { workspaceId: world.workspaceId, cyclesEnabled: true });
 }
 
 export const ownerCases: readonly OwnerCase[] = [
@@ -52,6 +67,33 @@ export const ownerCases: readonly OwnerCase[] = [
     denied: () => ({ name: 'zq-hijacked workspace' }),
     sees: () => currentMembers,
     allowed: async () => ({ name: 'Leak suite workspace, renamed' }),
+    namesRow: false,
+  },
+  {
+    name: 'workspace.delete',
+    // The right name, so that the role is what refuses it.
+    denied: () => ({ name: 'Leak suite workspace' }),
+    sees: () => currentMembers,
+    allowed: async (world) => {
+      const [row] = await world.db
+        .select({ name: workspace.name })
+        .from(workspace)
+        .where(eq(workspace.id, world.workspaceId));
+      return { name: row?.name ?? '' };
+    },
+    namesRow: false,
+  },
+  {
+    name: 'workspace.restore',
+    denied: () => ({}),
+    sees: () => currentMembers,
+    allowed: async (world) => {
+      await world.db
+        .update(workspace)
+        .set({ deleteAfter: new Date(Date.now() + 86_400_000) })
+        .where(eq(workspace.id, world.workspaceId));
+      return {};
+    },
     namesRow: false,
   },
   {
@@ -93,6 +135,20 @@ export const ownerCases: readonly OwnerCase[] = [
     namesRow: false,
   },
   {
+    name: 'team.set_access',
+    denied: (world) => ({ team_id: world.ids.teamT, access: 'public' }),
+    sees: () => inTeamT,
+    allowed: async (world) => ({ team_id: (await spareTeam(world)).id, access: 'public' }),
+    namesRow: true,
+  },
+  {
+    name: 'team.set_parent',
+    denied: (world) => ({ team_id: world.ids.teamT, parent_id: null }),
+    sees: () => inTeamT,
+    allowed: async (world) => ({ team_id: (await spareTeam(world)).id, parent_id: (await spareTeam(world)).id }),
+    namesRow: true,
+  },
+  {
     name: 'team.rename',
     denied: (world) => ({ team_id: world.ids.teamT, name: 'zq-hijacked team name' }),
     sees: () => inTeamT,
@@ -121,10 +177,100 @@ export const ownerCases: readonly OwnerCase[] = [
     namesRow: true,
   },
   {
+    name: 'team_status.create',
+    denied: (world) => ({
+      id: uuid7(),
+      team_id: world.ids.teamT,
+      category: 'todo',
+      name: 'zq-hijacked status name',
+    }),
+    sees: () => inTeamT,
+    allowed: async (world) => ({ id: uuid7(), team_id: (await spareTeam(world)).id, category: 'todo', name: 'Ready' }),
+    namesRow: true,
+  },
+  {
+    name: 'team_status.update',
+    denied: (world) => ({ id: world.ids.statusT, name: 'zq-hijacked status name' }),
+    sees: () => inTeamT,
+    allowed: async (world) => ({ id: await statusOf(world, (await spareTeam(world)).id), name: 'Ready' }),
+    namesRow: true,
+  },
+  {
+    name: 'team_status.delete',
+    denied: (world) => ({ id: world.ids.statusT }),
+    sees: () => inTeamT,
+    allowed: async (world) => {
+      const { id: teamId } = await spareTeam(world);
+      const id = uuid7();
+      await world.db
+        .insert(teamStatus)
+        .values({ id, workspaceId: world.workspaceId, teamId, category: 'todo', name: 'Ready', position: 1 });
+      return { id };
+    },
+    namesRow: true,
+  },
+  {
+    name: 'team_status.reorder',
+    denied: (world) => ({ team_id: world.ids.teamT, category: 'todo', ids: [world.ids.statusT] }),
+    sees: () => inTeamT,
+    allowed: async (world) => {
+      const { id: teamId } = await spareTeam(world);
+      return { team_id: teamId, category: 'todo', ids: [await statusOf(world, teamId)] };
+    },
+    namesRow: true,
+  },
+  {
     name: 'team.set_cycle_settings',
     denied: (world) => ({ team_id: world.ids.teamT, cycles_enabled: true }),
     sees: () => inTeamT,
     allowed: async (world) => ({ team_id: (await spareTeam(world)).id, cycles_enabled: true }),
+    namesRow: true,
+  },
+  {
+    name: 'team.set_estimate_scale',
+    denied: (world) => ({ team_id: world.ids.teamT, scale: 'fibonacci' }),
+    sees: () => inTeamT,
+    allowed: async (world) => ({ team_id: (await spareTeam(world)).id, scale: 'fibonacci' }),
+    namesRow: true,
+  },
+  {
+    name: 'team.set_triage',
+    denied: (world) => ({ team_id: world.ids.teamT, enabled: true }),
+    sees: () => inTeamT,
+    allowed: async (world) => ({ team_id: (await spareTeam(world)).id, enabled: true }),
+    namesRow: true,
+  },
+  {
+    name: 'team.set_sla_rules',
+    denied: (world) => ({ team_id: world.ids.teamT, urgent: 1 }),
+    sees: () => inTeamT,
+    allowed: async (world) => ({ team_id: (await spareTeam(world)).id, urgent: 24 }),
+    namesRow: true,
+  },
+  {
+    name: 'team.set_lifecycle_settings',
+    denied: (world) => ({ team_id: world.ids.teamT, auto_close_months: 1 }),
+    sees: () => inTeamT,
+    allowed: async (world) => ({ team_id: (await spareTeam(world)).id, auto_archive_months: 3 }),
+    namesRow: true,
+  },
+  {
+    name: 'label.delete',
+    denied: (world) => ({ label_id: world.ids.labelId }),
+    sees: () => currentMembers,
+    allowed: async (world) => ({
+      label_id: (await createLabel(world.db, { workspaceId: world.workspaceId })).id,
+    }),
+    namesRow: true,
+  },
+  {
+    name: 'label.merge',
+    denied: (world) => ({ label_id: world.ids.labelId, into_label_id: world.ids.labelId }),
+    sees: () => currentMembers,
+    allowed: async (world) => ({
+      label_id: (await createLabel(world.db, { workspaceId: world.workspaceId })).id,
+      into_label_id: (await createLabel(world.db, { workspaceId: world.workspaceId })).id,
+    }),
     namesRow: true,
   },
   {
@@ -134,6 +280,55 @@ export const ownerCases: readonly OwnerCase[] = [
     allowed: async (world) => ({
       cycle_id: (await createCycle(world.db, { teamId: (await spareTeam(world)).id })).id,
       name: 'Spare cycle, renamed',
+    }),
+    namesRow: true,
+  },
+  {
+    name: 'team.set_cycle_options',
+    denied: (world) => ({ team_id: world.ids.teamT, auto_add: true }),
+    sees: () => inTeamT,
+    allowed: async (world) => ({ team_id: (await spareTeam(world)).id, auto_add: true }),
+    namesRow: true,
+  },
+  {
+    name: 'cycle.set_description',
+    denied: (world) => ({ cycle_id: world.ids.cycleT, description: 'zq-hijacked cycle description' }),
+    sees: () => inTeamT,
+    allowed: async (world) => ({
+      cycle_id: (await createCycle(world.db, { teamId: (await spareTeam(world)).id })).id,
+      description: 'Spare cycle, described',
+    }),
+    namesRow: true,
+  },
+  {
+    name: 'cycle.set_dates',
+    denied: (world) => ({ cycle_id: world.ids.cycleT, starts_on: '2099-02-02', ends_on: '2099-02-15' }),
+    sees: () => inTeamT,
+    // Days ahead of whenever the suite runs: only a cycle that has not started can get new dates, at most two years on.
+    allowed: async (world) => {
+      const ahead = (days: number) => addDays(utcDate(new Date()), days);
+      const { id } = await createCycle(world.db, {
+        teamId: (await cyclingTeam(world)).id,
+        startsOn: ahead(30),
+        endsOn: ahead(43),
+      });
+      return { cycle_id: id, starts_on: ahead(60), ends_on: ahead(73) };
+    },
+    namesRow: true,
+  },
+  {
+    name: 'cycle.end',
+    denied: (world) => ({ cycle_id: world.ids.cycleT }),
+    sees: () => inTeamT,
+    // A cycle that runs on whatever day the suite does: only the running one can be ended.
+    allowed: async (world) => ({
+      cycle_id: (
+        await createCycle(world.db, {
+          teamId: (await cyclingTeam(world)).id,
+          startsOn: '2020-01-06',
+          endsOn: '2099-01-18',
+        })
+      ).id,
     }),
     namesRow: true,
   },
@@ -184,6 +379,15 @@ export const ownerCases: readonly OwnerCase[] = [
     sees: () => inS,
     allowed: async (world) => ({
       project_id: (await createProject(world.db, { teamId: (await spareTeam(world)).id })).id,
+    }),
+    namesRow: true,
+  },
+  {
+    name: 'project.unarchive',
+    denied: (world) => ({ project_id: world.ids.projectA }),
+    sees: () => inS,
+    allowed: async (world) => ({
+      project_id: (await createProject(world.db, { teamId: (await spareTeam(world)).id, archivedAt: new Date() })).id,
     }),
     namesRow: true,
   },

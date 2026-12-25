@@ -2,7 +2,8 @@ import type { Icon as TablerIcon } from '@tabler/icons-react';
 import Link from 'next/link';
 import type { ReactNode, Ref } from 'react';
 import { cx } from '../lib/cx';
-import { ariaKeyShortcuts, type ShortcutId } from '../lib/shortcuts/definitions';
+import type { ShortcutId } from '../lib/shortcuts/definitions';
+import { useAriaKeyShortcuts } from '../lib/shortcuts/hooks';
 import { Icon } from './icon';
 import { ShortcutKeys } from './shortcut-keys';
 import { Tooltip } from './tooltip';
@@ -10,6 +11,10 @@ import { Tooltip } from './tooltip';
 type Common = {
   /** The 16 px leading icon. A team row has none: its chevron comes after the name. */
   icon?: TablerIcon;
+  /** In the icon's place, for one that isn't a Tabler icon: a favorite issue's status. */
+  leading?: ReactNode;
+  /** The icon's color while the item isn't selected: a project's own. */
+  iconClassName?: string;
   label: string;
   /** Something after the label: a count or a chevron. */
   trailing?: ReactNode;
@@ -66,8 +71,19 @@ export const sidebarOnOverlay = '[&_[aria-current=page]]:bg-surface-overlay-hove
  * Icons are props, so this renders inside a client component (the `Sidebar`): Tabler icons can't cross the
  * server to client boundary.
  */
-export function SidebarItem({ icon, label, trailing, shortcut, indent, className, ref, ...target }: Props) {
-  const keyShortcuts = shortcut && ariaKeyShortcuts(shortcut);
+export function SidebarItem({
+  icon,
+  iconClassName,
+  leading,
+  label,
+  trailing,
+  shortcut,
+  indent,
+  className,
+  ref,
+  ...target
+}: Props) {
+  const keyShortcuts = useAriaKeyShortcuts(shortcut);
   const selected = 'href' in target && target.selected;
   const classes = cx(
     sidebarRow,
@@ -79,7 +95,8 @@ export function SidebarItem({ icon, label, trailing, shortcut, indent, className
   );
   const content = (
     <>
-      {icon && <Icon as={icon} className={selected ? 'text-accent-text' : undefined} />}
+      {icon && <Icon as={icon} className={selected ? 'text-accent-text' : iconClassName} />}
+      {leading}
       <span className="min-w-0 flex-1 truncate text-left">{label}</span>
       {trailing}
       {shortcut && <ShortcutKeys shortcut={shortcut} aria-hidden />}

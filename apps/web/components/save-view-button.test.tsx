@@ -8,6 +8,7 @@ import { MY_ISSUES_FILTER_FIELDS, type SavedViewTarget } from '../lib/saved-view
 import { listStore } from '../lib/store/list-fixture';
 import { BEN } from '../lib/store/sidebar-fixture';
 import { setViewportWidth } from '../lib/testing/viewport';
+import { clearToasts, getToasts } from '../lib/toast';
 import { FilterBar } from './filter-bar';
 import { fakeEngine, ListProviders, pulled } from './list-view-testing';
 import { SaveViewButton } from './save-view-button';
@@ -53,6 +54,7 @@ const save = async (user: ReturnType<typeof userEvent.setup>, name: string) => {
 
 beforeEach(() => {
   router.push.mockReset();
+  clearToasts();
   setViewportWidth(1440);
 });
 afterEach(cleanup);
@@ -63,7 +65,9 @@ describe('SaveViewButton', () => {
     expect(screen.queryByRole('button', { name: 'Save view' })).toBeNull();
     cleanup();
     open('?status=todo');
-    const buttons = within(screen.getByRole('list', { name: 'Filters' }).parentElement as HTMLElement)
+    // The chips sit in a box of their own; the buttons are beside it, in the bar.
+    const bar = screen.getByRole('list', { name: 'Filters' }).parentElement?.parentElement as HTMLElement;
+    const buttons = within(bar)
       .getAllByRole('button')
       .map((button) => button.textContent);
     expect(buttons.slice(-2)).toEqual(['Save view', 'Clear filters']);
@@ -134,6 +138,22 @@ describe('SaveViewButton', () => {
     await user.keyboard('{Escape}');
     expect(screen.queryByRole('dialog', { name: 'Save view' })).toBeNull();
     expect(mutate).not.toHaveBeenCalled();
+  });
+
+  it('says why filters past a view’s limits can’t be saved, and sends nothing', async () => {
+    // An address can hold more than the groups dialog lets anyone build.
+    const groups = Array.from({ length: 11 }, (_, day) => {
+      const due = `2026-01-${String(day + 1).padStart(2, '0')}..`;
+      const group = { match: 'all', conditions: [{ field: 'due_date', op: 'is_any_of', values: [due] }] };
+      return `g=${encodeURIComponent(JSON.stringify(group))}`;
+    });
+    const { user, mutate } = open(`?${groups.join('&')}`);
+    await save(user, 'Too much');
+    await user.keyboard('{Enter}');
+
+    await waitFor(() => expect(getToasts().map((entry) => entry.text)).toEqual([expect.stringContaining('10 groups')]));
+    expect(mutate).not.toHaveBeenCalled();
+    expect(router.push).not.toHaveBeenCalled();
   });
 
   it('works offline: the view is made in the local copy and syncs later', async () => {

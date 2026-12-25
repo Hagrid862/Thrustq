@@ -19,11 +19,12 @@ import { configureApp } from '../../app.js';
 import { AppModule } from '../../app.module.js';
 import { CONFIG, loadConfig } from '../../config/config.js';
 import type { Transaction } from '../../database/database.js';
-import { change, project, projectMember, team, teamMember, workspaceCounter } from '../../database/schema.js';
+import { change, label, project, projectMember, team, teamMember, workspaceCounter } from '../../database/schema.js';
 import { hasTestDatabase, setupTestDatabase } from '../../test/database.js';
 import {
   createComment,
   createIssue,
+  createLabel,
   createProject,
   createTeam,
   createTeamMember,
@@ -60,13 +61,36 @@ describe('the project contract', () => {
     'project.create',
     'project.rename',
     'project.set_access',
+    'project.set_overview',
+    'project.unarchive',
     'project_member.add',
     'project_member.remove',
+    'project_update.create',
+    'project_update.delete',
+    'project_update.edit',
+    'project_update_comment.create',
+    'project_update_comment.delete',
+    'project_update_comment.edit',
+    'project_update_reaction.add',
+    'project_update_reaction.remove',
     'team.create',
+    'team.join',
+    'team.leave',
     'team.rename',
+    'team.set_access',
+    'team.set_cycle_options',
     'team.set_cycle_settings',
+    'team.set_estimate_scale',
+    'team.set_lifecycle_settings',
+    'team.set_parent',
+    'team.set_sla_rules',
+    'team.set_triage',
     'team_member.add',
     'team_member.remove',
+    'team_status.create',
+    'team_status.delete',
+    'team_status.reorder',
+    'team_status.update',
   ];
   const takers = (property: string) =>
     mutationRegistry.definitions
@@ -82,31 +106,58 @@ describe('the project contract', () => {
 
   it('takes a prefix only to create, and a team only where no project changes team', () => {
     expect(takers('prefix')).toEqual(['project.create', 'team.create']);
+    // A document's team is its place (#710), no project's.
     expect(takers('team_id')).toEqual([
+      'dashboard.set_sharing',
+      'document.create',
+      'document.move',
+      'document_template.create',
+      'issue_template.create',
       'project.create',
       'saved_view.create',
       'saved_view.set_sharing',
+      'team.join',
+      'team.leave',
       'team.rename',
+      'team.set_access',
+      'team.set_cycle_options',
       'team.set_cycle_settings',
+      'team.set_estimate_scale',
+      'team.set_lifecycle_settings',
+      'team.set_parent',
+      'team.set_sla_rules',
+      'team.set_triage',
       'team_member.add',
       'team_member.remove',
+      'team_status.create',
+      'team_status.reorder',
     ]);
   });
 
-  it('has two project routes, the dry runs of an access change and of a member’s removal, and no route that takes a prefix besides creating a workspace', () => {
+  it('has no route that creates or moves a project, and none that takes a prefix besides creating a workspace', () => {
     const document = JSON.parse(readFileSync(new URL('../../../openapi.json', import.meta.url), 'utf8')) as {
       paths: Record<string, Record<string, { requestBody?: unknown }>>;
       components: { schemas: Record<string, unknown> };
     };
-    // Besides the dry runs (of an access change, of a member's removal), the read-only list of the projects a token or a
-    // session may see (#405): it takes no prefix.
+    // The dry runs (of an access change, of a member's removal), the list of the projects a token or a session may see
+    // (#405), and what is planned in a project (#713): its overview, milestones, updates and place in an initiative.
+    // None takes a prefix.
     expect(
       Object.keys(document.paths)
         .filter((path) => /project|prefix|triage/i.test(path))
         .sort(),
     ).toEqual([
+      '/api/initiatives/{initiativeId}/projects/{projectId}',
+      '/api/project-update-comments/{commentId}',
+      '/api/project-updates/{updateId}',
+      '/api/project-updates/{updateId}/comments',
+      '/api/project-updates/{updateId}/reactions',
+      '/api/project-updates/{updateId}/reactions/{emoji}',
+      '/api/projects/{projectId}',
       '/api/projects/{projectId}/access-impact',
       '/api/projects/{projectId}/members/{userId}/removal-impact',
+      '/api/projects/{projectId}/milestones',
+      '/api/projects/{projectId}/updates',
       '/api/workspaces/{workspaceId}/projects',
     ]);
     const resolve = (node: unknown): unknown => {
@@ -628,6 +679,40 @@ describe.runIf(hasTestDatabase)('project mutations', () => {
         .post('/api/sync/pull')
         .set(TEST_USER_HEADER, userId)
         .send({ protocol_version: 1, workspace_id: workspaceId(), cursor: null, held: { teams: [], projects: [] } });
+
+    it('comes after a change of an issue that had already passed the check', async () => {
+      const target = await createProject(database.db, { teamId: fixture.team.id });
+      const { id: issueId } = await createIssue(database.db, { projectId: target.id, creatorId: owner() });
+      const group = await createLabel(database.db, { workspaceId: workspaceId(), isGroup: true });
+      const child = await createLabel(database.db, { workspaceId: workspaceId(), parentId: group.id });
+      const waiting = async () => {
+        const { rows } = await database.db.execute(
+          sql`select 1 from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'`,
+        );
+        return rows.length;
+      };
+      let adding: ReturnType<typeof run> | undefined;
+      let archiving: ReturnType<typeof run> | undefined;
+      let archived = false;
+      await database.db.transaction(async (tx) => {
+        // The group is locked after the archived check: the label waits here with the check behind it.
+        await tx.select().from(label).where(eq(label.id, group.id)).for('update');
+        adding = run(owner(), 'issue.add_label', { issue_id: issueId, label_id: child.id });
+        await expect.poll(waiting).toBe(1);
+        archiving = archive(owner(), target.id).finally(() => {
+          archived = true;
+        });
+        await expect.poll(async () => archived || (await waiting()) === 2).toBe(true);
+      });
+      expect(await adding).toMatchObject({ status: 'applied' });
+      expect(await archiving).toMatchObject({ status: 'applied' });
+      const written = await database.db
+        .select({ entity: change.entity })
+        .from(change)
+        .where(eq(change.projectId, target.id))
+        .orderBy(asc(change.seq));
+      expect(written.map((row) => row.entity)).toEqual(['issue_label', 'activity_event', 'project']);
+    });
 
     it('sets archived_at with one change; archiving again is a no-op that keeps the first time', async () => {
       const target = await createProject(database.db, { teamId: fixture.team.id });

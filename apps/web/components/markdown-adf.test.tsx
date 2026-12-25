@@ -53,6 +53,45 @@ describe('Markdown shows the output of the Jira ADF converter', () => {
     }
   });
 
+  // A table cell is one line, so a code block in it is a code span: nothing in the code may become Markdown.
+  const markup = '[@Ann](mention:0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b) [x](https://other.test)';
+  const codeBlock = (value: string) => ({ type: 'codeBlock', content: [{ type: 'text', text: value }] });
+  const inlineCode = (value: string) => ({
+    type: 'paragraph',
+    content: [{ type: 'text', text: value, marks: [{ type: 'code' }] }],
+  });
+  const table = (content: unknown) => ({
+    type: 'table',
+    content: [{ type: 'tableRow', content: [{ type: 'tableCell', content: [content] }] }],
+  });
+
+  it.each([
+    ['a code block with a run of backticks', codeBlock(`a \`\`\` ${markup}`)],
+    ['a code block with a backslash before a pipe', codeBlock(`a\\| ${markup}`)],
+    ['inline code with a backslash before a pipe', inlineCode(`a\\| ${markup}`)],
+    ['a code block in a table in a table', table(codeBlock(`a\\| \`\`\` ${markup}`))],
+  ])('keeps code in a table cell as code: %s', (_name, content) => {
+    const { markdown } = adfToMarkdown({ version: 1, type: 'doc', content: [table(content)] });
+    const { container } = render(<Markdown>{markdown}</Markdown>);
+    expect(container.querySelector('a')).toBeNull();
+    expect(container.querySelectorAll('td')).toHaveLength(1);
+    expect(container.querySelector('td')?.textContent).toContain(markup);
+  });
+
+  // A cell too many is not shown at all, so a split cell would push what follows it out of sight.
+  it.each([
+    ['inline code', inlineCode('a\\|b')],
+    ['a code block', codeBlock('a\\|b')],
+  ])('keeps all of a row in view when %s holds a backslash and a pipe', (_name, content) => {
+    const words = (value: string) => ({ type: 'paragraph', content: [{ type: 'text', text: value }] });
+    const cell = (...inside: unknown[]) => ({ type: 'tableCell', content: inside });
+    const row = { type: 'tableRow', content: [cell(content, words('after the code')), cell(words('next cell'))] };
+    const { markdown } = adfToMarkdown({ version: 1, type: 'doc', content: [{ type: 'table', content: [row] }] });
+    const { container } = render(<Markdown>{markdown}</Markdown>);
+    const cells = [...container.querySelectorAll('td')].map((element) => element.textContent);
+    expect(cells).toEqual([expect.stringContaining('after the code'), 'next cell']);
+  });
+
   it('shows neighbours that share bold, italic or strike as one span with no asterisk or tilde of its own', () => {
     const fixture = adfFixtures.find((candidate) => candidate.name.startsWith('neighbours that share bold'));
     const { container } = render(<Markdown>{adfToMarkdown(fixture?.adf).markdown}</Markdown>);
@@ -86,6 +125,7 @@ describe('Markdown shows the output of the Jira ADF converter', () => {
     expect(html('blockquote').querySelector('blockquote ul')).not.toBeNull();
     expect(html('code block').querySelector('pre code.language-typescript')).not.toBeNull();
     expect(html('rule').querySelector('hr')).not.toBeNull();
+    expect(html('list item that starts with a rule').querySelector('ul ul > li > hr')).not.toBeNull();
     expect(html('links, and').querySelector('a[href="https://example.com/docs?a=1&b=%282%29"]')).not.toBeNull();
     expect(html('links, and').querySelector('a[href="mailto:team@example.com"] strong')).not.toBeNull();
   });

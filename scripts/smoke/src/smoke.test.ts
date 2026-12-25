@@ -39,16 +39,29 @@ describe('with only SMOKE_BASE_URL', () => {
     expect(code).toBe(0);
     expect(output.find((line) => line.startsWith('ok') && line.includes('health'))).toContain('database ok');
     expect(output.filter((line) => line.startsWith('skip'))).toHaveLength(4);
-    expect(output.at(-1)).toBe('smoke: 1 passed, 0 failed, 4 skipped');
+    expect(output.find((line) => line.includes('migrations'))).toContain('is applied');
+    expect(output.at(-1)).toBe('smoke: 2 passed, 0 failed, 4 skipped');
     expect(fake.requests.map((request) => `${request.method} ${request.path}`)).toEqual(['GET /api/health']);
   });
 
   it('fails when the database is not ok, and says so', async () => {
-    fake.routes['GET /api/health'] = () => ({ body: { status: 'ok', database: 'not-configured' } });
+    fake.routes['GET /api/health'] = () => ({
+      body: { status: 'ok', database: 'not-configured', migrations: 'unknown' },
+    });
     const { code, text } = await smoke({});
     expect(code).toBe(1);
     expect(text).toContain('FAIL  health');
     expect(text).toContain('database is not-configured');
+  });
+
+  it('fails when migrations are pending or unknown, with the health check still ok', async () => {
+    for (const migrations of ['pending', 'unknown']) {
+      fake.routes['GET /api/health'] = () => ({ body: { status: 'ok', database: 'ok', migrations } });
+      const { code, text } = await smoke({});
+      expect(code).toBe(1);
+      expect(text).toContain('ok    health');
+      expect(text).toContain(`migrations are ${migrations}, expected current`);
+    }
   });
 
   it('fails on a 503 and on a body that is not the health answer', async () => {
@@ -194,7 +207,7 @@ describe('the sync pull (SMOKE_SESSION_COOKIE)', () => {
     fake.routes['GET /api/health'] = () => ({ status: 503, body: {} });
     const { code, output } = await smoke({ SMOKE_SESSION_COOKIE: TOKEN, SMOKE_EMAIL: EMAIL });
     expect(code).toBe(1);
-    expect(output.at(-1)).toBe('smoke: 2 passed, 1 failed, 2 skipped');
+    expect(output.at(-1)).toBe('smoke: 2 passed, 1 failed, 3 skipped');
   });
 });
 

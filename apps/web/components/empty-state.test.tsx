@@ -2,6 +2,7 @@
 import { cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { getAnnouncements, resetAnnouncements } from '../lib/announce';
 import { EmptyState } from './empty-state';
 
 describe('EmptyState', () => {
@@ -29,6 +30,16 @@ describe('EmptyState', () => {
     await user.click(screen.getByRole('button', { name: 'Create project' }));
     expect(onCreateIssue).toHaveBeenCalledTimes(1);
     expect(onCreateProject).toHaveBeenCalledTimes(1);
+  });
+
+  it('says that nothing matches, which the list leaving the page does not', () => {
+    resetAnnouncements();
+    render(<EmptyState kind="no-results" onClearFilters={vi.fn()} />);
+    expect(getAnnouncements().map((entry) => entry.text)).toEqual(['No issues match these filters.']);
+    cleanup();
+    resetAnnouncements();
+    render(<EmptyState kind="project" onCreateIssue={vi.fn()} />);
+    expect(getAnnouncements()).toEqual([]);
   });
 
   it('offers Clear filters when nothing matches', async () => {
@@ -68,8 +79,6 @@ describe('EmptyState', () => {
     const { container, rerender } = render(<EmptyState kind="project" onCreateIssue={() => {}} />);
     expect((container.firstChild as HTMLElement).className).toContain('min-h-full');
     rerender(<EmptyState kind="no-results" onClearFilters={() => {}} />);
-    expect((container.firstChild as HTMLElement).className).toContain('min-h-[calc(100%-var(--size-filter-bar))]');
-    // The filter bar is 44 px on phones.
-    expect((container.firstChild as HTMLElement).className).toContain('max-md:min-h-[calc(100%-44px)]');
+    expect((container.firstChild as HTMLElement).className).toContain('flex-1');
   });
 });

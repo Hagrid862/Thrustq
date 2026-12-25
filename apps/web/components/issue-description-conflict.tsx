@@ -5,7 +5,7 @@ import { diffLines } from '../lib/issue/line-diff';
 import type { DescriptionDraft } from '../lib/local-db';
 import { safeReportError } from '../lib/report-error';
 import { useQuery } from '../lib/store';
-import { useSyncEngine, useSyncIdentity } from '../lib/sync/provider';
+import { useConnectionGuard, useSyncEngine, useSyncIdentity } from '../lib/sync/provider';
 import { toast } from '../lib/toast';
 import { Button } from './button';
 
@@ -45,10 +45,25 @@ function useOtherEditor(issueId: string, selfId: string | null): string | null {
  * Compare and Use mine wait until the other person's text is in the copy (`currentVersion` has reached the version
  * the server refused with), so nobody chooses against text they haven't seen. Discard never waits.
  */
-export function IssueDescriptionConflict({ issueId, current, currentVersion, draft, canEdit }: Props) {
-  const engine = useSyncEngine();
+export function IssueDescriptionConflict({ issueId, ...props }: Props) {
   const selfId = useSyncIdentity()?.userId ?? null;
   const editor = useOtherEditor(issueId, selfId);
+  return <TextConflict id={issueId} editor={editor} subject="description" {...props} />;
+}
+
+/** The same notice for a document's text (#710), with `subject` for what was changed. */
+export function TextConflict({
+  id,
+  editor,
+  subject,
+  current,
+  currentVersion,
+  draft,
+  canEdit,
+}: Omit<Props, 'issueId'> & { id: string; editor: string | null; subject: 'description' | 'document' }) {
+  const engine = useSyncEngine();
+  // Not `canEdit`: that is off in an archived project, where discarding (local only) is the one way out of a draft.
+  const { canEdit: canDiscard } = useConnectionGuard();
   const [comparing, setComparing] = useState(false);
   const messageId = useId();
   const comparisonId = useId();
@@ -57,7 +72,7 @@ export function IssueDescriptionConflict({ issueId, current, currentVersion, dra
   const keepMine = async () => {
     if (!engine) return;
     try {
-      await engine.sendDraft(issueId, currentVersion);
+      await engine.sendDraft(id, currentVersion);
     } catch (error) {
       safeReportError(error);
       toast('Couldn’t save your change.', { kind: 'rollback' });
@@ -65,7 +80,7 @@ export function IssueDescriptionConflict({ issueId, current, currentVersion, dra
   };
 
   const discard = () => {
-    engine?.discardDraft(issueId).catch((error: unknown) => {
+    engine?.discardDraft(id).catch((error: unknown) => {
       safeReportError(error);
       toast('Couldn’t discard the draft.', { kind: 'rollback' });
     });
@@ -77,7 +92,7 @@ export function IssueDescriptionConflict({ issueId, current, currentVersion, dra
       className="mb-12 flex flex-col gap-8 rounded-6 border border-border-strong bg-surface-raised px-12 py-8"
     >
       <p id={messageId} className="text-body text-text-primary">
-        {editor ?? 'Someone'} changed this description while you were editing. Your version is kept as a draft.
+        {editor ?? 'Someone'} changed this {subject} while you were editing. Your version is kept as a draft.
       </p>
       <div className="flex flex-wrap gap-8">
         <Button
@@ -92,25 +107,26 @@ export function IssueDescriptionConflict({ issueId, current, currentVersion, dra
         <Button size="small" variant="primary" disabled={!ready || !canEdit} onClick={() => void keepMine()}>
           Use mine
         </Button>
-        <Button size="small" variant="text" disabled={!canEdit} onClick={discard}>
+        <Button size="small" variant="text" disabled={!canDiscard} onClick={discard}>
           Discard
         </Button>
       </div>
-      {comparing && ready && <Comparison id={comparisonId} current={current} mine={draft.text} />}
+      {comparing && ready && <Comparison id={comparisonId} subject={subject} current={current} mine={draft.text} />}
     </section>
   );
 }
 
 const marks = { same: ' ', removed: '−', added: '+' } as const;
-const kindNames = { same: '', removed: 'Only in the current description: ', added: 'Only in your draft: ' } as const;
+const kindNames = (subject: string) =>
+  ({ same: '', removed: `Only in the current ${subject}: `, added: 'Only in your draft: ' }) as const;
 const tones = {
   same: 'text-text-secondary',
   removed: 'bg-surface-hover text-text-secondary',
   added: 'bg-surface-selected text-text-primary',
 } as const;
 
-/** The two texts line by line: what only the issue has (−) and what only the draft has (+). */
-function Comparison({ id, current, mine }: { id: string; current: string; mine: string }) {
+/** The two texts line by line: what only the current one has (−) and what only the draft has (+). */
+function Comparison({ id, subject, current, mine }: { id: string; subject: string; current: string; mine: string }) {
   const lines = diffLines(current, mine);
   const same = lines.every((line) => line.kind === 'same');
   return (
@@ -125,7 +141,7 @@ function Comparison({ id, current, mine }: { id: string; current: string; mine: 
             <li key={index} className={`flex gap-8 whitespace-pre-wrap px-12 ${tones[line.kind]}`}>
               <span aria-hidden>{marks[line.kind]}</span>
               <span className="min-w-0 break-words">
-                {line.kind !== 'same' && <span className="sr-only">{kindNames[line.kind]}</span>}
+                {line.kind !== 'same' && <span className="sr-only">{kindNames(subject)[line.kind]}</span>}
                 {line.text === '' ? ' ' : line.text}
               </span>
             </li>

@@ -5,12 +5,14 @@ import {
   checkToken,
   FatalError,
   formatReport,
+  formatUnreadable,
   formatVerify,
   hasFailed,
   type ImportOptions,
   PreflightError,
   parseBaseUrl,
   parseMapping,
+  preflight,
   prepare,
   runImport,
   runVerify,
@@ -42,6 +44,9 @@ Options:
                      Default: every project the account can see
   --jql QUERY        Only the issues this JQL query finds (for example 'project = PLAT AND created >= 2026-01-01').
                      Not together with --project. Jira refuses a query with no limit, so it needs a clause like project
+  --include-restricted-comments
+                     Import the comments for a role or a group, and the internal notes of a service project. Without it
+                     they are left out and counted: in Thrustq everyone who sees the project reads them
   --workspace ID     The Thrustq workspace (default: the one of the token's person)
   --mapping FILE     The Jira project to Thrustq project file (default: mapping.json next to this script)
   --sample N         With --verify, how many issues to list by hand (default 20)
@@ -95,6 +100,7 @@ export async function main(
       limit: { type: 'string' },
       project: { type: 'string', multiple: true },
       jql: { type: 'string' },
+      'include-restricted-comments': { type: 'boolean' },
       workspace: { type: 'string' },
       mapping: { type: 'string' },
       sample: { type: 'string' },
@@ -133,6 +139,11 @@ export async function main(
   const clean = (line: string): string => client.scrub(jira.scrub(line));
   try {
     const mapping = parseMapping(JSON.parse(await readFile(values.mapping ?? DEFAULT_MAPPING, 'utf8')));
+    // Before Jira is read, which can take long: a bad token or mapping is told at once.
+    await preflight(client, mapping, {
+      workspaceId: values.workspace ?? null,
+      mode: values.verify ? 'verify' : values['dry-run'] ? 'dry-run' : 'import',
+    });
     write('Reading Jira…');
     const scope: JiraScope = {
       projects: values.project === undefined || values.project.length === 0 ? null : values.project,
@@ -140,7 +151,9 @@ export async function main(
     };
     const data = await readJira(jira, jiraUrl, scope);
     for (const line of mappingWarnings(Object.keys(mapping.projects), data)) write(clean(line));
-    const { source, notes } = jiraSource(data, mapping);
+    const { source, notes } = jiraSource(data, mapping, {
+      restrictedComments: values['include-restricted-comments'] === true,
+    });
     const options: ImportOptions = {
       dryRun: values['dry-run'] === true,
       limit,
@@ -150,7 +163,8 @@ export async function main(
     if (values.verify) {
       const result = await runVerify(await prepare(source, options, deps), sample);
       for (const line of formatVerify(result)) write(clean(line));
-      return result.mismatches.length === 0 ? 0 : 1;
+      for (const line of formatUnreadable('Jira', [...data.unreadable, ...result.leftOut])) write(clean(line));
+      return result.mismatches.length === 0 && data.unreadable.length === 0 ? 0 : 1;
     }
     const report = await runImport(source, options, deps);
     for (const line of formatReport(report)) write(clean(line));
@@ -158,7 +172,8 @@ export async function main(
       write(clean('Jira data Thrustq has no place for (kept in the description header where it says so):'));
       for (const line of notes) write(clean(line));
     }
-    return hasFailed(report) ? 1 : 0;
+    for (const line of formatUnreadable('Jira', [...data.unreadable, ...report.leftOut])) write(clean(line));
+    return hasFailed(report) || data.unreadable.length > 0 ? 1 : 0;
   } catch (error) {
     if (error instanceof PreflightError || error instanceof FatalError) {
       write(clean(error.message));

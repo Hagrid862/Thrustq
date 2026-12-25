@@ -1,5 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { nextAttemptAt, WEBHOOK_MAX_ATTEMPTS, WEBHOOK_RETRY_DELAYS_SECONDS } from './webhook-schedule.js';
+import { holdSeconds, nextAttemptAt, WEBHOOK_MAX_ATTEMPTS, WEBHOOK_RETRY_DELAYS_SECONDS } from './webhook-schedule.js';
+
+describe('the wait after a 429', () => {
+  it('is what Retry-After says, from a second to an hour', () => {
+    expect([0, 1, 90, 86_400].map((retryAfter) => holdSeconds(retryAfter, 7200))).toEqual([1, 1, 90, 3600]);
+  });
+
+  it('without one is as long as the receiver has been limiting, from 30 seconds to an hour', () => {
+    expect([0, 30, 240, 86_000].map((limitedFor) => holdSeconds(undefined, limitedFor))).toEqual([30, 30, 240, 3600]);
+  });
+});
 
 describe('the retry schedule', () => {
   const start = new Date('2026-12-16T12:00:00.000Z');

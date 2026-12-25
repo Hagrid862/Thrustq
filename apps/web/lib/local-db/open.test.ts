@@ -205,6 +205,27 @@ describe('openLocalDatabase', () => {
       expect(await readDrafts(reopened.db)).toEqual([draft]);
     });
 
+    it('keeps a draft of a document a document’s, so “Use mine” saves it as one (#710)', async () => {
+      const first = await openLocalDatabase(ANA, WORKSPACE);
+      const draft = {
+        issue_id: ISSUE,
+        kind: 'document' as const,
+        text: 'My text',
+        base_version: 2,
+        server_version: 3,
+        source: 'rejected' as const,
+        updated_at: '2026-12-10T10:00:00.000Z',
+      };
+      await putDraft(first.db, draft);
+      const meta = await first.db.meta.get('sync');
+      await first.db.meta.put({ ...(meta as NonNullable<typeof meta>), schema_version: LOCAL_SCHEMA_VERSION - 1 });
+      first.db.close();
+
+      const reopened = await openLocalDatabase(ANA, WORKSPACE);
+      expect(reopened.status).toBe('schema_reset');
+      expect(await readDrafts(reopened.db)).toEqual([draft]);
+    });
+
     it('rescues the description drafts from a newer database it cannot open, and from an older one without the table', async () => {
       const draft = { issue_id: ISSUE, text: 'My text', base_version: 0, server_version: 1, source: 'rejected' };
       await writeOtherVersion(
@@ -221,6 +242,43 @@ describe('openLocalDatabase', () => {
       await writeOtherVersion(0.5, { queue: '++seq, &mutation_id', meta: 'key' }, { meta: [oldMeta(1)] });
       const upgraded = await openLocalDatabase(ANA, WORKSPACE);
       expect(await readDrafts(upgraded.db)).toEqual([]);
+    });
+
+    it('keeps the retry time, updated in place or rescued', async () => {
+      const push_hold = { at: 1, until: 3, failures: 2, firm_until: 3 };
+      for (const version of [0.5, LOCAL_SCHEMA_VERSION + 1]) {
+        await writeOtherVersion(
+          version,
+          { queue: '++seq, &mutation_id', meta: 'key' },
+          { meta: [{ ...oldMeta(0), push_hold }] },
+        );
+        const { db } = await openLocalDatabase(ANA, WORKSPACE);
+        expect((await db.meta.get('sync'))?.push_hold).toEqual(push_hold);
+        db.close();
+        await Dexie.delete(localDatabaseName(ANA, WORKSPACE));
+      }
+    });
+
+    it('keeps what tells two tabs’ description texts apart: the parts of a draft and what a save was typed on', async () => {
+      const draft = {
+        issue_id: ISSUE,
+        text: 'Mine\n\nOther',
+        parts: ['Mine', 'Other'],
+        base_version: 0,
+        server_version: 1,
+        source: 'rejected',
+        updated_at: '2026-12-10T10:00:00.000Z',
+      };
+      const typed = { ...oldQueueEntry(uuid7(), 1), over: 'Mine' };
+      const useMine = { ...oldQueueEntry(uuid7(), 2), over: null };
+      await writeOtherVersion(
+        LOCAL_SCHEMA_VERSION + 1,
+        { queue: '++seq, &mutation_id', meta: 'key', drafts: 'issue_id' },
+        { queue: [typed, useMine], meta: [oldMeta(LOCAL_SCHEMA_VERSION + 1)], drafts: [draft] },
+      );
+      const { db } = await openLocalDatabase(ANA, WORKSPACE);
+      expect(await readDrafts(db)).toEqual([draft]);
+      expect((await readQueue(db)).map((entry) => entry.over)).toEqual(['Mine', null]);
     });
 
     it('rescues the queue when a table changed its primary key', async () => {

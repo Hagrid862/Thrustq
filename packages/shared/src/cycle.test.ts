@@ -2,10 +2,12 @@ import { describe, expect, it } from 'vitest';
 import {
   addDays,
   currentCycleDates,
+  cycleCooldownWeeksSchema,
   cycleEndsOn,
   cycleLabel,
   cycleLengthWeeksSchema,
   cycleStartWeekdaySchema,
+  daysBetween,
   nextCycleDates,
   onOrAfterWeekday,
   onOrBeforeWeekday,
@@ -21,6 +23,12 @@ describe('cycle dates', () => {
     expect(addDays('2026-12-30', 3)).toBe('2027-01-02');
     expect(addDays('2028-03-01', -1)).toBe('2028-02-29');
     expect(utcDate(new Date('2026-12-16T23:59:59.999Z'))).toBe('2026-12-16');
+  });
+
+  it('keeps the years below 100 as they are', () => {
+    expect(addDays('0050-01-01', 1)).toBe('0050-01-02');
+    expect(addDays('0099-12-31', 1)).toBe('0100-01-01');
+    expect(daysBetween('0099-12-31', '0100-01-01')).toBe(1);
   });
 
   it('finds the start day on or around a date', () => {
@@ -56,9 +64,19 @@ describe('cycle dates', () => {
   });
 
   it('limits the settings', () => {
-    expect([0, 1, 4, 5].map((n) => cycleLengthWeeksSchema.safeParse(n).success)).toEqual([false, true, true, false]);
+    expect([0, 1, 8, 9].map((n) => cycleLengthWeeksSchema.safeParse(n).success)).toEqual([false, true, true, false]);
+    expect([-1, 0, 4, 5].map((n) => cycleCooldownWeeksSchema.safeParse(n).success)).toEqual([false, true, true, false]);
     expect([-1, 0, 6, 7].map((n) => cycleStartWeekdaySchema.safeParse(n).success)).toEqual([false, true, true, false]);
     expect(cycleLengthWeeksSchema.safeParse(1.5).success).toBe(false);
+  });
+});
+
+describe('cooldown', () => {
+  it('leaves the weeks between a cycle and the next, then waits for the start day', () => {
+    const settings = { lengthWeeks: 2, startWeekday: 1, cooldownWeeks: 1 };
+    // Ends on Sunday 12-27: a week off, then Monday 01-04.
+    expect(nextCycleDates('2026-12-27', settings)).toEqual({ startsOn: '2027-01-04', endsOn: '2027-01-17' });
+    expect(daysBetween('2027-01-04', '2027-01-17')).toBe(13);
   });
 });
 

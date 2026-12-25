@@ -19,7 +19,8 @@ type PathOption<O> = O extends { parameters: { path: infer T } } ? { path: T } :
 type QueryOption<O> = O extends { parameters: { query?: infer T } }
   ? [Exclude<T, undefined>] extends [never]
     ? { query?: never }
-    : undefined extends T
+    : // Left out when every parameter is optional, as `workspace_id` alone is (#716).
+      Record<never, never> extends Exclude<T, undefined>
       ? { query?: Exclude<T, undefined> }
       : { query: T }
   : { query?: never };
@@ -34,7 +35,17 @@ type BodyOption<O> = O extends { requestBody?: infer T }
 
 export type ApiOptions<M extends ApiMethod, P extends ApiPath<M>> = PathOption<Operation<M, P>> &
   QueryOption<Operation<M, P>> &
-  BodyOption<Operation<M, P>> & { signal?: AbortSignal; headers?: Record<string, string> };
+  BodyOption<Operation<M, P>> & {
+    signal?: AbortSignal;
+    headers?: Record<string, string>;
+    /** Sent as it is, with its own type, instead of a JSON `body`: for a route that takes a file (a picture, #700). */
+    file?: Blob;
+    /** Reads a successful answer itself, or returns `undefined` to have it read as JSON. */
+    readBody?: ReadBody;
+  };
+
+/** For an answer that isn't one JSON value, such as a pull sent a line at a time. */
+export type ReadBody = (response: Response) => Promise<unknown> | undefined;
 
 type SuccessStatus = 200 | 201 | 202 | 204;
 
@@ -56,6 +67,8 @@ type RawOptions = {
   body?: unknown;
   signal?: AbortSignal;
   headers?: Record<string, string>;
+  file?: Blob;
+  readBody?: ReadBody;
 };
 
 function buildUrl(template: string, { path = {}, query = {} }: RawOptions): string {
@@ -101,13 +114,13 @@ export function createApiClient({
     ...[options]: OptionsArgument<M, P>
   ): Promise<ApiData<M, P>> {
     const raw: RawOptions = (options ?? {}) as RawOptions;
-    const { body, signal } = raw;
+    const { body, file, signal } = raw;
     const url = buildUrl(path, raw);
 
     // No response, or one cut off halfway. A caller that gave up gets its own abort, not an API failure.
-    const unreachable = (cause: unknown) => {
+    const unreachable = (cause: unknown, status = 0) => {
       if (signal?.aborted) return cause;
-      return new ApiRequestError('The server could not be reached', { code: 'network_error', status: 0, cause });
+      return new ApiRequestError('The server could not be reached', { code: 'network_error', status, cause });
     };
 
     const response = await send(url, {
@@ -117,9 +130,10 @@ export function createApiClient({
       headers: {
         accept: 'application/json',
         ...(body === undefined ? {} : { 'content-type': 'application/json' }),
+        ...(file ? { 'content-type': file.type } : {}),
         ...raw.headers,
       },
-      body: body === undefined ? undefined : JSON.stringify(body),
+      body: file ?? (body === undefined ? undefined : JSON.stringify(body)),
       signal,
     }).catch((cause: unknown) => {
       throw unreachable(cause);
@@ -128,8 +142,18 @@ export function createApiClient({
     // Before reading the body: the status is enough.
     if (response.status === 401) onUnauthorized();
 
+    const read = response.ok ? raw.readBody?.(response) : undefined;
+    if (read) {
+      // Cut off halfway, or not what was promised: the same to a caller, which asks again. It keeps the status of the
+      // success, as below.
+      return (await read.catch((cause: unknown) => {
+        throw unreachable(cause, response.status);
+      })) as ApiData<M, P>;
+    }
+
     const text = await response.text().catch((cause: unknown) => {
-      throw unreachable(cause);
+      // A success cut off halfway keeps its status, so a caller can tell it from no answer at all.
+      throw unreachable(cause, response.ok ? response.status : 0);
     });
     // 204, or any success without a body.
     if (response.ok && text === '') return undefined as ApiData<M, P>;

@@ -14,10 +14,12 @@ import {
   useStore,
   useUser,
 } from '../lib/store';
-import { NEEDS_CONNECTION_TEXT } from '../lib/sync/connection-guard';
 import { useSyncIdentity } from '../lib/sync/provider';
+import { useNeedsConnectionText } from '../lib/sync/use-needs-connection-text';
 import { toast } from '../lib/toast';
 import { ConfirmDialog } from './confirm-dialog';
+
+const NO_TARGETS: MoveTargets[] = [];
 
 type Target = { id: string; name: string; prefix: string; assigneeLoses: boolean };
 
@@ -42,12 +44,15 @@ export type MoveIssue = {
  * then show the new ID (#114). `returnFocus` is where focus goes when the dialog closes, if not where it came from.
  */
 export function useMoveIssue(issueId: string, returnFocus?: RefObject<HTMLElement | null>): MoveIssue {
+  const needsConnection = useNeedsConnectionText();
   const store = useStore();
   const issue = useIssue(issueId);
   const project = useRow('project', issue?.project_id);
   const assignee = useUser(issue?.assignee_id);
   const myId = useSyncIdentity()?.userId;
-  const targets = useMoveTargets(myId, issue?.project_id ?? '');
+  const reachable = useMoveTargets(myId, issue?.project_id ?? '');
+  // An issue of an archived project can't leave it: nothing offers the move.
+  const targets = project?.archived_at ? NO_TARGETS : reachable;
   const { canEdit, online, mutate } = useIssueMutation();
   const [target, setTarget] = useState<Target | null>(null);
   const moving = useRef<string | null>(null);
@@ -104,7 +109,7 @@ export function useMoveIssue(issueId: string, returnFocus?: RefObject<HTMLElemen
       title={`Move ${key} to ${target?.name ?? ''}?`}
       confirmLabel="Move issue"
       onConfirm={move}
-      unavailable={online ? undefined : NEEDS_CONNECTION_TEXT}
+      unavailable={online ? undefined : needsConnection}
       returnFocus={returnFocus}
     >
       {`${key} will get a new ID in ${target?.name ?? ''}. Links to ${key} will keep working.`}

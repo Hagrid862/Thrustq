@@ -212,7 +212,7 @@ describe.runIf(hasTestDatabase)('accepting invitations', { timeout: 60_000 }, ()
       await lookup(token).expect(404);
     });
 
-    it('says wrong_account and blocked to a signed-in person, and pending to one who is not', async () => {
+    it('says wrong_account or pending to a signed-in person, in another workspace or not', async () => {
       const s = await setup();
       const invited = await email(s, 'right@example.test');
       const wrong = await createUser(database.db);
@@ -225,15 +225,17 @@ describe.runIf(hasTestDatabase)('accepting invitations', { timeout: 60_000 }, ()
       await lookup(invited.token)
         .expect(200)
         .expect((r) => expect(r.body.status).toBe('pending'));
-      const blocked = await link(s);
-      const blockedBody = (await lookup(blocked.token, busy).expect(200)).body;
-      expect(blockedBody).toMatchObject({ status: 'blocked', invitation: { workspace: { id: s.workspaceId } } });
+      const open = await link(s);
+      expect((await lookup(open.token, busy).expect(200)).body).toMatchObject({
+        status: 'pending',
+        invitation: { workspace: { id: s.workspaceId } },
+      });
       await lookup(invited.token, stranger.id)
         .expect(200)
         .expect((r) => expect(r.body.status).toBe('pending'));
     });
 
-    it('says expired, not blocked, to a signed-in person who is in another workspace', async () => {
+    it('says revoked to a signed-in person who is in another workspace', async () => {
       const s = await setup();
       const busy = (await createWorkspaceMember(database.db)).userId;
       const { token } = await link(s, {}, { revokedAt: new Date() });
@@ -402,23 +404,25 @@ describe.runIf(hasTestDatabase)('accepting invitations', { timeout: 60_000 }, ()
       await http().delete(`/api/invitations/${created.id}`).set(TEST_USER_HEADER, s.owner).expect(409);
     });
 
-    it('answers blocked to a member of another workspace, and keeps the invitation for when they have left (D19)', async () => {
+    it('lets a member of another workspace into a second one, and leaves the first as it was (#716)', async () => {
       const s = await setup();
       const other = await createWorkspaceMember(database.db);
       const { token, created } = await link(s, { teamId: s.team.id });
-      await accept(other.userId, token).expect(200, { status: 'blocked' });
-      expect((await memberships(other.userId)).workspaces.map((m) => m.workspaceId)).toEqual([other.workspaceId]);
-      expect((await memberships(other.userId)).teams).toEqual([]);
-      expect(await row(created.id)).toMatchObject({ acceptedAt: null, acceptedById: null });
-
-      // Leaving the other workspace is a removal: `removed_at`.
-      await database.db.update(workspaceMember).set({ removedAt: new Date() }).where(eq(workspaceMember.id, other.id));
       await accept(other.userId, token)
         .expect(200)
         .expect((r) => expect(r.body.status).toBe('accepted'));
+      const joined = await memberships(other.userId);
+      expect(joined.workspaces.map((m) => m.workspaceId).sort()).toEqual([other.workspaceId, s.workspaceId].sort());
+      expect(joined.workspaces.find((m) => m.workspaceId === other.workspaceId)).toMatchObject({
+        id: other.id,
+        role: other.role,
+        removedAt: null,
+      });
+      expect(joined.teams.map((m) => m.teamId)).toEqual([s.team.id]);
+      expect(await row(created.id)).toMatchObject({ acceptedById: other.userId });
     });
 
-    it('answers wrong_account before blocked, as the address is what an email invitation is for', async () => {
+    it('answers wrong_account to a member of another workspace with another address', async () => {
       const s = await setup();
       const other = await createWorkspaceMember(database.db);
       const { token } = await email(s, 'someone-else@example.test');
@@ -607,23 +611,29 @@ describe.runIf(hasTestDatabase)('accepting invitations', { timeout: 60_000 }, ()
       }
     });
 
-    it('lets one person into one workspace when they accept invitations of two at the same time (D13)', async () => {
+    it('lets one person into both workspaces when they accept invitations of two at the same time', async () => {
       const [a, b] = [await setup(), await setup()];
       const person = await createUser(database.db);
       const first = await link(a, { teamId: a.team.id });
       const second = await link(b, { teamId: b.team.id });
       const responses = await Promise.all([accept(person.id, first.token), accept(person.id, second.token)]);
-      const statuses = responses.map((r) => r.body.status as string).sort();
-      expect(statuses).toEqual(['accepted', 'blocked']);
-      expect((await memberships(person.id)).workspaces).toHaveLength(1);
-      expect((await memberships(person.id)).teams).toHaveLength(1);
-      // The refused one was rolled back: it is still pending for someone else.
-      const loser = responses[0]?.body.status === 'blocked' ? first : second;
-      expect(await row(loser.created.id)).toMatchObject({ acceptedAt: null, acceptedById: null });
-      const other = await createUser(database.db);
-      await accept(other.id, loser.token)
-        .expect(200)
-        .expect((r) => expect(r.body.status).toBe('accepted'));
+      expect(responses.map((r) => r.body.status as string)).toEqual(['accepted', 'accepted']);
+      const joined = await memberships(person.id);
+      expect(joined.workspaces.map((m) => m.workspaceId).sort()).toEqual([a.workspaceId, b.workspaceId].sort());
+      expect(joined.teams.map((m) => m.teamId).sort()).toEqual([a.team.id, b.team.id].sort());
+    });
+
+    it('makes one membership when a person accepts two invitations of one workspace at the same time', async () => {
+      for (let round = 0; round < 3; round++) {
+        const s = await setup();
+        const person = await createUser(database.db);
+        const first = await link(s, { teamId: s.team.id });
+        const second = await link(s, { projectId: s.privateProject.id });
+        const responses = await Promise.all([accept(person.id, first.token), accept(person.id, second.token)]);
+        expect(responses.map((r) => r.body.status as string)).toEqual(['accepted', 'accepted']);
+        const joined = await memberships(person.id);
+        expect([joined.workspaces.length, joined.teams.length, joined.projects.length]).toEqual([1, 1, 1]);
+      }
     });
 
     it('never both accepts and revokes one invitation', async () => {
@@ -650,13 +660,13 @@ describe.runIf(hasTestDatabase)('accepting invitations', { timeout: 60_000 }, ()
       }
     });
 
-    it('leaves one workspace when the person accepts an invitation while creating a workspace of their own', async () => {
+    it('does both when an allowlisted person accepts an invitation while creating a workspace of their own', async () => {
       for (let round = 0; round < 3; round++) {
         const s = await setup();
         const person = await createUser(database.db, { email: `creator-${round}-${allowlisted}` });
         // The allowlist holds one address; make the person the one on it by taking its address in turn.
         await database.db.update(user).set({ email: allowlisted }).where(eq(user.id, person.id));
-        const { token, created } = await link(s);
+        const { token } = await link(s);
         const [accepted, made] = await Promise.all([
           accept(person.id, token),
           http()
@@ -664,18 +674,12 @@ describe.runIf(hasTestDatabase)('accepting invitations', { timeout: 60_000 }, ()
             .set(TEST_USER_HEADER, person.id)
             .send({ name: `Mine ${round}` }),
         ]);
+        expect([accepted.body.status, made.status]).toEqual(['accepted', 201]);
         const current = await database.db
           .select()
           .from(workspaceMember)
           .where(and(eq(workspaceMember.userId, person.id), sql`${workspaceMember.removedAt} is null`));
-        expect(current, `${accepted.body.status} ${made.status}`).toHaveLength(1);
-        if (accepted.body.status === 'accepted') {
-          expect(made.status).toBe(409);
-        } else {
-          expect(accepted.body.status).toBe('blocked');
-          expect(made.status).toBe(201);
-          expect((await row(created.id))?.acceptedAt).toBeNull();
-        }
+        expect(current).toHaveLength(2);
         // The next round needs the address again.
         await database.db
           .update(user)
@@ -732,6 +736,72 @@ describe.runIf(hasTestDatabase)('accepting invitations', { timeout: 60_000 }, ()
       expect(me.body.workspace).toMatchObject({ id: s.workspaceId, role: 'member' });
       const secondMe = await http().get('/api/auth/me').set('Cookie', secondCookie).expect(200);
       expect(secondMe.body.workspace).toBeNull();
+    });
+  });
+
+  describe('the role of the invitation (#700)', () => {
+    const roleOf = async (workspaceId: string, userId: string) =>
+      (
+        await database.db
+          .select({ role: workspaceMember.role, removedAt: workspaceMember.removedAt })
+          .from(workspaceMember)
+          .where(and(eq(workspaceMember.workspaceId, workspaceId), eq(workspaceMember.userId, userId)))
+      )[0];
+    const invitee = async () => {
+      const created = await createUser(database.db);
+      return { id: created.id, email: created.email };
+    };
+
+    it('makes a new person an owner through an owner’s email invitation, and says so on the lookup', async () => {
+      const s = await setup();
+      const person = await invitee();
+      const { token } = await email(s, person.email, {}, { role: 'owner' });
+      const seen = invitationLookupResultSchema.parse((await lookup(token, person.id)).body);
+      expect(seen).toMatchObject({ status: 'pending', invitation: { role: 'owner' } });
+      expect((await accept(person.id, token)).body.status).toBe('accepted');
+      expect(await roleOf(s.workspaceId, person.id)).toEqual({ role: 'owner', removedAt: null });
+    });
+
+    it('gives a former member the invitation’s role, never the one they had', async () => {
+      const s = await setup();
+      for (const [before, invited] of [
+        ['owner', 'member'],
+        ['member', 'owner'],
+      ] as const) {
+        const person = await invitee();
+        await createWorkspaceMember(database.db, {
+          workspaceId: s.workspaceId,
+          userId: person.id,
+          role: before,
+          removedAt: new Date(Date.now() - DAY),
+        });
+        const { token } = await email(s, person.email, {}, { role: invited });
+        expect((await accept(person.id, token)).body.status).toBe('accepted');
+        expect(await roleOf(s.workspaceId, person.id)).toEqual({ role: invited, removedAt: null });
+      }
+    });
+
+    it('never changes a current member’s role', async () => {
+      const s = await setup();
+      const person = await invitee();
+      await createWorkspaceMember(database.db, { workspaceId: s.workspaceId, userId: person.id, role: 'member' });
+      const { token } = await email(s, person.email, { teamId: s.team.id }, { role: 'owner' });
+      expect((await accept(person.id, token)).body.status).toBe('accepted');
+      expect(await roleOf(s.workspaceId, person.id)).toEqual({ role: 'member', removedAt: null });
+    });
+
+    it('gives nothing through an owner invitation whose sender is no longer an owner', async () => {
+      const s = await setup();
+      const person = await invitee();
+      const sender = (await createWorkspaceMember(database.db, { workspaceId: s.workspaceId, role: 'member' })).userId;
+      const { token } = await email(s, person.email, {}, { role: 'owner', invitedById: sender });
+      expect((await accept(person.id, token)).body.status).toBe('revoked');
+      expect(await roleOf(s.workspaceId, person.id)).toBeUndefined();
+    });
+
+    it('can’t hold an owner role on a link: the database refuses the row', async () => {
+      const s = await setup();
+      await expect(link(s, {}, { role: 'owner' })).rejects.toThrow();
     });
   });
 });

@@ -1,76 +1,22 @@
 'use client';
 
-import { ISSUE_TITLE_MAX_LENGTH, titleSchema } from '@thrustq/shared';
-import { useEffect, useRef, useState } from 'react';
-import { useIssueMutation } from '../lib/issue/use-issue-mutation';
-import { toast } from '../lib/toast';
+import { useIssueArchived, useIssueEditing } from '../lib/issue/use-archived';
+import { useNotReady } from '../lib/sync/use-not-ready';
+import { EditableTitle } from './editable-title';
 
 type Props = { issueId: string; title: string };
 
-/**
- * The issue title, edited in place (components.md, `issue/title`; prototype default): `Enter` or leaving the field saves,
- * `Esc` restores the title and leaves the field, an empty title is not saved (the old one comes back). It is the
- * page's `h1`. A save is `issue.set_title`, which works offline; while sync can't take a change the field is read-only.
- *
- * What others change while you type waits: the field shows the new title when you are not in it.
- */
+/** The issue title, edited in place (`EditableTitle`). A save is `issue.set_title`. */
 export function IssueTitle({ issueId, title }: Props) {
-  const { canEdit, mutate } = useIssueMutation();
-  const [draft, setDraft] = useState(title);
-  const [editing, setEditing] = useState(false);
-  const field = useRef<HTMLTextAreaElement>(null);
-  /** `Esc` was pressed: the blur it causes must not save the text it throws away. */
-  const discard = useRef(false);
-
-  // Not typing: follow the stored title (a pull, a rollback, someone else's rename).
-  useEffect(() => {
-    if (!editing) setDraft(title);
-  }, [title, editing]);
-
-  const save = () => {
-    if (discard.current) {
-      discard.current = false;
-      setDraft(title);
-      return;
-    }
-    const parsed = titleSchema.safeParse(draft);
-    // An empty title just goes back; a too long one says why it did, so typed text never vanishes unexplained.
-    if (!parsed.success && draft.trim() !== '')
-      toast(`Title can’t be longer than ${ISSUE_TITLE_MAX_LENGTH} characters.`);
-    if (parsed.success && parsed.data !== title)
-      void mutate('issue.set_title', { issue_id: issueId, title: parsed.data });
-    // The stored title comes back through `title`; an empty or too long one is dropped here.
-    setDraft(parsed.success ? parsed.data : title);
-  };
-
+  const { canEdit, mutate } = useIssueEditing(issueId);
+  const notReady = useNotReady(useIssueArchived(issueId), 'Title');
   return (
-    <h1>
-      <textarea
-        ref={field}
-        aria-label="Title"
-        placeholder="Issue title"
-        rows={1}
-        value={draft}
-        readOnly={!canEdit}
-        onChange={(event) => setDraft(event.currentTarget.value.replace(/\n/g, ' '))}
-        onFocus={() => setEditing(true)}
-        onBlur={() => {
-          setEditing(false);
-          save();
-        }}
-        onKeyDown={(event) => {
-          if (event.nativeEvent.isComposing) return;
-          if (event.key === 'Enter') {
-            event.preventDefault();
-            field.current?.blur();
-          } else if (event.key === 'Escape') {
-            // The field handles its own `Esc` (the key order): back to the stored title, out of the field.
-            discard.current = true;
-            event.currentTarget.blur();
-          }
-        }}
-        className="block w-full resize-none rounded-6 bg-transparent px-8 py-4 text-issue-title text-text-primary [field-sizing:content] placeholder:text-text-tertiary hover:bg-surface-hover focus-visible:bg-transparent"
-      />
-    </h1>
+    <EditableTitle
+      title={title}
+      placeholder="Issue title"
+      canEdit={canEdit}
+      notReady={notReady}
+      save={(next) => void mutate('issue.set_title', { issue_id: issueId, title: next })}
+    />
   );
 }

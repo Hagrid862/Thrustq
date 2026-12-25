@@ -37,9 +37,9 @@ y 0  ┌──────────┬─────────────
 | Content card padding | 4 on all sides |
 | Group headers and rows | 32 and 36 high, radius 6, clipped; inset 4 from the card edge (1254 wide here) |
 
-**Sidebar contents, top to bottom:** workspace menu and the Create issue button (top row); "Search issues…" with a `/` keycap; My issues with the "new" marker count; Saved views (Should); "Teams" with "+" for owners, each team with its Triage project and projects (lock icon for private); footer with "Invite people" for owners and the sync indicator, which shows only "Offline, changes will sync" or "Syncing…" and **nothing when everything is synced**. While the sidebar is out of sight (collapsed, or below 1024 px) the same indicator sits in the header card, right before the actions (#441); see [Sync indicator](#sync-indicator-441).
+**Sidebar contents, top to bottom:** workspace menu and the Create issue button (top row); "Search issues…" with a `/` keycap; Inbox with the unread count; My issues with the "new" marker count; Saved views; Team views; "Teams" with "+" for owners, each team with "Current cycle" and "Cycles" (when cycles are on), its Triage project and projects (lock icon for private); footer with "Invite people" for owners and the sync indicator, which shows only "Offline, changes will sync" or "Syncing…" and **nothing when everything is synced**. While the sidebar is out of sight (collapsed, or below 1024 px) the same indicator sits in the header card, right before the actions (#441); see [Sync indicator](#sync-indicator-441).
 
-**Header contents (project list view):** breadcrumb team / project, lock icon if private, progress (Should: "3/7" in `text/tertiary`, issues in Done out of all issues except the Canceled ones, which are neither done nor left to do; nothing while that total is 0; read as "3 of 7 issues done"); the List | Board switch right after the breadcrumb (12 px gap, left-aligned); a spacer; Filter (`filter/toggle`) and the more menu on the right (the build has Create issue there). No issue total: counts are on the status group headers. **My issues** adds a small "Mark all as seen" text button left of Filter, only while there are unseen assignments. The **Inbox** (`/{workspace}/inbox`, #436) has the title, a small "Mark all as read" text button on the right while something is unread, and one flat list of rows in the content card ([components](components.md#inbox-436)). When filters are set, a filter chip row (36) appears at the top of the content card, above the first group.
+**Header contents (project list view):** breadcrumb team / project, lock icon if private, progress (Should: "3/7" in `text/tertiary`, issues in Done out of all issues except the Canceled ones, which are neither done nor left to do; nothing while that total is 0; read as "3 of 7 issues done"); the List | Board switch right after the breadcrumb (12 px gap, left-aligned); a spacer; Filter (`filter/toggle`), [Display](components.md#display-options-694) and the more menu on the right (the build has Create issue there). No issue total: counts are on the status group headers. **My issues** adds a small "Mark all as seen" text button left of Filter, only while there are unseen assignments. The **Inbox** (`/{workspace}/inbox`, #436) has the title, a small "Mark all as read" text button on the right while something is unread, and one flat list of rows in the content card ([components](components.md#inbox-436)). When filters are set, a filter chip row (36) appears at the top of the content card, above the first group. A project's Issues | Overview links follow the breadcrumb; below 768 px the header has no room for them, so they get a second line with the header's actions at its end, and the breadcrumb and search keep the first. On a page without such links, the actions go to a second line below 768 px when they don't fit beside the whole title, so the title is not cut short; "New initiative" and "New document" are their icons there.
 
 ## Sync indicator (#441)
 
@@ -47,10 +47,12 @@ One indicator, two places, never both. From 1024 px with the sidebar open it is 
 
 | Part | Spec |
 | --- | --- |
-| Texts | Only "Offline, changes will sync" (`icon/cloud-off`) and "Syncing…" (`icon/sync`, spins only without reduced motion). Nothing when synced. An error shows the offline line. |
+| Texts | "Offline, changes will sync" (`icon/cloud-off`) and "Syncing…" (`icon/sync`, spins only without reduced motion). Nothing when synced. An error shows the offline line. Sync stopped until a reload: "Sync stopped. Reload the page." A change the server keeps refusing: see "A change that couldn't be sent" below. |
 | Look | `type/small`, `text/secondary`, 28 high (`size/sidebar-item`), 8 px side padding: the sidebar line moved, not a new component. |
-| Below 768 px | The icon alone (the 48 px phone header has no room for the words); the words stay in the DOM for a screen reader and as the `title`. |
+| Below 768 px | The icon alone (the 48 px phone header has no room for the words); the words stay in the DOM for a screen reader and as the `title`. "Sync stopped. Reload the page." is not drawn in the header: at every width where the sidebar is out of sight it is a line of its own under the header card. |
 | Peek and overlay | While the collapsed sidebar peeks, or the overlay or drawer is open, both lines may be on the screen. |
+| First sync waiting | On a new device that is told to wait for its first sync, the content card says so over the loading state, at every width: "The server is busy. Your workspace will load here when it is your turn." (`icon/sync`, not spinning, `type/small`, `text/secondary`). It goes when the answer starts to arrive (#629). The indicator still says "Syncing…". |
+| A change that couldn't be sent | In place of the other texts: "Sync stopped. A change couldn’t be sent." (`icon/cloud-off`) and a small "Review change" button, in the sidebar footer and, where the sidebar is out of sight, as a line of its own under the header card (#678). |
 
 ## Filters panel
 
@@ -63,6 +65,19 @@ Opened by the Filter toggle: a 240 px card to the right of the main column, same
 | < 768 (phone web) | The same overlay as a 320 px drawer with 44 px rows; Filter button in the header, chips above the list, no Save view |
 | iPhone app | A floating filter sheet, 8 px from the edges, with the same sections |
 
+## Favorites (web, #699)
+
+The sidebar lists the person's favorite issues, projects, saved views and cycles under **Favorites**, above the saved views, in their order; the section is hidden while there is none. An archived project is not listed, as elsewhere in the navigation. The star in the header of an issue, project, view or cycle page adds and removes it (also a command of the command menu there; phones have the command only). A row's menu moves it up or down or removes it, and a row can be dragged onto another. `O` then `F` opens the list to pick from. Favorites follow the person to their other devices and work offline.
+
+## Peek, previous / next, recently viewed (web, #699)
+
+| What | How |
+|---|---|
+| Peek | `Space` on the selected row of a list opens a level-3 panel (480 px, over the right of the list) with the issue: key, project, title, status, priority, assignee, labels, description, the numbers of comments and sub-issues, **Open issue** and Close. It is not a dialog: focus stays on the row, `J` / `K` move on and the panel follows. `Space` or `Esc` closes it; while its text has focus, `Space` and the arrows scroll it. Phone web has none, and the board keeps `Space` for moving a card. |
+| Previous / next | An issue that is in the last list or board on screen shows its place in it ("3 / 12") with two buttons in the header, and takes `K` / `J`, however it was opened. The order is the one that was on screen, kept per tab and person; going to another issue replaces the page, so `Esc` still returns to the list. Any other issue has neither. |
+| Recently viewed | The command menu lists the five issues opened last (not the open one) until something is typed. Kept per browser and person, forgotten at sign-out. |
+| Copy as Markdown | In the issue's ⋯ menu and the command menu: `# KEY: Title` and the description, mentions as `@Name`. |
+
 ## Sidebar behavior
 
 | Behavior | Spec |
@@ -71,6 +86,7 @@ Opened by the Filter toggle: a 240 px card to the right of the main column, same
 | Collapse | Width 0, with a sidebar button (`icon/sidebar`) in the header. Hovering the left 8 px peeks the sidebar as a level-3 overlay. |
 | Shortcut | **`⌘\`** (`Ctrl \` on Windows and Linux) to show or hide. In the README shortcut table as "Toggle sidebar". |
 | Animation | 200 ms, `cubic-bezier(.2, .8, .2, 1)`; opacity only with reduced motion ([tokens](tokens.md#motion)). |
+| Many views, short window | Saved views and Team views scroll together in one box between My issues and Teams, at most 30 % of the window height (96 px at the least), so Teams starts in sight under them. Teams takes the rest, scrolls on its own and keeps at least 160 px. In a window too short for that, the whole sidebar scrolls and the footer goes below the fold (#589). |
 
 ## Breakpoints (web)
 
@@ -80,7 +96,7 @@ Opened by the Filter toggle: a 240 px card to the right of the main column, same
 | **≥ 1280** | Shell C as above. Sidebar 240, resizable 200–320. Header card 44, content card, 8 px margins and gap. |
 | **1024–1279** | Same layout, sidebar 220 by default. |
 | **768–1023** | Sidebar hidden by default; opens as an overlay at **level 3**: `surface/overlay`, `border/strong` and the level-3 shadow. Cards get 8 px margins on all sides. |
-| **< 768 (phone)** | Full-bleed: no card radius or border, no margins. Header 48 with a menu button; the sidebar is a drawer (85 % wide, max 320) floating 8 px from the edges with `radius/12`. Rows 44 for touch. **List only, no board** on a touch screen (`pointer: coarse`). A narrow window with a mouse or trackpad (`pointer: fine`), which is a laptop at 200 % or 400 % browser zoom (640 and 320 CSS px), is not a phone: it keeps the board and the List / Board switch, icons only (44 px hit area, like every control below 768). Light edits only: status and comments (D-N3). |
+| **< 768 (phone)** | Full-bleed: no card radius or border, no margins. Header 48 with a menu button; the sidebar is a drawer (85 % wide, max 320) floating 8 px from the edges with `radius/12`. Rows 44 for touch. **List only, no board** on a touch screen (`pointer: coarse`). A narrow window with a mouse or trackpad (`pointer: fine`), which is a laptop at 200 % or 400 % browser zoom (640 and 320 CSS px), is not a phone: it keeps the board and the List / Board switch, icons only (44 px hit area, like every control below 768). Below 480 the switch leaves the header for "Layout" in the [Display panel](components.md#display-options-694), and below 768 "Mark all as seen" is its icon (`icon/mark-all`), so the page title keeps its room. Light edits only: status and comments (D-N3). |
 | **Collapsed sidebar** (any width ≥ 768) | Width 0, peek on hover of the left 8 px, `⌘\` to toggle. |
 
 ## Navigation per platform

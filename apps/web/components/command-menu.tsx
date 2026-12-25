@@ -16,9 +16,12 @@ import type { Command, CommandRunContext, CommandStep } from '../lib/command-men
 import type { CommandRegistry } from '../lib/command-menu/registry';
 import { resolveResults } from '../lib/command-menu/results';
 import { cx } from '../lib/cx';
+import { STILL_LOADING_NOTICE } from '../lib/issue/create-issue';
 import { useShortcutHint } from '../lib/shortcuts/hooks';
+import { useSyncStatus } from '../lib/sync/provider';
 import { HighlightedText } from './highlighted-text';
 import { Icon } from './icon';
+import { IconButton } from './icon-button';
 import { Kbd } from './kbd';
 import { commandItemClass, levelThree, modalMotion, scrimClass } from './overlay';
 import { ShortcutKeys } from './shortcut-keys';
@@ -30,6 +33,15 @@ type Props = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
 };
+
+/**
+ * Phone web (#447): the menu is a bottom sheet, like a picker (components.md, "Mobile navigation"): 8 px from the
+ * edges and from the keyboard (`interactiveWidget` in the layout resizes the page), sliding up instead of scaling.
+ */
+const commandSheet = cx(
+  'max-md:inset-x-8 max-md:top-auto max-md:bottom-8 max-md:max-h-[calc(100dvh-16px)] max-md:w-auto max-md:max-w-none max-md:translate-x-0',
+  'max-md:transition-[translate,opacity] max-md:data-ending-style:scale-100 max-md:data-ending-style:translate-y-full max-md:data-starting-style:scale-100 max-md:data-starting-style:translate-y-full',
+);
 
 /** One row (`picker/item` at 36 px): icon, title, a quieter line, then the chevron of a step or the shortcut. */
 function Item({
@@ -108,18 +120,22 @@ function Hint({ keycap, children }: { keycap: ReactNode; children: string }) {
 
 /**
  * The command menu (F12, `command menu` in components.md, #193): 640 wide on the scrim, an input row with the step chip,
- * the list in groups and a footer with the keys. Lists what screens registered (`useRegisterCommands`), filtered by
+ * the list in groups and a footer with the keys (a bottom sheet with no footer on phones). Lists what screens registered (`useRegisterCommands`), filtered by
  * the query; a command that returns a step continues in the same menu.
  *
  * Keyboard and ARIA (accessibility.md, "Menus and command menu"): a modal `dialog` named "Command menu"; the input is
  * a combobox and the list a listbox with `aria-activedescendant`, the groups `role="group"` labelled by their name.
  * `↑` / `↓` move, `Enter` runs, `Esc` goes back a step or closes, `Backspace` on an empty query goes back, the chip
- * ("Back") too. "No results" is plain text in a polite live region. Focus is trapped and returns to where it came
+ * (named "<step>, back") too. "No results" is plain text in a polite live region. Focus is trapped and returns to where it came
  * from; a click on the scrim closes the menu.
  */
 export function CommandMenu({ registry, initialStep, open, onOpenChange }: Props) {
   const baseId = useId();
-  const sources = useSyncExternalStore(registry.subscribe, registry.getSnapshot, registry.getSnapshot);
+  const registered = useSyncExternalStore(registry.subscribe, registry.getSnapshot, registry.getSnapshot);
+  // The menu stays mounted when closed. It stops taking the screens' changes then, or each one (`J` moving the focused
+  // issue) would run the last search again (#605). The list stays as it was while it fades out.
+  const [sources, setSources] = useState(registered);
+  if (open && sources !== registered) setSources(registered);
   const [steps, setSteps] = useState<readonly CommandStep[]>(() => (initialStep ? [initialStep] : []));
   // Steps below this are the menu's own first level; only the ones the person opened from there can be left.
   const baseDepth = initialStep ? 1 : 0;
@@ -131,10 +147,14 @@ export function CommandMenu({ registry, initialStep, open, onOpenChange }: Props
 
   const step = steps.at(-1);
   const results = useMemo(() => resolveResults({ sources, step, query }), [sources, step, query]);
+  // Before the first pull has arrived there is nothing to search yet, which is not the same as nothing found.
+  const sync = useSyncStatus();
+  const loading = !sync.hasCopy && sync.state === 'syncing';
   // The first row is active until the person moves: after typing, after a step, and when the active row is gone.
   const active = results.flat.find((command) => command.id === activeId) ?? results.flat[0];
-  const positions = useMemo(() => new Map(results.flat.map((command, index) => [command, index])), [results.flat]);
-  const optionId = (command: Command) => `${baseId}-${positions.get(command)}`;
+  // By the command, not by its place: with an id per place, new results keep the old `aria-activedescendant` and a
+  // screen reader says nothing.
+  const optionId = (command: Command) => `${baseId}-${command.id.replace(/\s/g, '_')}`;
   const activeOptionId = active ? optionId(active) : undefined;
 
   useEffect(() => {
@@ -147,7 +167,10 @@ export function CommandMenu({ registry, initialStep, open, onOpenChange }: Props
     setActiveId(null);
   };
   const back = () => {
-    if (canGoBack) enter(steps.slice(0, -1));
+    if (!canGoBack) return;
+    enter(steps.slice(0, -1));
+    // The step chip leaves with the step: `Esc` on it would leave focus on the dialog.
+    input.current?.focus();
   };
 
   const run = (command: Command) => {
@@ -215,7 +238,8 @@ export function CommandMenu({ registry, initialStep, open, onOpenChange }: Props
           className={cx(
             levelThree,
             modalMotion,
-            'fixed top-[18%] left-1/2 z-50 flex max-h-[min(480px,70dvh)] w-640 max-w-[calc(100vw-var(--space-16))] -translate-x-1/2 flex-col rounded-12 max-md:top-16',
+            'fixed top-[18%] left-1/2 z-50 flex max-h-[min(480px,70dvh)] w-640 max-w-[calc(100vw-var(--space-16))] -translate-x-1/2 flex-col rounded-12',
+            commandSheet,
           )}
         >
           <Dialog.Title className="sr-only">Command menu</Dialog.Title>
@@ -224,11 +248,9 @@ export function CommandMenu({ registry, initialStep, open, onOpenChange }: Props
             {step && canGoBack && (
               <button
                 type="button"
-                aria-label="Back"
-                onClick={() => {
-                  back();
-                  input.current?.focus();
-                }}
+                // The name starts with the visible step title (axe `label-content-name-mismatch`, #477).
+                aria-label={`${step.title}, back`}
+                onClick={back}
                 className="flex h-24 shrink-0 items-center gap-4 rounded-4 bg-surface-overlay-hover pr-4 pl-8 text-small-medium text-text-secondary outline-none hover:bg-surface-overlay-pressed hover:text-text-primary active:bg-border-strong active:text-text-primary focus-visible:outline-2 focus-visible:outline-accent-focus focus-visible:outline-offset-2 focus-visible:outline-solid"
               >
                 {step.title}
@@ -256,6 +278,8 @@ export function CommandMenu({ registry, initialStep, open, onOpenChange }: Props
               className="h-full min-w-0 flex-1 bg-transparent text-reading text-text-primary outline-none placeholder:text-text-tertiary"
             />
             <ShortcutKeys shortcut="close" aria-hidden />
+            {/* Phones have no `Esc`, and only a strip of scrim to tap. */}
+            <IconButton icon={IconX} label="Close" onClick={() => onOpenChange(false)} className="md:hidden" />
           </div>
 
           <div
@@ -294,7 +318,15 @@ export function CommandMenu({ registry, initialStep, open, onOpenChange }: Props
             aria-live="polite"
             className={cx(results.empty && 'flex h-command-item items-center px-16')}
           >
-            {results.empty && <span className="text-body text-text-tertiary">No results</span>}
+            {results.empty && (
+              <span className="text-body text-text-tertiary">{loading ? STILL_LOADING_NOTICE : 'No results'}</span>
+            )}
+            {/* How many there are for what was typed; the list itself shows it to the eye. */}
+            {!results.empty && query.trim() !== '' && (
+              <span className="sr-only">
+                {results.flat.length} {results.flat.length === 1 ? 'result' : 'results'}
+              </span>
+            )}
           </div>
 
           <div

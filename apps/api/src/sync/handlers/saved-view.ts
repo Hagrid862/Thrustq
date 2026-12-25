@@ -1,9 +1,11 @@
+import { isWorkspaceAdmin } from '@thrustq/shared';
 import { and, eq } from 'drizzle-orm';
 import type { Transaction } from '../../database/database.js';
 import { project, type SavedView, savedView } from '../../database/schema.js';
 import type { PermissionService } from '../../permission/permission.service.js';
 import { changes } from '../change-writer.js';
 import { type MutationHandler, MutationRejection } from '../mutation.js';
+import { dropFavoritesOf } from './favorite.js';
 
 // Saved views (#128, #444; data-model.md "saved_view", sync-protocol.md "Saved views"): personal until the creator shares
 // one with a team (P5). A personal view is in the user scope, so only its creator can read, change or delete it, and a
@@ -11,9 +13,11 @@ import { type MutationHandler, MutationRejection } from '../mutation.js';
 // its project's, for a view of a project), so everybody who receives it can name it, and then only its creator may
 // change, share or delete it: `forbidden` for anybody else. They write no Activity: a view is not issue data.
 //
-// A personal view keeps working when its project or team is lost: nothing here checks the project or the team after the
-// create, and the change of a personal view has no project column, so the pull still delivers it. The client matches the
-// issues it can see, which for a lost project is none. A shared view goes with the team or project it is shared under.
+// Access to the view's project or team is read at each mutation. A personal view keeps working when it is lost: nobody
+// else holds it, its change has no project column, so the pull still delivers it, and it matches the issues the person
+// can see, which is none. Only sharing it needs the access back. A shared view goes from the creator's copy with their
+// access, and then they can't name it (`not_found`); an owner of the workspace may delete such a view, which nobody else
+// could.
 
 interface Context {
   tx: Transaction;
@@ -21,36 +25,50 @@ interface Context {
   permissions: PermissionService;
 }
 
+/** Whether `actor` has access to the project or team the view is of, and to the team it is shared with. */
+async function hasAccessTo({ tx, permissions }: Context, actor: Context['actor'], view: SavedView): Promise<boolean> {
+  for (const teamId of [view.teamId, view.sharedWithTeamId]) {
+    if (teamId !== null && !(await permissions.canSeeTeam(tx, actor, teamId))) return false;
+  }
+  return view.projectId === null || (await permissions.canSeeProject(tx, actor, view.projectId));
+}
+
 /**
- * A view the person may name, row-locked: their own, or one shared with a team they see (and with the project they
- * see, for a view of a project): what they receive. `not_found` for a view that doesn't exist, is in another
- * workspace, or is someone else's and not shared with them: the same answer for all of them, so an id says nothing
- * about views the person can't receive.
+ * A view the person may name, row-locked: their own personal one, or one shared with a team they see (and with the
+ * project they see, for a view of a project): what they receive. `not_found` for a view that doesn't exist, is in
+ * another workspace, or is not theirs to receive: the same answer for all of them, so an id says nothing about views the
+ * person can't receive.
  */
-async function lockVisibleView({ tx, actor, permissions }: Context, savedViewId: string): Promise<SavedView> {
+export async function lockVisibleView(context: Context, savedViewId: string): Promise<SavedView> {
+  const { tx, actor } = context;
   const [row] = await tx
     .select()
     .from(savedView)
     .where(and(eq(savedView.id, savedViewId), eq(savedView.workspaceId, actor.workspaceId)))
     .for('update');
   if (!row) throw new MutationRejection('not_found', 'Not found');
-  if (row.userId === actor.userId) return row;
-  if (
-    row.sharedWithTeamId === null ||
-    !(await permissions.canSeeTeam(tx, actor, row.sharedWithTeamId)) ||
-    (row.projectId !== null && !(await permissions.canSeeProject(tx, actor, row.projectId)))
-  ) {
-    throw new MutationRejection('not_found', 'Not found');
-  }
+  const received = row.sharedWithTeamId === null ? row.userId === actor.userId : await hasAccessTo(context, actor, row);
+  if (!received) throw new MutationRejection('not_found', 'Not found');
   return row;
 }
 
-/** The person's own view: a view they may name (above), and then only its creator may change it, else `forbidden`. */
+/**
+ * The person's own view: a view they may name (above), and then only its creator may change it, else `forbidden`. A
+ * shared one they may name is one they have access to.
+ */
 async function lockOwnView(context: Context, savedViewId: string): Promise<SavedView> {
   const row = await lockVisibleView(context, savedViewId);
   if (row.userId !== context.actor.userId)
     throw new MutationRejection('forbidden', 'Only its creator can change a view');
   return row;
+}
+
+/** An owner or admin may delete a shared view they see whose creator has no access to it any more. */
+async function mayDeleteForCreator(context: Context, view: SavedView): Promise<boolean> {
+  const { tx, actor, permissions } = context;
+  const membership = await permissions.findMembership(tx, actor);
+  if (!isWorkspaceAdmin(membership?.role)) return false;
+  return !(await hasAccessTo(context, { userId: view.userId, workspaceId: actor.workspaceId }, view));
 }
 
 /** Key order doesn't matter for filters (`jsonb` reorders keys), so the no-op check compares them sorted. */
@@ -125,15 +143,34 @@ export const savedViewUpdate: MutationHandler<'saved_view.update'> = async (args
 };
 
 /**
- * `saved_view.delete` (offline). Only the creator's own view (`not_found` for one the person may not name, or one
- * already deleted; `forbidden` for one shared with them). A shared view's `delete` is in the team scope, so its team
- * drops it.
+ * `saved_view.set_display` (offline, #694). How the view groups, orders and shows its issues; `null` is the default.
+ * Checks like `saved_view.update`: the creator's own view. Options the view already has are a no-op.
  */
-export const savedViewDelete: MutationHandler<'saved_view.delete'> = async (args, context) => {
+export const savedViewSetDisplay: MutationHandler<'saved_view.set_display'> = async (args, context) => {
   const { tx } = context;
   const current = await lockOwnView(context, args.saved_view_id);
+  if (canonical(current.display) === canonical(args.display)) return {};
+
+  await tx.update(savedView).set({ display: args.display }).where(eq(savedView.id, current.id));
+  await changes.upsert(tx, 'saved_view', current.id);
+  return {};
+};
+
+/**
+ * `saved_view.delete` (offline). The creator's own view (`not_found` for one the person may not name, or one already
+ * deleted; `forbidden` for one shared with them), or, for an owner of the workspace, a shared view whose creator lost
+ * access to it. A shared view's `delete` is in the team scope, so its team drops it.
+ */
+export const savedViewDelete: MutationHandler<'saved_view.delete'> = async (args, context) => {
+  const { tx, actor } = context;
+  const current = await lockVisibleView(context, args.saved_view_id);
+  if (current.userId !== actor.userId && !(await mayDeleteForCreator(context, current))) {
+    throw new MutationRejection('forbidden', 'Only its creator can delete a view');
+  }
   const removed = await tx.delete(savedView).where(eq(savedView.id, current.id)).returning();
+  const favorites = await dropFavoritesOf(tx, 'view', [current.id]);
   await changes.delete(tx, 'saved_view', removed);
+  if (favorites.length > 0) await changes.delete(tx, 'favorite', favorites);
   return {};
 };
 
@@ -152,6 +189,8 @@ export const savedViewSetSharing: MutationHandler<'saved_view.set_sharing'> = as
   const current = await lockVisibleView(context, args.saved_view_id);
   if (args.team_id !== null) await permissions.assertCanSeeTeam(tx, actor, args.team_id);
   if (current.userId !== actor.userId) throw new MutationRejection('forbidden', 'Only its creator can change a view');
+  // A personal view can outlive the access to what it is of; sharing it must not.
+  if (!(await hasAccessTo(context, actor, current))) throw new MutationRejection('not_found', 'Not found');
   if (current.sharedWithTeamId === args.team_id) return {};
 
   if (args.team_id !== null) {

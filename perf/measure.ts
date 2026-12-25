@@ -333,6 +333,12 @@ interface FirstSync {
   readonly pullRows: number;
 }
 
+/** The rows of a first sync: one a line between the head and the `end` line (#622), or the `changes` of one JSON answer. */
+function rowsOfFirstSync(body: string, type: string): number {
+  if (type.startsWith('application/x-ndjson')) return body.trimEnd().split('\n').length - 2;
+  return (JSON.parse(body) as { changes?: unknown[] }).changes?.length ?? 0;
+}
+
 async function firstSync(browser: Browser, profile: Profile): Promise<FirstSync> {
   const firstRows: number[] = [];
   const pullRequest: number[] = [];
@@ -368,7 +374,7 @@ async function firstSync(browser: Browser, profile: Profile): Promise<FirstSync>
     pullRequest.push(timing.responseEnd);
     pullBytes = body.length;
     pullBytesOnWire = sizes.responseBodySize;
-    pullRows = (JSON.parse(body.toString('utf8')) as { changes?: unknown[] }).changes?.length ?? 0;
+    pullRows = rowsOfFirstSync(body.toString('utf8'), response.headers()['content-type'] ?? '');
 
     // The same page again with the local copy filled (IndexedDB): what a returning person waits for.
     await page.waitForTimeout(500);

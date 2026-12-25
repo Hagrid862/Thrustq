@@ -16,6 +16,11 @@ import { IssueCommands } from './issue-commands';
 import { fakeEngine, OFFLINE, optionTexts } from './issue-picker-testing';
 import { IssueSubIssues } from './issue-sub-issues';
 
+// The "⋯" menu and `⌘K` can leave the page (deleting and duplicating an issue), so they ask for the router.
+vi.mock('next/navigation', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('next/navigation')>()),
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
+}));
 vi.mock('../lib/toast', () => ({ toast: vi.fn() }));
 
 // "Add existing issue…", "Set parent…" and "Remove parent" (#451): which issues the pickers list, what each pick sends,
@@ -84,7 +89,7 @@ const open = async (user: User) => {
   await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('combobox')));
 };
 const titles = () => optionTexts(screen.queryByRole('listbox') ?? document.body);
-const chip = () => within(screen.getByRole('dialog')).queryByRole('button', { name: 'Back' })?.textContent;
+const chip = () => within(screen.getByRole('dialog')).queryByRole('button', { name: /, back$/ })?.textContent;
 const said = () => getAnnouncements().map((entry) => entry.text);
 const addExisting = () => screen.getByRole('button', { name: 'Add existing issue…' });
 

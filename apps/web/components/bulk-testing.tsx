@@ -43,7 +43,7 @@ export function closeEngines() {
 export async function openBulk(
   issues: SyncRow<'issue'>[],
   screen: ReactNode,
-  { connected = true, labels = true }: { connected?: boolean; labels?: boolean } = {},
+  { connected = true, labels = true, online = true }: { connected?: boolean; labels?: boolean; online?: boolean } = {},
 ) {
   const { db } = await openLocalDatabase(ANA, WORKSPACE);
   const store = new Store();
@@ -63,7 +63,7 @@ export async function openBulk(
     environment: {
       isVisible: () => true,
       onWake: () => () => {},
-      isOnline: () => true,
+      isOnline: () => online,
       onConnectionChange: () => () => {},
     },
   });

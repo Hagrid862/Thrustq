@@ -15,17 +15,27 @@ import type { ShortcutId } from '../shortcuts/definitions';
 export const commandGroups = {
   /** The issue in context: the selected row or the open issue (#194). First, because it is what `⌘K` is most often for. */
   issue: { label: 'Issue' },
+  // The issues opened last (#699), while nothing is typed.
+  recent: { label: 'Recently viewed' },
   actions: { label: 'Commands' },
   navigation: { label: 'Go to' },
+  // The searches made last (#706), in the `/` step while nothing is typed.
+  searches: { label: 'Recent searches' },
   teams: { label: 'Teams' },
   projects: { label: 'Projects' },
+  views: { label: 'Views' },
   issues: { label: 'Issues' },
+  documents: { label: 'Documents' },
   // The values of a nested step (#194): the step's chip names it, the group says what is being picked.
   status: { label: 'Status' },
   priority: { label: 'Priority' },
   assignee: { label: 'Assignee' },
   labels: { label: 'Labels' },
   cycles: { label: 'Cycles' },
+  milestones: { label: 'Milestones' },
+  due: { label: 'Due date' },
+  estimate: { label: 'Estimate' },
+  theme: { label: 'Theme' },
 } as const;
 
 export type CommandGroupId = keyof typeof commandGroups;
@@ -55,7 +65,8 @@ export type CommandStep = {
   commands: readonly Command[];
   /**
    * A step that searches instead of listing (`/`, F11): called with the trimmed, non-empty query, and its commands are
-   * listed as they are, not filtered again, so `commands` is empty. With nothing typed the step lists nothing.
+   * listed as they are, not filtered again. With nothing typed the step lists `commands`, which most leave empty
+   * (the search step lists the recent searches there, #706).
    */
   search?: (query: string) => readonly Command[];
 };
@@ -73,6 +84,8 @@ export type Command = {
   reference?: string;
   /** A quieter line after the title (a project's team). Matched by the query, like the title. */
   description?: string;
+  /** A value that is on the issue (its status, a label it has): the context menu (#694) checks it. */
+  checked?: boolean;
   /** Where the typed words are in `title`, marked in the row. Only a search result has them: the row never matches itself. */
   titleRanges?: readonly MatchRange[];
   /** The same for `description`. Not marked while `disabledReason` takes the place of the description. */

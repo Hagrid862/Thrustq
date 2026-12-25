@@ -2,7 +2,7 @@ import type { SyncRow } from '@thrustq/shared';
 import { describe, expect, it } from 'vitest';
 import { id, rows } from '../local-db/testing';
 import { projectProgressLabel, projectProgressText } from '../project/progress';
-import { Query, selectProjectProgress } from './query';
+import { Query, selectArchivedIssueIds, selectProjectPoints, selectProjectProgress } from './query';
 import { OPS, SECURITY, sidebarRows, WEBSITE } from './sidebar-fixture';
 import { Store } from './store';
 
@@ -36,6 +36,17 @@ describe('selectProjectProgress', () => {
       issue(6, WEBSITE, 'backlog'),
     ]);
     expect(progress(store, WEBSITE)).toEqual({ done: 2, total: 6 });
+  });
+
+  it('still counts an archived issue: it left the lists, not the work (#697)', () => {
+    const store = storeWith([
+      { ...issue(1, WEBSITE, 'done'), archived_at: '2026-12-20T10:00:00.000Z' },
+      issue(2, WEBSITE, 'todo'),
+    ]);
+    expect(progress(store, WEBSITE)).toEqual({ done: 1, total: 2 });
+    const query = new Query(store);
+    expect(query.ids('issuesByProjectStatus', `${WEBSITE}:done`)).toEqual([]);
+    expect(selectArchivedIssueIds(query)).toEqual([id('d1')]);
   });
 
   it('leaves Canceled issues out of both numbers', () => {
@@ -89,5 +100,35 @@ describe('how progress reads', () => {
     expect(projectProgressText({ done: 3, total: 7 })).toBe('3/7');
     expect(projectProgressLabel({ done: 3, total: 7 })).toBe('3 of 7 issues done');
     expect(projectProgressLabel({ done: 1, total: 1 })).toBe('1 of 1 issue done');
+  });
+});
+
+describe('selectProjectPoints (#775)', () => {
+  const estimating = (issues: SyncRow<'issue'>[]) => {
+    const store = storeWith(issues);
+    store.batch((tx) => {
+      tx.replaceConfirmed({
+        ...sidebarRows,
+        team: sidebarRows.team.map((team) => ({ ...team, estimate_scale: 'linear' as const })),
+        issue: issues,
+      });
+    });
+    return store;
+  };
+  const points = (store: Store) => selectProjectPoints(new Query(store), WEBSITE);
+  const issues = [
+    { ...issue(1, WEBSITE, 'done'), estimate: 3 },
+    { ...issue(2, WEBSITE, 'todo'), estimate: 5 },
+    { ...issue(3, WEBSITE, 'canceled'), estimate: 2 },
+    issue(4, WEBSITE, 'todo'),
+  ];
+
+  it('adds up the estimates of the done issues out of all but the canceled ones', () => {
+    expect(points(estimating(issues))).toEqual({ done: 3, total: 8 });
+  });
+
+  it('shows none where the team does not estimate, or nothing is estimated', () => {
+    expect(points(storeWith(issues))).toBeNull();
+    expect(points(estimating([issue(4, WEBSITE, 'todo')]))).toBeNull();
   });
 });

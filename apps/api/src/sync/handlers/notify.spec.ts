@@ -255,7 +255,7 @@ describe.runIf(hasTestDatabase)('notification producers', () => {
           type: 'status_changed',
           by: dave,
           comment: false,
-          data: { from: 'backlog', to: 'in_progress' },
+          data: { from: 'backlog', to: 'in_progress', from_id: expect.any(String), to_id: expect.any(String) },
           unread: true,
         })),
       );
@@ -339,6 +339,10 @@ describe.runIf(hasTestDatabase)('notification producers', () => {
         { type: 'mentioned', in_app: true, email: true },
         { type: 'commented', in_app: true, email: false },
         { type: 'status_changed', in_app: true, email: false },
+        { type: 'reacted', in_app: true, email: false },
+        { type: 'reminder', in_app: true, email: false },
+        { type: 'due_soon', in_app: true, email: false },
+        { type: 'initiative_updated', in_app: true, email: false },
       ]);
       // With no preference row, every type the helper makes is written for a person who follows the issue.
       const target = await followedIssue();
@@ -425,7 +429,7 @@ describe.runIf(hasTestDatabase)('notification producers', () => {
     it('add a fixed number of statements to a push, however many people are told', async () => {
       // The statements of one push of `comment.create`: the transaction, the checks, the comment, its Activity, the
       // change log, and what the notifications add. Nobody to tell costs one (the insert that selects its recipients);
-      // someone to tell costs four more (reading the rows' scope, the issue's project, the counter, the change rows), once for
+      // someone to tell costs four more (the counter, reading the rows' scope, the issue's project, the change rows), once for
       // all of them.
       const statements = async (target: { id: string }) => {
         const recorder = recordQueries();

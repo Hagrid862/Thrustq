@@ -1,5 +1,11 @@
 import { Controller, Get, Header, Param, Query } from '@nestjs/common';
-import { ApiBadRequestResponse, ApiNotFoundResponse, ApiOkResponse, ApiUnauthorizedResponse } from '@nestjs/swagger';
+import {
+  ApiBadRequestResponse,
+  ApiNotFoundResponse,
+  ApiOkResponse,
+  ApiServiceUnavailableResponse,
+  ApiUnauthorizedResponse,
+} from '@nestjs/swagger';
 import {
   type CycleList,
   type CycleListQuery,
@@ -44,7 +50,7 @@ export class WorkspaceCatalogController {
     private readonly search: IssueSearch,
   ) {}
 
-  /** The teams the caller can see: every team for an owner, their own for a member. */
+  /** The teams the caller can see: every team for an owner; else their own, and public ones unless a guest. */
   @Get('teams')
   @AllowApiToken('read')
   @Header('Cache-Control', 'no-store')
@@ -132,6 +138,7 @@ export class WorkspaceCatalogController {
   @Header('Cache-Control', 'no-store')
   @ApiOkResponse({ standardSchema: searchResultSchema })
   @ApiBadRequestResponse({ description: '`q` is missing, empty or too long' })
+  @ApiServiceUnavailableResponse({ description: 'The search took over 5 s and was cancelled' })
   find(
     @SignedIn() user: RequestUser,
     @Param({ schema: workspaceParamsSchema }) params: WorkspaceParams,

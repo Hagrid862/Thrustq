@@ -16,7 +16,7 @@
     "bundle-size": "pnpm --filter @thrustq/web bundle-size",
     "smoke": "pnpm run prepare:shared && pnpm --filter @thrustq/smoke smoke",
     "check": "pnpm run lint && pnpm run typecheck && pnpm run test && pnpm run build && pnpm run bundle-size",
-    "prepare:shared": "pnpm --filter @thrustq/shared build"
+    "prepare:shared": "pnpm --filter @thrustq/shared --filter @thrustq/mcp build"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.10",

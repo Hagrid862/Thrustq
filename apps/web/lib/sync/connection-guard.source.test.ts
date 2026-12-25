@@ -23,21 +23,78 @@ const libs = sources('lib');
 
 /** The right column of the table, one name per row of actions. */
 const ONLINE_ONLY = [
+  'cycle.end',
   'cycle.rename',
+  'cycle.set_dates',
+  'cycle.set_description',
+  'document.move',
+  'document.restore',
+  'document.subscribe',
+  'document.unsubscribe',
+  'document_template.create',
+  'document_template.delete',
+  'document_template.update',
+  'initiative.add_project',
+  'initiative.create',
+  'initiative.delete',
+  'initiative.remove_project',
+  'initiative.subscribe',
+  'initiative.unsubscribe',
+  'initiative.update',
+  'initiative_update.create',
+  'initiative_update.delete',
+  'initiative_update.edit',
   'issue.move',
+  'issue.restore',
+  'issue_template.create',
+  'issue_template.delete',
+  'issue_template.update',
   'label.create',
+  'label.delete',
+  'label.merge',
+  'label.update',
+  'milestone.create',
+  'milestone.delete',
+  'milestone.update',
   'project.archive',
   'project.create',
   'project.rename',
   'project.set_access',
+  'project.set_overview',
+  'project.unarchive',
   'project_member.add',
   'project_member.remove',
+  'project_update.create',
+  'project_update.delete',
+  'project_update.edit',
+  'project_update_comment.create',
+  'project_update_comment.delete',
+  'project_update_comment.edit',
+  'project_update_reaction.add',
+  'project_update_reaction.remove',
   'team.create',
+  'team.join',
+  'team.leave',
   'team.rename',
+  'team.set_access',
+  'team.set_cycle_options',
   'team.set_cycle_settings',
+  'team.set_estimate_scale',
+  'team.set_lifecycle_settings',
+  'team.set_parent',
+  'team.set_sla_rules',
+  'team.set_triage',
   'team_member.add',
   'team_member.remove',
+  'team_status.create',
+  'team_status.delete',
+  'team_status.reorder',
+  'team_status.update',
+  'user.set_name',
+  'workspace.delete',
+  'workspace.leave',
   'workspace.rename',
+  'workspace.restore',
   'workspace_member.remove',
   'workspace_member.set_role',
 ];
@@ -45,13 +102,13 @@ const ONLINE_ONLY = [
 const onlineNames = () => mutationRegistry.names.filter((name) => mutationRegistry.get(name)?.online);
 
 /**
- * What a screen reads to know it may send one: the guard, the issue mutation hooks that wrap it (`useIssueMutation`, and
- * `useBulkChange` for several issues), the `RenameForm` that
- * asks it, or an `online` prop from a parent that does (the dialogs of the members, team and project pages, which these
- * checks cover as parents).
+ * What a screen reads to know it may send one: the guard, the issue mutation hooks that wrap it (`useIssueMutation`,
+ * `useIssueEditing` on top of it for one issue, and `useBulkChange` for several), the `RenameForm` that asks it, or an
+ * `online` prop from a parent that does (the dialogs of the members, team and project pages, which these checks cover
+ * as parents).
  */
 const usesGuard = (source: string) =>
-  /\buse(ConnectionGuard|IssueMutation|BulkChange)\(/.test(source) ||
+  /\buse(ConnectionGuard|IssueMutation|IssueEditing|BulkChange)\(/.test(source) ||
   source.includes('<RenameForm') ||
   /\bonline: boolean;/.test(source);
 

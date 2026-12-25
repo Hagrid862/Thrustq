@@ -1,9 +1,13 @@
+'use client';
+
+import { picturePath } from '@thrustq/shared';
 import type { ComponentPropsWithRef } from 'react';
 import { type AvatarColor, avatarColor, initials } from '../lib/avatar';
 import { cx } from '../lib/cx';
+import { useAvatarPictureId } from '../lib/picture/pictures-context';
 
-/** 18 in rows, 20 in the sidebar, 16 in picker items, 14 in the issue view's "Created by". */
-export type AvatarSize = 14 | 16 | 18 | 20;
+/** 18 in rows, 20 in the sidebar, 16 in picker items, 14 in the issue view's "Created by", 64 where it is changed. */
+export type AvatarSize = 14 | 16 | 18 | 20 | 64;
 
 // 18 and 20 px use `type/micro`; the smaller ones `type/avatar-sm`.
 const sizes: Record<AvatarSize, string> = {
@@ -11,6 +15,7 @@ const sizes: Record<AvatarSize, string> = {
   16: 'size-16 text-avatar-sm',
   18: 'size-18 text-micro',
   20: 'size-20 text-micro',
+  64: 'size-64 text-section',
 };
 
 const swatches: Record<AvatarColor, string> = {
@@ -40,7 +45,10 @@ type Props = Omit<ComponentPropsWithRef<'span'>, 'children' | 'color' | 'role' |
   name: string;
   /** Picks the swatch, so the color is the same for this person everywhere. */
   userId: string;
-  /** A picture. The initials stay underneath and show while it loads or when it fails. */
+  /**
+   * A picture. Without it, the person's own from the local copy (#700), by `userId`. The initials stay underneath and
+   * show while it loads or when it fails.
+   */
   src?: string;
   size?: AvatarSize;
   /** Overrides the swatch picked from `userId`. For specimens. */
@@ -52,6 +60,8 @@ type Props = Omit<ComponentPropsWithRef<'span'>, 'children' | 'color' | 'role' |
  * Named after the person (accessibility.md); the color alone never tells two people apart.
  */
 export function Avatar({ name, userId, src, size = 18, color, className, ...rest }: Props) {
+  const own = useAvatarPictureId(userId);
+  const picture = src ?? (own ? picturePath(own) : undefined);
   return (
     <span
       role="img"
@@ -64,10 +74,17 @@ export function Avatar({ name, userId, src, size = 18, color, className, ...rest
       )}
       {...rest}
     >
-      <span aria-hidden>{initials(name)}</span>
+      {/* Drawn from the attribute by a pseudo-element with an empty text alternative, like `ShortcutHint`: the initials
+          are a picture of the person, not words. As text they would be part of a button's visible label, which its name
+          ("Assignee: Ada Lovelace") then doesn't contain (WCAG 2.5.3). */}
+      <span aria-hidden data-initials={initials(name)} className={'after:content-[attr(data-initials)_/_""]'} />
       {/* A background, not an `<img>`: a picture that fails draws nothing, where `<img>` draws a broken icon. */}
-      {src && (
-        <span aria-hidden className="absolute inset-0 bg-center bg-cover" style={{ backgroundImage: cssUrl(src) }} />
+      {picture && (
+        <span
+          aria-hidden
+          className="absolute inset-0 bg-center bg-cover"
+          style={{ backgroundImage: cssUrl(picture) }}
+        />
       )}
     </span>
   );

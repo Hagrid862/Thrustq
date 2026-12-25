@@ -4,10 +4,12 @@
  * React access to the store: a provider and selector hooks on `useSyncExternalStore`. Each hook re-renders its
  * component only when the topics its selector read changed and the result differs.
  */
-import { type IssueStatus, parseMentions, type SyncEntity, type SyncRow } from '@thrustq/shared';
+import type { IssueStatus, SyncEntity, SyncRow } from '@thrustq/shared';
 import { createContext, type ReactNode, useCallback, useContext, useMemo, useSyncExternalStore } from 'react';
+import type { CycleDay } from '../cycle/history';
 import { useFilterClockKey } from '../filters/clock';
 import { filtersKey, type IssueFilters } from '../filters/model';
+import { type IssueRefs, issueKeysIn } from '../markdown/issue-refs';
 import {
   type CommentAuthor,
   countAssignedIssues,
@@ -15,13 +17,17 @@ import {
   type IssueGroup,
   type IssueRelationEntry,
   type IssueScope,
-  LIST_STATUS_ORDER,
   type MoveTargets,
   type Person,
+  type ProjectListRow,
   Query,
+  type ReactionGroup,
   Selection,
+  selectArchivedIssueIds,
   selectCommentAuthor,
   selectCycleByNumber,
+  selectCycleDays,
+  selectCyclePoints,
   selectCycleProgress,
   selectCyclesOf,
   selectHasNewAssignment,
@@ -30,34 +36,47 @@ import {
   selectIssueCycle,
   selectIssueGroups,
   selectIssueLabels,
+  selectIssueRefs,
   selectIssueRelations,
   selectLabels,
   selectMentionNames,
+  selectMilestoneProgress,
+  selectMilestonesOf,
   selectMoveTargets,
   selectNewAssignmentCount,
   selectNewAssignmentIssueIds,
+  selectOwnDashboards,
   selectPrefixHolder,
   selectProjectByPrefix,
+  selectProjectHealth,
   selectProjectIssueCount,
+  selectProjectList,
   selectProjectMembers,
+  selectProjectPoints,
   selectProjectProgress,
   selectProjectsOf,
+  selectProjectUpdates,
   selectProjectViewers,
+  selectReactionGroups,
   selectSavedViews,
   selectScopeIssueCount,
   selectScopeMatchCount,
   selectSidebarProjects,
   selectSidebarTeams,
   selectSubIssueProgress,
+  selectTeamDashboards,
   selectTeamMembers,
   selectTeamOfPerson,
   selectTeams,
   selectTeamsOf,
+  selectTeamVelocity,
   selectTeamViews,
+  selectUpdateReactionGroups,
   selectUser,
   selectWorkspace,
   selectWorkspaceMembers,
   selectWorkspaceRole,
+  type TeamDashboard,
   type TeamView,
 } from './query';
 import type { Store, StoreStatus } from './store';
@@ -96,6 +115,11 @@ export function useStoreStatus(): StoreStatus {
   return useQuery('status', (query) => query.status());
 }
 
+/** Whether comments, Activity and old IDs are still being read from the local database (`Store.partial`). */
+export function useStorePartial(): boolean {
+  return useQuery('partial', (query) => query.partial());
+}
+
 /** A visible row by ID: one map lookup. */
 export function useRow<E extends SyncEntity>(entity: E, id: string | null | undefined): SyncRow<E> | undefined {
   return useQuery(`row:${entity}:${id}`, (query) => (id ? query.row(entity, id) : undefined));
@@ -116,11 +140,11 @@ export function useIssueByKey(key: string): IssueByKey | null {
  */
 export function useIssueGroups(
   scope: IssueScope,
-  order: readonly IssueStatus[] = LIST_STATUS_ORDER,
+  order?: readonly IssueStatus[],
   filters?: IssueFilters,
 ): IssueGroup[] {
   const clock = useFilterClockKey(filters);
-  const key = `groups:${JSON.stringify(scope)}:${order.join(',')}:${filters ? filtersKey(filters) : ''}:${clock}`;
+  const key = `groups:${JSON.stringify(scope)}:${order?.join(',') ?? 'default'}:${filters ? filtersKey(filters) : ''}:${clock}`;
   return useQuery(key, (query) => selectIssueGroups(query, scope, order, filters));
 }
 
@@ -139,6 +163,11 @@ export function useProjectByPrefix(prefix: string, userId: string | null | undef
   );
 }
 
+/** The archived issues of every project the person sees, the last archived first. */
+export function useArchivedIssueIds(): string[] {
+  return useQuery('archived-issues', selectArchivedIssueIds);
+}
+
 /** How many issues a project holds, in every status. */
 export function useProjectIssueCount(projectId: string | null | undefined): number {
   return useQuery(`issue-count:${projectId}`, (query) => (projectId ? selectProjectIssueCount(query, projectId) : 0));
@@ -149,6 +178,29 @@ export function useProjectProgress(projectId: string | null | undefined): { done
   return useQuery(`project-progress:${projectId}`, (query) =>
     projectId ? selectProjectProgress(query, projectId) : { done: 0, total: 0 },
   );
+}
+
+export function useMilestonesOf(projectId: string | null | undefined): SyncRow<'milestone'>[] {
+  return useQuery(`milestones:${projectId}`, (query) => (projectId ? selectMilestonesOf(query, projectId) : []));
+}
+
+/** A milestone's progress: its issues in Done and its issues except the Canceled ones. */
+export function useMilestoneProgress(milestoneId: string): { done: number; total: number } {
+  return useQuery(`milestone-progress:${milestoneId}`, (query) => selectMilestoneProgress(query, milestoneId));
+}
+
+/** A project's updates, newest first. */
+export function useProjectUpdates(projectId: string): SyncRow<'project_update'>[] {
+  return useQuery(`updates:${projectId}`, (query) => selectProjectUpdates(query, projectId));
+}
+
+export function useProjectHealth(projectId: string): SyncRow<'project_update'>['health'] | null {
+  return useQuery(`health:${projectId}`, (query) => selectProjectHealth(query, projectId));
+}
+
+/** Every project the person can see, for the projects page. */
+export function useProjectList(userId: string | null | undefined): ProjectListRow[] {
+  return useQuery(`project-list:${userId}`, (query) => (userId ? selectProjectList(query, userId) : []));
 }
 
 /** How many issues a list scope (a project, a team or an assignee) holds, in every status. */
@@ -192,6 +244,30 @@ export function useCycleProgress(
   );
 }
 
+/** A project's points (`selectProjectPoints`). */
+export function useProjectPoints(projectId: string): { done: number; total: number } | null {
+  return useQuery(`project-points:${projectId}`, (query) => selectProjectPoints(query, projectId));
+}
+
+/** A cycle's points (`selectCyclePoints`). */
+export function useCyclePoints(cycleId: string, viewerId?: string): { done: number; total: number } | null {
+  return useQuery(`cycle-points:${cycleId}:${viewerId}`, (query) => selectCyclePoints(query, cycleId, viewerId));
+}
+
+/** A cycle's burn-up: its days up to `today`, over the issues `viewerId` can see (#705). */
+export function useCycleDays(cycleId: string, viewerId: string | undefined, today: string): CycleDay[] {
+  return useQuery(`cycle-days:${cycleId}:${viewerId}:${today}`, (query) =>
+    selectCycleDays(query, cycleId, viewerId, today),
+  );
+}
+
+/** A team's velocity; `null` before a first cycle has finished. */
+export function useTeamVelocity(teamId: string | null | undefined, viewerId: string | undefined, today: string) {
+  return useQuery(`team-velocity:${teamId}:${viewerId}:${today}`, (query) =>
+    selectTeamVelocity(query, teamId ?? '', viewerId, today),
+  );
+}
+
 /** A team's cycle by the number in the address, if the copy has it. */
 export function useCycleByNumber(teamId: string, number: number): SyncRow<'cycle'> | undefined {
   return useQuery(`cycle-number:${teamId}:${number}`, (query) => selectCycleByNumber(query, teamId, number));
@@ -215,6 +291,8 @@ const noNames: Readonly<Record<string, string>> = {};
 const noUnsubscribe = () => {};
 const subscribeToNothing = () => noUnsubscribe;
 const getNoNames = () => noNames;
+/** Anything with the shape of a user id: whoever a mention link of a text points to is among its matches. */
+const idShaped = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi;
 
 /**
  * The current names of the people `markdown` mentions (P9), by user id, for `<Markdown mentions>`. Unlike the other
@@ -223,7 +301,8 @@ const getNoNames = () => noNames;
  */
 export function useMentionNames(markdown: string): Readonly<Record<string, string>> {
   const store = useContext(StoreContext);
-  const ids = useMemo(() => parseMentions(markdown), [markdown]);
+  // Not `parseMentions`: that is who the server tells, and a link written another way shows the person's name too.
+  const ids = useMemo(() => [...new Set(markdown.match(idShaped)?.map((id) => id.toLowerCase()))], [markdown]);
   const key = ids.join(',');
   // biome-ignore lint/correctness/useExhaustiveDependencies: `ids` is a function of `key`
   const selection = useMemo(
@@ -234,6 +313,31 @@ export function useMentionNames(markdown: string): Readonly<Record<string, strin
     selection ? selection.subscribe : subscribeToNothing,
     selection ? selection.getSnapshot : getNoNames,
     selection ? selection.getSnapshot : getNoNames,
+  );
+}
+
+const noRefs: IssueRefs = {};
+const getNoRefs = () => noRefs;
+
+/**
+ * The issues `markdown` names by key (#698), for `<Markdown issues>`. It follows the copy: a status or title that changes
+ * changes the link. Like `useMentionNames` it works without a `StoreProvider`: then, and without `userId` to say what
+ * they can see, no key is a link.
+ */
+export function useIssueRefs(markdown: string, userId: string | undefined): IssueRefs {
+  const store = useContext(StoreContext);
+  const keys = useMemo(() => issueKeysIn(markdown), [markdown]);
+  const joined = keys.join(',');
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `keys` is a function of `joined`
+  const selection = useMemo(
+    () =>
+      store && userId && keys.length > 0 ? new Selection(store, (query) => selectIssueRefs(query, keys, userId)) : null,
+    [store, joined, userId],
+  );
+  return useSyncExternalStore(
+    selection ? selection.subscribe : subscribeToNothing,
+    selection ? selection.getSnapshot : getNoRefs,
+    selection ? selection.getSnapshot : getNoRefs,
   );
 }
 
@@ -284,6 +388,16 @@ export function usePrefixHolder(): (prefix: string) => string | undefined {
 /** The teams the sidebar lists for a person. */
 export function useSidebarTeams(userId: string | null | undefined): SyncRow<'team'>[] {
   return useQuery(`sidebar-teams:${userId}`, (query) => (userId ? selectSidebarTeams(query, userId) : []));
+}
+
+/** The dashboards the person made (#777). */
+export function useOwnDashboards(userId: string | null | undefined): SyncRow<'dashboard'>[] {
+  return useQuery(`own-dashboards:${userId}`, (query) => (userId ? selectOwnDashboards(query, userId) : []));
+}
+
+/** Others' dashboards shared with the person's teams (#777). */
+export function useTeamDashboards(userId: string | null | undefined): TeamDashboard[] {
+  return useQuery(`team-dashboards:${userId}`, (query) => (userId ? selectTeamDashboards(query, userId) : []));
 }
 
 /** The person's saved views by name: the sidebar's "Saved views" (F19). */
@@ -342,6 +456,25 @@ export function useCommentAuthor(userId: string): CommentAuthor | null {
 /** Comment IDs of an issue, oldest first. */
 export function useCommentIds(issueId: string): readonly string[] {
   return useQuery(`comments:${issueId}`, (query) => query.ids('commentsByIssue', issueId));
+}
+
+/** The replies of a thread, by its first comment's ID, oldest first. */
+export function useReplyIds(rootId: string): readonly string[] {
+  return useQuery(`replies:${rootId}`, (query) => query.ids('repliesByComment', rootId));
+}
+
+/** The reactions on a comment, or with the issue's ID on its description, grouped by emoji. */
+export function useReactionGroups(targetId: string, myId: string | null): readonly ReactionGroup[] {
+  return useQuery(`reactions:${targetId}:${myId}`, (query) => selectReactionGroups(query, targetId, myId));
+}
+
+/** Comment IDs of a project update, oldest first. */
+export function useUpdateCommentIds(updateId: string): readonly string[] {
+  return useQuery(`update-comments:${updateId}`, (query) => query.ids('commentsByProjectUpdate', updateId));
+}
+
+export function useUpdateReactionGroups(targetId: string, myId: string | null): readonly ReactionGroup[] {
+  return useQuery(`update-reactions:${targetId}:${myId}`, (query) => selectUpdateReactionGroups(query, targetId, myId));
 }
 
 /** The sub-issues of an issue, in list order (priority, then oldest first). */

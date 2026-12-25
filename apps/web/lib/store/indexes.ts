@@ -2,7 +2,13 @@
  * The in-memory indexes over the visible rows (confirmed copy plus optimistic layers). Each is updated per changed
  * row, never rebuilt, and says which topics a change touched so only the selectors reading them recompute.
  */
-import { type IssuePriority, issuePrioritySchema, type SyncEntity, type SyncRow } from '@thrustq/shared';
+import {
+  compareTeamStatuses,
+  type IssuePriority,
+  issuePrioritySchema,
+  type SyncEntity,
+  type SyncRow,
+} from '@thrustq/shared';
 import type { AnyRow, ReadonlyTables } from './tables';
 
 const priorityRank = new Map<IssuePriority, number>(
@@ -19,7 +25,7 @@ export function compareIssues(a: SyncRow<'issue'>, b: SyncRow<'issue'>): number 
 }
 
 /** Oldest first: comments and Activity under an issue. */
-function compareCreated(a: { created_at: string; id: string }, b: { created_at: string; id: string }): number {
+export function compareCreated(a: { created_at: string; id: string }, b: { created_at: string; id: string }): number {
   return compareText(a.created_at, b.created_at) || compareText(a.id, b.id);
 }
 
@@ -56,6 +62,13 @@ const unique = <E extends SyncEntity>(entity: E, key: (row: SyncRow<E>) => strin
   key,
 });
 
+/** The cycle a `cycle_changed` or `cycle_rollover` entry names at `end`; `null` for any other entry, or no cycle. */
+function cycleOfEntry(row: SyncRow<'activity_event'>, end: 'from' | 'to'): string | null {
+  if (row.kind !== 'cycle_changed' && row.kind !== 'cycle_rollover') return null;
+  const id = (row.data as { from?: unknown; to?: unknown })[end];
+  return typeof id === 'string' ? id : null;
+}
+
 /** `user_id:issue_id`: how a person's manual choice about an issue is found. */
 export const subscriptionKey = (userId: string, issueId: string) => `${userId}:${issueId}`;
 
@@ -73,18 +86,55 @@ const issueOrder = { compare: compareIssues, watch: ['priority', 'created_at'] }
  */
 export const INDEX_DEFINITIONS = {
   /** `project_id:status`. */
-  issuesByProjectStatus: group({ entity: 'issue', key: (row) => `${row.project_id}:${row.status}`, ...issueOrder }),
+  issuesByProjectStatus: group({
+    entity: 'issue',
+    key: (row) => (row.archived_at ? null : `${row.project_id}:${row.status}`),
+    ...issueOrder,
+  }),
   /** `assignee_id:status`; unassigned issues are left out. */
   issuesByAssigneeStatus: group({
     entity: 'issue',
-    key: (row) => (row.assignee_id ? `${row.assignee_id}:${row.status}` : null),
+    key: (row) => (row.assignee_id && !row.archived_at ? `${row.assignee_id}:${row.status}` : null),
     ...issueOrder,
   }),
   /** `cycle_id:status`; issues in no cycle are left out. A cycle's list, board and progress read these groups. */
   issuesByCycleStatus: group({
     entity: 'issue',
-    key: (row) => (row.cycle_id ? `${row.cycle_id}:${row.status}` : null),
+    key: (row) => (row.cycle_id && !row.archived_at ? `${row.cycle_id}:${row.status}` : null),
     ...issueOrder,
+  }),
+  /** `creator_id:status`: the "Created" tab of My issues (#704). */
+  issuesByCreatorStatus: group({
+    entity: 'issue',
+    key: (row) => (row.archived_at ? null : `${row.creator_id}:${row.status}`),
+    ...issueOrder,
+  }),
+  /** A person's comments, on any issue: what they are subscribed to and acted on (#704). */
+  commentsByAuthor: group({ entity: 'comment', key: (row) => row.author_id }),
+  /**
+   * What a person did, on any issue (#704). What happens by itself is nobody's act, though it names whoever turned it
+   * on: auto-close, auto-archive, a cycle's rollover and what GitHub moved, written under the integration's maker.
+   */
+  activityByActor: group({
+    entity: 'activity_event',
+    key: (row) => {
+      const { reason, via } = row.data as { reason?: unknown; via?: unknown };
+      return row.kind === 'cycle_rollover' || reason === 'auto' || via === 'github' ? null : row.actor_id;
+    },
+  }),
+  /** A person's own subscription rows, manual subscribes and unsubscribes (#704). */
+  subscriptionsByUser: group({ entity: 'issue_subscription', key: (row) => row.user_id }),
+  // Archived issues (#697) are in none of the three groups above, so no list or board shows them. They still count in
+  // progress, and the Archive lists them.
+  /** `project_id:status`. */
+  archivedByProjectStatus: group({
+    entity: 'issue',
+    key: (row) => (row.archived_at ? `${row.project_id}:${row.status}` : null),
+  }),
+  /** `cycle_id:status`. */
+  archivedByCycleStatus: group({
+    entity: 'issue',
+    key: (row) => (row.archived_at && row.cycle_id ? `${row.cycle_id}:${row.status}` : null),
   }),
   /** Sub-issues of an issue, oldest first: the order they were broken down in, and where the next one is added. */
   issuesByParent: group({ entity: 'issue', key: (row) => row.parent_id, compare: compareCreated }),
@@ -108,8 +158,59 @@ export const INDEX_DEFINITIONS = {
     compare: (a, b) => compareText(a.starts_on, b.starts_on) || a.number - b.number || compareText(a.id, b.id),
     watch: ['starts_on', 'number'],
   }),
+  /** A project's milestones, the earliest target date first and those without one last. */
+  milestonesByProject: group({
+    entity: 'milestone',
+    key: (row) => row.project_id,
+    compare: (a, b) =>
+      compareText(a.target_date ?? '9999', b.target_date ?? '9999') ||
+      compareText(a.created_at, b.created_at) ||
+      compareText(a.id, b.id),
+    watch: ['target_date', 'created_at'],
+  }),
+  /** A project's updates, newest first: the first one is the project's health. */
+  updatesByProject: group({
+    entity: 'project_update',
+    key: (row) => row.project_id,
+    compare: (a, b) => compareText(b.created_at, a.created_at) || compareText(b.id, a.id),
+    watch: ['created_at'],
+  }),
+  /** The projects of an initiative (#709), in the order they were added. Only those of visible projects are held. */
+  linksByInitiative: group({
+    entity: 'initiative_project',
+    key: (row) => row.initiative_id,
+    compare: compareCreated,
+    watch: ['created_at'],
+  }),
+  /** The initiatives a project is in (#709). */
+  linksByProject: group({
+    entity: 'initiative_project',
+    key: (row) => row.project_id,
+    compare: compareCreated,
+    watch: ['created_at'],
+  }),
+  /** An initiative's updates, newest first: the first one is the initiative's health. */
+  updatesByInitiative: group({
+    entity: 'initiative_update',
+    key: (row) => row.initiative_id,
+    compare: (a, b) => compareText(b.created_at, a.created_at) || compareText(b.id, a.id),
+    watch: ['created_at'],
+  }),
+  /** `milestone_id:status`; issues in no milestone are left out. A milestone's progress counts these groups. */
+  issuesByMilestoneStatus: group({
+    entity: 'issue',
+    key: (row) => (row.milestone_id ? `${row.milestone_id}:${row.status}` : null),
+    ...issueOrder,
+  }),
   teamMembersByTeam: group({ entity: 'team_member', key: (row) => row.team_id }),
   teamMembersByUser: group({ entity: 'team_member', key: (row) => row.user_id }),
+  /** A team's statuses in workflow order (#714). */
+  statusesByTeam: group({
+    entity: 'team_status',
+    key: (row) => row.team_id,
+    compare: compareTeamStatuses,
+    watch: ['category', 'position'],
+  }),
   projectMembersByProject: group({ entity: 'project_member', key: (row) => row.project_id }),
   workspaceMemberByUser: unique('workspace_member', (row) => row.user_id),
   /** Current members (not removed) by workspace. Former members stay in the table for their names. */
@@ -129,16 +230,68 @@ export const INDEX_DEFINITIONS = {
     compare: compareCreated,
     watch: ['created_at'],
   }),
+  /** The replies of a thread, by its first comment (also when that one is deleted), oldest first. */
+  repliesByComment: group({
+    entity: 'comment',
+    key: (row) => row.parent_id,
+    compare: compareCreated,
+    watch: ['created_at'],
+  }),
+  // Comments on documents (#710), as those of issues.
+  commentsByDocument: group({
+    entity: 'document_comment',
+    key: (row) => row.document_id,
+    compare: compareCreated,
+    watch: ['created_at'],
+  }),
+  repliesByDocumentComment: group({
+    entity: 'document_comment',
+    key: (row) => row.parent_id,
+    compare: compareCreated,
+    watch: ['created_at'],
+  }),
+  /** Reactions by what they are on: the comment, or for the description the issue. Oldest first. */
+  reactionsByTarget: group({
+    entity: 'reaction',
+    key: (row) => row.comment_id ?? row.issue_id,
+    compare: compareCreated,
+    watch: ['created_at'],
+  }),
+  /** The comments of a project update (#775), oldest first. */
+  commentsByProjectUpdate: group({
+    entity: 'project_update_comment',
+    key: (row) => row.project_update_id,
+    compare: compareCreated,
+    watch: ['created_at'],
+  }),
+  /** Reactions on project updates by what they are on: the comment, or else the update. Oldest first. */
+  updateReactionsByTarget: group({
+    entity: 'project_update_reaction',
+    key: (row) => row.comment_id ?? row.project_update_id,
+    compare: compareCreated,
+    watch: ['created_at'],
+  }),
   activityByIssue: group({
     entity: 'activity_event',
     key: (row) => row.issue_id,
     compare: compareCreated,
     watch: ['created_at'],
   }),
+  // The entries that name a cycle, by the one an issue went to and the one it left: which issues were ever in a
+  // cycle, for its burn-up (#705).
+  activityByCycleTo: group({ entity: 'activity_event', key: (row) => cycleOfEntry(row, 'to') }),
+  activityByCycleFrom: group({ entity: 'activity_event', key: (row) => cycleOfEntry(row, 'from') }),
   /** Relations by the issue that blocks, or is a duplicate of, the other (`issue_id`); a related pair is stored once. */
   relationsByIssue: group({ entity: 'issue_relation', key: (row) => row.issue_id }),
   /** The same rows by the other end (`related_issue_id`), so an issue finds every relation that names it. */
   relationsByRelated: group({ entity: 'issue_relation', key: (row) => row.related_issue_id }),
+  /** The pull requests and commits linked to an issue, oldest first. */
+  gitLinksByIssue: group({
+    entity: 'issue_git_link',
+    key: (row) => row.issue_id,
+    compare: compareCreated,
+    watch: ['created_at'],
+  }),
   refsByActivity: group({ entity: 'activity_event_ref', key: (row) => row.activity_event_id }),
   markersByIssue: group({ entity: 'assignment_marker', key: (row) => row.issue_id }),
   /** Markers not seen yet, by person: the count next to My issues. */
@@ -160,6 +313,13 @@ export const INDEX_DEFINITIONS = {
     entity: 'notification',
     key: (row) => (row.read_at === null ? row.user_id : null),
   }),
+  /** A person's notifications that have a snooze, running or past (#704): the only ones time changes. */
+  snoozedNotificationsByUser: group({
+    entity: 'notification',
+    key: (row) => (row.snoozed_until === null ? null : row.user_id),
+  }),
+  /** A person's reminder on an issue (`user_id:issue_id`): at most one. */
+  reminderByUserIssue: unique('issue_reminder', (row) => subscriptionKey(row.user_id, row.issue_id)),
   // Subscribing to an issue (#442).
   /** A person's own subscription row for an issue (`user_id:issue_id`): at most one, flipped in place. */
   subscriptionByUserIssue: unique('issue_subscription', (row) => subscriptionKey(row.user_id, row.issue_id)),
@@ -218,7 +378,13 @@ export class Indexes {
   }
 
   /** Moves one row from `before` to `after` (either may be absent) and adds the topics that changed to `touched`. */
-  update(entity: SyncEntity, id: string, before: AnyRow | undefined, after: AnyRow | undefined, touched: Set<string>) {
+  update(
+    entity: SyncEntity,
+    id: string,
+    before: AnyRow | undefined,
+    after: AnyRow | undefined,
+    touched: { add(topic: string): unknown },
+  ) {
     for (const index of this.byEntity.get(entity) ?? []) {
       const oldKey = before ? index.key(before) : null;
       const newKey = after ? index.key(after) : null;

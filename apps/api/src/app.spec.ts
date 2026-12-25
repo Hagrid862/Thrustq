@@ -40,6 +40,7 @@ describe('api', () => {
     const health = healthSchema.parse(response.body);
     // CI always provides a database, so there the real connection is tested.
     expect(health.database).toBe(hasTestDatabase ? 'ok' : 'not-configured');
+    expect(health.migrations).toBe(hasTestDatabase ? 'current' : 'unknown');
   });
 
   it('gives every response a request ID, and keeps a safe one from the caller', async () => {
@@ -149,7 +150,11 @@ describe('api', () => {
     expect(operations.length).toBeGreaterThan(0);
     for (const operation of operations) {
       const success = operation.responses['200'] ?? operation.responses['201'];
-      expect(success.content['application/json'].schema).toBeDefined();
+      // A picture (#700) and an attached file (#701) are the answers that are not JSON.
+      const { content } = success;
+      expect(
+        (content['application/json'] ?? content['image/*'] ?? content['application/octet-stream']).schema,
+      ).toBeDefined();
       expect(operation.responses.default.content['application/json'].schema.$ref).toBe('#/components/schemas/ApiError');
       const responses: Record<string, { content?: Record<string, { schema?: { $ref?: string } }> }> =
         operation.responses;

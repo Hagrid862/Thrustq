@@ -1,6 +1,6 @@
 'use client';
 
-import { cycleLabel } from '@thrustq/shared';
+import { cycleLabel, type EstimateScale } from '@thrustq/shared';
 import { type ReactNode, useEffect, useRef } from 'react';
 import { cx } from '../lib/cx';
 import {
@@ -10,11 +10,19 @@ import {
   type FilterChipModel,
   filterChips,
   NO_ASSIGNEE_NAME,
+  RELATION_NAMES,
+  rangeName,
+  SLA_STATE_NAMES,
+  SUBSCRIBER_ME_NAME,
 } from '../lib/filters/chips';
 import { type FilterField, filtersKey, NO_ASSIGNEE } from '../lib/filters/model';
+import { type FilterScope, selectScopeEstimateScales } from '../lib/filters/options';
 import { useChipOverflow } from '../lib/filters/use-chip-overflow';
 import type { IssueFiltersState } from '../lib/filters/use-issue-filters';
+import { sharedEstimateName } from '../lib/issue/estimate';
+import { issueKey } from '../lib/issue/issue-key';
 import { personLabel, type Query, useQuery } from '../lib/store';
+import { useSyncIdentity } from '../lib/sync/provider';
 import { contentId } from './app-shell';
 import { Button } from './button';
 import { FilterChip } from './filter-chip';
@@ -25,7 +33,13 @@ import { statusNames } from './status-icon';
  * What a person reads for a filter value: "Todo", "Urgent", a label's name, a person's name, "Unassigned", a project's
  * name, "Overdue", "Last 7 days", a cycle's name or "Current". `undefined` for a value the local copy doesn't know (a label deleted since the link was made).
  */
-export function filterValueName(query: Query, field: FilterField, value: string): string | undefined {
+export function filterValueName(
+  query: Query,
+  field: FilterField,
+  value: string,
+  /** The estimate scales of the page's teams. */
+  scales: readonly EstimateScale[] = [],
+): string | undefined {
   switch (field) {
     case 'status':
       return statusNames[value as keyof typeof statusNames];
@@ -50,10 +64,32 @@ export function filterValueName(query: Query, field: FilterField, value: string)
       return cycle && cycleLabel(cycle);
     }
     case 'due_date':
-      return DUE_DATE_NAMES[value as keyof typeof DUE_DATE_NAMES];
+      return rangeName(value) ?? DUE_DATE_NAMES[value as keyof typeof DUE_DATE_NAMES];
     case 'created':
     case 'updated':
-      return AGE_NAMES[value as keyof typeof AGE_NAMES];
+    case 'completed':
+      return rangeName(value) ?? AGE_NAMES[value as keyof typeof AGE_NAMES];
+    case 'team_status':
+      return query.row('team_status', value)?.name;
+    case 'estimate':
+      return sharedEstimateName(scales, Number(value));
+    case 'subscriber':
+      return SUBSCRIBER_ME_NAME;
+    case 'content':
+      return value;
+    case 'team':
+      return query.row('team', value)?.name;
+    case 'milestone':
+      return query.row('milestone', value)?.name;
+    case 'parent': {
+      const parent = query.row('issue', value);
+      const project = parent && query.row('project', parent.project_id);
+      return parent && project ? `${issueKey(project.prefix, parent)} ${parent.title}` : undefined;
+    }
+    case 'relation':
+      return RELATION_NAMES[value as keyof typeof RELATION_NAMES];
+    case 'sla':
+      return SLA_STATE_NAMES[value as keyof typeof SLA_STATE_NAMES];
   }
 }
 
@@ -62,14 +98,24 @@ export function filterValueName(query: Query, field: FilterField, value: string)
  * local copy, so a label or person that arrives with a pull gets its name then. Equal chips keep their identity, so the
  * bar doesn't redraw for an unrelated change.
  */
-export function useFilterChips({ filters, fields }: Pick<IssueFiltersState, 'filters' | 'fields'>): FilterChipModel[] {
-  return useQuery(`filter-chips:${filtersKey(filters)}:${fields.join(',')}`, (query) =>
-    filterChips(filters, (field, value) => filterValueName(query, field, value), fields),
-  );
+export function useFilterChips(
+  { filters, fields }: Pick<IssueFiltersState, 'filters' | 'fields'>,
+  scope: FilterScope = EVERYTHING,
+): FilterChipModel[] {
+  const userId = useSyncIdentity()?.userId;
+  const key = `filter-chips:${filtersKey(filters)}:${fields.join(',')}:${JSON.stringify(scope)}:${userId}`;
+  return useQuery(key, (query) => {
+    const scales = selectScopeEstimateScales(query, scope, userId);
+    return filterChips(filters, (field, value) => filterValueName(query, field, value, scales), fields);
+  });
 }
+
+const EVERYTHING = { everything: true } as const;
 
 type Props = {
   state: IssueFiltersState;
+  /** Whose issues the page lists, for names that depend on their teams; every issue the person sees without it. */
+  scope?: FilterScope;
   /**
    * Opens the filters panel (#199): a chip's text and "+ Filter" call it. Without it the chips can still be removed,
    * and their text and the add chip are left out.
@@ -100,8 +146,8 @@ type Props = {
  * Removing a chip moves focus to the next chip's ×, or the one before; with none left but "+n" to it; with none left
  * (the bar goes) to the page.
  */
-export function FilterBar({ state, onOpenPanel, actions, keepWithoutChips = false }: Props) {
-  const chips = useFilterChips(state);
+export function FilterBar({ state, scope, onOpenPanel, actions, keepWithoutChips = false }: Props) {
+  const chips = useFilterChips(state, scope);
   const bar = useRef<HTMLUListElement>(null);
   const more = useRef<HTMLButtonElement>(null);
   const measured = useChipOverflow(bar, [chips, onOpenPanel === undefined]);
@@ -128,70 +174,94 @@ export function FilterBar({ state, onOpenPanel, actions, keepWithoutChips = fals
   if (noChips && !(keepWithoutChips && actions)) return null;
 
   const remove = (field: FilterChipModel['field']) => {
+    const group = field.startsWith('group:') ? Number(field.slice('group:'.length)) : undefined;
     const index = chips.findIndex((chip) => chip.field === field);
     // A neighbour that is out of view can't take focus: the one before, then "+n".
     const next = index + 1 < shown ? chips[index + 1] : undefined;
     const neighbour = next ?? chips[index - 1];
+    // Groups are named by their place: the ones after a removed group move up by one.
+    const landed = (other: FilterChipModel['field']) => {
+      const at = other.startsWith('group:') ? Number(other.slice('group:'.length)) : undefined;
+      return group !== undefined && at !== undefined && at > group ? `group:${at - 1}` : other;
+    };
     refocus.current = neighbour
-      ? { field: neighbour.field }
+      ? { field: landed(neighbour.field) }
       : hidden > 0 && chips.length > 1
         ? { field: null, overflow: true }
         : { field: null };
-    state.clearField(field);
+    if (group === undefined) state.clearField(field as FilterField);
+    else state.removeGroup(group);
   };
 
   return (
-    <div className="sticky top-0 left-0 z-10 flex h-filter-bar items-center gap-6 max-md:h-44 bg-surface-panel px-12">
-      <ul
-        ref={bar}
-        aria-label="Filters"
-        className={cx(
-          'flex min-w-0 items-center gap-6',
-          // One line, the rest wrapped out of sight and counted; or all in one line that scrolls.
-          // On phones the 44 px box is as high as the bar: the first line sits where the chips were, 10 px down.
-          onOpenPanel
-            ? 'h-24 flex-wrap overflow-hidden max-md:h-44 max-md:content-start max-md:pt-10'
-            : 'overflow-x-auto max-md:h-44',
-        )}
-      >
-        {chips.map((chip, index) => {
-          const out = index >= shown;
-          return (
-            <li
-              key={chip.field}
-              data-field={chip.field}
-              // Out of view, so out of the tab order and the screen reader's list too.
-              {...(out ? { inert: true, 'aria-hidden': true } : {})}
-              className={cx('flex', out && 'invisible')}
-            >
-              <FilterChip
-                field={chip.name}
-                operator={chip.operator}
-                value={chip.value}
-                onClick={onOpenPanel}
-                disabled={!onOpenPanel}
-                onRemove={() => remove(chip.field)}
-              />
-            </li>
-          );
-        })}
-      </ul>
-      {hidden > 0 && <FilterChip ref={more} kind="overflow" count={hidden} onClick={onOpenPanel} />}
-      {onOpenPanel && <FilterChip kind="add" onClick={onOpenPanel} />}
-      <span className="flex-1" />
-      {actions}
-      {!noChips && (
-        <Button
-          variant="text"
-          size="small"
-          onClick={() => {
-            refocus.current = { field: null };
-            state.clear();
-          }}
-        >
-          Clear filters
-        </Button>
+    <div
+      className={cx(
+        'sticky top-0 left-0 z-10 flex h-filter-bar items-center gap-6 bg-surface-panel px-12',
+        // Below `md` the buttons take a line of their own when they would leave the chips less than 160 px.
+        'max-md:h-auto max-md:min-h-44 max-md:flex-wrap',
+        // Without chips the bar holds only "Update view", which a phone doesn't have.
+        noChips && 'max-md:pointer-coarse:hidden',
       )}
+    >
+      <div className="flex min-w-0 items-center gap-6 max-md:grow max-md:basis-160">
+        <ul
+          ref={bar}
+          aria-label="Filters"
+          className={cx(
+            // The list clips, and a chip's focus ring is drawn 4 px outside it: the box is that much larger than the
+            // chips on every side, and the negative margin keeps them where they were.
+            'flex min-w-0 items-center gap-6 -mx-4 px-4',
+            // One line, the rest wrapped out of sight and counted; or all in one line that scrolls.
+            // On phones the 44 px box is as high as the bar: the first line sits where the chips were, 10 px down.
+            onOpenPanel
+              ? 'flex-wrap overflow-hidden md:-my-4 md:h-32 md:py-4 max-md:h-44 max-md:content-start max-md:pt-10'
+              : 'overflow-x-auto md:-my-4 md:py-4 max-md:h-44',
+          )}
+        >
+          {chips.map((chip, index) => {
+            const out = index >= shown;
+            return (
+              <li
+                key={chip.field}
+                data-field={chip.field}
+                // Out of view, so out of the tab order and the screen reader's list too.
+                {...(out ? { inert: true, 'aria-hidden': true } : {})}
+                // A chip wider than the whole line is cut short; in the scrolling line each keeps its width.
+                className={cx('flex', onOpenPanel && 'max-w-full min-w-0', out && 'invisible')}
+              >
+                <FilterChip
+                  field={chip.name}
+                  operator={chip.operator}
+                  value={chip.value}
+                  onClick={onOpenPanel}
+                  disabled={!onOpenPanel}
+                  onRemove={() => remove(chip.field)}
+                />
+              </li>
+            );
+          })}
+        </ul>
+        {hidden > 0 && <FilterChip ref={more} kind="overflow" count={hidden} onClick={onOpenPanel} />}
+        {/* Below `md` the header's Filter button is enough, and the chips need the room. */}
+        {onOpenPanel && <FilterChip kind="add" className="max-md:hidden" onClick={onOpenPanel} />}
+      </div>
+      <span className="flex-1 max-md:hidden" />
+      <div className="flex shrink-0 items-center gap-6 max-md:ml-auto max-md:h-44">
+        {/* No "Save view" on a phone (layout.md): a touch screen below `md`, not a zoomed desktop window. */}
+        {actions && <span className="contents max-md:pointer-coarse:hidden">{actions}</span>}
+        {!noChips && (
+          <Button
+            variant="text"
+            size="small"
+            onClick={() => {
+              refocus.current = { field: null };
+              state.clear();
+            }}
+          >
+            Clear filters
+          </Button>
+        )}
+      </div>
     </div>
   );
 }

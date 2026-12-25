@@ -17,6 +17,7 @@ export interface Team {
   readonly id: string;
   readonly name: string;
   readonly default_project_id: string;
+  readonly estimate_scale?: string;
 }
 export interface Project {
   readonly id: string;
@@ -36,6 +37,8 @@ export interface IssueSummary {
   readonly number: number;
   readonly title: string;
   readonly status: string;
+  /** The name of the team's status inside that category. */
+  readonly status_name?: string | null;
   readonly priority?: string;
   readonly labels: readonly LabelRef[];
   readonly project: { readonly id: string; readonly name: string; readonly prefix: string };
@@ -43,15 +46,27 @@ export interface IssueSummary {
 }
 export interface CommentItem {
   readonly id: string;
+  readonly author: { readonly id: string; readonly name: string | null };
   readonly body: string;
+  /** The first comment of the thread this one replies in. */
+  readonly parent_id?: string | null;
+}
+/** A relation as the issue that lists it reads it, with the issue at the other end. */
+export interface RelationItem {
+  readonly id: string;
+  readonly type: string;
+  readonly issue: { readonly id: string; readonly key: string };
 }
 export interface Page<T> {
   readonly items: readonly T[];
   readonly next_cursor: string | null;
 }
 export interface IssueDetail extends IssueSummary {
+  readonly creator: { readonly id: string; readonly name: string | null };
   readonly description: string;
   readonly comments: Page<CommentItem>;
+  /** At most 100, oldest first, only to issues the token's person can see. */
+  readonly relations: readonly RelationItem[];
 }
 
 /** A refusal or failure of the API, with what its body says. Never carries a header or the token. */
@@ -59,12 +74,21 @@ export class ApiError extends Error {
   readonly status: number;
   readonly code: string;
   readonly requestId: string | null;
-  constructor(status: number, code: string, message: string, requestId: string | null) {
+  /** On `422 idempotency_key_reused`: what the first request with the key made, when the API names it. */
+  readonly resourceId: string | null;
+  constructor(
+    status: number,
+    code: string,
+    message: string,
+    requestId: string | null,
+    resourceId: string | null = null,
+  ) {
     super(`${status} ${code}: ${message}${requestId ? ` (request ${requestId})` : ''}`);
     this.name = 'ApiError';
     this.status = status;
     this.code = code;
     this.requestId = requestId;
+    this.resourceId = resourceId;
   }
 }
 
@@ -76,6 +100,12 @@ export interface ClientOptions {
   readonly fetch?: typeof fetch;
   readonly sleep?: (ms: number) => Promise<void>;
   readonly now?: () => number;
+}
+
+/** What a request answered, and whether it is the stored answer of an earlier write (`Idempotent-Replayed`). */
+export interface Answer<T> {
+  readonly value: T;
+  readonly replayed: boolean;
 }
 
 const WINDOW_MS = 60_000;
@@ -117,6 +147,19 @@ export function idempotencyKey(prefix: string, scope: string, item: string): str
   return `${prefix}-${createHash('sha256').update(scope).digest('hex').slice(0, 12)}-${part}`;
 }
 
+/**
+ * The id the API gives what a write with this key creates: `RequestIds.row` in
+ * `apps/api/src/issue-api/idempotency.ts`, repeated here because a script can't import the app. One test vector is in
+ * both, so change them together. The importer finds by it what a run made with keys it no longer sends.
+ */
+export function createdId(userId: string, key: string, row: 'issue' | 'comment'): string {
+  const bytes = createHash('sha256').update(['thrustq-api-row', userId, key, row].join('\u0000'), 'utf8').digest();
+  bytes[6] = ((bytes[6] ?? 0) & 0x0f) | 0x70;
+  bytes[8] = ((bytes[8] ?? 0) & 0x3f) | 0x80;
+  const hex = bytes.toString('hex', 0, 16);
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+}
+
 export class ThrustqClient {
   private readonly baseUrl: string;
   private readonly token: string;
@@ -140,12 +183,17 @@ export class ThrustqClient {
     return text.split(this.token).join('tq_pat_…');
   }
 
-  get<T>(path: string): Promise<T> {
-    return this.request<T>('GET', path, undefined, undefined);
+  async get<T>(path: string): Promise<T> {
+    return (await this.request<T>('GET', path, undefined, undefined)).value;
   }
 
   /** A write: paced under the token's limit, and retried with the same key, so a retry never writes twice. */
-  post<T>(path: string, body: unknown, key: string): Promise<T> {
+  async post<T>(path: string, body: unknown, key: string): Promise<T> {
+    return (await this.create<T>(path, body, key)).value;
+  }
+
+  /** `post` that also says whether the answer is the stored one of an earlier write, which made nothing now. */
+  create<T>(path: string, body: unknown, key: string): Promise<Answer<T>> {
     return this.request<T>('POST', path, body, key);
   }
 
@@ -162,7 +210,14 @@ export class ThrustqClient {
     }
   }
 
-  private async request<T>(method: 'GET' | 'POST', path: string, body: unknown, key: string | undefined): Promise<T> {
+  private async request<T>(
+    method: 'GET' | 'POST',
+    path: string,
+    body: unknown,
+    key: string | undefined,
+  ): Promise<Answer<T>> {
+    // Whether an earlier attempt of this request may have run the write: its retry is answered as a replay too.
+    let mayHaveRun = false;
     for (let attempt = 1; ; attempt++) {
       if (method === 'POST') await this.pace();
       let response: Response;
@@ -180,13 +235,19 @@ export class ThrustqClient {
         });
       } catch (error) {
         if (attempt >= MAX_ATTEMPTS) throw new Error(this.scrub(`${method} ${path}: ${describeFailure(error)}`));
+        mayHaveRun = true;
         await this.sleep(backoff(attempt));
         continue;
       }
-      if (response.ok) return (await response.json()) as T;
+      if (response.ok) {
+        const replayed = !mayHaveRun && response.headers.get('idempotent-replayed') === 'true';
+        return { value: (await response.json()) as T, replayed };
+      }
       const failure = await readError(response);
       const retryable = response.status === 429 || response.status >= 500;
       if (!retryable || attempt >= MAX_ATTEMPTS) throw failure;
+      // A 429 ran nothing.
+      if (response.status !== 429) mayHaveRun = true;
       const wait = response.status === 429 ? retryAfter(response) : backoff(attempt);
       await this.sleep(wait);
     }
@@ -206,10 +267,21 @@ function retryAfter(response: Response): number {
   return Number.isFinite(seconds) && seconds > 0 ? Math.min(seconds, 120) * 1000 + 250 : 5000;
 }
 
+/** The first few `issues` of an error body: `title: Too big; label_ids.0: Invalid UUID`. */
+function describeIssues(issues: readonly unknown[]): string {
+  const shown = issues.slice(0, 5).map((issue) => {
+    const { path, message } = (typeof issue === 'object' && issue !== null ? issue : {}) as Record<string, unknown>;
+    const at = Array.isArray(path) && path.length > 0 ? `${path.join('.')}: ` : '';
+    return `${at}${typeof message === 'string' ? message : 'not valid'}`;
+  });
+  return `${shown.join('; ')}${issues.length > shown.length ? '; …' : ''}`;
+}
+
 async function readError(response: Response): Promise<ApiError> {
   let code = 'error';
   let message = response.statusText || 'request failed';
   let requestId: string | null = null;
+  let resourceId: string | null = null;
   try {
     const body: unknown = await response.json();
     if (typeof body === 'object' && body !== null) {
@@ -217,9 +289,12 @@ async function readError(response: Response): Promise<ApiError> {
       if (typeof fields.code === 'string') code = fields.code;
       if (typeof fields.message === 'string') message = fields.message;
       if (typeof fields.requestId === 'string') requestId = fields.requestId;
+      // A 400 says which fields it is about.
+      if (Array.isArray(fields.issues) && fields.issues.length > 0) message += ` (${describeIssues(fields.issues)})`;
+      if (typeof fields.resource_id === 'string') resourceId = fields.resource_id;
     }
   } catch {
     // An answer that is not JSON (a proxy's page): the status says enough.
   }
-  return new ApiError(response.status, code, message, requestId);
+  return new ApiError(response.status, code, message, requestId, resourceId);
 }

@@ -1,21 +1,22 @@
 'use client';
 
 import { Dialog } from '@base-ui/react/dialog';
-import { IconChevronDown } from '@tabler/icons-react';
 import { type FormEvent, type ReactNode, type RefObject, useEffect, useId, useRef, useState } from 'react';
 import { cx } from '../lib/cx';
 import { type CreateProjectOutcome, createProject, type ProjectAccess } from '../lib/project/create-project';
+import { useSelfOnList } from '../lib/project/use-self-on-list';
 import { personLabel, usePrefixHolder, useTeamMembers, useTeams } from '../lib/store';
-import { NEEDS_CONNECTION_TEXT } from '../lib/sync/connection-guard';
 import { useConnectionGuard, useSyncEngine } from '../lib/sync/provider';
+import { useNeedsConnectionText } from '../lib/sync/use-needs-connection-text';
 import { nameMessage, prefixMessage, proposePrefix, suggestPrefix } from '../lib/team/create-team';
+import { useKeptForm } from '../lib/use-kept-form';
 import { Button } from './button';
 import { Checkbox } from './checkbox';
-import { Field, useFieldControl } from './field';
-import { Icon } from './icon';
+import { Field } from './field';
 import { levelThree, modalMotion, scrimClass } from './overlay';
 import { SegmentedControl } from './segmented-control';
-import { TextInput, textControlEdge } from './text-input';
+import { Select } from './select';
+import { TextInput } from './text-input';
 
 type Props = {
   open: boolean;
@@ -26,9 +27,24 @@ type Props = {
   onCreated: (prefix: string) => void;
   /** Where focus goes on close: the control that opened the dialog, which is not the element focused when a menu did. */
   returnFocus?: RefObject<HTMLElement | null>;
+  /** What the form held when the page loaded again under it. */
+  restored?: KeptProjectForm;
 };
 
 type Errors = { name?: string; prefix?: string; suggestion?: string; form?: string };
+
+/** What an unsent form holds: kept across a page load the app makes itself, and opened again (`KeptDialogs`). */
+export type KeptProjectForm = {
+  teamId: string;
+  name: string;
+  prefix: string;
+  prefixEdited: boolean;
+  access: ProjectAccess;
+  memberIds: string[];
+};
+
+/** The form's way to say what is in it, `null` while there is nothing to keep. */
+type Snapshot = RefObject<() => KeptProjectForm | null>;
 
 const ACCESS_OPTIONS = [
   { value: 'public', label: 'Public' },
@@ -37,14 +53,14 @@ const ACCESS_OPTIONS = [
 
 /** The line under the form for outcomes that keep the dialog open and are not about a field. */
 function formMessage(outcome: CreateProjectOutcome): string | undefined {
-  if (outcome.kind === 'refused') return "You can't create a project here. Only owners can.";
+  if (outcome.kind === 'refused') return "You can't create a project here. Only owners and admins can.";
   if (outcome.kind === 'members-changed')
     return 'Someone you picked is no longer in this team. Check the list and try again.';
   if (outcome.kind === 'failed') return "Couldn't create the project. Try again.";
   return undefined;
 }
 
-/** A native `select` drawn like `input` (components.md), for the team: it has a real label and every browser's picker. */
+/** The team the project goes to. */
 function TeamSelect({
   teams,
   value,
@@ -56,31 +72,14 @@ function TeamSelect({
   onChange: (id: string) => void;
   disabled: boolean;
 }) {
-  const control = useFieldControl({ disabled });
   return (
-    <span className="relative flex">
-      <select
-        {...control}
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
-        className={cx(
-          'h-input w-full min-w-0 cursor-pointer appearance-none pr-32 pl-8',
-          textControlEdge,
-          'hover:border-text-tertiary disabled:cursor-default disabled:border-border-default disabled:text-text-disabled',
-          'focus-visible:outline-2 focus-visible:outline-accent-focus focus-visible:outline-offset-2 focus-visible:outline-solid',
-        )}
-      >
-        {teams.map((team) => (
-          <option key={team.id} value={team.id}>
-            {team.name}
-          </option>
-        ))}
-      </select>
-      <Icon
-        as={IconChevronDown}
-        className="pointer-events-none absolute top-1/2 right-8 -translate-y-1/2 text-text-tertiary"
-      />
-    </span>
+    <Select value={value} disabled={disabled} onChange={(event) => onChange(event.target.value)}>
+      {teams.map((team) => (
+        <option key={team.id} value={team.id}>
+          {team.name}
+        </option>
+      ))}
+    </Select>
   );
 }
 
@@ -93,9 +92,8 @@ function TeamSelect({
  *
  * - The prefix is letters only (2–5, D15), so a taken one is not suggested as `WEB2` but as a free one made of letters
  *   (`WEBP`, `WP`), with a button that fills it in.
- * - The creator is **not** preselected as a member: owners see every project without a membership (D20), and
- *   `project.create` doesn't add the creator unless listed. The members list says so. "Owner alone" is a private
- *   project with nobody ticked.
+ * - An owner is **not** preselected as a member: owners see every project without a membership (D20). The members list
+ *   says so, and "Owner alone" is a private project with nobody ticked. An admin is always on the list (#715).
  * - A public project has no member list (D20): the whole team is in.
  *
  * The prefix is proposed from the name until the person types their own, and is fixed after creation (D15); the hint
@@ -104,9 +102,15 @@ function TeamSelect({
  * moved there. While the mutation runs both buttons are inert and `Esc` waits; if the connection drops meanwhile the
  * person may close the dialog, and the queued mutation still runs when it is back.
  */
-export function CreateProjectDialog({ open, onOpenChange, teamId, onCreated, returnFocus }: Props) {
+export function CreateProjectDialog({ open, onOpenChange, teamId, onCreated, returnFocus, restored }: Props) {
   // Set by the form while a running mutation holds the dialog open: `Esc` waits for it.
   const locked = useRef(false);
+  const snapshot = useRef<() => KeptProjectForm | null>(() => null);
+  const forget = useKeptForm('project', () => (open ? (snapshot.current() ?? 'empty') : null));
+  const change = (next: boolean) => {
+    if (!next) forget();
+    onOpenChange(next);
+  };
   return (
     <Dialog.Root
       open={open}
@@ -115,7 +119,7 @@ export function CreateProjectDialog({ open, onOpenChange, teamId, onCreated, ret
           details.cancel();
           return;
         }
-        onOpenChange(next);
+        change(next);
       }}
       disablePointerDismissal
     >
@@ -134,7 +138,10 @@ export function CreateProjectDialog({ open, onOpenChange, teamId, onCreated, ret
           <CreateProjectForm
             locked={locked}
             initialTeamId={teamId}
-            onClose={() => onOpenChange(false)}
+            restored={restored}
+            snapshot={snapshot}
+            onSent={forget}
+            onClose={() => change(false)}
             onCreated={onCreated}
           />
         </Dialog.Popup>
@@ -146,28 +153,40 @@ export function CreateProjectDialog({ open, onOpenChange, teamId, onCreated, ret
 function CreateProjectForm({
   locked,
   initialTeamId,
+  restored,
+  snapshot,
+  onSent,
   onClose,
   onCreated,
 }: {
   locked: RefObject<boolean>;
   initialTeamId: string | undefined;
+  restored: KeptProjectForm | undefined;
+  snapshot: Snapshot;
+  /** The form went to the queue: what was kept of it must not open again. */
+  onSent: () => void;
   onClose: () => void;
   onCreated: (prefix: string) => void;
 }) {
+  const needsConnection = useNeedsConnectionText();
+  const lostNote = useNeedsConnectionText("Connection lost. The project is created when you're back online.");
   const engine = useSyncEngine();
   const holder = usePrefixHolder();
   const teams = useTeams();
   const { online: canCreate } = useConnectionGuard();
   const noteId = useId();
-  const [pickedTeam, setPickedTeam] = useState(initialTeamId);
+  const [pickedTeam, setPickedTeam] = useState(restored?.teamId ?? initialTeamId);
   // The team asked for, else the first one: a team the person can't see (or none yet) never leaves the select empty.
   const teamId = teams.find((team) => team.id === pickedTeam)?.id ?? teams[0]?.id ?? '';
-  const [name, setName] = useState('');
-  const [prefix, setPrefix] = useState('');
-  const [prefixEdited, setPrefixEdited] = useState(false);
-  const [access, setAccess] = useState<ProjectAccess>('public');
+  const [name, setName] = useState(restored?.name ?? '');
+  const [prefix, setPrefix] = useState(restored?.prefix ?? '');
+  const [prefixEdited, setPrefixEdited] = useState(restored?.prefixEdited ?? false);
+  const [access, setAccess] = useState<ProjectAccess>(restored?.access ?? 'public');
   // Ticked people by team: the list belongs to the team, so changing the team starts it empty again.
-  const [picked, setPicked] = useState<{ teamId: string; ids: ReadonlySet<string> }>({ teamId, ids: new Set() });
+  const [picked, setPicked] = useState<{ teamId: string; ids: ReadonlySet<string> }>({
+    teamId,
+    ids: new Set(restored?.memberIds),
+  });
   const [errors, setErrors] = useState<Errors>({});
   const [pending, setPending] = useState(false);
   // The state updates after the render; the ref stops a second submit in the same tick.
@@ -177,11 +196,17 @@ function CreateProjectForm({
 
   const teamMembers = useTeamMembers(teamId);
   const memberIds = picked.teamId === teamId ? picked.ids : new Set<string>();
+  const self = useSelfOnList();
 
   const lostConnection = pending && !canCreate;
   const unavailable = !canCreate && !pending;
   const empty = name.trim() === '';
   const inert = empty || pending || unavailable || teamId === '';
+  snapshot.current = () => {
+    const touched = name !== '' || prefix !== '' || access !== 'public' || memberIds.size > 0;
+    if (!touched || sending.current) return null;
+    return { teamId, name, prefix, prefixEdited, access, memberIds: [...memberIds] };
+  };
   // Set to be ready for the next `Esc`, not during render (a render can be replayed).
   useEffect(() => {
     locked.current = pending && !lostConnection;
@@ -238,10 +263,11 @@ function CreateProjectForm({
       return;
     }
     sending.current = true;
+    onSent();
     setPending(true);
     setErrors({});
     // Only people still in the team: someone ticked who has left it since is dropped, not sent.
-    const ids = teamMembers.filter((user) => memberIds.has(user.id)).map((user) => user.id);
+    const ids = teamMembers.filter((user) => memberIds.has(user.id) || user.id === self).map((user) => user.id);
     const outcome = await createProject({ teamId, name, prefix, access, memberIds: ids }, { engine, holder });
     sending.current = false;
     setPending(false);
@@ -274,9 +300,7 @@ function CreateProjectForm({
     }
   }
 
-  const note = lostConnection
-    ? "Connection lost. The project is created when you're back online."
-    : unavailable && NEEDS_CONNECTION_TEXT;
+  const note = lostConnection ? lostNote : unavailable && needsConnection;
   const accessHintId = useId();
   const membersHintId = useId();
 
@@ -375,6 +399,7 @@ function CreateProjectForm({
             hintId={membersHintId}
             members={teamMembers}
             picked={memberIds}
+            self={self}
             onToggle={toggleMember}
             disabled={pending}
           />
@@ -422,6 +447,7 @@ function CreateProjectForm({
 function MembersField({
   members,
   picked,
+  self,
   onToggle,
   disabled,
   hintId,
@@ -429,11 +455,15 @@ function MembersField({
 }: {
   members: readonly { id: string; name: string | null; email: string }[];
   picked: ReadonlySet<string>;
+  /** The admin creating it, who is on the list; `null` for an owner. */
+  self: string | null;
   onToggle: (userId: string, checked: boolean) => void;
   disabled: boolean;
   hintId: string;
   describedBy: string;
 }): ReactNode {
+  const outside = self !== null && !members.some((user) => user.id === self);
+  const count = picked.size + (self !== null && !outside && !picked.has(self) ? 1 : 0);
   return (
     <fieldset disabled={disabled} aria-describedby={describedBy} className="flex min-w-0 flex-col gap-6">
       <legend className="mb-6 text-small-medium text-text-secondary">Members</legend>
@@ -443,7 +473,8 @@ function MembersField({
             <li key={user.id}>
               <Checkbox
                 label={personLabel(user)}
-                checked={picked.has(user.id)}
+                checked={picked.has(user.id) || user.id === self}
+                disabled={user.id === self}
                 onChange={(event) => onToggle(user.id, event.target.checked)}
               />
             </li>
@@ -451,11 +482,15 @@ function MembersField({
         </ul>
       )}
       <p id={hintId} className="text-small text-text-tertiary">
-        {members.length === 0
-          ? 'This team has no members yet. Only owners will see the project.'
-          : picked.size === 0
-            ? "Nobody picked: only owners will see the project. You don't need to add yourself."
-            : `${picked.size} picked. Owners always see the project, so you don't need to add yourself.`}
+        {outside
+          ? 'Join the team first: as an admin you see a private project only as its member.'
+          : self !== null
+            ? `${count} picked, you included: as an admin you see a private project only as its member.`
+            : members.length === 0
+              ? 'This team has no members yet. Only owners will see the project.'
+              : picked.size === 0
+                ? "Nobody picked: only owners will see the project. You don't need to add yourself."
+                : `${picked.size} picked. Owners always see the project, so you don't need to add yourself.`}
       </p>
     </fieldset>
   );

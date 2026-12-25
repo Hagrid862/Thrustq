@@ -4,23 +4,33 @@ import {
   type ActivityPage,
   type Comment,
   type CommentPage,
+  cycleLabel,
+  cycleRolloverText,
   fold,
   ISSUE_API_PAGE_DEFAULT,
   ISSUE_API_RELATIONS_MAX,
   ISSUE_API_SUB_ISSUES_MAX,
+  ISSUE_TRASH_DAYS,
   type Issue,
   type IssueDetail,
+  type IssueFilter,
   type IssueListQuery,
   type IssuePage,
   type IssueRelationEntry,
   type IssueRelationKey,
   issueFilterClock,
-  issuePrioritySchema,
+  issueFilterConditions,
   issueRelationSide,
+  issueSortSchema,
   parseIssueFilterParam,
+  type ReactionSummary,
+  type SavedViewScope,
+  storedFiltersToIssueFilter,
+  type TrashPage,
+  type TrashQuery,
   utcDate,
 } from '@thrustq/shared';
-import { and, eq, or, type SQL, sql } from 'drizzle-orm';
+import { and, desc, eq, isNotNull, isNull, or, type SQL, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import { Database, isAnyUuid, type Transaction } from '../database/database.js';
 import {
@@ -28,22 +38,85 @@ import {
   activityEventRef,
   comment,
   cycle,
+  dueDateKey,
   issue,
   issueAlias,
   issueLabel,
   issueRelation,
+  priorityRank,
   project,
+  reaction,
+  savedView,
 } from '../database/schema.js';
 import { type Actor, PermissionService } from '../permission/permission.service.js';
 import { projectVisibleTo, teamVisibleTo } from '../permission/visibility.js';
+import { visibleRows } from '../resource-api/resource-rows.service.js';
+import { isDateKey, isTimestampKey } from './cursor-keys.js';
 import { issueFilterWhere } from './filter-sql.js';
-import { containing, foldedTexts, READ_TIMEOUT_MS } from './fold-sql.js';
-import { keyOf, personRefs, summaries } from './issue-views.js';
+import {
+  beginTextRead,
+  issuesAmong,
+  issuesOf,
+  issuesWithRareWord,
+  textHasEvery,
+  titlesAndDescriptionsWith,
+} from './fold-sql.js';
+import { keyOf, personRefs, reactionSummaries, summaries } from './issue-views.js';
 import { expensiveReads } from './read-gate.js';
+import { firstRows } from './stretches.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** `WEB-42`: the project's prefix and a number that fits the column. */
 const KEY = /^([A-Za-z]{2,5})-([0-9]{1,9})$/;
+
+const commentColumns = {
+  id: comment.id,
+  issueId: comment.issueId,
+  authorId: comment.authorId,
+  body: comment.body,
+  editedAt: comment.editedAt,
+  createdAt: comment.createdAt,
+  parentId: comment.parentId,
+  resolvedAt: comment.resolvedAt,
+  resolvedBy: comment.resolvedBy,
+};
+
+/** The reactions on one comment, or with `null` the ones on the description. */
+const onTarget = (commentId: string | null): SQL =>
+  commentId === null ? isNull(reaction.commentId) : eq(reaction.commentId, commentId);
+
+type CommentRecord = Pick<typeof comment.$inferSelect, keyof typeof commentColumns>;
+
+/** Comment rows of one issue the caller can see, as the API answers with them. */
+async function commentViews(tx: Transaction, workspaceId: string, rows: readonly CommentRecord[]): Promise<Comment[]> {
+  if (rows.length === 0) return [];
+  const reactions = await reactionSummaries(
+    tx,
+    workspaceId,
+    isAnyUuid(
+      reaction.commentId,
+      rows.map((row) => row.id),
+    ),
+  );
+  const people = await personRefs(
+    tx,
+    workspaceId,
+    rows.flatMap((row) => (row.resolvedBy ? [row.authorId, row.resolvedBy] : [row.authorId])),
+  );
+  const person = (id: string) => people.get(id) ?? { id, name: null };
+  return rows.map((row) => ({
+    id: row.id,
+    issue_id: row.issueId,
+    author: person(row.authorId),
+    body: row.body,
+    created_at: row.createdAt.toISOString(),
+    edited_at: row.editedAt?.toISOString() ?? null,
+    parent_id: row.parentId,
+    resolved_at: row.resolvedAt?.toISOString() ?? null,
+    resolved_by: row.resolvedBy ? person(row.resolvedBy) : null,
+    reactions: reactions.get(row.id) ?? [],
+  }));
+}
 
 /** The issue a request named, found among what the caller can see. */
 export interface ResolvedIssue {
@@ -67,11 +140,16 @@ interface Cursor {
 
 const encodeCursor = (cursor: Cursor): string => Buffer.from(JSON.stringify(cursor), 'utf8').toString('base64url');
 
-/** What a sort key looks like in the text the database wrote, per the type it is cast back to. */
-const KEY_SHAPES = {
-  timestamptz: /^[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{1,6})?([+-][0-9]{2}(:?[0-9]{2})?)?$/,
-  integer: /^[0-9]{1,9}$/,
-  date: /^([0-9]{4}-[0-9]{2}-[0-9]{2}|infinity)$/,
+/** Whether a cursor's sort key is one the database can cast back to the type of its sort. */
+const KEY_CHECKS = {
+  timestamptz: isTimestampKey,
+  integer: (text: string) => /^[0-9]{1,9}$/.test(text),
+  // The word for "no date" is the one of the order: it sorts last either way.
+  date: (text: string, order: 'asc' | 'desc') =>
+    text === (order === 'asc' ? 'infinity' : '-infinity') || isDateKey(text),
+  // A timestamp with the same word for "none": the SLA deadline.
+  deadline: (text: string, order: 'asc' | 'desc') =>
+    text === (order === 'asc' ? 'infinity' : '-infinity') || isTimestampKey(text),
 } as const;
 
 /**
@@ -83,11 +161,12 @@ function decodeCursor(text: string, sorts: readonly (keyof typeof SORTS)[]): Cur
   try {
     const value = JSON.parse(Buffer.from(text, 'base64url').toString('utf8')) as Partial<Cursor>;
     const sort = sorts.find((name) => name === value.sort);
+    const found = sort === undefined ? undefined : SORTS[sort];
     if (
-      sort !== undefined &&
+      found !== undefined &&
       (value.order === 'asc' || value.order === 'desc') &&
       typeof value.key === 'string' &&
-      KEY_SHAPES[SORTS[sort].type].test(value.key) &&
+      KEY_CHECKS['check' in found ? found.check : found.type](value.key, value.order) &&
       typeof value.id === 'string' &&
       UUID.test(value.id)
     ) {
@@ -99,16 +178,45 @@ function decodeCursor(text: string, sorts: readonly (keyof typeof SORTS)[]): Cur
   throw new BadRequestException('The cursor is not valid');
 }
 
-/** The database's own order of the priorities (highest first), so sorting by it doesn't depend on the words. */
-const PRIORITY_ORDER = sql.raw(`array[${issuePrioritySchema.options.map((name) => `'${name}'`).join(',')}]::text[]`);
+/** The position in the trash: the deletion time as the database wrote it, and the id. */
+function decodeTrashCursor(text: string): { t: string; id: string } {
+  try {
+    const value = JSON.parse(Buffer.from(text, 'base64url').toString('utf8')) as Partial<{ t: string; id: string }>;
+    if (typeof value.t === 'string' && isTimestampKey(value.t) && typeof value.id === 'string' && UUID.test(value.id)) {
+      return { t: value.t, id: value.id };
+    }
+  } catch {
+    // Falls through: not one of ours.
+  }
+  throw new BadRequestException('The cursor is not valid');
+}
+
+/** The deadline of a running SLA, else `none`. */
+function slaKey(none: 'infinity' | '-infinity'): SQL {
+  const running = sql`case when ${issue.slaCompletedAt} is null then ${issue.slaBreachesAt} end`;
+  return sql`coalesce(${running}, ${sql.raw(`'${none}'`)}::timestamptz)`;
+}
 
 /** What an issue is sorted by: the SQL of the key, the type its text form is cast back to, and the default order. */
 const SORTS = {
   updated_at: { key: sql`${issue.updatedAt}`, type: 'timestamptz', defaultOrder: 'desc' },
   created_at: { key: sql`${issue.createdAt}`, type: 'timestamptz', defaultOrder: 'desc' },
-  priority: { key: sql`array_position(${PRIORITY_ORDER}, ${issue.priority})`, type: 'integer', defaultOrder: 'asc' },
-  // An issue without a due date comes last in either direction of the default, as `infinity` is after every date.
-  due_date: { key: sql`coalesce(${issue.dueDate}, 'infinity'::date)`, type: 'date', defaultOrder: 'asc' },
+  priority: { key: priorityRank(issue.priority), type: 'integer', defaultOrder: 'asc' },
+  // An issue without a due date comes last in either direction: `infinity` is after every date, `-infinity` before.
+  due_date: {
+    key: dueDateKey(issue.dueDate, 'infinity'),
+    descKey: dueDateKey(issue.dueDate, '-infinity'),
+    type: 'date',
+    defaultOrder: 'asc',
+  },
+  // The nearest running deadline first, as the lists order by SLA (#708): a finished one and none come last either way.
+  sla: {
+    key: slaKey('infinity'),
+    descKey: slaKey('-infinity'),
+    type: 'timestamptz',
+    check: 'deadline',
+    defaultOrder: 'asc',
+  },
 } as const;
 
 /**
@@ -123,45 +231,178 @@ export class IssueReader {
     private readonly permissions: PermissionService,
   ) {}
 
-  /** `GET /api/workspaces/{workspaceId}/issues`. 404 when the caller is not a current member of the workspace. */
-  list(userId: string, workspaceId: string, query: IssueListQuery): Promise<IssuePage> {
-    // A text query scans every visible text: it takes a turn at the gate, the other lists don't.
-    return query.q
-      ? expensiveReads.run(userId, () => this.listNow(userId, workspaceId, query))
-      : this.listNow(userId, workspaceId, query);
-  }
-
-  private listNow(userId: string, workspaceId: string, query: IssueListQuery): Promise<IssuePage> {
-    const actor: Actor = { userId, workspaceId };
+  /**
+   * `GET /api/workspaces/{workspaceId}/trash`: the deleted issues of the projects the caller can see, the last deleted
+   * first. 404 when the caller is not a current member of the workspace.
+   */
+  trash(userId: string, workspaceId: string, query: TrashQuery): Promise<TrashPage> {
     return this.database.snapshot(async (tx) => {
-      await tx.execute(sql`select set_config('statement_timeout', ${String(READ_TIMEOUT_MS)}, true)`);
-      await this.permissions.assertMember(tx, actor);
-      const sort = SORTS[query.sort ?? 'updated_at'];
-      const order = query.order ?? sort.defaultOrder;
+      await this.permissions.assertMember(tx, { userId, workspaceId });
       const limit = pageSize(query.limit);
       const where = [
         eq(project.workspaceId, workspaceId),
         projectVisibleTo(userId, project.id),
-        ...filters(userId, workspaceId, query),
+        isNotNull(issue.deletedAt),
+        ...(query.project_id ? [eq(project.id, query.project_id)] : []),
       ];
       if (query.cursor !== undefined) {
-        const cursor = decodeCursor(query.cursor, ['updated_at', 'created_at', 'priority', 'due_date']);
+        const cursor = decodeTrashCursor(query.cursor);
+        where.push(sql`(${issue.deletedAt}, ${issue.id}) < (${cursor.t}::timestamptz, ${cursor.id}::uuid)`);
+      }
+      const rows = await tx
+        .select({
+          id: issue.id,
+          deletedAt: issue.deletedAt,
+          deletedBy: issue.deletedBy,
+          deletedText: sql<string>`${issue.deletedAt}::text`,
+        })
+        .from(issue)
+        .innerJoin(project, eq(project.id, issue.projectId))
+        .where(and(...where))
+        .orderBy(desc(issue.deletedAt), desc(issue.id))
+        .limit(limit + 1);
+      const page = rows.slice(0, limit);
+      const last = page.at(-1);
+      const found = new Map(
+        (
+          await summaries(
+            tx,
+            workspaceId,
+            page.map((row) => row.id),
+            { deleted: true },
+          )
+        ).map((summary) => [summary.id, summary]),
+      );
+      const people = await personRefs(
+        tx,
+        workspaceId,
+        page.flatMap((row) => (row.deletedBy ? [row.deletedBy] : [])),
+      );
+      return {
+        items: page.flatMap((row) => {
+          const summary = found.get(row.id);
+          if (!summary || !row.deletedAt) return [];
+          return [
+            {
+              ...summary,
+              deleted_at: row.deletedAt.toISOString(),
+              deleted_by: row.deletedBy ? (people.get(row.deletedBy) ?? null) : null,
+              purge_at: new Date(row.deletedAt.getTime() + ISSUE_TRASH_DAYS * 86_400_000).toISOString(),
+            },
+          ];
+        }),
+        next_cursor:
+          rows.length > limit && last
+            ? Buffer.from(JSON.stringify({ t: last.deletedText, id: last.id })).toString('base64url')
+            : null,
+      };
+    });
+  }
+
+  /** `GET /api/workspaces/{workspaceId}/issues`. 404 when the caller is not a current member of the workspace. */
+  async list(userId: string, workspaceId: string, query: IssueListQuery): Promise<IssuePage> {
+    const view = query.view_id === undefined ? undefined : await this.savedView(userId, workspaceId, query.view_id);
+    // A text query may scan every visible text: it takes a turn at the gate, the other lists don't.
+    const reads = looksForText(query) || (view !== undefined && readsContent(view.filter));
+    return reads
+      ? expensiveReads.run(userId, () => this.listNow(userId, workspaceId, query, view, true))
+      : this.listNow(userId, workspaceId, query, view, false);
+  }
+
+  /** A saved view the person sees (#713), with its filter in the current shape. 404 for any other. */
+  private savedView(userId: string, workspaceId: string, viewId: string): Promise<View> {
+    return this.database.snapshot(async (tx) => {
+      const visible = await visibleRows(tx, this.permissions, { userId, workspaceId }, 'saved_view');
+      const [found] = await tx
+        .select({
+          scope: savedView.scope,
+          projectId: savedView.projectId,
+          teamId: savedView.teamId,
+          filters: savedView.filters,
+        })
+        .from(savedView)
+        .where(and(visible, eq(savedView.id, viewId.toLowerCase())));
+      if (!found) throw new NotFoundException();
+      return { ...found, filter: storedFiltersToIssueFilter(found.filters) };
+    });
+  }
+
+  private listNow(
+    userId: string,
+    workspaceId: string,
+    query: IssueListQuery,
+    view: View | undefined,
+    reads: boolean,
+  ): Promise<IssuePage> {
+    const actor: Actor = { userId, workspaceId };
+    return this.database.snapshot(async (tx) => {
+      if (reads) await beginTextRead(tx);
+      await this.permissions.assertMember(tx, actor);
+      const sort = SORTS[query.sort ?? 'updated_at'];
+      const order = query.order ?? sort.defaultOrder;
+      const limit = pageSize(query.limit);
+      const sortKey = order === 'desc' && 'descKey' in sort ? sort.descKey : sort.key;
+      const inProjects = [
+        eq(project.workspaceId, workspaceId),
+        projectVisibleTo(userId, project.id),
+        ...projectFilters(query),
+        ...(view?.scope === 'project' && view.projectId ? [eq(project.id, view.projectId)] : []),
+        ...(view?.scope === 'team' && view.teamId ? [eq(project.teamId, view.teamId)] : []),
+      ];
+      // The same projects again, as ids the planner has statistics for. Without them it can't tell a person or a
+      // filter that reaches a few issues from one that reaches them all, and walks a whole page-order index to find
+      // the few (#608).
+      const projects = await tx
+        .select({ id: project.id })
+        .from(project)
+        .where(and(...inProjects));
+      const projectIds = projects.map((row) => row.id);
+      const where = [
+        ...inProjects,
+        isAnyUuid(issue.projectId, projectIds),
+        isNull(issue.deletedAt),
+        ...(query.include_archived === 'true' ? [] : [isNull(issue.archivedAt)]),
+        ...filters(userId, query),
+        ...(view ? viewFilters(userId, view, query.time_zone) : []),
+      ];
+      // What follows a cursor: the rest of the issues with its key, then the later keys.
+      let stretches: SQL[][] = [[]];
+      if (query.cursor !== undefined) {
+        const cursor = decodeCursor(query.cursor, issueSortSchema.options);
         if (cursor.sort !== (query.sort ?? 'updated_at') || cursor.order !== order) {
           throw new BadRequestException('The cursor is for another sort or order');
         }
         const compare = order === 'desc' ? sql`<` : sql`>`;
-        where.push(
-          sql`(${sort.key}, ${issue.id}) ${compare} (${cursor.key}::${sql.raw(sort.type)}, ${cursor.id}::uuid)`,
-        );
+        const key = sql`${cursor.key}::${sql.raw(sort.type)}`;
+        stretches = [
+          [sql`${sortKey} = ${key}`, sql`${issue.id} ${compare} ${cursor.id}::uuid`],
+          [sql`${sortKey} ${compare} ${key}`],
+        ];
       }
       const direction = sql.raw(order);
-      const rows = await tx
-        .select({ id: issue.id, sortKey: sql<string>`(${sort.key})::text` })
-        .from(issue)
-        .innerJoin(project, eq(project.id, issue.projectId))
-        .where(and(...where))
-        .orderBy(sql`${sort.key} ${direction}`, sql`${issue.id} ${direction}`)
-        .limit(limit + 1);
+      // Every word is in the title or the description, folded as the search folds (accents and case don't count).
+      const words = query.q ? [...new Set(fold(query.q).trim().split(/\s+/))] : null;
+      const rows = words
+        ? await textPage(tx, {
+            projectIds,
+            among: await issuesWithRareWord(tx, workspaceId, words, (word) =>
+              titlesAndDescriptionsWith(workspaceId, word),
+            ),
+            where: and(...where, or(...stretches.map((stretch) => and(...stretch)))),
+            sortKey,
+            direction,
+            words,
+            take: limit + 1,
+          })
+        : await firstRows(stretches, limit + 1, (stretch, take) =>
+            tx
+              .select({ id: issue.id, sortKey: sql<string>`(${sortKey})::text` })
+              .from(issue)
+              .innerJoin(project, eq(project.id, issue.projectId))
+              .where(and(...where, ...stretch))
+              .orderBy(sql`${sortKey} ${direction}`, sql`${issue.id} ${direction}`)
+              .limit(take),
+          );
       const page = rows.slice(0, limit);
       const last = page.at(-1);
       return {
@@ -185,7 +426,15 @@ export class IssueReader {
    * who sees `OPEN` but not `SECR` gets no issue from `SECR-3` after it moved out of `SECR`). When several of the
    * caller's workspaces have the key it is a 400, and `workspace_id` says which.
    */
-  async resolve(tx: Transaction, userId: string, reference: string, workspaceId?: string): Promise<ResolvedIssue> {
+  async resolve(
+    tx: Transaction,
+    userId: string,
+    reference: string,
+    workspaceId?: string,
+    // Only what deals with the trash looks an issue up in it.
+    { includeDeleted = false }: { includeDeleted?: boolean } = {},
+  ): Promise<ResolvedIssue> {
+    const alive = includeDeleted ? undefined : isNull(issue.deletedAt);
     const inWorkspace = (column: SQL) => (workspaceId === undefined ? sql`true` : sql`${column} = ${workspaceId}`);
     if (UUID.test(reference)) {
       const [row] = await tx
@@ -196,6 +445,7 @@ export class IssueReader {
           and(
             eq(issue.id, reference.toLowerCase()),
             projectVisibleTo(userId, project.id),
+            alive,
             inWorkspace(sql`${project.workspaceId}`),
           ),
         );
@@ -225,6 +475,7 @@ export class IssueReader {
           projectVisibleTo(userId, aliasProject.id),
           projectVisibleTo(userId, currentProject.id),
           inWorkspace(sql`${aliasProject.workspaceId}`),
+          alive,
         ),
       );
     const [first] = rows;
@@ -240,39 +491,60 @@ export class IssueReader {
   }
 
   /** The issue a write names, looked up like a read: 404 for anything the caller can't see. */
-  locate(userId: string, reference: string, workspaceId?: string): Promise<ResolvedIssue> {
-    return this.database.snapshot((tx) => this.resolve(tx, userId, reference, workspaceId));
+  locate(
+    userId: string,
+    reference: string,
+    workspaceId?: string,
+    options?: { includeDeleted?: boolean },
+  ): Promise<ResolvedIssue> {
+    return this.database.snapshot((tx) => this.resolve(tx, userId, reference, workspaceId, options));
   }
 
   /** The comment a write made, as the caller reads it now. 404 when its issue is not one they can see. */
   commentNow(userId: string, workspaceId: string, commentId: string): Promise<Comment> {
     return this.database.snapshot(async (tx) => {
       const [row] = await tx
-        .select({
-          id: comment.id,
-          issueId: comment.issueId,
-          authorId: comment.authorId,
-          body: comment.body,
-          editedAt: comment.editedAt,
-          createdAt: comment.createdAt,
-        })
+        .select(commentColumns)
         .from(comment)
         .innerJoin(issue, eq(issue.id, comment.issueId))
         .innerJoin(project, eq(project.id, issue.projectId))
         .where(
-          and(eq(comment.id, commentId), eq(project.workspaceId, workspaceId), projectVisibleTo(userId, project.id)),
+          and(
+            eq(comment.id, commentId),
+            eq(project.workspaceId, workspaceId),
+            projectVisibleTo(userId, project.id),
+            isNull(issue.deletedAt),
+          ),
         );
       if (!row) throw new NotFoundException();
-      const people = await personRefs(tx, workspaceId, [row.authorId]);
-      return {
-        id: row.id,
-        issue_id: row.issueId,
-        author: people.get(row.authorId) ?? { id: row.authorId, name: null },
-        body: row.body,
-        created_at: row.createdAt.toISOString(),
-        edited_at: row.editedAt?.toISOString() ?? null,
-      };
+      const [made] = await commentViews(tx, workspaceId, [row]);
+      if (!made) throw new NotFoundException();
+      return made;
     });
+  }
+
+  /** The reactions of one target (`null`: the description) of an issue the caller was already found to see. */
+  reactionsNow(found: ResolvedIssue, commentId: string | null): Promise<ReactionSummary[]> {
+    return this.database.snapshot(async (tx) => {
+      const of = await reactionSummaries(
+        tx,
+        found.workspaceId,
+        and(eq(reaction.issueId, found.id), onTarget(commentId)),
+      );
+      return of.get(commentId) ?? [];
+    });
+  }
+
+  /** Whether the issue has, or had, a comment with this id: what the routes under `comments/{commentId}` need. */
+  async isCommentOf(issueId: string, commentId: string): Promise<boolean> {
+    const db = this.database.db;
+    const [live] = await db.select({ issueId: comment.issueId }).from(comment).where(eq(comment.id, commentId));
+    if (live) return live.issueId === issueId;
+    const [deleted] = await db
+      .select({ issueId: activityEvent.issueId })
+      .from(activityEvent)
+      .where(and(eq(activityEvent.commentId, commentId), eq(activityEvent.kind, 'comment_deleted')));
+    return deleted?.issueId === issueId;
   }
 
   /** `GET /api/issues/{idOrKey}`: the issue, its sub-issues, and the first page of its comments and Activity. */
@@ -347,7 +619,7 @@ export class IssueReader {
     const children = await tx
       .select({ id: issue.id })
       .from(issue)
-      .where(eq(issue.parentId, found.id))
+      .where(and(eq(issue.parentId, found.id), isNull(issue.deletedAt)))
       .orderBy(issue.number)
       .limit(ISSUE_API_SUB_ISSUES_MAX);
     const people = await personRefs(tx, found.workspaceId, [row.creatorId]);
@@ -362,6 +634,10 @@ export class IssueReader {
         children.map((child) => child.id),
       ),
       relations: await relationEntries(tx, userId, found),
+      reactions:
+        (await reactionSummaries(tx, found.workspaceId, and(eq(reaction.issueId, found.id), onTarget(null)))).get(
+          null,
+        ) ?? [],
     };
   }
 
@@ -375,35 +651,15 @@ export class IssueReader {
     if (query.cursor !== undefined)
       where.push(afterCursor(comment.createdAt, comment.id, decodeCursor(query.cursor, ['created_at'])));
     const rows = await tx
-      .select({
-        id: comment.id,
-        issueId: comment.issueId,
-        authorId: comment.authorId,
-        body: comment.body,
-        editedAt: comment.editedAt,
-        createdAt: comment.createdAt,
-        createdText: sql<string>`${comment.createdAt}::text`,
-      })
+      .select({ ...commentColumns, createdText: sql<string>`${comment.createdAt}::text` })
       .from(comment)
       .where(and(...where))
       .orderBy(comment.createdAt, comment.id)
       .limit(limit + 1);
     const page = rows.slice(0, limit);
-    const people = await personRefs(
-      tx,
-      found.workspaceId,
-      page.map((row) => row.authorId),
-    );
     const last = page.at(-1);
     return {
-      items: page.map((row) => ({
-        id: row.id,
-        issue_id: row.issueId,
-        author: people.get(row.authorId) ?? { id: row.authorId, name: null },
-        body: row.body,
-        created_at: row.createdAt.toISOString(),
-        edited_at: row.editedAt?.toISOString() ?? null,
-      })),
+      items: await commentViews(tx, found.workspaceId, page),
       next_cursor:
         rows.length > limit && last
           ? encodeCursor({ sort: 'created_at', order: 'asc', key: last.createdText, id: last.id })
@@ -459,6 +715,7 @@ export class IssueReader {
                 projectVisibleTo(userId, activityEventRef.projectId),
               ),
             );
+    const cycles = await rolloverCycles(tx, userId, page);
     const people = await personRefs(
       tx,
       found.workspaceId,
@@ -477,6 +734,7 @@ export class IssueReader {
         data: row.data,
         comment_id: row.commentId,
         moved: row.kind === 'moved' ? { from: side('from'), to: side('to') } : null,
+        rollover: row.kind === 'cycle_rollover' ? rolloverOf(row.data, cycles) : null,
         created_at: row.createdAt.toISOString(),
       };
     });
@@ -489,6 +747,32 @@ export class IssueReader {
           : null,
     };
   }
+}
+
+type CycleNames = ReadonlyMap<unknown, { number: number; name: string | null }>;
+
+/** The cycles the `cycle_rollover` entries of a page name, each only when the caller sees its team, as the pull sends them. */
+async function rolloverCycles(
+  tx: Transaction,
+  userId: string,
+  entries: readonly { kind: string; data: Record<string, unknown> }[],
+): Promise<CycleNames> {
+  const ids = entries
+    .filter((entry) => entry.kind === 'cycle_rollover')
+    .flatMap((entry) => [entry.data.from, entry.data.to])
+    .filter((id): id is string => typeof id === 'string');
+  if (ids.length === 0) return new Map();
+  const rows = await tx
+    .select({ id: cycle.id, number: cycle.number, name: cycle.name })
+    .from(cycle)
+    .where(and(isAnyUuid(cycle.id, ids), teamVisibleTo(userId, cycle.teamId)));
+  return new Map(rows.map(({ id, ...named }) => [id, named]));
+}
+
+function rolloverOf(data: Record<string, unknown>, cycles: CycleNames): ActivityEntry['rollover'] {
+  const to = cycles.get(data.to) ?? null;
+  const line = cycleRolloverText(to && cycleLabel(to));
+  return { from: cycles.get(data.from) ?? null, to, text: line.charAt(0).toUpperCase() + line.slice(1) };
 }
 
 const otherIssue = alias(issue, 'other_issue');
@@ -526,6 +810,7 @@ function relationRows(tx: Transaction, userId: string, found: ResolvedIssue, ext
         or(eq(issueRelation.issueId, found.id), eq(issueRelation.relatedIssueId, found.id)),
         eq(otherProject.workspaceId, found.workspaceId),
         projectVisibleTo(userId, otherProject.id),
+        isNull(otherIssue.deletedAt),
         extra,
       ),
     )
@@ -556,12 +841,79 @@ function afterCursor(column: SQL | { name: string }, idColumn: SQL | { name: str
   return sql`(${column}, ${idColumn}) > (${cursor.key}::timestamptz, ${cursor.id}::uuid)`;
 }
 
-/** The filters of the list query, besides the workspace and the visible projects. */
-function filters(userId: string, workspaceId: string, query: IssueListQuery): SQL[] {
+/** The filters of the list query that pick whole projects. */
+function projectFilters(query: IssueListQuery): SQL[] {
+  const where: SQL[] = [];
+  if (query.team_id) where.push(isAnyUuid(project.teamId, query.team_id.split(',')));
+  if (query.project_id) where.push(isAnyUuid(project.id, query.project_id.split(',')));
+  return where;
+}
+
+/**
+ * A page of the issues that have every one of `words`: the same rows, order and cursor values as a page without words.
+ * It is read from the caller's projects (`issuesOf`), never along an index of a page order, which holds the issues of
+ * every workspace. The issues are put in order before any text is read, so the texts are read only until the page is
+ * full. With words few issues have (`among`) only those are read.
+ */
+async function textPage(
+  tx: Transaction,
+  page: {
+    projectIds: readonly string[];
+    among: readonly string[] | null;
+    where: SQL | undefined;
+    sortKey: SQL;
+    direction: SQL;
+    words: readonly string[];
+    take: number;
+  },
+): Promise<{ id: string; sortKey: string }[]> {
+  const { projectIds, among, where, sortKey, direction, words, take } = page;
+  const { rows } = await tx.execute<{ id: string; sortKey: string }>(
+    sql`select ${issue.id} as "id", ${issue}."sort_key"::text as "sortKey"
+      from (
+        select ${issue.id}, ${sortKey} as "sort_key"
+        from ${among === null ? issuesOf(projectIds) : issuesAmong(among, projectIds)}
+        where ${where ?? sql`true`}
+        order by ${sortKey} ${direction}, ${issue.id} ${direction}
+      ) as ${issue}
+      where ${textHasEvery(words)}
+      order by ${issue}."sort_key" ${direction}, ${issue.id} ${direction}
+      limit ${take}`,
+  );
+  return rows;
+}
+
+/** Whether the list has to read texts: `q`, or a content condition of the `filter` (#775). */
+function looksForText({ q, filter }: IssueListQuery): boolean {
+  if (q) return true;
+  if (!filter) return false;
+  const parsed = parseIssueFilterParam(filter);
+  return !('error' in parsed) && readsContent(parsed.filter);
+}
+
+/** What of a saved view the issue list applies. */
+interface View {
+  readonly scope: SavedViewScope;
+  readonly projectId: string | null;
+  readonly teamId: string | null;
+  readonly filter: IssueFilter;
+}
+
+/** The view's own conditions. Its project or team is applied with the projects, above. */
+function viewFilters(userId: string, view: View, timeZone: string | undefined): SQL[] {
+  const clause = issueFilterWhere(view.filter, { clock: issueFilterClock(new Date(), timeZone ?? 'UTC'), userId });
+  return [...(view.scope === 'my_issues' ? [sql`${issue.assigneeId} = ${userId}`] : []), ...(clause ? [clause] : [])];
+}
+
+/** Whether a filter has a condition on the text of an issue. */
+function readsContent(filter: IssueFilter): boolean {
+  return issueFilterConditions(filter).some((condition) => condition.field === 'content' && 'values' in condition);
+}
+
+/** The other filters of the list query, besides the workspace and the visible projects, which the caller adds. */
+function filters(userId: string, query: IssueListQuery): SQL[] {
   const list = (value: string) => value.split(',');
   const where: SQL[] = [];
-  if (query.team_id) where.push(isAnyUuid(project.teamId, list(query.team_id)));
-  if (query.project_id) where.push(isAnyUuid(project.id, list(query.project_id)));
   if (query.status) where.push(sql`${issue.status} = any(${sql.param(list(query.status))}::text[])`);
   if (query.priority) where.push(sql`${issue.priority} = any(${sql.param(list(query.priority))}::text[])`);
   if (query.assignee_id) {
@@ -607,15 +959,6 @@ function filters(userId: string, workspaceId: string, query: IssueListQuery): SQ
       userId,
     });
     if (clause) where.push(clause);
-  }
-  if (query.q) {
-    // Every word is in the title or the description, folded as the search folds (accents and case don't count). The
-    // texts are folded once for all the words (`foldedTexts`).
-    const words = [...new Set(fold(query.q).trim().split(/\s+/))];
-    const each = words.map((word) => sql`(f.t like ${containing(word)} or f.d like ${containing(word)})`);
-    where.push(
-      sql`${issue.id} in (select f.id from ${foldedTexts(userId, workspaceId)} as f where ${sql.join(each, sql` and `)})`,
-    );
   }
   return where;
 }

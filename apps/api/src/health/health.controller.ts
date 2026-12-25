@@ -14,10 +14,13 @@ export class HealthController {
   @ApiOkResponse({ standardSchema: healthSchema })
   @ApiServiceUnavailableResponse({ description: 'The database does not answer' })
   async check(): Promise<Health> {
+    let database: Health['database'];
     try {
-      return { status: 'ok', database: await this.database.check() };
+      database = await this.database.check();
     } catch {
       throw new ServiceUnavailableException('The database does not answer');
     }
+    // Stays 200 when migrations are pending: Railway's health check and the uptime monitor ask whether the API serves.
+    return { status: 'ok', database, migrations: await this.database.migrationState() };
   }
 }

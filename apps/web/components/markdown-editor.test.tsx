@@ -8,6 +8,7 @@ import { registerShortcut } from '../lib/shortcuts/registry';
 import { Field } from './field';
 import { Markdown } from './markdown';
 import { MarkdownEditor } from './markdown-editor';
+import { MentionMarkdown } from './mention-markdown';
 
 const markdownRenders = vi.hoisted(() => ({ count: 0 }));
 
@@ -43,6 +44,19 @@ function Host({ initial = '', onValue, ...rest }: Partial) {
   );
 }
 
+/** A host whose text another source replaces, not the person typing. */
+function Replaced({ onIdle }: { onIdle: (value: string) => void }) {
+  const [value, setValue] = useState('Hello');
+  return (
+    <>
+      <MarkdownEditor aria-label="Description" value={value} onChange={setValue} onIdle={onIdle} />
+      <button type="button" onClick={() => setValue('From another tab')}>
+        Sync
+      </button>
+    </>
+  );
+}
+
 /** A host whose text changes from outside, like a synced edit. */
 function Remote({ next }: { next: string }) {
   const [value, setValue] = useState('Hello world');
@@ -50,6 +64,25 @@ function Remote({ next }: { next: string }) {
     <>
       <MarkdownEditor aria-label="Description" value={value} onChange={setValue} />
       <button type="button" onMouseDown={(event) => event.preventDefault()} onClick={() => setValue(next)}>
+        Sync
+      </button>
+    </>
+  );
+}
+
+/** A field with a picker whose text another source replaces while it keeps the focus. */
+function Synced({
+  to,
+  people,
+}: {
+  to: (value: string) => string;
+  people: ComponentProps<typeof MarkdownEditor>['mentionPeople'];
+}) {
+  const [value, setValue] = useState('');
+  return (
+    <>
+      <MarkdownEditor aria-label="Add a comment" value={value} onChange={setValue} mentionPeople={people} />
+      <button type="button" onMouseDown={(event) => event.preventDefault()} onClick={() => setValue(to)}>
         Sync
       </button>
     </>
@@ -367,6 +400,16 @@ describe('MarkdownEditor', () => {
       expect(field().selectionStart).toBe(9);
     });
 
+    it('does not report the replaced text as idle afterwards', () => {
+      vi.useFakeTimers();
+      const onIdle = vi.fn();
+      render(<Replaced onIdle={onIdle} />);
+      fireEvent.change(field(), { target: { value: 'Hello there' } });
+      act(() => screen.getByRole('button', { name: 'Sync' }).click());
+      act(() => vi.advanceTimersByTime(5000));
+      expect(onIdle).not.toHaveBeenCalled();
+    });
+
     it('leaves the caret alone when the text did not change', () => {
       render(<Remote next="Hello world" />);
       select(3, 7);
@@ -401,7 +444,7 @@ describe('MarkdownEditor', () => {
       const user = userEvent.setup();
       render(
         <Host
-          previewToggle
+          preview={MentionMarkdown}
           initial={'**Bold** <script>alert(1)</script> <img src=x onerror=alert(1)> [x](javascript:alert(1))'}
         />,
       );
@@ -425,7 +468,7 @@ describe('MarkdownEditor', () => {
     it('can be controlled by the host', async () => {
       const user = userEvent.setup();
       const onModeChange = vi.fn();
-      render(<Host previewToggle mode="preview" onModeChange={onModeChange} initial="Hi" />);
+      render(<Host preview={MentionMarkdown} mode="preview" onModeChange={onModeChange} initial="Hi" />);
       expect(screen.getByRole('region', { name: 'Preview' }).textContent).toBe('Hi');
       await user.click(screen.getByRole('radio', { name: 'Write' }));
       expect(onModeChange).toHaveBeenCalledWith('write');
@@ -436,14 +479,14 @@ describe('MarkdownEditor', () => {
   it('never renders Markdown while writing, even in a 20,000-character description', () => {
     const long = `${'Lorem ipsum **dolor** sit amet. '.repeat(625)}`;
     expect(long.length).toBe(20_000);
-    render(<Host previewToggle initial={long} />);
+    render(<Host preview={MentionMarkdown} initial={long} />);
     for (let i = 0; i < 50; i++) {
       fireEvent.change(field(), { target: { value: `${long}${'x'.repeat(i + 1)}` } });
     }
     expect(field().value.length).toBe(20_050);
     expect(markdownRenders.count).toBe(0);
     fireEvent.click(screen.getByRole('radio', { name: 'Preview' }));
-    expect(markdownRenders.count).toBe(1);
+    expect(markdownRenders.count).toBeGreaterThan(0);
   });
 
   describe('the @ picker (#438)', () => {
@@ -509,6 +552,66 @@ describe('MarkdownEditor', () => {
       cleanup();
       render(<Host mentionPeople={[]} />);
       await user.type(area(), 'Hi @a');
+      expect(list()).toBeNull();
+    });
+
+    it('opens when the people arrive after the @ was typed, with no further keystroke', async () => {
+      const user = userEvent.setup();
+      const { rerender } = render(<Host mentionPeople={[]} />);
+      await user.type(area(), 'Hi @b');
+      expect(list()).toBeNull();
+      rerender(<Host mentionPeople={mentionPeople} />);
+      expect(options()).toEqual(['Ben Builderben@acme.dev']);
+      await user.keyboard('{Enter}');
+      expect(area().value).toBe(`Hi [@Ben Builder](mention:${BEN}) `);
+    });
+
+    it('closes when the text it was opened for is replaced from outside: Enter is a new line again', async () => {
+      const user = userEvent.setup();
+      render(<Synced people={mentionPeople} to={() => 'hello world'} />);
+      await user.type(area(), '@b');
+      expect(list()).toBeTruthy();
+      await user.click(screen.getByRole('button', { name: 'Sync' }));
+      expect(document.activeElement).toBe(area());
+      expect(list()).toBeNull();
+      await user.keyboard('{Enter}');
+      expect(area().value).toBe('hello world\n');
+    });
+
+    it('stays on its @ when the text changes elsewhere from outside, also when it was closed with Esc', async () => {
+      const user = userEvent.setup();
+      render(<Synced people={mentionPeople} to={(value) => `Then. ${value}`} />);
+      await user.type(area(), 'Hi @b');
+      await user.click(screen.getByRole('button', { name: 'Sync' }));
+      expect(options()).toEqual(['Ben Builderben@acme.dev']);
+      await user.keyboard('{Escape}');
+      await user.click(screen.getByRole('button', { name: 'Sync' }));
+      await user.keyboard('e');
+      expect(list()).toBeNull();
+      await user.type(area(), ' and @');
+      await user.keyboard('{Enter}');
+      expect(area().value).toBe(`Then. Then. Hi @be and [@Ada Lovelace](mention:${ADA}) `);
+    });
+
+    it('closes when the field turns read-only: Enter inserts nothing', async () => {
+      const user = userEvent.setup();
+      const { rerender } = render(<Host mentionPeople={mentionPeople} />);
+      await user.type(area(), 'Hi @b');
+      expect(list()).toBeTruthy();
+      rerender(<Host mentionPeople={mentionPeople} readOnly />);
+      expect(list()).toBeNull();
+      await user.keyboard('{Enter}');
+      expect(area().value).toBe('Hi @b');
+    });
+
+    it('stays closed after Esc pressed before the people arrived, which is still the editor’s own Esc', async () => {
+      const user = userEvent.setup();
+      const onEscape = vi.fn();
+      const { rerender } = render(<Host mentionPeople={[]} onEscape={onEscape} />);
+      await user.type(area(), 'Hi @b');
+      await user.keyboard('{Escape}');
+      expect(onEscape).toHaveBeenCalledTimes(1);
+      rerender(<Host mentionPeople={mentionPeople} onEscape={onEscape} />);
       expect(list()).toBeNull();
     });
 
@@ -606,7 +709,7 @@ describe('MarkdownEditor', () => {
       expect(list()).toBeNull();
       unmount();
 
-      render(<Host mentionPeople={mentionPeople} previewToggle />);
+      render(<Host mentionPeople={mentionPeople} preview={MentionMarkdown} />);
       await user.type(area(), '@');
       expect(list()).toBeTruthy();
       await user.click(screen.getByRole('radio', { name: 'Preview' }));
@@ -667,5 +770,90 @@ describe('MarkdownEditor', () => {
       await user.keyboard('{Enter}');
       expect(exec).toHaveBeenCalledWith('insertText', false, `[@Ada Lovelace](mention:${ADA}) `);
     });
+  });
+});
+
+describe('MarkdownEditor attachments (#701)', () => {
+  afterEach(cleanup);
+
+  const field = () => screen.getByRole('textbox', { name: 'Add a comment' }) as HTMLTextAreaElement;
+  const shot = new File(['x'], 'shot.png', { type: 'image/png' });
+  const paste = (files: File[]) =>
+    fireEvent.paste(field(), { clipboardData: { files, types: ['Files'], getData: () => '' } });
+
+  it('uploads a pasted file and puts its Markdown where the caret was, though the text was typed into since', async () => {
+    let done: (markdown: string) => void = () => {};
+    const attach = vi.fn(() => new Promise<string>((resolve) => (done = resolve)));
+    const onUploading = vi.fn();
+    const user = userEvent.setup();
+    render(<Host initial="Hello" attach={attach} onUploadingChange={onUploading} />);
+    field().focus();
+    field().setSelectionRange(5, 5);
+    paste([shot]);
+
+    await vi.waitFor(() => expect(attach).toHaveBeenCalledWith(shot));
+    expect(screen.getByText('Attaching a file…')).toBeDefined();
+    expect(onUploading).toHaveBeenLastCalledWith(true);
+    await user.type(field(), 'Say: ', { initialSelectionStart: 0, initialSelectionEnd: 0 });
+    await act(async () => done('![shot](/api/attachments/1)'));
+
+    expect(field().value).toBe('Say: Hello\n\n![shot](/api/attachments/1)\n');
+    expect(screen.queryByText('Attaching a file…')).toBeNull();
+    expect(onUploading).toHaveBeenLastCalledWith(false);
+  });
+
+  it('leaves the caret with what was typed while the file was on its way', async () => {
+    let done: (markdown: string) => void = () => {};
+    const attach = vi.fn(() => new Promise<string>((resolve) => (done = resolve)));
+    const user = userEvent.setup();
+    render(<Host attach={attach} />);
+    field().focus();
+    paste([shot]);
+    await vi.waitFor(() => expect(attach).toHaveBeenCalled());
+    await user.keyboard('This crashes when');
+    await act(async () => done('![shot](x)'));
+    await user.keyboard(' I click');
+    expect(field().value).toBe('![shot](x)\n\nThis crashes when I click');
+  });
+
+  it('refuses a file let go beside the field, so the page stays', () => {
+    render(<Host attach={vi.fn()} />);
+    const dataTransfer = { files: [shot], types: ['Files'], dropEffect: 'copy' };
+    expect(fireEvent.dragOver(document.body, { dataTransfer })).toBe(false);
+    expect(dataTransfer.dropEffect).toBe('none');
+    expect(fireEvent.drop(document.body, { dataTransfer })).toBe(false);
+    expect(fireEvent.drop(document.body, { dataTransfer: { types: ['text/plain'] } })).toBe(true);
+  });
+
+  it('adds dropped files one after another, in order, and leaves out one that failed', async () => {
+    const attach = vi.fn(async (file: File) => (file.name === 'bad' ? null : `[${file.name}](x)`));
+    render(<Host attach={attach} />);
+    const files = [new File(['1'], 'one'), new File(['2'], 'bad'), new File(['3'], 'two')];
+    fireEvent.drop(field(), { dataTransfer: { files, types: ['Files'] } });
+    await vi.waitFor(() => expect(field().value).toBe('[one](x)\n\n[two](x)\n'));
+  });
+
+  it('takes no files without somewhere to send them, or when it is read only', () => {
+    const attach = vi.fn();
+    render(<Host attach={attach} readOnly />);
+    paste([shot]);
+    fireEvent.drop(field(), { dataTransfer: { files: [shot], types: ['Files'] } });
+    expect(attach).not.toHaveBeenCalled();
+  });
+
+  it('opens the file dialog from the "/" menu, and offers it only with somewhere to send', async () => {
+    const user = userEvent.setup();
+    const click = vi.spyOn(HTMLInputElement.prototype, 'click').mockImplementation(() => {});
+    render(<Host attach={vi.fn()} />);
+    await user.type(field(), '/attach');
+    await user.click(screen.getByRole('option', { name: /Attach a file/ }));
+    expect(click).toHaveBeenCalledOnce();
+    expect(field().value).toBe('');
+    click.mockRestore();
+
+    cleanup();
+    render(<Host />);
+    await user.type(field(), '/attach');
+    expect(screen.queryByRole('option', { name: /Attach a file/ })).toBeNull();
   });
 });

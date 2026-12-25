@@ -1,23 +1,31 @@
 'use client';
 
 import {
+  IconArchive,
+  IconArchiveOff,
   IconArrowsExchange,
   IconBell,
   IconBellOff,
   IconCopy,
+  IconCopyPlus,
   IconDots,
+  IconGitBranch,
   IconInbox,
   IconLink,
+  IconMarkdown,
   IconSparkles,
   IconSquareRounded,
+  IconTrash,
 } from '@tabler/icons-react';
 import { useState } from 'react';
 import { relationActions } from '../lib/issue/relations';
 import { useIssueCopy } from '../lib/issue/use-issue-copy';
+import { useIssueLifecycle } from '../lib/issue/use-issue-lifecycle';
 import { useIssueSubscription } from '../lib/notification/use-subscription';
-import { NEEDS_CONNECTION_TEXT } from '../lib/sync/connection-guard';
+import { useNeedsConnectionText } from '../lib/sync/use-needs-connection-text';
 import { Button } from './button';
 import { useOpenCommandStep } from './command-menu-provider';
+import { DeleteIssueDialog } from './delete-issue-dialog';
 import { IconButton } from './icon-button';
 import { parentIcons, useParentSteps } from './issue-parent-commands';
 import { relationIcons, useRelationSteps } from './issue-relation-commands';
@@ -41,6 +49,7 @@ type Props = {
  * offline; the ID can only be copied once the server has numbered the issue.
  */
 export function IssueHeaderRow({ issueId, issueKey, workspace }: Props) {
+  const needsConnection = useNeedsConnectionText();
   const [open, setOpen] = useState(false);
   const copy = useIssueCopy(issueId, workspace);
   const subscription = useIssueSubscription(issueId, issueKey);
@@ -48,6 +57,8 @@ export function IssueHeaderRow({ issueId, issueKey, workspace }: Props) {
   const relationSteps = useRelationSteps(issueId);
   const parentSteps = useParentSteps(issueId);
   const openStep = useOpenCommandStep();
+  const lifecycle = useIssueLifecycle(issueId, workspace);
+  const [deleting, setDeleting] = useState(false);
   const defaults = new Set(targets.map(({ team }) => team.default_project_id));
   const projectItems: MenuItem[] = projectSections(targets, online).flatMap(({ items }) =>
     items.map((item) => ({
@@ -67,11 +78,7 @@ export function IssueHeaderRow({ issueId, issueKey, workspace }: Props) {
             icon: IconArrowsExchange,
             disabled: copy?.id == null || !canEdit || !online,
             disabledReason:
-              copy?.id == null
-                ? 'The ID comes when the issue has synced'
-                : canEdit
-                  ? NEEDS_CONNECTION_TEXT
-                  : 'Sync stopped',
+              copy?.id == null ? 'The ID comes when the issue has synced' : canEdit ? needsConnection : 'Sync stopped',
             submenu: projectItems,
           },
         ]
@@ -116,18 +123,56 @@ export function IssueHeaderRow({ issueId, issueKey, workspace }: Props) {
       onSelect: () => copy?.copyId(),
     },
     { id: 'copy-link', label: 'Copy link', icon: IconLink, onSelect: () => copy?.copyLink() },
+    {
+      id: 'copy-branch',
+      label: 'Copy git branch name',
+      icon: IconGitBranch,
+      shortcut: 'issue.copy-branch',
+      disabled: copy?.id == null,
+      disabledReason: 'The ID comes when the issue has synced',
+      onSelect: () => copy?.copyBranch(),
+    },
+    { id: 'copy-markdown', label: 'Copy as Markdown', icon: IconMarkdown, onSelect: () => copy?.copyMarkdown() },
     { id: 'copy-prompt', label: 'Copy prompt', icon: IconSparkles, onSelect: () => copy?.copyPrompt() },
   ];
+  // Duplicate, archive and delete (#697): not while the person can't change the issue.
+  const life: MenuItem[] = lifecycle.canEdit
+    ? [
+        { id: 'duplicate', label: 'Duplicate', icon: IconCopyPlus, onSelect: () => lifecycle.duplicate(false) },
+        ...(lifecycle.subIssues > 0
+          ? [
+              {
+                id: 'duplicate-all',
+                label: 'Duplicate with sub-issues',
+                icon: IconCopyPlus,
+                onSelect: () => lifecycle.duplicate(true),
+              },
+            ]
+          : []),
+        lifecycle.archived
+          ? { id: 'unarchive', label: 'Unarchive', icon: IconArchiveOff, onSelect: lifecycle.unarchive }
+          : { id: 'archive', label: 'Archive', icon: IconArchive, onSelect: lifecycle.archive },
+        {
+          id: 'delete',
+          label: 'Delete…',
+          icon: IconTrash,
+          // After the menu has closed, so the dialog doesn't open while the menu still holds focus.
+          onSelect: () => window.setTimeout(() => setDeleting(true), 0),
+        },
+      ]
+    : [];
   const groups = [
     ...(move.length > 0 ? [{ id: 'move', items: move }] : []),
     ...(relate.length > 0 ? [{ id: 'relate', items: relate }] : []),
     ...(parent.length > 0 ? [{ id: 'parent', items: parent }] : []),
+    ...(life.length > 0 ? [{ id: 'life', items: life }] : []),
   ];
   const items: MenuItems = groups.length > 0 ? [...groups, { id: 'copy', items: copyItems }] : copyItems;
 
   return (
-    <div className="flex h-24 items-center gap-8">
-      <p className="flex-1 text-small text-text-tertiary">{issueKey}</p>
+    // On a narrow screen the buttons wrap under the ID; 20 px between the lines keeps their 44 px hit areas apart.
+    <div className="flex min-h-24 flex-wrap items-center justify-end gap-x-8 gap-y-20">
+      <p className="flex-1 whitespace-nowrap text-small text-text-tertiary">{issueKey}</p>
       {subscription.subscribed !== null && (
         // The label is the action and changes with the state, so the button needs no pressed state of its own. It stays
         // the same element, so focus stays on it after it is pressed. Without a running sync it is `aria-disabled`.
@@ -153,6 +198,14 @@ export function IssueHeaderRow({ issueId, issueKey, workspace }: Props) {
         trigger={<IconButton icon={IconDots} label="More" size="small" data-issue-menu="" />}
       />
       {dialog}
+      <DeleteIssueDialog
+        open={deleting}
+        onOpenChange={setDeleting}
+        title={`Delete ${issueKey}?`}
+        count={1}
+        subIssues={lifecycle.subIssues}
+        onConfirm={lifecycle.remove}
+      />
     </div>
   );
 }

@@ -41,6 +41,8 @@ export const OPEN = id('c1');
 export const SECRET = id('c2');
 export const ARCHIVED = id('c3');
 export const OTHER = id('c4'); // a project of the other team
+/** An initiative holding all four projects. */
+export const INITIATIVE = id('d1');
 
 export type Person = typeof OLGA | typeof ANA | typeof BEN | typeof CAL | typeof DEE | typeof EVE;
 export const PEOPLE = { OLGA, ANA, BEN, CAL, DEE, EVE } as const;
@@ -86,12 +88,20 @@ export const NOTIFICATIONS = {
   benOpen: nid(98),
   anaSubscription: nid(99),
   anaSwitch: nid(100),
+  anaReminder: nid(115),
 } as const;
 
 /** The collapsed list groups (#449): Ana's own, and Ben's, which Ana never receives. */
 export const GROUP_COLLAPSE = {
   ana: nid(110),
   ben: nid(111),
+} as const;
+
+/** Favorites (#699): Ana's of an issue of the private project and of one of the open one, and Ben's. */
+export const FAVORITES = {
+  anaSecret: nid(112),
+  anaOpen: nid(113),
+  ben: nid(114),
 } as const;
 
 /** A row of the world, and where it is: the scope columns the server filters by. */
@@ -381,7 +391,40 @@ export function createWorld(): LeakServer {
     project: OPEN,
     refProject: SECRET,
   });
-  server.add('label', { id: id('f1'), workspace_id: W, name: 'Bug', color: 'red', created_at: at, updated_at: at });
+  // An initiative (#709) is the whole workspace's; its link to a project is in that project's scope, so nobody learns
+  // of a project through it.
+  server.add('initiative', {
+    id: INITIATIVE,
+    workspace_id: W,
+    name: 'Initiative of the workspace',
+    description: '',
+    icon: null,
+    color: null,
+    status: 'active',
+    owner_id: OLGA,
+    creator_id: OLGA,
+    target_date: null,
+    created_at: at,
+    updated_at: at,
+  });
+  for (const [index, projectId] of [OPEN, SECRET, ARCHIVED, OTHER].entries()) {
+    server.add(
+      'initiative_project',
+      { id: nid(80 + index), workspace_id: W, initiative_id: INITIATIVE, project_id: projectId, created_at: at },
+      { project: projectId },
+    );
+  }
+  server.add('label', {
+    id: id('f1'),
+    workspace_id: W,
+    name: 'Bug',
+    color: 'red',
+    description: '',
+    parent_id: null,
+    is_group: false,
+    created_at: at,
+    updated_at: at,
+  });
 
   // Saved views: personal ones in the user scope (Ana's is a view of the private project, Ben's of the team), and ones
   // shared with a team in the team scope (#444).
@@ -436,6 +479,10 @@ export function createWorld(): LeakServer {
     user: ANA,
     project: SECRET,
   });
+  server.add('issue_reminder', base.reminder(NOTIFICATIONS.anaReminder, ISSUES.mineSecret), {
+    user: ANA,
+    project: SECRET,
+  });
   server.add('notification_preference', base.preference(NOTIFICATIONS.anaSwitch), { user: ANA });
   server.add('group_collapse', base.collapse(GROUP_COLLAPSE.ana), { user: ANA });
   server.add(
@@ -443,6 +490,9 @@ export function createWorld(): LeakServer {
     { ...base.collapse(GROUP_COLLAPSE.ben), user_id: BEN, status: 'canceled', collapsed: false },
     { user: BEN },
   );
+  server.add('favorite', base.favorite(FAVORITES.anaSecret, ISSUES.secret), { user: ANA });
+  server.add('favorite', base.favorite(FAVORITES.anaOpen, ISSUES.open, { position: 2 }), { user: ANA });
+  server.add('favorite', { ...base.favorite(FAVORITES.ben, ISSUES.open), user_id: BEN }, { user: BEN });
 
   // Moves: an issue that left the private project for the open one, and one that went the other way. Its old ID is an
   // alias that names the other project (a reference scope), and its move entry has a reference per side.

@@ -6,6 +6,7 @@ import type { SyncChange, SyncRow } from '@thrustq/shared';
 import { Dexie } from 'dexie';
 import { IDBFactory, IDBKeyRange } from 'fake-indexeddb';
 import type { PullChanges } from './confirmed-copy';
+import { clearJournals } from './journal';
 
 /** Points Dexie and the global `indexedDB` at a new, empty fake IndexedDB. */
 export function useFreshIndexedDb(): IDBFactory {
@@ -13,7 +14,24 @@ export function useFreshIndexedDb(): IDBFactory {
   Dexie.dependencies.indexedDB = factory;
   Dexie.dependencies.IDBKeyRange = IDBKeyRange;
   globalThis.indexedDB = factory;
+  // The journal of the databases that are now gone (tests with a DOM share one `localStorage` per file).
+  if (typeof window !== 'undefined') clearJournals();
   return factory;
+}
+
+/** A `localStorage` of its own, for tests without a DOM (Node has none that works). */
+export function memoryStorage(): Storage {
+  const items = new Map<string, string>();
+  return {
+    get length() {
+      return items.size;
+    },
+    key: (index) => [...items.keys()][index] ?? null,
+    getItem: (key) => items.get(key) ?? null,
+    setItem: (key, value) => void items.set(key, String(value)),
+    removeItem: (key) => void items.delete(key),
+    clear: () => items.clear(),
+  };
 }
 
 /** `01939000-0000-7000-8000-000000000<suffix>`, the cast's IDs. */
@@ -65,10 +83,23 @@ export const rows = {
     workspace_id: WORKSPACE,
     name: 'Web',
     default_project_id: WEB,
+    access: 'private',
+    parent_id: null,
+    estimate_scale: 'none',
     cycles_enabled: false,
     cycle_length_weeks: 2,
     cycle_start_weekday: 1,
     cycle_settings_by: null,
+    cycle_cooldown_weeks: 0,
+    cycle_auto_add: false,
+    auto_close_months: null,
+    auto_archive_months: null,
+    lifecycle_settings_by: null,
+    triage_enabled: false,
+    sla_urgent_hours: null,
+    sla_high_hours: null,
+    sla_medium_hours: null,
+    sla_low_hours: null,
     created_at: at,
     updated_at: at,
   }),
@@ -86,6 +117,7 @@ export const rows = {
     name: null,
     starts_on: '2026-12-14',
     ends_on: '2026-12-27',
+    description: '',
     created_at: at,
   }),
   project: (projectId: string, prefix: string): SyncRow<'project'> => ({
@@ -96,6 +128,14 @@ export const rows = {
     prefix,
     access: 'public',
     archived_at: null,
+    description: '',
+    icon: null,
+    color: null,
+    status: 'backlog',
+    priority: 'none',
+    lead_id: null,
+    start_date: null,
+    target_date: null,
     created_at: at,
     updated_at: at,
   }),
@@ -119,6 +159,15 @@ export const rows = {
     parent_id: null,
     due_date: null,
     cycle_id: null,
+    milestone_id: null,
+    status_id: null,
+    estimate: null,
+    completed_at: null,
+    archived_at: null,
+    sla_started_at: null,
+    sla_breaches_at: null,
+    sla_completed_at: null,
+    snoozed_until: null,
     created_at: at,
     updated_at: at,
   }),
@@ -161,6 +210,16 @@ export const rows = {
     comment_id: null,
     data: {},
     read_at: null,
+    snoozed_until: null,
+    created_at: at,
+  }),
+  /** Ana's reminder on `issueId`, far ahead. */
+  reminder: (rowId: string, issueId: string): SyncRow<'issue_reminder'> => ({
+    id: rowId,
+    workspace_id: WORKSPACE,
+    user_id: ANA,
+    issue_id: issueId,
+    remind_at: '2099-01-01T09:00:00.000Z',
     created_at: at,
   }),
   /** Ana's manual unsubscribe from `issueId`. */
@@ -188,12 +247,56 @@ export const rows = {
     status: 'backlog',
     collapsed: true,
   }),
+  /** A favorite of Ana's: an issue, first in the list, unless another target is named. */
+  favorite: (
+    rowId: string,
+    targetId: string,
+    { kind = 'issue', position = 1 }: { kind?: SyncRow<'favorite'>['kind']; position?: number } = {},
+  ): SyncRow<'favorite'> => ({
+    id: rowId,
+    workspace_id: WORKSPACE,
+    user_id: ANA,
+    kind,
+    target_id: targetId,
+    position,
+  }),
+  /** A template of the workspace with nothing preset, unless overridden. */
+  template: (rowId: string, overrides: Partial<SyncRow<'issue_template'>> = {}): SyncRow<'issue_template'> => ({
+    id: rowId,
+    workspace_id: WORKSPACE,
+    team_id: null,
+    name: 'Bug report',
+    title: '',
+    description: '',
+    status: null,
+    status_id: null,
+    priority: null,
+    assignee_id: null,
+    label_ids: [],
+    project_id: null,
+    due_in_days: null,
+    estimate: null,
+    sub_issues: [],
+    repeat_unit: null,
+    repeat_every: null,
+    repeat_from: null,
+    repeat_next: null,
+    repeat_last: null,
+    repeat_by: null,
+    created_by: ANA,
+    created_at: at,
+    updated_at: at,
+    ...overrides,
+  }),
   comment: (commentId: string, issueId: string): SyncRow<'comment'> => ({
     id: commentId,
     issue_id: issueId,
     author_id: ANA,
     body: 'Hi',
     edited_at: null,
+    parent_id: null,
+    resolved_at: null,
+    resolved_by: null,
     created_at: at,
   }),
   event: (eventId: string, issueId: string): SyncRow<'activity_event'> => ({
@@ -219,6 +322,68 @@ export const rows = {
     assigned_at: at,
     assignment_seen_at: null,
   }),
+  /** A document of the workspace unless a team or project is given. */
+  document: (documentId: string, overrides: Partial<SyncRow<'document'>> = {}): SyncRow<'document'> => ({
+    id: documentId,
+    workspace_id: WORKSPACE,
+    team_id: null,
+    project_id: null,
+    parent_id: null,
+    title: 'A document',
+    content: '',
+    content_version: 0,
+    creator_id: ANA,
+    updated_by: ANA,
+    icon: null,
+    color: null,
+    reactions: [],
+    created_at: at,
+    updated_at: at,
+    ...overrides,
+  }),
+  /** A document template of the workspace unless a team is given. */
+  documentTemplate: (
+    templateId: string,
+    overrides: Partial<SyncRow<'document_template'>> = {},
+  ): SyncRow<'document_template'> => ({
+    id: templateId,
+    workspace_id: WORKSPACE,
+    team_id: null,
+    name: 'A template',
+    title: 'Untitled',
+    content: '',
+    icon: null,
+    color: null,
+    created_by: ANA,
+    created_at: at,
+    updated_at: at,
+    ...overrides,
+  }),
+  /** A dashboard of Ana's: personal unless `shared_with_team_id` is given. */
+  dashboard: (dashboardId: string, overrides: Partial<SyncRow<'dashboard'>> = {}): SyncRow<'dashboard'> => ({
+    id: dashboardId,
+    user_id: ANA,
+    workspace_id: WORKSPACE,
+    name: 'A dashboard',
+    shared_with_team_id: null,
+    charts: [],
+    created_at: at,
+    updated_at: at,
+    ...overrides,
+  }),
+  documentComment: (commentId: string, documentId: string): SyncRow<'document_comment'> => ({
+    id: commentId,
+    workspace_id: WORKSPACE,
+    document_id: documentId,
+    parent_id: null,
+    author_id: ANA,
+    body: 'A comment',
+    reactions: [],
+    edited_at: null,
+    resolved_at: null,
+    resolved_by: null,
+    created_at: at,
+  }),
   /** A saved view of Ana's: personal unless `shared_with_team_id` is given. */
   savedView: (viewId: string, overrides: Partial<SyncRow<'saved_view'>> = {}): SyncRow<'saved_view'> => ({
     id: viewId,
@@ -231,6 +396,7 @@ export const rows = {
     shared_with_team_id: null,
     filters: {},
     layout: 'list',
+    display: null,
     created_at: at,
     updated_at: at,
     ...overrides,

@@ -16,14 +16,14 @@ export class WorkspaceMemberController {
 
   /**
    * The impact of removing a person from the workspace, for the confirm dialog (F15): how many projects they would
-   * lose and how many issues would be unassigned (D9). A dry run of the removal: nothing changes. Owners
+   * lose and how many issues would be unassigned (D9). A dry run of the removal: nothing changes. Owners and admins
    * only. Online, like the mutation.
    */
   @Get(':workspaceId/members/:userId/removal-impact')
   @Header('Cache-Control', 'no-store')
   @ApiOkResponse({ standardSchema: workspaceMemberRemovalImpactSchema })
   @ApiUnauthorizedResponse({ description: 'Not signed in' })
-  @ApiForbiddenResponse({ description: 'The person is a member of the workspace but not an owner (D3)' })
+  @ApiForbiddenResponse({ description: 'The person is a member or guest, or an admin asking about an owner' })
   @ApiNotFoundResponse({ description: 'No such workspace, or the person is not a current member of it' })
   removalImpact(
     @SignedIn() signedIn: RequestUser,

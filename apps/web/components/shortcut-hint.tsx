@@ -14,6 +14,7 @@ type Props = { shortcut: ShortcutId; className?: string };
  */
 export function ShortcutHint({ shortcut, className }: Props) {
   const { text } = useShortcutHint(shortcut);
+  if (!text) return null;
   return (
     <span
       aria-hidden

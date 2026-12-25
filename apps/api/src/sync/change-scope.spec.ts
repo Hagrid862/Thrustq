@@ -10,8 +10,10 @@ import {
   comment,
   issue,
   issueAlias,
+  reaction,
   savedView,
   teamMember,
+  teamStatus,
 } from '../database/schema.js';
 import { scopeVisibleTo } from '../permission/visibility.js';
 import { hasTestDatabase, setupTestDatabase } from '../test/database.js';
@@ -20,17 +22,35 @@ import {
   createActivityEventRef,
   createComment,
   createCycle,
+  createDashboard,
+  createDocument,
+  createDocumentComment,
+  createDocumentTemplate,
+  createFavorite,
+  createGitSettings,
   createGroupCollapse,
+  createInitiative,
+  createInitiativeProject,
+  createInitiativeUpdate,
   createIssue,
   createIssueAlias,
+  createIssueGitLink,
   createIssueLabel,
   createIssueRelation,
+  createIssueReminder,
   createIssueSubscription,
+  createIssueTemplate,
   createLabel,
+  createMilestone,
   createNotification,
   createNotificationPreference,
+  createPageNotification,
+  createPageSubscription,
   createProject,
   createProjectMember,
+  createProjectUpdate,
+  createProjectUpdateComment,
+  createProjectUpdateReaction,
   createSavedView,
   createTeam,
   createTeamMember,
@@ -110,6 +130,19 @@ describe.runIf(hasTestDatabase)('change writer: scopes', () => {
       const theCycle = await createCycle(db, { teamId: team.id });
       const project = await createProject(db, { teamId: team.id, access: 'private' });
       const projectMember = await createProjectMember(db, { projectId: project.id, userId: member.userId });
+      const theMilestone = await createMilestone(db, { projectId: project.id });
+      const projectUpdate = await createProjectUpdate(db, { projectId: project.id, authorId: owner.userId });
+      const updateComment = await createProjectUpdateComment(db, {
+        projectUpdateId: projectUpdate.id,
+        authorId: owner.userId,
+      });
+      const updateReaction = await createProjectUpdateReaction(db, {
+        projectUpdateId: projectUpdate.id,
+        userId: owner.userId,
+      });
+      const goal = await createInitiative(db, { workspaceId, creatorId: owner.userId });
+      const goalProject = await createInitiativeProject(db, { initiativeId: goal.id, projectId: project.id });
+      const goalUpdate = await createInitiativeUpdate(db, { initiativeId: goal.id, authorId: owner.userId });
       const theIssue = await createIssue(db, {
         projectId: project.id,
         creatorId: owner.userId,
@@ -128,8 +161,30 @@ describe.runIf(hasTestDatabase)('change writer: scopes', () => {
       const view = await createSavedView(db, { userId: member.userId, workspaceId });
       const theNotification = await createNotification(db, { issueId: theIssue.id, userId: member.userId });
       const subscription = await createIssueSubscription(db, { issueId: theIssue.id, userId: member.userId });
+      const reminder = await createIssueReminder(db, { issueId: theIssue.id, userId: member.userId });
       const preference = await createNotificationPreference(db, { userId: member.userId, workspaceId });
+      const pageNote = await createPageNotification(db, {
+        userId: member.userId,
+        workspaceId,
+        initiativeId: goal.id,
+      });
+      const pageFollow = await createPageSubscription(db, {
+        userId: member.userId,
+        workspaceId,
+        initiativeId: goal.id,
+      });
       const collapse = await createGroupCollapse(db, { userId: member.userId, workspaceId });
+      const kept = await createFavorite(db, { userId: member.userId, workspaceId, targetId: theIssue.id });
+      const gitLink = await createIssueGitLink(db, { issueId: theIssue.id });
+      const gitSettings = await createGitSettings(db, { workspaceId });
+      const template = await createIssueTemplate(db, {
+        workspaceId,
+        createdBy: owner.userId,
+        teamId: team.id,
+        projectId: project.id,
+      });
+      const theDocument = await createDocument(db, { workspaceId, creatorId: owner.userId, projectId: project.id });
+      const documentComment = await createDocumentComment(db, { documentId: theDocument.id });
       const [marker] = await db.select().from(assignmentMarker).where(eq(assignmentMarker.issueId, theIssue.id));
       if (!currentAlias || !marker) throw new Error('fixture: createIssue writes the alias and the marker');
       return {
@@ -140,6 +195,13 @@ describe.runIf(hasTestDatabase)('change writer: scopes', () => {
         cycle: theCycle,
         project,
         projectMember,
+        milestone: theMilestone,
+        projectUpdate,
+        updateComment,
+        updateReaction,
+        goal,
+        goalProject,
+        goalUpdate,
         issue: theIssue,
         currentAlias,
         oldAlias,
@@ -153,8 +215,17 @@ describe.runIf(hasTestDatabase)('change writer: scopes', () => {
         view,
         notification: theNotification,
         subscription,
+        reminder,
         preference,
+        pageNote,
+        pageFollow,
         collapse,
+        kept,
+        gitLink,
+        gitSettings,
+        template,
+        document: theDocument,
+        documentComment,
       };
     }
 
@@ -199,11 +270,46 @@ describe.runIf(hasTestDatabase)('change writer: scopes', () => {
       team_member: async () => {
         expect(await upserted('team_member', f.member.id, f.workspaceId)).toMatchObject(scope({ teamId: f.team.id }));
       },
+      team_status: async () => {
+        const [row] = await database.db.select().from(teamStatus).where(eq(teamStatus.teamId, f.team.id)).limit(1);
+        expect(await upserted('team_status', row?.id ?? '', f.workspaceId)).toMatchObject(scope({ teamId: f.team.id }));
+      },
       cycle: async () => {
         expect(await upserted('cycle', f.cycle.id, f.workspaceId)).toMatchObject(scope({ teamId: f.team.id }));
       },
       project: async () => {
         expect(await upserted('project', f.project.id, f.workspaceId)).toMatchObject(
+          scope({ projectId: f.project.id }),
+        );
+      },
+      milestone: async () => {
+        expect(await upserted('milestone', f.milestone.id, f.workspaceId)).toMatchObject(
+          scope({ projectId: f.project.id }),
+        );
+      },
+      project_update: async () => {
+        expect(await upserted('project_update', f.projectUpdate.id, f.workspaceId)).toMatchObject(
+          scope({ projectId: f.project.id }),
+        );
+      },
+      initiative: async () => {
+        expect(await upserted('initiative', f.goal.id, f.workspaceId)).toMatchObject(scope());
+      },
+      initiative_project: async () => {
+        expect(await upserted('initiative_project', f.goalProject.id, f.workspaceId)).toMatchObject(
+          scope({ projectId: f.project.id }),
+        );
+      },
+      initiative_update: async () => {
+        expect(await upserted('initiative_update', f.goalUpdate.id, f.workspaceId)).toMatchObject(scope());
+      },
+      project_update_comment: async () => {
+        expect(await upserted('project_update_comment', f.updateComment.id, f.workspaceId)).toMatchObject(
+          scope({ projectId: f.project.id }),
+        );
+      },
+      project_update_reaction: async () => {
+        expect(await upserted('project_update_reaction', f.updateReaction.id, f.workspaceId)).toMatchObject(
           scope({ projectId: f.project.id }),
         );
       },
@@ -247,6 +353,15 @@ describe.runIf(hasTestDatabase)('change writer: scopes', () => {
       },
       comment: async () => {
         expect(await upserted('comment', f.comment.id, f.workspaceId)).toMatchObject(
+          scope({ projectId: f.project.id }),
+        );
+      },
+      reaction: async () => {
+        const [made] = await database.db
+          .insert(reaction)
+          .values({ issueId: f.issue.id, commentId: f.comment.id, userId: f.owner.userId, emoji: '👍' })
+          .returning();
+        expect(await upserted('reaction', made?.id ?? '', f.workspaceId)).toMatchObject(
           scope({ projectId: f.project.id }),
         );
       },
@@ -301,9 +416,26 @@ describe.runIf(hasTestDatabase)('change writer: scopes', () => {
           scope({ userId: f.member.userId }),
         );
       },
+      // Personal: the creator's. Shared: the team's, with no person (#777).
+      dashboard: async () => {
+        const db = database.db;
+        const own = await createDashboard(db, { userId: f.member.userId, workspaceId: f.workspaceId });
+        expect(await upserted('dashboard', own.id, f.workspaceId)).toMatchObject(scope({ userId: f.member.userId }));
+        const shared = await createDashboard(db, {
+          userId: f.member.userId,
+          workspaceId: f.workspaceId,
+          sharedWithTeamId: f.team.id,
+        });
+        expect(await upserted('dashboard', shared.id, f.workspaceId)).toMatchObject(scope({ teamId: f.team.id }));
+      },
       // The person's own, like a marker: `user_id` and the issue's project.
       notification: async () => {
         expect(await upserted('notification', f.notification.id, f.workspaceId)).toMatchObject(
+          scope({ projectId: f.project.id, userId: f.member.userId }),
+        );
+      },
+      issue_reminder: async () => {
+        expect(await upserted('issue_reminder', f.reminder.id, f.workspaceId)).toMatchObject(
           scope({ projectId: f.project.id, userId: f.member.userId }),
         );
       },
@@ -322,6 +454,75 @@ describe.runIf(hasTestDatabase)('change writer: scopes', () => {
       group_collapse: async () => {
         expect(await upserted('group_collapse', f.collapse.id, f.workspaceId)).toMatchObject(
           scope({ userId: f.member.userId }),
+        );
+      },
+      // An initiative's names no project: only the person.
+      page_notification: async () => {
+        expect(await upserted('page_notification', f.pageNote.id, f.workspaceId)).toMatchObject(
+          scope({ userId: f.member.userId }),
+        );
+      },
+      page_subscription: async () => {
+        expect(await upserted('page_subscription', f.pageFollow.id, f.workspaceId)).toMatchObject(
+          scope({ userId: f.member.userId }),
+        );
+      },
+      // The same (#699): a favorite names no project.
+      favorite: async () => {
+        expect(await upserted('favorite', f.kept.id, f.workspaceId)).toMatchObject(scope({ userId: f.member.userId }));
+      },
+      // Under the issue, like a label (#693).
+      issue_git_link: async () => {
+        expect(await upserted('issue_git_link', f.gitLink.id, f.workspaceId)).toMatchObject(
+          scope({ projectId: f.project.id }),
+        );
+      },
+      git_settings: async () => {
+        expect(await upserted('git_settings', f.gitSettings.id, f.workspaceId)).toMatchObject(scope());
+      },
+      // The project it names, else its team, else the workspace (#703).
+      issue_template: async () => {
+        expect(await upserted('issue_template', f.template.id, f.workspaceId)).toMatchObject(
+          scope({ projectId: f.project.id }),
+        );
+        const createdBy = f.owner.userId;
+        const teams = await createIssueTemplate(database.db, {
+          workspaceId: f.workspaceId,
+          createdBy,
+          teamId: f.team.id,
+        });
+        expect(await upserted('issue_template', teams.id, f.workspaceId)).toMatchObject(scope({ teamId: f.team.id }));
+        const everyones = await createIssueTemplate(database.db, { workspaceId: f.workspaceId, createdBy });
+        expect(await upserted('issue_template', everyones.id, f.workspaceId)).toMatchObject(scope());
+      },
+      // The team's, else the workspace's (#810).
+      document_template: async () => {
+        const createdBy = f.owner.userId;
+        const teams = await createDocumentTemplate(database.db, {
+          workspaceId: f.workspaceId,
+          createdBy,
+          teamId: f.team.id,
+        });
+        expect(await upserted('document_template', teams.id, f.workspaceId)).toMatchObject(
+          scope({ teamId: f.team.id }),
+        );
+        const everyones = await createDocumentTemplate(database.db, { workspaceId: f.workspaceId, createdBy });
+        expect(await upserted('document_template', everyones.id, f.workspaceId)).toMatchObject(scope());
+      },
+      // A document is where its place is: a project, a team, or the workspace (#710).
+      document: async () => {
+        expect(await upserted('document', f.document.id, f.workspaceId)).toMatchObject(
+          scope({ projectId: f.project.id }),
+        );
+        const teams = await createDocument(database.db, { workspaceId: f.workspaceId, teamId: f.team.id });
+        expect(await upserted('document', teams.id, f.workspaceId)).toMatchObject(scope({ teamId: f.team.id }));
+        const everyones = await createDocument(database.db, { workspaceId: f.workspaceId });
+        expect(await upserted('document', everyones.id, f.workspaceId)).toMatchObject(scope());
+      },
+      // Its comments are where it is.
+      document_comment: async () => {
+        expect(await upserted('document_comment', f.documentComment.id, f.workspaceId)).toMatchObject(
+          scope({ projectId: f.project.id }),
         );
       },
     };
@@ -381,17 +582,30 @@ describe.runIf(hasTestDatabase)('change writer: scopes', () => {
 
     it('registers the data model scopes', () => {
       const byScope = (wanted: string) => syncEntities.filter((entity) => syncScopeOf[entity] === wanted);
-      expect(byScope('workspace')).toEqual(['workspace', 'user', 'workspace_member', 'label']);
-      expect(byScope('team')).toEqual(['team', 'team_member', 'cycle']);
-      expect(byScope('shared')).toEqual(['saved_view']);
+      expect(byScope('workspace')).toEqual([
+        'workspace',
+        'user',
+        'workspace_member',
+        'label',
+        'initiative',
+        'initiative_update',
+        'git_settings',
+      ]);
+      expect(byScope('team')).toEqual(['team', 'team_member', 'team_status', 'cycle']);
+      expect(byScope('shared')).toEqual(['saved_view', 'dashboard']);
+      expect(byScope('template')).toEqual(['issue_template', 'document', 'document_comment', 'document_template']);
       expect(byScope('user')).toEqual([
         'assignment_marker',
         'notification',
+        'page_notification',
+        'page_subscription',
+        'issue_reminder',
         'issue_subscription',
         'notification_preference',
         'group_collapse',
+        'favorite',
       ]);
-      expect(scopeColumnRules.user).toMatchObject({ userId: 'always', teamId: 'never' });
+      expect(scopeColumnRules.user).toMatchObject({ userId: 'always', teamId: 'maybe' });
       expect(scopeColumnRules.shared).toMatchObject({ userId: 'maybe', teamId: 'maybe', refProjectId: 'never' });
     });
 

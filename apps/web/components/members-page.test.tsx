@@ -179,6 +179,27 @@ describe('MembersPage', () => {
     });
   });
 
+  describe('search (#700)', () => {
+    const names = () =>
+      within(screen.getByRole('list', { name: 'Members' }))
+        .queryAllByRole('listitem')
+        .map((item) => item.getAttribute('data-row'));
+
+    it('narrows the list by name or email while typing, and Escape brings everyone back', async () => {
+      const { user } = renderPage();
+      const search = screen.getByRole('searchbox', { name: 'Search members' });
+      await user.type(search, 'BEN@');
+      expect(names()).toEqual([BEN]);
+      expect(screen.getByRole('status').textContent).toBe('1 member found');
+      await user.clear(search);
+      await user.type(search, 'zzz');
+      expect(names()).toEqual([]);
+      expect(screen.getByText('No members match “zzz”.')).toBeTruthy();
+      await user.keyboard('{Escape}');
+      expect(names()).toEqual([ANA, BEN, CAL]);
+    });
+  });
+
   describe('pending invitations', () => {
     const invitation = (email: string | null, extra: object = {}) => ({
       id: id(email ?? 'link'),
@@ -233,11 +254,15 @@ describe('MembersPage', () => {
       button.focus();
       await user.keyboard('{Enter}');
       await screen.findByRole('menu', { name: 'Role of Ben' });
+      // Opened with the keyboard, the first row that can be picked is active, a moment after the menu appears.
+      await waitFor(() => expect(document.activeElement?.textContent).toBe('Owner'));
       // "Member" is Ben's own role and disabled: the arrows skip it.
       await user.keyboard('{ArrowDown}');
-      expect(document.activeElement?.textContent).toBe('Owner');
+      expect(document.activeElement?.textContent).toBe('Admin');
+      await user.keyboard('{ArrowDown}');
+      expect(document.activeElement?.textContent).toBe('Guest');
       await user.keyboard('{Enter}');
-      expect(mutate).toHaveBeenCalledWith('workspace_member.set_role', { user_id: BEN, role: 'owner' });
+      expect(mutate).toHaveBeenCalledWith('workspace_member.set_role', { user_id: BEN, role: 'guest' });
     });
 
     it('is also in the "⋯" menu as Change role, a submenu opened with the arrow key', async () => {
@@ -273,6 +298,8 @@ describe('MembersPage', () => {
       const member = await screen.findByRole('menuitem', { name: 'Member' });
       expect(member.getAttribute('aria-disabled')).toBe('true');
       expect(member.getAttribute('aria-description')).toBe('A workspace needs at least one owner');
+      // Also written in the menu, for whoever doesn't hover the greyed row.
+      expect(within(screen.getByRole('menu')).getByText('A workspace needs at least one owner')).toBeTruthy();
       await user.keyboard('{Escape}');
 
       await user.click(within(row('Ana')).getByRole('button', { name: 'More for Ana' }));
@@ -314,12 +341,57 @@ describe('MembersPage', () => {
     it('starts on Cancel, waits for the numbers, then removes with workspace_member.remove', async () => {
       const { user, mutate } = renderPage();
       const dialog = await openDialog(user);
-      expect(document.activeElement).toBe(within(dialog).getByRole('button', { name: 'Cancel' }));
+      await waitFor(() => expect(document.activeElement).toBe(within(dialog).getByRole('button', { name: 'Cancel' })));
       await within(dialog).findByText(/will lose access to 3 private projects/);
       await user.click(within(dialog).getByRole('button', { name: 'Remove Ben' }));
       expect(mutate).toHaveBeenCalledWith('workspace_member.remove', { user_id: BEN });
       await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
       expect(toast).toHaveBeenCalledWith('Ben was removed.');
+    });
+
+    const without = (store: Store, userId: string) =>
+      store.batch((tx) => {
+        tx.replaceConfirmed({
+          ...sidebarRows,
+          workspace_member: sidebarRows.workspace_member.filter((m) => m.user_id !== userId),
+        });
+      });
+
+    it('puts focus on the next row once the row is gone, not on the body', async () => {
+      const { user, store } = renderPage();
+      const dialog = await openDialog(user);
+      await within(dialog).findByText(/will lose access to 3 private projects/);
+      await user.click(within(dialog).getByRole('button', { name: 'Remove Ben' }));
+      await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+      act(() => without(store, BEN));
+      await waitFor(() =>
+        expect(document.activeElement).toBe(within(row('Cal')).getByRole('button', { name: /change role of Cal/ })),
+      );
+    });
+
+    it('does the same when the row goes while the dialog is still up', async () => {
+      const store = sidebarStore();
+      const fake = fakeEngine();
+      fake.mutate.mockImplementation(async () => {
+        act(() => without(store, BEN));
+        return { mutationId: id('f1'), settled: Promise.resolve({ status: 'applied', result: {} }) };
+      });
+      const { user } = renderPage({ store, fake });
+      const dialog = await openDialog(user);
+      await within(dialog).findByText(/will lose access to 3 private projects/);
+      await user.click(within(dialog).getByRole('button', { name: 'Remove Ben' }));
+      await waitFor(() =>
+        expect(document.activeElement).toBe(within(row('Cal')).getByRole('button', { name: /change role of Cal/ })),
+      );
+    });
+
+    it('leaves focus on blank space when the person went there before someone else removed the row', async () => {
+      const { user, store } = renderPage();
+      within(row('Ben')).getByRole('button', { name: 'More for Ben' }).focus();
+      await user.click(document.body);
+      act(() => without(store, BEN));
+      await act(() => new Promise((resolve) => setTimeout(resolve, 30)));
+      expect(document.activeElement).toBe(document.body);
     });
 
     it('does not remove before the impact is known', async () => {
@@ -374,7 +446,9 @@ describe('MembersPage', () => {
       act(() => fake.setStatus({ ...IDLE, state: 'offline' }));
       await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
       expect(toast).toHaveBeenCalledWith('Ben will be removed when the connection is back.');
-      expect(document.activeElement).toBe(within(row('Ben')).getByRole('button', { name: 'More for Ben' }));
+      await waitFor(() =>
+        expect(document.activeElement).toBe(within(row('Ben')).getByRole('button', { name: 'More for Ben' })),
+      );
     });
 
     it('closes with another notice when sync stops after Confirm, which never answers', async () => {
@@ -428,7 +502,8 @@ describe('MembersPage', () => {
       const more = within(row('Ben')).getByRole('button', { name: 'More for Ben' });
       more.focus();
       await user.keyboard('{Enter}');
-      // Change role is first; Remove Ben is behind the divider.
+      // Change role is first and takes the focus a moment after the menu appears; Remove Ben is behind the divider.
+      await waitFor(() => expect(document.activeElement?.textContent).toBe('Change role'));
       await user.keyboard('{ArrowDown}');
       expect(document.activeElement?.textContent).toBe('Remove Ben');
       await user.keyboard('{Enter}');
@@ -437,7 +512,7 @@ describe('MembersPage', () => {
       await waitFor(() => expect(document.activeElement).toBe(within(dialog).getByRole('button', { name: 'Cancel' })));
       await user.keyboard('{Escape}');
       await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull(), { timeout: 3000 });
-      expect(document.activeElement).toBe(more);
+      await waitFor(() => expect(document.activeElement).toBe(more));
       expect(mutate).not.toHaveBeenCalled();
     });
 
@@ -482,5 +557,32 @@ describe('MembersPage', () => {
     await user.click(await screen.findByRole('menuitem', { name: 'Owner' }));
     await act(async () => {});
     expect(within(row('Ben')).getByRole('button', { name: /^Owner, change role/ })).toBeTruthy();
+  });
+});
+
+describe('MembersPage for an admin (#715)', () => {
+  afterEach(cleanup);
+  beforeEach(() => {
+    setViewportWidth(1440);
+    vi.mocked(api).mockResolvedValue({ invitations: [] } as never);
+  });
+
+  const asAdmin = () =>
+    sidebarStore({
+      workspace_member: sidebarRows.workspace_member.map((row) =>
+        row.user_id === BEN ? { ...row, role: 'admin' as const } : row,
+      ),
+    });
+
+  it('manages members but not owners, and can’t make one', async () => {
+    const { user } = renderPage({ userId: BEN, store: asAdmin() });
+    expect(within(row('Ana')).queryByRole('button')).toBeNull();
+    await user.click(within(row('Cal')).getByRole('button', { name: /change role of Cal/ }));
+    const menu = await screen.findByRole('menu', { name: 'Role of Cal' });
+    expect(
+      within(menu)
+        .getAllByRole('menuitem')
+        .map((item) => item.textContent),
+    ).toEqual(['Admin', 'Member', 'Guest']);
   });
 });

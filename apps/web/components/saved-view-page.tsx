@@ -1,10 +1,14 @@
 'use client';
 
-import type { SavedViewLayout, SyncRow } from '@thrustq/shared';
+import { type SavedViewLayout, type SyncRow, sameDisplayOptions } from '@thrustq/shared';
 import { useRouter } from 'next/navigation';
 import { useMemo, useState } from 'react';
+import { useExportCsv } from '../lib/csv/use-export-csv';
+import { scopeKindOf } from '../lib/display/options';
+import { useDisplayOptions } from '../lib/display/use-display-options';
 import { useFiltersPanel } from '../lib/filters/use-filters-panel';
 import { resetViewAddress, useIssueFilters } from '../lib/filters/use-issue-filters';
+import { restoreLostFocus } from '../lib/focus';
 import { type ProjectViewState, projectViewState } from '../lib/project/view-state';
 import { routes } from '../lib/routes';
 import { useViewLayout } from '../lib/saved-views/layout-param';
@@ -19,12 +23,16 @@ import {
   useTeamOfPerson,
 } from '../lib/store';
 import { useSyncIdentity, useSyncStatus } from '../lib/sync/provider';
+import { useDocumentTitle } from '../lib/use-document-title';
 import { useNoBoard } from '../lib/use-phone';
 import { Button } from './button';
+import { DisplayButton } from './display-menu';
 import { EmptyState } from './empty-state';
+import { FavoriteButton } from './favorite-button';
 import { FilterBar } from './filter-bar';
-import { FiltersLayout, FiltersPanel } from './filters-panel';
+import { FiltersLayout, FiltersPanel, focusFiltersToggle } from './filters-panel';
 import { IssueList } from './issue-list';
+import { LazyIssueBoard } from './lazy-issue-board';
 import { ListActions } from './list-actions';
 import { ListStateBody } from './list-state-body';
 import { ProjectBoard } from './project-board';
@@ -98,18 +106,21 @@ function SavedViewBody({
   const sync = useSyncStatus();
   const identity = useSyncIdentity();
   const actions = useSavedViewActions();
+  const exportCsv = useExportCsv();
   const panel = useFiltersPanel();
   const noBoard = useNoBoard();
   const [leaving, setLeaving] = useState(false);
+  // The tab says which view this is, not only that it is one.
+  useDocumentTitle(`${view.name} · Thrustq`);
 
   const fields = filterFieldsOf(view.scope);
   const defaults = useMemo(() => fromStoredFilters(view.filters, fields), [view.filters, fields]);
   const filterState = useIssueFilters(fields, { defaults });
   const [selected, setLayout] = useViewLayout(view.layout);
-  // Only a project has a board; phone web has none either (layout.md). What is saved is what is on screen.
-  const boardable = view.scope === 'project' && !noBoard;
+  // Phone web has no board (layout.md). What is saved is what is on screen.
+  const boardable = !noBoard;
   const layout: SavedViewLayout = boardable ? selected : 'list';
-  // What is compared with the view and sent with Update view: where the board can't be shown (a phone, a team's list)
+  // What is compared with the view and sent with Update view: where the board can't be shown (a phone)
   // the stored layout stands, so showing the list there is neither a change nor an overwrite of the board.
   const savedLayout: SavedViewLayout = boardable ? selected : view.layout;
 
@@ -131,6 +142,8 @@ function SavedViewBody({
     return { assigneeId: userId };
   }, [view.scope, view.project_id, view.team_id, userId]);
   const issueCount = useScopeIssueCount(scope);
+  // The view's own display options are what the page starts with; a change stays here until "Update view" (#694).
+  const display = useDisplayOptions(`view:${view.id}`, view.display);
   const matchingCount = useScopeMatchCount(scope, filterState.filters);
 
   const state: ProjectViewState['kind'] = leaving
@@ -147,9 +160,16 @@ function SavedViewBody({
 
   if (!target) return <ShellNotFound />;
 
-  const changed = isChanged(view, filterState.filters, savedLayout);
+  const changedList = isChanged(view, filterState.filters, savedLayout);
+  const changedDisplay = !sameDisplayOptions(view.display, display.options);
+  const changed = changedList || changedDisplay;
   const update = async () => {
-    if (await actions.update(view.id, { filters: filterState.filters, layout: savedLayout })) resetViewAddress();
+    if (changedList && !(await actions.update(view.id, { filters: filterState.filters, layout: savedLayout }))) return;
+    if (changedDisplay && !(await actions.setDisplay(view.id, display.options))) return;
+    resetViewAddress();
+    display.reset();
+    // The view is saved, so the button goes: focus moves to the header's Filter button, not to `body` (WCAG 2.4.3).
+    restoreLostFocus(focusFiltersToggle);
   };
   const remove = async () => {
     // Leave first: the row is gone from the copy as soon as the mutation is made, and its page would say Not found.
@@ -168,6 +188,7 @@ function SavedViewBody({
       target={target}
       filters={filterState.filters}
       layout={savedLayout}
+      display={display.options}
       sharing={{
         creator,
         sharedWith: sharedWithTeam ? { id: sharedWithTeam.id, name: sharedWithTeam.name } : null,
@@ -175,7 +196,13 @@ function SavedViewBody({
         onSetSharing: setSharing,
       }}
       onDelete={remove}
+      onExport={() =>
+        void exportCsv({ name: view.name, scope, options: display.options, filters: filterState.filters })
+      }
     />
+  );
+  const displayButton = (
+    <DisplayButton display={display} kind={scopeKindOf(scope)} layout={layout} onLayoutChange={setLayout} />
   );
   const toolbar =
     view.scope === 'project' ? (
@@ -184,7 +211,9 @@ function SavedViewBody({
         filters={filterState}
         onToggleFilters={panel.toggle}
         panelOpen={panel.open}
+        display={displayButton}
       >
+        <FavoriteButton kind="view" targetId={view.id} />
         {menu}
       </ProjectActions>
     ) : (
@@ -193,16 +222,40 @@ function SavedViewBody({
         filters={filterState}
         onToggleFilters={panel.toggle}
         panelOpen={panel.open}
+        display={displayButton}
       >
+        <FavoriteButton kind="view" targetId={view.id} />
         {menu}
       </ListActions>
     );
 
+  const hideColumns = (keys: string[]) => display.update({ hidden_columns: keys });
   const list =
-    view.scope === 'project' && layout === 'board' ? (
-      <ProjectBoard projectId={view.project_id ?? ''} workspace={workspace} filters={filterState.filters} />
+    layout !== 'board' ? (
+      <IssueList
+        scope={scope}
+        workspace={workspace}
+        filters={filterState.filters}
+        options={display.options}
+        create={view.scope === 'my_issues' ? { assigneeId: userId } : undefined}
+      />
+    ) : view.scope === 'project' ? (
+      <ProjectBoard
+        projectId={view.project_id ?? ''}
+        workspace={workspace}
+        filters={filterState.filters}
+        options={display.options}
+        onHiddenColumns={hideColumns}
+      />
     ) : (
-      <IssueList scope={scope} workspace={workspace} filters={filterState.filters} />
+      <LazyIssueBoard
+        scope={scope}
+        workspace={workspace}
+        filters={filterState.filters}
+        create={view.scope === 'team' ? { projectId: team?.default_project_id } : { assigneeId: userId }}
+        options={display.options}
+        onHiddenColumns={hideColumns}
+      />
     );
 
   return (
@@ -214,24 +267,26 @@ function SavedViewBody({
           matchCount={matchingCount}
           open={panel.open}
           onClose={panel.close}
+          onOpen={panel.show}
         />
       }
     >
       {/* The header shows only the view's name (prototypes.md, "Filters and saved views"). */}
       <ShellHeader
         title={view.name}
-        views={view.scope === 'project' ? <ProjectViews layout={layout} onLayoutChange={setLayout} /> : undefined}
+        views={<ProjectViews layout={layout} onLayoutChange={setLayout} />}
         actions={toolbar}
       />
       <ShellContent className={layout === 'board' ? 'flex flex-col' : undefined}>
         <ListStateBody
-          // A board that nothing matches keeps its six columns, each saying "No issues" (F9).
+          // A board that nothing matches keeps its columns, each saying "No issues" (F9).
           state={state === 'no-results' && layout === 'board' ? 'list' : state}
           list={list}
           empty={<EmptyState kind="view-empty" />}
           onClearFilters={filterState.clear}
           filterBar={
             <FilterBar
+              scope={scope}
               state={filterState}
               onOpenPanel={panel.show}
               keepWithoutChips

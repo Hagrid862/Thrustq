@@ -6,7 +6,7 @@ import { type CreateWorkspaceOutcome, createWorkspace } from '../lib/workspace/c
 import { WorkspaceCreateForm } from './workspace-create-form';
 
 function open(create: typeof createWorkspace = createWorkspace) {
-  const props = { onCreated: vi.fn(), onOpenWorkspace: vi.fn(), onInviteOnly: vi.fn(), create: vi.fn(create) };
+  const props = { onCreated: vi.fn(), onInviteOnly: vi.fn(), create: vi.fn(create) };
   render(<WorkspaceCreateForm {...props} />);
   return { ...props, user: userEvent.setup() };
 }
@@ -76,15 +76,6 @@ describe('WorkspaceCreateForm', () => {
     expect(field().value).toBe('Acme');
     await user.click(button());
     expect(create).toHaveBeenCalledTimes(2);
-  });
-
-  it('says someone is already in a workspace and takes them there', async () => {
-    const { user, create, onOpenWorkspace } = open(answers({ kind: 'in-workspace' }));
-    await user.type(field(), 'Acme{Enter}');
-    expect(screen.getByRole('alert').textContent).toBe("You're already in a workspace.");
-    await user.click(button('Go to My issues'));
-    expect(onOpenWorkspace).toHaveBeenCalledOnce();
-    expect(create).toHaveBeenCalledOnce();
   });
 
   it('hands a refused person to the invite-only state', async () => {

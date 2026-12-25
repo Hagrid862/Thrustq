@@ -40,6 +40,17 @@ export function* overlayKeys(overlay: Overlay): Iterable<[SyncEntity, string]> {
   for (const [entity, table] of overlay) for (const id of table.keys()) yield [entity, id];
 }
 
+/** `issue_id` → the IDs of the `issue_label` rows that may be its own: a row read under one of them says whether it is. */
+type LabelIds = Map<string, Set<string>>;
+
+function noteLabel(index: LabelIds, value: AnyRow | typeof DELETED): void {
+  if (value === DELETED) return;
+  const { id, issue_id } = value as unknown as SyncRow<'issue_label'>;
+  const ids = index.get(issue_id);
+  if (ids) ids.add(id);
+  else index.set(issue_id, new Set([id]));
+}
+
 /**
  * Applies `layers` in order on top of `overlay` (changed in place) over `confirmed`. A layer that throws leaves no
  * write behind; its ID is returned. Each written key is added to `written`.
@@ -51,6 +62,19 @@ export function replayLayers(
   written: (entity: SyncEntity, id: string) => void,
 ): string[] {
   const failed: string[] = [];
+  // Built at the first lookup and kept for the whole replay, so that a bulk label change reads the `issue_label` rows
+  // once and not once per layer (#606). It only grows: `issueLabels` skips what was deleted or thrown away since.
+  let labelIds: LabelIds | null = null;
+  const indexLabels = (staged: Overlay): LabelIds => {
+    if (labelIds) return labelIds;
+    const index: LabelIds = new Map();
+    for (const row of (confirmed.issue_label as ReadonlyMap<string, AnyRow>).values()) noteLabel(index, row);
+    for (const source of [overlay, staged]) {
+      for (const value of source.get('issue_label')?.values() ?? []) noteLabel(index, value);
+    }
+    labelIds = index;
+    return index;
+  };
   for (const layer of layers) {
     const staged: Overlay = new Map();
     const read = (entity: SyncEntity, id: string): AnyRow | undefined => {
@@ -73,7 +97,16 @@ export function replayLayers(
           if (!seen.has(id)) yield row;
         }
       },
-      put: (entity, row) => write(staged, entity, row.id, row as AnyRow),
+      *issueLabels(issueId) {
+        for (const id of indexLabels(staged).get(issueId) ?? []) {
+          const row = read('issue_label', id) as SyncRow<'issue_label'> | undefined;
+          if (row?.issue_id === issueId) yield row;
+        }
+      },
+      put: (entity, row) => {
+        write(staged, entity, row.id, row as AnyRow);
+        if (entity === 'issue_label' && labelIds) noteLabel(labelIds, row as AnyRow);
+      },
       delete: (entity, id) => write(staged, entity, id, DELETED),
     };
     try {

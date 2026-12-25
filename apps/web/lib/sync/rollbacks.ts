@@ -17,6 +17,10 @@ export type RollbackReason =
   | { kind: 'rejected'; code: RejectionCode; details?: Rejected['details'] }
   /** Five `error` results in a row: never applied, given up. */
   | { kind: 'failed' }
+  /** Applied, but without the estimate it carried: the team's scale stopped having it (decision 72). */
+  | { kind: 'estimate_dropped' }
+  /** Applied, but without the milestone it carried: deleted meanwhile, or another project's (#775). */
+  | { kind: 'milestone_dropped' }
   /**
    * The dangling rule: a row it needs is gone (purged, deleted, or its create was rolled back). `purged`: the lost
    * row is a comment that went with its whole issue, so the person lost access (it was not deleted).
@@ -35,10 +39,12 @@ export type Rollback = {
 /** Codes shown inline in the dialog that sent the (online) mutation: it waits for `settled`, no toast. */
 const INLINE_CODES = new Set<RejectionCode>([
   'label_name_taken',
+  'invalid_label',
   'prefix_taken',
   'last_owner',
   'triage_project',
   'membership_invalid',
+  'invalid_team',
 ]);
 
 /** Codes that mean a bug on our side: reported to the error tracker. */
@@ -47,6 +53,8 @@ const REPORTED_CODES = new Set<RejectionCode>(['unknown_mutation', 'validation_f
 /** Why a change was refused, as a clause with no punctuation ("you can’t change this"), or `null` when there is nothing to say. */
 export function reasonClause(reason: RollbackReason): string | null {
   if (reason.kind === 'failed') return null;
+  if (reason.kind === 'estimate_dropped') return 'the team’s estimate scale changed';
+  if (reason.kind === 'milestone_dropped') return 'that milestone is gone';
   if (reason.kind === 'dangling') {
     return reason.anchor.entity === 'comment' && !reason.purged
       ? 'this comment was deleted'
@@ -65,6 +73,8 @@ export function reasonClause(reason: RollbackReason): string | null {
       return 'the assignee can’t see this project';
     case 'invalid_parent':
       return 'it can’t be a sub-issue there';
+    case 'invalid_label':
+      return 'that label can’t be used like that';
     case 'invalid_cycle':
       return 'that cycle belongs to another team';
     case 'description_conflict':
@@ -74,9 +84,34 @@ export function reasonClause(reason: RollbackReason): string | null {
   }
 }
 
+/**
+ * A refused `issue.set_estimate`: `validation_failed` without `details` (the arguments are fine). The team's scale
+ * stopped having the value before the push (sync-protocol.md, decision 72), so it is no bug.
+ */
+function isScaleChange({ name, args, reason }: Rollback): boolean {
+  return (
+    name === 'issue.set_estimate' &&
+    typeof args.estimate === 'number' &&
+    reason.kind === 'rejected' &&
+    reason.code === 'validation_failed' &&
+    !reason.details
+  );
+}
+
+/** A document's text and title refuse with the code of an issue's description (#710), which says the wrong thing. */
+function documentClause({ name, args, reason }: Rollback): string | null {
+  if (reason.kind !== 'rejected' || reason.code !== 'description_conflict') return null;
+  if (name === 'document.set_title') {
+    return `someone else renamed this document. Your title “${String(args.title)}” wasn’t saved`;
+  }
+  return name === 'document.set_content' ? 'the document changed meanwhile. Your text is kept as a draft' : null;
+}
+
 /** What follows "Couldn’t save WEB-42", per reason: say what happened, no blame, no exclamation mark (glossary). */
-function because(reason: RollbackReason): string {
-  const clause = reasonClause(reason);
+function because(rollback: Rollback): string {
+  const clause = isScaleChange(rollback)
+    ? 'the team’s estimate scale changed'
+    : (documentClause(rollback) ?? reasonClause(rollback.reason));
   return clause === null ? '.' : `: ${clause}.`;
 }
 
@@ -104,11 +139,20 @@ export function rollbackNotices(rollbacks: readonly Rollback[]): string[] {
   for (const [key, group] of groups) {
     const lead = group.find((rollback) => rollback.reason.kind !== 'dangling') ?? (group[0] as Rollback);
     if (key === 'other') {
-      other = `Couldn’t save your change${because(lead.reason)}`;
+      other = `Couldn’t save your change${because(lead)}`;
       continue;
     }
     const issueKey = lead.issue?.key ?? group.find((rollback) => rollback.issue?.key)?.issue?.key;
-    texts.push(issueKey ? `Couldn’t save ${issueKey}${because(lead.reason)}` : `Couldn’t save${because(lead.reason)}`);
+    // Applied without some of what it carried: saved, not refused. Both at once are told as one.
+    if (lead.reason.kind === 'estimate_dropped' || lead.reason.kind === 'milestone_dropped') {
+      const without = lead.reason.kind === 'estimate_dropped' ? 'its estimate' : 'its milestone';
+      const both = group.some((rollback) => rollback.reason.kind === 'milestone_dropped') && without === 'its estimate';
+      texts.push(
+        `Saved ${issueKey ?? 'the issue'} without ${both ? 'its estimate and milestone.' : `${without}${because(lead)}`}`,
+      );
+      continue;
+    }
+    texts.push(issueKey ? `Couldn’t save ${issueKey}${because(lead)}` : `Couldn’t save${because(lead)}`);
   }
   if (other) texts.push(other);
   return texts;
@@ -132,7 +176,7 @@ export function claimRollbackNotices(mutationIds: readonly string[]): () => void
 export function showRollbackNotices(rollbacks: readonly Rollback[], raise: typeof toast = toast): void {
   for (const rollback of rollbacks) {
     const { reason } = rollback;
-    if (reason.kind === 'rejected' && REPORTED_CODES.has(reason.code)) {
+    if (reason.kind === 'rejected' && REPORTED_CODES.has(reason.code) && !isScaleChange(rollback)) {
       safeReportError(new Error(`The server rejected ${rollback.name} with ${reason.code}`));
     }
   }

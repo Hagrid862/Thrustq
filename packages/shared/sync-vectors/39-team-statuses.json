@@ -1,0 +1,1451 @@
+{
+  "format": 1,
+  "protocol_version": 1,
+  "name": "39-team-statuses",
+  "title": "A team's own statuses, and the status of its issues",
+  "source": "#714",
+  "actors": {
+    "nora": {
+      "user_id": "01939000-0000-7000-8000-0000000000a0",
+      "client_id": "01939000-0000-7000-8000-00000000c1a0"
+    },
+    "ana": {
+      "user_id": "01939000-0000-7000-8000-0000000000a1",
+      "client_id": "01939000-0000-7000-8000-00000000c1a1"
+    },
+    "ben": {
+      "user_id": "01939000-0000-7000-8000-0000000000a2",
+      "client_id": "01939000-0000-7000-8000-00000000c1a2"
+    }
+  },
+  "clients": ["ana"],
+  "seed": {
+    "workspace": [
+      {
+        "id": "01939000-0000-7000-8000-000000000001",
+        "name": "Acme",
+        "slug": "acme",
+        "created_at": "2026-12-01T08:00:00.000Z",
+        "updated_at": "2026-12-01T08:00:00.000Z",
+        "logo_id": null,
+        "delete_after": null
+      }
+    ],
+    "user": [
+      {
+        "id": "01939000-0000-7000-8000-0000000000a0",
+        "email": "nora@example.com",
+        "name": "Nora",
+        "avatar_id": null
+      },
+      {
+        "id": "01939000-0000-7000-8000-0000000000a1",
+        "email": "ana@example.com",
+        "name": "Ana",
+        "avatar_id": null
+      },
+      {
+        "id": "01939000-0000-7000-8000-0000000000a2",
+        "email": "ben@example.com",
+        "name": "Ben",
+        "avatar_id": null
+      }
+    ],
+    "workspace_member": [
+      {
+        "id": "01939000-0000-7000-8000-0000000000a4",
+        "workspace_id": "01939000-0000-7000-8000-000000000001",
+        "user_id": "01939000-0000-7000-8000-0000000000a0",
+        "role": "owner",
+        "removed_at": null,
+        "created_at": "2026-12-01T08:00:00.000Z",
+        "updated_at": "2026-12-01T08:00:00.000Z"
+      },
+      {
+        "id": "01939000-0000-7000-8000-0000000000a5",
+        "workspace_id": "01939000-0000-7000-8000-000000000001",
+        "user_id": "01939000-0000-7000-8000-0000000000a1",
+        "role": "member",
+        "removed_at": null,
+        "created_at": "2026-12-01T08:00:00.000Z",
+        "updated_at": "2026-12-01T08:00:00.000Z"
+      },
+      {
+        "id": "01939000-0000-7000-8000-0000000000a6",
+        "workspace_id": "01939000-0000-7000-8000-000000000001",
+        "user_id": "01939000-0000-7000-8000-0000000000a2",
+        "role": "member",
+        "removed_at": null,
+        "created_at": "2026-12-01T08:00:00.000Z",
+        "updated_at": "2026-12-01T08:00:00.000Z"
+      }
+    ],
+    "team": [
+      {
+        "id": "01939000-0000-7000-8000-0000000000b1",
+        "workspace_id": "01939000-0000-7000-8000-000000000001",
+        "name": "Web",
+        "default_project_id": "01939000-0000-7000-8000-0000000000c1",
+        "cycles_enabled": false,
+        "cycle_length_weeks": 2,
+        "cycle_start_weekday": 1,
+        "cycle_settings_by": null,
+        "created_at": "2026-12-01T08:00:00.000Z",
+        "updated_at": "2026-12-01T08:00:00.000Z",
+        "estimate_scale": "none"
+      }
+    ],
+    "team_member": [
+      {
+        "id": "01939000-0000-7000-8000-0000000000b2",
+        "team_id": "01939000-0000-7000-8000-0000000000b1",
+        "user_id": "01939000-0000-7000-8000-0000000000a1",
+        "created_at": "2026-12-01T08:00:00.000Z"
+      }
+    ],
+    "project": [
+      {
+        "id": "01939000-0000-7000-8000-0000000000c1",
+        "workspace_id": "01939000-0000-7000-8000-000000000001",
+        "team_id": "01939000-0000-7000-8000-0000000000b1",
+        "name": "Triage",
+        "prefix": "WEB",
+        "access": "public",
+        "archived_at": null,
+        "description": "",
+        "icon": null,
+        "color": null,
+        "status": "backlog",
+        "priority": "none",
+        "lead_id": null,
+        "start_date": null,
+        "target_date": null,
+        "created_at": "2026-12-01T08:00:00.000Z",
+        "updated_at": "2026-12-01T08:00:00.000Z"
+      },
+      {
+        "id": "01939000-0000-7000-8000-0000000000c2",
+        "workspace_id": "01939000-0000-7000-8000-000000000001",
+        "team_id": "01939000-0000-7000-8000-0000000000b1",
+        "name": "Website",
+        "prefix": "SITE",
+        "access": "public",
+        "archived_at": "2026-12-02T08:00:00.000Z",
+        "description": "",
+        "icon": null,
+        "color": null,
+        "status": "backlog",
+        "priority": "none",
+        "lead_id": null,
+        "start_date": null,
+        "target_date": null,
+        "created_at": "2026-12-01T08:00:00.000Z",
+        "updated_at": "2026-12-01T08:00:00.000Z"
+      }
+    ],
+    "issue": [
+      {
+        "id": "01939000-0000-7000-8000-0000000000d1",
+        "project_id": "01939000-0000-7000-8000-0000000000c1",
+        "number": 1,
+        "title": "Login button does nothing",
+        "description": "",
+        "description_version": 0,
+        "status": "todo",
+        "priority": "none",
+        "assignee_id": null,
+        "creator_id": "01939000-0000-7000-8000-0000000000a0",
+        "parent_id": null,
+        "due_date": null,
+        "cycle_id": null,
+        "milestone_id": null,
+        "created_at": "2026-12-02T08:00:00.000Z",
+        "updated_at": "2026-12-02T08:00:00.000Z",
+        "estimate": null,
+        "status_id": "01939000-0000-7000-8000-000000000e02"
+      }
+    ],
+    "issue_alias": [
+      {
+        "id": "01939000-0000-7000-8000-0000000000f1",
+        "issue_id": "01939000-0000-7000-8000-0000000000d1",
+        "project_id": "01939000-0000-7000-8000-0000000000c1",
+        "number": 1,
+        "created_at": "2026-12-02T08:00:00.000Z"
+      }
+    ],
+    "team_status": [
+      {
+        "id": "01939000-0000-7000-8000-000000000e01",
+        "workspace_id": "01939000-0000-7000-8000-000000000001",
+        "team_id": "01939000-0000-7000-8000-0000000000b1",
+        "category": "backlog",
+        "name": "Backlog",
+        "color": null,
+        "position": 0,
+        "created_at": "2026-12-01T08:00:00.000Z",
+        "updated_at": "2026-12-01T08:00:00.000Z"
+      },
+      {
+        "id": "01939000-0000-7000-8000-000000000e02",
+        "workspace_id": "01939000-0000-7000-8000-000000000001",
+        "team_id": "01939000-0000-7000-8000-0000000000b1",
+        "category": "todo",
+        "name": "Todo",
+        "color": null,
+        "position": 0,
+        "created_at": "2026-12-01T08:00:00.000Z",
+        "updated_at": "2026-12-01T08:00:00.000Z"
+      },
+      {
+        "id": "01939000-0000-7000-8000-000000000e03",
+        "workspace_id": "01939000-0000-7000-8000-000000000001",
+        "team_id": "01939000-0000-7000-8000-0000000000b1",
+        "category": "in_progress",
+        "name": "In Progress",
+        "color": null,
+        "position": 0,
+        "created_at": "2026-12-01T08:00:00.000Z",
+        "updated_at": "2026-12-01T08:00:00.000Z"
+      },
+      {
+        "id": "01939000-0000-7000-8000-000000000e04",
+        "workspace_id": "01939000-0000-7000-8000-000000000001",
+        "team_id": "01939000-0000-7000-8000-0000000000b1",
+        "category": "in_review",
+        "name": "In Review",
+        "color": null,
+        "position": 0,
+        "created_at": "2026-12-01T08:00:00.000Z",
+        "updated_at": "2026-12-01T08:00:00.000Z"
+      },
+      {
+        "id": "01939000-0000-7000-8000-000000000e05",
+        "workspace_id": "01939000-0000-7000-8000-000000000001",
+        "team_id": "01939000-0000-7000-8000-0000000000b1",
+        "category": "done",
+        "name": "Done",
+        "color": null,
+        "position": 0,
+        "created_at": "2026-12-01T08:00:00.000Z",
+        "updated_at": "2026-12-01T08:00:00.000Z"
+      },
+      {
+        "id": "01939000-0000-7000-8000-000000000e06",
+        "workspace_id": "01939000-0000-7000-8000-000000000001",
+        "team_id": "01939000-0000-7000-8000-0000000000b1",
+        "category": "canceled",
+        "name": "Canceled",
+        "color": null,
+        "position": 0,
+        "created_at": "2026-12-01T08:00:00.000Z",
+        "updated_at": "2026-12-01T08:00:00.000Z"
+      }
+    ]
+  },
+  "steps": [
+    {
+      "do": "pull",
+      "actor": "ana",
+      "request": {
+        "protocol_version": 1,
+        "workspace_id": "01939000-0000-7000-8000-000000000001",
+        "cursor": null,
+        "held": {
+          "teams": [],
+          "projects": []
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "type": "changes",
+          "cursor": "ana-1",
+          "purge": {
+            "teams": [],
+            "projects": []
+          },
+          "bootstrap": {
+            "workspace": true,
+            "teams": ["01939000-0000-7000-8000-0000000000b1"],
+            "projects": ["01939000-0000-7000-8000-0000000000c1", "01939000-0000-7000-8000-0000000000c2"]
+          },
+          "changes": [
+            {
+              "entity": "workspace",
+              "id": "01939000-0000-7000-8000-000000000001",
+              "op": "upsert",
+              "row": {
+                "id": "01939000-0000-7000-8000-000000000001",
+                "name": "Acme",
+                "slug": "acme",
+                "logo_id": null,
+                "delete_after": null,
+                "created_at": "2026-12-01T08:00:00.000Z",
+                "updated_at": "2026-12-01T08:00:00.000Z"
+              }
+            },
+            {
+              "entity": "user",
+              "id": "01939000-0000-7000-8000-0000000000a0",
+              "op": "upsert",
+              "row": {
+                "id": "01939000-0000-7000-8000-0000000000a0",
+                "email": "nora@example.com",
+                "name": "Nora",
+                "avatar_id": null
+              }
+            },
+            {
+              "entity": "user",
+              "id": "01939000-0000-7000-8000-0000000000a1",
+              "op": "upsert",
+              "row": {
+                "id": "01939000-0000-7000-8000-0000000000a1",
+                "email": "ana@example.com",
+                "name": "Ana",
+                "avatar_id": null
+              }
+            },
+            {
+              "entity": "user",
+              "id": "01939000-0000-7000-8000-0000000000a2",
+              "op": "upsert",
+              "row": {
+                "id": "01939000-0000-7000-8000-0000000000a2",
+                "email": "ben@example.com",
+                "name": "Ben",
+                "avatar_id": null
+              }
+            },
+            {
+              "entity": "workspace_member",
+              "id": "01939000-0000-7000-8000-0000000000a4",
+              "op": "upsert",
+              "row": {
+                "id": "01939000-0000-7000-8000-0000000000a4",
+                "workspace_id": "01939000-0000-7000-8000-000000000001",
+                "user_id": "01939000-0000-7000-8000-0000000000a0",
+                "role": "owner",
+                "removed_at": null,
+                "created_at": "2026-12-01T08:00:00.000Z",
+                "updated_at": "2026-12-01T08:00:00.000Z"
+              }
+            },
+            {
+              "entity": "workspace_member",
+              "id": "01939000-0000-7000-8000-0000000000a5",
+              "op": "upsert",
+              "row": {
+                "id": "01939000-0000-7000-8000-0000000000a5",
+                "workspace_id": "01939000-0000-7000-8000-000000000001",
+                "user_id": "01939000-0000-7000-8000-0000000000a1",
+                "role": "member",
+                "removed_at": null,
+                "created_at": "2026-12-01T08:00:00.000Z",
+                "updated_at": "2026-12-01T08:00:00.000Z"
+              }
+            },
+            {
+              "entity": "workspace_member",
+              "id": "01939000-0000-7000-8000-0000000000a6",
+              "op": "upsert",
+              "row": {
+                "id": "01939000-0000-7000-8000-0000000000a6",
+                "workspace_id": "01939000-0000-7000-8000-000000000001",
+                "user_id": "01939000-0000-7000-8000-0000000000a2",
+                "role": "member",
+                "removed_at": null,
+                "created_at": "2026-12-01T08:00:00.000Z",
+                "updated_at": "2026-12-01T08:00:00.000Z"
+              }
+            },
+            {
+              "entity": "team",
+              "id": "01939000-0000-7000-8000-0000000000b1",
+              "op": "upsert",
+              "row": {
+                "id": "01939000-0000-7000-8000-0000000000b1",
+                "workspace_id": "01939000-0000-7000-8000-000000000001",
+                "name": "Web",
+                "default_project_id": "01939000-0000-7000-8000-0000000000c1",
+                "cycles_enabled": false,
+                "cycle_length_weeks": 2,
+                "cycle_start_weekday": 1,
+                "cycle_settings_by": null,
+                "cycle_cooldown_weeks": 0,
+                "cycle_auto_add": false,
+                "estimate_scale": "none",
+                "auto_close_months": null,
+                "auto_archive_months": null,
+                "lifecycle_settings_by": null,
+                "created_at": "2026-12-01T08:00:00.000Z",
+                "updated_at": "2026-12-01T08:00:00.000Z"
+              }
+            },
+            {
+              "entity": "team_member",
+              "id": "01939000-0000-7000-8000-0000000000b2",
+              "op": "upsert",
+              "row": {
+                "id": "01939000-0000-7000-8000-0000000000b2",
+                "team_id": "01939000-0000-7000-8000-0000000000b1",
+                "user_id": "01939000-0000-7000-8000-0000000000a1",
+                "created_at": "2026-12-01T08:00:00.000Z"
+              }
+            },
+            {
+              "entity": "team_status",
+              "id": "01939000-0000-7000-8000-000000000e01",
+              "op": "upsert",
+              "row": {
+                "id": "01939000-0000-7000-8000-000000000e01",
+                "workspace_id": "01939000-0000-7000-8000-000000000001",
+                "team_id": "01939000-0000-7000-8000-0000000000b1",
+                "category": "backlog",
+                "name": "Backlog",
+                "color": null,
+                "position": 0,
+                "created_at": "2026-12-01T08:00:00.000Z",
+                "updated_at": "2026-12-01T08:00:00.000Z"
+              }
+            },
+            {
+              "entity": "team_status",
+              "id": "01939000-0000-7000-8000-000000000e02",
+              "op": "upsert",
+              "row": {
+                "id": "01939000-0000-7000-8000-000000000e02",
+                "workspace_id": "01939000-0000-7000-8000-000000000001",
+                "team_id": "01939000-0000-7000-8000-0000000000b1",
+                "category": "todo",
+                "name": "Todo",
+                "color": null,
+                "position": 0,
+                "created_at": "2026-12-01T08:00:00.000Z",
+                "updated_at": "2026-12-01T08:00:00.000Z"
+              }
+            },
+            {
+              "entity": "team_status",
+              "id": "01939000-0000-7000-8000-000000000e03",
+              "op": "upsert",
+              "row": {
+                "id": "01939000-0000-7000-8000-000000000e03",
+                "workspace_id": "01939000-0000-7000-8000-000000000001",
+                "team_id": "01939000-0000-7000-8000-0000000000b1",
+                "category": "in_progress",
+                "name": "In Progress",
+                "color": null,
+                "position": 0,
+                "created_at": "2026-12-01T08:00:00.000Z",
+                "updated_at": "2026-12-01T08:00:00.000Z"
+              }
+            },
+            {
+              "entity": "team_status",
+              "id": "01939000-0000-7000-8000-000000000e04",
+              "op": "upsert",
+              "row": {
+                "id": "01939000-0000-7000-8000-000000000e04",
+                "workspace_id": "01939000-0000-7000-8000-000000000001",
+                "team_id": "01939000-0000-7000-8000-0000000000b1",
+                "category": "in_review",
+                "name": "In Review",
+                "color": null,
+                "position": 0,
+                "created_at": "2026-12-01T08:00:00.000Z",
+                "updated_at": "2026-12-01T08:00:00.000Z"
+              }
+            },
+            {
+              "entity": "team_status",
+              "id": "01939000-0000-7000-8000-000000000e05",
+              "op": "upsert",
+              "row": {
+                "id": "01939000-0000-7000-8000-000000000e05",
+                "workspace_id": "01939000-0000-7000-8000-000000000001",
+                "team_id": "01939000-0000-7000-8000-0000000000b1",
+                "category": "done",
+                "name": "Done",
+                "color": null,
+                "position": 0,
+                "created_at": "2026-12-01T08:00:00.000Z",
+                "updated_at": "2026-12-01T08:00:00.000Z"
+              }
+            },
+            {
+              "entity": "team_status",
+              "id": "01939000-0000-7000-8000-000000000e06",
+              "op": "upsert",
+              "row": {
+                "id": "01939000-0000-7000-8000-000000000e06",
+                "workspace_id": "01939000-0000-7000-8000-000000000001",
+                "team_id": "01939000-0000-7000-8000-0000000000b1",
+                "category": "canceled",
+                "name": "Canceled",
+                "color": null,
+                "position": 0,
+                "created_at": "2026-12-01T08:00:00.000Z",
+                "updated_at": "2026-12-01T08:00:00.000Z"
+              }
+            },
+            {
+              "entity": "project",
+              "id": "01939000-0000-7000-8000-0000000000c1",
+              "op": "upsert",
+              "row": {
+                "id": "01939000-0000-7000-8000-0000000000c1",
+                "workspace_id": "01939000-0000-7000-8000-000000000001",
+                "team_id": "01939000-0000-7000-8000-0000000000b1",
+                "name": "Triage",
+                "prefix": "WEB",
+                "access": "public",
+                "archived_at": null,
+                "description": "",
+                "icon": null,
+                "color": null,
+                "status": "backlog",
+                "priority": "none",
+                "lead_id": null,
+                "start_date": null,
+                "target_date": null,
+                "created_at": "2026-12-01T08:00:00.000Z",
+                "updated_at": "2026-12-01T08:00:00.000Z"
+              }
+            },
+            {
+              "entity": "project",
+              "id": "01939000-0000-7000-8000-0000000000c2",
+              "op": "upsert",
+              "row": {
+                "id": "01939000-0000-7000-8000-0000000000c2",
+                "workspace_id": "01939000-0000-7000-8000-000000000001",
+                "team_id": "01939000-0000-7000-8000-0000000000b1",
+                "name": "Website",
+                "prefix": "SITE",
+                "access": "public",
+                "archived_at": "2026-12-02T08:00:00.000Z",
+                "description": "",
+                "icon": null,
+                "color": null,
+                "status": "backlog",
+                "priority": "none",
+                "lead_id": null,
+                "start_date": null,
+                "target_date": null,
+                "created_at": "2026-12-01T08:00:00.000Z",
+                "updated_at": "2026-12-01T08:00:00.000Z"
+              }
+            },
+            {
+              "entity": "issue",
+              "id": "01939000-0000-7000-8000-0000000000d1",
+              "op": "upsert",
+              "row": {
+                "id": "01939000-0000-7000-8000-0000000000d1",
+                "project_id": "01939000-0000-7000-8000-0000000000c1",
+                "number": 1,
+                "title": "Login button does nothing",
+                "description": "",
+                "description_version": 0,
+                "status": "todo",
+                "status_id": "01939000-0000-7000-8000-000000000e02",
+                "priority": "none",
+                "assignee_id": null,
+                "creator_id": "01939000-0000-7000-8000-0000000000a0",
+                "parent_id": null,
+                "due_date": null,
+                "cycle_id": null,
+                "milestone_id": null,
+                "estimate": null,
+                "archived_at": null,
+                "created_at": "2026-12-02T08:00:00.000Z",
+                "updated_at": "2026-12-02T08:00:00.000Z"
+              }
+            },
+            {
+              "entity": "issue_alias",
+              "id": "01939000-0000-7000-8000-0000000000f1",
+              "op": "upsert",
+              "row": {
+                "id": "01939000-0000-7000-8000-0000000000f1",
+                "issue_id": "01939000-0000-7000-8000-0000000000d1",
+                "project_id": "01939000-0000-7000-8000-0000000000c1",
+                "number": 1,
+                "created_at": "2026-12-02T08:00:00.000Z"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "do": "push",
+      "actor": "nora",
+      "request": {
+        "protocol_version": 1,
+        "workspace_id": "01939000-0000-7000-8000-000000000001",
+        "client_id": "01939000-0000-7000-8000-00000000c1a0",
+        "mutations": [
+          {
+            "mutation_id": "0193a000-0000-7000-8000-000000000901",
+            "name": "team_status.create",
+            "args": {
+              "id": "0193a000-0000-7000-8000-000000000e01",
+              "team_id": "01939000-0000-7000-8000-0000000000b1",
+              "category": "in_progress",
+              "name": "In QA",
+              "color": "purple"
+            }
+          },
+          {
+            "mutation_id": "0193a000-0000-7000-8000-000000000902",
+            "name": "team_status.create",
+            "args": {
+              "id": "0193a000-0000-7000-8000-000000009902",
+              "team_id": "01939000-0000-7000-8000-0000000000b1",
+              "category": "todo",
+              "name": "in qa"
+            }
+          },
+          {
+            "mutation_id": "0193a000-0000-7000-8000-000000000903",
+            "name": "team_status.delete",
+            "args": {
+              "id": "01939000-0000-7000-8000-000000000e05"
+            }
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "type": "results",
+          "results": [
+            {
+              "mutation_id": "0193a000-0000-7000-8000-000000000901",
+              "status": "applied",
+              "result": {}
+            },
+            {
+              "mutation_id": "0193a000-0000-7000-8000-000000000902",
+              "status": "rejected",
+              "code": "status_name_taken",
+              "message": "The team has a status with this name"
+            },
+            {
+              "mutation_id": "0193a000-0000-7000-8000-000000000903",
+              "status": "rejected",
+              "code": "last_status",
+              "message": "A category keeps at least one status"
+            }
+          ]
+        }
+      },
+      "note": "An owner adds a status. A name the team has, ignoring case, and the last status of a category are refused."
+    },
+    {
+      "do": "push",
+      "actor": "ben",
+      "request": {
+        "protocol_version": 1,
+        "workspace_id": "01939000-0000-7000-8000-000000000001",
+        "client_id": "01939000-0000-7000-8000-00000000c1a2",
+        "mutations": [
+          {
+            "mutation_id": "0193a000-0000-7000-8000-000000000904",
+            "name": "team_status.update",
+            "args": {
+              "id": "0193a000-0000-7000-8000-000000000e01",
+              "name": "Testing"
+            }
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "type": "results",
+          "results": [
+            {
+              "mutation_id": "0193a000-0000-7000-8000-000000000904",
+              "status": "rejected",
+              "code": "not_found",
+              "message": "Not found"
+            }
+          ]
+        }
+      },
+      "note": "A person outside the team cannot tell its statuses from ones that do not exist."
+    },
+    {
+      "do": "pull",
+      "actor": "ana",
+      "request": {
+        "protocol_version": 1,
+        "workspace_id": "01939000-0000-7000-8000-000000000001",
+        "cursor": "ana-1",
+        "held": {
+          "teams": ["01939000-0000-7000-8000-0000000000b1"],
+          "projects": ["01939000-0000-7000-8000-0000000000c1", "01939000-0000-7000-8000-0000000000c2"]
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "type": "changes",
+          "cursor": "ana-2",
+          "purge": {
+            "teams": [],
+            "projects": []
+          },
+          "bootstrap": {
+            "workspace": false,
+            "teams": [],
+            "projects": []
+          },
+          "changes": [
+            {
+              "entity": "team_status",
+              "id": "0193a000-0000-7000-8000-000000000e01",
+              "op": "upsert",
+              "row": {
+                "id": "0193a000-0000-7000-8000-000000000e01",
+                "workspace_id": "01939000-0000-7000-8000-000000000001",
+                "team_id": "01939000-0000-7000-8000-0000000000b1",
+                "category": "in_progress",
+                "name": "In QA",
+                "color": "purple",
+                "position": 1,
+                "created_at": "2026-12-09T10:00:00.000Z",
+                "updated_at": "2026-12-09T10:00:00.000Z"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "do": "act",
+      "actor": "ana",
+      "mutation": {
+        "mutation_id": "0193a000-0000-7000-8000-000000000905",
+        "name": "issue.set_status",
+        "args": {
+          "issue_id": "01939000-0000-7000-8000-0000000000d1",
+          "status": "in_progress",
+          "status_id": "0193a000-0000-7000-8000-000000000e01"
+        }
+      }
+    },
+    {
+      "do": "expect_client",
+      "actor": "ana",
+      "view": {
+        "issue": [
+          {
+            "id": "01939000-0000-7000-8000-0000000000d1",
+            "status": "in_progress",
+            "status_id": "0193a000-0000-7000-8000-000000000e01"
+          }
+        ]
+      }
+    },
+    {
+      "do": "act",
+      "actor": "ana",
+      "mutation": {
+        "mutation_id": "0193a000-0000-7000-8000-000000000906",
+        "name": "issue.create",
+        "args": {
+          "id": "0193a000-0000-7000-8000-000000000a01",
+          "project_id": "01939000-0000-7000-8000-0000000000c1",
+          "title": "Check the login flow",
+          "status": "in_progress",
+          "status_id": "0193a000-0000-7000-8000-000000000e01"
+        }
+      }
+    },
+    {
+      "do": "expect_client",
+      "actor": "ana",
+      "view": {
+        "issue": [
+          {
+            "id": "0193a000-0000-7000-8000-000000000a01",
+            "status": "in_progress",
+            "status_id": "0193a000-0000-7000-8000-000000000e01"
+          }
+        ]
+      }
+    },
+    {
+      "do": "push",
+      "actor": "ana",
+      "request": {
+        "protocol_version": 1,
+        "workspace_id": "01939000-0000-7000-8000-000000000001",
+        "client_id": "01939000-0000-7000-8000-00000000c1a1",
+        "mutations": [
+          {
+            "mutation_id": "0193a000-0000-7000-8000-000000000905",
+            "name": "issue.set_status",
+            "args": {
+              "issue_id": "01939000-0000-7000-8000-0000000000d1",
+              "status": "in_progress",
+              "status_id": "0193a000-0000-7000-8000-000000000e01"
+            }
+          },
+          {
+            "mutation_id": "0193a000-0000-7000-8000-000000000906",
+            "name": "issue.create",
+            "args": {
+              "id": "0193a000-0000-7000-8000-000000000a01",
+              "project_id": "01939000-0000-7000-8000-0000000000c1",
+              "title": "Check the login flow",
+              "status": "in_progress",
+              "status_id": "0193a000-0000-7000-8000-000000000e01"
+            }
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "type": "results",
+          "results": [
+            {
+              "mutation_id": "0193a000-0000-7000-8000-000000000905",
+              "status": "applied",
+              "result": {}
+            },
+            {
+              "mutation_id": "0193a000-0000-7000-8000-000000000906",
+              "status": "applied",
+              "result": {
+                "number": 2
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "do": "pull",
+      "actor": "ana",
+      "request": {
+        "protocol_version": 1,
+        "workspace_id": "01939000-0000-7000-8000-000000000001",
+        "cursor": "ana-2",
+        "held": {
+          "teams": ["01939000-0000-7000-8000-0000000000b1"],
+          "projects": ["01939000-0000-7000-8000-0000000000c1", "01939000-0000-7000-8000-0000000000c2"]
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "type": "changes",
+          "cursor": "ana-3",
+          "purge": {
+            "teams": [],
+            "projects": []
+          },
+          "bootstrap": {
+            "workspace": false,
+            "teams": [],
+            "projects": []
+          },
+          "changes": [
+            {
+              "entity": "issue",
+              "id": "01939000-0000-7000-8000-0000000000d1",
+              "op": "upsert",
+              "row": {
+                "id": "01939000-0000-7000-8000-0000000000d1",
+                "project_id": "01939000-0000-7000-8000-0000000000c1",
+                "number": 1,
+                "title": "Login button does nothing",
+                "description": "",
+                "description_version": 0,
+                "status": "in_progress",
+                "status_id": "0193a000-0000-7000-8000-000000000e01",
+                "priority": "none",
+                "assignee_id": null,
+                "creator_id": "01939000-0000-7000-8000-0000000000a0",
+                "parent_id": null,
+                "due_date": null,
+                "cycle_id": null,
+                "milestone_id": null,
+                "estimate": null,
+                "archived_at": null,
+                "created_at": "2026-12-02T08:00:00.000Z",
+                "updated_at": "2026-12-09T10:00:00.000Z"
+              }
+            },
+            {
+              "entity": "activity_event",
+              "id": "0193b000-0000-7000-8000-000000000001",
+              "op": "upsert",
+              "row": {
+                "id": "0193b000-0000-7000-8000-000000000001",
+                "issue_id": "01939000-0000-7000-8000-0000000000d1",
+                "actor_id": "01939000-0000-7000-8000-0000000000a1",
+                "kind": "status_changed",
+                "data": {
+                  "from_id": "01939000-0000-7000-8000-000000000e02",
+                  "to_id": "0193a000-0000-7000-8000-000000000e01",
+                  "to": "in_progress",
+                  "from": "todo",
+                  "to_name": "In QA"
+                },
+                "comment_id": null,
+                "created_at": "2026-12-09T10:00:00.000Z"
+              }
+            },
+            {
+              "entity": "issue",
+              "id": "0193a000-0000-7000-8000-000000000a01",
+              "op": "upsert",
+              "row": {
+                "id": "0193a000-0000-7000-8000-000000000a01",
+                "project_id": "01939000-0000-7000-8000-0000000000c1",
+                "number": 2,
+                "title": "Check the login flow",
+                "description": "",
+                "description_version": 0,
+                "status": "in_progress",
+                "status_id": "0193a000-0000-7000-8000-000000000e01",
+                "priority": "none",
+                "assignee_id": null,
+                "creator_id": "01939000-0000-7000-8000-0000000000a1",
+                "parent_id": null,
+                "due_date": null,
+                "cycle_id": null,
+                "milestone_id": null,
+                "estimate": null,
+                "archived_at": null,
+                "created_at": "2026-12-09T10:00:00.000Z",
+                "updated_at": "2026-12-09T10:00:00.000Z"
+              }
+            },
+            {
+              "entity": "issue_alias",
+              "id": "0193b000-0000-7000-8000-000000000002",
+              "op": "upsert",
+              "row": {
+                "id": "0193b000-0000-7000-8000-000000000002",
+                "issue_id": "0193a000-0000-7000-8000-000000000a01",
+                "project_id": "01939000-0000-7000-8000-0000000000c1",
+                "number": 2,
+                "created_at": "2026-12-09T10:00:00.000Z"
+              }
+            },
+            {
+              "entity": "activity_event",
+              "id": "0193b000-0000-7000-8000-000000000003",
+              "op": "upsert",
+              "row": {
+                "id": "0193b000-0000-7000-8000-000000000003",
+                "issue_id": "0193a000-0000-7000-8000-000000000a01",
+                "actor_id": "01939000-0000-7000-8000-0000000000a1",
+                "kind": "issue_created",
+                "data": {},
+                "comment_id": null,
+                "created_at": "2026-12-09T10:00:00.000Z"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "do": "push",
+      "actor": "nora",
+      "request": {
+        "protocol_version": 1,
+        "workspace_id": "01939000-0000-7000-8000-000000000001",
+        "client_id": "01939000-0000-7000-8000-00000000c1a0",
+        "mutations": [
+          {
+            "mutation_id": "0193a000-0000-7000-8000-000000000907",
+            "name": "team_status.update",
+            "args": {
+              "id": "0193a000-0000-7000-8000-000000000e01",
+              "name": "Testing",
+              "color": null
+            }
+          },
+          {
+            "mutation_id": "0193a000-0000-7000-8000-000000000908",
+            "name": "team_status.reorder",
+            "args": {
+              "team_id": "01939000-0000-7000-8000-0000000000b1",
+              "category": "in_progress",
+              "ids": ["0193a000-0000-7000-8000-000000000e01", "01939000-0000-7000-8000-000000000e03"]
+            }
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "type": "results",
+          "results": [
+            {
+              "mutation_id": "0193a000-0000-7000-8000-000000000907",
+              "status": "applied",
+              "result": {}
+            },
+            {
+              "mutation_id": "0193a000-0000-7000-8000-000000000908",
+              "status": "applied",
+              "result": {}
+            }
+          ]
+        }
+      }
+    },
+    {
+      "do": "pull",
+      "actor": "ana",
+      "request": {
+        "protocol_version": 1,
+        "workspace_id": "01939000-0000-7000-8000-000000000001",
+        "cursor": "ana-3",
+        "held": {
+          "teams": ["01939000-0000-7000-8000-0000000000b1"],
+          "projects": ["01939000-0000-7000-8000-0000000000c1", "01939000-0000-7000-8000-0000000000c2"]
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "type": "changes",
+          "cursor": "ana-4",
+          "purge": {
+            "teams": [],
+            "projects": []
+          },
+          "bootstrap": {
+            "workspace": false,
+            "teams": [],
+            "projects": []
+          },
+          "changes": [
+            {
+              "entity": "team_status",
+              "id": "0193a000-0000-7000-8000-000000000e01",
+              "op": "upsert",
+              "row": {
+                "id": "0193a000-0000-7000-8000-000000000e01",
+                "workspace_id": "01939000-0000-7000-8000-000000000001",
+                "team_id": "01939000-0000-7000-8000-0000000000b1",
+                "category": "in_progress",
+                "name": "Testing",
+                "color": null,
+                "position": 0,
+                "created_at": "2026-12-09T10:00:00.000Z",
+                "updated_at": "2026-12-09T10:00:00.000Z"
+              }
+            },
+            {
+              "entity": "team_status",
+              "id": "01939000-0000-7000-8000-000000000e03",
+              "op": "upsert",
+              "row": {
+                "id": "01939000-0000-7000-8000-000000000e03",
+                "workspace_id": "01939000-0000-7000-8000-000000000001",
+                "team_id": "01939000-0000-7000-8000-0000000000b1",
+                "category": "in_progress",
+                "name": "In Progress",
+                "color": null,
+                "position": 1,
+                "created_at": "2026-12-01T08:00:00.000Z",
+                "updated_at": "2026-12-09T10:00:00.000Z"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "do": "push",
+      "actor": "nora",
+      "request": {
+        "protocol_version": 1,
+        "workspace_id": "01939000-0000-7000-8000-000000000001",
+        "client_id": "01939000-0000-7000-8000-00000000c1a0",
+        "mutations": [
+          {
+            "mutation_id": "0193a000-0000-7000-8000-000000000911",
+            "name": "team_status.delete",
+            "args": {
+              "id": "0193a000-0000-7000-8000-000000000e01"
+            }
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "type": "results",
+          "results": [
+            {
+              "mutation_id": "0193a000-0000-7000-8000-000000000911",
+              "status": "applied",
+              "result": {}
+            }
+          ]
+        }
+      },
+      "note": "The issues of a deleted status move to the first one left in its category."
+    },
+    {
+      "do": "pull",
+      "actor": "ana",
+      "request": {
+        "protocol_version": 1,
+        "workspace_id": "01939000-0000-7000-8000-000000000001",
+        "cursor": "ana-4",
+        "held": {
+          "teams": ["01939000-0000-7000-8000-0000000000b1"],
+          "projects": ["01939000-0000-7000-8000-0000000000c1", "01939000-0000-7000-8000-0000000000c2"]
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "type": "changes",
+          "cursor": "ana-5",
+          "purge": {
+            "teams": [],
+            "projects": []
+          },
+          "bootstrap": {
+            "workspace": false,
+            "teams": [],
+            "projects": []
+          },
+          "changes": [
+            {
+              "entity": "issue",
+              "id": "01939000-0000-7000-8000-0000000000d1",
+              "op": "upsert",
+              "row": {
+                "id": "01939000-0000-7000-8000-0000000000d1",
+                "project_id": "01939000-0000-7000-8000-0000000000c1",
+                "number": 1,
+                "title": "Login button does nothing",
+                "description": "",
+                "description_version": 0,
+                "status": "in_progress",
+                "status_id": "01939000-0000-7000-8000-000000000e03",
+                "priority": "none",
+                "assignee_id": null,
+                "creator_id": "01939000-0000-7000-8000-0000000000a0",
+                "parent_id": null,
+                "due_date": null,
+                "cycle_id": null,
+                "milestone_id": null,
+                "estimate": null,
+                "archived_at": null,
+                "created_at": "2026-12-02T08:00:00.000Z",
+                "updated_at": "2026-12-09T10:00:00.000Z"
+              }
+            },
+            {
+              "entity": "issue",
+              "id": "0193a000-0000-7000-8000-000000000a01",
+              "op": "upsert",
+              "row": {
+                "id": "0193a000-0000-7000-8000-000000000a01",
+                "project_id": "01939000-0000-7000-8000-0000000000c1",
+                "number": 2,
+                "title": "Check the login flow",
+                "description": "",
+                "description_version": 0,
+                "status": "in_progress",
+                "status_id": "01939000-0000-7000-8000-000000000e03",
+                "priority": "none",
+                "assignee_id": null,
+                "creator_id": "01939000-0000-7000-8000-0000000000a1",
+                "parent_id": null,
+                "due_date": null,
+                "cycle_id": null,
+                "milestone_id": null,
+                "estimate": null,
+                "archived_at": null,
+                "created_at": "2026-12-09T10:00:00.000Z",
+                "updated_at": "2026-12-09T10:00:00.000Z"
+              }
+            },
+            {
+              "entity": "team_status",
+              "id": "0193a000-0000-7000-8000-000000000e01",
+              "op": "delete"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "do": "expect_client",
+      "actor": "ana",
+      "view": {
+        "issue": [
+          {
+            "id": "01939000-0000-7000-8000-0000000000d1",
+            "status": "in_progress",
+            "status_id": "01939000-0000-7000-8000-000000000e03"
+          }
+        ]
+      }
+    },
+    {
+      "do": "act",
+      "actor": "ana",
+      "mutation": {
+        "mutation_id": "0193a000-0000-7000-8000-000000000909",
+        "name": "issue.set_status",
+        "args": {
+          "issue_id": "01939000-0000-7000-8000-0000000000d1",
+          "status": "done"
+        }
+      }
+    },
+    {
+      "do": "expect_client",
+      "actor": "ana",
+      "view": {
+        "issue": [
+          {
+            "id": "01939000-0000-7000-8000-0000000000d1",
+            "status": "done",
+            "status_id": "01939000-0000-7000-8000-000000000e05"
+          }
+        ]
+      }
+    },
+    {
+      "do": "act",
+      "actor": "ana",
+      "mutation": {
+        "mutation_id": "0193a000-0000-7000-8000-000000000910",
+        "name": "issue.set_status",
+        "args": {
+          "issue_id": "0193a000-0000-7000-8000-000000000a01",
+          "status": "in_review",
+          "status_id": "0193a000-0000-7000-8000-000000000e01"
+        }
+      }
+    },
+    {
+      "do": "expect_client",
+      "actor": "ana",
+      "view": {
+        "issue": [
+          {
+            "id": "0193a000-0000-7000-8000-000000000a01",
+            "status": "in_review",
+            "status_id": "01939000-0000-7000-8000-000000000e04"
+          }
+        ]
+      }
+    },
+    {
+      "do": "push",
+      "actor": "ana",
+      "request": {
+        "protocol_version": 1,
+        "workspace_id": "01939000-0000-7000-8000-000000000001",
+        "client_id": "01939000-0000-7000-8000-00000000c1a1",
+        "mutations": [
+          {
+            "mutation_id": "0193a000-0000-7000-8000-000000000909",
+            "name": "issue.set_status",
+            "args": {
+              "issue_id": "01939000-0000-7000-8000-0000000000d1",
+              "status": "done"
+            }
+          },
+          {
+            "mutation_id": "0193a000-0000-7000-8000-000000000910",
+            "name": "issue.set_status",
+            "args": {
+              "issue_id": "0193a000-0000-7000-8000-000000000a01",
+              "status": "in_review",
+              "status_id": "0193a000-0000-7000-8000-000000000e01"
+            }
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "type": "results",
+          "results": [
+            {
+              "mutation_id": "0193a000-0000-7000-8000-000000000909",
+              "status": "applied",
+              "result": {}
+            },
+            {
+              "mutation_id": "0193a000-0000-7000-8000-000000000910",
+              "status": "applied",
+              "result": {}
+            }
+          ]
+        }
+      },
+      "note": "A client from before statuses sends the category alone. A status the team does not have any more falls back to the category."
+    },
+    {
+      "do": "pull",
+      "actor": "ana",
+      "request": {
+        "protocol_version": 1,
+        "workspace_id": "01939000-0000-7000-8000-000000000001",
+        "cursor": "ana-5",
+        "held": {
+          "teams": ["01939000-0000-7000-8000-0000000000b1"],
+          "projects": ["01939000-0000-7000-8000-0000000000c1", "01939000-0000-7000-8000-0000000000c2"]
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "type": "changes",
+          "cursor": "ana-6",
+          "purge": {
+            "teams": [],
+            "projects": []
+          },
+          "bootstrap": {
+            "workspace": false,
+            "teams": [],
+            "projects": []
+          },
+          "changes": [
+            {
+              "entity": "issue",
+              "id": "01939000-0000-7000-8000-0000000000d1",
+              "op": "upsert",
+              "row": {
+                "id": "01939000-0000-7000-8000-0000000000d1",
+                "project_id": "01939000-0000-7000-8000-0000000000c1",
+                "number": 1,
+                "title": "Login button does nothing",
+                "description": "",
+                "description_version": 0,
+                "status": "done",
+                "status_id": "01939000-0000-7000-8000-000000000e05",
+                "priority": "none",
+                "assignee_id": null,
+                "creator_id": "01939000-0000-7000-8000-0000000000a0",
+                "parent_id": null,
+                "due_date": null,
+                "cycle_id": null,
+                "milestone_id": null,
+                "estimate": null,
+                "archived_at": null,
+                "created_at": "2026-12-02T08:00:00.000Z",
+                "completed_at": "2026-12-09T10:00:00.000Z",
+                "updated_at": "2026-12-09T10:00:00.000Z"
+              }
+            },
+            {
+              "entity": "activity_event",
+              "id": "0193b000-0000-7000-8000-000000000004",
+              "op": "upsert",
+              "row": {
+                "id": "0193b000-0000-7000-8000-000000000004",
+                "issue_id": "01939000-0000-7000-8000-0000000000d1",
+                "actor_id": "01939000-0000-7000-8000-0000000000a1",
+                "kind": "status_changed",
+                "data": {
+                  "from_id": "01939000-0000-7000-8000-000000000e03",
+                  "to_id": "01939000-0000-7000-8000-000000000e05",
+                  "to": "done",
+                  "from": "in_progress"
+                },
+                "comment_id": null,
+                "created_at": "2026-12-09T10:00:00.000Z"
+              }
+            },
+            {
+              "entity": "issue",
+              "id": "0193a000-0000-7000-8000-000000000a01",
+              "op": "upsert",
+              "row": {
+                "id": "0193a000-0000-7000-8000-000000000a01",
+                "project_id": "01939000-0000-7000-8000-0000000000c1",
+                "number": 2,
+                "title": "Check the login flow",
+                "description": "",
+                "description_version": 0,
+                "status": "in_review",
+                "status_id": "01939000-0000-7000-8000-000000000e04",
+                "priority": "none",
+                "assignee_id": null,
+                "creator_id": "01939000-0000-7000-8000-0000000000a1",
+                "parent_id": null,
+                "due_date": null,
+                "cycle_id": null,
+                "milestone_id": null,
+                "estimate": null,
+                "archived_at": null,
+                "created_at": "2026-12-09T10:00:00.000Z",
+                "updated_at": "2026-12-09T10:00:00.000Z"
+              }
+            },
+            {
+              "entity": "activity_event",
+              "id": "0193b000-0000-7000-8000-000000000005",
+              "op": "upsert",
+              "row": {
+                "id": "0193b000-0000-7000-8000-000000000005",
+                "issue_id": "0193a000-0000-7000-8000-000000000a01",
+                "actor_id": "01939000-0000-7000-8000-0000000000a1",
+                "kind": "status_changed",
+                "data": {
+                  "from_id": "01939000-0000-7000-8000-000000000e03",
+                  "to_id": "01939000-0000-7000-8000-000000000e04",
+                  "to": "in_review",
+                  "from": "in_progress"
+                },
+                "comment_id": null,
+                "created_at": "2026-12-09T10:00:00.000Z"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "do": "expect_server",
+      "rows": {
+        "issue": [
+          {
+            "id": "01939000-0000-7000-8000-0000000000d1",
+            "status": "done",
+            "status_id": "01939000-0000-7000-8000-000000000e05"
+          },
+          {
+            "id": "0193a000-0000-7000-8000-000000000a01",
+            "status": "in_review",
+            "status_id": "01939000-0000-7000-8000-000000000e04"
+          }
+        ]
+      }
+    }
+  ],
+  "server_values": [
+    "0193b000-0000-7000-8000-000000000001",
+    "0193b000-0000-7000-8000-000000000002",
+    "0193b000-0000-7000-8000-000000000003",
+    "0193b000-0000-7000-8000-000000000004",
+    "0193b000-0000-7000-8000-000000000005"
+  ]
+}

@@ -26,6 +26,20 @@ function withNotice(result: CallToolResult, setup: ToolSetup): CallToolResult {
   return notice ? { ...result, content: [...result.content, { type: 'text', text: notice }] } : result;
 }
 
+const READY = Symbol('ready');
+
+/** For a handler whose answer is more than data, such as an image: it is sent as it is. */
+export function asResult(result: CallToolResult): { [READY]: CallToolResult } {
+  return { [READY]: result };
+}
+
+function resultOf(answer: unknown): CallToolResult {
+  if (typeof answer === 'object' && answer !== null && READY in answer) {
+    return (answer as { [READY]: CallToolResult })[READY];
+  }
+  return dataResult(answer);
+}
+
 /**
  * Registers one tool. The handler answers the data; a `ThrustqError` becomes a readable failed result, and anything
  * else a short generic one, so no stack and no internal text reaches the agent.
@@ -40,7 +54,7 @@ export function defineTool<Shape extends z.ZodRawShape>(
   // The SDK checks the arguments against `inputSchema` before it calls the handler.
   server.registerTool(name, config, (async (args: z.infer<z.ZodObject<Shape>>) => {
     try {
-      return withNotice(redacted(dataResult(await handler(args)), setup.redact), setup);
+      return withNotice(redacted(resultOf(await handler(args)), setup.redact), setup);
     } catch (error) {
       if (error instanceof ThrustqError) return withNotice(redacted(errorResult(error.message), setup.redact), setup);
       setup.log(`${name} failed unexpectedly: ${error instanceof Error ? error.message : 'unknown error'}`);

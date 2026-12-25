@@ -2,9 +2,19 @@
 // colours, the mapping file, and the header that is the identity of an imported issue. Nothing here reads or writes.
 
 /** The values of the issue API (`packages/shared`). */
-export type IssueStatus = 'backlog' | 'todo' | 'in_progress' | 'in_review' | 'done' | 'canceled';
+export type IssueStatus =
+  | 'triage'
+  | 'backlog'
+  | 'todo'
+  | 'in_progress'
+  | 'in_review'
+  | 'done'
+  | 'canceled'
+  | 'duplicate';
 export type IssuePriority = 'urgent' | 'high' | 'medium' | 'low' | 'none';
 export type LabelColor = 'red' | 'blue' | 'purple' | 'orange' | 'green';
+/** How one issue reads a relation to another. The other end reads it turned around. */
+export type RelationSide = 'blocks' | 'blocked_by' | 'related' | 'duplicate_of' | 'duplicated_by';
 
 /** The limits of the API (`packages/shared`): a title is at most 255 characters, a description or comment 100,000. */
 export const TITLE_MAX = 255;
@@ -71,6 +81,13 @@ export function clip(value: string, max: number): string {
   return points.length <= max ? value : `${points.slice(0, max - 1).join('')}…`;
 }
 
+/**
+ * Imported text is not meant to mention anyone in Thrustq. A `mention:` scheme in it gets a capital letter, which
+ * `parseMentions` (`packages/shared`) does not read. The text stays readable and keeps its length, and a second pass
+ * changes nothing.
+ */
+export const defuseMentions = (value: string): string => value.replace(/mention:(?=[0-9a-fA-F-]{36})/g, 'Mention:');
+
 /** The first line of a text, without its end. */
 export const firstLine = (value: string): string => value.split('\n', 1)[0] ?? '';
 
@@ -85,9 +102,18 @@ export const headerLine = (source: string, id: string, url: string): string => `
 /** What every description of this source starts with, to search the workspace for the issues an earlier run made. */
 export const existingQuery = (source: string): string => `Imported from ${source}`;
 
+export const escapeRegExp = (value: string): string => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/**
+ * A `markerPattern` (`PlannedComment`) for the first line `**author** commented on <day> · [<source>](<link>)`,
+ * whoever the author is. `link` is the source of a regular expression.
+ */
+export const commentLinePattern = (source: string, link: string): RegExp =>
+  new RegExp(`^\\*\\*.*\\*\\* commented on \\d{4}-\\d{2}-\\d{2} · \\[${escapeRegExp(source)}\\]\\(${link}\\)$`);
+
 /** The id and the url in the first line of a description when it is the header of `source`; else null. */
 export function parseHeader(source: string, description: string): { readonly id: string; readonly url: string } | null {
-  const escaped = source.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const escaped = escapeRegExp(source);
   const found = new RegExp(`^Imported from ${escaped} (\\S+) · (\\S+)$`).exec(firstLine(description).trim());
   return found?.[1] !== undefined && found[2] !== undefined ? { id: found[1], url: found[2] } : null;
 }

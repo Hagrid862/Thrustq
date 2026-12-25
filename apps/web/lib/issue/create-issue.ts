@@ -11,10 +11,12 @@ import {
   type SyncRow,
   UNASSIGNED_ISSUE_NUMBER,
 } from '@thrustq/shared';
+import { type FormOwner, forgetKeptForm, keepForm, readKeptForm } from '../kept-forms';
 import { type Query, selectMoveTargets, selectProjectViewers, selectSidebarTeams } from '../store';
 import type { MutationHandle } from '../sync';
 import { toast } from '../toast';
 import { issueKey } from './issue-key';
+import type { RelationAction } from './relations';
 
 export const NO_TEAM_NOTICE = "You're not in a team yet. Ask an owner to add you.";
 
@@ -27,28 +29,83 @@ export type Draft = {
   description: string;
   projectId: string;
   status: IssueStatus;
+  /** The status was chosen, by the person or the opener, and is sent even when it is the default (#708). */
+  statusPicked?: boolean;
+  /** A status of the project's team inside `status` (#714), or `null` for the category's first. */
+  statusId?: string | null;
   priority: IssuePriority;
   assigneeId: string | null;
   labelIds: readonly string[];
   /** A cycle of the project's team (#426, P2), or `null` for none. */
   cycleId: string | null;
+  /** A milestone of the chosen project (#775), or `null` for none. */
+  milestoneId: string | null;
+  /** `YYYY-MM-DD`, or `null` for none. */
+  dueDate: string | null;
+  /** A value of the estimate scale of the project's team (#702), or `null` for none. */
+  estimate: number | null;
+  /** A top-level issue of the project the new one goes under, or `null` (#702). */
+  parentId: string | null;
+  /** Relations made once the issue exists (#702): `issue_relation.add` needs both issues. */
+  relations: readonly DraftRelation[];
+  /** The issue template the form was filled from (#703): its due date and sub-issues come with the issue. */
+  templateId?: string | null;
+  /** What the template wrote over, so another template or "No template" takes back its values and no typed ones. */
+  templateFill?: { before: TemplateFields; after: TemplateFields } | null;
 };
+
+/** The fields of the form a template fills in. */
+export type TemplateFields = Pick<
+  Draft,
+  | 'projectId'
+  | 'title'
+  | 'description'
+  | 'status'
+  | 'statusId'
+  | 'statusPicked'
+  | 'priority'
+  | 'estimate'
+  | 'assigneeId'
+  | 'labelIds'
+  | 'cycleId'
+  | 'milestoneId'
+  | 'dueDate'
+  | 'parentId'
+>;
+
+export type DraftRelation = { action: RelationAction; issueId: string };
 
 /**
  * A draft with only what the opener decided: the project, a status when a board column's "+" set one and a cycle when
  * the button is on a cycle's page (#427).
  */
-export function emptyDraft(projectId: string, status: IssueStatus = 'backlog', cycleId: string | null = null): Draft {
+export function emptyDraft(projectId: string, status?: IssueStatus, cycleId: string | null = null): Draft {
   return {
     title: '',
     description: '',
     projectId,
-    status,
+    status: status ?? 'backlog',
+    ...(status === undefined ? {} : { statusPicked: true }),
     priority: 'none',
     assigneeId: null,
     labelIds: [],
     cycleId,
+    milestoneId: null,
+    dueDate: null,
+    estimate: null,
+    parentId: null,
+    relations: [],
   };
+}
+
+/**
+ * The form after "Create more" made an issue (#702): the title, the description and the relations are that issue's, the
+ * rest stays for the next one.
+ */
+export function nextDraft(draft: Draft): Draft {
+  // Not the template: its sub-issues were made with that issue.
+  const { templateId: _made, templateFill: _fill, ...rest } = draft;
+  return { ...rest, title: '', description: '', relations: [] };
 }
 
 /**
@@ -60,10 +117,17 @@ export function hasContent(draft: Draft, initial: Draft): boolean {
     draft.title.trim() !== '' ||
     draft.description.trim() !== '' ||
     draft.status !== initial.status ||
+    (draft.statusId ?? null) !== (initial.statusId ?? null) ||
     draft.priority !== initial.priority ||
     draft.assigneeId !== initial.assigneeId ||
     draft.cycleId !== initial.cycleId ||
-    draft.labelIds.length > 0
+    draft.milestoneId !== initial.milestoneId ||
+    draft.dueDate !== initial.dueDate ||
+    draft.estimate !== initial.estimate ||
+    draft.parentId !== initial.parentId ||
+    draft.relations.length !== initial.relations.length ||
+    draft.labelIds.length !== initial.labelIds.length ||
+    draft.labelIds.some((labelId) => !initial.labelIds.includes(labelId))
   );
 }
 
@@ -86,11 +150,16 @@ export function createArgs(draft: Draft, id: string): MutationArgs<'issue.create
     project_id: draft.projectId,
     title: draft.title.trim(),
     ...(description === undefined ? {} : { description }),
-    ...(draft.status === 'backlog' ? {} : { status: draft.status }),
+    ...(draft.status === 'backlog' && !draft.statusPicked ? {} : { status: draft.status }),
+    ...(draft.statusId ? { status_id: draft.statusId } : {}),
     ...(draft.priority === 'none' ? {} : { priority: draft.priority }),
     ...(draft.assigneeId === null ? {} : { assignee_id: draft.assigneeId }),
     ...(draft.labelIds.length === 0 ? {} : { label_ids: [...draft.labelIds] }),
     ...(draft.cycleId === null ? {} : { cycle_id: draft.cycleId }),
+    ...(draft.milestoneId === null ? {} : { milestone_id: draft.milestoneId }),
+    ...(draft.dueDate === null ? {} : { due_date: draft.dueDate }),
+    ...(draft.estimate === null ? {} : { estimate: draft.estimate }),
+    ...(draft.parentId === null ? {} : { parent_id: draft.parentId }),
   };
 }
 
@@ -152,6 +221,27 @@ export function writeLastProject(workspaceId: string, projectId: string): void {
   } catch {
     // Private mode or blocked storage: the next issue falls back to Triage.
   }
+}
+
+const KEPT_FORM = 'issue';
+
+/** Keeps an open form across a page load the app makes itself (`lib/kept-forms.ts`). */
+export function keepCreateDraft(owner: FormOwner, draft: Draft): void {
+  keepForm(owner, KEPT_FORM, draft);
+}
+
+/** The form kept for this person and workspace, or `null`. */
+export function readKeptCreateDraft(owner: FormOwner): Draft | null {
+  const value = readKeptForm(owner, KEPT_FORM) as Partial<Draft> | null;
+  if (typeof value?.title !== 'string' || typeof value.description !== 'string') return null;
+  if (typeof value.projectId !== 'string' || !Array.isArray(value.labelIds)) return null;
+  if (value.relations !== undefined && !Array.isArray(value.relations)) return null;
+  // Kept by the build before: what it did not know is as a new form has it.
+  return { ...emptyDraft(value.projectId), ...value } as Draft;
+}
+
+export function forgetCreateDraft(owner: FormOwner): void {
+  forgetKeptForm(owner, KEPT_FORM);
 }
 
 /** How long the toast waits for the server's number before it says `WEB-?`. */

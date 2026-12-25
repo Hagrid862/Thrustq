@@ -2,9 +2,11 @@
 import { act, cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { StrictMode } from 'react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiRequestError } from '../lib/api/error';
 import { redirectToSignIn } from '../lib/auth/redirect';
+import { enqueueMutation, openLocalDatabase, uuid7 } from '../lib/local-db';
+import { useFreshIndexedDb } from '../lib/local-db/testing';
 import { SKELETON_DELAY_MS } from './delayed';
 import { StartScreen } from './start-screen';
 
@@ -12,9 +14,9 @@ vi.mock('../lib/auth/redirect', () => ({ redirectToSignIn: vi.fn() }));
 
 const user = { id: '0193f100-0000-7000-8000-000000000001', email: 'ana@example.com', name: null };
 const workspace = { id: '0193f100-0000-7000-8000-000000000002', name: 'Acme', slug: 'acme', role: 'owner' as const };
-const newcomer = { user, workspace: null, canCreateWorkspace: true };
-const refused = { user, workspace: null, canCreateWorkspace: false };
-const member = { user, workspace, canCreateWorkspace: false };
+const newcomer = { user, workspace: null, workspaces: [], canCreateWorkspace: true };
+const refused = { user, workspace: null, workspaces: [], canCreateWorkspace: false };
+const member = { user, workspace, workspaces: [{ ...workspace, logoId: null }], canCreateWorkspace: false };
 
 const created = {
   workspace,
@@ -37,11 +39,46 @@ const requests = (fetch: ReturnType<typeof stubApi>) => fetch.mock.calls.map(([u
 const heading = (name: string) => screen.findByRole('heading', { level: 1, name });
 
 describe('StartScreen', () => {
+  // Signing out deletes the local databases, so every test needs an IndexedDB.
+  beforeEach(() => useFreshIndexedDb());
   afterEach(() => {
     cleanup();
     vi.useRealTimers();
     vi.unstubAllGlobals();
     vi.mocked(redirectToSignIn).mockClear();
+    window.history.replaceState(null, '', '/');
+    localStorage.clear();
+    sessionStorage.clear();
+  });
+
+  describe('another workspace (#716)', () => {
+    beforeEach(() => window.history.replaceState(null, '', '/?new-workspace'));
+
+    it('shows the form to someone who has one and may make another, and opens the new one', async () => {
+      const fetch = stubApi({ ...member, canCreateWorkspace: true });
+      const navigate = vi.fn();
+      render(<StartScreen navigate={navigate} />);
+      await heading('Create a workspace');
+      expect(screen.getByRole('link', { name: 'Cancel' }).getAttribute('href')).toBe('/');
+      expect(screen.queryByRole('button', { name: 'Use a different email' })).toBeNull();
+      await userEvent.setup().keyboard('Acme{Enter}');
+      await vi.waitFor(() => expect(navigate).toHaveBeenCalledExactlyOnceWith('/acme/project/ACM?first-run'));
+      expect(requests(fetch)).toContain('/api/workspaces');
+    });
+
+    it('sends someone who may not create one on to their workspace', async () => {
+      stubApi(member);
+      const navigate = vi.fn();
+      render(<StartScreen navigate={navigate} />);
+      await vi.waitFor(() => expect(navigate).toHaveBeenCalledExactlyOnceWith('/acme/my-issues'));
+      expect(screen.queryByRole('textbox')).toBeNull();
+    });
+
+    it('is the first run for someone in no workspace', async () => {
+      stubApi(newcomer);
+      render(<StartScreen navigate={vi.fn()} />);
+      await heading('Name your workspace');
+    });
   });
 
   it('takes a new allowlisted user from the name to the app in one pass', async () => {
@@ -96,41 +133,61 @@ describe('StartScreen', () => {
     await heading('Thrustq is invite-only for now');
   });
 
-  it('takes someone who already has a workspace back through the start page', async () => {
-    stubApi(newcomer, () => Response.json({ code: 'conflict', message: 'm', requestId: 'r' }, { status: 409 }));
+  it('opens the workspace opened last, when the person has several', async () => {
+    const other = { id: '0193f100-0000-7000-8000-000000000005', name: 'Beta', slug: 'beta', role: 'member' as const };
+    stubApi({ ...member, workspaces: [...member.workspaces, { ...other, logoId: null }] });
+    localStorage.setItem('thrustq:last-workspace', JSON.stringify({ userId: user.id, workspaceId: other.id }));
+    const navigate = vi.fn();
+    render(<StartScreen navigate={navigate} />);
+    await vi.waitFor(() => expect(navigate).toHaveBeenCalledExactlyOnceWith('/beta/my-issues'));
+  });
+
+  it('lets someone on the wrong address sign out before creating anything, leaving nothing behind', async () => {
+    const fetch = stubApi(newcomer);
+    localStorage.setItem('thrustq:workspace:acme', JSON.stringify({ userId: user.id, workspaceId: workspace.id }));
+    localStorage.setItem(`thrustq:comment-draft:${user.id}:${workspace.id}:x`, 'typed');
     const navigate = vi.fn();
     render(<StartScreen navigate={navigate} />);
     await heading('Name your workspace');
-    const person = userEvent.setup();
-    await person.keyboard('Acme{Enter}');
-    await person.click(await screen.findByRole('button', { name: 'Go to My issues' }));
-    expect(navigate).toHaveBeenCalledExactlyOnceWith('/');
-  });
-
-  it('lets someone on the wrong address sign out before creating anything', async () => {
-    const navigate = vi.fn();
-    const signOut = vi.fn(async () => true);
-    render(<StartScreen load={async () => newcomer} navigate={navigate} signOut={signOut} />);
-    await heading('Name your workspace');
     await userEvent.setup().click(screen.getByRole('button', { name: 'Use a different email' }));
-    expect(signOut).toHaveBeenCalledOnce();
     await vi.waitFor(() => expect(navigate).toHaveBeenCalledExactlyOnceWith('/sign-in'));
+    expect(requests(fetch)).toEqual(['/api/auth/me', '/api/auth/sign-out']);
+    expect(Object.keys(localStorage)).toEqual(['thrustq:signed-out']);
   });
 
   it.each([
     ['create', newcomer, 'Name your workspace'],
     ['invite-only', refused, 'Thrustq is invite-only for now'],
-  ])('says so when signing out fails (%s)', async (_, me, title) => {
+  ])('asks before signing out would lose unsent changes (%s)', async (_, me, title) => {
     const navigate = vi.fn();
-    render(<StartScreen load={async () => me} navigate={navigate} signOut={async () => false} />);
+    const perform = vi.fn(async () => {});
+    render(<StartScreen load={async () => me} navigate={navigate} prepare={async () => 2} signOut={perform} />);
     await heading(title);
-    await userEvent.setup().click(screen.getByRole('button', { name: 'Use a different email' }));
-    await vi.waitFor(() =>
-      expect(screen.getAllByRole('alert').map((alert) => alert.textContent)).toContain(
-        "Couldn't sign out. Check your connection and try again.",
-      ),
-    );
-    expect(navigate).not.toHaveBeenCalled();
+    const person = userEvent.setup();
+    await person.click(screen.getByRole('button', { name: 'Use a different email' }));
+    expect(screen.getByRole('alertdialog').textContent).toContain('2 changes have not reached the server yet');
+    expect(perform).not.toHaveBeenCalled();
+    await person.click(screen.getByRole('button', { name: 'Sign out and discard' }));
+    expect(perform).toHaveBeenCalledOnce();
+  });
+
+  it('says what was deleted with a workspace the person lost, once', async () => {
+    const { db } = await openLocalDatabase(user.id, workspace.id);
+    await enqueueMutation(db, {
+      mutation_id: uuid7(),
+      name: 'issue.set_status',
+      args: { issue_id: created.team.id, status: 'done' },
+    });
+    db.close();
+    stubApi(refused);
+    const first = render(<StartScreen navigate={vi.fn()} />);
+    await heading('Thrustq is invite-only for now');
+    expect((await screen.findByText(/had not reached the server/)).textContent).toContain('1 change');
+    first.unmount();
+
+    render(<StartScreen navigate={vi.fn()} />);
+    await heading('Thrustq is invite-only for now');
+    expect(screen.queryByText(/had not reached the server/)).toBeNull();
   });
 
   it('draws nothing but a late "Loading…" while it asks', () => {

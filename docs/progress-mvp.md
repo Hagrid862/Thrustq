@@ -2,11 +2,11 @@
 
 > Kept by the orchestrator. Order and dependencies: [MVP roadmap](roadmap-mvp.md). Things only Nikodem can do: [needs-nikodem.md](needs-nikodem.md).
 >
-> **Last updated:** 2026-12-14, all code and test issues of the MVP merged (125 pull requests merged)
+> **Last updated:** 2026-12-22. `main` holds the release of 2026-12-17 (#535); `dev` is ahead of it ([not released yet](#not-released-yet))
 
 **Planning moved to Thrustq on: not yet** (Nikodem sets this date, see [needs-nikodem.md](needs-nikodem.md#408-switch-planning-from-github-issues-to-thrustq). It is the one place the date is written; other documents link here.)
 
-Workflow: one branch and one pull request per issue into `dev`, merged by the orchestrator when CI is green, branch deleted after the merge. `main` is never touched.
+Workflow: one branch and one pull request per issue into `dev`, merged by the orchestrator when CI is green, branch deleted after the merge. `main` changes only by a release, and only when the owner asks ([release](guides/release.md#the-rule)).
 
 ## How work is tracked
 
@@ -21,7 +21,7 @@ GitHub keeps the code, the pull requests and CI. The issues are in GitHub until 
 | New work found on the way | the worker names it in its last message; the orchestrator opens a GitHub issue | the worker names it in its last message; the orchestrator calls `create_issue` |
 | `gh` | issues, pull requests, CI | pull requests and CI only. Nothing about planning |
 
-The imported GitHub issues stay readable and are linked from the header of every Thrustq issue (`Imported from GitHub #123 · <url>`). The `#123` numbers in this repository's documents stay valid: they are GitHub issues. To find the Thrustq issue of one, ask `search_issues` for `Imported from GitHub #123` and check the number in the header of the hit. The open work (#142 to #146, #373, #391) is imported by the importer as Todo; no separate step.
+The imported GitHub issues stay readable and are linked from the header of every Thrustq issue (`Imported from GitHub #123 · <url>`). The `#123` numbers in this repository's documents stay valid: they are GitHub issues. To find the Thrustq issue of one, ask `search_issues` for `Imported from GitHub #123` and check the number in the header of the hit. The importer brings open issues over as Todo and closed ones as Done or Canceled; no separate step.
 
 For the orchestrator, after a restart:
 
@@ -158,7 +158,7 @@ For the orchestrator, after a restart:
 | 082.3 | #221 JavaScript bundle size budget | #375 | `pnpm bundle-size`, budget about 10% above the build; in `pnpm check` and CI |
 | 082.2 | #220 Measure the performance success criteria | #393 (with #383) | Criteria 6 and 7 hold; numbers in `docs/guides/performance.md`. #383 made `filters-budget` stable. Measured only on the dev machine, not on a real laptop, phone, Safari or Firefox or a deployed stack |
 | 083.1 | #222 Security headers, CSP and cookie flags | #378 | Nonce CSP; `style-src-attr 'unsafe-inline'` accepted |
-| 083.2 | #223 Security review and dependency audit | #384 | `docs/guides/security-review-mvp.md`; nothing High or Critical. Open: first-user rule (D17), no absolute session end, no per-person limit on authenticated routes |
+| 083.2 | #223 Security review and dependency audit | #384 | `docs/guides/security-review-mvp.md`; nothing High or Critical. Open: first-user rule (D17). The missing absolute session end and per-person limit were fixed by #461 (P19) |
 | 079.1 | #213 Playwright harness on the production images | #377 | `apps/e2e`, CI job `e2e` |
 | 079.2 | #214 E2E: team, project and invitation flows | #388 | Success criteria 3 and 4 checked |
 | 080.1 | #215 E2E: two-person loop, keyboard only | #399 | Attempt #396 closed. Added the Comment and Switch to board / list commands |
@@ -167,23 +167,137 @@ For the orchestrator, after a restart:
 | 081.2 | #218 Manual accessibility checklist | #392 | `docs/design/accessibility-checklist.md`; no screen reader run |
 | — | #389 Announce own property changes | #395 | Found by #218 |
 | — | #390 Board switch in a narrow window with a mouse | #397 | Found by #218. Phone web stays list only (D-N3) |
-| 090 | #373 Compare the built screens with Figma | #386, #380, #381, #382, #385 | 52 differences found, 45 fixed; decisions listed in #373 |
+| 090 | #373 Compare the built screens with Figma | #386, #380, #381, #382, #385 | 52 differences found, 45 fixed; decisions listed in #373, all made since. Left: the frames not compared pixel by pixel |
 | — | #297 Graphify for AI agents | #298 | Code-only, offline. Instructions in `AGENTS.md`; `graphify-out/` is not committed; three soft Claude Code hooks in `.claude/settings.json`. Markdown docs are not in the graph |
+
+## Done after the MVP
+
+Merged pull requests into `dev` after the MVP table above, by number. Details are in each pull request.
+
+| Pull request | Title |
+| --- | --- |
+| #400 | test(web): make the selector growth check robust against runner noise (#220) |
+| #402 | ci: skip commitlint for the release pull request, raise api hook timeout |
+| #410 | feat: personal access tokens with read and read+write scope (#404) |
+| #411 | feat: http endpoints to read and write issues for tokens and agents (#405) |
+| #413 | feat: import the github issues into thrustq (#407) |
+| #414 | feat(mcp): stdio MCP server for Thrustq issues |
+| #415 | docs: switch planning from github issues to thrustq on a recorded date |
+| #461 | feat(api): session lifetime of 90 days and a per-person request limit |
+| #462 | feat(shared): filters v2 model with any or all and negation (#420) |
+| #464 | fix(web): put the visible label at the start of group header and chip names |
+| #466 | fix(web): inset the issue title and description, details row on the auth preview cards (#423) |
+| #467 | feat: cycles tables, team cycle settings and cycle creation (#419) |
+| #468 | feat(web): any or all, is not and no label in the filter panel (#422) |
+| #469 | fix(web): escape backslashes in a pasted link url (#435) |
+| #470 | feat: put an issue in a cycle, issue.set_cycle (#421) |
+| #471 | feat(api): filters v2 in the issue list and list_issues (#428) |
+| #472 | feat: issue relations table, mutations and sync rows (#424) |
+| #474 | feat: relations in the copy prompt, the export, the issue api and mcp (#430) |
+| #475 | feat(web): relations in the issue view, the command menu and the list (#429) |
+| #476 | feat(web): cycles section in team settings and a cycle picker on the issue |
+| #479 | docs: record that Resend (#78) and the Railway deploy (#141) are done |
+| #480 | feat: nightly database backup to cloudflare r2 (#144) |
+| #482 | docs: record the first production backup and restore drill (#144) |
+| #483 | feat: notification tables, subscriptions and sync rows (#431) |
+| #486 | feat: notifications for assignment, comments and status changes (#434) |
+| #488 | feat: notify and subscribe people mentioned in comments and descriptions (#437) |
+| #489 | feat: notifications in the issue api and mcp (#439) |
+| #490 | feat: inbox page: list, read and unread, mark all read (#436) |
+| #494 | feat: @ picker in the markdown editor and mention chips (#438) |
+| #495 | feat: subscribe to an issue and the notification preferences page (#442) |
+| #496 | fix: mark all as read leaves the rows the inbox hides unread (#491) |
+| #497 | test(api): check the shape of a replaced request id, not that it lacks the word bad |
+| #498 | feat: notification email digest with one-click unsubscribe (#445) |
+| #501 | feat: hourly cycle job creates upcoming cycles and rolls issues over (#425) |
+| #502 | feat(web): cycle pages with list, board and progress (#427) |
+| #503 | feat: cycles in the issue api and mcp (#432) |
+| #508 | feat: post-deploy smoke script, production variables table and proxy check (#142) |
+| #510 | feat: webhooks table and owner-only management, secret shown once (#440) |
+| #511 | feat(import): a shared importer core taken from the github importer (#452) |
+| #512 | feat: due date, created, updated, creator and cycle filters (#433) |
+| #513 | feat(api,web): show how many issues removing a private project member unassigns |
+| #514 | feat(mcp): create_label and list_statuses tools |
+| #515 | fix(web): keep open list groups after esc, say a keyboard drop is hidden by the filter (#450) |
+| #516 | feat(web): add an existing issue as a sub-issue, set and remove a parent (#451) |
+| #517 | feat: workspace export carries the cycle of each issue (#473) |
+| #518 | feat(web): a service worker keeps the app shell, so a reload works offline (#457) |
+| #519 | feat(import): jira adf to markdown converter (#455) |
+| #520 | feat(import): import from Linear on the shared core, tested on recorded fixtures |
+| #521 | chore(web): raise the total javascript budget to 860 kb after the post-mvp screens |
+| #522 | feat(web): mark the matched words in the command menu results (#460) |
+| #523 | feat(api): signed webhook delivery from the change log, retries and ssrf guard |
+| #524 | feat: share a saved view with its team, team views in the sidebar |
+| #528 | feat(web): sync indicator in every layout and a test for the syncing flag (#441) |
+| #529 | test: e2e, axe and performance budgets for the post-MVP screens (#459) |
+| #530 | feat(import): import from Jira Cloud on the shared core, tested on recorded fixtures (#458) |
+| #531 | feat(web): bulk edit: select several issues in a list or board and change them together (#453) |
+| #532 | feat: remember collapsed list groups per account (#449) |
+| #533 | feat: webhooks settings page with delivery log, test event and redeliver (#446) |
+| #534 | test(web): give the bulk edit budget test 60 s, it timed out at 5 s on ci |
+| #536 | docs: bring the build progress up to date after the post-MVP work |
+| #537 | fix: reserve the invite workspace slug (#499) |
+| #538 | feat: error tracking with Sentry for the API and the web app (#143) |
+| #539 | feat: backup cron monitor ping and monitoring runbook (#143) |
+| #541 | test: fix the races behind the flaky web tests and the unsubscribe rate-limit test (#492, #507) |
+| #543 | feat(web): filter command in ⌘K and a search button in the phone header (#447) |
+| #544 | fix(api): cycle settings on a day between two cycles, and a readable rollover line in the issue api (#504, #505) |
+| #545 | perf(api): index the digest's last email lookup (#500) |
+| #547 | fix(import): keep the adf converter linear and leave no literal marks (#525) |
+| #548 | test(api): cap vitest workers to stay within the postgres connection limit (#485) |
+| #549 | perf(api): read the whole user scope of a pull in one statement (#484) |
+| #551 | feat(api): health reports the migration state and the smoke test checks it (#509) |
+| #554 | fix(import): keep a code block linear and within the stack in the adf converter (#552, #553) |
+| #555 | fix(web): read a cycle's link name as one string (#506) |
+| #556 | feat(mcp): show cycle rollovers as readable lines in get_issue (#505) |
+| #557 | docs: add the release checklist and guide (#145) |
+| #558 | fix(web): start the step chip's name with its visible step title (#477) |
+| #560 | feat(import): make real relations once both issues exist (#526) |
+| #562 | test(api): hold a push latency budget per mutation kind (#487) |
+| #564 | docs: keep the app's sign-in words over figma's (#373) |
+| #568 | fix(import): keep the adf converter linear and within the stack on very large input (#565) |
+| #569 | feat: keep webhook deliveries 30 days, revive a webhook by turning it on (#527) |
+| #570 | fix(web): keep a change shown on screen when the page goes before IndexedDB has it (#566) |
+| #571 | chore: clear the remaining lint warnings (#567) |
+| #574 | fix(import): keep a crafted adf table small and deep task lists whole (#573) |
 
 ## In progress
 
-Nothing. All code and test issues of the MVP are merged; no open pull requests, no running worker.
+Open pull requests into `dev` on 2026-12-22, **none merged**: #575 (#572, refused comments in an import), #587 (#584, webhooks), #588 (#581, issue API contract) and #591 (#585, display name).
 
-Production is live since 2026-12-14: #78 (Resend, domain `thrustq.hagrido.com`) and #141 (Railway deploy, `dev` merged into `main` in #401) are done. #144 is done too: the database is dumped every night to Cloudflare R2 and the first restore drill passed on 2026-12-15 ([backups](guides/backups.md)). Left, all needing Nikodem: #142 production configuration and smoke test, #143 monitoring, #145 release checklist, #146 acceptance and dogfooding; and the checks that need the live deploy, in [needs-nikodem.md](needs-nikodem.md#172-check-the-client-ip-behind-railway-once-deployed): #172, #183 (the `Job runner started` log line is there: done), #404 (a token on the live app) and #405 (the issue API against production). Decisions waiting in #373 (Figma differences that change behaviour or wording), the first-user rule (security review, finding 1) and whether issues of an archived project leave My issues and search. Planning in Thrustq (epic #403): #404 to #407 are merged and #408 holds the rules; what is left is Nikodem's: the production import (#407), the MCP tokens (#406) and the switch date above.
+## Not released yet
+
+Production is live since 2026-12-14 (#141, the first release was #401). The last release is #535 (2026-12-17). Merged into `dev` since and **not on `main`** (`git log --first-parent --oneline origin/main..origin/dev`):
+
+- Error tracking with Sentry, the backup's cron monitor ping and the [monitoring runbook](guides/monitoring.md) (#538, #539). Two new optional variables, `SENTRY_DSN` and `BACKUP_MONITOR_URL`.
+- `/api/health` says whether the migrations are current, and the smoke test checks it (#509).
+- The Filter command in `⌘K` and a Search button in the phone header (#447).
+- Fixes and tidy-ups: the `invite` workspace slug is reserved (#499), cycle settings on a day between two cycles (#504), readable rollover lines in the issue API and the MCP (#505), the ADF converter (#525, #552, #553, #565, #573), two web names (#506, #477), a change shown on screen is kept when the page goes before IndexedDB has it (#566), lint warnings (#567).
+- The Linear and Jira importers make real relations once both issues exist (#526).
+- Webhook deliveries are kept for 30 days, and turning on a webhook whose creator is no longer an owner makes you its creator (#527).
+- Speed and tests: #484, #500, #485, #492, #507, and a push latency budget (#487). Two new migrations, `0026_add-notification-emailed-index` and `0027_add-webhook-delivery-created-index`.
+- Docs: the [release guide](guides/release.md) (#145) and the sign-in words (#373).
+
+## Left
+
+Waiting for Nikodem:
+
+- #143 monitoring: the code is in `dev`; set the variables, release and send the test errors ([steps](needs-nikodem.md#143-turn-on-monitoring)).
+- #146 acceptance and dogfooding.
+- #373: only the pixel comparison, which needs the Figwright plugin open in Figma. Its other items are decided (roadmap decision P18; the sign-in screen keeps the app's words).
+- The checks that need the live deploy, in [needs-nikodem.md](needs-nikodem.md#172-check-the-client-ip-behind-railway-once-deployed): #172, #183 (the `Job runner started` log line is there: done), #404 (a token on the live app) and #405 (the issue API against production).
+- Decisions: the first-user rule (D17) and whether issues of an archived project leave My issues and search.
+- Planning in Thrustq (epic #403, closed): the production import (#407), the MCP tokens (#406) and the switch date above.
+
+Already done: #142 (the smoke test passed against production on 2026-12-22), #144 (nightly backups to Cloudflare R2, first restore drill on 2026-12-15, [backups](guides/backups.md)) and #145 (release guide).
+
+Open for agents: the follow-ups with a pull request above, and these with none yet: #577 (sync API), #578 (sync engine), #579 (web forms), #580 (offline), #582 and #583 (importers), #586 (UX fixes from the acceptance dry run), #589 (phone and narrow screens) and #590 (keyboard and screen readers). The post-MVP epic #416 is closed.
 
 Model roles: Sonnet 5.5 writes the code, Opus only decides and plans, Haiku for research, no Fable. Workers wait for CI and the `jarvis-nikodem` review themselves, use lowercase commit subjects and rebase before the first push; a pushed branch that falls behind is rebuilt as a new branch and PR (no force-push). The issue and pull request rules are in [How work is tracked](#how-work-is-tracked).
 
 Follow-ups collected from reviews:
 
-- Nothing built since 2026-12-10 was compared with Figma (the Figwright plugin never answered `ping`) and none of it was opened by hand in a real browser, except the board drag and keyboard (Chromium) and the list scroll check. A visual and manual pass is needed before the end review.
-- Command menu: "Filter" is not a command yet; the sidebar "Search issues…" row and phone web do not open the menu.
-- First run: the Create issue and Create project buttons look live but do nothing until #105 and #181.
-- F15 remove dialog for private projects has no impact endpoint and no issue yet.
+- #373 compared the screens built by 2026-12-13 with Figma, apart from the frames it lists. The post-MVP screens were not compared (they have no Figma frames), and a manual pass in a real browser over them is still needed before the end review.
 - Project view: `not-found` is shown while offline or in error for a project whose pull has not landed yet (a project created, then the connection drops before the pull).
 
 ## Blocked
@@ -192,12 +306,12 @@ None.
 
 ## Open points for the review at the end
 
-- UI components have not been compared with Figma by eye; a visual pass with screenshots is planned after #162 and #163. The Figwright plugin was not connected while the sidebar (#91), the team dialog (#179), the members page (#95), the workspace settings (#224) and the accept screens (#99, frames `25:69451` and `25:69232`) were built; they follow `docs/design`.
+- The Figwright plugin was not connected while the sidebar (#91), the team dialog (#179), the members page (#95), the workspace settings (#224) and the accept screens (#99, frames `25:69451` and `25:69232`) were built; they follow `docs/design`. What #373 could not reach is listed in the issue.
 - Umbrellas closed so far: #65, #69, #70.
 
 ## Needs Nikodem
 
 | Order | Issue | State |
 | --- | --- | --- |
-| 085 to 089 | #142 production configuration and smoke test, #143 monitoring, #145 release checklist, #146 acceptance and dogfooding | Waiting for Nikodem; the deploy (#141) is done and #144 (backups) is done |
-| — | #407 production import, #406 MCP tokens, #408 switch date | Waiting for Nikodem; the deploy is done, and on 2026-12-15 the workspace the MCP token reads had no issues and only the Triage project, so the projects of `mapping.json` must be created first. Backups are in place (#144), so the import can follow the smoke test (#142). Until the switch date above GitHub Issues stay the source; the steps are in [needs-nikodem.md](needs-nikodem.md#408-switch-planning-from-github-issues-to-thrustq) |
+| 086, 089 | #143 monitoring, #146 acceptance and dogfooding | Waiting for Nikodem; the deploy (#141), the smoke test (#142), the backups (#144) and the release guide (#145) are done |
+| — | #407 production import, #406 MCP tokens, #408 switch date | Waiting for Nikodem; the deploy is done, and on 2026-12-15 the workspace the MCP token reads had no issues and only the Triage project, so the projects of `mapping.json` must be created first. Backups are in place (#144) and the smoke test passed (#142), so the import can run. Until the switch date above GitHub Issues stay the source; the steps are in [needs-nikodem.md](needs-nikodem.md#408-switch-planning-from-github-issues-to-thrustq) |

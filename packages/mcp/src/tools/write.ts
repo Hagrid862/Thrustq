@@ -10,6 +10,8 @@ import {
   createIssueBodySchema,
   createLabelBodySchema,
   dateSchema,
+  emojiSchema,
+  estimateSchema,
   IDEMPOTENCY_KEY_MAX_LENGTH,
   ISSUE_API_RELATIONS_MAX,
   issueDetailSchema,
@@ -20,8 +22,10 @@ import {
   issueStatusSchema,
   labelColorSchema,
   labelRefSchema,
+  reactionListSchema,
   syncNameSchema,
   textSchema,
+  timestampSchema,
   titleSchema,
   type UpdateIssueBody,
   updateIssueBodySchema,
@@ -45,7 +49,7 @@ const idempotencyKey = z
   .regex(/^[\x21-\x7e]+$/, 'Printable characters without spaces')
   .optional()
   .describe(
-    'Send the same key again to retry this call safely after a timeout: nothing is done twice. Make a new key for a different call',
+    'Send the same key again to retry this call safely after a timeout: nothing is done twice. Make a new key for a different call: a used key with other arguments is refused',
   );
 
 /** Checks a body with the shared schema, so a mistake is told to the agent before any request goes out. */
@@ -78,15 +82,25 @@ export function registerWriteTools(server: McpServer, ctx: Context, setup: ToolS
         team_id: uuidSchema.optional(),
         parent: issueRef.optional().describe('Make this a sub-issue of this issue (key or id)'),
         description: textSchema.optional().describe('Markdown'),
-        status: issueStatusSchema.optional().describe('Default: the project’s default (backlog or todo)'),
+        status: issueStatusSchema
+          .optional()
+          .describe('Default: backlog, or triage where the team’s queue is on and you are not in the team'),
+        status_id: uuidSchema
+          .optional()
+          .describe('A status of the project’s team (list_statuses: team_statuses), in place of status'),
         priority: issuePrioritySchema.optional(),
         assignee_id: person.nullable().optional(),
         label_ids: z.array(uuidSchema).max(100).optional().describe('Label ids from list_labels'),
+        milestone_id: uuidSchema.nullable().optional().describe('A milestone of the project (get_project)'),
         due_date: dateSchema.nullable().optional().describe('YYYY-MM-DD'),
         cycle_id: uuidSchema
           .nullable()
           .optional()
           .describe('Put the issue in this cycle (list_cycles). It must be a cycle of the project’s team'),
+        estimate: estimateSchema
+          .nullable()
+          .optional()
+          .describe('A value of the team’s estimate scale (list_teams: estimate_scale)'),
         idempotency_key: idempotencyKey,
       },
       annotations: WRITE,
@@ -100,11 +114,14 @@ export function registerWriteTools(server: McpServer, ctx: Context, setup: ToolS
         team_id: args.team_id,
         description: args.description,
         status: args.status,
+        status_id: args.status_id,
         priority: args.priority,
         assignee_id: await resolvePerson(ctx, args.assignee_id),
         label_ids: args.label_ids,
+        milestone_id: args.milestone_id,
         due_date: args.due_date,
         cycle_id: args.cycle_id,
+        estimate: args.estimate,
         parent_id: args.parent ? await resolveIssueId(ctx, args.parent) : undefined,
       });
       const issue = await ctx.api.send('POST', `/api/workspaces/${workspaceId}/issues`, issueSchema, {
@@ -122,9 +139,9 @@ export function registerWriteTools(server: McpServer, ctx: Context, setup: ToolS
     {
       title: 'Update an issue',
       description:
-        'Change the title, description, priority, due date, parent, cycle or labels of an issue. Send only what changes. ' +
+        'Change the title, description, priority, due date, estimate, parent, cycle, milestone, triage snooze or labels of an issue. Send only what changes. ' +
         'To change the description send the whole new text and the description_version you read with get_issue: if someone changed it since, the call fails and nothing is overwritten, so read the issue again and merge. ' +
-        'Use set_issue_status for the status and assign_issue for the assignee. due_date, parent and cycle_id set to null clear them. cycle_id is a cycle of the issue’s team from list_cycles; the issue is in at most one cycle.',
+        'Use set_issue_status for the status and assign_issue for the assignee. due_date, parent and cycle_id set to null clear them. cycle_id is a cycle of the issue’s team from list_cycles; the issue is in at most one cycle. estimate is a value of the team’s estimate_scale from list_teams (exponential 1, 2, 4, 8, 16; fibonacci and tshirt 1, 2, 3, 5, 8; linear 1 to 5); null clears it.',
       inputSchema: {
         issue: issueRef,
         title: titleSchema.optional(),
@@ -144,6 +161,18 @@ export function registerWriteTools(server: McpServer, ctx: Context, setup: ToolS
           .nullable()
           .optional()
           .describe('Put the issue in this cycle (list_cycles), or null to take it out of its cycle'),
+        estimate: estimateSchema
+          .nullable()
+          .optional()
+          .describe('A value of the team’s estimate scale, or null to clear'),
+        milestone_id: uuidSchema
+          .nullable()
+          .optional()
+          .describe('Put the issue in this milestone of its project (get_project), or null'),
+        snoozed_until: timestampSchema
+          .nullable()
+          .optional()
+          .describe('Hide an issue in triage until then (ISO 8601 with offset), or null'),
         add_label_ids: z.array(uuidSchema).max(20).optional().describe('Label ids to add (list_labels)'),
         remove_label_ids: z.array(uuidSchema).max(20).optional().describe('Label ids to remove'),
       },
@@ -162,6 +191,9 @@ export function registerWriteTools(server: McpServer, ctx: Context, setup: ToolS
         parent_id:
           args.parent === undefined ? undefined : args.parent === null ? null : await resolveIssueId(ctx, args.parent),
         cycle_id: args.cycle_id,
+        estimate: args.estimate,
+        milestone_id: args.milestone_id,
+        snoozed_until: args.snoozed_until,
       };
       const hasFields = Object.values(fields).some((value) => value !== undefined);
       const labels = [
@@ -212,8 +244,9 @@ export function registerWriteTools(server: McpServer, ctx: Context, setup: ToolS
     'set_issue_status',
     {
       title: 'Set the status of an issue',
-      description: 'Move an issue to a status: backlog, todo, in_progress, in_review, done or canceled.',
-      inputSchema: { issue: issueRef, status: issueStatusSchema },
+      description:
+        'Move an issue to a status. Give status (triage, backlog, todo, in_progress, in_review, done, canceled or duplicate) for a category: an issue already in that category keeps its team status, any other gets the team’s first one there. Or give status_id for one of the team’s own statuses (list_statuses: team_statuses). Exactly one of the two.',
+      inputSchema: { issue: issueRef, status: issueStatusSchema.optional(), status_id: uuidSchema.optional() },
       annotations: WRITE_IDEMPOTENT,
     },
     async (args) => {
@@ -221,7 +254,7 @@ export function registerWriteTools(server: McpServer, ctx: Context, setup: ToolS
       const route = await ctx.issueRoute(args.issue);
       const issue = await ctx.api.send('PATCH', route.path, issueSchema, {
         query: route.query,
-        body: { status: args.status },
+        body: checked<UpdateIssueBody>(updateIssueBodySchema, { status: args.status, status_id: args.status_id }),
       });
       return describeIssue(issue, links);
     },
@@ -255,16 +288,22 @@ export function registerWriteTools(server: McpServer, ctx: Context, setup: ToolS
     'add_comment',
     {
       title: 'Comment on an issue',
-      description: 'Add a comment (Markdown) to an issue. It is written as the person this token acts as.',
+      description:
+        'Add a comment (Markdown) to an issue, or a reply to one of its comments. It is written as the person this token acts as.',
       inputSchema: {
         issue: issueRef,
         body: bodySchema.describe('The comment, Markdown'),
+        parent_id: uuidSchema
+          .optional()
+          .describe(
+            'To reply: the id of the thread’s first comment. Threads are one level deep, so for a reply to a reply pass the parent_id that reply has',
+          ),
         idempotency_key: idempotencyKey,
       },
       annotations: WRITE,
     },
     async (args) => {
-      const body = checked(createCommentBodySchema, { body: args.body });
+      const body = checked(createCommentBodySchema, { body: args.body, parent_id: args.parent_id });
       const route = await ctx.issueRoute(args.issue, '/comments');
       const comment = await ctx.api.send('POST', route.path, commentSchema, {
         body,
@@ -274,6 +313,75 @@ export function registerWriteTools(server: McpServer, ctx: Context, setup: ToolS
       return { issue: args.issue, comment: describeComment(comment) };
     },
   );
+
+  defineTool(
+    server,
+    setup,
+    'resolve_comment',
+    {
+      title: 'Resolve or reopen a comment thread',
+      description:
+        'Resolve a comment thread of an issue, or reopen it with resolved: false. A thread is named by its first comment (not a reply). Repeating it changes nothing. Answers that comment.',
+      inputSchema: {
+        issue: issueRef,
+        comment_id: uuidSchema.describe('The id of the thread’s first comment (list_comments)'),
+        resolved: z.boolean().optional().describe('Default true. false reopens the thread'),
+      },
+      annotations: WRITE_IDEMPOTENT,
+    },
+    async (args) => {
+      const route = await ctx.issueRoute(args.issue, `/comments/${encodeURIComponent(args.comment_id)}/resolution`);
+      const method = args.resolved === false ? 'DELETE' : 'PUT';
+      const comment = await ctx.api.send(method, route.path, commentSchema, { query: route.query });
+      return { issue: args.issue, comment: describeComment(comment) };
+    },
+  );
+
+  for (const [name, method, title, description] of [
+    [
+      'add_reaction',
+      'PUT',
+      'React with an emoji',
+      'Add your emoji reaction to a comment, or without comment_id to the issue’s description. Repeating it changes nothing. Answers the reactions there.',
+    ],
+    [
+      'remove_reaction',
+      'DELETE',
+      'Remove your emoji reaction',
+      'Take your own emoji reaction off a comment, or without comment_id off the issue’s description. One that is not there changes nothing. Answers the reactions there.',
+    ],
+  ] as const) {
+    defineTool(
+      server,
+      setup,
+      name,
+      {
+        title,
+        description,
+        inputSchema: {
+          issue: issueRef,
+          emoji: emojiSchema.describe('One emoji, such as 👍'),
+          comment_id: uuidSchema.optional().describe('The comment (list_comments). Leave out for the description'),
+        },
+        annotations: WRITE_IDEMPOTENT,
+      },
+      async (args) => {
+        const route = await ctx.issueRoute(args.issue, `/reactions/${encodeURIComponent(args.emoji)}`);
+        const { reactions } = await ctx.api.send(method, route.path, reactionListSchema, {
+          query: { ...route.query, comment_id: args.comment_id },
+        });
+        return {
+          issue: args.issue,
+          ...(args.comment_id && { comment_id: args.comment_id }),
+          reactions: reactions.map(({ emoji, count, users }) => ({
+            emoji,
+            count,
+            by: users.map((user) => ({ id: user.id, name: user.name })),
+          })),
+        };
+      },
+    );
+  }
 
   const relationType = issueRelationSideSchema.describe(
     'How the issue reads the relation: blocks (it blocks the other), blocked_by (the other blocks it), related, duplicate_of (it is a duplicate of the other) or duplicated_by (the other is a duplicate of it)',
@@ -287,7 +395,7 @@ export function registerWriteTools(server: McpServer, ctx: Context, setup: ToolS
       title: 'Relate two issues',
       description:
         'Relate an issue to another one: it blocks it, is blocked by it, is related to it, is a duplicate of it, or is duplicated by it. Both issues must be ones you can see, in the same workspace and in projects that are not archived. ' +
-        'Adding a relation that already exists changes nothing. Marking a duplicate does not cancel it: use set_issue_status for that. Answers the issue with all its relations.',
+        'Adding a relation that already exists changes nothing. Marking a duplicate does not close it: use set_issue_status with duplicate for that. Answers the issue with all its relations.',
       inputSchema: {
         issue: issueRef,
         type: relationType,
@@ -372,7 +480,12 @@ export function registerWriteTools(server: McpServer, ctx: Context, setup: ToolS
           idempotencyKey: args.idempotency_key,
         });
       } catch (error) {
-        if (error instanceof ThrustqError && error.status === 409) {
+        // A 409 can also be about the idempotency key: only the API's own words say the name is taken.
+        if (
+          error instanceof ThrustqError &&
+          error.status === 409 &&
+          error.message.includes('A label with this name exists')
+        ) {
           throw new ThrustqError(
             `A label named "${body.name}" exists already (label names are compared ignoring case), so none was made. Use list_labels to find its id.`,
             409,

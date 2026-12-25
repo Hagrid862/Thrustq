@@ -9,9 +9,11 @@
 | `apps/web` | Next.js. A UI client only (ADR 0001). |
 | `apps/api` | NestJS. All business logic and permission checks. |
 | `packages/shared` | zod schemas used by both. |
-| `packages/mcp` | The MCP server (stdio) for agents, a layer over the issue API ([MCP](mcp.md)). |
+| `packages/mcp` | The MCP server for agents, a layer over the issue API, over stdio or hosted by the API at `/api/mcp` ([MCP](mcp.md)). |
 | `.railway/railway.ts` | The Railway project as code. |
-| `spikes/` | Throwaway experiments, outside the workspace and the linter. |
+| `apps/e2e` | The Playwright end-to-end tests ([End-to-end tests](#end-to-end-tests)). |
+| `scripts/` | The importers and their shared core, the database backup, the smoke test and the pull request check. |
+| `perf/` | The performance measurements ([Performance](performance.md)), outside the workspace. |
 
 pnpm workspaces, with no extra build orchestrator.
 
@@ -39,7 +41,7 @@ The API starts without a database and reports `"database": "not-configured"`. In
 | `pnpm check` | Everything CI runs on the code: lint, types, tests, build, bundle budget |
 | `pnpm smoke` | The post-deploy smoke test of a running deployment: needs `SMOKE_BASE_URL` ([Smoke test](#smoke-test)). Not part of `pnpm check` |
 | `pnpm bundle-size` | Compare the built JavaScript with `apps/web/bundle-budget.json` (run after `pnpm build`; see [Performance](performance.md#bundle-budget)) |
-| `pnpm lint` / `pnpm format` | Biome, check / fix |
+| `pnpm run lint` / `pnpm format` | Biome, check / fix |
 | `pnpm typecheck` | TypeScript, all packages and the Railway file |
 | `pnpm test` | Vitest, all packages. The API tests need `DATABASE_URL` (see [Database](#database)) |
 | `pnpm --filter @thrustq/api migrate` | Apply the pending migrations to `DATABASE_URL` |
@@ -63,14 +65,14 @@ The API starts without a database and reports `"database": "not-configured"`. In
 `POST /api/auth/sign-in` sends the sign-in email (F1, D16). The API needs three settings for it:
 
 - `PUBLIC_APP_URL`: the origin people open, e.g. `https://thrustq.example.com` (the `web` domain). The link in the email points at `/sign-in/confirm` there. Required in production, where it must be `https` (the link carries the sign-in token); locally it defaults to `http://localhost:3000`.
-- `SIGN_IN_CODE_SECRET`: the key of the HMAC the database keeps of each sign-in code, at least 32 characters. Required in production, which refuses the example value from `.env.example`. Make one with `openssl rand -base64 48` and set it once: changing it voids the sign-in emails already sent, and the unsubscribe links of the notification emails already sent (their key is derived from it, [below](#the-notification-email-digest)), and makes every webhook secret unreadable ([below](#webhooks)). Outside production, leaving it unset uses a random key per process.
-- `SIGN_IN_ALLOWLIST` (optional): comma-separated addresses that may sign in without an account or an invitation, and so create a workspace (D17). The first user ever may always sign in.
+- `SIGN_IN_CODE_SECRET`: the key of the HMAC the database keeps of each sign-in code, at least 32 characters. Required in production, which refuses the example value from `.env.example`. Make one with `openssl rand -base64 48` and set it once: changing it voids the sign-in emails already sent, and the unsubscribe links of the notification emails already sent (their key is derived from it, [below](#the-notification-email-digest)), and makes every webhook secret and the secrets of the [GitHub](github.md) and [Sentry](sentry.md) integrations unreadable ([below](#webhooks)). Outside production, leaving it unset uses a random key per process.
+- `SIGN_IN_ALLOWLIST` (optional): comma-separated addresses that may sign in without an account or an invitation, and so create a workspace (D17). The first user ever may always sign in, and may create a workspace while none exists. After the only workspace is deleted, that is still the oldest account, whether or not it was in the workspace at the end: whoever should make the next one belongs in this list. Whoever may create a workspace may create more than one (#716): an allowlisted address, or the first account while it owns one.
 
 Everyone else gets the invite-only answer and no email.
 
 `POST /api/auth/sign-in/confirm` uses the email: `{ "token" }` from the link (the web page at `/sign-in/confirm` reads it from the fragment and sends it when the person presses "Sign in"; opening the link alone signs nobody in), or `{ "email", "code" }`. It answers 200 with `signed_in` (and the session cookie), `wrong_code`, `expired` or `invite_only`:
 
-- The link and the code are one request: using either one uses both, by one conditional update, so parallel attempts give one session. The fifth wrong code uses the request up.
+- The link and the code are one request: using either one uses both, by one conditional update, so parallel attempts give one session. The fifth wrong code uses the request up. After 20 wrong codes of one address in a day (from midnight UTC, over all its emails) no code of that address is taken until the next day; the link still works.
 - The user row is created at the first successful sign-in. New users are created one at a time, and an address that is not a user, not allowlisted and not invited (by email, or by the link invitation its request came with) signs in only while there is no user at all. So of several people who asked for an email before anyone signed in, exactly one becomes the first user; the others get `invite_only`. That is why your own address belongs in `SIGN_IN_ALLOWLIST` in production.
 - `expired` also answers an address that has no sign-in at all, so the answer doesn't tell whether one was asked for.
 
@@ -78,13 +80,13 @@ Everyone else gets the invite-only answer and no email.
 
 A session is a random token in a cookie; the database keeps only its SHA-256 (`session` table). It lasts 30 days and each use pushes the end out to 30 days again (written at most once an hour), but never past 90 days after the session was created (`session.created_at`, P19): then it answers 401 like an expired one, the web app sends the person to sign in, and the cleanup deletes it. Signing in again in the same browser revokes the session it had. The cookie is `HttpOnly`, `SameSite=Lax`, `Path=/`, without `Domain`. When `PUBLIC_APP_URL` is `https` (always in production) it is also `Secure` and named `__Host-thrustq_session`, so only this exact origin can set it; on a local `http://localhost` app it is `thrustq_session` without `Secure`. Nothing to configure.
 
-Every API route needs a session unless it is public (the health check, sign-in, its confirmation and sign-out); without a valid one it answers 401, whatever the reason. An [API token](api-tokens.md) reaches only `GET /api/auth/me` and `GET /api/tokens/self`; every other route answers a token 403. `GET /api/auth/me` answers the person and their workspace with their role (`workspace: null` before they have one), and `POST /api/auth/sign-out` revokes the session and clears the cookie, also when there was no valid session. Both answers are `Cache-Control: no-store`.
+Every API route needs a session unless it is public (the health check, sign-in, its confirmation, sign-out, the invitation lookup and the one-click unsubscribe); without a valid one it answers 401, whatever the reason. An [API token](api-tokens.md) reaches only `GET /api/auth/me`, `GET /api/tokens/self` and the [issue API](api.md), notifications included; every other route answers a token 403. `GET /api/auth/me` answers the person and their workspace with their role (`workspace: null` before they have one), and `POST /api/auth/sign-out` revokes the session and clears the cookie, also when there was no valid session. Both answers are `Cache-Control: no-store`.
 
 Requests that may change data (anything but GET, HEAD and OPTIONS) must come from `PUBLIC_APP_URL`: an `Origin` header that differs from it in scheme, host or port, or is `null`, is refused with 403. So open the app at exactly that origin locally too (`http://localhost:3000`, not `http://127.0.0.1:3000`). A request without `Origin` (not a browser) passes unless its `Referer` or `Sec-Fetch-Site` names another origin.
 
 ### Rate limits
 
-Sign-in requests are limited per address and per client IP, confirmations per client IP, and signed-in requests per person (`person_request:<user id>`, one-minute windows), with counters in PostgreSQL (`rate_limit_counter`, fixed windows). Over a limit, the API answers 429 `rate_limited` with a `Retry-After` header. For sign-in it also sends nothing and leaves the last email working. The limits apply to every address alike, so the answer never tells an account from an invite-only address. When the mail provider does not accept an email (503), the address's interval is given back so the person can retry right away, but the request still counts against the per-window limits of the address and the IP.
+Sign-in requests are limited per address and per client IP, confirmations per client IP, and signed-in requests per person (`person_request:<user id>` for the browser, `person_token_request:<user id>` for API tokens, one-minute windows), with counters in PostgreSQL (`rate_limit_counter`, fixed windows). Over a limit, the API answers 429 `rate_limited` with a `Retry-After` header. For sign-in it also sends nothing and leaves the last email working. The limits apply to every address alike, so the answer never tells an account from an invite-only address. When the mail provider does not accept an email (503), the address's interval is given back so the person can retry right away, but the request still counts against the per-window limits of the address and the IP.
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
@@ -93,8 +95,11 @@ Sign-in requests are limited per address and per client IP, confirmations per cl
 | `SIGN_IN_EMAIL_WINDOW_MINUTES` | `60` | That window. |
 | `SIGN_IN_IP_LIMIT` | `30` | Requests per client IP per window: an IPv4 address, or an IPv6 /64. |
 | `SIGN_IN_IP_WINDOW_MINUTES` | `60` | That window. |
-| `SIGN_IN_CONFIRM_IP_LIMIT` | `60` | Confirmations (link or code) per client IP per `SIGN_IN_IP_WINDOW_MINUTES`. Code guessing per email is capped separately: 5 wrong codes use the email up. |
-| `PERSON_REQUEST_LIMIT` | `600` | Requests per minute of one signed-in person, over every route that needs a session, cookie or API token alike (`sync/push` and `sync/pull` too). Over it the API answers 429 `rate_limited` with `Retry-After`; other people are not affected. The counter is the person's, not the credential's: a script or agent with an API token that polls hard uses the same 600 as the browser, so the web app gets 429 too until the window ends (its queued changes are kept and retried). A valid token refused for its scope counts as well. Public routes and requests with no valid session are not counted here. No variable is needed in production: the default applies. |
+| `SIGN_IN_CONFIRM_IP_LIMIT` | `60` | Confirmations (link or code) per client IP per `SIGN_IN_IP_WINDOW_MINUTES`. Code guessing is capped separately: 5 wrong codes use the email up, and 20 wrong codes of one address stop its codes until the next day (UTC). |
+| `PERSON_REQUEST_LIMIT` | `600` | Requests per minute of one signed-in person, over every route that needs a session (`sync/push` and `sync/pull` too). The browser and API tokens are counted apart, each up to this number, so a token that polls hard never stops the web app, where it can be revoked. Over it the API answers 429 `rate_limited` with `Retry-After`; other people are not affected. All API tokens of one person share one counter: more tokens do not raise the limit. A valid token refused for its scope counts as well. Public routes and requests with no valid session are not counted here. No variable is needed in production: the default applies. |
+| — | `20` | Pictures one person may upload in ten minutes, avatar and workspace logos together (`picture_upload:user`). Not configurable. |
+| — | `60` | Files one person may attach in ten minutes (`attachment_upload:user`). Not configurable. |
+| — | `120` | Pages of a workspace's list of files one owner may ask for in ten minutes (`attachment_list:user`). Not configurable. |
 | `TRUSTED_PROXY_HOPS` | `0` | How many entries at the end of `X-Forwarded-For` were written by proxies we trust. Required in production. |
 
 Windows are fixed, not sliding: they start at multiples of their length, so up to twice a limit can pass around a boundary. Counters older than a day are deleted by the API. An address is counted trimmed and lowercased; `+tags` and dots are not folded.
@@ -102,6 +107,23 @@ Windows are fixed, not sliding: they start at multiples of their length, so up t
 The client IP: the API's peer is `web`, which passes `X-Forwarded-For` on unchanged, and Railway's edge writes the client's address at its end. So production on Railway uses `TRUSTED_PROXY_HOPS=1` (set in `.railway/railway.ts`). Locally, leave it at `0`: the header is ignored and every request counts as the connection's address. Never set it higher than the number of proxies in front of the API, or a client can choose its own address. A limit that counts everyone as one address means the value is too low.
 
 How that was checked (#142), by reading the code: `clientIp` (`apps/api/src/common/client-ip.ts`) takes the entry `TRUSTED_PROXY_HOPS` from the end of `X-Forwarded-For`, and only the sign-in, confirmation, invitation, unsubscribe and failed-token routes use it, always through that function and never the raw header. Tests: `client-ip.spec.ts` (the walk along the header), `sign-in-limits.spec.ts` (a real request with one trusted hop counts the forwarded address and ignores what the client wrote to its left; with none the header is ignored) and `apps/web/lib/api-proxy-forwarding.test.ts`. The last one pins the hop between `web` and `api`: Next's rewrite proxy (next 16.5.0, httpxy without `xfwd`) passes `X-Forwarded-For` on unchanged and only adds `X-Forwarded-Host`, so the entry Railway's edge wrote is still the last. If a Next upgrade changes that, the test fails. What no test can show is how Railway's edge writes the header; that stays the one-off live check in [needs-nikodem](../needs-nikodem.md#172-check-the-client-ip-behind-railway-once-deployed).
+
+### First syncs at once
+
+A first sync (a pull with no cursor) reads the whole workspace and holds a database connection, so the API builds only a few at a time, and a pull with a cursor that reads about as much waits with them ([decisions 58 and 60](../architecture/sync-protocol.md#decisions-made-here); figures in the [performance guide](performance.md#first-syncs-at-once)). The counts are per API instance. No variable is needed in production.
+
+A finished answer waits for its reader compressed, and past 128 kB in a temporary file (`os.tmpdir()`, so `TMPDIR`), up to 1 GB for all of them. The files have no name once open and go with the process. Give the API a writable temporary directory with that much room. When a file can't be written (a full or read-only disk), the answer waits in memory instead and the error is reported once for it; no other answer is built while 256 MB wait that way.
+
+A `first_sync_cut` warning in the log is an answer cut off because its reader was too slow while others waited for room ([decision 58](../architecture/sync-protocol.md#decisions-made-here)). The client asks again.
+
+| Variable | Default | What it does |
+| --- | --- | --- |
+| `FIRST_SYNC_CONCURRENCY` | `2` | First syncs built at once, 1 to 20. A higher number answers a crowd sooner and takes more memory: about 0.2 GB for each while it is built. |
+| `FIRST_SYNC_WAIT_SECONDS` | `15` | How long one waits for its turn before `503` with `Retry-After`, 0 to 25. |
+
+## Installable web app
+
+[#699](https://github.com/Hagrid862/Thrustq/issues/699). The web app has a manifest (`apps/web/app/manifest.ts`, served as `/manifest.webmanifest`), so a browser offers to install it; it then opens in a window of its own. The icons are our own drawing, the lines of `brand/mark` on the accent square: `app/icon.svg` (the tab), `app/apple-icon.png` (iOS home screen) and `public/icon-*.png` (the manifest, one of them maskable). The production image copies `public/` (`apps/web/Dockerfile`); a file there is served from the root, so give it a name with a dot, which no workspace can have. Offline, the installed app's `/` opens the start page the [offline shell](offline-shell.md) kept.
 
 ## Security headers
 
@@ -121,18 +143,34 @@ Issue [#222](https://github.com/Hagrid862/Thrustq/issues/222). The web app and t
 
 The framework's `X-Powered-By` is off.
 
-**Content Security Policy.** `script-src 'self' 'nonce-…' 'strict-dynamic'`: a script runs only with the nonce of its own response, so a script or an `onclick=` an attacker gets into the page does nothing. Next.js reads the nonce from the request's policy and puts it on its own scripts and styles, which only works when the page is rendered for each request: the root layout is `dynamic = 'force-dynamic'` and `proxy.ts` runs on every page (not on `/api`, built files or prefetches). Everything else (`font-src`, `connect-src`, `default-src`) is this origin; `img-src` also allows `data:`; `object-src 'none'`, `base-uri 'self'`, `form-action 'self'`, `frame-ancestors 'none'`. The exceptions, all of them:
+**Content Security Policy.** `script-src 'self' 'nonce-…' 'strict-dynamic'`: a script runs only with the nonce of its own response, so a script or an `onclick=` an attacker gets into the page does nothing. Next.js reads the nonce from the request's policy and puts it on its own scripts and styles, which only works when the page is rendered for each request: the root layout is `dynamic = 'force-dynamic'` and `proxy.ts` runs on every page (not on `/api`, built files or prefetches). Everything else (`font-src`, `connect-src`, `worker-src`, `default-src`) is this origin; `img-src` also allows `data:`; `object-src 'none'`, `base-uri 'self'`, `form-action 'self'`, `frame-ancestors 'none'`. The exceptions, all of them:
 
 1. `style-src-attr 'unsafe-inline'`: a `style="…"` that the server renders can't have a nonce. The sidebar's remembered width (a cookie, `sidebar-dock.tsx`) is one. A style attribute can't run script, and `<style>` elements still need the nonce.
 2. Development only: `'unsafe-eval'` in `script-src` (React's debugging information) and `'unsafe-inline'` in `style-src` (the dev server's hot-reload `<style>` elements have no nonce).
 
-Markdown never renders an image or raw HTML, so no image host needs to be allowed. If a later feature has to load something from another origin (uploads, an avatar CDN), add that origin to the one directive that needs it in `lib/security-headers.ts`, and list it here.
+Markdown never renders raw HTML, and renders only the images attached to this instance (`/api/attachments/…`, see [Attachments](#attachments)), so no image host needs to be allowed. If a later feature has to load something from another origin (uploads, an avatar CDN), add that origin to the one directive that needs it in `lib/security-headers.ts`, and list it here.
 
 **API** (`apps/api/src/common/security-headers.ts`): every response, errors and 404s too, has `Content-Security-Policy: default-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, `Cross-Origin-Opener-Policy` and `Cross-Origin-Resource-Policy: same-origin`, the same `Permissions-Policy`, and `Strict-Transport-Security` when `PUBLIC_APP_URL` is https. `X-Powered-By` is off.
 
 **Cookies.** The session cookie is `HttpOnly`, `SameSite=Lax`, `Path=/`, without `Domain`, and over https `Secure` and `__Host-` prefixed ([Sessions](#sessions)); sign-out clears it with the same attributes. The only other cookies are the sidebar's width and collapsed state: plain UI preferences, `SameSite=Lax`, and `Secure` on an https page.
 
 **Tests.** `apps/api/src/common/security-headers.spec.ts` (headers on a success, a 401, a 404, a refused Origin and a 400; HSTS only over https; the cookie's flags), `apps/web/lib/security-headers.test.ts` (the policy, the nonce, the proxy, the matcher, `next.config`), and the smoke job in CI, which fetches a page and an API route from the production images. To check the policy in a browser, run the app, open the main screens with the console open and look for "violates the following Content Security Policy"; there should be none.
+
+## Attachments
+
+Files attached to issues and comments ([data model](../architecture/data-model.md#attachment-attachment_blob-attachment_trash)) are at most 10 MB each. By default their bytes are in the database, so the database's backups hold them. With an S3-compatible bucket (AWS S3, Cloudflare R2, MinIO) new files go to the bucket instead; files stored before stay in the database. The bucket stays **private**: files are only read through the API, which checks who asks. The database's [backup](backups.md) does not hold the bucket's files.
+
+The API takes EXIF and other metadata, the place a photo was taken included, out of JPEG, PNG, WebP and GIF files before storing them; other types, such as HEIC and video, are stored as sent. Files no text ever linked to are removed after 30 days by the cleanup job. Owners see the workspace's files, and delete them, in **Settings → Files**.
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `ATTACHMENT_WORKSPACE_LIMIT_MB` | `1024` | The most one workspace keeps, in MB. |
+| `S3_ENDPOINT` | — | The bucket's endpoint, such as `https://<account>.r2.cloudflarestorage.com` or `https://s3.eu-central-1.amazonaws.com`. Addressed path-style. |
+| `S3_BUCKET` | — | The bucket. |
+| `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | — | A key that may put, get and delete objects of that bucket, and nothing more. |
+| `S3_REGION` | `auto` | The region to sign for. `auto` suits R2; AWS needs the bucket's region. |
+
+The endpoint, the bucket and both keys are set together, or the API refuses to start. Removing them later leaves the files in the bucket unreadable until they are set again.
 
 ## Database
 
@@ -142,7 +180,7 @@ PostgreSQL 18 with [Drizzle](https://orm.drizzle.team/) (ADR 0003). The schema i
 
 1. Edit `schema.ts`.
 2. Run `pnpm --filter @thrustq/api db:generate --name <what-changed>`, for example `--name add-issue-labels`. It writes `migrations/NNNN_<what-changed>.sql` and updates `migrations/meta`.
-3. Read the SQL. Edit it if needed (a data backfill, say), but never edit a migration that is already on `dev`: add a new one.
+3. Read the SQL. Edit it if needed (a data backfill, say), but never edit a migration that is already on `dev`: add a new one. A migration that locks more than one existing table against writes (two `alter table`s, say, or a foreign key to another table) must take those locks up front: add it to `MIGRATION_LOCKS` in `apps/api/src/database/migrate.ts`. `migrate-runner.spec.ts` fails until you do.
 4. Run `pnpm --filter @thrustq/api migrate` to apply it to your local database, then `pnpm test`.
 5. Commit the schema and the migration together. CI fails when the schema has changes without a migration.
 
@@ -166,6 +204,10 @@ Each of these also creates or upgrades pg-boss's schema ([Background jobs](#back
 - **CI:** applies them to an empty PostgreSQL 18, checks they match the schema, then the tests apply them again to their own databases.
 - **Railway:** `node dist/database/migrate.js` is the pre-deploy step of `api`, so a failed migration stops the deploy. The smoke test (`compose.smoke.yaml`) runs the same command.
 
+Each pending migration runs in a transaction of its own, oldest first, and is recorded with it. A migration that fails leaves the ones before it applied, and the next run goes on from there. A migration waits at most 2 s for a lock, then lets go of everything and is run again, for up to a minute. So every migration must work with the running API [on its own](#expand-then-contract), not only together with the others of its release.
+
+After the migrations, `migrate.js` fills in the [search's folded texts](../architecture/data-model.md#issue_search-comment_search) (#615) of the rows that are older than their triggers, 50 rows per transaction, while the running API keeps writing. Only the first run after that migration has anything to do: one to four minutes, and 250 MB of disk, for 50,000 issues with 2 KB descriptions and 65,000 comments. If it stops, the deploy stops, and the next run takes up what is left. It records that it has finished, and [`health`](#smoke-test) answers `pending` until then. The migration needs the `pg_trgm` extension, which a database owner may create. On a database that already holds these texts, migration 0035 gives them their workspace and indexes them in one transaction, and writes of issues and comments wait for it: 15 to 40 seconds for 50,000 issues and 70,000 comments, by the machine and the length of the texts. With many writers, requests can fail meanwhile for want of a database connection, so deploy it when few people write.
+
 ### Tests
 
 The API tests never touch the data of the database in `DATABASE_URL`. A run creates a template database, migrates it, and gives each test file its own copy, dropped when the file finishes. So the `DATABASE_URL` user needs the `CREATEDB` right (the Compose and CI users have it).
@@ -182,6 +224,8 @@ describe.runIf(hasTestDatabase)('issues', () => {
 ```
 
 Factories in `apps/api/src/test/factories.ts` create valid rows with unique defaults. Tests in one file share its database, so don't count on an empty table. Without `DATABASE_URL`, the database tests are skipped locally and fail in CI.
+
+A run uses at most 4 Vitest workers (`apps/api/vitest.config.ts`), because every test file holds several connection pools and the Compose database accepts 100 connections. One run peaks at about 40 connections, so two runs at once (two worktrees, say) still fit.
 
 ### Seed data
 
@@ -232,10 +276,10 @@ The data is made in `apps/api/src/seed/seed-data.ts` from the seeded random sour
 
 `apps/api/src/sync/sync-properties.spec.ts` ([ADR 0002](../architecture/decisions/0002-offline-and-sync-model.md#testing), #208) runs seeded random sessions against the real `push` and `pull` endpoints: several people push every kind of mutation (also hostile ones that name another workspace), change access and membership, pull from their own local copy and from scratch, send bad cursors and replay pushes. After every step it checks, over the whole database, the five invariants of the ADR (nothing outside the puller's visible projects, the local copy equals "server state ∩ visible", a replayed push is a no-op, issue numbers are unique and never reused, every change has Activity by its author) and the rules that span tables. The oracle (`apps/api/src/test/sync-world.ts`) is written from the permission rule in the [data model](../architecture/data-model.md#the-permission-rule), not from the SQL views the server uses, and `sync-world.spec.ts` checks that each checker can fail.
 
-CI runs seeds 1 to 12 with 60 steps each, so the runs are the same every time. A failure prints the seed, the command that replays it and the last steps:
+CI runs seeds 1 to 16 with 75 steps each, so the runs are the same every time. A failure prints the seed, the command that replays it and the last steps:
 
 ```bash
-SYNC_PROPERTY_SEED=7 SYNC_PROPERTY_STEPS=60 pnpm --filter @thrustq/api test src/sync/sync-properties.spec.ts
+SYNC_PROPERTY_SEED=7 SYNC_PROPERTY_STEPS=100 pnpm --filter @thrustq/api test src/sync/sync-properties.spec.ts
 SYNC_PROPERTY_SEED=100,101,102 pnpm --filter @thrustq/api test src/sync/sync-properties.spec.ts   # several seeds
 SYNC_PROPERTY_RUNS=100 SYNC_PROPERTY_STEPS=150 pnpm --filter @thrustq/api test src/sync/sync-properties.spec.ts   # search longer
 SYNC_PROPERTY_TRACE=1 …   # print every step of every run
@@ -306,7 +350,7 @@ await this.database.transaction(async (tx) => {
 
 ### The cleanup
 
-`maintenance.cleanup` removes what the [data model](../architecture/data-model.md#deletion) says the cleanup job removes, nothing else: sign-in requests past their expiry (used or not), sessions past their expiry or older than 90 days (a revoked session stays until then), API tokens that expired or were revoked more than 30 days ago, invitations past their expiry that were never accepted, client mutation results older than 30 days, and notifications older than 90 days (P10). A notification is a synced row, so it goes in batches that each write a `delete` change in the same transaction and a client holding it drops it. Rate limit counters are deleted by the rate limiter, and the change log is kept for the whole MVP. It deletes in batches of 1,000 rows, each its own short statement, skips rows another transaction holds, and stops after 100 batches per table, leaving the rest to the next run.
+`maintenance.cleanup` removes what the [data model](../architecture/data-model.md#deletion) says the cleanup job removes, nothing else: sign-in requests past their expiry (used or not), sessions past their expiry or older than 90 days (a revoked session stays until then), API tokens that expired or were revoked more than 30 days ago, invitations past their expiry that were never accepted, client mutation results older than 30 days, entries of the webhooks' delivery log older than 30 days (#527), notifications older than 90 days (P10; a snoozed one counts from the end of its snooze), and records of due date notices older than 90 days. It also removes a workspace whose deletion date has passed, whole, in one transaction (#700, [deletion](../architecture/data-model.md#deletion)). A notification is a synced row, so it goes in batches that each write a `delete` change in the same transaction and a client holding it drops it. Rate limit counters are deleted by the rate limiter, and the change log is kept for the whole MVP. It deletes in batches of 1,000 rows, each its own short statement, skips rows another transaction holds, and stops after 100 batches per table, leaving the rest to the next run.
 
 ### The cycle job
 
@@ -316,6 +360,19 @@ await this.database.transaction(async (tx) => {
 - **moves the issues of every cycle that ended** and are not Done or Canceled to the next cycle (the running one, or on a day that belongs to no cycle the next to start), through the change writer, each with a `cycle_rollover` Activity entry whose actor is `team.cycle_settings_by` (the web app shows it as "Moved to Cycle 5 (rollover)"). Issues in archived projects stay where they are, and so does everything of a team with cycles off. It writes no notification.
 
 The day is the UTC date of the API's clock, so a run is at most an hour after a cycle ends. It is idempotent and catches up: a run after downtime creates every missing cycle and moves the issues of every cycle that ended meanwhile, to that cycle in one step, one entry per issue. On a day between two cycles (after a start day was changed) it only adds the cycles that are missing at the end and leaves the planned ones as they are. With several API instances, pg-boss claims each occurrence once, and the team row's lock keeps two runs that overlap from moving an issue twice. Each team has its own transactions (500 issues at most in one), so a team that fails doesn't hold back the others: the failure is logged and the run ends as failed, and pg-boss retries it (twice, then the next hour's run). A team that has cycles on but no `cycle_settings_by` (it is set whenever cycles are turned on) gets its cycles but no rollover, and a warning in the log.
+
+### The recurring issues job
+
+`template.recur` ([#703](https://github.com/Hagrid862/Thrustq/issues/703), `apps/api/src/jobs/recurring-issues.ts`) runs every 15 minutes, UTC (`RECURRING_ISSUES_CRON`; not a variable), one run at a time. For every issue template with a schedule whose next date is today or earlier it makes the issue and its sub-issues and moves the date on, both in one transaction, so a run that repeats or overlaps makes nothing twice. After downtime it makes one issue per schedule, not one per date missed. It passes a date over, with a warning in the log, while the project is archived or the person who saved the schedule can't see it, and leaves a workspace scheduled for deletion alone ([data model](../architecture/data-model.md#issue_template)).
+
+### The lifecycle job
+
+`issue.lifecycle` ([#697](https://github.com/Hagrid862/Thrustq/issues/697), `apps/api/src/jobs/issue-lifecycle.ts`, [issue lifecycle](../product/issue-lifecycle.md)) runs every hour at minute 23, UTC (`ISSUE_LIFECYCLE_CRON`; not a variable), one run at a time. It:
+
+- **closes and archives** for the teams that turned it on: it cancels open issues, and archives done or canceled ones without an open sub-issue, that nobody has touched for the team's number of months. Each gets an Activity entry with `reason: "auto"`, as the owner who last changed the settings, and no notification. Archived projects are left alone;
+- **purges the trash**: issues deleted 30 days ago or more are removed with their comments, Activity, relations, notifications and favorites. Only a favorite gets a change: it was still in its person's local copy, which dropped everything else when the issue was deleted. Issues of archived projects stay, and one that fails to go is logged and does not stop the others.
+
+It takes 200 issues in a transaction, skips the ones another transaction holds (they wait for the next run) and catches up after downtime. A team that fails doesn't hold back the others or the purge: the run ends as failed and pg-boss retries it.
 
 ### The notification email digest
 
@@ -327,6 +384,16 @@ The day is the UTC date of the API's clock, so a run is at most an hour after a 
 - **Only recent rows.** A notification older than 24 hours is never emailed, so the first run after a deploy, or a person turning an email switch on, does not email a backlog. More than 50 ready rows go in the next digest.
 - **In development** the email, with its `List-Unsubscribe` headers, is written to the API's log (local transport); the unsubscribe links point at `PUBLIC_APP_URL`. Without `SIGN_IN_CODE_SECRET` the key of the links is random per process, so a link in an email from before a restart stops working.
 - **Unsubscribe.** Every link carries a signed token (`v1.<user>.<workspace or all>.<type or all>.<MAC>`). The MAC is HMAC-SHA-256, keyed with a key derived (HKDF-SHA-256) from `SIGN_IN_CODE_SECRET` with its own purpose label, so no new variable is needed and the key differs from the sign-in code key and from the webhook key (#440). The body's links open `/unsubscribe#token=…` (the token in the fragment), whose button POSTs it; the `List-Unsubscribe` header's URL is `POST /api/notifications/unsubscribe?token=…`, which a mail provider calls with `List-Unsubscribe=One-Click` (RFC 8058). The route is public (no session, no API token is read), POST only (a GET changes nothing, since mail scanners open links), limited to 300 requests per IP and 10 minutes, and answers 404 to any token the API did not sign. It turns the **email** switch off for the person and scope in the token and records a `notification_preference` change; it never touches the in-app switch.
+
+### Reminders and due date notices
+
+Three jobs of `apps/api/src/jobs/inbox-notices.ts` (#704, #708), with fixed schedules in UTC:
+
+- `notification.reminders`, every minute, turns each due `issue_reminder` into a `reminder` notification and deletes the reminder.
+- `notification.due-dates`, every hour at minute 37, tells an issue's subscribers that it is due today or tomorrow ("due soon") or was due in the last 3 days ("overdue"), once per issue, person, date and kind. Only open issues (not Done or Canceled), not archived or in the trash, in projects that are not archived. Days are UTC dates.
+- `notification.triage`, every minute, tells whoever snoozed an issue in [triage](../product/triage.md) that the snooze ended (a `reminder`), and tells an issue's subscribers that its running SLA is at risk or breached (a `due_soon`), once per state and deadline. At most 500 of each per run.
+
+All respect the person's switches for the type and whether they can still see the issue.
 
 ### In tests
 
@@ -410,7 +477,7 @@ GitHub holds the code, the pull requests and CI. The issues move from GitHub Iss
 
 - **Until the date:** a GitHub issue is read with `gh issue view`, a pull request says `Closes #N`, the orchestrator closes the issue on GitHub. Nothing about Thrustq is needed.
 - **From the date:** an issue is a Thrustq issue with a key (`WEB-42`: the prefix of its project and a number). A worker is started with the key, reads the issue with the [MCP server](mcp.md) (`get_issue`, the read-only server `thrustq`), and puts the key in the pull request title and body. The orchestrator, through a second server with a **Read and write** token (`thrustq-write`), closes the issue after the merge (`set_issue_status` `done`, then `add_comment` with the pull request link) and creates the issues the workers report (`create_issue`). Agents no longer use `gh issue` for planning.
-- **The old work:** the [import](import-github.md) copies every GitHub issue, open or closed, with its comments into Thrustq. Each starts with `Imported from GitHub #N · <link>`, so the GitHub issue stays one click away and `search_issues` finds the Thrustq issue of a GitHub number. The open work (#142 to #146, #373, #391) comes as Todo with the import; it is not moved by hand. The GitHub issues and the [roadmap](../roadmap-mvp.md) stay readable; on the date Nikodem locks new GitHub issues and leaves a note ([steps](../needs-nikodem.md#408-switch-planning-from-github-issues-to-thrustq)). Nothing is deleted.
+- **The old work:** the [import](import-github.md) copies every GitHub issue, open or closed, with its comments into Thrustq. Each starts with `Imported from GitHub #N · <link>`, so the GitHub issue stays one click away and `search_issues` finds the Thrustq issue of a GitHub number. Open issues come as Todo with the import; they are not moved by hand. The GitHub issues and the [roadmap](../roadmap-mvp.md) stay readable; on the date Nikodem locks new GitHub issues and leaves a note ([steps](../needs-nikodem.md#408-switch-planning-from-github-issues-to-thrustq)). Nothing is deleted.
 - **The MCP and tokens:** set up as in [the MCP guide](mcp.md); tokens as in [API tokens](api-tokens.md). A token is a secret: never in the repository, a prompt, a pull request or a log.
 
 ### Pull request check
@@ -434,13 +501,15 @@ Every variable a deployment reads. Set the ones marked **you** in the Railway da
 | `api` | `DATABASE_URL` | `railway.ts` | A reference to the `postgres` service. Required. |
 | `api` | `RESEND_API_KEY`, `EMAIL_FROM` | **you** | The mail provider ([Email](#email-resend)). Required; `MAIL_TRANSPORT` defaults to `resend` and `local` is refused. |
 | `api` | `PUBLIC_APP_URL` | **you** | The `web` domain, `https`, an origin only ([Sign-in](#sign-in)). Required. |
-| `api` | `SIGN_IN_CODE_SECRET` | **you** | The HMAC key, 32 characters or more, made once ([Sign-in](#sign-in)). Required. Also the root of the keys of the unsubscribe links and of the webhook secrets: changing it rotates every webhook secret ([Webhooks](#webhooks)). |
+| `api` | `SIGN_IN_CODE_SECRET` | **you** | The HMAC key, 32 characters or more, made once ([Sign-in](#sign-in)). Required. Also the root of the keys of the unsubscribe links and of the webhook secrets: changing it rotates every webhook secret ([Webhooks](#webhooks)) and voids the [GitHub](github.md) and [Sentry](sentry.md) integrations'. |
 | `api` | `SIGN_IN_ALLOWLIST` | **you** | Optional. Addresses that may sign in and create a workspace without an invitation (D17). Your own belongs here. |
 | `api` | `TRUSTED_PROXY_HOPS` | `railway.ts` | `1` ([Rate limits](#rate-limits)). Required. |
 | `api` | `RAILWAY_DEPLOYMENT_DRAINING_SECONDS` | `railway.ts` | `30`, the time between SIGTERM and SIGKILL ([Background jobs](#settings)). |
-| `api` | `LOG_LEVEL`, `MAIL_TRANSPORT`, `SIGN_IN_EMAIL_INTERVAL_SECONDS`, `SIGN_IN_EMAIL_LIMIT`, `SIGN_IN_EMAIL_WINDOW_MINUTES`, `SIGN_IN_IP_LIMIT`, `SIGN_IN_IP_WINDOW_MINUTES`, `SIGN_IN_CONFIRM_IP_LIMIT`, `PERSON_REQUEST_LIMIT`, `JOBS_RUNNER`, `JOBS_STOP_TIMEOUT_SECONDS`, `CLEANUP_CRON`, `CLEANUP_TIME_ZONE` | nobody | Optional, with defaults that production uses ([Rate limits](#rate-limits), [Background jobs](#settings)). Set one only to change it. |
+| `api` | `LOG_LEVEL`, `MAIL_TRANSPORT`, `SIGN_IN_EMAIL_INTERVAL_SECONDS`, `SIGN_IN_EMAIL_LIMIT`, `SIGN_IN_EMAIL_WINDOW_MINUTES`, `SIGN_IN_IP_LIMIT`, `SIGN_IN_IP_WINDOW_MINUTES`, `SIGN_IN_CONFIRM_IP_LIMIT`, `PERSON_REQUEST_LIMIT`, `FIRST_SYNC_CONCURRENCY`, `FIRST_SYNC_WAIT_SECONDS`, `JOBS_RUNNER`, `JOBS_STOP_TIMEOUT_SECONDS`, `CLEANUP_CRON`, `CLEANUP_TIME_ZONE` | nobody | Optional, with defaults that production uses ([Rate limits](#rate-limits), [First syncs at once](#first-syncs-at-once), [Background jobs](#settings)). Set one only to change it. |
 | `api`, `web`, `db-backup` | `RAILWAY_DOCKERFILE_PATH` | `railway.ts` | The Dockerfile each service builds. |
 | `web` | `API_URL` | `railway.ts` | `http://${{api.RAILWAY_PRIVATE_DOMAIN}}:3001`, read when `web` is built (`next.config.ts`). |
+| `api` | `ATTACHMENT_WORKSPACE_LIMIT_MB`, `S3_ENDPOINT`, `S3_BUCKET`, `S3_REGION`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | **you** | Optional: the room for attached files and their bucket ([Attachments](#attachments)). |
+| `api` | `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | **you** | Optional: the key pair that turns on web push ([Web push](#web-push)). Without it push is off. |
 | `api`, `web` | `SENTRY_DSN` | **you** | Optional: the DSN of the service's own project in Sentry ([Monitoring](monitoring.md#error-tracking)). Without it nothing is sent. `web` reads it when it is built. |
 | `api`, `web` | `RAILWAY_GIT_COMMIT_SHA`, `RAILWAY_ENVIRONMENT_NAME` | Railway | The release and the environment of an error ([Monitoring](monitoring.md#error-tracking)). |
 | `db-backup` | `DATABASE_URL` | `railway.ts` | A reference to the `postgres` service. |
@@ -450,6 +519,27 @@ Every variable a deployment reads. Set the ones marked **you** in the Railway da
 | `db-backup` | `R2_ENDPOINT`, `BACKUP_PREFIX` | nobody | Optional. The endpoint is made from `R2_ACCOUNT_ID`; the prefix of the dump names is `daily`. |
 
 The pre-deploy step (`node dist/database/migrate.js`) reads `DATABASE_URL` of `api` and nothing else.
+
+## Web push
+
+Push notifications to a browser ([#704](https://github.com/Hagrid862/Thrustq/issues/704)) are off until the server has a VAPID key pair. Nothing requires one: without it the API starts as before, sends nothing, and **Notifications** shows no push switch. Make a pair once:
+
+```bash
+node -e "const e=require('node:crypto').createECDH('prime256v1');e.generateKeys();console.log('VAPID_PUBLIC_KEY='+e.getPublicKey('base64url'));console.log('VAPID_PRIVATE_KEY='+e.getPrivateKey('base64url'))"
+```
+
+| Variable | Default | What it is |
+| --- | --- | --- |
+| `VAPID_PUBLIC_KEY` | none | What browsers subscribe with. Public. |
+| `VAPID_PRIVATE_KEY` | none | Signs each request to a push service. Secret. |
+| `VAPID_SUBJECT` | `PUBLIC_APP_URL` | A `mailto:` or `https:` address a push service can reach you at. Some services (Apple) refuse a `localhost` one. |
+
+Set both keys or neither: half a pair, or keys that do not belong together, stop the API at start. Changing the pair makes existing subscriptions unusable; a browser subscribes again when the person next opens the app.
+
+- **The person opts in per browser**, on the **Notifications** page. Push follows the **in-app** switch of each type. It needs the app's service worker, so it works in a production build only, over `https` or on `localhost`.
+- **Sending.** `notification.push` runs every minute and sends what was made in the last 10 minutes and is still unread, not snoozed and visible to the person. A notification is tried once. More than 3 at a time for one workspace become one message with their number. That message names the workspace, and so does each single one to someone who is in several (#716). A send waits 5 seconds at most, people take turns, a push service that does not answer is left for the rest of the run, and what a run had no time to try waits for the next one.
+- **Signing out stops it.** A subscription belongs to the session it was made in and gets nothing once that session ends.
+- **The address is the browser's, so it is not trusted.** A request goes through the same guard as a [webhook](#webhooks): public addresses only, `https` in production, no redirects. An address the push service says is gone (`404`, `410`) is removed.
 
 ## Webhooks
 
@@ -461,8 +551,8 @@ The pre-deploy step (`node dist/database/migrate.js`) reads `DATABASE_URL` of `a
 - **The url rule at save time:** `https`, at most 2,048 characters, and `http://localhost` when `NODE_ENV` is not `production`.
 - **Delivery runs inside the API** (#443): the scheduled job `webhook.dispatch` (pg-boss, every 10 seconds, one run at a time across every API instance) reads the change log after each webhook's cursor, queues `webhook_delivery` rows, sends the due ones (8 requests in flight at most across webhooks, one per webhook, 10 seconds each) and records the result. It needs the job runner (`JOBS_RUNNER` is on by default outside tests) and **no new variable**. A deploy or a restart loses nothing: a request that was in flight keeps its lease (2 minutes) and is sent again after it, so a receiver may see an event twice (it deduplicates on the `id` of the body, [the guide](webhooks.md#the-events)). Several instances are fine: the job is a singleton and every row is claimed with a lease.
 - **The network.** The API must be able to reach the public internet on any port of the receivers' addresses over `https`. It refuses private, loopback, link-local, CGNAT, metadata and Railway-internal addresses itself, at every attempt ([the rules](webhooks.md#which-addresses-thrustq-will-call-the-ssrf-guard)), so no firewall rule is needed for that, but an egress filter on the platform is a second line. **Outside production** (`NODE_ENV` is not `production`) loopback is allowed for `http://localhost` receivers, which is a request to the API's own machine: every deployed environment, a preview or a staging copy included, must run the image's `NODE_ENV=production`, which never allows it. The request ignores `HTTP_PROXY` and similar variables.
-- **Email.** When the server turns a webhook off, the owners are emailed through the same transport as every other email (`MAIL_TRANSPORT`, [Email](#email)); the email names the host, never the whole address.
-- **Looking at it.** `webhook_delivery` has one row per attempt: `status_code`, a fixed `error` (`http_500`, `timeout`, `connection_refused`, `tls_error`, `blocked:address_not_allowed`, or `skipped:…` when nothing was sent because the owner can't see the issue, the comment is gone or the webhook is off), `duration_ms`, `next_attempt_at` (null once delivered or given up). The log of the API says that a webhook was turned off, by id. It never holds a secret, a signature, a body or an answer. The rows are not deleted by the cleanup job yet.
+- **Email.** When the server turns a webhook off, the owners are emailed through the same transport as every other email (`MAIL_TRANSPORT`, [Email](#email-resend)); the email names the host, never the whole address.
+- **Looking at it.** `webhook_delivery` has one row per attempt: `status_code`, a fixed `error` (`http_500`, `timeout`, `connection_refused`, `tls_error`, `blocked:address_not_allowed`, or `skipped:…` when nothing was sent because the owner can't see the issue, the comment is gone or the webhook is off), `duration_ms`, `next_attempt_at` (null once delivered or given up). The log of the API says that a webhook was turned off, by id. It never holds a secret, a signature, a body or an answer. The cleanup job deletes a row 30 days after it was made.
 
 ## Secrets
 
@@ -472,20 +562,20 @@ The pre-deploy step (`node dist/database/migrate.js`) reads `DATABASE_URL` of `a
 
 ## Deploy to Railway (one-time, by the owner)
 
-Nothing is deployed yet, because creating the project starts billing.
+Production is deployed: <https://thrustq.hagrido.com>, live since 2026-12-14 ([#141](https://github.com/Hagrid862/Thrustq/issues/141)), Railway project `successful-stillness`. Later releases follow [the release guide](release.md). The steps below are for a new environment; creating a project starts billing.
 
-1. Merge the setup into `main`. Production builds from `main`.
+1. Production builds from `main`, so what you want to run must be there.
 2. Have a Railway account on the Hobby plan. Set the workspace's default region to EU West (Amsterdam), so the database lands there too.
 3. In Railway, give the GitHub app access to `Hagrid862/Thrustq`.
 4. Install the Railway CLI, then in the repository run `railway login`.
 5. Create an empty project named `thrustq` and link it: `railway init --name thrustq`.
 6. Preview with `railway config plan`. Check that it lists `postgres`, `api`, `web` and `db-backup`, then run `railway config apply`. Set the `db-backup` variables ([backups](backups.md#variables-of-the-db-backup-service)) before its first 03:00 UTC run, or that run fails.
 7. Give `web` a domain (service, Settings, Networking, Generate Domain). Do **not** give `api` one.
-8. Open `https://<domain>/api/health`. It should answer `{"status":"ok","database":"ok"}`.
+8. Open `https://<domain>/api/health`. It should answer `{"status":"ok","database":"ok","migrations":"current"}`.
 9. Back up `postgres` before real data goes in: the `db-backup` cron service dumps it to Cloudflare R2 every night (Hobby has no volume backups). Setup and the restore drill: [database backups](backups.md).
 10. Optional: turn on pull request environments (project settings). They are billed like production.
 
-The Railway file type-checks but has not been applied to a real project. If `plan` rejects the region name or the `API_URL` reference, fix it there.
+If `plan` rejects the region name or the `API_URL` reference, fix it in `.railway/railway.ts`.
 
 Railway's older `railway.json` files are deprecated and new services can't use them ([Railway docs](https://docs.railway.com/config-as-code)), hence the TypeScript file.
 
@@ -504,16 +594,17 @@ SMOKE_BASE_URL=https://thrustq.example.com SMOKE_WEB_URL=https://thrustq.example
 | `SMOKE_EMAIL` | no, **off by default** | Adds `sign-in`: asks for a sign-in email for this address. **That sends a real email** and counts against the [rate limits](#rate-limits) of the address (one a minute) and the IP. The check passes on `email_sent` and fails on `invite_only`, so the address must be allowed to sign in (it can be your `SIGN_IN_ALLOWLIST` address). It does not read the inbox: look there yourself. |
 | `SMOKE_SESSION_COOKIE` | no, **off by default** | Adds `pull`: reads `GET /api/auth/me` for the person's workspace, then one `POST /api/sync/pull` from the start and checks the answer against the shared schema (`type: "changes"`). It reads and writes nothing else. Take the value from the browser's developer tools (Application, Cookies, `__Host-thrustq_session`) of a signed-in session, or sign in by hand and copy it. Use the token alone or `name=token`. |
 
-The checks, in order: `health` (`GET /api/health` is 200 and `database` is `ok`), `web`, `web-proxy`, `sign-in` and `pull`. A check that is not asked for says `skip` and why. A failing check does not stop the others. The exit code is 0 when everything that ran passed, 1 when a check failed, and 2 when a setting is wrong (nothing is sent then).
+The checks, in order: `health` (`GET /api/health` is 200 and `database` is `ok`), `migrations` (the same answer says `migrations` is `current`, see below), `web`, `web-proxy`, `sign-in` and `pull`. A check that is not asked for says `skip` and why. A failing check does not stop the others. The exit code is 0 when everything that ran passed, 1 when a check failed, and 2 when a setting is wrong (nothing is sent then).
 
 ```text
 smoke: API at https://thrustq.example.com, web at https://thrustq.example.com
 ok    health      HTTP 200, database ok (84 ms)
+ok    migrations  every migration of the running API is applied (0 ms)
 ok    web         GET / answers HTTP 200 (61 ms)
 skip  web-proxy   SMOKE_BASE_URL is already the web origin
 skip  sign-in     SMOKE_EMAIL is not set; set it to send a real sign-in email to that address
 skip  pull        SMOKE_SESSION_COOKIE is not set; set it to run one sync pull
-smoke: 2 passed, 0 failed, 3 skipped
+smoke: 3 passed, 0 failed, 3 skipped
 ```
 
 Secrets:
@@ -523,7 +614,7 @@ Secrets:
 - With `SMOKE_EMAIL` or `SMOKE_SESSION_COOKIE` set, `SMOKE_BASE_URL` must be `https` (plain `http` only for `localhost`), and the script follows no redirect of the API, so neither goes anywhere else.
 - A session cookie works like a password for its 30 days. Sign out in the browser when you are done (that revokes it), or use a session you made for this.
 
-Not covered: that migrations are current. `GET /api/health` answers only whether the database does, so a deploy whose pre-deploy step failed is caught by Railway (the deploy stops) and not by this script. The first check after a deploy is therefore the deployment's status in Railway; this script shows it is serving.
+**Migrations.** `GET /api/health` answers `migrations`: `current` when every migration shipped in the running API's `apps/api/migrations` is recorded in the database and `migrate.js` has finished the backfill after them, `pending` when not, `unknown` when that could not be read. The route is public, so it names no migration and gives no count. The status stays 200 either way, so Railway's health check and uptime monitoring are not affected; the smoke test is what fails. It says nothing about a newer version whose deploy stopped: if the pre-deploy step fails, the old version keeps serving and reports `current`, so look at the deployment's status in Railway too. The script also requires the `migrations` field, so against an image from before [#509](https://github.com/Hagrid862/Thrustq/issues/509) (after a rollback, say) `health` fails with `unexpected answer`.
 
 ## Email (Resend)
 

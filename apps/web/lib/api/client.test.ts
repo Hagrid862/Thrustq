@@ -29,7 +29,9 @@ describe('api client', () => {
     const { api, send } = client(json(example));
     const result = await api('get', '/api/examples/{id}', { path: { id } });
     expect(result).toEqual(example);
-    expectTypeOf(result.status).toEqualTypeOf<'backlog' | 'todo' | 'in_progress' | 'in_review' | 'done' | 'canceled'>();
+    expectTypeOf(result.status).toEqualTypeOf<
+      'triage' | 'backlog' | 'todo' | 'in_progress' | 'in_review' | 'done' | 'canceled' | 'duplicate'
+    >();
     const [url, init] = send.mock.calls[0] ?? [];
     expect(url).toBe(`/api/examples/${id}`);
     expect(init).toMatchObject({ method: 'GET', credentials: 'same-origin', body: undefined });
@@ -115,6 +117,12 @@ describe('api client', () => {
     const { api, onUnauthorized } = client(cause);
     expect(await failure(api('get', '/api/health'))).toMatchObject({ code: 'network_error', status: 0, cause });
     expect(onUnauthorized).not.toHaveBeenCalled();
+  });
+
+  it('keeps the status of a success that is cut off halfway', async () => {
+    const body = new ReadableStream({ start: (controller) => controller.error(new TypeError('terminated')) });
+    const { api } = client(new Response(body, { status: 200 }));
+    expect(await failure(api('get', '/api/health'))).toMatchObject({ code: 'network_error', status: 200 });
   });
 
   it('passes an abort by the caller through', async () => {

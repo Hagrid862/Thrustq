@@ -1,8 +1,9 @@
 'use client';
 
 import { useMemo, useRef } from 'react';
+import { projectLabel, sharedProjectNames } from '../lib/project/labels';
 import type { MoveTargets } from '../lib/store';
-import { NEEDS_CONNECTION_TEXT } from '../lib/sync/connection-guard';
+import { useNeedsConnectionText } from '../lib/sync/use-needs-connection-text';
 import type { IssuePickerProps } from './issue-picker';
 import { useMoveIssue } from './move-issue-dialog';
 import { Picker, type PickerSection } from './picker';
@@ -12,13 +13,12 @@ import { Picker, type PickerSection } from './picker';
  * those get the team's name. Shared with the create issue form. `online` false disables every row.
  */
 export function projectSections(targets: readonly MoveTargets[], online: boolean): PickerSection[] {
-  const names = new Map<string, number>();
-  for (const { projects } of targets) for (const p of projects) names.set(p.name, (names.get(p.name) ?? 0) + 1);
+  const shared = sharedProjectNames(targets.flatMap(({ projects }) => projects));
   return targets.map(({ team, projects }) => ({
     id: team.id,
     items: projects.map((p) => ({
       value: p.id,
-      label: (names.get(p.name) ?? 0) > 1 ? `${p.name} (${team.name})` : p.name,
+      label: projectLabel(p, shared, team.name),
       keywords: [p.prefix, team.name],
       disabled: !online,
     })),
@@ -31,6 +31,7 @@ export function projectSections(targets: readonly MoveTargets[], online: boolean
  * offline the rows are disabled with "Needs a connection".
  */
 export function ProjectPicker({ issueId, trigger, open, onOpenChange }: IssuePickerProps) {
+  const needsConnection = useNeedsConnectionText();
   const returnFocus = useRef<HTMLElement | null>(null);
   const { targets, canEdit, online, request, dialog } = useMoveIssue(issueId, returnFocus);
   const sections = useMemo(() => projectSections(targets, online), [targets, online]);
@@ -50,7 +51,7 @@ export function ProjectPicker({ issueId, trigger, open, onOpenChange }: IssuePic
           if (next) returnFocus.current = document.activeElement as HTMLElement | null;
           onOpenChange?.(next);
         }}
-        footnote={online ? undefined : NEEDS_CONNECTION_TEXT}
+        footnote={online ? undefined : needsConnection}
         disabled={!canEdit}
       />
       {dialog}

@@ -1,32 +1,115 @@
 import { NotFoundException } from '@nestjs/common';
-import { and, eq, or, sql } from 'drizzle-orm';
+import { isClosedStatus, isEstimateOnScale } from '@thrustq/shared';
+import { and, eq, isNull, or, sql } from 'drizzle-orm';
+import { claimAttachments, planCopies } from '../../attachment/claim.js';
 import { isAnyUuid } from '../../database/database.js';
 import {
   activityEventRef,
   assignmentMarker,
+  change,
   cycle,
   issue,
   issueAlias,
   issueLabel,
   label,
+  milestone,
   project,
   team,
 } from '../../database/schema.js';
 import { changes } from '../change-writer.js';
 import { type MutationContext, type MutationHandler, MutationRejection } from '../mutation.js';
 import { writeActivity } from './activity.js';
-import { assertProjectNotArchived } from './checks.js';
+import { assertPersonCanSee, assertProjectNotArchived } from './checks.js';
+import { cycleToJoin } from './cycle-layout.js';
 import { unassignLostAccess } from './lost-access.js';
 import { notifyMentions, recordMentions } from './mention.js';
 import { createNotifications, recordNotifications } from './notify.js';
+import { recordReferences, relateReferences } from './references.js';
+import { chosenStatus, forgetStatusNames, statusChangeDetails } from './status.js';
+import { createdStatus, slaClock } from './triage.js';
 
 /** Locks the issue row, then checks visibility (step 3) and `archived` (step 5). Returns the issue as it is now. */
-async function lockVisibleIssue({ tx, actor, permissions }: MutationContext, issueId: string) {
+async function lockVisibleIssue(context: MutationContext, issueId: string) {
+  const { tx, actor, permissions } = context;
   // Lock first, then check: a concurrent move or edit has committed by the time the checks read the row.
-  await tx.select({ id: issue.id }).from(issue).where(eq(issue.id, issueId)).for('update');
+  await tx
+    .select({ id: issue.id, at: slaClock(context) })
+    .from(issue)
+    .where(eq(issue.id, issueId))
+    .for('update');
   const current = await permissions.assertCanSeeIssue(tx, actor, issueId);
   await assertProjectNotArchived(tx, current.projectId);
   return current;
+}
+
+/** The labels a new issue asks for, in the order asked, each found in the workspace and held against being moved. */
+export async function lockNewLabels(
+  { tx, actor }: Pick<MutationContext, 'tx' | 'actor'>,
+  labelIds: readonly string[],
+): Promise<{ id: string; parentId: string | null; isGroup: boolean }[]> {
+  const ids = [...new Set(labelIds)];
+  if (ids.length === 0) return [];
+  const columns = { id: label.id, parentId: label.parentId, isGroup: label.isGroup };
+  const inWorkspace = (wanted: string[]) =>
+    tx
+      .select(columns)
+      .from(label)
+      .where(and(eq(label.workspaceId, actor.workspaceId), isAnyUuid(label.id, wanted)))
+      .orderBy(label.id)
+      .for('share');
+  const found = await inWorkspace(ids);
+  if (found.length !== ids.length) {
+    // A label deleted or merged since an offline create was written is left out: the issue is still made. An id the
+    // workspace never had is refused.
+    const gone = ids.filter((id) => !found.some((row) => row.id === id));
+    const deleted = await tx
+      .selectDistinct({ id: change.entityId })
+      .from(change)
+      .where(
+        and(
+          eq(change.workspaceId, actor.workspaceId),
+          eq(change.entity, 'label'),
+          eq(change.op, 'delete'),
+          isAnyUuid(change.entityId, gone),
+        ),
+      );
+    if (deleted.length !== gone.length) throw new MutationRejection('not_found', 'Not found');
+  }
+  const groups = [...new Set(found.flatMap((row) => (row.parentId ? [row.parentId] : [])))];
+  if (groups.length > 0) await inWorkspace(groups);
+  const byId = new Map(found.map((row) => [row.id, row]));
+  return ids.flatMap((id) => byId.get(id) ?? []);
+}
+
+/**
+ * A group is left out: only a client that doesn't know groups asks for one, and its issue is still made. Of two labels
+ * of one group the later one asked for stays, as an add would.
+ */
+export function oneOfEachGroup(labels: readonly { id: string; parentId: string | null; isGroup: boolean }[]): string[] {
+  const slots = new Map<string, string>();
+  for (const found of labels) {
+    if (found.isGroup) continue;
+    slots.set(found.parentId ?? found.id, found.id);
+  }
+  return [...slots.values()].sort();
+}
+
+/**
+ * A new estimate has to be on the scale of the team that owns the project, else `validation_failed` (no code of its
+ * own: an older client would not know it). Estimates already set stay when the scale changes, so no lock on the team.
+ */
+async function assertEstimateOnScale({ tx }: MutationContext, projectId: string, estimate: number): Promise<void> {
+  const [row] = await tx
+    .select({ scale: team.estimateScale })
+    .from(project)
+    .innerJoin(team, eq(team.id, project.teamId))
+    .where(eq(project.id, projectId));
+  if (!row || row.scale === 'none') {
+    throw new MutationRejection('validation_failed', "This team doesn't use estimates");
+  }
+  if (!isEstimateOnScale(row.scale, estimate)) {
+    throw new MutationRejection('validation_failed', "The estimate isn't on the team's scale");
+  }
 }
 
 /**
@@ -36,7 +119,7 @@ async function lockVisibleIssue({ tx, actor, permissions }: MutationContext, iss
  *
  * Order of checks: the project visible (step 3), the parent, the labels and the cycle in the workspace (step 3; a cycle
  * of a team the person can't see is `not_found`), the project not archived (step 5), then `id_conflict`,
- * `assignee_no_access`, `invalid_parent`, `invalid_cycle`. A rejection rolls the whole mutation back, the counter too,
+ * `assignee_no_access`, `invalid_parent`, `invalid_cycle`, then, for the issue API, an estimate off the team's scale (a queued create drops it instead). A rejection rolls the whole mutation back, the counter too,
  * so a rejected create takes no number.
  *
  * Lock order (data-model.md, "Rules that span tables"): the project's counter row first, `no key update` as in
@@ -52,11 +135,12 @@ export const issueCreate: MutationHandler<'issue.create'> = async (args, context
   const { id, project_id: projectId, title } = args;
   const cycleId = args.cycle_id ?? null;
   // Locks only a row of this workspace; whether the person may see it is checked below.
-  await tx
-    .select({ id: project.id })
+  const [locked] = await tx
+    .select({ id: project.id, triage: team.triageEnabled, at: slaClock(context) })
     .from(project)
+    .innerJoin(team, eq(team.id, project.teamId))
     .where(and(eq(project.id, projectId), eq(project.workspaceId, actor.workspaceId)))
-    .for('no key update');
+    .for('no key update', { of: project });
   const inProject = await permissions.assertCanSeeProject(tx, actor, projectId);
   // The project row first, then the cycle's team row: the order of the README's "One lock order" (see `lockCycle`).
   const cycleRow = cycleId === null ? null : await lockCycle(context, cycleId);
@@ -65,25 +149,55 @@ export const issueCreate: MutationHandler<'issue.create'> = async (args, context
   // The issue can't be its own parent. It has no row yet, so the parent lookup below would say not found.
   if (parentId === id) throw new MutationRejection('invalid_parent', "An issue can't be its own parent");
   const parent = parentId === null ? null : await lockVisibleParent(context, parentId);
-  const labelIds = [...new Set(args.label_ids ?? [])].sort();
-  if (labelIds.length > 0) {
-    const found = await tx
-      .select({ id: label.id })
-      .from(label)
-      .where(and(eq(label.workspaceId, actor.workspaceId), isAnyUuid(label.id, labelIds)));
-    if (found.length !== labelIds.length) throw new MutationRejection('not_found', 'Not found');
-  }
+  const wantedLabels = await lockNewLabels(context, args.label_ids ?? []);
   if (cycleRow) await permissions.assertCanSeeTeam(tx, actor, cycleRow.teamId);
   await assertProjectNotArchived(tx, projectId);
 
   const [taken] = await tx.select({ id: issue.id }).from(issue).where(eq(issue.id, id));
   if (taken) throw new MutationRejection('id_conflict', 'This id is already in use');
   const assigneeId = args.assignee_id ?? null;
-  if (assigneeId !== null) await assertAssigneeCanSee(context, assigneeId, projectId);
+  if (assigneeId !== null)
+    await assertPersonCanSee(context, assigneeId, projectId, "The assignee can't see this project");
   if (parent && (parent.projectId !== projectId || parent.parentId !== null)) {
     throw new MutationRejection('invalid_parent', "Can't make this a sub-issue");
   }
   if (cycleRow) assertCycleInTeam(cycleRow, inProject.teamId);
+  const estimate = args.estimate ?? null;
+  // An estimate the scale stopped having while the create waited offline is left out and the issue is kept
+  // (sync-protocol.md, decision 72). The issue API makes no change offline, so there it refuses the request.
+  let estimateDropped = false;
+  if (estimate !== null) {
+    try {
+      await assertEstimateOnScale(context, projectId, estimate);
+    } catch (error) {
+      if (context.direct || !(error instanceof MutationRejection)) throw error;
+      estimateDropped = true;
+    }
+  }
+  // As with the estimate: a milestone deleted while the create waited offline is left out and the issue is kept.
+  const milestoneId = args.milestone_id ?? null;
+  let milestoneDropped = false;
+  if (milestoneId !== null) {
+    // Held until the commit, so `milestone.delete` waits and then takes the issue out of it.
+    const [row] = await tx
+      .select({ projectId: milestone.projectId })
+      .from(milestone)
+      .where(and(eq(milestone.id, milestoneId), eq(milestone.workspaceId, actor.workspaceId)))
+      .for('share');
+    if (row?.projectId !== projectId) {
+      if (context.direct) throw new NotFoundException();
+      milestoneDropped = true;
+    }
+  }
+  const chosen = await chosenStatus(context, projectId, args.status_id);
+  const status =
+    chosen?.category ?? args.status ?? (await createdStatus(context, inProject.teamId, locked?.triage ?? false));
+  // Without a cycle of its own, an issue created as started joins the running one, where the team asks for that.
+  const joins = cycleId ?? (await cycleToJoin(context, projectId, null, status));
+  const labelIds = oneOfEachGroup(wantedLabels);
+
+  // A duplicate's files (#776). The text is what they leave of it: a file that can't be copied keeps its old link.
+  const files = await planCopies(tx, permissions, actor, args.description ?? '', args.attachment_copies ?? []);
 
   // The counter is not synced data: `updated_at` stays, so the project's row on the wire doesn't change.
   const [counter] = await tx
@@ -103,18 +217,26 @@ export const issueCreate: MutationHandler<'issue.create'> = async (args, context
       projectId,
       number,
       title,
-      description: args.description ?? '',
-      status: args.status ?? 'backlog',
+      description: files.description,
+      status,
+      statusId: chosen?.id,
       priority: args.priority ?? 'none',
       assigneeId,
       creatorId: actor.userId,
       parentId,
       dueDate: args.due_date ?? null,
-      cycleId,
+      // An import's issues keep the day they were written (#776); nothing is dated after now.
+      ...(args.created_at !== undefined && { createdAt: earlier(new Date(args.created_at), context.now) }),
+      cycleId: joins,
+      estimate: estimateDropped ? null : estimate,
+      milestoneId: milestoneDropped ? null : milestoneId,
     })
     .onConflictDoNothing()
     .returning({ id: issue.id });
   if (created.length === 0) throw new MutationRejection('id_conflict', 'This id is already in use');
+  // Files added in the form before the issue was made.
+  await claimAttachments(tx, actor, id, files.description);
+  await files.insert(id);
 
   const [alias] = await tx
     .insert(issueAlias)
@@ -153,11 +275,13 @@ export const issueCreate: MutationHandler<'issue.create'> = async (args, context
           type: 'assigned',
           to: { userId: assigneeId },
         });
+  const written = args.references === false ? '' : (args.description ?? '');
+  const referenced = await relateReferences(context, id, '', written);
   const mentioned = await notifyMentions(context, {
     issueId: id,
     projectId,
     before: '',
-    after: args.description ?? '',
+    after: files.description,
   });
 
   await changes.upsert(tx, 'issue', id);
@@ -173,7 +297,12 @@ export const issueCreate: MutationHandler<'issue.create'> = async (args, context
   await changes.upsert(tx, 'activity_event', eventId);
   await recordNotifications(tx, notified);
   await recordMentions(tx, mentioned);
-  return { number };
+  await recordReferences(tx, referenced);
+  return {
+    number,
+    ...(estimateDropped && { estimate_dropped: true as const }),
+    ...(milestoneDropped && { milestone_dropped: true as const }),
+  };
 };
 
 /**
@@ -204,27 +333,13 @@ function assertCycleInTeam(cycleRow: { teamId: string }, teamId: string): void {
   }
 }
 
+/** `at`, unless it is after `now`. A year before 1970 is nobody's issue either: PostgreSQL has no year 0. */
+const earlier = (at: Date, now: Date) => (at < now && at.getTime() >= 0 ? at : now);
+
 /** The parent of a new issue, locked `for share` so a move or an edit of it commits first. Not visible is not found. */
 async function lockVisibleParent({ tx, actor, permissions }: MutationContext, parentId: string) {
   await tx.select({ id: issue.id }).from(issue).where(eq(issue.id, parentId)).for('share');
   return permissions.assertCanSeeIssue(tx, actor, parentId);
-}
-
-/**
- * `assignee_no_access` (D9) unless the assignee is a current member of the workspace who can see the project. Their
- * membership is locked until the commit, so removing them from the workspace waits for this create and then
- * unassigns the new issue with the rest.
- */
-async function assertAssigneeCanSee(
-  { tx, actor, permissions }: MutationContext,
-  assigneeId: string,
-  projectId: string,
-) {
-  const [member] = await permissions.lockCurrentMembers(tx, actor.workspaceId, [assigneeId]);
-  const sees =
-    member !== undefined &&
-    (await permissions.canSeeProject(tx, { userId: assigneeId, workspaceId: actor.workspaceId }, projectId));
-  if (!sees) throw new MutationRejection('assignee_no_access', "The assignee can't see this project");
 }
 
 /**
@@ -246,21 +361,61 @@ export const issueSetTitle: MutationHandler<'issue.set_title'> = async ({ issue_
  * `issue.set_status`, last write wins (ADR 0002): both changes are in Activity. Every subscriber but the person gets a
  * `status_changed` notification with `{ from, to }` (P7).
  */
-export const issueSetStatus: MutationHandler<'issue.set_status'> = async ({ issue_id, status }, context) => {
+export const issueSetStatus: MutationHandler<'issue.set_status'> = async (args, context) => {
+  const { issue_id } = args;
   const current = await lockVisibleIssue(context, issue_id);
-  if (current.status === status) return {};
+  // A status of the team wins over the category the client thought it had.
+  const chosen = await chosenStatus(context, current.projectId, args.status_id);
+  const status = chosen?.category ?? args.status;
+  if (current.status === status && (!chosen || chosen.id === current.statusId)) return {};
 
-  await context.tx.update(issue).set({ status }).where(eq(issue.id, issue_id));
-  const eventId = await writeActivity(context, issue_id, 'status_changed', { from: current.status, to: status });
+  // Reopening an archived issue takes it out of the archive: open work doesn't hide.
+  const reopened = current.archivedAt !== null && !isClosedStatus(status);
+  const joins = current.cycleId === null ? await cycleToJoin(context, current.projectId, current.status, status) : null;
+  const [updated] = await context.tx
+    .update(issue)
+    .set({
+      status,
+      ...(chosen && { statusId: chosen.id }),
+      ...(reopened && { archivedAt: null }),
+      ...(joins && { cycleId: joins }),
+    })
+    .where(eq(issue.id, issue_id))
+    .returning({ statusId: issue.statusId });
+  if (!updated) throw new Error(`Issue ${issue_id} does not exist`);
+  const details = await statusChangeDetails(context.tx, current, { status, statusId: updated.statusId });
+  const change = { from: current.status, to: status, ...details };
+  const eventId = await writeActivity(context, issue_id, 'status_changed', change);
+  const unarchivedId = reopened ? await writeActivity(context, issue_id, 'unarchived', {}) : null;
+  const joinedId = joins ? await writeActivity(context, issue_id, 'cycle_changed', { from: null, to: joins }) : null;
   const notified = await createNotifications(context, {
     issueId: issue_id,
     projectId: current.projectId,
     type: 'status_changed',
-    data: { from: current.status, to: status },
+    data: change,
   });
   await changes.upsert(context.tx, 'issue', issue_id);
-  await changes.upsert(context.tx, 'activity_event', eventId);
+  const eventIds = [eventId, unarchivedId, joinedId].filter((id) => id !== null);
+  await changes.upsert(context.tx, 'activity_event', eventIds);
   await recordNotifications(context.tx, notified);
+  return {};
+};
+
+/**
+ * `issue.snooze`: out of the triage queue until a time, or back in it with `null`. Only an issue in triage is snoozed,
+ * so one accepted meanwhile is left as it is. No Activity: nothing about the issue changed, only when to look at it.
+ */
+export const issueSnooze: MutationHandler<'issue.snooze'> = async ({ issue_id, until }, context) => {
+  const current = await lockVisibleIssue(context, issue_id);
+  const snoozedUntil = until === null ? null : new Date(until);
+  if (current.status !== 'triage' || (current.snoozedUntil?.getTime() ?? null) === (snoozedUntil?.getTime() ?? null))
+    return {};
+
+  await context.tx
+    .update(issue)
+    .set({ snoozedUntil, snoozedBy: until === null ? null : context.actor.userId, updatedAt: sql`${issue.updatedAt}` })
+    .where(eq(issue.id, issue_id));
+  await changes.upsert(context.tx, 'issue', issue_id);
   return {};
 };
 
@@ -292,6 +447,7 @@ export const issueSetDescription: MutationHandler<'issue.set_description'> = asy
   const version = current.descriptionVersion + 1;
   await context.tx.update(issue).set({ description, descriptionVersion: version }).where(eq(issue.id, issue_id));
   const eventId = await writeActivity(context, issue_id, 'description_changed', { version });
+  const referenced = await relateReferences(context, issue_id, current.description, description);
   const mentioned = await notifyMentions(context, {
     issueId: issue_id,
     projectId: current.projectId,
@@ -301,6 +457,7 @@ export const issueSetDescription: MutationHandler<'issue.set_description'> = asy
   await changes.upsert(context.tx, 'issue', issue_id);
   await changes.upsert(context.tx, 'activity_event', eventId);
   await recordMentions(context.tx, mentioned);
+  await recordReferences(context.tx, referenced);
   return { description_version: version };
 };
 
@@ -326,6 +483,19 @@ export const issueSetDueDate: MutationHandler<'issue.set_due_date'> = async ({ i
 
   await context.tx.update(issue).set({ dueDate: due_date }).where(eq(issue.id, issue_id));
   const eventId = await writeActivity(context, issue_id, 'due_date_changed', { from: current.dueDate, to: due_date });
+  await changes.upsert(context.tx, 'issue', issue_id);
+  await changes.upsert(context.tx, 'activity_event', eventId);
+  return {};
+};
+
+/** `issue.set_estimate`, last write wins. Taking the estimate away is always allowed. */
+export const issueSetEstimate: MutationHandler<'issue.set_estimate'> = async ({ issue_id, estimate }, context) => {
+  const current = await lockVisibleIssue(context, issue_id);
+  if (current.estimate === estimate) return {};
+  if (estimate !== null) await assertEstimateOnScale(context, current.projectId, estimate);
+
+  await context.tx.update(issue).set({ estimate }).where(eq(issue.id, issue_id));
+  const eventId = await writeActivity(context, issue_id, 'estimate_changed', { from: current.estimate, to: estimate });
   await changes.upsert(context.tx, 'issue', issue_id);
   await changes.upsert(context.tx, 'activity_event', eventId);
   return {};
@@ -374,7 +544,8 @@ export const issueSetAssignee: MutationHandler<'issue.set_assignee'> = async ({ 
     await tx.select({ id: project.id }).from(project).where(eq(project.id, current.projectId)).for('no key update');
   }
   if (current.assigneeId === assignee_id) return {};
-  if (assignee_id !== null) await assertAssigneeCanSee(context, assignee_id, current.projectId);
+  if (assignee_id !== null)
+    await assertPersonCanSee(context, assignee_id, current.projectId, "The assignee can't see this project");
 
   await tx.update(issue).set({ assigneeId: assignee_id }).where(eq(issue.id, issue_id));
   const replaced = await tx.delete(assignmentMarker).where(eq(assignmentMarker.issueId, issue_id)).returning();
@@ -456,11 +627,17 @@ export const issueSetParent: MutationHandler<'issue.set_parent'> = async ({ issu
       throw new MutationRejection('invalid_parent', 'The parent is in another project');
     }
     if (parent.parentId !== null) throw new MutationRejection('invalid_parent', 'The parent is a sub-issue itself');
-    const [subIssue] = await tx.select({ id: issue.id }).from(issue).where(eq(issue.parentId, issue_id)).limit(1);
+    // Those in the trash don't count: restoring one checks these rules again.
+    const [subIssue] = await tx
+      .select({ id: issue.id })
+      .from(issue)
+      .where(and(eq(issue.parentId, issue_id), isNull(issue.deletedAt)))
+      .limit(1);
     if (subIssue) throw new MutationRejection('invalid_parent', 'The issue has sub-issues of its own');
   }
 
-  await tx.update(issue).set({ parentId: parent_id }).where(eq(issue.id, issue_id));
+  // Choosing a parent also forgets the one the issue lost to the trash.
+  await tx.update(issue).set({ parentId: parent_id, detachedParentId: null }).where(eq(issue.id, issue_id));
   const eventId = await writeActivity(context, issue_id, 'parent_changed', { from: current.parentId, to: parent_id });
   await changes.upsert(tx, 'issue', issue_id);
   await changes.upsert(tx, 'activity_event', eventId);
@@ -500,6 +677,44 @@ export const issueSetCycle: MutationHandler<'issue.set_cycle'> = async ({ issue_
 
   await tx.update(issue).set({ cycleId: cycle_id }).where(eq(issue.id, issue_id));
   const eventId = await writeActivity(context, issue_id, 'cycle_changed', { from: current.cycleId, to: cycle_id });
+  await changes.upsert(tx, 'issue', issue_id);
+  await changes.upsert(tx, 'activity_event', eventId);
+  return {};
+};
+
+/**
+ * `issue.set_milestone`, last write wins: a milestone of the issue's project, or `null`. The checks of
+ * `issue.set_status`, and the milestone named must be one of the issue's project, else `not_found` (one of a project the
+ * person can't see looks the same as one that does not exist). Setting the milestone it has is a no-op. Writes
+ * `milestone_changed` with the milestone ids `{ from, to }`.
+ *
+ * Lock order: the milestone (`for share`, so `milestone.delete` waits and then takes the issue out of it), then the
+ * issue, then the change writer's counter.
+ */
+export const issueSetMilestone: MutationHandler<'issue.set_milestone'> = async (
+  { issue_id, milestone_id },
+  context,
+) => {
+  const { tx, actor, permissions } = context;
+  const [target] =
+    milestone_id === null
+      ? []
+      : await tx
+          .select({ projectId: milestone.projectId })
+          .from(milestone)
+          .where(and(eq(milestone.id, milestone_id), eq(milestone.workspaceId, actor.workspaceId)))
+          .for('share');
+  await tx.select({ id: issue.id }).from(issue).where(eq(issue.id, issue_id)).for('update');
+  const current = await permissions.assertCanSeeIssue(tx, actor, issue_id);
+  if (milestone_id !== null && target?.projectId !== current.projectId) throw new NotFoundException();
+  await assertProjectNotArchived(tx, current.projectId);
+  if (current.milestoneId === milestone_id) return {};
+
+  await tx.update(issue).set({ milestoneId: milestone_id }).where(eq(issue.id, issue_id));
+  const eventId = await writeActivity(context, issue_id, 'milestone_changed', {
+    from: current.milestoneId,
+    to: milestone_id,
+  });
   await changes.upsert(tx, 'issue', issue_id);
   await changes.upsert(tx, 'activity_event', eventId);
   return {};
@@ -566,20 +781,29 @@ export const issueMove: MutationHandler<'issue.move'> = async ({ issue_id, proje
     childEvents.push(await writeActivity(context, child.id, 'parent_changed', { from: issue_id, to: null }));
   }
 
-  await tx.update(issue).set({ projectId: target.id, number, parentId: null }).where(eq(issue.id, issue_id));
+  // A milestone belongs to one project: the issue leaves it in the same statement (`issue_milestone_fk`).
+  await tx
+    .update(issue)
+    .set({ projectId: target.id, number, parentId: null, detachedParentId: null, milestoneId: null })
+    .where(eq(issue.id, issue_id));
+  // No milestone id in the entry: its readers see the new project, and need not see the old one's.
+  if (current.milestoneId !== null) {
+    await writeActivity(context, issue_id, 'milestone_changed', { from: null, to: null, reason: 'moved' });
+  }
   await tx.insert(issueAlias).values({ issueId: issue_id, projectId: target.id, number });
   // Losing its parent is a change to the issue, so it has its Activity entry (ADR 0002 invariant), before `moved`.
   if (current.parentId !== null) {
     await writeActivity(context, issue_id, 'parent_changed', { from: current.parentId, to: null });
   }
-  // A cycle belongs to one team: a move to a project of another team takes the issue out of it.
-  if (current.cycleId !== null) {
-    const [from] = await tx.select({ teamId: project.teamId }).from(project).where(eq(project.id, current.projectId));
-    if (!from) throw new Error(`Project ${current.projectId} does not exist`);
-    if (from.teamId !== target.teamId) {
+  const [from] = await tx.select({ teamId: project.teamId }).from(project).where(eq(project.id, current.projectId));
+  if (!from) throw new Error(`Project ${current.projectId} does not exist`);
+  if (from.teamId !== target.teamId) {
+    // A cycle belongs to one team: a move to a project of another team takes the issue out of it.
+    if (current.cycleId !== null) {
       await tx.update(issue).set({ cycleId: null }).where(eq(issue.id, issue_id));
       await writeActivity(context, issue_id, 'cycle_changed', { from: null, to: null, reason: 'moved' });
     }
+    await forgetStatusNames(tx, issue_id);
   }
   const movedId = await writeActivity(context, issue_id, 'moved', {});
   await tx.insert(activityEventRef).values([

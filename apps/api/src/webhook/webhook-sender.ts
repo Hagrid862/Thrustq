@@ -33,14 +33,19 @@ export interface SendResult {
   /** Null when the attempt is delivered (a `2xx`). */
   readonly error: SendFailure | null;
   readonly durationMs: number;
+  /** The `Retry-After` of a `429`, in seconds from now. Absent for any other answer, or without a usable header. */
+  readonly retryAfterSeconds?: number;
 }
 
 export interface SendRequest {
   readonly url: string;
   /** The exact body: it is what was signed. */
-  readonly body: string;
+  readonly body: string | Buffer;
   /** Headers of the request: the signature, the event and the delivery. */
   readonly headers: Readonly<Record<string, string>>;
+  /** Web push (#704) sends through here too, with bytes and names of its own. */
+  readonly contentType?: string;
+  readonly userAgent?: string;
 }
 
 export interface SenderOptions extends GuardOptions {
@@ -77,6 +82,15 @@ export function failureOf(error: unknown): SendFailure {
   return 'connection_failed';
 }
 
+/** A `Retry-After` header in seconds from `now`: a number of seconds, or an HTTP date. */
+export function retryAfterSeconds(header: string | undefined, now = Date.now()): number | undefined {
+  const value = header?.trim() ?? '';
+  if (/^\d+$/.test(value)) return Number(value);
+  // An HTTP date starts with the name of a day; `Date.parse` alone would read `1.5` or `-1` as a date.
+  const at = /^[A-Za-z]{3}/.test(value) ? Date.parse(value) : Number.NaN;
+  return Number.isNaN(at) ? undefined : Math.max(0, Math.ceil((at - now) / 1000));
+}
+
 /**
  * Makes the request once: `POST` of `request.body`. Resolves with the outcome, never rejects. A `2xx` is delivered;
  * anything else is a failure with its reason (a 3xx is a failure: nothing is followed).
@@ -85,10 +99,11 @@ export async function send(request: SendRequest, options: SenderOptions): Promis
   const started = performance.now();
   const timeoutMs = options.timeoutMs ?? TIMEOUT_MS;
   const signal = AbortSignal.timeout(timeoutMs);
-  const finish = (statusCode: number | null, error: SendFailure | null): SendResult => ({
+  const finish = (statusCode: number | null, error: SendFailure | null, retryAfter?: number): SendResult => ({
     statusCode,
     error,
     durationMs: Math.max(0, Math.round(performance.now() - started)),
+    ...(retryAfter !== undefined && { retryAfterSeconds: retryAfter }),
   });
 
   let destination: Awaited<ReturnType<typeof checkDestination>>;
@@ -103,7 +118,7 @@ export async function send(request: SendRequest, options: SenderOptions): Promis
   let last: SendResult = finish(null, 'connection_failed');
   for (const address of destination.addresses) {
     const outcome = await attempt(request, destination, address, options, signal);
-    if (!outcome.connectFailed) return finish(outcome.statusCode, outcome.error);
+    if (!outcome.connectFailed) return finish(outcome.statusCode, outcome.error, outcome.retryAfterSeconds);
     last = finish(null, outcome.error);
     if (signal.aborted) break;
   }
@@ -115,6 +130,7 @@ interface Outcome {
   readonly error: SendFailure | null;
   /** The address did not take the connection: another address of the name may. */
   readonly connectFailed: boolean;
+  readonly retryAfterSeconds?: number;
 }
 
 function attempt(
@@ -146,9 +162,9 @@ function attempt(
       headers: {
         ...request.headers,
         Host: url.host,
-        'Content-Type': 'application/json; charset=utf-8',
-        'Content-Length': String(Buffer.byteLength(request.body, 'utf8')),
-        'User-Agent': 'Thrustq-Webhooks/1',
+        'Content-Type': request.contentType ?? 'application/json; charset=utf-8',
+        'Content-Length': String(Buffer.byteLength(request.body)),
+        'User-Agent': request.userAgent ?? 'Thrustq-Webhooks/1',
         Connection: 'close',
       },
       // A fresh connection every time, never one from a pool that was opened to another address.
@@ -163,6 +179,7 @@ function attempt(
         statusCode: status >= 100 && status <= 599 ? status : null,
         error: status >= 200 && status < 300 ? null : `http_${status}`,
         connectFailed: false,
+        ...(status === 429 && { retryAfterSeconds: retryAfterSeconds(response.headers['retry-after']) }),
       };
       const done = () => {
         response.destroy();
@@ -190,6 +207,6 @@ function attempt(
     };
     if (signal.aborted) return onAbort();
     signal.addEventListener('abort', onAbort, { once: true });
-    outgoing.end(request.body, 'utf8');
+    outgoing.end(request.body);
   });
 }

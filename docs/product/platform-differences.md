@@ -51,7 +51,7 @@ Display rule (glossary): keys are shown as keycaps, `⌘` on Apple platforms, `C
 | Gesture | Web desktop | Web phone | macOS app | iOS app | When |
 | --- | --- | --- | --- | --- | --- |
 | Swipe on an issue row (status, assign to me) | — | — | Trackpad swipe actions on rows | Yes | Later |
-| Long-press / right-click context menu | Right-click menu: optional | — | Right-click menu | Long press | Later (web: optional) |
+| Long-press / right-click context menu | Right-click menu, also `Shift+F10` (#694) | Long press (#694) | Right-click menu | Long press | Web now (#694), native later |
 | Pull to refresh | — | Browser default | — | Yes (also syncs, ADR 0002) | Later |
 | Bottom sheets for pickers | — | Pickers as simple full-width popovers | Popovers | Sheets with detents | Later |
 | Drag and drop on the board | Mouse drag (F8) | — | Drag | Long-press and drag | MVP web, later native |
@@ -73,8 +73,8 @@ Display rule (glossary): keys are shown as keycaps, `⌘` on Apple platforms, `C
 | "New" marker: dot in My issues, count in the sidebar (D7, D24) | Yes | Yes | Yes | Yes, plus the tab badge | MVP |
 | App icon badge with the new-assignment count | — | — | Dock badge | Home Screen badge | Later |
 | Push notification on assignment | — | — | Yes (APNs) | Yes (APNs) | Later |
-| Web push | — | Only for web apps added to the Home Screen (iOS 16.4+) | — | — | Later, optional (not planned) |
-| Email notifications | — | — | — | — | Never in MVP (D7, D25: email only for sign-in and invitations) |
+| Web push | — | Only for web apps added to the Home Screen (iOS 16.4+) | — | — | Optional, when the server has VAPID keys (#704) |
+| Email notifications | Yes | Yes | — | — | Post-MVP (P11): a digest, per type. The MVP had none (D7, D25) |
 | Widgets (My issues, counts) | — | — | Desktop widget | Home and Lock Screen widgets | Later |
 
 ## System integrations
@@ -110,7 +110,7 @@ Same model on every platform (ADR 0002): a full local copy of what you can see, 
 
 | Topic | Web desktop / phone | macOS app | iOS app | When |
 | --- | --- | --- | --- | --- |
-| Local store | IndexedDB (or the spike's engine) | SQLite | SQLite | MVP web, later native |
+| Local store | IndexedDB (Dexie) | SQLite | SQLite | MVP web, later native |
 | Several tabs or windows | Tabs share one store; one tab syncs for all (e.g. Web Locks) | One app process, one sync client for all windows | One sync client | MVP |
 | "Visible" for polling | Tab visible | App active (any window) | App in the foreground | MVP web, later native |
 | Background sync | None | While running, even in the background | **Best effort only.** iOS decides when background refresh runs, and may not run it for rarely used apps. Sync on launch and foreground; later silent push can trigger a pull. | Later |
@@ -161,7 +161,7 @@ How each flow from the [user flows](user-flows.md) changes on the native apps. W
 | Flow | macOS app | iOS app |
 | --- | --- | --- |
 | F1 Sign in and first run | Magic link opens the app (universal link), or type the sign-in code. First-run screens in a window. | Same. Workspace creation possible, but likely done on the web first. |
-| F2 Invite people | Same as web: bottom of the sidebar. | iPad: bottom of the sidebar, plus the system share sheet for links. iPhone: no entry (no sidebar). |
+| F2 Invite people | Same as web: bottom of the sidebar, or `⌘K`. | iPad: bottom of the sidebar, plus the system share sheet for links. iPhone: no entry (no sidebar). |
 | F3 Accept an invitation | Invitation link opens the app if installed. | Same. |
 | F4 Create a team | Settings window. | Settings screen. Owner-only, rare on a phone. |
 | F5 Create a project | Settings window or `⌘K`. | Settings screen. |
@@ -184,7 +184,7 @@ How each flow from the [user flows](user-flows.md) changes on the native apps. W
 
 1. **Shortcut display:** `⌘` on Apple platforms, `Ctrl` elsewhere (glossary). The Mac app uses the same single-letter shortcuts as the web, plus standard Mac ones (`⌘N`, `⌘F`, `⌘,`, `⌘W`) in the menu bar.
 2. **One codebase, two platforms:** iPad uses the Mac-like layout (sidebar, full board, keyboard). iPhone uses a compact layout (ADR 0001).
-3. **No push, badges or widgets in the MVP.** The "new" marker is the only notification (D7, D24). Web push isn't planned.
+3. **No push, badges or widgets in the MVP.** The "new" marker is the only notification (D7, D24). Web push came after the MVP, as an option ([#704](https://github.com/Hagrid862/Thrustq/issues/704)).
 4. **Stable URLs** are the base for universal links, Spotlight, widgets, Handoff and share links (ADR 0001 rule 7).
 5. **Native tokens in the Keychain**, web cookie in the browser (ADR 0001 rule 5). Sign in with Apple isn't required because only email sign-in exists.
 6. **Same sync model everywhere** (ADR 0002). iOS can't rely on background refresh, so it syncs on launch and foreground.

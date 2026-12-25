@@ -18,6 +18,7 @@ import { processLock } from '../lib/sync/lock';
 import { SyncEngineProvider, SyncIdentityProvider } from '../lib/sync/provider';
 import { showRollbackNotices } from '../lib/sync/rollbacks';
 import { fakeServer } from '../lib/sync/testing';
+import { findPicker } from '../lib/testing/overlay';
 import { setViewportWidth } from '../lib/testing/viewport';
 import { clearToasts, getToasts } from '../lib/toast';
 import { clearSelectionMemory } from '../lib/use-selection';
@@ -189,10 +190,18 @@ describe('the issue list by keyboard', () => {
     }
   });
 
+  it('opens the due date with ⇧D, and leaves ⇧E alone where the team does not estimate (#775)', async () => {
+    const { user } = await open([issue(1), issue(2)]);
+    await user.keyboard('j{Shift>}E{/Shift}');
+    expect(screen.queryByRole('listbox')).toBeNull();
+    await user.keyboard('{Shift>}D{/Shift}');
+    expect(await screen.findByRole('listbox', { name: /due date/i })).toBeDefined();
+  });
+
   it('picks with the keyboard alone, and acts on the selected row only', async () => {
     const { user, store } = await open([issue(1), issue(2)]);
     await user.keyboard('jjp');
-    await screen.findByRole('listbox', { name: /change priority/i });
+    await findPicker(/change priority/i);
     await user.keyboard('urg{Enter}');
     expect(store.row('issue', issueId(2))?.priority).toBe<IssuePriority>('urgent');
     expect(store.row('issue', issueId(1))?.priority).toBe<IssuePriority>('none');
@@ -201,7 +210,7 @@ describe('the issue list by keyboard', () => {
   it('toggles labels with Enter, which stays open, and closes with Esc', async () => {
     const { user } = await open([issue(1), issue(2)]);
     await user.keyboard('jl');
-    const list = await screen.findByRole('listbox', { name: /labels/i });
+    const list = await findPicker(/labels/i);
     await user.keyboard('feat{Enter}');
     expect(
       within(list)
@@ -239,7 +248,7 @@ describe('the issue list by keyboard', () => {
   it('leaves the keys alone while a field has focus or a picker is open', async () => {
     const { user } = await open([issue(1), issue(2)]);
     await user.keyboard('js');
-    await screen.findByRole('listbox', { name: /change status/i });
+    await findPicker(/change status/i);
     await user.keyboard('jk');
     expect(selectedTitle()).toBe('Task 1');
   });
@@ -318,7 +327,7 @@ describe('on a phone', () => {
   beforeEach(() => {
     useFreshIndexedDb();
     window.localStorage.clear();
-    setViewportWidth(400);
+    setViewportWidth(400, 'coarse');
   });
   afterEach(() => {
     for (const engine of engines) engine.close();
@@ -334,6 +343,16 @@ describe('on a phone', () => {
     expect(screen.queryByRole('listbox')).toBeNull();
     await user.keyboard('s');
     expect(await screen.findByRole('listbox', { name: /change status/i })).toBeDefined();
+  });
+
+  it.each([
+    ['a', /assign/i],
+    ['l', /label/i],
+  ])('keeps %s in a narrow window with a mouse and a keyboard', async (key, name) => {
+    setViewportWidth(400);
+    const { user } = await open([issue(1)]);
+    await user.keyboard(`j${key}`);
+    expect(await screen.findByRole('listbox', { name })).toBeDefined();
   });
 });
 
@@ -386,7 +405,7 @@ describe('a list longer than the slice that is drawn', () => {
     const { user } = await open(many);
     await user.keyboard('k');
     await user.keyboard('p');
-    await screen.findByRole('listbox', { name: /change priority/i });
+    await findPicker(/change priority/i);
     await user.keyboard('low{Enter}');
     expect(
       within(screen.getByRole('group', { name: /^WEB-300: / })).getByRole('button', { name: 'Priority: Low' }),
@@ -449,5 +468,44 @@ describe('the selection across pages', () => {
     render(tree);
     expect(screen.getByRole('button', { name: /^Done/ }).getAttribute('aria-expanded')).toBe('true');
     expect(screen.getByRole('button', { name: /^Todo/ }).getAttribute('aria-expanded')).toBe('false');
+  });
+
+  const peek = () => screen.queryByRole('region', { name: /^Peek: / });
+
+  it('Space shows the selected issue, the panel follows J, and Space or Esc closes it', async () => {
+    const { user } = await open([issue(1, { description: 'Steps to **reproduce**.' }), issue(2)]);
+    await user.keyboard(' ');
+    expect(peek()).toBeNull();
+    await user.keyboard('j ');
+    const panel = screen.getByRole('region', { name: 'Peek: WEB-1' });
+    expect(within(panel).getByRole('heading', { name: 'Task 1' })).toBeTruthy();
+    // The Markdown renderer is loaded on demand.
+    expect(await within(panel).findByText('reproduce')).toBeTruthy();
+    // Focus stays on the row.
+    expect(focusedTitle()).toBe('Task 1');
+    await user.keyboard('j');
+    expect(within(screen.getByRole('region', { name: 'Peek: WEB-2' })).getByText('No description')).toBeTruthy();
+    await user.keyboard(' ');
+    expect(peek()).toBeNull();
+    await user.keyboard(' ');
+    expect(peek()).not.toBeNull();
+    await user.keyboard('{Escape}');
+    expect(peek()).toBeNull();
+    expect(selectedTitle()).toBe('Task 2');
+  });
+
+  it('leaves Space and the arrows to the peek’s text while it has focus, and gives the row its focus back', async () => {
+    const { user } = await open([issue(1, { description: 'Long' }), issue(2)]);
+    await user.keyboard('j ');
+    const panel = screen.getByRole('region', { name: 'Peek: WEB-1' });
+    const text = panel.querySelector<HTMLElement>('[data-scroll-keys]');
+    text?.focus();
+    await user.keyboard(' {ArrowDown}');
+    expect(peek()).not.toBeNull();
+    expect(selectedTitle()).toBe('Task 1');
+    expect(document.activeElement).toBe(text);
+    await user.keyboard('{Escape}');
+    expect(peek()).toBeNull();
+    expect(focusedTitle()).toBe('Task 1');
   });
 });

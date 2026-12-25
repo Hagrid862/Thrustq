@@ -11,7 +11,7 @@ import { CyclesView } from './cycles-view';
 import { fakeEngine, ListProviders, pulled } from './list-view-testing';
 
 // #427: a team's cycles, from the same fixture as the cycle page: Cycle 1 over (1/1), Cycle 2 running (Ben 1/4, Ana 2/5),
-// Cycle 3 upcoming with nothing in it.
+// Cycle 3 upcoming with nothing in it. Cycle 1 is the only finished one, so the velocity is what it completed: 1.
 
 vi.mock('next/navigation', async () => (await import('../lib/testing/search-params')).navigationMock());
 
@@ -69,24 +69,44 @@ describe('CyclesView', () => {
   it('gives each cycle its dates and the progress, done out of total, in its accessible name', () => {
     open();
     // The "1/4" is for the eye; a screen reader gets the sentence (the name has no "1/4" in it).
-    expect(links('Current')[0]?.getAttribute('aria-label')).toBeNull();
-    expect(screen.getByRole('link', { name: /^Cycle 2,\s*Dec 14 – Dec 27, 1 of 4 issues done$/ })).toBeTruthy();
-    expect(screen.getByRole('link', { name: /^Cycle 1,\s*Nov 30 – Dec 13, 1 of 1 issue done$/ })).toBeTruthy();
-    expect(within(links('Current')[0] as HTMLElement).getByText('1/4')).toBeTruthy();
+    const current = links('Current')[0] as HTMLElement;
+    expect(current.getAttribute('aria-label')).toBeNull();
+    expect(screen.getByRole('link', { name: 'Cycle 2, Dec 14 – Dec 27, 1 of 4 issues done, 400% of capacity' })).toBe(
+      current,
+    );
+    // The name is one string; the drawn spans are hidden, or a browser puts a space before each comma (#506).
+    expect(within(current).getByText('Cycle 2, Dec 14 – Dec 27, 1 of 4 issues done, 400% of capacity')).toBeTruthy();
+    for (const drawn of ['Cycle 2', 'Dec 14 – Dec 27', '400% of capacity', '1/4']) {
+      expect(within(current).getByText(drawn).getAttribute('aria-hidden')).toBe('true');
+    }
+    expect(screen.getByRole('link', { name: 'Cycle 1, Nov 30 – Dec 13, 1 of 1 issue done' })).toBeTruthy();
     // A cycle with nothing to do has dates and no progress.
-    expect(screen.getByRole('link', { name: /^Cycle 3,\s*Dec 28 – Jan 10, 2027$/ })).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Cycle 3, Dec 28 – Jan 10, 2027' })).toBeTruthy();
   });
 
   it('counts only what the person can see: the owner’s Cycle 2 is 2 of 5, the member’s 1 of 4', () => {
     open({ userId: ANA });
-    expect(screen.getByRole('link', { name: /^Cycle 2,\s*Dec 14 – Dec 27, 2 of 5 issues done$/ })).toBeTruthy();
+    expect(
+      screen.getByRole('link', { name: 'Cycle 2, Dec 14 – Dec 27, 2 of 5 issues done, 500% of capacity' }),
+    ).toBeTruthy();
+  });
+
+  it('says the velocity once a cycle has finished, and nothing about capacity before', () => {
+    open();
+    expect(screen.getByText('Velocity: 1 issue per cycle, from the last cycle')).toBeTruthy();
+    cleanup();
+    open({ store: cyclePagesStore({ cycle: cyclePagesRows.cycle.filter((row) => row.number !== 1) }) });
+    expect(screen.queryByText(/Velocity/)).toBeNull();
+    expect(screen.queryByText(/of capacity/)).toBeNull();
   });
 
   it('shows a cycle’s name, and its number after it', () => {
     const cycle = cyclePagesRows.cycle.map((row) => (row.number === 2 ? { ...row, name: 'Launch sprint' } : row));
     open({ store: cyclePagesStore({ cycle }) });
     expect(
-      screen.getByRole('link', { name: /^Launch sprint,\s*Cycle 2,\s*Dec 14 – Dec 27, 1 of 4 issues done$/ }),
+      screen.getByRole('link', {
+        name: 'Launch sprint, Cycle 2, Dec 14 – Dec 27, 1 of 4 issues done, 400% of capacity',
+      }),
     ).toBeTruthy();
   });
 

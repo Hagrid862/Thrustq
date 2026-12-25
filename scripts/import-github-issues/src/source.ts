@@ -1,6 +1,15 @@
 import { type PlannedIssue as CoreIssue, type ImportSource, labelColor } from '../../import-core/src/index.ts';
 import type { GhData } from './github.ts';
-import { buildPlan, commentBody, commentLine, type Mapping, type PlannedIssue, parseHeader } from './plan.ts';
+import {
+  buildPlan,
+  commentBody,
+  commentLine,
+  headerRepo,
+  type Mapping,
+  type PlannedIssue,
+  parseHeader,
+  repoOfIssueUrl,
+} from './plan.ts';
 
 // The GitHub side of the shared importer core (`scripts/import-core`): what GitHub gave, in the shape the core takes.
 
@@ -54,8 +63,18 @@ const toCoreIssue = (planned: PlannedIssue): CoreIssue => {
   };
 };
 
-/** The GitHub issues of `repo` as an `ImportSource`. */
-export function githubSource(repo: string, data: GhData, mapping: Mapping): ImportSource {
+/**
+ * `owner/name` as GitHub writes it, when `typed` is it in another letter case. GitHub does not tell them apart, but the
+ * scope of the keys and the header of a description do: without this, `--repo` typed another way would import again.
+ */
+function canonicalRepo(typed: string, data: GhData): string {
+  const written = repoOfIssueUrl(data.issues[0]?.url ?? '');
+  return written !== null && written.toLowerCase() === typed.toLowerCase() ? written : typed;
+}
+
+/** The GitHub issues of `typed` (`owner/name`) as an `ImportSource`. */
+export function githubSource(typed: string, data: GhData, mapping: Mapping): ImportSource {
+  const repo = canonicalRepo(typed, data);
   const repoUrl = repoUrlOf(repo);
   const plan = buildPlan(repoUrl, data.issues, data.comments, mapping);
   const counts = countGithub(data);
@@ -71,5 +90,7 @@ export function githubSource(repo: string, data: GhData, mapping: Mapping): Impo
       const number = parseHeader(description, repoUrl);
       return number === null ? null : String(number);
     },
+    // A run from before `canonicalRepo` made its keys of the repository as typed, and wrote the header the same way.
+    scopeOfHeader: headerRepo,
   };
 }

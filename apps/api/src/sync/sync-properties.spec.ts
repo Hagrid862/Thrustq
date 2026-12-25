@@ -8,6 +8,7 @@ import {
   pullResponseSchema,
   pushResponseSchema,
   SYNC_PROTOCOL_VERSION,
+  SYNC_USER_HEADER,
 } from '@thrustq/shared';
 import { sql } from 'drizzle-orm';
 import request from 'supertest';
@@ -20,7 +21,7 @@ import type { Db } from '../database/database.js';
 import { user, workspace } from '../database/schema.js';
 import { hasTestDatabase, setupTestDatabase } from '../test/database.js';
 import { createRandom, type Random } from '../test/random.js';
-import { buildWorkspace, type Cast, type Planned, planMutation } from '../test/sync-plan.js';
+import { buildWorkspace, type Cast, type Planned, planAway, planMutation } from '../test/sync-plan.js';
 import {
   type ChangesResponse,
   checkActivity,
@@ -41,7 +42,8 @@ import { mutationHandlers } from './handlers/index.js';
 // workspace, then a few dozen random steps by several people, in a random order: pushes of every kind of mutation
 // (issue edits, moves, comments, labels, saved views, access and membership changes, and hostile ones that name
 // another workspace or are malformed), bursts of pushes at the same time, pulls by every person's local copy, first
-// syncs, bad cursors, and replays of pushes already sent. After every step the checks of `test/sync-world.ts` run
+// syncs, bad cursors, replays of pushes already sent, and an issue that leaves a person's sight, loses rows there and
+// comes back (#577). After every step the checks of `test/sync-world.ts` run
 // against the whole database:
 //
 //   1. no pulled row is outside the puller's visible projects;
@@ -59,11 +61,11 @@ import { mutationHandlers } from './handlers/index.js';
 //
 //   SYNC_PROPERTY_SEED=7 pnpm --filter @thrustq/api test src/sync/sync-properties.spec.ts
 //
-// SYNC_PROPERTY_RUNS (default 12: seeds 1 to 12) and SYNC_PROPERTY_STEPS (default 60) turn the knobs up for a longer
+// SYNC_PROPERTY_RUNS (default 16: seeds 1 to 16) and SYNC_PROPERTY_STEPS (default 170) turn the knobs up for a longer
 // local search; CI runs the defaults, so its seeds are fixed. SYNC_PROPERTY_TRACE=1 prints every step of every run.
 
-const DEFAULT_STEPS = 60;
-const RUNS = Number(process.env.SYNC_PROPERTY_RUNS ?? 12);
+const DEFAULT_STEPS = 170;
+const RUNS = Number(process.env.SYNC_PROPERTY_RUNS ?? 16);
 const STEPS = Number(process.env.SYNC_PROPERTY_STEPS ?? DEFAULT_STEPS);
 const only = process.env.SYNC_PROPERTY_SEED;
 const seeds = only
@@ -141,12 +143,14 @@ class Run {
           [6, 'replay'],
           [5, 'first sync'],
           [4, 'bad cursor'],
+          [4, 'out and back'],
         ] as const);
         if (kind === 'push') await this.push();
         else if (kind === 'burst') await this.burst();
         else if (kind === 'pull') await this.pull(this.rng.pick(this.everyone()));
         else if (kind === 'replay') await this.replay();
         else if (kind === 'first sync') await this.firstSync(this.rng.pick(this.everyone()));
+        else if (kind === 'out and back') await this.outAndBack();
         else await this.badCursor(this.rng.pick(this.everyone()));
       }
       await this.finish();
@@ -186,6 +190,7 @@ class Run {
     return request(this.app.getHttpServer())
       .post(path)
       .set(TEST_USER_HEADER, userId)
+      .set(SYNC_USER_HEADER, userId)
       .send(body as object);
   }
 
@@ -210,16 +215,21 @@ class Run {
     }));
     const sentTwice = rng.chance(0.1) && mutations.length > 1;
     if (sentTwice) mutations.push({ ...(rng.pick(mutations.slice(0, -1)) as MutationEnvelope) });
+    const body = this.body(first.userId, mutations);
+    return { userId: first.userId, planned, mutations, body, sentTwice };
+  }
+
+  /** The request of a push from one of the person's devices. */
+  private body(userId: string, mutations: readonly MutationEnvelope[]): Record<string, unknown> {
     // A person has a couple of devices, each with its own client id.
-    const devices = this.devices.get(first.userId) ?? [rng.uuid7(), rng.uuid7()];
-    this.devices.set(first.userId, devices);
-    const body = {
+    const devices = this.devices.get(userId) ?? [this.rng.uuid7(), this.rng.uuid7()];
+    this.devices.set(userId, devices);
+    return {
       protocol_version: SYNC_PROTOCOL_VERSION,
-      workspace_id: cast.workspaceId,
-      client_id: rng.pick(devices),
+      workspace_id: this.cast.workspaceId,
+      client_id: this.rng.pick(devices),
       mutations,
     };
-    return { userId: first.userId, planned, mutations, body, sentTwice };
   }
 
   /** Sends it and parses the answer: the results, each one in its place. */
@@ -245,6 +255,11 @@ class Run {
   private async push(): Promise<void> {
     const out = this.outgoing();
     if (!out) return this.note('push: nothing to plan');
+    await this.perform(out);
+  }
+
+  /** Sends one push and checks what it did. */
+  private async perform(out: Outgoing): Promise<void> {
     const before = this.world;
     const results = await this.send(out);
     this.note(`push by ${this.label(out, results)}`);
@@ -252,6 +267,28 @@ class Run {
     this.world = after;
     expectNone('the push answers', this.answerProblems(out, results, after));
     this.checkWorld(before, after, [out.userId]);
+  }
+
+  /**
+   * A person pulls, an issue they hold goes out of their sight and loses rows there, it comes back and they pull again.
+   * Mostly without a pull in between, so the next one sees the whole way out and back.
+   */
+  private async outAndBack(): Promise<void> {
+    const away = planAway(this.rng, this.world, this.cast.workspaceId, this.cast.decoy);
+    if (!away) return this.note('out and back: nothing to plan');
+    const act = (planned: Planned) => {
+      const mutations = [{ mutation_id: this.rng.uuid7(), name: planned.name, args: planned.args }];
+      const body = this.body(planned.userId, mutations);
+      return this.perform({ userId: planned.userId, planned: [planned], mutations, body, sentTwice: false });
+    };
+    for (const planned of away.setUp) await act(planned);
+    await this.pull(away.viewer);
+    await act(away.leave);
+    for (const planned of away.strip) await act(planned);
+    if (this.rng.chance(0.2)) await this.pull(away.viewer);
+    await act(away.back);
+    await this.pull(away.viewer);
+    count('out and back');
   }
 
   /** Several people push at the same time. The same checks, but their Activity can't be told apart. */
@@ -401,6 +438,14 @@ class Run {
     }
     expect(response.status, `${who}: ${JSON.stringify(response.body).slice(0, 300)}`).toBe(200);
     const parsed = pullResponseSchema.parse(response.body);
+    // A guest's copy is rebuilt when who they may know of could have changed (docs/architecture/permissions.md).
+    const guest = currentMembership(world, cast.workspaceId, userId)?.role === 'guest';
+    if (parsed.type === 'reset' && guest && body.cursor !== null) {
+      this.note(`${who}: reset (guest)`);
+      count('guest reset');
+      copy.clear();
+      return this.pullInto(userId, copy, `${what} after a reset`);
+    }
     if (parsed.type !== 'changes') throw new Violation(`${who} answered ${parsed.type} (${JSON.stringify(parsed)})`);
     this.note(
       `${who}: ${parsed.changes.length} changes, purge ${parsed.purge.projects.length}p/${parsed.purge.teams.length}t, bootstrap ${parsed.bootstrap.projects.length}p/${parsed.bootstrap.teams.length}t${strays ? ', with stray ids' : ''}`,
@@ -542,14 +587,20 @@ describe.runIf(hasTestDatabase)('sync properties over random runs', () => {
     await new Run(app, database.db, seed, STEPS).execute();
   });
 
-  // The seeds are fixed, so what they cover is too. This fails when a change to the generator quietly stops
-  // exercising a mutation or a path, which would leave the invariants "holding" over nothing.
-  it.skipIf(only !== undefined || RUNS < 12 || STEPS < DEFAULT_STEPS)(
+  // This fails when a change to the generator quietly stops exercising a mutation or a path, which would leave the
+  // invariants "holding" over nothing. The seeds are fixed, but what they reach varies a little from run to run (ids the
+  // server makes, the order rows come back in), and some mutations are applied only once or twice: so while one has not
+  // been, further seeds are run, with the same invariants, up to as many again.
+  it.skipIf(only !== undefined || RUNS < 16 || STEPS < DEFAULT_STEPS)(
     'exercised every mutation with a handler and every pull path',
-    () => {
+    { timeout: 600_000 },
+    async () => {
       const applied = (name: string) => tally.get(`${name} applied`) ?? 0;
-      const never = Object.keys(mutationHandlers).filter((name) => applied(name) === 0);
-      expect(never, 'mutations that no run applied').toEqual([]);
+      const never = () => Object.keys(mutationHandlers).filter((name) => applied(name) === 0);
+      for (let seed = RUNS + 1; seed <= 2 * RUNS && never().length > 0; seed++) {
+        await new Run(app, database.db, seed, STEPS).execute();
+      }
+      expect(never(), 'mutations that no run applied').toEqual([]);
       for (const key of [
         'pull purge.projects',
         'pull purge.teams',
@@ -559,6 +610,8 @@ describe.runIf(hasTestDatabase)('sync properties over random runs', () => {
         'reset',
         'replay',
         'burst',
+        'out and back',
+        'guest reset',
       ]) {
         expect(tally.get(key) ?? 0, key).toBeGreaterThan(0);
       }

@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { ApiRequestError } from '../api/error';
 import { getSyncState, type LocalDatabase, openLocalDatabase, readQueue } from '../local-db';
 import {
   ANA,
@@ -14,6 +15,7 @@ import {
   WEB,
   WORKSPACE,
 } from '../local-db/testing';
+import { projectViewState } from '../project/view-state';
 import { Store } from '../store/store';
 import { type PullOutcome, SyncEngine, type SyncEngineOptions } from './engine';
 import { manualEnvironment } from './environment';
@@ -351,6 +353,64 @@ describe('pull', () => {
     expect(store.row('issue', ISSUE)?.title).toBe('Mine');
   });
 
+  describe('a copy from an API from before team statuses', () => {
+    const status = {
+      id: id('f1'),
+      workspace_id: WORKSPACE,
+      team_id: TEAM,
+      category: 'todo' as const,
+      name: 'Todo',
+      color: null,
+      position: 0,
+      created_at: '2026-07-18T12:00:00.000Z',
+      updated_at: '2026-07-18T12:00:00.000Z',
+    };
+    const added = { ...status, id: id('f2'), name: 'Pairing', position: 1 };
+    const complete = pull('3', [...firstSync.changes, upsert('team_status', status), upsert('team_status', added)], {
+      bootstrap: { workspace: true, teams: [TEAM], projects: [WEB, SEC] },
+    });
+
+    it('is downloaded again at the first change that names a status, and keeps the queue', async () => {
+      const { db, store, engine } = await openTab(server, pulls);
+      pulls.answer(firstSync);
+      await engine.pull();
+      await engine.mutate('issue.set_title', { issue_id: ISSUE, title: 'Mine' });
+
+      pulls.answer(pull('2', [upsert('issue', { ...rows.issue(SEC_ISSUE, SEC, 1), status_id: status.id })]), complete);
+      expect(await engine.pull()).toMatchObject({ status: 'pulled', cursor: '3' });
+
+      expect(pulls.requests.map(({ cursor }) => cursor)).toEqual([null, '1', null]);
+      expect(await db.team_status.count()).toBe(2);
+      expect(store.row('team_status', status.id)?.name).toBe('Todo');
+      expect(store.row('issue', ISSUE)?.title).toBe('Mine');
+      expect(await readQueue(db)).toHaveLength(1);
+    });
+
+    it('is downloaded again when a status is made, instead of keeping only that one', async () => {
+      const { db, engine } = await openTab(server, pulls);
+      pulls.answer(firstSync, pull('2', [upsert('team_status', added)]), complete);
+      await engine.pull();
+      expect(await engine.pull()).toMatchObject({ status: 'pulled', cursor: '3' });
+      expect(await db.team_status.count()).toBe(2);
+    });
+
+    it('is left alone while the old API answers', async () => {
+      const { engine } = await openTab(server, pulls);
+      pulls.answer(firstSync, pull('2', [upsert('issue', { ...rows.issue(ISSUE, WEB, 1), status: 'done' })]));
+      await engine.pull();
+      expect(await engine.pull()).toMatchObject({ status: 'pulled', cursor: '2' });
+      expect(pulls.requests.map(({ cursor }) => cursor)).toEqual([null, '1']);
+    });
+
+    it('is downloaded again at most once in a tab, and never when it has statuses', async () => {
+      const { engine } = await openTab(server, pulls);
+      const change = (cursor: string) => pull(cursor, [upsert('team_status', { ...added, name: `Pairing ${cursor}` })]);
+      pulls.answer(firstSync, change('2'), firstSync, change('3'), change('4'));
+      for (let i = 0; i < 4; i++) await engine.pull();
+      expect(pulls.requests.map(({ cursor }) => cursor)).toEqual([null, '1', null, '1', '3']);
+    });
+  });
+
   it('gives up after a reset answers the follow-up pull too, instead of looping', async () => {
     const { engine } = await openTab(server, pulls);
     pulls.answer({ type: 'reset', reason: 'inconsistent' }, { type: 'reset', reason: 'inconsistent' }, firstSync);
@@ -387,6 +447,104 @@ describe('pull', () => {
     await first;
     await until(() => pulls.requests.length === 2);
     expect(pulls.requests[1]?.cursor).toBe('1');
+  });
+
+  describe('a first sync the server has no room for, or cuts off', () => {
+    const busy = (code: 'service_unavailable' | 'invalid_response', retryAfterSeconds?: number) =>
+      new ApiRequestError('Try again in a moment', { code, status: 503, retryAfterSeconds });
+
+    it('keeps the new device loading and pulls when its turn comes', async () => {
+      const environment = manualEnvironment();
+      const { store, engine } = await openTab(server, pulls, { environment, random: () => 0, pullInterval: 60_000 });
+      const states: string[] = [];
+      pulls.answer(busy('service_unavailable', 1), async () => {
+        states.push(engine.getStatus().state);
+        return firstSync;
+      });
+
+      engine.start();
+      await until(() => pulls.requests.length === 1);
+      await sleep(50);
+      expect(engine.getStatus()).toMatchObject({ state: 'syncing', hasCopy: false });
+      const inputs = { identified: true, storeReady: true, projectFound: false, issueCount: 0 };
+      expect(projectViewState({ ...inputs, sync: engine.getStatus() })).toEqual({ kind: 'loading' });
+      expect(engine.getStatus().waiting).toBe(true);
+
+      await until(() => store.row('issue', ISSUE) !== undefined, 3000);
+      expect(states).toEqual(['syncing']);
+      await until(() => engine.getStatus().state === 'idle');
+      expect(engine.getStatus().waiting).toBeUndefined();
+    });
+
+    it('stops saying it waits once the answer starts to arrive, before it is all here', async () => {
+      let started: (() => void) | undefined;
+      let finish: (answer: unknown) => void = () => {};
+      pulls.answer(busy('service_unavailable', 1));
+      const { engine } = await openTab(server, pulls, {
+        sendPull: (request, signal, answering) => {
+          if (pulls.requests.length === 0) return pulls.send(request, signal);
+          started = answering;
+          return new Promise((resolve) => (finish = resolve));
+        },
+      });
+
+      await engine.pull();
+      expect(engine.getStatus().waiting).toBe(true);
+      const second = engine.pull();
+      await until(() => started !== undefined);
+      expect(engine.getStatus().waiting).toBe(true);
+      started?.();
+      expect(engine.getStatus()).toMatchObject({ state: 'syncing', hasCopy: false });
+      expect(engine.getStatus().waiting).toBeUndefined();
+      finish(firstSync);
+      await second;
+    });
+
+    it('does not say it waits on a device that has its copy', async () => {
+      const { engine } = await openTab(server, pulls);
+      pulls.answer(firstSync, busy('service_unavailable', 1));
+      await engine.pull();
+      await engine.pull();
+      expect(engine.getStatus()).toMatchObject({ state: 'syncing', hasCopy: true });
+      expect(engine.getStatus().waiting).toBeUndefined();
+    });
+
+    const cutOff = () => new ApiRequestError('The server could not be reached', { code: 'network_error', status: 200 });
+
+    it('keeps the new device loading while a first sync that was cut off is asked for again', async () => {
+      const { engine } = await openTab(server, pulls);
+      const states: string[] = [];
+      pulls.answer(cutOff(), async () => {
+        states.push(engine.getStatus().state);
+        return firstSync;
+      });
+
+      await engine.pull();
+      await sleep(20);
+      expect(engine.getStatus()).toMatchObject({ state: 'syncing', hasCopy: false });
+      await engine.pull();
+      expect(states).toEqual(['syncing']);
+      await until(() => engine.getStatus().state === 'idle');
+    });
+
+    it('says it failed when the first sync is cut off a second time', async () => {
+      const { engine } = await openTab(server, pulls);
+      pulls.answer(cutOff(), busy('service_unavailable', 1), cutOff());
+      await engine.pull();
+      await engine.pull();
+      await engine.pull();
+      await until(() => engine.getStatus().state === 'error');
+    });
+
+    it.each([
+      ['without a Retry-After', busy('service_unavailable')],
+      ['that is not from the API', busy('invalid_response', 1)],
+    ])('counts a 503 %s as a failure', async (_, error) => {
+      const { engine } = await openTab(server, pulls);
+      pulls.answer(error);
+      await engine.pull();
+      await until(() => engine.getStatus().state === 'error');
+    });
   });
 
   describe('two tabs', () => {

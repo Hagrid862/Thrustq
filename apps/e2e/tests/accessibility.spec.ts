@@ -2,7 +2,7 @@ import type { Page } from '@playwright/test';
 import { expectNoSeriousAxeViolations, seriousAxeFindings } from '../support/axe';
 import { expect, newAddress, test } from '../support/fixtures';
 import { firstRun, requestSignInEmail } from '../support/flows';
-import { runCommand } from '../support/issue-flows';
+import { choose, runCommand } from '../support/issue-flows';
 import { signInFrom } from '../support/mail-parse';
 import { mailbox } from '../support/mailbox';
 
@@ -10,12 +10,21 @@ import { mailbox } from '../support/mailbox';
 // person sees it in; `expectNoSeriousAxeViolations` fails on any serious or critical finding.
 
 /**
+ * Closes the open picker with Escape and waits until it is gone and focus is back on the page. A click on the next
+ * trigger before that can leave the next picker closed: the closing one is still taking the focus back.
+ */
+async function closePicker(page: Page): Promise<void> {
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page.locator(':focus')).toHaveCount(1);
+}
+
+/**
  * Closes the open dialog with Escape and waits until it, and its scrim, are gone. Focus returns to the button that
  * opened it, whose tooltip would cover the next one, so the focus is dropped too.
  */
 async function closeDialog(page: Page): Promise<void> {
-  await page.keyboard.press('Escape');
-  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await closePicker(page);
   await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
 }
 
@@ -104,6 +113,14 @@ test('the screens of a workspace have no serious or critical axe findings', asyn
   await expect(page.getByRole('link', { name: 'Order more fuel' })).toBeVisible();
   await expect(page.getByRole('dialog')).toHaveCount(0);
 
+  // A row with two labels and an assignee (#590): the names of its cells have the most to get wrong there.
+  await page.getByRole('link', { name: 'Order more fuel' }).focus();
+  await choose(page, 'l', 'labels', 'bug');
+  await choose(page, 'l', 'labels', 'ui');
+  await page.keyboard.press('i');
+  await expect(page.getByRole('button', { name: 'Labels: bug, ui' })).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Assignee: ada/ })).toBeVisible();
+
   // The list, with rows, and what opens from it.
   await expectNoSeriousAxeViolations(page, 'Issue list');
   await page
@@ -112,14 +129,14 @@ test('the screens of a workspace have no serious or critical axe findings', asyn
     .click();
   await expect(page.getByRole('dialog', { name: /status/i })).toBeVisible();
   await expectNoSeriousAxeViolations(page, 'Picker: status');
-  await page.keyboard.press('Escape');
+  await closePicker(page);
   await page
     .getByRole('button', { name: /^Assignee: / })
     .first()
     .click();
   await expect(page.getByRole('dialog', { name: /assign/i })).toBeVisible();
   await expectNoSeriousAxeViolations(page, 'Picker: assignee');
-  await page.keyboard.press('Escape');
+  await closePicker(page);
 
   await page.getByRole('button', { name: 'Filter', exact: true }).click();
   await expect(page.getByRole('complementary', { name: 'Filters' })).toBeVisible();
@@ -199,13 +216,16 @@ test('the screens of a workspace have no serious or critical axe findings', asyn
   await expect(page.getByRole('region', { name: 'Activity' })).toBeVisible();
   await expectNoSeriousAxeViolations(page, 'Issue view');
   await page.getByRole('textbox', { name: 'Add a comment' }).fill('Pad 39A needs a new coat of paint.');
-  await page.getByRole('button', { name: 'Comment' }).click();
+  await page.getByRole('button', { name: 'Comment', exact: true }).click();
   await expect(page.getByRole('article').getByText('Pad 39A needs a new coat of paint.')).toBeVisible();
   await expectNoSeriousAxeViolations(page, 'Issue view: with a comment');
   // Relations (#429): the block under the sub-issues, the command menu's step that adds one, and the blocked icon.
   await runCommand(page, 'mark as blocked by');
   await page.keyboard.type('Order more');
   await expect(page.getByRole('dialog', { name: 'Command menu' }).getByRole('option').first()).toBeVisible();
+  // A nested step (#477): the chip shows the step's title, and its accessible name starts with it.
+  await expect(page.getByRole('button', { name: 'Blocked by, back', exact: true })).toBeVisible();
+  await expectNoSeriousAxeViolations(page, 'Command menu: nested step');
   await page.keyboard.press('Enter');
   await expect(
     page.getByRole('region', { name: 'Relations' }).getByRole('link', { name: /Order more fuel/ }),
@@ -237,13 +257,18 @@ test('the screens of a workspace have no serious or critical axe findings', asyn
   // My issues, the settings pages and the dialogs that open from the sidebar.
   await page.goto('/acme-rockets/my-issues');
   await expect(page.getByRole('heading', { level: 1, name: 'My issues' })).toBeVisible();
-  await expectNoSeriousAxeViolations(page, 'My issues: nothing assigned');
+  await expectNoSeriousAxeViolations(page, 'My issues');
   await page.goto('/acme-rockets/settings/members');
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
   await expectNoSeriousAxeViolations(page, 'Workspace members');
   await page.goto('/acme-rockets/settings');
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+  // Off until the connection is confirmed: a scan in the middle of its colour fade reads it as too faint.
+  await expect(page.getByRole('button', { name: 'Upload picture' })).toBeEnabled();
   await expectNoSeriousAxeViolations(page, 'Workspace settings');
+  await page.goto('/acme-rockets/settings/profile');
+  await expect(page.getByRole('textbox', { name: 'Display name' })).toBeVisible();
+  await expectNoSeriousAxeViolations(page, 'Profile');
   // API tokens (#404): empty, the form, the secret that is shown once, and the list with a token in it.
   await page.goto('/acme-rockets/settings/tokens');
   await expect(page.getByRole('heading', { level: 1, name: 'API tokens' })).toBeVisible();

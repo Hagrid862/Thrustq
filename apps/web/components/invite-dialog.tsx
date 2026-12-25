@@ -2,7 +2,7 @@
 
 import { Dialog } from '@base-ui/react/dialog';
 import { IconLink } from '@tabler/icons-react';
-import { INVITATION_MAX_EMAILS } from '@thrustq/shared';
+import { INVITATION_MAX_EMAILS, type WorkspaceRole } from '@thrustq/shared';
 import { type FormEvent, type RefObject, useEffect, useId, useRef, useState } from 'react';
 import { cx } from '../lib/cx';
 import { notifyInvitationsChanged } from '../lib/invitation/changes';
@@ -11,11 +11,14 @@ import {
   createInviteLink,
   EXPIRY_TEXT,
   emailProblem,
+  GUEST_NEEDS_TEAM_TEXT,
   type InviteScope,
   inviteByEmail,
   inviteTitle,
-  otherWorkspaceText,
+  keptRoleText,
+  LINK_IS_MEMBER_TEXT,
   parseEmails,
+  ROLE_EXPLANATION,
   scopeBody,
   scopeExplanation,
   sentText,
@@ -23,13 +26,14 @@ import {
   troubleText,
 } from '../lib/invitation/invite';
 import { safeReportError } from '../lib/report-error';
-import { useWorkspace, useWorkspaceMembers } from '../lib/store';
-import { NEEDS_CONNECTION_TEXT } from '../lib/sync/connection-guard';
+import { useWorkspace, useWorkspaceMembers, useWorkspaceRole } from '../lib/store';
 import { useConnectionGuard, useSyncEngine, useSyncIdentity } from '../lib/sync/provider';
+import { useNeedsConnectionText } from '../lib/sync/use-needs-connection-text';
 import { toast } from '../lib/toast';
 import { Button } from './button';
 import { Field } from './field';
 import { levelThree, modalMotion, scrimClass } from './overlay';
+import { SegmentedControl } from './segmented-control';
 import { TextInput } from './text-input';
 import { Textarea } from './textarea';
 
@@ -96,6 +100,7 @@ function InviteForm({
   locked: RefObject<boolean>;
   onClose: () => void;
 }) {
+  const needsConnection = useNeedsConnectionText();
   const engine = useSyncEngine();
   const identity = useSyncIdentity();
   const workspace = useWorkspace(identity?.workspaceId ?? '');
@@ -103,6 +108,13 @@ function InviteForm({
   const { online: canInvite } = useConnectionGuard();
   const noteId = useId();
   const [text, setText] = useState('');
+  const [role, setRole] = useState<WorkspaceRole>('member');
+  const linkNoteId = useId();
+  const viewerRole = useWorkspaceRole(identity?.userId);
+  /** A link is for whoever holds it, so it only ever makes a member. */
+  const linkOff = role !== 'member';
+  /** A guest sees only the teams they are in: their invitation has to name one (#715). */
+  const noTeam = role === 'guest' && scope.kind === 'workspace';
   const [problems, setProblems] = useState<Line[]>([]);
   const [notes, setNotes] = useState<Line[]>([]);
   const [form, setForm] = useState<string | undefined>();
@@ -158,7 +170,7 @@ function InviteForm({
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (running.current || unavailable || busy) return;
+    if (running.current || unavailable || busy || noTeam) return;
     if (emails.length === 0) {
       setForm('Enter an email address.');
       field.current?.focus();
@@ -174,7 +186,7 @@ function InviteForm({
     setForm(undefined);
     setNotes([]);
     setManualLink(null);
-    const answer = await inviteByEmail(emails, scopeBody(scope));
+    const answer = await inviteByEmail(emails, scopeBody(scope), role);
     if (!answer.ok) {
       running.current = false;
       setSending(false);
@@ -188,10 +200,11 @@ function InviteForm({
     for (const result of answer.value.results) {
       if (result.status === 'invited' || result.status === 'resent') {
         sent.push(result.email);
-        if (result.inOtherWorkspace) hints.push({ key: result.email, text: otherWorkspaceText(result.email) });
       } else if (result.status === 'in_workspace') {
-        if (await addDirectly(result.email)) sent.push(result.email);
-        else
+        if (await addDirectly(result.email)) {
+          sent.push(result.email);
+          if (role !== 'member') hints.push({ key: result.email, text: keptRoleText(result.email) });
+        } else
           left.push({ key: result.email, text: `${result.email}: couldn’t add them to the ${scope.kind}. Try again.` });
       } else {
         left.push({ key: result.email, text: `${result.email}: ${emailProblem(result, scope) ?? 'Not invited'}` });
@@ -212,7 +225,7 @@ function InviteForm({
   }
 
   async function copyLink() {
-    if (running.current || unavailable || busy) return;
+    if (running.current || unavailable || busy || linkOff) return;
     running.current = true;
     setCopying(true);
     setForm(undefined);
@@ -238,14 +251,14 @@ function InviteForm({
 
   const note = lostConnection
     ? 'Connection lost. Check the invitations list before you send again.'
-    : unavailable && NEEDS_CONNECTION_TEXT;
+    : unavailable && needsConnection;
   const count = emails.length;
 
   return (
     <form noValidate onSubmit={submit} aria-busy={busy || undefined} className="flex flex-col">
       <Dialog.Title className="text-section text-text-primary">{inviteTitle(scope, workspaceName)}</Dialog.Title>
       <Dialog.Description className="mt-8 text-reading text-text-secondary">
-        {scopeExplanation(scope, workspaceName)} {EXPIRY_TEXT}
+        {scopeExplanation(scope, workspaceName, role)} {EXPIRY_TEXT}
       </Dialog.Description>
       <div className="mt-16 flex flex-col gap-16">
         <Field
@@ -277,6 +290,24 @@ function InviteForm({
             autoFocus
           />
         </Field>
+        <div className="flex flex-col gap-6">
+          <span className="text-small-medium text-text-secondary">Workspace role</span>
+          <SegmentedControl
+            label="Workspace role"
+            options={[
+              { value: 'member', label: 'Member' },
+              { value: 'admin', label: 'Admin' },
+              { value: 'guest', label: 'Guest' },
+              // Only an owner makes owners.
+              ...(viewerRole === 'owner' ? [{ value: 'owner' as const, label: 'Owner' }] : []),
+            ]}
+            value={role}
+            onValueChange={setRole}
+            className="self-start"
+          />
+          <p className="m-0 text-small text-text-tertiary">{ROLE_EXPLANATION[role]}</p>
+          {noTeam && <p className="m-0 text-small text-text-secondary">{GUEST_NEEDS_TEAM_TEXT}</p>}
+        </div>
         {notes.length > 0 && (
           <p role="status" className="text-small text-text-secondary">
             {notes.map((line) => (
@@ -291,14 +322,19 @@ function InviteForm({
             <p className="min-w-0 text-small text-text-secondary">No address yet? Share a link instead.</p>
             <Button
               icon={IconLink}
-              aria-disabled={busy || unavailable ? true : undefined}
+              aria-disabled={busy || unavailable || linkOff ? true : undefined}
               aria-busy={copying || undefined}
-              aria-describedby={unavailable ? noteId : undefined}
+              aria-describedby={linkOff ? linkNoteId : unavailable ? noteId : undefined}
               onClick={() => void copyLink()}
             >
               Copy invitation link
             </Button>
           </div>
+          {linkOff && (
+            <p id={linkNoteId} className="m-0 text-small text-text-tertiary">
+              {LINK_IS_MEMBER_TEXT}
+            </p>
+          )}
           {manualLink && (
             <Field
               label="Invitation link"
@@ -334,7 +370,7 @@ function InviteForm({
         <Button
           type="submit"
           variant="primary"
-          aria-disabled={unavailable || busy || count === 0 ? true : undefined}
+          aria-disabled={unavailable || busy || noTeam || count === 0 ? true : undefined}
           aria-busy={sending || undefined}
           aria-describedby={unavailable ? noteId : undefined}
         >

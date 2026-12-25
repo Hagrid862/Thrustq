@@ -2,20 +2,24 @@ import 'reflect-metadata';
 import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import type { NotificationType } from '@thrustq/shared';
-import { and, eq, isNull } from 'drizzle-orm';
+import { and, eq, isNull, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { configureApp } from '../app.js';
 import { AppModule } from '../app.module.js';
 import { CLOCK, type Clock } from '../common/clock.js';
 import { CONFIG, loadConfig } from '../config/config.js';
-import { notification, workspaceMember } from '../database/schema.js';
+import { notification, pageNotification, workspaceMember } from '../database/schema.js';
 import { MailService } from '../mail/mail.service.js';
 import { MailDeliveryError } from '../mail/mail-transport.js';
 import { hasTestDatabase, setupTestDatabase } from '../test/database.js';
 import {
+  createDocument,
+  createDocumentComment,
+  createInitiative,
   createIssue,
   createNotification,
   createNotificationPreference,
+  createPageNotification,
   createProject,
   createProjectMember,
   createTeam,
@@ -110,6 +114,63 @@ describe.runIf(hasTestDatabase)('the notification email digest', { timeout: 30_0
     (
       await database.db.select().from(notification).where(eq(notification.id, id))
     )[0] as typeof notification.$inferSelect;
+
+  it('emails an initiative update with its link, once, where the person asked for those emails (#810)', async () => {
+    const w = await world();
+    const goal = await createInitiative(database.db, {
+      workspaceId: w.workspace.id,
+      creatorId: w.person.id,
+      name: 'Ship it',
+    });
+    await createNotificationPreference(database.db, {
+      userId: w.person.id,
+      workspaceId: w.workspace.id,
+      type: 'initiative_updated',
+      email: true,
+    });
+    const row = await createPageNotification(database.db, {
+      userId: w.person.id,
+      workspaceId: w.workspace.id,
+      initiativeId: goal.id,
+      actorId: ada,
+      createdAt: before(noon, 20),
+    });
+
+    expect(await digest.run(noon)).toEqual({ emailed: 1, notifications: 1, failed: 0 });
+    const [email] = emailsTo(w.person);
+    expect(email?.text).toContain('Ship it');
+    expect(email?.text).toContain(`${appUrl}/${w.workspace.slug}/initiative/${goal.id}`);
+    const [marked] = await database.db.select().from(pageNotification).where(eq(pageNotification.id, row.id));
+    expect(marked?.emailedAt?.toISOString()).toBe(noon.toISOString());
+    await digest.run(new Date(noon.getTime() + 60 * MINUTE));
+    expect(emailsTo(w.person)).toHaveLength(1);
+  });
+
+  it('links a comment on a document to that comment', async () => {
+    const w = await world();
+    const page = await createDocument(database.db, { workspaceId: w.workspace.id, creatorId: w.person.id });
+    const comment = await createDocumentComment(database.db, { documentId: page.id, authorId: ada });
+    await createPageNotification(database.db, {
+      userId: w.person.id,
+      workspaceId: w.workspace.id,
+      type: 'mentioned',
+      documentId: page.id,
+      commentId: comment.id,
+      actorId: ada,
+      createdAt: before(noon, 20),
+    });
+    await createNotificationPreference(database.db, {
+      userId: w.person.id,
+      workspaceId: w.workspace.id,
+      type: 'mentioned',
+      email: true,
+    });
+
+    expect(await digest.run(noon)).toEqual({ emailed: 1, notifications: 1, failed: 0 });
+    expect(emailsTo(w.person)[0]?.text).toContain(
+      `${appUrl}/${w.workspace.slug}/documents/${page.id}#comment-${comment.id}`,
+    );
+  });
 
   it('emails a notification that is still unread after 15 minutes, once, and marks it', async () => {
     const w = await world();
@@ -499,5 +560,23 @@ describe.runIf(hasTestDatabase)('the notification email digest', { timeout: 30_0
     await digest.run(noon);
     expect(emailsTo(a.person)[0]?.text).not.toContain('For B');
     expect(emailsTo(b.person)[0]?.text).not.toContain('For A');
+  });
+
+  // #500: without the index, each candidate person costs a read of all their notifications, every five minutes.
+  it("looks up a person's last email through the index, not through all their notifications", async () => {
+    const w = await world();
+    const { id } = await notify(w, { minutes: 20 });
+    // A long history of one person: in-app only, never read, never emailed, plus a few old emails.
+    await database.db.execute(sql`
+      insert into notification (workspace_id, user_id, issue_id, type, actor_id, created_at, emailed_at)
+      select workspace_id, user_id, issue_id, 'commented', actor_id, created_at - g * interval '1 minute',
+        case when g % 100 = 0 then created_at - g * interval '1 minute' end
+      from notification cross join generate_series(1, 20000) as g
+      where id = ${id}::uuid`);
+    await database.db.execute(sql`analyze notification`);
+
+    const { rows } = await database.db.execute(sql`explain (format json) ${digest.candidates(noon)}`);
+
+    expect(JSON.stringify(rows)).toContain('notification_user_id_emailed_at_idx');
   });
 });

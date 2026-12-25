@@ -5,10 +5,12 @@ import {
   mutationRegistry,
   mutationResultSchema,
   type PushRequest,
+  uuid7Timestamp,
 } from '@thrustq/shared';
-import { and, eq, ne, sql } from 'drizzle-orm';
+import { and, eq, gt, lt, type SQL, sql } from 'drizzle-orm';
+import { unionAll } from 'drizzle-orm/pg-core';
 import { CLOCK, type Clock } from '../common/clock.js';
-import { errorForLog, toApiIssues } from '../common/errors.js';
+import { errorForLog, IdempotencyKeyReusedException, toApiIssues } from '../common/errors.js';
 import { Database, type Transaction } from '../database/database.js';
 import { clientMutationResult } from '../database/schema.js';
 import { captureError } from '../monitoring/monitoring.js';
@@ -57,15 +59,34 @@ export class PushService {
     @Inject(CLOCK) private readonly clock: Clock,
   ) {}
 
-  /** Throws `NotFoundException` (not a member) or `ConflictException` (the client is another person's). */
-  async push(userId: string, request: PushRequest): Promise<MutationResultEntry[]> {
+  /**
+   * Throws `NotFoundException` (not a member) or `ConflictException` (the client is another person's).
+   *
+   * `guard` (the issue API's claim of an `Idempotency-Key`) runs first in the transaction of each mutation, so what it
+   * writes is kept only if the mutation's result is. Its `IdempotencyKeyReusedException` refuses the push.
+   * `direct`: `MutationContext.direct`, set by the issue API.
+   */
+  async push(
+    userId: string,
+    request: PushRequest,
+    guard?: (tx: Transaction) => Promise<void>,
+    direct = false,
+  ): Promise<MutationResultEntry[]> {
     const actor: Actor = { userId, workspaceId: request.workspace_id };
     await this.permissions.assertMember(this.database.db, actor);
-    const [foreign] = await this.database.db
-      .select({ userId: clientMutationResult.userId })
-      .from(clientMutationResult)
-      .where(and(eq(clientMutationResult.clientId, request.client_id), ne(clientMutationResult.userId, userId)))
-      .limit(1);
+    // Anyone else's result: the owners below the caller and above, each one a step into the index of
+    // (client_id, user_id). A `<>` would read every result the client has stored (#608).
+    const owned = (other: SQL) =>
+      this.database.db
+        .select({ userId: clientMutationResult.userId })
+        .from(clientMutationResult)
+        .where(and(eq(clientMutationResult.clientId, request.client_id), other))
+        .orderBy(clientMutationResult.userId)
+        .limit(1);
+    const [foreign] = await unionAll(
+      owned(lt(clientMutationResult.userId, userId)),
+      owned(gt(clientMutationResult.userId, userId)),
+    ).limit(1);
     if (foreign) throw new ConflictException(CONFLICT_MESSAGE);
 
     // One instant for the whole push, so a batch that crosses UTC midnight lays out its cycles on one day.
@@ -73,9 +94,14 @@ export class PushService {
     const results: MutationResultEntry[] = [];
     for (const mutation of request.mutations) {
       try {
-        results.push(await this.database.transaction((tx) => this.once(tx, actor, request.client_id, mutation, now)));
+        results.push(
+          await this.database.transaction(async (tx) => {
+            await guard?.(tx);
+            return this.once(tx, actor, request.client_id, mutation, now, direct);
+          }),
+        );
       } catch (error) {
-        if (error instanceof ConflictException) throw error;
+        if (error instanceof ConflictException || error instanceof IdempotencyKeyReusedException) throw error;
         // Rolled back and not stored: the client sends it again. Later mutations are not run.
         this.logger.error({
           mutationId: mutation.mutation_id,
@@ -102,6 +128,7 @@ export class PushService {
     clientId: string,
     mutation: MutationEnvelope,
     now: Date,
+    direct: boolean,
   ): Promise<MutationResultEntry> {
     const { mutation_id: mutationId } = mutation;
     // Two pushes of the same mutation (a retry racing the original) run one after the other: the second waits here,
@@ -118,7 +145,7 @@ export class PushService {
       return mutationResultSchema.parse({ ...stored.result, mutation_id: mutationId, status: stored.outcome });
     }
 
-    const entry = await this.run(tx, actor, mutation, now);
+    const entry = await this.run(tx, actor, clientId, mutation, now, direct);
     if (entry.status === 'error') throw new Error('A run never answers error');
     const { mutation_id: _, status, ...result } = entry;
     await tx.insert(clientMutationResult).values({
@@ -136,8 +163,10 @@ export class PushService {
   private async run(
     tx: Transaction,
     actor: Actor,
+    clientId: string,
     mutation: MutationEnvelope,
     now: Date,
+    direct: boolean,
   ): Promise<MutationResultEntry> {
     const { mutation_id: mutationId, name } = mutation;
     const definition = mutationRegistry.get(name);
@@ -163,6 +192,10 @@ export class PushService {
           actor,
           permissions: this.permissions,
           now,
+          // A queued change is judged as the person saw things then: a snooze may have ended since.
+          madeAt: new Date(Math.min(Date.parse(uuid7Timestamp(mutationId)), now.getTime())),
+          direct,
+          clientId,
         });
         // A result that doesn't match the registry is a bug: thrown, so nothing is stored.
         return definition.result.parse(output) as Record<string, unknown>;

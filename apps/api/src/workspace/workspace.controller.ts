@@ -37,8 +37,8 @@ export class WorkspaceController {
 
   /**
    * Creates a workspace (F1): the signed-in person becomes its owner, and its first team, named like it, gets its
-   * Triage project. Only for someone not in a workspace yet (D13), and only the first user or an allowlisted one
-   * (D17). The rows reach the client through sync; the answer names them.
+   * Triage project. Only for the first account or an allowlisted one (D17); someone it allows may have several (#716).
+   * The rows reach the client through sync; the answer names them.
    */
   @Post()
   @Header('Cache-Control', 'no-store')
@@ -47,7 +47,7 @@ export class WorkspaceController {
   @ApiForbiddenResponse({
     description: 'The person may not create a workspace (invite-only, D17), or the `Origin` check failed',
   })
-  @ApiConflictResponse({ description: 'The person is already in a workspace (D13), or the chosen slug is taken' })
+  @ApiConflictResponse({ description: 'The chosen slug is taken' })
   create(
     @SignedIn() signedIn: RequestUser,
     @Body({ schema: createWorkspaceSchema }) input: CreateWorkspace,

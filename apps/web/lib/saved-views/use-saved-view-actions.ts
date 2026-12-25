@@ -1,11 +1,12 @@
 'use client';
 
-import type { MutationArgs, SavedViewLayout } from '@thrustq/shared';
+import { type DisplayOptions, type MutationArgs, type SavedViewLayout, sameDisplayOptions } from '@thrustq/shared';
 import { useCallback, useMemo } from 'react';
 import type { IssueFilters } from '../filters/model';
 import { useIssueMutation } from '../issue/use-issue-mutation';
 import { uuid7 } from '../local-db/uuid7';
-import { type SavedViewTarget, toStoredFilters } from './model';
+import { toast } from '../toast';
+import { type SavedViewTarget, toStoredFilters, viewFiltersMessage } from './model';
 
 /** What a view is made of: the name, what it is a view of, the filters and the layout on screen now. */
 export type NewSavedView = {
@@ -13,6 +14,8 @@ export type NewSavedView = {
   target: SavedViewTarget;
   filters: IssueFilters;
   layout: SavedViewLayout;
+  /** The display options on screen (#694). Left out, or the default ones, the view stores none. */
+  display?: DisplayOptions;
 };
 
 export type SavedViewActions = {
@@ -22,11 +25,20 @@ export type SavedViewActions = {
   create: (view: NewSavedView) => Promise<string | null>;
   /** Replaces a view's filters and layout with the ones on screen: "Update view". Never called by itself. */
   update: (viewId: string, change: { filters: IssueFilters; layout: SavedViewLayout }) => Promise<boolean>;
+  /** Stores a view's display options (#694), creator only: part of "Update view". The default ones are stored as none. */
+  setDisplay: (viewId: string, display: DisplayOptions) => Promise<boolean>;
   /** Deletes a view. */
   remove: (viewId: string) => Promise<boolean>;
   /** Shares a view with its team (`teamId`), or makes it personal again (`null`), creator only (P5, #444). */
   setSharing: (viewId: string, teamId: string | null) => Promise<boolean>;
 };
+
+/** Says why the filters are too big for a view, if they are; then nothing is sent. */
+function refused(filters: IssueFilters): boolean {
+  const message = viewFiltersMessage(filters);
+  if (message) toast(message);
+  return message !== undefined;
+}
 
 /**
  * The saved view mutations (#128, #444) for the UI (F19). All are offline mutations: the change is in the local copy
@@ -36,7 +48,8 @@ export function useSavedViewActions(): SavedViewActions {
   const { canEdit, mutate } = useIssueMutation();
 
   const create = useCallback(
-    async ({ name, target, filters, layout }: NewSavedView) => {
+    async ({ name, target, filters, layout, display }: NewSavedView) => {
+      if (refused(filters)) return null;
       const id = uuid7();
       const base = { id, name: name.trim(), filters: toStoredFilters(filters), layout };
       const args: MutationArgs<'saved_view.create'> =
@@ -45,13 +58,28 @@ export function useSavedViewActions(): SavedViewActions {
           : target.scope === 'team'
             ? { ...base, scope: 'team', team_id: target.teamId }
             : { ...base, scope: 'my_issues' };
-      return (await mutate('saved_view.create', args)) ? id : null;
+      if (!(await mutate('saved_view.create', args))) return null;
+      // Its own mutation: a server from before display options refuses just this one, not the view (sync-protocol.md).
+      if (display && !sameDisplayOptions(display, null)) {
+        await mutate('saved_view.set_display', { saved_view_id: id, display });
+      }
+      return id;
     },
+    [mutate],
+  );
+
+  const setDisplay = useCallback(
+    async (viewId: string, display: DisplayOptions) =>
+      (await mutate('saved_view.set_display', {
+        saved_view_id: viewId,
+        display: sameDisplayOptions(display, null) ? null : display,
+      })) !== null,
     [mutate],
   );
 
   const update = useCallback(
     async (viewId: string, { filters, layout }: { filters: IssueFilters; layout: SavedViewLayout }) =>
+      !refused(filters) &&
       (await mutate('saved_view.update', {
         saved_view_id: viewId,
         filters: toStoredFilters(filters),
@@ -72,7 +100,7 @@ export function useSavedViewActions(): SavedViewActions {
   );
 
   return useMemo(
-    () => ({ canEdit, create, update, remove, setSharing }),
-    [canEdit, create, update, remove, setSharing],
+    () => ({ canEdit, create, update, setDisplay, remove, setSharing }),
+    [canEdit, create, update, setDisplay, remove, setSharing],
   );
 }

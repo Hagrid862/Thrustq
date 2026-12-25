@@ -1,13 +1,15 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import Link from 'next/link';
+import { useEffect, useState } from 'react';
 import type { ApiData } from '../lib/api/client';
 import { ApiRequestError } from '../lib/api/error';
-import { endSession } from '../lib/auth/end-session';
-import { signInRoute } from '../lib/auth/return-to';
+import { discardedText, takeDiscarded } from '../lib/auth/forget-others';
 import { checkSession } from '../lib/auth/session-gate';
+import { prepareSignOut, signOut as signOutAndForget } from '../lib/auth/sign-out';
 import { safeReportError } from '../lib/report-error';
-import { routes } from '../lib/routes';
+import { createWorkspacePath, routes } from '../lib/routes';
+import { lastWorkspaceId } from '../lib/sync/identity-hint';
 import type { createWorkspace } from '../lib/workspace/create-workspace';
 import { AuthHeading } from './auth-heading';
 import { Button } from './button';
@@ -15,6 +17,7 @@ import { Delayed } from './delayed';
 import { FirstRunLayout } from './first-run-layout';
 import { SignInInviteOnly } from './sign-in-invite-only';
 import { SignInLayout } from './sign-in-layout';
+import { useSignOut } from './use-sign-out';
 import { WorkspaceCreateForm } from './workspace-create-form';
 
 type Me = ApiData<'get', '/api/auth/me'>;
@@ -24,7 +27,8 @@ type State =
   | { kind: 'checking' }
   /** No usable answer: offline or a server error. */
   | { kind: 'unreachable'; offline: boolean }
-  | { kind: 'create'; email: string }
+  /** `another`: they are in a workspace already, and asked for one more (#716). */
+  | { kind: 'create'; email: string; another: boolean }
   | { kind: 'invite-only'; email: string };
 
 type Props = {
@@ -32,8 +36,10 @@ type Props = {
   load?: () => Promise<Me>;
   /** For tests. A full page load with `replace`, so Back doesn't return to a screen that is done. */
   navigate?: (path: string) => void;
-  /** For tests. */
-  signOut?: () => Promise<boolean>;
+  /** For tests. Counts what signing out would lose (`prepareSignOut`). */
+  prepare?: typeof prepareSignOut;
+  /** For tests. Deletes what is local, ends the session and opens sign-in (`signOut`). */
+  signOut?: typeof signOutAndForget;
   /** For tests. */
   create?: typeof createWorkspace;
 };
@@ -41,24 +47,45 @@ type Props = {
 const replace = (path: string) => window.location.replace(path);
 
 /**
- * The start page, `/` (F1 steps 3 to 7). `GET /api/auth/me` decides: someone in a workspace goes on to My issues and
- * never sees anything else here; someone who may create one gets `[WS-CREATE]`; everyone else the invite-only state.
+ * The start page, `/` (F1 steps 3 to 7). `GET /api/auth/me` decides: someone in a workspace goes on to My issues (of the
+ * one opened last, #716); someone in none who may create one gets `[WS-CREATE]`; everyone else the invite-only state.
+ * At `createWorkspacePath`, someone who has a workspace and may make another gets the form too.
  * Signed out, the API client sends them to sign-in. Nothing is drawn until the answer is there, so no screen flashes.
  */
-export function StartScreen({ load = checkSession, navigate = replace, signOut = endSession, create }: Props) {
+export function StartScreen({
+  load = checkSession,
+  navigate = replace,
+  prepare = prepareSignOut,
+  signOut = signOutAndForget,
+  create,
+}: Props) {
   const [state, setState] = useState<State>({ kind: 'checking' });
   const [attempt, setAttempt] = useState(0);
-  const [signOutError, setSignOutError] = useState<string>();
-  const leaving = useRef(false);
+  const [discarded, setDiscarded] = useState(0);
+  // The same sign-out as in the workspace menu (F21): nothing of this person stays for the next one.
+  const { start: changeEmail, dialog } = useSignOut({
+    prepare,
+    perform: (engine) => signOut(engine, { navigate }),
+  });
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: `attempt` asks again after "Try again".
   useEffect(() => {
     let active = true;
     load().then(
-      ({ user, workspace, canCreateWorkspace }) => {
+      ({ user, workspace, workspaces, canCreateWorkspace }) => {
         if (!active) return;
-        if (workspace) navigate(routes.myIssues(workspace.slug));
-        else setState({ kind: canCreateWorkspace ? 'create' : 'invite-only', email: user.email });
+        // The workspace opened last on this device (#716), else the one joined first.
+        const last = lastWorkspaceId(user.id);
+        const open = workspaces.find(({ id }) => id === last) ?? workspace;
+        const asked = createWorkspacePath === `/${window.location.search}`;
+        if (open && !(asked && canCreateWorkspace)) {
+          navigate(routes.myIssues(open.slug));
+          return;
+        }
+        const count = takeDiscarded();
+        if (count > 0) setDiscarded(count);
+        if (!canCreateWorkspace) setState({ kind: 'invite-only', email: user.email });
+        else setState({ kind: 'create', email: user.email, another: Boolean(open) });
       },
       (error: unknown) => {
         if (!active) return;
@@ -74,22 +101,10 @@ export function StartScreen({ load = checkSession, navigate = replace, signOut =
     };
   }, [load, navigate, attempt]);
 
-  async function changeEmail() {
-    if (leaving.current) return;
-    leaving.current = true;
-    setSignOutError(undefined);
-    if (await signOut()) {
-      navigate(signInRoute);
-      return;
-    }
-    leaving.current = false;
-    setSignOutError("Couldn't sign out. Check your connection and try again.");
-  }
-
   // Always in the page, so a screen reader announces the message as it appears.
-  const signOutAlert = (
+  const lost = (
     <p role="alert" className="text-small text-danger-text empty:hidden">
-      {signOutError}
+      {discarded > 0 && discardedText(discarded)}
     </p>
   );
 
@@ -98,23 +113,40 @@ export function StartScreen({ load = checkSession, navigate = replace, signOut =
       return (
         <FirstRunLayout email={state.email}>
           <div className="flex flex-col gap-24">
-            <AuthHeading body="It starts with a team of the same name and its Triage project. You can rename the workspace later.">
-              Name your workspace
+            <AuthHeading
+              body={
+                state.another
+                  ? 'It gets a team of the same name and its Triage project. Its people, issues and settings are separate from your other workspaces.'
+                  : 'It starts with a team of the same name and its Triage project. You can rename the workspace later.'
+              }
+            >
+              {state.another ? 'Create a workspace' : 'Name your workspace'}
             </AuthHeading>
             <WorkspaceCreateForm
               create={create}
               onCreated={navigate}
-              onOpenWorkspace={() => navigate('/')}
-              onInviteOnly={() => setState({ kind: 'invite-only', email: state.email })}
+              onInviteOnly={() =>
+                state.another ? navigate('/') : setState({ kind: 'invite-only', email: state.email })
+              }
             />
             <div className="flex flex-col gap-8">
-              {/* Pulled out by the text button's padding, so its label lines up with the column. */}
-              <Button variant="text" onClick={changeEmail} className="-ml-8 self-start max-lg:h-44">
-                Use a different email
-              </Button>
-              {signOutAlert}
+              {state.another ? (
+                <Link
+                  href="/"
+                  className="self-start rounded-4 text-small text-accent-text underline outline-offset-2 focus-visible:outline-2 focus-visible:outline-accent-focus focus-visible:outline-solid max-lg:flex max-lg:h-44 max-lg:items-center"
+                >
+                  Cancel
+                </Link>
+              ) : (
+                // Pulled out by the text button's padding, so its label lines up with the column.
+                <Button variant="text" onClick={changeEmail} className="-ml-8 self-start max-lg:h-44">
+                  Use a different email
+                </Button>
+              )}
+              {lost}
             </div>
           </div>
+          {dialog}
         </FirstRunLayout>
       );
     case 'invite-only':
@@ -122,8 +154,9 @@ export function StartScreen({ load = checkSession, navigate = replace, signOut =
         <SignInLayout>
           <div className="flex flex-col gap-16">
             <SignInInviteOnly email={state.email} onChangeEmail={changeEmail} />
-            {signOutAlert}
+            {lost}
           </div>
+          {dialog}
         </SignInLayout>
       );
     case 'unreachable':

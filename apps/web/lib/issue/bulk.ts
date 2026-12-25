@@ -13,12 +13,16 @@ export type BulkRequest = { issueId: string; request: MutationRequest };
 
 type Issue = SyncRow<'issue'>;
 
-export function statusRequests(issues: readonly Issue[], status: IssueStatus): BulkRequest[] {
+/** `statusId` names one status of the team inside the category (#714). */
+export function statusRequests(issues: readonly Issue[], status: IssueStatus, statusId?: string): BulkRequest[] {
   return issues
-    .filter((issue) => issue.status !== status)
+    .filter((issue) => issue.status !== status || (statusId !== undefined && issue.status_id !== statusId))
     .map((issue) => ({
       issueId: issue.id,
-      request: { name: 'issue.set_status', args: { issue_id: issue.id, status } },
+      request: {
+        name: 'issue.set_status',
+        args: { issue_id: issue.id, status, ...(statusId === undefined ? {} : { status_id: statusId }) },
+      },
     }));
 }
 
@@ -38,6 +42,78 @@ export function assigneeRequests(issues: readonly Issue[], assigneeId: string | 
     .map((issue) => ({
       issueId: issue.id,
       request: { name: 'issue.set_assignee', args: { issue_id: issue.id, assignee_id: assigneeId } },
+    }));
+}
+
+/** `null` takes the date off. */
+export function dueDateRequests(issues: readonly Issue[], dueDate: string | null): BulkRequest[] {
+  return issues
+    .filter((issue) => issue.due_date !== dueDate)
+    .map((issue) => ({
+      issueId: issue.id,
+      request: { name: 'issue.set_due_date', args: { issue_id: issue.id, due_date: dueDate } },
+    }));
+}
+
+/** `null` takes the estimate off. */
+export function estimateRequests(issues: readonly Issue[], estimate: number | null): BulkRequest[] {
+  return issues
+    .filter((issue) => issue.estimate !== estimate)
+    .map((issue) => ({
+      issueId: issue.id,
+      request: { name: 'issue.set_estimate', args: { issue_id: issue.id, estimate } },
+    }));
+}
+
+/** `null` takes the issues out of their cycle. */
+export function cycleRequests(issues: readonly Issue[], cycleId: string | null): BulkRequest[] {
+  return issues
+    .filter((issue) => issue.cycle_id !== cycleId)
+    .map((issue) => ({
+      issueId: issue.id,
+      request: { name: 'issue.set_cycle', args: { issue_id: issue.id, cycle_id: cycleId } },
+    }));
+}
+
+/** `null` takes the issues out of their milestone. Offered only while every issue is in one project. */
+export function milestoneRequests(issues: readonly Issue[], milestoneId: string | null): BulkRequest[] {
+  return issues
+    .filter((issue) => issue.milestone_id !== milestoneId)
+    .map((issue) => ({
+      issueId: issue.id,
+      request: { name: 'issue.set_milestone', args: { issue_id: issue.id, milestone_id: milestoneId } },
+    }));
+}
+
+/**
+ * Giving several issues one parent, or none (`null`). One level only: an issue with sub-issues of its own can't go
+ * under another, and the parent can't go under itself, so those are left out.
+ */
+export function parentRequests(
+  issues: readonly Issue[],
+  parentId: string | null,
+  hasSubIssues: (issueId: string) => boolean,
+): BulkRequest[] {
+  return issues
+    .filter((issue) => issue.parent_id !== parentId)
+    .filter((issue) => parentId === null || (issue.id !== parentId && !hasSubIssues(issue.id)))
+    .map((issue) => ({
+      issueId: issue.id,
+      request: { name: 'issue.set_parent', args: { issue_id: issue.id, parent_id: parentId } },
+    }));
+}
+
+/** Follows or unfollows the issues that don't already stand that way. */
+export function subscribeRequests(
+  issues: readonly Issue[],
+  subscribed: boolean,
+  isSubscribed: (issueId: string) => boolean,
+): BulkRequest[] {
+  return issues
+    .filter((issue) => isSubscribed(issue.id) !== subscribed)
+    .map((issue) => ({
+      issueId: issue.id,
+      request: { name: subscribed ? 'issue.subscribe' : 'issue.unsubscribe', args: { issue_id: issue.id } },
     }));
 }
 

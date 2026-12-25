@@ -23,10 +23,11 @@ function SignOutButton(options: Options) {
   );
 }
 
-function setup({ unsent = 0, perform = vi.fn(async () => {}) } = {}) {
+function setup({ unsent = 0, drafts = 0, perform = vi.fn(async () => {}) } = {}) {
   const prepare = vi.fn(async () => unsent);
+  const countDrafts = vi.fn(async () => drafts);
   const user = userEvent.setup();
-  render(<SignOutButton prepare={prepare} perform={perform} />);
+  render(<SignOutButton prepare={prepare} countDrafts={countDrafts} perform={perform} />);
   return { user, prepare, perform };
 }
 
@@ -54,10 +55,35 @@ describe('useSignOut', () => {
     expect(perform).not.toHaveBeenCalled();
   });
 
+  it('names the other workspaces that hold some of them (#716)', async () => {
+    const prepare = vi.fn(async () => 2);
+    const elsewhere = vi.fn(async () => ['Globex']);
+    const user = userEvent.setup();
+    render(<SignOutButton prepare={prepare} countDrafts={async () => 0} elsewhere={elsewhere} />);
+    await user.click(screen.getByRole('button', { name: 'Sign out' }));
+    expect((await screen.findByRole('alertdialog')).textContent).toContain(
+      'not reached the server yet. Some of it is in Globex: to keep it, open that workspace while online before signing out. Signing out',
+    );
+  });
+
   it('says "1 change has" for one', async () => {
     const { user } = setup({ unsent: 1 });
     await user.click(screen.getByRole('button', { name: 'Sign out' }));
     expect((await screen.findByRole('alertdialog')).textContent).toContain('1 change has not reached');
+  });
+
+  it.each([
+    { unsent: 1, drafts: 1, says: '1 description draft has not been saved. Signing out' },
+    { unsent: 2, drafts: 2, says: '2 description drafts have not been saved. Signing out' },
+    {
+      unsent: 3,
+      drafts: 1,
+      says: '2 changes have not reached the server yet, and 1 description draft has not been saved. Signing out',
+    },
+  ])('names the description drafts apart: $drafts of $unsent unsent', async ({ unsent, drafts, says }) => {
+    const { user } = setup({ unsent, drafts });
+    await user.click(screen.getByRole('button', { name: 'Sign out' }));
+    expect((await screen.findByRole('alertdialog')).textContent).toContain(says);
   });
 
   it('keeps everything when the warning is cancelled', async () => {

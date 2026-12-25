@@ -1,10 +1,11 @@
 'use client';
 
-import { Accessibility, PointerActivationConstraints } from '@dnd-kit/dom';
+import { Accessibility, PointerActivationConstraints, StyleInjector } from '@dnd-kit/dom';
 import { type DragDropProvider, PointerSensor } from '@dnd-kit/react';
 import type { ComponentProps } from 'react';
 import { columnToSet, dropTarget, isDragData } from '../lib/board/drag';
 import type { GroupRef } from '../lib/display/groups';
+import { pageNonce } from '../lib/page-nonce';
 
 /** Whether the board refuses to move an issue to a column (`moveRefusal`): the card then stays where it is. */
 type Refuses = (issueId: string, column: GroupRef) => boolean;
@@ -59,7 +60,11 @@ export const dragSensors = [
   }),
 ];
 
-/** The library's defaults with our announcements and instructions. Make it once per board: a new one rebuilds the plugins. */
+/**
+ * The library's defaults with our announcements and instructions, and the page's nonce on the styles it adds: they
+ * place the lifted card under the pointer, and the Content Security Policy refuses them without it.
+ * Make it once per board: a new one rebuilds the plugins.
+ */
 export const dragPluginsFor =
   (refuses: Refuses) =>
   (defaults: Plugins): Plugins => [
@@ -68,4 +73,6 @@ export const dragPluginsFor =
       announcements: dragAnnouncementsFor(refuses),
       screenReaderInstructions: instructions,
     }),
+    // The manager adds this plugin itself; naming it again only sets its options.
+    StyleInjector.configure({ nonce: pageNonce() }),
   ];

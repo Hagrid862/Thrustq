@@ -45,19 +45,29 @@ export const shellCard =
  */
 export function ShellHeader({ title, breadcrumb, pages, views, actions, className }: Props) {
   const Root = title || breadcrumb || actions ? 'header' : 'div';
-  const search = Root === 'header' && <HeaderSearchButton />;
+  // Phones: actions that don't fit beside the whole title go to a second line, so the title isn't cut short.
+  const wraps = !pages && Boolean(title) && Boolean(actions);
+  const search = Root === 'header' && <HeaderSearchButton className={wraps ? 'max-md:ml-auto' : undefined} />;
   const header = (
     <Root
       className={cx(
         shellCard,
         'flex h-header shrink-0 items-center gap-12 pr-12 pl-16 max-md:gap-4 max-md:border-b max-md:px-4 max-md:py-2',
-        pages ? 'max-md:h-auto max-md:flex-wrap' : 'max-md:h-48',
+        pages || wraps ? 'max-md:h-auto max-md:flex-wrap' : 'max-md:h-48',
+        wraps && 'max-md:min-h-48',
         className,
       )}
     >
       <SidebarToggle />
       {/* With `pages`, phones lay the header's parts out themselves, so that some can go to the second line. */}
-      <div className={cx('flex min-w-0 flex-1 items-center gap-12 max-md:gap-4', Boolean(pages) && 'max-md:contents')}>
+      <div
+        className={cx(
+          'flex min-w-0 flex-1 items-center gap-12 max-md:gap-4',
+          Boolean(pages) && 'max-md:contents',
+          // Sized by the title to decide the wrap, and capped so the menu and search buttons stay on its line.
+          wraps && 'max-md:max-w-[calc(100%-8rem)] max-md:flex-auto',
+        )}
+      >
         <div className={cx('min-w-0', Boolean(pages) && 'max-md:flex-1')}>
           {/* On phones the padding (offset by the margin) gives a link inside, the breadcrumb's team, room for a 44 px hit area. */}
           {title && (
@@ -84,7 +94,10 @@ export function ShellHeader({ title, breadcrumb, pages, views, actions, classNam
         <div
           className={cx(
             'flex shrink-0 items-center gap-12 max-md:gap-4',
-            Boolean(pages) && 'max-md:order-2 max-md:ml-auto',
+            Boolean(pages) && 'max-md:order-2',
+            (Boolean(pages) || wraps) && 'max-md:ml-auto',
+            // A second line is as tall as its touch targets, also where the buttons are lower.
+            wraps && 'max-md:min-h-44',
           )}
         >
           {actions}

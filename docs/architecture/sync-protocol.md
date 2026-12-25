@@ -109,7 +109,7 @@ Then pull or push does its work. Every non-200 answer has the API's one error bo
 
 The server checks step 3 before step 4 because an old client's body may not match the current schema. It reads only `protocol_version` first.
 
-Before step 1 the server reads the body. A body that isn't JSON, or is over the limit (4 MB for the sync endpoints), is answered `400 bad_request` without looking at the session, so an unsigned request with such a body gets `400`, not `401`. That is the HTTP framework's order (the body parser runs before any route code) and reveals nothing: the answer is the same for everyone and names no data. A client treats it like any other `400` ([Request errors](#request-errors)).
+The server reads the body only after step 1, so a request without a valid session gets `401` whatever it carries. A body that isn't JSON, or is over the limit (4 MB for the sync endpoints), is then answered `400 bad_request`; a compressed one is `415`. A client treats a `400` here like any other ([Request errors](#request-errors)).
 
 ## Pull
 

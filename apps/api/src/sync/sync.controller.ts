@@ -38,6 +38,7 @@ import { ProtocolVersionInterceptor } from './protocol-version.interceptor.js';
 import { PullService } from './pull.service.js';
 import { type PullBodyFormat, PullBodyWriter } from './pull-body.js';
 import { PushService } from './push.service.js';
+import { SyncBodyGuard } from './sync-body.guard.js';
 import { SyncUserGuard } from './sync-user.guard.js';
 
 /** A large answer whose reader takes nothing for this long is cut off, so it can't wait for them for ever. */
@@ -137,12 +138,11 @@ function cutOf(response: Response, logger: Logger): () => void {
 }
 
 /**
- * The sync protocol's endpoints (sync-protocol.md). Before anything here, the body parser answers `400` to a body that
- * isn't JSON or is over 4 MB (`configureApp`), even without a session. Then the checks of "Every request", in order:
+ * The sync protocol's endpoints (sync-protocol.md). The checks of "Every request", in order:
  */
 @Controller('sync')
-// 1. a signed-in person, the one the client names, else 401;
-@UseGuards(ActorGuard, SyncUserGuard)
+// 1. a signed-in person, the one the client names, else 401; only then is the body read, 400 if not JSON or over 4 MB;
+@UseGuards(ActorGuard, SyncUserGuard, SyncBodyGuard)
 // 2–3. the protocol version, else 400, `upgrade_required` or 503;
 @UseInterceptors(ProtocolVersionInterceptor)
 // 4. the body schema (the validation pipe), else 400; 5. membership, in the service, else 404.

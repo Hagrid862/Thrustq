@@ -1,5 +1,5 @@
 import { api } from '../api/client';
-import { readIdentityHint } from '../sync/identity-hint';
+import { readIdentityHint, workspacesOf } from '../sync/identity-hint';
 
 /**
  * The request options that say which workspace an online-only settings request is about (#716): the one whose address
@@ -12,6 +12,6 @@ export async function inWorkspace(): Promise<{ query?: { workspace_id: string } 
   const id =
     readIdentityHint(slug)?.workspaceId ??
     // A page opened before anything was remembered here.
-    (await api('get', '/api/auth/me')).workspaces.find((workspace) => workspace.slug === slug)?.id;
+    workspacesOf(await api('get', '/api/auth/me')).find((workspace) => workspace.slug === slug)?.id;
   return id ? { query: { workspace_id: id } } : {};
 }

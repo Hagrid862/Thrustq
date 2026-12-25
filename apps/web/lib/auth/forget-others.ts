@@ -17,9 +17,11 @@ import { forgetRecentSearches } from '../search/recent';
 import {
   clearIdentityHints,
   identityHints,
+  type RememberedWorkspace,
   rememberWorkspaces,
   signInMark,
   whileNobodySignsIn,
+  workspacesOf,
 } from '../sync/identity-hint';
 import { toast } from '../toast';
 
@@ -71,7 +73,8 @@ const ASKS = 3;
 export async function askAndForgetOthers<
   T extends {
     user: { id: string };
-    workspaces: readonly { id: string; name: string; slug: string }[];
+    workspace?: RememberedWorkspace | null;
+    workspaces: readonly RememberedWorkspace[];
     canCreateWorkspace: boolean;
   },
 >(ask: () => Promise<T>): Promise<T> {
@@ -80,7 +83,8 @@ export async function askAndForgetOthers<
     const mark = signInMark();
     const me = await ask();
     // Only a whole answer deletes anything: a missing `workspaces` is not "in no workspace".
-    if (!me?.user || !Array.isArray(me.workspaces)) return me;
+    if (!me?.user) return me;
+    if (!Array.isArray(me.workspaces)) return { ...me, workspaces: workspacesOf(me) };
     const { id } = me.user;
     const overtaken = () =>
       signInMark() !== mark || identityHints().some((hint) => hint.userId !== id && !before.has(hint.userId));

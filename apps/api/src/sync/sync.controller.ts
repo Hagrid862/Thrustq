@@ -33,6 +33,7 @@ import { errorForLog } from '../common/error-for-log.js';
 import { ServerBusyException } from '../common/errors.js';
 import { captureError } from '../monitoring/monitoring.js';
 import { AnswerSpool } from './answer-spool.js';
+import { changesForEarlierBuild, linesForEarlierBuild } from './earlier-build.js';
 import { FIRST_SYNC_RETRY_SECONDS, FirstSyncGate, type FirstSyncPlace } from './first-sync-gate.js';
 import { ProtocolVersionInterceptor } from './protocol-version.interceptor.js';
 import { PullService } from './pull.service.js';
@@ -93,7 +94,8 @@ function afterAnswer(over: AbortSignal, then: () => void): void {
  * A web build from before first syncs took turns shows a `503` to its first sync as a failure to load (#629). It is
  * told apart by what it does not send: every later build names its person, and asks for a first sync as lines. Only a
  * first sync is held for such a build: it pushes and pulls under one lock, so holding a later pull would hold the
- * person's changes back, and with a copy on the device a `503` is no failure to load.
+ * person's changes back, and with a copy on the device a `503` is no failure to load. What such a build can't read is
+ * left out of every pull (`earlier-build.ts`).
  */
 function isEarlierBuild({ req }: Response): boolean {
   return req.get(SYNC_USER_HEADER) === undefined && !req.get('accept')?.includes(PULL_LINES_TYPE);
@@ -208,13 +210,14 @@ export class SyncController {
     arrived: number,
   ): Promise<StreamableFile> {
     const format = response.req.accepts(['application/json', PULL_LINES_TYPE]) === PULL_LINES_TYPE ? 'ndjson' : 'json';
+    const earlier = isEarlierBuild(response);
     const turn = {
       userId,
       workspaceId: request.workspace_id,
       response,
       arrived,
       format: format as PullBodyFormat,
-      mayHold: isEarlierBuild(response),
+      mayHold: earlier,
     };
     return this.inTurn(turn, async (writer, started, goOn) => {
       await this.pulls.firstSync(userId, request.workspace_id, {
@@ -225,7 +228,7 @@ export class SyncController {
         },
         changes: async (changes) => {
           goOn();
-          await writer.changes(changes);
+          await writer.changes(earlier ? linesForEarlierBuild(changes) : changes);
         },
       });
     });
@@ -238,8 +241,12 @@ export class SyncController {
     response: Response,
     arrived: number,
   ): Promise<PullResponse | StreamableFile> {
+    const readable = (result: PullResponse): PullResponse =>
+      result.type === 'changes' && isEarlierBuild(response)
+        ? { ...result, changes: changesForEarlierBuild(result.changes) }
+        : result;
     const small = await this.pulls.pullIfSmall(userId, request);
-    if (small) return small;
+    if (small) return readable(small);
     const turn = {
       userId,
       workspaceId: request.workspace_id,
@@ -249,7 +256,7 @@ export class SyncController {
       mayHold: false,
     };
     return this.inTurn(turn, async (writer, started, goOn) => {
-      const result = await this.pulls.pull(userId, request);
+      const result = readable(await this.pulls.pull(userId, request));
       goOn();
       started();
       if (result.type !== 'changes') return writer.value(result);

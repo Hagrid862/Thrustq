@@ -353,6 +353,64 @@ describe('pull', () => {
     expect(store.row('issue', ISSUE)?.title).toBe('Mine');
   });
 
+  describe('a copy from an API from before team statuses', () => {
+    const status = {
+      id: id('f1'),
+      workspace_id: WORKSPACE,
+      team_id: TEAM,
+      category: 'todo' as const,
+      name: 'Todo',
+      color: null,
+      position: 0,
+      created_at: '2026-07-18T12:00:00.000Z',
+      updated_at: '2026-07-18T12:00:00.000Z',
+    };
+    const added = { ...status, id: id('f2'), name: 'Pairing', position: 1 };
+    const complete = pull('3', [...firstSync.changes, upsert('team_status', status), upsert('team_status', added)], {
+      bootstrap: { workspace: true, teams: [TEAM], projects: [WEB, SEC] },
+    });
+
+    it('is downloaded again at the first change that names a status, and keeps the queue', async () => {
+      const { db, store, engine } = await openTab(server, pulls);
+      pulls.answer(firstSync);
+      await engine.pull();
+      await engine.mutate('issue.set_title', { issue_id: ISSUE, title: 'Mine' });
+
+      pulls.answer(pull('2', [upsert('issue', { ...rows.issue(SEC_ISSUE, SEC, 1), status_id: status.id })]), complete);
+      expect(await engine.pull()).toMatchObject({ status: 'pulled', cursor: '3' });
+
+      expect(pulls.requests.map(({ cursor }) => cursor)).toEqual([null, '1', null]);
+      expect(await db.team_status.count()).toBe(2);
+      expect(store.row('team_status', status.id)?.name).toBe('Todo');
+      expect(store.row('issue', ISSUE)?.title).toBe('Mine');
+      expect(await readQueue(db)).toHaveLength(1);
+    });
+
+    it('is downloaded again when a status is made, instead of keeping only that one', async () => {
+      const { db, engine } = await openTab(server, pulls);
+      pulls.answer(firstSync, pull('2', [upsert('team_status', added)]), complete);
+      await engine.pull();
+      expect(await engine.pull()).toMatchObject({ status: 'pulled', cursor: '3' });
+      expect(await db.team_status.count()).toBe(2);
+    });
+
+    it('is left alone while the old API answers', async () => {
+      const { engine } = await openTab(server, pulls);
+      pulls.answer(firstSync, pull('2', [upsert('issue', { ...rows.issue(ISSUE, WEB, 1), status: 'done' })]));
+      await engine.pull();
+      expect(await engine.pull()).toMatchObject({ status: 'pulled', cursor: '2' });
+      expect(pulls.requests.map(({ cursor }) => cursor)).toEqual([null, '1']);
+    });
+
+    it('is downloaded again at most once in a tab, and never when it has statuses', async () => {
+      const { engine } = await openTab(server, pulls);
+      const change = (cursor: string) => pull(cursor, [upsert('team_status', { ...added, name: `Pairing ${cursor}` })]);
+      pulls.answer(firstSync, change('2'), firstSync, change('3'), change('4'));
+      for (let i = 0; i < 4; i++) await engine.pull();
+      expect(pulls.requests.map(({ cursor }) => cursor)).toEqual([null, '1', null, '1', '3']);
+    });
+  });
+
   it('gives up after a reset answers the follow-up pull too, instead of looping', async () => {
     const { engine } = await openTab(server, pulls);
     pulls.answer({ type: 'reset', reason: 'inconsistent' }, { type: 'reset', reason: 'inconsistent' }, firstSync);

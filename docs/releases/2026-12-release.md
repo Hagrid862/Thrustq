@@ -91,6 +91,10 @@ Fix forward when you can. The [rollback section](../guides/release.md#rollback) 
 
 Do not roll `api` back once a workspace has guests: the previous API does not know the role. Railway keeps a replaced image for 72 hours on the Hobby plan.
 
+## Measured before this release
+
+`perf/measure.ts` on 2026-12-25 on a local production build with the seed data (Apple M3 Ultra): every budget of both profiles passed. Scrolling was measured headless only, which says little about real frames ([performance](../guides/performance.md)).
+
 ## Not checked before this release
 
 - Anything on Railway: deploy order, timing, the Rollback button, how to run SQL there.

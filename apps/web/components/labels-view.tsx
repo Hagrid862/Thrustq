@@ -73,7 +73,8 @@ export function LabelsView() {
         title="Labels"
         actions={
           edits && (
-            <div className="flex items-center gap-8">
+            // The wrapper takes the phone inset the header gives a lone text button.
+            <div className="flex items-center gap-8 max-md:pr-12">
               <Button
                 variant="secondary"
                 size="small"

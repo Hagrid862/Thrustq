@@ -241,6 +241,8 @@ function CommentForm({
     <div className="flex flex-col gap-8">
       <MarkdownEditor
         aria-label="Comment"
+        // The form opens from a button that leaves with it: the field takes the focus, as a reply to a comment does.
+        autoFocus
         placeholder="Leave a comment"
         value={body}
         onChange={setBody}

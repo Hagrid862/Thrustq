@@ -134,8 +134,8 @@ Groups are listed active work first (In Progress, In Review, Todo, Backlog, Done
 
 | Element | Width |
 | --- | --- |
-| Issue view text column (title, description, comments, Activity) | max 760 |
-| Issue view properties column | 280; from 1024 px a card (`surface/raised`, `shadow/card`, `radius/8`, 8 px padding), not split off by a divider |
+| Issue view text column (title, description, comments, Activity) | max 760; 24 from the left edge of the content card, centred in the space beside the properties from 1536 px |
+| Issue view properties column | 280; from 1024 px a card (`surface/raised`, `shadow/card`, `radius/8`, 8 px padding), not split off by a divider, docked 24 from the top and the right edge of the content card |
 | Board column | 300, fixed; columns are plain lanes, only issue cards are raised (`shadow/card`) |
 | Command menu | 640, top at 18 % of the window |
 | Toast | 360, bottom right, 16 from the card edge |

@@ -19,11 +19,12 @@ import { configureApp } from '../../app.js';
 import { AppModule } from '../../app.module.js';
 import { CONFIG, loadConfig } from '../../config/config.js';
 import type { Transaction } from '../../database/database.js';
-import { change, project, projectMember, team, teamMember, workspaceCounter } from '../../database/schema.js';
+import { change, label, project, projectMember, team, teamMember, workspaceCounter } from '../../database/schema.js';
 import { hasTestDatabase, setupTestDatabase } from '../../test/database.js';
 import {
   createComment,
   createIssue,
+  createLabel,
   createProject,
   createTeam,
   createTeamMember,
@@ -678,6 +679,40 @@ describe.runIf(hasTestDatabase)('project mutations', () => {
         .post('/api/sync/pull')
         .set(TEST_USER_HEADER, userId)
         .send({ protocol_version: 1, workspace_id: workspaceId(), cursor: null, held: { teams: [], projects: [] } });
+
+    it('comes after a change of an issue that had already passed the check', async () => {
+      const target = await createProject(database.db, { teamId: fixture.team.id });
+      const { id: issueId } = await createIssue(database.db, { projectId: target.id, creatorId: owner() });
+      const group = await createLabel(database.db, { workspaceId: workspaceId(), isGroup: true });
+      const child = await createLabel(database.db, { workspaceId: workspaceId(), parentId: group.id });
+      const waiting = async () => {
+        const { rows } = await database.db.execute(
+          sql`select 1 from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'`,
+        );
+        return rows.length;
+      };
+      let adding: ReturnType<typeof run> | undefined;
+      let archiving: ReturnType<typeof run> | undefined;
+      let archived = false;
+      await database.db.transaction(async (tx) => {
+        // The group is locked after the archived check: the label waits here with the check behind it.
+        await tx.select().from(label).where(eq(label.id, group.id)).for('update');
+        adding = run(owner(), 'issue.add_label', { issue_id: issueId, label_id: child.id });
+        await expect.poll(waiting).toBe(1);
+        archiving = archive(owner(), target.id).finally(() => {
+          archived = true;
+        });
+        await expect.poll(async () => archived || (await waiting()) === 2).toBe(true);
+      });
+      expect(await adding).toMatchObject({ status: 'applied' });
+      expect(await archiving).toMatchObject({ status: 'applied' });
+      const written = await database.db
+        .select({ entity: change.entity })
+        .from(change)
+        .where(eq(change.projectId, target.id))
+        .orderBy(asc(change.seq));
+      expect(written.map((row) => row.entity)).toEqual(['issue_label', 'activity_event', 'project']);
+    });
 
     it('sets archived_at with one change; archiving again is a no-op that keeps the first time', async () => {
       const target = await createProject(database.db, { teamId: fixture.team.id });

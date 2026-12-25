@@ -55,7 +55,7 @@ function CardLabels({ issueId }: { issueId: string }) {
   const hidden = labels.length - SHOWN_LABELS;
   return (
     // One line that clips: what doesn't fit is not shown.
-    <div className="flex h-20 items-center gap-6 overflow-hidden">
+    <div className="flex h-20 items-center gap-6 overflow-hidden *:border-transparent! *:bg-surface-chip-hover">
       {labels.slice(0, SHOWN_LABELS).map((label) => (
         <LabelChip key={label.id} color={label.color}>
           {label.name}
@@ -163,7 +163,7 @@ export const BoardCard = memo(function BoardCard({
       ref={card}
       data-issue-id={issueId}
       className={cx(
-        'group/card relative flex w-full flex-col gap-8 rounded-8 border p-12',
+        'group/card relative flex w-full flex-col gap-8 rounded-12 border bg-origin-border p-12',
         drag === 'ghost' && 'border-dashed border-border-strong',
         drag === 'dragging' && 'border-transparent bg-surface-overlay shadow-overlay',
         drag === 'lifted' &&
@@ -175,7 +175,7 @@ export const BoardCard = memo(function BoardCard({
             ? 'border-transparent bg-surface-selected shadow-soft outline-1 -outline-offset-1 outline-accent-focus'
             : marked
               ? 'border-transparent bg-surface-selected shadow-soft'
-              : 'border-transparent bg-surface-raised shadow-soft hover:bg-surface-chip-hover hover:shadow-soft-hover'),
+              : 'border-transparent bg-linear-135 from-surface-card-top to-surface-card-bottom shadow-soft hover:from-surface-chip-hover hover:shadow-soft-hover'),
       )}
     >
       {marked && !drag && (

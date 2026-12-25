@@ -12,6 +12,14 @@
       "$value": "#FFFFFF",
       "$type": "color"
     },
+    "card-top": {
+      "$value": "#FFFFFF",
+      "$type": "color"
+    },
+    "card-bottom": {
+      "$value": "#F8F9F9",
+      "$type": "color"
+    },
     "overlay": {
       "$value": "#FFFFFF",
       "$type": "color"
@@ -325,11 +333,11 @@
       "$type": "shadow"
     },
     "soft": {
-      "$value": "-4px -4px 10px rgb(255 255 255 / 90%), 4px 4px 12px rgb(16 24 22 / 12%), 0 0 2px rgb(16 24 22 / 10%)",
+      "$value": "-6px -6px 14px rgb(255 255 255 / 100%), 6px 6px 16px rgb(16 24 22 / 10%), 1px 2px 5px rgb(16 24 22 / 10%)",
       "$type": "shadow"
     },
     "soft-hover": {
-      "$value": "-5px -5px 12px rgb(255 255 255 / 95%), 6px 6px 16px rgb(16 24 22 / 14%), 0 0 3px rgb(16 24 22 / 12%)",
+      "$value": "-8px -8px 18px rgb(255 255 255 / 100%), 9px 9px 22px rgb(16 24 22 / 13%), 2px 3px 7px rgb(16 24 22 / 11%)",
       "$type": "shadow"
     },
     "overlay": {

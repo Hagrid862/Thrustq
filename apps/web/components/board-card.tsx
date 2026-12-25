@@ -184,11 +184,11 @@ export const BoardCard = memo(function BoardCard({
           'transition-[color,background-color,box-shadow] duration-(--motion-hover-out) ease-(--motion-hover-easing) hover:duration-(--motion-hover-in)',
         !drag &&
           (selected
-            ? 'border-transparent bg-surface-selected shadow-card outline-1 -outline-offset-1 outline-accent-focus'
+            ? 'border-transparent bg-surface-selected shadow-control outline-1 -outline-offset-1 outline-accent-focus'
             : marked
-              ? 'border-transparent bg-surface-selected shadow-card'
+              ? 'border-transparent bg-surface-selected shadow-control'
               : cx(
-                  'border-transparent bg-surface-raised bg-linear-135 to-60% to-transparent shadow-card hover:bg-surface-chip-hover hover:shadow-raised',
+                  'border-transparent bg-surface-raised bg-linear-135 to-60% to-transparent shadow-control hover:bg-surface-chip-hover hover:shadow-raised',
                   STATUS_TINT[issue.status],
                 )),
       )}

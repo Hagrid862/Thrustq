@@ -67,12 +67,15 @@ test('writes with the / menu and the toolbar, and works with the text it makes',
   await toolbar.getByRole('button', { name: 'Bold' }).click();
   await expect(comment).toHaveValue('**shipped**');
   await expect(comment).toBeFocused();
-  await page.keyboard.press('ControlOrMeta+Shift+X');
+  // The app's own shortcuts follow the platform the page reports, and `Desktop Chrome` reports Windows on every host,
+  // so `ControlOrMeta` would send `⌘` on a Mac, which the app does not read there.
+  await page.keyboard.press('Control+Shift+X');
   await expect(comment).toHaveValue('**~~shipped~~**');
   // `⌘Z` undoes what the editor put in.
   await page.keyboard.press('ControlOrMeta+z');
   await expect(comment).toHaveValue('**shipped**');
-  await page.keyboard.press('End');
+  // A Mac's text fields do not move the caret on `End`.
+  await page.keyboard.press(process.platform === 'darwin' ? 'Meta+ArrowRight' : 'End');
   await page.keyboard.type(' :rocke');
   await expect(page.getByRole('listbox', { name: 'Emoji' })).toBeVisible();
   await page.keyboard.press('Enter');

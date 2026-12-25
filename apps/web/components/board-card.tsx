@@ -93,16 +93,13 @@ function ProjectDetail({ projectId }: { projectId: string }) {
   return <span className="truncate text-small text-text-tertiary">{project.name}</span>;
 }
 
-/** A faint wash of the status color from the top left corner: the column's color, said quietly. */
-const STATUS_TINT = {
-  backlog: 'from-status-backlog/8',
-  todo: 'from-status-todo/8',
-  in_progress: 'from-status-in-progress/12',
-  in_review: 'from-status-in-review/12',
-  done: 'from-status-done/12',
-  canceled: 'from-status-canceled/8',
-  triage: 'from-status-backlog/8',
-  duplicate: 'from-status-canceled/8',
+/** A faint wash of the priority from the top left corner. "No priority" has none. */
+const PRIORITY_TINT = {
+  urgent: 'from-priority-urgent/16',
+  high: 'from-label-orange/14',
+  medium: 'from-label-blue/14',
+  low: 'from-status-backlog/10',
+  none: '',
 } as const;
 
 const PICKERS: readonly RowPicker[] = ['status', 'priority', 'assignee', 'labels', 'estimate', 'due_date'];
@@ -189,7 +186,7 @@ export const BoardCard = memo(function BoardCard({
               ? 'border-transparent bg-surface-selected shadow-control'
               : cx(
                   'border-transparent bg-surface-raised bg-linear-135 to-60% to-transparent shadow-control hover:bg-surface-chip-hover hover:shadow-raised',
-                  STATUS_TINT[issue.status],
+                  PRIORITY_TINT[issue.priority],
                 )),
       )}
     >

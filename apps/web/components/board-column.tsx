@@ -154,8 +154,8 @@ function CardSlot({
       aria-label={summary}
       aria-current={selected ? 'true' : undefined}
       aria-roledescription={canDragIn(group.grouping) ? 'draggable issue' : 'issue'}
-      // The gap between cards (`space/12`) is the slot's own padding, so a slot's height is its stride.
-      className="pb-12 outline-none"
+      // The gap between cards (`space/8`) is the slot's own padding, so a slot's height is its stride.
+      className="pb-8 outline-none"
       aria-posinset={index + 1}
       aria-setsize={count}
     >
@@ -200,8 +200,8 @@ function InsertionLine({
     const moved = { ...dragged, ...movePatch(group), updated_at: new Date().toISOString() };
     return landingIndex(ids, moved, (id) => store.row('issue', id), compare);
   }, [ids, dragged, group, store, compare]);
-  // The line sits in the middle of the 12 px gap above the card it lands before (at the very top for the first).
-  const y = index === 0 ? 0 : top(index) - 7;
+  // The line sits in the middle of the 8 px gap above the card it lands before (at the very top for the first).
+  const y = index === 0 ? 0 : top(index) - 5;
   return (
     <li
       aria-hidden
@@ -307,8 +307,8 @@ export function BoardColumn({
           />
         )}
       </header>
-      {/* The 12 px around the cards keep their focus ring and shadow from being clipped by the scroll area. */}
-      <div className="-m-12 min-h-0 flex-1 overflow-y-auto p-12">
+      {/* The 8 px around the cards keep their focus ring and shadow from being clipped by the scroll area. */}
+      <div className="-m-8 min-h-0 flex-1 overflow-y-auto p-8">
         {issueIds.length === 0 ? (
           <p className="m-0 px-12 py-8 text-small text-text-tertiary">No issues</p>
         ) : (

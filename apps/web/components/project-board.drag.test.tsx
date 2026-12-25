@@ -123,8 +123,8 @@ describe('the drop target', () => {
     ]);
     expect(column('In Review 2 issues').getAttribute('data-drop-target')).toBe('true');
     const line = column('In Review 2 issues').querySelector('[data-insertion-line]') as HTMLElement;
-    // One estimated slot of 116 px before it: the line is in the middle of the 12 px gap above the second card.
-    expect(line.style.top).toBe('109px');
+    // One estimated slot of 112 px before it: the line is in the middle of the 8 px gap above the second card.
+    expect(line.style.top).toBe('107px');
     expect(column('Todo 1 issue').getAttribute('data-drop-target')).toBeNull();
   });
 

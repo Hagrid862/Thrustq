@@ -66,8 +66,6 @@
   --color-status-in-review: var(--status-in-review);
   --color-status-todo: var(--status-todo);
   --color-surface-bg: var(--surface-bg);
-  --color-surface-card-bottom: var(--surface-card-bottom);
-  --color-surface-card-top: var(--surface-card-top);
   --color-surface-chip-hover: var(--surface-chip-hover);
   --color-surface-control: var(--surface-control);
   --color-surface-group-header: var(--surface-group-header);
@@ -170,14 +168,6 @@
 
 @utility shadow-raised {
   box-shadow: var(--shadow-raised);
-}
-
-@utility shadow-soft {
-  box-shadow: var(--shadow-soft);
-}
-
-@utility shadow-soft-hover {
-  box-shadow: var(--shadow-soft-hover);
 }
 
 @utility text-issue-title {

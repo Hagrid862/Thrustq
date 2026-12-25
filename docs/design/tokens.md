@@ -195,7 +195,7 @@ Four opaque levels, told apart by **shadows** more than by borders. In dark they
 | --- | --- | --- | --- |
 | 0 | `surface/bg` | — | Canvas, bare sidebar |
 | 1 | `surface/panel` | `shadow/card` | Header card, content card, filters panel, `auth/brand-panel` |
-| 2 | `surface/raised` | `shadow/card`; `shadow/raised` while a clickable card is hovered. Board cards: a diagonal fill from `surface/card-top` to `surface/card-bottom` with `shadow/soft` and `shadow/soft-hover`, a soft light on the top left and a dark shadow on the bottom right, with no ring or inset edge | Board cards, boxed sections (inputs keep their `border/input` edge) |
+| 2 | `surface/raised` | `shadow/card`; `shadow/raised` while a clickable card is hovered. Board cards add a faint wash of their status color from the top left | Board cards, boxed sections (inputs keep their `border/input` edge) |
 | 3 | `surface/overlay` | `shadow/overlay` | Menus, pickers, command menu, toasts, dialogs, floating bars, the overlay sidebar (768–1023 and peek) |
 
 `shadow/control` is for small controls that sit on any level: secondary buttons, filter chips, the selected segment, the selected sidebar item. The command menu and dialogs also dim the window with `overlay/scrim`. Below 768 px the header and content cards are full bleed, with no radius or shadow. It is a soft shadow with no 1 px ring: a ring laid over a grey track or fill mixed into a muddy edge.

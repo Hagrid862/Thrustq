@@ -9,7 +9,7 @@ import type { ListLayout } from '../list/windowing';
  * What a card is assumed to take before it is measured: padding, the ID row, a title of one or two lines and a row
  * of details. A wrong guess costs a small shift of the scrollbar, never a wrong card.
  */
-export const ESTIMATED_CARD_HEIGHT = 116;
+export const ESTIMATED_CARD_HEIGHT = 112;
 
 /** Where each card starts in the column, from its measured height or the guess. `ids` are in display order. */
 export function layoutColumn(ids: readonly string[], measured: ReadonlyMap<string, number>): ListLayout {

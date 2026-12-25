@@ -150,8 +150,6 @@
   --shadow-control: 0 1px 3px rgb(0 0 0 / 55%);
   --shadow-overlay: 0 4px 12px rgb(0 0 0 / 40%), 0 16px 40px rgb(0 0 0 / 60%);
   --shadow-raised: 0 2px 6px rgb(0 0 0 / 50%), 0 10px 24px rgb(0 0 0 / 55%);
-  --shadow-soft: -6px -6px 14px rgb(255 255 255 / 4.5%), 8px 8px 18px rgb(0 0 0 / 70%), 2px 3px 6px rgb(0 0 0 / 45%);
-  --shadow-soft-hover: -8px -8px 18px rgb(255 255 255 / 6%), 10px 10px 24px rgb(0 0 0 / 75%), 3px 4px 8px rgb(0 0 0 / 45%);
   --status-backlog: #78827F;
   --status-canceled: #707A78;
   --status-done: #9B87F5;
@@ -159,8 +157,6 @@
   --status-in-review: #6C9EFF;
   --status-todo: #A2ACAA;
   --surface-bg: #0A0B0B;
-  --surface-card-bottom: #181A1A;
-  --surface-card-top: #222626;
   --surface-chip-hover: #252929;
   --surface-control: rgb(255 255 255 / 4%);
   --surface-group-header: #171A1A;
@@ -235,8 +231,6 @@
     --shadow-control: 0 0 2px rgb(16 24 22 / 14%), 0 1px 3px rgb(16 24 22 / 10%);
     --shadow-overlay: 0 0 0 1px rgb(16 24 22 / 7%), 0 4px 12px rgb(16 24 22 / 8%), 0 16px 40px rgb(16 24 22 / 16%);
     --shadow-raised: 0 0 3px rgb(16 24 22 / 14%), 0 2px 4px rgb(16 24 22 / 6%), 0 8px 20px rgb(16 24 22 / 9%);
-    --shadow-soft: -6px -6px 14px rgb(255 255 255 / 100%), 6px 6px 16px rgb(16 24 22 / 10%), 1px 2px 5px rgb(16 24 22 / 10%);
-    --shadow-soft-hover: -8px -8px 18px rgb(255 255 255 / 100%), 9px 9px 22px rgb(16 24 22 / 13%), 2px 3px 7px rgb(16 24 22 / 11%);
     --status-backlog: #7A8481;
     --status-canceled: #7A8481;
     --status-done: #7357E0;
@@ -244,8 +238,6 @@
     --status-in-review: #336BDB;
     --status-todo: #55605D;
     --surface-bg: #F4F5F5;
-    --surface-card-bottom: #F8F9F9;
-    --surface-card-top: #FFFFFF;
     --surface-chip-hover: #EEEFEF;
     --surface-control: rgb(255 255 255 / 0%);
     --surface-group-header: #F8F9F9;
@@ -320,8 +312,6 @@
   --shadow-control: 0 0 2px rgb(16 24 22 / 14%), 0 1px 3px rgb(16 24 22 / 10%);
   --shadow-overlay: 0 0 0 1px rgb(16 24 22 / 7%), 0 4px 12px rgb(16 24 22 / 8%), 0 16px 40px rgb(16 24 22 / 16%);
   --shadow-raised: 0 0 3px rgb(16 24 22 / 14%), 0 2px 4px rgb(16 24 22 / 6%), 0 8px 20px rgb(16 24 22 / 9%);
-  --shadow-soft: -6px -6px 14px rgb(255 255 255 / 100%), 6px 6px 16px rgb(16 24 22 / 10%), 1px 2px 5px rgb(16 24 22 / 10%);
-  --shadow-soft-hover: -8px -8px 18px rgb(255 255 255 / 100%), 9px 9px 22px rgb(16 24 22 / 13%), 2px 3px 7px rgb(16 24 22 / 11%);
   --status-backlog: #7A8481;
   --status-canceled: #7A8481;
   --status-done: #7357E0;
@@ -329,8 +319,6 @@
   --status-in-review: #336BDB;
   --status-todo: #55605D;
   --surface-bg: #F4F5F5;
-  --surface-card-bottom: #F8F9F9;
-  --surface-card-top: #FFFFFF;
   --surface-chip-hover: #EEEFEF;
   --surface-control: rgb(255 255 255 / 0%);
   --surface-group-header: #F8F9F9;

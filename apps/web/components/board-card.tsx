@@ -93,6 +93,18 @@ function ProjectDetail({ projectId }: { projectId: string }) {
   return <span className="truncate text-small text-text-tertiary">{project.name}</span>;
 }
 
+/** A faint wash of the status color from the top left corner: the column's color, said quietly. */
+const STATUS_TINT = {
+  backlog: 'from-status-backlog/8',
+  todo: 'from-status-todo/8',
+  in_progress: 'from-status-in-progress/12',
+  in_review: 'from-status-in-review/12',
+  done: 'from-status-done/12',
+  canceled: 'from-status-canceled/8',
+  triage: 'from-status-backlog/8',
+  duplicate: 'from-status-canceled/8',
+} as const;
+
 const PICKERS: readonly RowPicker[] = ['status', 'priority', 'assignee', 'labels', 'estimate', 'due_date'];
 
 /**
@@ -131,8 +143,8 @@ const BOARD_PROPERTIES = visibleProperties(DEFAULT_DISPLAY_OPTIONS, {
 });
 
 /**
- * `board/card` (components.md, #111): priority, ID and assignee, the title and at most two rows under it, the due
- * date, sub-issue and comment counts, then up to two labels. 284 px wide, `surface/raised` with `shadow/card` and no visible border.
+ * `board/card` (components.md, #111): the title first, then at most two rows under it, the due date, sub-issue and
+ * comment counts and up to two labels, and at the bottom priority, ID and assignee. 284 px wide, `surface/raised` with `shadow/card` and no visible border.
  * The title is the card's link, stretched over the whole card (to the issue's UUID until the server has numbered it, like
  * the list row), so drag (#192) and keyboard selection (#191) can take the card as one target. It reads its own issue,
  * so a change to one issue re-renders one card.
@@ -163,7 +175,7 @@ export const BoardCard = memo(function BoardCard({
       ref={card}
       data-issue-id={issueId}
       className={cx(
-        'group/card relative flex w-full flex-col gap-8 rounded-12 border bg-origin-border p-12',
+        'group/card relative flex w-full flex-col gap-8 rounded-12 border bg-origin-border p-16',
         drag === 'ghost' && 'border-dashed border-border-strong',
         drag === 'dragging' && 'border-transparent bg-surface-overlay shadow-overlay',
         drag === 'lifted' &&
@@ -172,10 +184,13 @@ export const BoardCard = memo(function BoardCard({
           'transition-[color,background-color,box-shadow] duration-(--motion-hover-out) ease-(--motion-hover-easing) hover:duration-(--motion-hover-in)',
         !drag &&
           (selected
-            ? 'border-transparent bg-surface-selected shadow-soft outline-1 -outline-offset-1 outline-accent-focus'
+            ? 'border-transparent bg-surface-selected shadow-card outline-1 -outline-offset-1 outline-accent-focus'
             : marked
-              ? 'border-transparent bg-surface-selected shadow-soft'
-              : 'border-transparent bg-linear-135 from-surface-card-top to-surface-card-bottom shadow-soft hover:from-surface-chip-hover hover:shadow-soft-hover'),
+              ? 'border-transparent bg-surface-selected shadow-card'
+              : cx(
+                  'border-transparent bg-surface-raised bg-linear-135 to-60% to-transparent shadow-card hover:bg-surface-chip-hover hover:shadow-raised',
+                  STATUS_TINT[issue.status],
+                )),
       )}
     >
       {marked && !drag && (
@@ -188,7 +203,19 @@ export const BoardCard = memo(function BoardCard({
       )}
       {/* The ghost keeps the card's size and nothing else: hidden, it is not read and not focusable either. */}
       <div className={cx('flex flex-col gap-8', drag === 'ghost' && 'invisible')}>
-        <div className="flex h-18 items-center gap-8">
+        <Link
+          // The browser's own link drag would take the gesture from the board's drag (#192).
+          draggable={false}
+          // The card is the board's one tab stop (`useSelection`), and `Enter` on it opens the link.
+          tabIndex={-1}
+          href={routes.issue(workspace, hasIssueNumber(issue) ? key : issue.id)}
+          className="line-clamp-2 break-words text-body-medium text-text-primary outline-none after:absolute after:inset-0 after:content-['']"
+        >
+          {issue.title}
+        </Link>
+        <CardDetails issue={issue} properties={properties} />
+        {properties.labels && <CardLabels issueId={issueId} />}
+        <div className="mt-4 flex h-18 items-center gap-8">
           {properties.priority && <PriorityIcon priority={issue.priority} className="shrink-0" />}
           {properties.status && <IssueStatusIcon issue={issue} />}
           <span className="min-w-0 flex-1 truncate text-small text-text-tertiary tabular-nums">
@@ -197,18 +224,6 @@ export const BoardCard = memo(function BoardCard({
           {blocked && <BlockedMark />}
           {properties.assignee && assignee && <Avatar name={personLabel(assignee)} userId={assignee.id} size={18} />}
         </div>
-        <Link
-          // The browser's own link drag would take the gesture from the board's drag (#192).
-          draggable={false}
-          // The card is the board's one tab stop (`useSelection`), and `Enter` on it opens the link.
-          tabIndex={-1}
-          href={routes.issue(workspace, hasIssueNumber(issue) ? key : issue.id)}
-          className="line-clamp-2 break-words text-body text-text-primary outline-none after:absolute after:inset-0 after:content-['']"
-        >
-          {issue.title}
-        </Link>
-        <CardDetails issue={issue} properties={properties} />
-        {properties.labels && <CardLabels issueId={issueId} />}
       </div>
       {selected && onPicker && (
         <CardPickers

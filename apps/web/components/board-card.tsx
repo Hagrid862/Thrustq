@@ -172,10 +172,10 @@ export const BoardCard = memo(function BoardCard({
           'transition-[color,background-color,box-shadow] duration-(--motion-hover-out) ease-(--motion-hover-easing) hover:duration-(--motion-hover-in)',
         !drag &&
           (selected
-            ? 'border-transparent bg-surface-selected shadow-control outline-1 -outline-offset-1 outline-accent-focus'
+            ? 'border-transparent bg-surface-selected shadow-soft outline-1 -outline-offset-1 outline-accent-focus'
             : marked
-              ? 'border-transparent bg-surface-selected shadow-control'
-              : 'border-transparent bg-surface-raised shadow-control hover:bg-surface-chip-hover hover:shadow-raised'),
+              ? 'border-transparent bg-surface-selected shadow-soft'
+              : 'border-transparent bg-surface-raised shadow-soft hover:bg-surface-chip-hover hover:shadow-soft-hover'),
       )}
     >
       {marked && !drag && (

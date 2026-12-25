@@ -324,6 +324,14 @@
       "$value": "0 1px 3px rgb(0 0 0 / 55%)",
       "$type": "shadow"
     },
+    "soft": {
+      "$value": "-4px -4px 10px rgb(255 255 255 / 5%), 5px 5px 12px rgb(0 0 0 / 65%)",
+      "$type": "shadow"
+    },
+    "soft-hover": {
+      "$value": "-5px -5px 12px rgb(255 255 255 / 6%), 6px 6px 16px rgb(0 0 0 / 70%)",
+      "$type": "shadow"
+    },
     "overlay": {
       "$value": "0 4px 12px rgb(0 0 0 / 40%), 0 16px 40px rgb(0 0 0 / 60%)",
       "$type": "shadow"

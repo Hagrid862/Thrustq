@@ -170,6 +170,14 @@
   box-shadow: var(--shadow-raised);
 }
 
+@utility shadow-soft {
+  box-shadow: var(--shadow-soft);
+}
+
+@utility shadow-soft-hover {
+  box-shadow: var(--shadow-soft-hover);
+}
+
 @utility text-issue-title {
   font-variation-settings: 'opsz' 32;
 }

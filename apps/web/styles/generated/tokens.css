@@ -150,6 +150,8 @@
   --shadow-control: 0 1px 3px rgb(0 0 0 / 55%);
   --shadow-overlay: 0 4px 12px rgb(0 0 0 / 40%), 0 16px 40px rgb(0 0 0 / 60%);
   --shadow-raised: 0 2px 6px rgb(0 0 0 / 50%), 0 10px 24px rgb(0 0 0 / 55%);
+  --shadow-soft: -4px -4px 10px rgb(255 255 255 / 5%), 5px 5px 12px rgb(0 0 0 / 65%);
+  --shadow-soft-hover: -5px -5px 12px rgb(255 255 255 / 6%), 6px 6px 16px rgb(0 0 0 / 70%);
   --status-backlog: #78827F;
   --status-canceled: #707A78;
   --status-done: #9B87F5;
@@ -231,6 +233,8 @@
     --shadow-control: 0 0 2px rgb(16 24 22 / 14%), 0 1px 3px rgb(16 24 22 / 10%);
     --shadow-overlay: 0 0 0 1px rgb(16 24 22 / 7%), 0 4px 12px rgb(16 24 22 / 8%), 0 16px 40px rgb(16 24 22 / 16%);
     --shadow-raised: 0 0 3px rgb(16 24 22 / 14%), 0 2px 4px rgb(16 24 22 / 6%), 0 8px 20px rgb(16 24 22 / 9%);
+    --shadow-soft: -4px -4px 10px rgb(255 255 255 / 90%), 4px 4px 12px rgb(16 24 22 / 12%), 0 0 2px rgb(16 24 22 / 10%);
+    --shadow-soft-hover: -5px -5px 12px rgb(255 255 255 / 95%), 6px 6px 16px rgb(16 24 22 / 14%), 0 0 3px rgb(16 24 22 / 12%);
     --status-backlog: #7A8481;
     --status-canceled: #7A8481;
     --status-done: #7357E0;
@@ -312,6 +316,8 @@
   --shadow-control: 0 0 2px rgb(16 24 22 / 14%), 0 1px 3px rgb(16 24 22 / 10%);
   --shadow-overlay: 0 0 0 1px rgb(16 24 22 / 7%), 0 4px 12px rgb(16 24 22 / 8%), 0 16px 40px rgb(16 24 22 / 16%);
   --shadow-raised: 0 0 3px rgb(16 24 22 / 14%), 0 2px 4px rgb(16 24 22 / 6%), 0 8px 20px rgb(16 24 22 / 9%);
+  --shadow-soft: -4px -4px 10px rgb(255 255 255 / 90%), 4px 4px 12px rgb(16 24 22 / 12%), 0 0 2px rgb(16 24 22 / 10%);
+  --shadow-soft-hover: -5px -5px 12px rgb(255 255 255 / 95%), 6px 6px 16px rgb(16 24 22 / 14%), 0 0 3px rgb(16 24 22 / 12%);
   --status-backlog: #7A8481;
   --status-canceled: #7A8481;
   --status-done: #7357E0;

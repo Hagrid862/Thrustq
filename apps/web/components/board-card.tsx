@@ -55,7 +55,7 @@ function CardLabels({ issueId }: { issueId: string }) {
   const hidden = labels.length - SHOWN_LABELS;
   return (
     // One line that clips: what doesn't fit is not shown.
-    <div className="flex h-20 items-center gap-6 overflow-hidden *:border-transparent! *:bg-surface-chip-hover">
+    <div className="flex h-20 items-center gap-6 overflow-hidden *:border-transparent! *:bg-text-primary/7">
       {labels.slice(0, SHOWN_LABELS).map((label) => (
         <LabelChip key={label.id} color={label.color}>
           {label.name}

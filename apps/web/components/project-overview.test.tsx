@@ -328,7 +328,8 @@ describe('ProjectOverview', () => {
     expect(mutate).toHaveBeenLastCalledWith('project_update_comment.delete', { comment_id: BENS_COMMENT });
 
     await user.click(await screen.findByRole('button', { name: 'Comment on the update by Ben' }));
-    await user.type(screen.getByRole('textbox', { name: 'Comment' }), 'On it');
+    expect(document.activeElement).toBe(screen.getByRole('textbox', { name: 'Comment' }));
+    await user.keyboard('On it');
     await user.click(screen.getByRole('button', { name: 'Post comment' }));
     expect(mutate).toHaveBeenLastCalledWith(
       'project_update_comment.create',

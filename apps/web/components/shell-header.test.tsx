@@ -58,6 +58,14 @@ describe('ShellHeader', () => {
     expect(search.compareDocumentPosition(pages) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
+  it('lets actions go to a second line on phones, so the title is not cut short', () => {
+    render(<ShellHeader title="My issues" actions={<button type="button">Filter</button>} />);
+    const banner = screen.getByRole('banner');
+    expect(banner.className).toContain('max-md:flex-wrap');
+    expect(banner.className).toContain('max-md:min-h-48');
+    expect(banner.className).not.toContain('max-md:h-48');
+  });
+
   it('holds a breadcrumb as the banner, with no h1 (the issue title is the h1)', () => {
     render(<ShellHeader breadcrumb={<nav aria-label="Breadcrumb">Web / Triage</nav>} />);
     expect(screen.getByRole('banner')).toBeDefined();

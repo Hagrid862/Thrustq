@@ -53,10 +53,24 @@ export function DocumentsView({ workspace }: { workspace: string }) {
         title={teamName ? `${teamName} documents` : 'Documents'}
         actions={
           <>
-            <Button variant="text" size="small" aria-haspopup="dialog" onClick={() => setDialog('templates')}>
+            <Button
+              variant="text"
+              size="small"
+              aria-haspopup="dialog"
+              // With the icon-only "New document" this keeps the title whole on a 360 px phone.
+              className="max-md:px-2!"
+              onClick={() => setDialog('templates')}
+            >
               Templates
             </Button>
-            <Button variant="text" size="small" aria-haspopup="dialog" onClick={() => setDialog('trash')}>
+            <Button
+              variant="text"
+              size="small"
+              aria-haspopup="dialog"
+              // With the icon-only "New document" this keeps the title whole on a 360 px phone.
+              className="max-md:px-2!"
+              onClick={() => setDialog('trash')}
+            >
               Deleted
             </Button>
             <NewDocumentButton workspace={workspace} places={places} />

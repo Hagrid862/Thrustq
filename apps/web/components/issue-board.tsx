@@ -60,7 +60,7 @@ type Props = {
 function HiddenColumn({ group, onShow }: { group: DisplayGroup; onShow?: (group: DisplayGroup) => void }) {
   const name = useGroupName(group);
   return (
-    <li className="flex h-32 items-center gap-8 pl-8">
+    <li className="flex h-32 items-center gap-8 pl-12">
       <GroupIcon grouping={group.grouping} value={group.value} status={group.status} />
       <span className="min-w-0 truncate text-small text-text-secondary">{name}</span>
       <span className="text-small text-text-tertiary tabular-nums">{group.issueIds.length}</span>
@@ -278,7 +278,9 @@ export function IssueBoard({
           ))}
           {hiddenGroups.length > 0 && (
             <section aria-label="Hidden columns" className="flex w-240 shrink-0 flex-col gap-4 overflow-y-auto p-8">
-              <h2 className="m-0 flex h-32 shrink-0 items-center pl-8 text-small text-text-tertiary">Hidden columns</h2>
+              <h2 className="m-0 flex h-32 shrink-0 items-center pl-12 text-small text-text-tertiary">
+                Hidden columns
+              </h2>
               <ul className="m-0 flex list-none flex-col p-0">
                 {hiddenGroups.map((group) => (
                   <HiddenColumn key={group.key} group={group} onShow={onHiddenColumns && showColumn} />

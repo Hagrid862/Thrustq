@@ -284,7 +284,7 @@ export function BoardColumn({
       data-column={group.key}
       data-drop-target={targeted || undefined}
     >
-      <header className="flex h-32 shrink-0 items-center gap-8 pl-8">
+      <header className="flex h-32 shrink-0 items-center gap-8 pr-8 pl-12">
         <GroupIcon grouping={grouping} value={value} status={status} />
         <h2
           id={headingId}
@@ -310,7 +310,7 @@ export function BoardColumn({
       {/* The 8 px around the cards keep their focus ring and shadow from being clipped by the scroll area. */}
       <div className="-m-8 min-h-0 flex-1 overflow-y-auto p-8">
         {issueIds.length === 0 ? (
-          <p className="m-0 px-4 py-8 text-small text-text-tertiary">No issues</p>
+          <p className="m-0 px-12 py-8 text-small text-text-tertiary">No issues</p>
         ) : (
           <ul ref={ref} aria-labelledby={headingId} className="relative m-0 list-none p-0">
             {runs.flatMap((run, runIndex) => [

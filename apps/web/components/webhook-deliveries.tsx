@@ -132,7 +132,7 @@ function Body({
     );
   }
   return (
-    <div className="overflow-x-auto">
+    <div className="-mx-12 overflow-x-auto">
       <table aria-label={`Deliveries of ${url}`} className="w-full border-collapse text-left">
         <thead>
           <tr className="text-small-medium text-text-tertiary">

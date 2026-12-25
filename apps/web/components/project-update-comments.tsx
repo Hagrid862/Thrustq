@@ -56,7 +56,7 @@ export function ProjectUpdateComments({
           <Button
             size="small"
             variant="text"
-            className="self-start"
+            className="-ml-6 self-start"
             aria-label={`Comment on the update by ${authorName}`}
             aria-disabled={unavailable ? true : undefined}
             onClick={() => !unavailable && setWriting(true)}

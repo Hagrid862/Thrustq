@@ -132,6 +132,7 @@
   --avatar-text: #FFFFFF;
   --border-default: #1F2222;
   --border-input: #666E6C;
+  --border-overlay: #2C3131;
   --border-strong: #2A2E2E;
   --danger-button: #C2331F;
   --danger-button-hover: #D03A28;
@@ -211,6 +212,7 @@
     --avatar-text: #FFFFFF;
     --border-default: #E8EAEA;
     --border-input: #878F8D;
+    --border-overlay: #E8EAEA;
     --border-strong: #DCDFDF;
     --danger-button: #C2331F;
     --danger-button-hover: #A82A18;
@@ -290,6 +292,7 @@
   --avatar-text: #FFFFFF;
   --border-default: #E8EAEA;
   --border-input: #878F8D;
+  --border-overlay: #E8EAEA;
   --border-strong: #DCDFDF;
   --danger-button: #C2331F;
   --danger-button-hover: #A82A18;

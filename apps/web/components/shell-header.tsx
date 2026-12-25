@@ -55,6 +55,7 @@ export function ShellHeader({ title, breadcrumb, pages, views, actions, classNam
         'flex h-header shrink-0 items-center gap-12 pr-12 pl-16 max-md:gap-4 max-md:border-b max-md:px-4 max-md:py-2',
         pages || wraps ? 'max-md:h-auto max-md:flex-wrap' : 'max-md:h-48',
         wraps && 'max-md:min-h-48',
+        Boolean(pages) && 'max-md:gap-y-2',
         className,
       )}
     >
@@ -94,6 +95,8 @@ export function ShellHeader({ title, breadcrumb, pages, views, actions, classNam
         <div
           className={cx(
             'flex shrink-0 items-center gap-12 max-md:gap-4',
+            // Phones: a text button at the end keeps the 16 px of the content below; icon buttons sit at the edge.
+            'max-md:[&>:is(.h-button,.h-button-sm):last-child]:mr-12',
             Boolean(pages) && 'max-md:order-2',
             (Boolean(pages) || wraps) && 'max-md:ml-auto',
             // A second line is as tall as its touch targets, also where the buttons are lower.

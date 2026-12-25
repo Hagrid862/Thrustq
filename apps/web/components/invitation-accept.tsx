@@ -333,7 +333,8 @@ function Screen({ state, onAccept, onRetry, onSignOut }: ScreenProps): ReactNode
                 This invitation was sent to {state.invitation.emailHint ?? 'another address'}
                 {state.visitor?.signedIn && (
                   <>
-                    , and you're signed in as <span className="break-all text-text-primary">{state.visitor.email}</span>
+                    , and you're signed in as{' '}
+                    <span className="wrap-anywhere text-text-primary">{state.visitor.email}</span>
                   </>
                 )}
                 . Sign in with the invited address to join {state.invitation.workspace.name}.

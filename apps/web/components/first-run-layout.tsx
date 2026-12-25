@@ -17,7 +17,7 @@ export function FirstRunLayout({ email, children }: Props) {
       heroHeadline={signInHeadline}
       footer={
         <>
-          Signed in as <span className="break-all">{email}</span>.
+          Signed in as <span className="wrap-anywhere">{email}</span>.
         </>
       }
       panel={

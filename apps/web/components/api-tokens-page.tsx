@@ -105,7 +105,7 @@ export function ApiTokensPage() {
         }
       />
       <ShellContent>
-        <div className="flex max-w-760 flex-col gap-16 p-24 pt-16">
+        <div className="flex max-w-760 flex-col gap-16 p-24">
           <p className="m-0 max-w-560 text-reading text-text-secondary">
             A token acts as you, in the workspace you make it in. Treat tokens like passwords.
           </p>
@@ -439,7 +439,7 @@ function TokenList({
   if (state.tokens.length === 0) {
     return (
       <div className="flex flex-col items-start gap-12 py-8">
-        <p className="m-0 max-w-480 text-reading text-text-secondary">
+        <p className="m-0 max-w-560 text-reading text-text-secondary">
           No API tokens yet. Create one to let a script or an AI agent use Thrustq as you.
         </p>
         <div className="flex items-center gap-12">
@@ -460,8 +460,8 @@ function TokenList({
   }
   return (
     // `relative`: the `sr-only` "Actions" heading is absolute, and would widen the page from outside this box.
-    <div className="relative overflow-x-auto">
-      <table aria-label="Your tokens" className="w-full border-collapse text-left">
+    <div className="relative -mx-12 overflow-x-auto">
+      <table aria-label="Your tokens" className="w-full border-collapse whitespace-nowrap text-left">
         <thead>
           <tr className="text-small-medium text-text-tertiary">
             {['Name', 'Workspace', 'Access', 'Created', 'Last used', 'Expires'].map((heading) => (
@@ -499,7 +499,7 @@ function TokenRow({ token, onRevoked }: { token: ApiToken; onRevoked: () => void
 
   return (
     <tr data-row={token.id} className="text-body text-text-primary hover:bg-surface-hover">
-      <th scope="row" className="max-w-240 truncate rounded-l-6 px-12 py-8 font-normal max-md:max-w-160">
+      <th scope="row" className="max-w-160 truncate rounded-l-6 px-12 py-8 font-normal">
         {token.name}
       </th>
       <td className="max-w-160 truncate px-12 py-8 text-text-secondary">

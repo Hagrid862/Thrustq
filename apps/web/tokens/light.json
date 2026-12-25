@@ -54,6 +54,10 @@
       "$value": "#E8EAEA",
       "$type": "color"
     },
+    "overlay": {
+      "$value": "#E8EAEA",
+      "$type": "color"
+    },
     "strong": {
       "$value": "#DCDFDF",
       "$type": "color"

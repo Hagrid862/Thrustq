@@ -45,6 +45,7 @@
   --color-avatar-text: var(--avatar-text);
   --color-border-default: var(--border-default);
   --color-border-input: var(--border-input);
+  --color-border-overlay: var(--border-overlay);
   --color-border-strong: var(--border-strong);
   --color-danger-button: var(--danger-button);
   --color-danger-button-hover: var(--danger-button-hover);

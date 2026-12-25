@@ -63,6 +63,7 @@ export function FilterSection({
   headerRef,
 }: Props) {
   const bodyId = useId();
+  const hasLeading = options.some((option) => option.leading);
   return (
     <section className="flex flex-col">
       <h3 className="m-0 text-body">
@@ -110,7 +111,8 @@ export function FilterSection({
                 onChange={() => onToggle(option.value)}
                 className="sr-only"
               />
-              {option.leading && (
+              {/* An option without a mark keeps its slot, so the labels of one section share a left edge. */}
+              {hasLeading && (
                 <span aria-hidden className="grid size-16 shrink-0 place-items-center">
                   {option.leading}
                 </span>

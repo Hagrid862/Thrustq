@@ -102,7 +102,7 @@ export function InboxFilterBar({ filters, options, onChange }: Props) {
     });
   };
   return (
-    <div data-inbox-filters className="flex flex-wrap items-center gap-8 px-12 py-8">
+    <div data-inbox-filters className="flex flex-wrap items-center gap-6 px-12 py-6">
       {INBOX_FILTER_FIELDS.flatMap((field) =>
         filters[field].map((value) => (
           <FilterChip

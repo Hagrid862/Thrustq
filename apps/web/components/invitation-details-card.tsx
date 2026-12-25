@@ -38,7 +38,7 @@ export function InvitationDetailsCard({ invitation }: { invitation: InvitationDe
           <dt className="shrink-0 text-body text-text-secondary">{label}</dt>
           <dd className="min-w-0 text-right text-body text-text-primary">
             <span className="break-words">{value}</span>
-            {detail && <span className="block break-all text-small text-text-tertiary">{detail}</span>}
+            {detail && <span className="block wrap-anywhere text-small text-text-tertiary">{detail}</span>}
           </dd>
         </div>
       ))}

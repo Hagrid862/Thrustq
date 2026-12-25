@@ -95,9 +95,9 @@ export function ProjectsPage({ workspace }: { workspace: string }) {
     <>
       <ShellHeader title={TITLE} />
       <ShellContent>
-        <div className="flex flex-col gap-16 px-24 py-16 max-md:px-16">
+        <div className="flex flex-col gap-16 px-24 py-24 max-md:px-16 max-md:py-16">
           <div className="flex flex-wrap items-end gap-12">
-            <Field label="Status" className="w-160">
+            <Field label="Status" className="w-160 max-md:grow">
               <Select
                 value={filters.status}
                 onChange={(event) => set({ status: event.target.value as ProjectListFilters['status'] })}
@@ -110,7 +110,7 @@ export function ProjectsPage({ workspace }: { workspace: string }) {
                 ))}
               </Select>
             </Field>
-            <Field label="Health" className="w-160">
+            <Field label="Health" className="w-160 max-md:grow">
               <Select
                 value={filters.health}
                 onChange={(event) => set({ health: event.target.value as ProjectListFilters['health'] })}
@@ -124,7 +124,7 @@ export function ProjectsPage({ workspace }: { workspace: string }) {
                 <option value="none">No updates</option>
               </Select>
             </Field>
-            <Field label="Team" className="w-160">
+            <Field label="Team" className="w-160 max-md:grow">
               <Select value={filters.teamId} onChange={(event) => set({ teamId: event.target.value })}>
                 <option value="">Any team</option>
                 {[...teams].sort(byName).map(([id, name]) => (
@@ -134,7 +134,7 @@ export function ProjectsPage({ workspace }: { workspace: string }) {
                 ))}
               </Select>
             </Field>
-            <Field label="Lead" className="w-160">
+            <Field label="Lead" className="w-160 max-md:grow">
               <Select value={filters.leadId} onChange={(event) => set({ leadId: event.target.value })}>
                 <option value="">Any lead</option>
                 <option value="none">No lead</option>
@@ -229,7 +229,7 @@ function ProjectTableRow({ workspace, row, manages }: { workspace: string; row: 
       <td className={cell}>{row.teamName}</td>
       <td className={cell}>{projectStatusNames[project.status]}</td>
       <td className={cell}>
-        <span className="inline-flex items-center gap-6">
+        <span className="flex items-center gap-6">
           <PriorityIcon priority={project.priority} />
           <span className={project.priority === issuePrioritySchema.enum.none ? 'text-text-tertiary' : undefined}>
             {priorityNames[project.priority]}

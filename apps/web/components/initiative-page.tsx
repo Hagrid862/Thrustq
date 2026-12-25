@@ -261,21 +261,23 @@ function SubInitiatives({
         )}
       </div>
       {rows.length === 0 ? (
-        <p className="text-small text-text-tertiary">None yet.</p>
+        <p className="text-body text-text-tertiary">None yet.</p>
       ) : (
         <ul className="m-0 flex list-none flex-col p-0">
           {rows.map((row) => (
             <li
               key={row.initiative.id}
-              className="flex items-center gap-12 border-border-default border-b py-6 text-body"
+              className="flex items-center gap-12 border-border-default border-b py-8 text-body"
             >
-              <ProjectGlyph project={row.initiative} />
-              <Link
-                href={routes.initiative(workspace, row.initiative.id)}
-                className="min-w-0 flex-1 truncate rounded-4 text-text-primary outline-offset-2 hover:underline"
-              >
-                {row.initiative.name}
-              </Link>
+              <span className="flex min-w-0 flex-1 items-center gap-8">
+                <ProjectGlyph project={row.initiative} />
+                <Link
+                  href={routes.initiative(workspace, row.initiative.id)}
+                  className="min-w-0 flex-1 truncate rounded-4 text-text-primary outline-offset-2 hover:underline"
+                >
+                  {row.initiative.name}
+                </Link>
+              </span>
               <span className="text-small text-text-secondary max-md:hidden">
                 {initiativeStatusNames[row.initiative.status]}
               </span>

@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '../lib/api/client';
 import { ApiRequestError } from '../lib/api/error';
+import { dateText } from '../lib/api-token/tokens';
 import { UNTITLED } from '../lib/document/documents';
 import { routes } from '../lib/routes';
 import { toast } from '../lib/toast';
@@ -125,9 +126,8 @@ export function WorkspaceFiles({ workspaceId, workspace }: { workspaceId: string
                   >
                     {file.name}
                   </a>
-                  <span className="truncate text-small text-text-tertiary">
-                    {fileSize(file.size)} · {file.uploader.name ?? 'Someone'} ·{' '}
-                    {new Date(file.created_at).toLocaleDateString()} ·{' '}
+                  <span className="truncate text-small text-text-tertiary max-md:whitespace-normal">
+                    {fileSize(file.size)} · {file.uploader.name ?? 'Someone'} · {dateText(file.created_at)} ·{' '}
                     {place && (
                       <Link href={place.href} title={place.title}>
                         {place.name}

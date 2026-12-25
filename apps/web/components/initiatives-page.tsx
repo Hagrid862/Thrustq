@@ -60,7 +60,13 @@ export function InitiativesPage({ workspace }: { workspace: string }) {
         }
       />
       <ShellContent>
-        <div className="px-24 py-16 max-md:px-16">
+        <div
+          className={cx(
+            'px-24 py-24 max-md:px-16 max-md:py-16',
+            // Centred like the other empty states.
+            rows.length === 0 && 'flex min-h-full items-center justify-center',
+          )}
+        >
           {rows.length === 0 ? (
             <p role="status" className="py-48 text-center text-reading text-text-secondary">
               No initiatives yet. An initiative groups projects toward a goal.

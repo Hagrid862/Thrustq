@@ -99,7 +99,7 @@ export function IssueSubIssues({ issue, workspace }: Props) {
     >
       <div className="flex flex-wrap items-center gap-x-8 gap-y-20">
         {!empty && (
-          <h2 id={headingId} className="text-header-title text-text-primary">
+          <h2 id={headingId} className="pl-8 text-header-title text-text-primary">
             Sub-issues
           </h2>
         )}
@@ -112,7 +112,12 @@ export function IssueSubIssues({ issue, workspace }: Props) {
           </>
         )}
         {mayAdd && !adding && (
-          <span className={cx('flex flex-wrap items-center gap-x-8 gap-y-20', !empty && 'ml-auto justify-end')}>
+          <span
+            className={cx(
+              'flex flex-wrap items-center gap-x-8 gap-y-20',
+              !empty && 'ml-auto justify-end max-md:ml-0 max-md:w-full max-md:justify-start',
+            )}
+          >
             {add}
           </span>
         )}

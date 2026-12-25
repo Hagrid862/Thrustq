@@ -157,21 +157,23 @@ export function ConfirmDialog({
                 {unavailable}
               </p>
             )}
-            <Button ref={cancelRef} variant="secondary" aria-disabled={pending || undefined} onClick={cancel}>
-              Cancel
-            </Button>
-            <Button
-              ref={confirmRef}
-              className="max-w-full"
-              variant={danger ? 'danger' : 'primary'}
-              aria-disabled={pending || unavailable ? true : undefined}
-              aria-busy={pending || undefined}
-              aria-describedby={unavailable ? noteId : undefined}
-              onClick={confirm}
-            >
-              {/* A verb with a long name in it is cut short; the title above says it in full. */}
-              <span className="min-w-0 truncate">{confirmLabel}</span>
-            </Button>
+            <div className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-x-8 gap-y-20">
+              <Button ref={cancelRef} variant="secondary" aria-disabled={pending || undefined} onClick={cancel}>
+                Cancel
+              </Button>
+              <Button
+                ref={confirmRef}
+                className="max-w-full"
+                variant={danger ? 'danger' : 'primary'}
+                aria-disabled={pending || unavailable ? true : undefined}
+                aria-busy={pending || undefined}
+                aria-describedby={unavailable ? noteId : undefined}
+                onClick={confirm}
+              >
+                {/* A verb with a long name in it is cut short; the title above says it in full. */}
+                <span className="min-w-0 truncate">{confirmLabel}</span>
+              </Button>
+            </div>
           </div>
         </Parts.Popup>
       </Parts.Portal>

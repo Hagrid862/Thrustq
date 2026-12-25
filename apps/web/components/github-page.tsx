@@ -58,7 +58,7 @@ export function GithubPage() {
       <>
         <ShellHeader title={TITLE} />
         <ShellContent>
-          <div className="flex max-w-760 flex-col gap-32 p-24 pt-16">
+          <div className="flex max-w-760 flex-col gap-32 p-24">
             <Connection />
             <BranchFormat />
             <SentryConnection />
@@ -336,7 +336,7 @@ function BranchFormat() {
           Example: <code className="font-mono">{gitBranchName(parsed.data, SAMPLE)}</code>
         </p>
       )}
-      <Button type="submit" variant="secondary" size="small" aria-disabled={pending || !online || undefined}>
+      <Button type="submit" variant="secondary" aria-disabled={pending || !online || undefined}>
         {pending ? 'Saving…' : 'Save'}
       </Button>
     </form>

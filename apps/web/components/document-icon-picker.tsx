@@ -31,7 +31,7 @@ export function DocumentIconPicker({ document, canEdit }: { document: SyncRow<'d
         </button>
       }
     >
-      <fieldset className="m-0 grid grid-cols-4 gap-4 border-0 p-0">
+      <fieldset className="m-0 grid grid-cols-[repeat(4,auto)] justify-between gap-y-4 border-0 p-0">
         <legend className="sr-only">Icon</legend>
         {projectIconSchema.options.map((value) => (
           <button
@@ -41,7 +41,7 @@ export function DocumentIconPicker({ document, canEdit }: { document: SyncRow<'d
             title={projectIcons[value].name}
             aria-pressed={document.icon === value}
             onClick={() => set({ icon: value })}
-            className={cx(choice, document.icon === value && 'bg-surface-selected shadow-control')}
+            className={cx(choice, document.icon === value && 'bg-surface-overlay-pressed shadow-control')}
           >
             <Icon as={projectIcons[value].icon} />
           </button>
@@ -57,7 +57,7 @@ export function DocumentIconPicker({ document, canEdit }: { document: SyncRow<'d
             title={colorName(value)}
             aria-pressed={document.color === value}
             onClick={() => set({ color: value })}
-            className={cx(choice, document.color === value && 'bg-surface-selected shadow-control')}
+            className={cx(choice, document.color === value && 'bg-surface-overlay-pressed shadow-control')}
           >
             <span aria-hidden className={cx('size-12 rounded-full bg-current', projectIconColors[value])} />
           </button>

@@ -32,7 +32,7 @@ export function InvitationPreview({ workspaceName = 'Acme', className }: Props) 
         </span>
         <span className="min-w-0 truncate text-section text-text-primary">{workspaceName}</span>
       </div>
-      <div className="flex -space-x-4">
+      <div className="flex -space-x-2">
         {people.map((name, index) => (
           <Avatar
             key={name}

@@ -46,7 +46,8 @@ export function IssueGroupHeader({ name, icon, count, expanded, onToggle, locked
           onClick={onToggle}
           className="flex h-32 max-md:h-44 w-full items-center gap-8 rounded-6 bg-surface-group-header pr-12 pl-16 text-left -outline-offset-2 transition-colors duration-(--motion-hover-out) ease-(--motion-hover-easing) hover:bg-surface-chip-hover hover:duration-(--motion-hover-in)"
         >
-          {icon}
+          {/* One box for every mark (an 8 px dot to a 16 px avatar), so names start at the same x in each grouping. */}
+          <span className="flex size-16 shrink-0 items-center justify-center">{icon}</span>
           <span className="min-w-0 truncate text-body-medium text-text-primary">{name}</span>
           {/* A space between the flex items is not drawn, but it is in the text content, which is "In Progress 0" (Label in Name). */}{' '}
           <span className="text-small text-text-tertiary tabular-nums">{count}</span>
@@ -65,7 +66,7 @@ export function IssueGroupHeader({ name, icon, count, expanded, onToggle, locked
           icon={IconPlus}
           label={createLabel ?? `Create ${name} issue`}
           onClick={onCreate}
-          className="absolute top-2 right-12 max-md:hidden"
+          className="absolute top-2 right-8 max-md:hidden"
         />
       )}
     </div>

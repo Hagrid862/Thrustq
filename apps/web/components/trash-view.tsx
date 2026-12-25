@@ -163,7 +163,7 @@ export function TrashView({ workspace }: { workspace: string }) {
           <EmptyState kind="trash" />
         ) : (
           <div className="flex flex-col gap-8 p-8">
-            <div className="flex min-h-row flex-wrap items-center gap-8 px-16">
+            <div className="flex min-h-row flex-wrap items-center gap-8 px-8">
               <Checkbox
                 className="mr-auto"
                 label={chosen.length === 0 ? 'Select all' : `${chosen.length} selected`}
@@ -202,10 +202,10 @@ export function TrashView({ workspace }: { workspace: string }) {
                   issue={{ project_id: issue.project.id, status: issue.status, status_id: issue.status_id }}
                   note={trashNote(issue)}
                   select={
-                    <input
-                      type="checkbox"
-                      aria-label={`Select ${issue.key}`}
-                      className="size-16 accent-accent-button"
+                    <Checkbox
+                      label={<span className="sr-only">Select {issue.key}</span>}
+                      // Takes back the gap before the hidden label.
+                      className="-mr-8"
                       checked={marked.has(issue.id)}
                       onChange={(event) => {
                         const { checked } = event.target;

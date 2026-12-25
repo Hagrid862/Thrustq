@@ -365,7 +365,7 @@ describe('the keyboard drag', () => {
     await user.keyboard('{ArrowDown}');
     await user.keyboard(' ');
     expect(said()).toMatch(/^Picked up WEB-1\./);
-    expect(selectedCard()?.querySelector('[data-issue-id]')?.className).toMatch(/shadow-overlay/);
+    expect(selectedCard()?.querySelector('[data-issue-id]')?.className).toMatch(/shadow-raised/);
     await user.keyboard('{ArrowRight}');
     expect(said()).toBe('Over In Progress.');
     // The drop target is the column's tint and the insertion line, as with the pointer; nothing is saved yet.

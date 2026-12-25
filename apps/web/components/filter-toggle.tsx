@@ -32,7 +32,7 @@ export function FilterToggle({ active = false, pressed = active, count = 0, clas
         // Without a count badge, a dot: the state doesn't depend on color or a faint fill (as on Display).
         active &&
           count === 0 &&
-          'relative after:absolute after:top-2 after:right-2 after:size-6 after:rounded-full after:bg-accent-focus',
+          'relative after:absolute after:-top-2 after:-right-2 after:size-6 after:rounded-full after:bg-accent-focus',
         className,
       )}
       {...rest}

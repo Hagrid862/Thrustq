@@ -9,7 +9,7 @@ export function InitiativeTabs({ workspace, current }: { workspace: string; curr
     { id: 'timeline', label: 'Timeline', href: routes.timeline(workspace) },
   ] as const;
   return (
-    <nav aria-label="Initiative pages" className="flex shrink-0 items-center gap-2">
+    <nav aria-label="Initiative pages" className="flex shrink-0 items-center gap-2 max-md:ml-8">
       {tabs.map((tab) => (
         <Link
           key={tab.id}

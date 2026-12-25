@@ -8,10 +8,11 @@ import { cx } from '../lib/cx';
 
 /**
  * Level 3 without a radius (tokens.md "Elevation"): `surface/overlay` and `shadow/overlay`, whose 1 px ring is
- * the edge (the transparent border keeps one in forced colors). Tooltips add `radius/6`,
- * dialogs `radius/12`.
+ * the edge (the transparent border keeps one in forced colors). Inside it `border/default` is `border/overlay`, so
+ * dividers still show on the lighter surface in dark. Tooltips add `radius/6`, dialogs `radius/12`.
  */
-export const levelThree = 'border border-transparent bg-surface-overlay shadow-overlay outline-none';
+export const levelThree =
+  'border border-transparent bg-surface-overlay shadow-overlay outline-none [--border-default:var(--border-overlay)]';
 
 /**
  * The level-3 surface every popover, menu and picker shares (components.md): level 3 with

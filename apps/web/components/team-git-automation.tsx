@@ -111,7 +111,7 @@ export function TeamGitAutomation({ teamId }: { teamId: string }) {
           Pull request automations
         </h2>
       </div>
-      <p className="m-0 max-w-560 text-small text-text-secondary">
+      <p className="m-0 max-w-560 text-body text-text-secondary">
         The status an issue gets when its GitHub pull request reaches a step. With several pull requests it moves when
         the last one gets there.
       </p>
@@ -185,6 +185,7 @@ export function TeamGitAutomation({ teamId }: { teamId: string }) {
                 type="button"
                 variant="text"
                 size="small"
+                className="-ml-6"
                 onClick={() =>
                   setBranches((current) => [
                     ...current,

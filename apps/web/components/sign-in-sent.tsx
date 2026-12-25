@@ -118,8 +118,8 @@ export function SignInSent({
         bodyId={bodyId}
         body={
           <>
-            We sent a sign-in link and code to <span className="break-all text-text-primary">{email}</span>. Open the
-            link on any device, or enter the code here. They work for {SIGN_IN_EXPIRES_IN_MINUTES} minutes.
+            We sent a sign-in link and code to <span className="wrap-anywhere text-text-primary">{email}</span>. Open
+            the link on any device, or enter the code here. They work for {SIGN_IN_EXPIRES_IN_MINUTES} minutes.
           </>
         }
       >

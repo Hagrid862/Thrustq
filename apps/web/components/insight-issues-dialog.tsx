@@ -117,7 +117,7 @@ function Rows({
       }),
   );
   return (
-    <ul aria-label="Issues" className="m-0 flex min-h-0 list-none flex-col overflow-y-auto p-0 text-small">
+    <ul aria-label="Issues" className="-mx-4 my-0 flex min-h-0 list-none flex-col overflow-y-auto p-0 text-small">
       {rows.map((row) => (
         <li key={row.id} className="border-border-default border-t first:border-t-0">
           <Link

@@ -144,7 +144,7 @@ export function MembersPage() {
               aria-label="Members"
               onFocus={rows.onFocus}
               onBlur={rows.onBlur}
-              className="flex max-w-760 flex-col gap-2 p-16 pb-0"
+              className="flex max-w-760 flex-col gap-2 px-12 pt-16 pb-0"
             >
               {shown.map((person) => {
                 const userId = person.user.id;

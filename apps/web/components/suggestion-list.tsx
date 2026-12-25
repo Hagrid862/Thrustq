@@ -66,8 +66,10 @@ export function SuggestionList({ id, label, items, active, onActiveChange, onPic
             </span>
           )}
           {item.said && <span className="sr-only">{item.said}, </span>}
-          <span className="min-w-0 flex-1 truncate">{item.label}</span>
-          {item.detail && <span className="min-w-0 truncate text-small text-text-tertiary">{item.detail}</span>}
+          <span className="min-w-0 flex-auto truncate">{item.label}</span>
+          {item.detail && (
+            <span className="min-w-0 shrink-[9999] truncate text-small text-text-tertiary">{item.detail}</span>
+          )}
         </div>
       ))}
     </div>

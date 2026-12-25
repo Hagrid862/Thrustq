@@ -62,7 +62,7 @@ export function IssueView({ workspace, issueRef }: Props) {
  * below 1536 the main column starts the same 24 from the left. Wider than that the main column is centred in its space.
  */
 const grid =
-  'grid w-full grid-cols-1 gap-x-20 gap-y-16 p-24 max-md:gap-y-12 max-md:px-16 max-md:py-12 lg:grid-cols-[minmax(0,1fr)_301px]';
+  'grid w-full grid-cols-1 gap-x-20 gap-y-16 p-24 max-md:gap-y-12 max-md:px-16 max-md:py-16 lg:grid-cols-[minmax(0,1fr)_301px] lg:grid-rows-[auto_auto_auto_1fr]';
 
 /** One block of the main column. */
 const mainColumn = 'lg:col-start-1 lg:w-full lg:max-w-760 2xl:justify-self-center';
@@ -128,13 +128,13 @@ function IssuePage({ workspace, issue }: { workspace: string; issue: SyncRow<'is
           <IssueProperties
             issue={issue}
             workspace={workspace}
-            className="lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:self-start lg:rounded-8 lg:border lg:border-transparent lg:bg-surface-raised lg:p-8 lg:shadow-card"
+            className="lg:col-start-2 lg:row-span-4 lg:row-start-1 lg:self-start lg:rounded-8 lg:border lg:border-transparent lg:bg-surface-raised lg:p-8 lg:shadow-card"
           />
           <div className={mainColumn}>
             <IssueDescription issue={issue} />
             <DescriptionReactions issueId={issue.id} />
           </div>
-          <div className={cx('flex flex-col gap-16', mainColumn)}>
+          <div className={cx('flex flex-col gap-16 empty:hidden', mainColumn)}>
             <IssueSubIssues issue={issue} workspace={workspace} />
             <IssueRelations issue={issue} workspace={workspace} />
             <IssueGitLinks issueId={issue.id} />

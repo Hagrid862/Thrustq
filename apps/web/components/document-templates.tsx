@@ -62,14 +62,14 @@ export function TemplateStarter({ document }: { document: SyncRow<'document'> })
   };
 
   return (
-    <fieldset className="m-0 flex flex-wrap items-center gap-8 border-0 p-0 px-8">
+    <fieldset className="m-0 flex min-w-0 flex-wrap items-center gap-8 border-0 p-0 px-8">
       <legend className="sr-only">Start from a template</legend>
       <span aria-hidden className="text-small text-text-tertiary">
         Start from a template:
       </span>
       {templates.map((template) => (
-        <Button key={template.id} size="small" onClick={() => void start(template)}>
-          {template.name}
+        <Button key={template.id} size="small" className="max-w-full" onClick={() => void start(template)}>
+          <span className="truncate">{template.name}</span>
         </Button>
       ))}
     </fieldset>
@@ -169,8 +169,13 @@ export function DocumentTemplatesDialog({ onClose }: { onClose: () => void }) {
       {(admin || group.teamId !== null) &&
         (deleting === template.id ? (
           <>
-            <Button size="small" variant="danger" onClick={() => void remove(template.id)}>
-              Delete “{template.name}”
+            <Button
+              size="small"
+              variant="danger"
+              aria-label={`Delete “${template.name}”`}
+              onClick={() => void remove(template.id)}
+            >
+              Delete
             </Button>
             <Button size="small" variant="secondary" onClick={() => setDeleting(null)}>
               Keep
@@ -221,6 +226,11 @@ export function DocumentTemplatesDialog({ onClose }: { onClose: () => void }) {
               </ul>
             </section>
           ))}
+          <div className="flex justify-end">
+            <Button variant="secondary" onClick={onClose}>
+              Close
+            </Button>
+          </div>
         </>
       )}
     </Frame>
@@ -267,6 +277,7 @@ function EditTemplate({ template, onDone }: { template: SyncRow<'document_templa
       </Field>
       <Field label="Text" hint="Markdown">
         <Textarea
+          className="max-h-320 overflow-y-auto"
           rows={10}
           value={content}
           maxLength={MARKDOWN_MAX_LENGTH}

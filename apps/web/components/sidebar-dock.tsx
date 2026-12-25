@@ -54,7 +54,7 @@ export function SidebarDock({ children }: Props) {
           sidebarMotion,
           collapsed
             ? cx(levelThree, sidebarOnOverlay, 'fixed top-8 bottom-8 left-8 z-40 overflow-hidden rounded-12 pb-8')
-            : 'h-full',
+            : 'h-full pb-8',
           hidden && '-translate-x-[calc(100%+var(--space-8))] opacity-0',
         )}
       >

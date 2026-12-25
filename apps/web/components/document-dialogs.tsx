@@ -227,7 +227,7 @@ export function DocumentVersionsDialog({
                 type="button"
                 aria-expanded={selected === version.id}
                 onClick={() => setSelected(selected === version.id ? null : version.id)}
-                className="flex min-h-row items-center justify-between gap-8 rounded-6 px-8 text-left text-body text-text-primary hover:bg-surface-overlay-hover max-md:min-h-44"
+                className="-mx-8 flex min-h-row items-center justify-between gap-8 rounded-6 px-8 text-left text-body text-text-primary hover:bg-surface-overlay-hover max-md:min-h-44"
               >
                 <span className="min-w-0 truncate">{fullDate(version.updatedAt)}</span>
                 <span className="shrink-0 text-small text-text-tertiary">{nameOf(users, version.authorId)}</span>
@@ -307,28 +307,30 @@ export function DocumentTrashDialog({ onClose }: { onClose: () => void }) {
       </p>
       <Waiting result={trash} />
       {trash?.ok && items.length === 0 && <p className="m-0 text-body text-text-secondary">Nothing was deleted.</p>}
-      <ul aria-label="Deleted documents" className="m-0 flex list-none flex-col gap-4 p-0">
-        {items.map((item) => (
-          <li key={item.id} className="flex min-h-44 items-center gap-8">
-            <div className="flex min-w-0 flex-1 flex-col">
-              <span className="truncate text-body text-text-primary">{item.title}</span>
-              <span className="truncate text-small text-text-tertiary">
-                {`Deleted by ${nameOf(users, item.deletedById)}, ${fullDate(item.deletedAt)}`}
-                {item.children > 0 && ` · with ${item.children} under it`}
-              </span>
-            </div>
-            <Button
-              variant="secondary"
-              size="small"
-              aria-label={`Restore ${item.title}`}
-              aria-disabled={!online || undefined}
-              onClick={() => online && void restore(item.id, item.title)}
-            >
-              Restore
-            </Button>
-          </li>
-        ))}
-      </ul>
+      {items.length > 0 && (
+        <ul aria-label="Deleted documents" className="m-0 flex list-none flex-col gap-4 p-0">
+          {items.map((item) => (
+            <li key={item.id} className="flex min-h-44 items-center gap-8">
+              <div className="flex min-w-0 flex-1 flex-col">
+                <span className="truncate text-body text-text-primary">{item.title}</span>
+                <span className="text-small text-text-tertiary">
+                  {`Deleted by ${nameOf(users, item.deletedById)}, ${fullDate(item.deletedAt)}`}
+                  {item.children > 0 && ` · with ${item.children} under it`}
+                </span>
+              </div>
+              <Button
+                variant="secondary"
+                size="small"
+                aria-label={`Restore ${item.title}`}
+                aria-disabled={!online || undefined}
+                onClick={() => online && void restore(item.id, item.title)}
+              >
+                Restore
+              </Button>
+            </li>
+          ))}
+        </ul>
+      )}
       <div className="flex justify-end">
         <Button variant="secondary" onClick={onClose}>
           Close

@@ -743,7 +743,7 @@ export function Sidebar({ workspace, className }: Props) {
         aria-labelledby={teamsHeading}
         className="relative -mx-4 -mb-4 flex min-h-160 flex-1 flex-col gap-2 overflow-y-auto px-4 pb-4"
       >
-        <div className="flex h-sidebar-item shrink-0 items-center justify-between pr-4 max-md:h-44">
+        <div className="flex h-sidebar-item shrink-0 items-center justify-between pr-2 max-md:h-44 max-md:pr-0">
           <h2 id={teamsHeading} className="px-8 text-small-medium text-text-tertiary">
             Teams
           </h2>
@@ -771,7 +771,13 @@ export function Sidebar({ workspace, className }: Props) {
           selected={isAt(pathname, routes.archive(workspace)) || isAt(pathname, routes.trash(workspace))}
         />
         {manages && <InviteButton />}
-        <SyncIndicator state={sync.state} stopped={needsReload(sync.stopped)} refused={refused} />
+        <SyncIndicator
+          state={sync.state}
+          stopped={needsReload(sync.stopped)}
+          refused={refused}
+          // Without a line to show it must not take the column's gap.
+          className="empty:hidden"
+        />
       </div>
     </nav>
   );

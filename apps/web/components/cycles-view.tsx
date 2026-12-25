@@ -87,11 +87,10 @@ function CycleRow({
           {capacity}
         </span>
       )}
-      {counted && (
-        <span aria-hidden className="w-40 shrink-0 text-right text-small text-text-tertiary tabular-nums">
-          {projectProgressText(progress)}
-        </span>
-      )}
+      {/* Drawn also without a count, so the dates of all rows end on one line. */}
+      <span aria-hidden className="w-40 shrink-0 text-right text-small text-text-tertiary tabular-nums">
+        {counted && projectProgressText(progress)}
+      </span>
       {points && (
         <span aria-hidden className="w-64 shrink-0 text-right text-small text-text-tertiary tabular-nums max-md:hidden">
           {over ? points.done : projectProgressText(points)} pts
@@ -117,8 +116,8 @@ type SectionsProps = {
 function CycleSections({ workspace, groups, today, velocity }: SectionsProps) {
   const headings = useId();
   return (
-    <div className="flex flex-col gap-16 py-8">
-      {velocity && <p className="m-0 pl-16 text-small text-text-secondary">{velocityText(velocity)}</p>}
+    <div className="flex flex-col gap-16">
+      {velocity && <p className="m-0 pt-16 pl-16 text-small text-text-secondary">{velocityText(velocity)}</p>}
       {SECTIONS.map(({ key, title }) =>
         groups[key].length === 0 ? null : (
           <section key={key} aria-labelledby={`${headings}-${key}`} className="flex flex-col gap-2">
@@ -185,7 +184,7 @@ export function CyclesView({ workspace, teamId }: Props) {
             <span className="flex min-w-0 items-baseline">
               <Link
                 href={routes.team(workspace, team.id)}
-                className="min-w-0 truncate rounded-4 text-text-tertiary outline-offset-2 hover:text-text-secondary max-md:-mx-6 max-md:-my-12 max-md:px-6 max-md:py-12"
+                className="min-w-24 shrink-9999 truncate rounded-4 text-text-tertiary outline-offset-2 hover:text-text-secondary max-md:-mx-6 max-md:-my-12 max-md:px-6 max-md:py-12"
               >
                 {team.name}
               </Link>

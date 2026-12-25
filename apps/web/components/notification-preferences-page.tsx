@@ -71,7 +71,7 @@ function Preferences({ userId, workspaceId }: { userId: string; workspaceId: str
     <>
       <ShellHeader title={TITLE} />
       <ShellContent>
-        <div className="flex max-w-760 flex-col gap-16 p-24 pt-16">
+        <div className="flex max-w-760 flex-col gap-16 p-24">
           <div className="flex max-w-560 flex-col gap-8">
             <p className="m-0 text-reading text-text-secondary">
               Choose what reaches you{workspace ? ` in ${workspace.name}` : ''}. “In-app” puts it in your Inbox. “Email”

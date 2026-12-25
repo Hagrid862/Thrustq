@@ -248,7 +248,7 @@ export function IssueComment({ comment, myId, open, onReply, onResolve, replies 
         {author && <Avatar name={author.name} userId={comment.author_id} size={18} />}
       </span>
       <div className="flex min-w-0 flex-1 flex-col gap-4">
-        <header className="flex min-h-20 items-center gap-8">
+        <header className="flex min-h-20 flex-wrap items-center gap-8">
           <span className="min-w-0 truncate text-body-medium text-text-primary">
             {name}
             {author?.former && <span className="text-text-tertiary"> (former member)</span>}
@@ -315,7 +315,7 @@ export function IssueComment({ comment, myId, open, onReply, onResolve, replies 
           )}
         </header>
         {editing ? (
-          <div className="flex flex-col gap-8">
+          <div className="flex flex-col gap-8 pb-4">
             <CommentEditor
               ref={field}
               subject={subjectOf(comment)}

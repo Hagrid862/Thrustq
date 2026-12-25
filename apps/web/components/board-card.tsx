@@ -167,7 +167,7 @@ export const BoardCard = memo(function BoardCard({
         drag === 'ghost' && 'border-dashed border-border-strong',
         drag === 'dragging' && 'border-transparent bg-surface-overlay shadow-overlay',
         drag === 'lifted' &&
-          'border-transparent bg-surface-overlay shadow-overlay outline-1 -outline-offset-1 outline-accent-focus',
+          'border-transparent bg-surface-overlay shadow-raised outline-1 -outline-offset-1 outline-accent-focus',
         !drag &&
           'transition-[color,background-color,box-shadow] duration-(--motion-hover-out) ease-(--motion-hover-easing) hover:duration-(--motion-hover-in)',
         !drag &&

@@ -93,14 +93,14 @@ function MilestoneRow({ milestone, readOnly }: { milestone: SyncRow<'milestone'>
   }
   return (
     <li className="flex flex-wrap items-center gap-12 rounded-6 py-6">
-      <span className="min-w-0 flex-1 truncate text-body text-text-primary">{milestone.name}</span>
+      <span className="min-w-0 flex-1 truncate text-body text-text-primary max-md:basis-full">{milestone.name}</span>
       <span className="text-small text-text-tertiary">{dayLabel(milestone.target_date) ?? 'No date'}</span>
       <progress
         aria-label={`Progress of ${milestone.name}`}
         aria-valuetext={progressSentence(progress)}
         max={100}
         value={percent}
-        className="h-6 w-88 overflow-hidden rounded-full accent-accent-button"
+        className="h-6 w-88 appearance-none overflow-hidden rounded-full bg-surface-selected [&::-moz-progress-bar]:bg-accent-button [&::-webkit-progress-bar]:bg-surface-selected [&::-webkit-progress-value]:bg-accent-button"
       />
       <span className="min-w-88 text-small text-text-tertiary tabular-nums">{progressSentence(progress)}</span>
       {!readOnly && (
@@ -204,7 +204,7 @@ function MilestoneForm({
   };
 
   return (
-    <form onSubmit={submit} className="flex flex-col gap-4">
+    <form onSubmit={submit} className="flex flex-col gap-8">
       <div className="flex flex-wrap items-center gap-8">
         <TextInput
           aria-label="Milestone name"
@@ -221,11 +221,11 @@ function MilestoneForm({
           onChange={(event) => setDate(event.target.value)}
           className="w-160"
         />
-        <Button type="submit" size="small" aria-disabled={unavailable ? true : undefined}>
+        <Button type="submit" aria-disabled={unavailable ? true : undefined}>
           {submitLabel}
         </Button>
         {onCancel && (
-          <Button size="small" variant="text" onClick={onCancel}>
+          <Button variant="text" onClick={onCancel}>
             Cancel
           </Button>
         )}

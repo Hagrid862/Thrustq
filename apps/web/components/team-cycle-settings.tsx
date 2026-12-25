@@ -120,7 +120,7 @@ export function TeamCycleSettings({ teamId }: { teamId: string }) {
   };
 
   return (
-    <section aria-labelledby={headingId} className="flex flex-col gap-16 px-24 pb-24">
+    <section aria-labelledby={headingId} className="flex flex-col gap-12 px-24 pb-24">
       <div className="flex h-44 items-center pt-16">
         <h2 id={headingId} className="text-section text-text-primary">
           Cycles
@@ -316,6 +316,7 @@ function CycleListRow({
                 <Button
                   variant="text"
                   size="small"
+                  className="min-w-80 justify-end"
                   aria-label={`End ${label}`}
                   aria-haspopup="dialog"
                   aria-disabled={online ? undefined : true}
@@ -341,6 +342,7 @@ function CycleListRow({
               ref={datesButton}
               variant="text"
               size="small"
+              className="min-w-80 justify-end"
               aria-label={`Edit dates of ${label}`}
               aria-disabled={online ? undefined : true}
               onClick={unlessOffline(() => setEditing('dates'))}

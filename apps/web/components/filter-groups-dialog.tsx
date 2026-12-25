@@ -150,7 +150,7 @@ function RowValues({
         <button
           type="button"
           aria-label={`${fieldName} values: ${chosen || 'none chosen'}`}
-          className="flex h-input min-w-0 flex-1 cursor-pointer items-center gap-8 rounded-6 border border-transparent pr-8 pl-8 text-left text-body shadow-control outline-offset-2 hover:bg-surface-hover focus-visible:outline-2 focus-visible:outline-accent-focus max-md:h-44"
+          className="flex h-input min-w-0 flex-1 cursor-pointer items-center gap-8 rounded-6 border border-border-input bg-surface-raised pr-8 pl-8 text-left text-body outline-offset-2 hover:border-text-tertiary focus-visible:outline-2 focus-visible:outline-accent-focus max-md:h-44"
         >
           <span className={cx('min-w-0 flex-1 truncate', chosen ? 'text-text-primary' : 'text-text-tertiary')}>
             {chosen || 'Choose…'}

@@ -92,7 +92,7 @@ export function IssuePeek({ issueId, workspace, onClose }: Props) {
       aria-label={`Peek: ${key}`}
       className={cx(
         levelThree,
-        'fixed top-60 right-12 bottom-12 z-40 flex w-480 max-w-[calc(100vw-24px)] flex-col rounded-12',
+        'fixed top-60 right-8 bottom-8 z-40 flex w-480 max-w-[calc(100vw-24px)] flex-col rounded-12',
       )}
     >
       <div className="flex shrink-0 items-center gap-8 border-border-default border-b py-8 pr-8 pl-16">

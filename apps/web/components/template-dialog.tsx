@@ -304,7 +304,7 @@ export function TemplateDialog({ template, places, onClose, returnFocus }: Props
                   variant="text"
                   size="small"
                   icon={IconPlus}
-                  className="self-start"
+                  className="-ml-6 self-start"
                   onClick={() => {
                     nextKey.current += 1;
                     set({ subIssues: [...form.subIssues, { ...emptyPreset(), key: nextKey.current }] });

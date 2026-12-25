@@ -28,7 +28,9 @@ export function ProjectDocuments({ workspace, projectId }: { workspace: string; 
       {nodes.length === 0 ? (
         <p className="m-0 text-body text-text-tertiary">No documents yet.</p>
       ) : (
-        <DocumentRows workspace={workspace} nodes={nodes} label="Project documents" />
+        <div className="-mx-8">
+          <DocumentRows workspace={workspace} nodes={nodes} label="Project documents" />
+        </div>
       )}
     </section>
   );

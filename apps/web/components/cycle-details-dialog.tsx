@@ -199,6 +199,7 @@ function Description({ cycle, unsaved }: { cycle: SyncRow<'cycle'>; unsaved: Ref
             ref={editButton}
             size="small"
             variant="text"
+            className="-mr-8"
             aria-label="Edit description"
             onClick={() => {
               setBase(shown);

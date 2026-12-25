@@ -3,6 +3,7 @@
 import { IconDots, IconLink, IconUserMinus } from '@tabler/icons-react';
 import type { Invitation } from '@thrustq/shared';
 import { useEffect, useId, useState } from 'react';
+import { cx } from '../lib/cx';
 import { notifyInvitationsChanged, useInvitationsVersion } from '../lib/invitation/changes';
 import {
   expiryText,
@@ -97,7 +98,7 @@ function InvitationRow({ invitation, unavailable }: { invitation: Invitation; un
     // On a phone the address takes the first line, whole, and the buttons the second.
     <li
       data-row={invitation.id}
-      className="flex h-44 items-center gap-12 rounded-6 pr-8 pl-12 hover:bg-surface-hover max-md:h-auto max-md:min-h-44 max-md:flex-wrap max-md:gap-y-12 max-md:py-12"
+      className="flex h-44 items-center gap-12 rounded-6 px-12 hover:bg-surface-hover max-md:h-auto max-md:min-h-44 max-md:flex-wrap max-md:gap-y-12 max-md:py-12"
     >
       {isEmail ? (
         <Avatar name={label} userId={invitation.id} size={18} />
@@ -106,7 +107,13 @@ function InvitationRow({ invitation, unavailable }: { invitation: Invitation; un
           <Icon as={IconLink} />
         </span>
       )}
-      <div className="flex min-w-0 flex-1 items-baseline gap-8 max-md:basis-[calc(100%-30px)] max-md:flex-col max-md:gap-0">
+      <div
+        className={cx(
+          'flex min-w-0 flex-1 items-baseline gap-8 max-md:flex-col max-md:gap-0',
+          // An address takes the whole first line; a link's "⋯" fits beside its name.
+          isEmail && 'max-md:basis-[calc(100%-30px)]',
+        )}
+      >
         <span className="min-w-0 truncate text-body text-text-primary max-md:max-w-full max-md:whitespace-normal max-md:wrap-anywhere">
           {label}
         </span>
@@ -181,17 +188,22 @@ export function PendingInvitations({ manages }: Props) {
 
   const unavailable = online ? null : needsConnection;
   return (
-    <section aria-labelledby={headingId} className="flex max-w-760 flex-col px-16 pb-16">
+    <section aria-labelledby={headingId} className="flex max-w-760 flex-col px-12 pb-24">
       <h2
         ref={rows.headingRef}
         tabIndex={-1}
         id={headingId}
-        className="px-12 pt-8 pb-4 text-small-medium text-text-tertiary"
+        className="px-12 pt-24 pb-4 text-small-medium text-text-tertiary"
       >
         Pending invitations
       </h2>
       {state.status === 'ready' ? (
-        <ul aria-label="Pending invitations" onFocus={rows.onFocus} onBlur={rows.onBlur} className="flex flex-col">
+        <ul
+          aria-label="Pending invitations"
+          onFocus={rows.onFocus}
+          onBlur={rows.onBlur}
+          className="flex flex-col gap-2"
+        >
           {state.invitations.map((invitation) => (
             <InvitationRow key={invitation.id} invitation={invitation} unavailable={unavailable} />
           ))}

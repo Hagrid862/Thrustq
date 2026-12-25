@@ -59,7 +59,7 @@ function Card({ workspace, chart, title, onRemove }: CardProps) {
       aria-label={title}
       className="flex min-w-0 flex-col gap-12 rounded-12 border border-transparent bg-surface-raised p-12 shadow-card"
     >
-      <div className="flex items-center gap-8">
+      <div className="-mr-8 flex items-center gap-8 max-md:-my-10">
         <h2 className="m-0 min-w-0 flex-1 text-body-medium text-text-primary">{title}</h2>
         <Link
           data-dashboard-open

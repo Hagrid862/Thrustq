@@ -11,8 +11,9 @@ import { toast } from '../lib/toast';
 import { whenText } from '../lib/webhook/webhooks';
 import { Button } from './button';
 import { ConfirmDialog } from './confirm-dialog';
-import { Field, useFieldControl } from './field';
-import { TextInput, textControlEdge } from './text-input';
+import { Field } from './field';
+import { Select } from './select';
+import { TextInput } from './text-input';
 
 const GUIDE_URL = 'https://github.com/Hagrid862/Thrustq/blob/dev/docs/guides/sentry.md';
 
@@ -192,7 +193,7 @@ function SentryForm({
         </p>
       )}
       <div className="flex flex-wrap items-center gap-8">
-        <Button type="submit" variant="secondary" size="small" aria-disabled={busy || undefined}>
+        <Button type="submit" variant="secondary" aria-disabled={busy || undefined}>
           {integration ? 'Save Sentry settings' : 'Connect Sentry'}
         </Button>
         {integration && (
@@ -201,11 +202,7 @@ function SentryForm({
             title="Disconnect Sentry?"
             confirmLabel="Disconnect"
             onConfirm={disconnect}
-            trigger={
-              <Button variant="danger-text" size="small">
-                Disconnect Sentry
-              </Button>
-            }
+            trigger={<Button variant="danger-text">Disconnect Sentry</Button>}
           >
             Alerts are refused from now on. Issues already made stay.
           </ConfirmDialog>
@@ -224,14 +221,8 @@ function ProjectSelect({
   value: string;
   onChange: (id: string) => void;
 }) {
-  const control = useFieldControl({});
   return (
-    <select
-      {...control}
-      value={value}
-      onChange={(event) => onChange(event.target.value)}
-      className={`h-input w-full min-w-0 cursor-pointer px-8 ${textControlEdge}`}
-    >
+    <Select value={value} onChange={(event) => onChange(event.target.value)}>
       {value === '' && (
         <option value="" disabled>
           Choose a project
@@ -242,6 +233,6 @@ function ProjectSelect({
           {option.name}
         </option>
       ))}
-    </select>
+    </Select>
   );
 }

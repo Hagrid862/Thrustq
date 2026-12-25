@@ -58,9 +58,10 @@ export function SyncIndicator({ state, stopped: halted = false, refused, compact
     <div className={cx('flex flex-col', className)} data-sync-state={state}>
       {refused && <RefusedChangeLine change={refused} />}
       {offline && (
-        <p className={row} title={compact ? OFFLINE_TEXT : undefined}>
+        // In the sidebar the words wrap when it is narrow; in the header they stay on one line.
+        <p className={compact ? row : cx(line, 'min-h-sidebar-item py-4')} title={compact ? OFFLINE_TEXT : undefined}>
           <Icon as={IconCloudOff} className="shrink-0" />
-          <span className={cx('min-w-0 truncate', compact && 'max-md:sr-only')}>{OFFLINE_TEXT}</span>
+          <span className={cx('min-w-0', compact && 'truncate max-md:sr-only')}>{OFFLINE_TEXT}</span>
         </p>
       )}
       {stopped && (

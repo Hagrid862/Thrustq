@@ -85,6 +85,7 @@ function ProjectRow({
       )}
       <Button
         size="small"
+        className="max-md:ml-auto"
         aria-label={`Remove ${label} from the initiative`}
         aria-disabled={unavailable ? true : undefined}
         onClick={() => void remove()}
@@ -132,7 +133,7 @@ function AddProject({ initiativeId, userId }: { initiativeId: string; userId: st
           ))}
         </Select>
       </Field>
-      <Button aria-disabled={unavailable || !projectId ? true : undefined} onClick={() => void add()}>
+      <Button className="mb-2" aria-disabled={unavailable || !projectId ? true : undefined} onClick={() => void add()}>
         Add project
       </Button>
       {unavailable && <p className="text-small text-text-tertiary">{unavailable}</p>}

@@ -74,7 +74,7 @@ export function TeamTriageSettings({ teamId }: { teamId: string }) {
         const name = `${priorityNames[priority]} SLA`;
         return (
           <div key={priority} className="flex flex-wrap items-center gap-x-24 gap-y-8">
-            <span className="min-w-0 flex-1 basis-240 text-body text-text-primary">{priorityNames[priority]}</span>
+            <span className="min-w-0 flex-1 basis-160 text-body text-text-primary">{priorityNames[priority]}</span>
             <Picker
               label={name}
               placeholder="Find a time…"

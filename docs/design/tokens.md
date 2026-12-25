@@ -29,6 +29,7 @@ Ratio column: against `surface/panel` (for borders: on panel / bg / raised).
 | `surface/chip-hover` | `#252929` | `#EEEFEF` | Hover fill of filter chips, list group headers, editable cells and issue properties. 1.15 against `surface/raised` in both modes; `text/tertiary` on it 4.71 / 4.57 |
 | `surface/skeleton` | `#313636` (1.49) | `#D5D8D8` (1.43) | Skeleton bars on the panel (`skeleton/row`). Decorative placeholders, about 1.5:1 so they read as "loading" without a border token |
 | `border/default` | `#1F2222` (1.14 / 1.23 / 1.06) | `#E8EAEA` (1.21 / 1.11 / 1.21) | Dividers and chip-label edges. Very faint on purpose; card edges come from the shadows |
+| `border/overlay` | `#2C3131` | `#E8EAEA` | `border/default` inside level 3 (menus, sheets, dialogs), where the dark surface is lighter |
 | `border/strong` | `#2A2E2E` (1.33 / 1.43 / 1.24) | `#DCDFDF` (1.34 / 1.23 / 1.34) | Keycaps, dashed slots and "+ Filter", quote bar. Faint, decorative |
 | `border/input` | `#666E6C` (3.50 / 3.76 / 3.24) | `#878F8D` (3.31 / 3.03 / 3.31) | Input and checkbox edges (needs 3:1). **Not on `surface/selected` or `surface/hover`** (2.84 and 2.98 in light). |
 
@@ -278,3 +279,4 @@ Short and functional: things appear fast, nothing bounces, optimistic changes ne
 | 2026-12-07 | `avatar/1`–`avatar/3` renamed to `avatar/01`–`avatar/03`; new `avatar/04`–`avatar/16`; `avatar` became a set with a `Color` variant | Owner decision (#19): 16 colors assigned per user id. With three, Dan Ruiz and Ana had the same color |
 | 2026-12-25 | Lighter redesign: `surface/*`, `border/*` and `border/input` values changed (tables above); `surface/selected` and all hover fills are neutral; light `surface/segment-selected` is white on a tinted track | Fewer borders, less green: teal only highlights actions and text. Owner decision. Figma not updated |
 | 2026-12-25 | New `shadow/card`, `shadow/raised`, `shadow/control`; `shadow/overlay` changed; `shadow/card-light` removed; the level edges (`border/default`, `border/strong`) are replaced by the ring in each shadow | Hierarchy from shadows instead of outlines, in both modes. Figma not updated |
+| 2026-12-25 | New `border/overlay`, used as `border/default` on level 3 | The faint dark divider could not be seen on `surface/overlay`. Figma not updated |

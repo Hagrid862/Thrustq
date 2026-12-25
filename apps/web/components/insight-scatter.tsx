@@ -153,9 +153,13 @@ export function InsightScatter({ result, workspace }: { result: ScatterResult; w
           </div>
         </div>
       </div>
-      <div aria-hidden className="flex justify-between pl-16 text-small text-text-tertiary">
-        <span>{shortDate(result.from, today)}</span>
-        <span>{shortDate(result.to, today)}</span>
+      <div aria-hidden className="flex gap-8 text-small text-text-tertiary tabular-nums">
+        {/* As wide as the y labels, so the first date starts where the plot does. */}
+        <span className="invisible h-0">{formatDays(top)}</span>
+        <span className="flex min-w-0 flex-1 justify-between px-4">
+          <span>{shortDate(result.from, today)}</span>
+          <span>{shortDate(result.to, today)}</span>
+        </span>
       </div>
       <figcaption className="flex flex-col gap-2 text-small">
         {issue && (

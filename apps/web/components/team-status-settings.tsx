@@ -112,7 +112,7 @@ export function TeamStatusSettings({ teamId }: { teamId: string }) {
         const open = addable(category);
         return (
           <div key={category} className="flex flex-col gap-4">
-            <div className="flex items-center justify-between gap-8">
+            <div className="flex min-h-24 items-center justify-between gap-8">
               <h3 className="text-small-medium text-text-tertiary">{statusNames[category]}</h3>
               {open && (
                 <IconButton
@@ -288,7 +288,7 @@ function StatusFormDialog({ teamId, target, onClose }: { teamId: string; target:
                 }
               />
             </div>
-            <div className="flex flex-wrap items-center justify-end gap-8">
+            <div className="mt-8 flex flex-wrap items-center justify-end gap-8">
               {!online && <p className="mr-auto text-small text-text-tertiary">{needsConnection}</p>}
               <Button variant="secondary" onClick={onClose}>
                 Cancel

@@ -16,7 +16,7 @@ type Props = {
 export function MemberSearch({ query, onQueryChange, found }: Props) {
   const searching = query.trim() !== '';
   return (
-    <div className="flex max-w-760 flex-col gap-8 px-16 pt-16">
+    <div className="flex max-w-760 flex-col gap-8 px-24 pt-24">
       <TextInput
         type="search"
         aria-label="Search members"
@@ -36,7 +36,7 @@ export function MemberSearch({ query, onQueryChange, found }: Props) {
         {searching && found > 0 ? `${found} ${found === 1 ? 'member' : 'members'} found` : ''}
       </p>
       {searching && found === 0 && (
-        <p role="status" className="m-0 px-12 py-8 text-small text-text-secondary">
+        <p role="status" className="m-0 py-8 text-small text-text-secondary">
           No members match “{query.trim()}”.
         </p>
       )}

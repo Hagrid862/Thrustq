@@ -196,6 +196,8 @@ function RecentSearches({ owner, onChoose, onRemoved }: RecentProps) {
         <Button
           variant="text"
           size="small"
+          // The text ends where the result counts and the rows' crosses do.
+          className="-mr-8"
           onClick={() => {
             clearRecentSearches(owner);
             onRemoved(0);
@@ -206,7 +208,7 @@ function RecentSearches({ owner, onChoose, onRemoved }: RecentProps) {
       }
     >
       {recent.map((search, at) => (
-        <li key={search} className="flex items-center gap-4">
+        <li key={search} className="flex items-center gap-4 md:pr-6">
           <button type="button" data-result className={`${resultLink} text-left`} onClick={() => onChoose(search)}>
             <Icon as={IconClockHour4} className="shrink-0 text-text-tertiary" />
             <span className="min-w-0 flex-1 truncate">{search}</span>

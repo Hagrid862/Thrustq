@@ -212,7 +212,9 @@ function Numbers({ result, slice, caption, onShow }: NumbersProps) {
   const [open, setOpen] = useState(false);
   return (
     <details className="text-small" onToggle={(event) => setOpen(event.currentTarget.open)}>
-      <summary className="min-h-24 cursor-pointer rounded-4 text-text-secondary max-md:min-h-44">Show numbers</summary>
+      <summary className="min-h-24 cursor-pointer rounded-4 text-text-secondary max-md:-my-10 max-md:min-h-44 max-md:py-14">
+        Show numbers
+      </summary>
       {open && (
         <div className="relative max-h-320 overflow-auto">
           <table className="w-full border-collapse text-left">

@@ -164,7 +164,8 @@ function PanelContent({
   const groupCount = state.filters.groups?.length ?? 0;
   return (
     <>
-      <div className="flex h-36 shrink-0 items-center gap-8 pr-2 pl-8 max-md:h-48">
+      {/* On the card the header's right edge is the sections' own: no extra inset there. */}
+      <div className={cx('flex h-36 shrink-0 items-center gap-8 pl-8 max-md:h-48', overlay && 'pr-2')}>
         <h2 className="m-0 min-w-0 flex-1 truncate text-header-title text-text-primary">Filters</h2>
         {state.active && (
           <Button
@@ -188,7 +189,7 @@ function PanelContent({
           options={MATCHES}
           value={state.filters.match}
           onValueChange={state.setMatch}
-          className="w-full"
+          className="w-full *:flex-1"
         />
       </div>
       {/* `relative`: the radios are `sr-only`, absolute, and would stretch the document from outside this box. */}
@@ -245,7 +246,7 @@ function PanelContent({
       </div>
       {groupsUsed && <FilterGroupsDialog state={state} scope={scope} open={groupsOpen} onOpenChange={setGroupsOpen} />}
       {overlay && (
-        <div className="shrink-0 border-border-default border-t p-8">
+        <div className="-mx-4 shrink-0 border-border-default border-t px-12 py-8">
           <Button variant="primary" className="w-full max-md:h-44" onClick={onClose}>
             {showIssuesLabel(matchCount)}
           </Button>

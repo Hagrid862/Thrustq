@@ -60,7 +60,8 @@ export function ShortcutSheet({ open, onOpenChange, returnFocus }: Props) {
       }}
     >
       <Dialog.Portal>
-        <Dialog.Backdrop className={scrimClass} />
+        {/* Also over a sheet it opens from (the phone sidebar): without its own scrim the two have one fill. */}
+        <Dialog.Backdrop forceRender className={scrimClass} />
         <Dialog.Popup
           aria-modal="true"
           initialFocus={search}
@@ -103,7 +104,7 @@ export function ShortcutSheet({ open, onOpenChange, returnFocus }: Props) {
             ))}
             {sections.length === 0 && <p className="pb-12 text-body text-text-tertiary">No shortcuts found</p>}
           </section>
-          <div className="flex shrink-0 flex-col gap-16 border-border-default border-t px-24 py-16">
+          <div className="flex shrink-0 flex-col gap-16 border-border-default border-t px-24 pt-16 pb-24">
             <Toggle
               label="Single-key shortcuts"
               description="Letters and symbols pressed on their own, like C, J or S. Shortcuts with ⌘ or Ctrl, the arrows, Enter and Esc always work. Saved in this browser."

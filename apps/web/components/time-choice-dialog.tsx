@@ -60,12 +60,17 @@ function Choices({ onPick, onClose, current }: Pick<TimeChoiceDialogProps, 'onPi
   };
   return (
     <div className="mt-12 flex flex-col gap-4">
-      {timeChoices(now).map((choice) => (
-        <Button key={choice.id} variant="text" className="w-full justify-between" onClick={() => pick(choice.at)}>
-          <span>{choice.label}</span>
-          <span className="text-small text-text-tertiary">{timeLabel(choice.at, now)}</span>
-        </Button>
-      ))}
+      {/* The rows' padding hangs outside, so their text lines up with the title and the date field. */}
+      <div className="-mr-10 -ml-8 flex flex-col gap-4">
+        {timeChoices(now).map((choice) => (
+          <Button key={choice.id} variant="text" className="w-full max-md:h-44" onClick={() => pick(choice.at)}>
+            <span className="flex flex-1 items-center justify-between gap-12">
+              <span>{choice.label}</span>
+              <span className="text-small text-text-tertiary">{timeLabel(choice.at, now)}</span>
+            </span>
+          </Button>
+        ))}
+      </div>
       <form
         className="mt-8 flex items-center gap-8"
         onSubmit={(event) => {
@@ -79,7 +84,7 @@ function Choices({ onPick, onClose, current }: Pick<TimeChoiceDialogProps, 'onPi
           min={toLocalInput(now)}
           value={own}
           onChange={(event) => setOwn(event.target.value)}
-          className="min-w-0 flex-1 rounded-6 border border-border-input bg-transparent px-8 py-4 text-body text-text-primary"
+          className="min-w-0 flex-1 rounded-6 border border-border-input h-button bg-transparent px-8 text-body text-text-primary"
         />
         <Button type="submit" variant="secondary" aria-disabled={!valid || undefined}>
           Set
@@ -91,6 +96,7 @@ function Choices({ onPick, onClose, current }: Pick<TimeChoiceDialogProps, 'onPi
           <Button
             variant="text"
             size="small"
+            className="-mr-8"
             onClick={() => {
               current.remove();
               onClose();

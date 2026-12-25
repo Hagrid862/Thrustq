@@ -275,7 +275,7 @@ export function CommandMenu({ registry, initialStep, open, onOpenChange }: Props
                 setActiveId(null);
               }}
               onKeyDown={onKeyDown}
-              className="h-full min-w-0 flex-1 bg-transparent text-reading text-text-primary outline-none placeholder:text-text-tertiary"
+              className="h-full min-w-0 flex-1 bg-transparent text-ellipsis text-reading text-text-primary outline-none placeholder:text-text-tertiary"
             />
             <ShortcutKeys shortcut="close" aria-hidden />
             {/* Phones have no `Esc`, and only a strip of scrim to tap. */}

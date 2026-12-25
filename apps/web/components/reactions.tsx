@@ -75,7 +75,7 @@ function Picker({ react }: { react: React }) {
           className="flex w-200 flex-col gap-8 p-8"
           trigger={trigger}
         >
-          <div className="grid grid-cols-4 gap-4">
+          <div className="grid grid-cols-[repeat(4,auto)] justify-between gap-y-4">
             {COMMON_REACTIONS.map((emoji) => (
               <button
                 key={emoji}
@@ -213,5 +213,5 @@ export function ReactionRow({
 
 /** The reactions on an issue's description, with the button to add one. */
 export function DescriptionReactions({ issueId }: { issueId: string }) {
-  return <Reactions issueId={issueId} commentId={null} open={!useIssueArchived(issueId)} offer className="mb-8" />;
+  return <Reactions issueId={issueId} commentId={null} open={!useIssueArchived(issueId)} offer className="mb-8 px-8" />;
 }

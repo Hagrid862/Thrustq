@@ -133,7 +133,7 @@ export function TriageView({ workspace, teamId }: Props) {
             <span className="flex min-w-0 items-baseline">
               <Link
                 href={routes.team(workspace, team.id)}
-                className="min-w-0 truncate rounded-4 text-text-tertiary outline-offset-2 hover:text-text-secondary"
+                className="min-w-24 shrink-9999 truncate rounded-4 text-text-tertiary outline-offset-2 hover:text-text-secondary"
               >
                 {team.name}
               </Link>
@@ -148,17 +148,20 @@ export function TriageView({ workspace, teamId }: Props) {
         }
         actions={
           (snoozed > 0 || showSnoozed) && (
-            <Toggle
-              label={`Show snoozed (${snoozed})`}
-              checked={showSnoozed}
-              onChange={(event) => setShowSnoozed(event.target.checked)}
-            />
+            // A toggle gets no inset from the header, unlike a filled text button.
+            <div className="max-md:pr-12">
+              <Toggle
+                label={`Show snoozed (${snoozed})`}
+                checked={showSnoozed}
+                onChange={(event) => setShowSnoozed(event.target.checked)}
+              />
+            </div>
           )
         }
       />
       <ShellContent>
         {kind === 'list' ? (
-          <ul aria-label="Issues in triage" onFocus={rows.onFocus} className="flex flex-col gap-2 py-8">
+          <ul aria-label="Issues in triage" onFocus={rows.onFocus} className="flex flex-col gap-2">
             {issues.map((issue) => (
               <TriageRow key={issue.id} workspace={workspace} issue={issue} now={now} />
             ))}

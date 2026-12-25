@@ -223,7 +223,7 @@ export function InsightsView({ workspace }: { workspace: string }) {
           <section aria-label={title} className="flex flex-col gap-16 p-12">
             <div className="flex flex-wrap items-center justify-between gap-8">
               <h2 className="m-0 text-body-medium text-text-primary">{title}</h2>
-              <div className="flex flex-wrap gap-8">
+              <div className="flex flex-wrap gap-8 max-md:-ml-6">
                 <Button variant="text" size="small" onClick={() => void save('csv')}>
                   Export CSV
                 </Button>

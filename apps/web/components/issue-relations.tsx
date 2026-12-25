@@ -56,7 +56,7 @@ export function IssueRelations({ issue, workspace }: Props) {
 
   return (
     <section ref={section} aria-labelledby={headingId} className="flex flex-col gap-8">
-      <h2 id={headingId} className="text-header-title text-text-primary">
+      <h2 id={headingId} className="px-8 text-header-title text-text-primary">
         Relations
       </h2>
       {relationGroups.map(({ side, title }) => {

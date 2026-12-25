@@ -64,7 +64,7 @@ export function SessionsPage({
     <>
       <ShellHeader title={TITLE} />
       <ShellContent>
-        <div className="flex max-w-760 flex-col gap-16 p-24 pt-16">
+        <div className="flex max-w-760 flex-col gap-16 p-24">
           <p className="m-0 max-w-560 text-reading text-text-secondary">
             Where you’re signed in. A session you end stops working at once. API tokens are separate and keep working.
           </p>
@@ -108,7 +108,7 @@ function SessionList({
     );
   }
   return (
-    <ul aria-label="Your sessions" onFocus={rows.onFocus} onBlur={rows.onBlur} className="flex flex-col gap-2">
+    <ul aria-label="Your sessions" onFocus={rows.onFocus} onBlur={rows.onBlur} className="-mx-12 flex flex-col gap-2">
       {state.sessions.map((session) => (
         <SessionRow key={session.id} session={session} unavailable={unavailable} onEnded={() => onEnded(session.id)} />
       ))}

@@ -113,7 +113,7 @@ function Webhooks({ userId }: { userId: string }) {
         }
       />
       <ShellContent>
-        <div className="flex max-w-760 flex-col gap-16 p-24 pt-16">
+        <div className="flex max-w-760 flex-col gap-16 p-24">
           <p className="m-0 max-w-560 text-reading text-text-secondary">
             A webhook sends a signed request to an address of yours, or a message to a Slack, Discord or Teams channel,
             when something happens in the workspace, or in one team. It sees what the owner who made it sees.
@@ -177,7 +177,7 @@ function WebhookList({
   if (state.webhooks.length === 0) {
     return (
       <div className="flex flex-col items-start gap-12 py-8">
-        <p className="m-0 max-w-480 text-reading text-text-secondary">
+        <p className="m-0 max-w-560 text-reading text-text-secondary">
           No webhooks yet. Create one to have Thrustq call your server when an issue or a comment changes.
         </p>
         <div className="flex items-center gap-12">

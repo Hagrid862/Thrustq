@@ -33,7 +33,8 @@ export function AppearanceDialog({ open, onOpenChange, returnFocus }: Props) {
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
-        <Dialog.Backdrop className={scrimClass} />
+        {/* Also over a sheet it opens from (the phone sidebar): without its own scrim the two have one fill. */}
+        <Dialog.Backdrop forceRender className={scrimClass} />
         <Dialog.Popup
           aria-modal="true"
           finalFocus={returnFocus}

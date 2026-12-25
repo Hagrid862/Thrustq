@@ -19,6 +19,7 @@ import { useRouter } from 'next/navigation';
 import { useCallback, useState } from 'react';
 import { useAttach } from '../lib/attachment/use-attach';
 import { useDocumentMentionPeople } from '../lib/comment/use-subject';
+import { cx } from '../lib/cx';
 import {
   descendantIds,
   placeOf,
@@ -197,7 +198,7 @@ export function DocumentBody({ workspace, document }: { workspace: string; docum
                 <span aria-hidden>/</span>
               </span>
             ))}
-            <span aria-current="page" className="min-w-0 truncate text-text-primary">
+            <span aria-current="page" className="min-w-0 truncate text-text-primary md:max-w-[50%] md:shrink-0">
               {document.title}
             </span>
           </nav>
@@ -218,7 +219,7 @@ export function DocumentBody({ workspace, document }: { workspace: string; docum
       />
       <ShellContent>
         <div className="mx-auto flex w-full max-w-800 flex-col gap-16 px-16 py-24 max-md:px-8">
-          <div className="flex px-8">
+          <div className={cx('flex', canEdit ? 'px-2' : 'px-8')}>
             <DocumentIconPicker document={document} canEdit={canEdit} />
           </div>
           <EditableTitle

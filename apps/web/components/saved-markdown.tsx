@@ -370,7 +370,7 @@ export function SavedMarkdown({
         </div>
       )}
       {attachable && (
-        <div className="flex justify-end">
+        <div className="mt-4 flex justify-end">
           <input
             ref={picker}
             type="file"

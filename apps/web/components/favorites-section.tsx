@@ -123,7 +123,9 @@ export function FavoritesSection({ workspace }: { workspace: string }) {
               iconClassName={entry.look?.color ? projectIconColors[entry.look.color] : undefined}
               leading={
                 entry.status ? (
-                  <StatusIcon status={entry.status} name={entry.statusName} color={entry.statusColor} />
+                  <span className="grid size-16 shrink-0 place-items-center">
+                    <StatusIcon status={entry.status} name={entry.statusName} color={entry.statusColor} />
+                  </span>
                 ) : undefined
               }
               label={entry.label}

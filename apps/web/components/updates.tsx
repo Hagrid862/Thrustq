@@ -163,7 +163,13 @@ function UpdateForm({
 
   return (
     <div className="flex flex-col gap-8">
-      <SegmentedControl label="Health" options={healthOptions} value={health} onValueChange={setHealth} />
+      <SegmentedControl
+        label="Health"
+        options={healthOptions}
+        value={health}
+        onValueChange={setHealth}
+        className="self-start"
+      />
       <MarkdownEditor
         aria-label={label}
         placeholder={placeholder}
@@ -235,27 +241,30 @@ function UpdateEntry({
           {ago}
         </time>
         {update.edited_at && <span className="text-small text-text-tertiary">(edited)</span>}
-        <span className="flex-1" />
-        {!readOnly && mine && !editing && (
-          <Button size="small" aria-label={`Edit the update by ${name}`} onClick={() => setEditing(true)}>
-            Edit
-          </Button>
-        )}
         {!readOnly && (mine || manages) && (
-          <ConfirmDialog
-            title="Delete this update?"
-            confirmLabel="Delete update"
-            tone="danger"
-            unavailable={unavailable ?? undefined}
-            onConfirm={remove}
-            trigger={
-              <Button size="small" variant="danger-text" aria-label={`Delete the update by ${name}`}>
-                Delete
+          <span className="ml-auto flex items-center gap-8">
+            {!readOnly && mine && !editing && (
+              <Button size="small" aria-label={`Edit the update by ${name}`} onClick={() => setEditing(true)}>
+                Edit
               </Button>
-            }
-          >
-            It can’t be brought back.
-          </ConfirmDialog>
+            )}
+            {!readOnly && (mine || manages) && (
+              <ConfirmDialog
+                title="Delete this update?"
+                confirmLabel="Delete update"
+                tone="danger"
+                unavailable={unavailable ?? undefined}
+                onConfirm={remove}
+                trigger={
+                  <Button size="small" variant="danger-text" aria-label={`Delete the update by ${name}`}>
+                    Delete
+                  </Button>
+                }
+              >
+                It can’t be brought back.
+              </ConfirmDialog>
+            )}
+          </span>
         )}
       </div>
       {editing ? (

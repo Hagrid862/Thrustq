@@ -3,6 +3,7 @@
 import type { SyncRow } from '@thrustq/shared';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
+import { cx } from '../lib/cx';
 import { IssueStatusIcon } from './issue-status-icon';
 
 type Props = {
@@ -23,7 +24,7 @@ type Props = {
 /** A row of the Archive and of the Trash (#697): status, ID, title, a note and one action. */
 export function KeptIssueRow({ issueKey, title, issue, note, href, action, select }: Props) {
   return (
-    <li className="relative flex min-h-row items-center gap-12 rounded-6 px-16 hover:bg-surface-hover max-md:flex-wrap max-md:py-8">
+    <li className="relative flex min-h-row items-center gap-12 rounded-6 px-8 hover:bg-surface-hover max-md:flex-wrap max-md:py-8">
       {select && <span className="relative flex shrink-0">{select}</span>}
       <IssueStatusIcon issue={issue} />
       <span className="w-72 shrink-0 text-small text-text-tertiary">{issueKey}</span>
@@ -37,8 +38,17 @@ export function KeptIssueRow({ issueKey, title, issue, note, href, action, selec
           title
         )}
       </span>
-      <span className="shrink-0 text-small text-text-tertiary max-md:basis-full max-md:pl-28">{note}</span>
-      <span className="relative shrink-0">{action}</span>
+      {/* Phones: the note and the action start under the ID, past the box (if any) and the status icon. */}
+      <span
+        className={cx(
+          'shrink-0 text-small text-text-tertiary max-md:basis-full',
+          select ? 'max-md:pl-54' : 'max-md:pl-26',
+        )}
+      >
+        {note}
+      </span>
+      {/* A margin, not padding: the space beside the action stays part of the row's link. */}
+      <span className={cx('relative shrink-0', select ? 'max-md:ml-54' : 'max-md:ml-26')}>{action}</span>
     </li>
   );
 }

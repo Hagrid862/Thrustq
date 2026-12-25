@@ -58,7 +58,7 @@ export function TimelinePage({ workspace }: { workspace: string }) {
     <>
       <ShellHeader title={TITLE} views={<InitiativeTabs workspace={workspace} current="timeline" />} />
       <ShellContent>
-        <div className="px-24 py-16 max-md:px-16">
+        <div className="px-24 py-24 max-md:px-16 max-md:py-16">
           {sections.length === 0 ? (
             <p role="status" className="py-48 text-center text-reading text-text-secondary">
               No projects to show.

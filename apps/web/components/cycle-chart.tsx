@@ -82,7 +82,7 @@ export function CycleChart({ days, startsOn, endsOn, today, pace = true }: Props
         <span className="ml-auto text-text-tertiary">{shortDate(day.date, today)}</span>
       </figcaption>
       <div className="flex gap-8">
-        <div aria-hidden className="flex flex-col justify-between text-small text-text-tertiary tabular-nums">
+        <div aria-hidden className="-my-8 flex flex-col justify-between text-small text-text-tertiary tabular-nums">
           <span>{top}</span>
           <span>0</span>
         </div>
@@ -166,9 +166,13 @@ export function CycleChart({ days, startsOn, endsOn, today, pace = true }: Props
           </svg>
         </div>
       </div>
-      <div aria-hidden className="flex justify-between pl-16 text-small text-text-tertiary">
-        <span>{shortDate(startsOn, today)}</span>
-        <span>{shortDate(endsOn, today)}</span>
+      <div aria-hidden className="flex gap-8 text-small text-text-tertiary tabular-nums">
+        {/* As wide as the y labels, so the first date starts where the plot does. */}
+        <span className="invisible h-0">{top}</span>
+        <span className="flex min-w-0 flex-1 justify-between">
+          <span>{shortDate(startsOn, today)}</span>
+          <span>{shortDate(endsOn, today)}</span>
+        </span>
       </div>
       {/* A table is not held to the one pixel of `sr-only` itself, so a box around it is. */}
       <div className="sr-only">

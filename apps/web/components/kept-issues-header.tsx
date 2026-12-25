@@ -23,7 +23,7 @@ export function KeptIssuesHeader({ workspace, page }: { workspace: string; page:
                   href={href}
                   aria-current={id === page ? 'page' : undefined}
                   className={cx(
-                    'rounded-6 px-8 py-4 hover:bg-surface-hover max-md:py-12',
+                    'rounded-6 px-8 py-4 hover:bg-surface-hover touch-target',
                     id === page ? 'bg-surface-selected text-text-primary' : 'text-text-secondary',
                   )}
                 >

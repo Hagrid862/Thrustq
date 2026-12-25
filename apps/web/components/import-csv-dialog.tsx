@@ -89,7 +89,7 @@ export function ImportCsvDialog({ open, onOpenChange, project, returnFocus }: Im
           className={cx(
             levelThree,
             modalMotion,
-            'fixed top-1/2 left-1/2 z-50 max-h-[calc(100dvh-var(--space-32))] w-400 max-w-[calc(100vw-var(--space-16))] -translate-1/2 overflow-y-auto rounded-12 p-24',
+            'fixed top-1/2 left-1/2 z-50 max-h-[calc(100dvh-var(--space-16))] w-400 max-w-[calc(100vw-var(--space-16))] -translate-1/2 overflow-y-auto rounded-12 p-24',
           )}
         >
           <Dialog.Title className="text-section text-text-primary">Import CSV</Dialog.Title>
@@ -323,7 +323,7 @@ function ImportForm({ project, onClose }: { project: ImportCsvDialogProps['proje
           ))}
         </div>
       )}
-      <div className="flex justify-end gap-8">
+      <div className="mt-8 flex justify-end gap-8">
         <Button variant="secondary" onClick={onClose}>
           Cancel
         </Button>
@@ -342,5 +342,13 @@ function ImportForm({ project, onClose }: { project: ImportCsvDialogProps['proje
 /** A file input inside a `Field`, so its label names it and an error is tied to it. */
 function FileInput({ onChange }: { onChange: (event: ChangeEvent<HTMLInputElement>) => void }) {
   const control = useFieldControl({});
-  return <input {...control} type="file" accept=".csv,text/csv" className="text-small" onChange={onChange} />;
+  return (
+    <input
+      {...control}
+      type="file"
+      accept=".csv,text/csv"
+      className="p-px text-small text-text-secondary file:mr-8 file:h-button file:cursor-pointer file:rounded-6 file:border-0 file:bg-transparent file:px-10 file:text-body-medium file:text-text-primary file:shadow-control hover:file:bg-surface-hover"
+      onChange={onChange}
+    />
+  );
 }

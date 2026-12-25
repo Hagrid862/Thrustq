@@ -93,7 +93,7 @@ export const InboxRow = memo(function InboxRow({ notificationId, workspace, now,
       data-notification-id={notificationId}
       data-unread={unread ? '' : undefined}
       className={cx(
-        'group/row @container relative flex h-row items-center gap-12 rounded-6 px-16 outline-none max-md:h-44',
+        'group/row @container relative flex h-row items-center gap-12 rounded-8 px-16 outline-none max-md:h-44',
         // Two lines on a phone: who did what and when, then the title under them.
         'max-md:grid max-md:grid-cols-[minmax(0,1fr)_auto] max-md:content-center max-md:gap-y-0',
         'transition-colors duration-(--motion-hover-out) ease-(--motion-hover-easing) hover:bg-surface-hover hover:duration-(--motion-hover-in)',

@@ -132,7 +132,7 @@ export function CreateProjectDialog({ open, onOpenChange, teamId, onCreated, ret
           className={cx(
             levelThree,
             modalMotion,
-            'fixed top-1/2 left-1/2 z-50 max-h-[calc(100dvh-var(--space-32))] w-400 max-w-[calc(100vw-var(--space-16))] -translate-1/2 overflow-y-auto rounded-12 p-24',
+            'fixed top-1/2 left-1/2 z-50 max-h-[calc(100dvh-var(--space-32))] w-400 max-w-[calc(100vw-var(--space-16))] -translate-1/2 overflow-y-auto rounded-12 p-16',
           )}
         >
           <CreateProjectForm
@@ -405,7 +405,7 @@ function CreateProjectForm({
           />
         )}
       </div>
-      <div className="mt-24 flex items-center justify-end gap-8">
+      <div className="mt-16 flex items-center justify-end gap-8">
         {note && (
           <p id={noteId} role={lostConnection ? 'status' : undefined} className="mr-auto text-small text-text-tertiary">
             {note}
@@ -468,7 +468,7 @@ function MembersField({
     <fieldset disabled={disabled} aria-describedby={describedBy} className="flex min-w-0 flex-col gap-6">
       <legend className="mb-6 text-small-medium text-text-secondary">Members</legend>
       {members.length > 0 && (
-        <ul className="flex max-h-160 flex-col gap-8 overflow-y-auto rounded-6 border border-transparent p-8 shadow-card">
+        <ul className="flex max-h-160 flex-col gap-8 overflow-y-auto rounded-12 border border-transparent p-8 shadow-card">
           {members.map((user) => (
             <li key={user.id}>
               <Checkbox

@@ -4,6 +4,7 @@ import type { Icon as TablerIcon } from '@tabler/icons-react';
 import { useId } from 'react';
 import { cx } from '../lib/cx';
 import { Icon } from './icon';
+import { tabIdle, tabItem, tabSelected, tabTrack } from './tabs';
 
 export type SegmentedOption<Value extends string> = {
   value: Value;
@@ -42,29 +43,22 @@ export function SegmentedControl<Value extends string>({
   const name = useId();
 
   return (
-    <div
-      role="radiogroup"
-      aria-label={label}
-      className={cx(
-        'inline-flex h-button shrink-0 gap-2 rounded-6 border border-transparent bg-surface-hover p-2',
-        className,
-      )}
-    >
+    <div role="radiogroup" aria-label={label} className={cx(tabTrack, className)}>
       {options.map((option) => {
         const checked = option.value === value;
         return (
           <label
             key={option.value}
             className={cx(
-              'touch-target inline-flex select-none items-center justify-center gap-6 rounded-4 text-body-medium transition-colors duration-(--motion-hover-out) ease-(--motion-hover-easing) hover:duration-(--motion-hover-in)',
+              tabItem,
               'has-focus-visible:outline-2 has-focus-visible:outline-accent-focus has-focus-visible:-outline-offset-2 has-focus-visible:outline-solid',
               // Icon-only segments touch: the 44 px hit area keeps its height but not its width, or it covers the neighbour.
               iconOnly ? 'aspect-square before:max-w-full' : 'px-8',
               option.disabled
                 ? 'text-text-disabled'
                 : checked
-                  ? 'bg-surface-segment-selected text-text-primary shadow-control active:bg-surface-selected'
-                  : 'text-text-tertiary hover:bg-surface-chip-hover hover:text-text-primary',
+                  ? cx(tabSelected, 'active:bg-surface-selected')
+                  : tabIdle,
             )}
           >
             <input

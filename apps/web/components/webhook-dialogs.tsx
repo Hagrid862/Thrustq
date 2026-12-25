@@ -73,7 +73,7 @@ export function WebhookDialog({ state, onClose, onChanged, returnFocus }: Props)
           className={cx(
             levelThree,
             modalMotion,
-            'fixed top-1/2 left-1/2 z-50 max-h-[calc(100dvh-var(--space-16))] w-400 max-w-[calc(100vw-var(--space-16))] -translate-1/2 overflow-y-auto rounded-12 p-24',
+            'fixed top-1/2 left-1/2 z-50 max-h-[calc(100dvh-var(--space-16))] w-400 max-w-[calc(100vw-var(--space-16))] -translate-1/2 overflow-y-auto rounded-12 p-16',
           )}
         >
           {state && (
@@ -369,7 +369,7 @@ function WebhookForm({
           {note}
         </p>
       )}
-      <div className="mt-24 flex items-center justify-end gap-8">
+      <div className="mt-16 flex items-center justify-end gap-8">
         <Button type="button" variant="secondary" onClick={onCancel} aria-disabled={busy}>
           Cancel
         </Button>
@@ -427,7 +427,7 @@ function RotateStep({
           {note}
         </p>
       )}
-      <div className="mt-24 flex items-center justify-end gap-8">
+      <div className="mt-16 flex items-center justify-end gap-8">
         <Button type="button" variant="secondary" onClick={onCancel} aria-disabled={busy} autoFocus>
           Cancel
         </Button>
@@ -474,7 +474,7 @@ function Reveal({ fresh, rotated, onDone }: { fresh: WebhookWithSecret; rotated:
           spellCheck={false}
           autoComplete="off"
           onFocus={(event) => event.currentTarget.select()}
-          className="h-input min-w-0 flex-1 rounded-6 border border-border-input bg-surface-raised px-8 font-mono text-small text-text-primary"
+          className="h-input min-w-0 flex-1 rounded-8 border border-border-input bg-surface-raised px-8 font-mono text-small text-text-primary"
         />
         <Button type="button" variant="secondary" icon={copied ? IconCheck : IconCopy} onClick={() => void copy()}>
           {copied ? 'Copied' : 'Copy'}
@@ -485,7 +485,7 @@ function Reveal({ fresh, rotated, onDone }: { fresh: WebhookWithSecret; rotated:
           Your browser blocked copying. Copy the secret above by hand.
         </p>
       )}
-      <div className="mt-24 flex justify-end">
+      <div className="mt-16 flex justify-end">
         <Button type="button" onClick={onDone}>
           Done
         </Button>

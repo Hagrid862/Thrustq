@@ -72,7 +72,7 @@ export function ShortcutSheet({ open, onOpenChange, returnFocus }: Props) {
             'fixed top-1/2 left-1/2 z-50 flex max-h-[min(640px,calc(100dvh-32px))] w-560 max-w-[calc(100vw-var(--space-16))] -translate-1/2 flex-col rounded-12',
           )}
         >
-          <div className="flex shrink-0 flex-col gap-12 px-24 pt-24 pb-12">
+          <div className="flex shrink-0 flex-col gap-12 px-16 pt-16 pb-12">
             <Dialog.Title className="text-section text-text-primary">Keyboard shortcuts</Dialog.Title>
             <TextInput
               ref={search}
@@ -86,7 +86,7 @@ export function ShortcutSheet({ open, onOpenChange, returnFocus }: Props) {
           </div>
           {/* A scrolling box of plain text needs the keyboard too. */}
           {/* biome-ignore lint/a11y/noNoninteractiveTabindex: see above. */}
-          <section aria-label="Shortcuts" tabIndex={0} className="min-h-0 flex-1 overflow-y-auto px-24 pb-8">
+          <section aria-label="Shortcuts" tabIndex={0} className="min-h-0 flex-1 overflow-y-auto px-16 pb-8">
             {sections.map((section, index) => (
               <div key={section.title} className="pb-12">
                 <h3 id={`${headingId}-${index}`} className="pb-4 text-small-medium text-text-tertiary">
@@ -104,7 +104,7 @@ export function ShortcutSheet({ open, onOpenChange, returnFocus }: Props) {
             ))}
             {sections.length === 0 && <p className="pb-12 text-body text-text-tertiary">No shortcuts found</p>}
           </section>
-          <div className="flex shrink-0 flex-col gap-16 border-border-default border-t px-24 pt-16 pb-24">
+          <div className="flex shrink-0 flex-col gap-16 px-16 pt-16 pb-16">
             <Toggle
               label="Single-key shortcuts"
               description="Letters and symbols pressed on their own, like C, J or S. Shortcuts with ⌘ or Ctrl, the arrows, Enter and Esc always work. Saved in this browser."

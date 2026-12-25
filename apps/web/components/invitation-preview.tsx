@@ -27,7 +27,7 @@ export function InvitationPreview({ workspaceName = 'Acme', className }: Props) 
       )}
     >
       <div className="flex items-center gap-12">
-        <span className="flex size-40 shrink-0 items-center justify-center rounded-8 bg-surface-selected text-section text-accent-text">
+        <span className="flex size-40 shrink-0 items-center justify-center rounded-12 bg-surface-selected text-section text-accent-text">
           {initial}
         </span>
         <span className="min-w-0 truncate text-section text-text-primary">{workspaceName}</span>

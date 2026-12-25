@@ -50,7 +50,7 @@ export function TeamTriageSettings({ teamId }: { teamId: string }) {
   };
 
   return (
-    <section aria-labelledby={headingId} className="flex flex-col gap-12 px-24 pb-24">
+    <section aria-labelledby={headingId} className="flex flex-col gap-12 px-16 pb-16">
       <div className="flex h-44 items-center pt-16">
         <h2 id={headingId} className="text-section text-text-primary">
           Triage and SLA

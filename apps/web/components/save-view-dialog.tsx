@@ -51,7 +51,7 @@ export function SaveViewDialog({
           className={cx(
             levelThree,
             modalMotion,
-            'fixed top-1/2 left-1/2 z-50 w-400 max-w-[calc(100vw-var(--space-16))] -translate-1/2 rounded-12 p-24',
+            'fixed top-1/2 left-1/2 z-50 w-400 max-w-[calc(100vw-var(--space-16))] -translate-1/2 rounded-12 p-16',
           )}
         >
           <Dialog.Title className="text-section text-text-primary">Save as new view</Dialog.Title>

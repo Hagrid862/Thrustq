@@ -119,7 +119,7 @@ export const IssueRow = memo(function IssueRow({
       data-issue-id={issueId}
       data-item-key={itemKey}
       className={cx(
-        'group/row @container relative flex h-row items-center gap-12 rounded-6 px-16 outline-none max-md:h-44',
+        'group/row @container relative flex h-row items-center gap-12 rounded-8 px-16 outline-none max-md:h-44',
         'transition-colors duration-(--motion-hover-out) ease-(--motion-hover-easing) hover:bg-surface-hover hover:duration-(--motion-hover-in)',
         'data-marked:bg-surface-selected data-selected:bg-surface-selected data-selected:outline-1 data-selected:-outline-offset-1 data-selected:outline-accent-focus data-selected:outline-solid',
       )}

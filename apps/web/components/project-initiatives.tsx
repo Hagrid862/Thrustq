@@ -57,7 +57,7 @@ export function ProjectInitiatives({
       ) : (
         <ul aria-label="Initiatives of the project" className="flex flex-col">
           {joined.map((initiative) => (
-            <li key={initiative.id} className="flex items-center gap-12 border-border-default border-b py-8">
+            <li key={initiative.id} className="flex items-center gap-12 py-8">
               <span className="flex min-w-0 flex-1 items-center gap-8">
                 <ProjectGlyph project={initiative} />
                 <Link

@@ -44,6 +44,10 @@
       "$value": "rgb(255 255 255 / 0%)",
       "$type": "color"
     },
+    "chip": {
+      "$value": "rgb(20 24 23 / 7%)",
+      "$type": "color"
+    },
     "chip-hover": {
       "$value": "#EEEFEF",
       "$type": "color"
@@ -313,7 +317,7 @@
   },
   "shadow": {
     "card": {
-      "$value": "0 0 0 1px rgb(16 24 22 / 5%), 0 1px 2px rgb(16 24 22 / 6%), 0 4px 12px rgb(16 24 22 / 5%)",
+      "$value": "0 0 2px rgb(16 24 22 / 12%), 0 1px 3px rgb(16 24 22 / 8%), 0 4px 12px rgb(16 24 22 / 5%)",
       "$type": "shadow"
     },
     "raised": {
@@ -325,7 +329,7 @@
       "$type": "shadow"
     },
     "overlay": {
-      "$value": "0 0 0 1px rgb(16 24 22 / 7%), 0 4px 12px rgb(16 24 22 / 8%), 0 16px 40px rgb(16 24 22 / 16%)",
+      "$value": "0 0 3px rgb(16 24 22 / 14%), 0 4px 12px rgb(16 24 22 / 8%), 0 16px 40px rgb(16 24 22 / 16%)",
       "$type": "shadow"
     }
   }

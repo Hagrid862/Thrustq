@@ -95,13 +95,13 @@ export function IssuePeek({ issueId, workspace, onClose }: Props) {
         'fixed top-60 right-8 bottom-8 z-40 flex w-480 max-w-[calc(100vw-24px)] flex-col rounded-12',
       )}
     >
-      <div className="flex shrink-0 items-center gap-8 border-border-default border-b py-8 pr-8 pl-16">
+      <div className="flex shrink-0 items-center gap-8 py-8 pr-8 pl-16">
         <p className="flex-1 truncate text-small text-text-tertiary">
           {key} in {project.name}
         </p>
         <Link
           href={routes.issue(workspace, hasIssueNumber(issue) ? key : issue.id)}
-          className="flex h-24 items-center gap-4 rounded-4 px-8 text-small-medium text-text-secondary hover:bg-surface-overlay-hover"
+          className="flex h-24 items-center gap-4 rounded-8 px-8 text-small-medium text-text-secondary hover:bg-surface-overlay-hover"
         >
           Open issue
           <IconArrowUpRight aria-hidden size={14} />
@@ -145,7 +145,7 @@ export function IssuePeek({ issueId, workspace, onClose }: Props) {
           )}
         </div>
       </div>
-      <p className="shrink-0 border-border-default border-t px-16 py-8 text-small text-text-tertiary">
+      <p className="shrink-0 px-16 py-8 text-small text-text-tertiary">
         {counted(counts.comments, 'comment')}
         {counts.subIssues > 0 && `, ${counted(counts.subIssues, 'sub-issue')}`}
       </p>

@@ -47,7 +47,7 @@ export function Frame({ title, onClose, children }: { title: string; onClose: ()
           className={cx(
             levelThree,
             modalMotion,
-            'fixed top-1/2 left-1/2 z-50 flex w-560 max-w-[calc(100vw-var(--space-16))] -translate-1/2 flex-col gap-16 rounded-12 p-24',
+            'fixed top-1/2 left-1/2 z-50 flex w-560 max-w-[calc(100vw-var(--space-16))] -translate-1/2 flex-col gap-16 rounded-12 p-16',
             'max-h-[calc(100dvh-var(--space-16))] overflow-y-auto wrap-anywhere',
           )}
         >
@@ -227,7 +227,7 @@ export function DocumentVersionsDialog({
                 type="button"
                 aria-expanded={selected === version.id}
                 onClick={() => setSelected(selected === version.id ? null : version.id)}
-                className="-mx-8 flex min-h-row items-center justify-between gap-8 rounded-6 px-8 text-left text-body text-text-primary hover:bg-surface-overlay-hover max-md:min-h-44"
+                className="-mx-8 flex min-h-row items-center justify-between gap-8 rounded-8 px-8 text-left text-body text-text-primary hover:bg-surface-overlay-hover max-md:min-h-44"
               >
                 <span className="min-w-0 truncate">{fullDate(version.updatedAt)}</span>
                 <span className="shrink-0 text-small text-text-tertiary">{nameOf(users, version.authorId)}</span>
@@ -264,7 +264,7 @@ function VersionText({
   const version = useLoaded<DocumentVersionContent>(() => fetchVersion(documentId, versionId), versionId);
   if (!version?.ok) return <Waiting result={version} />;
   return (
-    <div className="mb-8 flex flex-col gap-8 rounded-6 border border-transparent p-12 shadow-card">
+    <div className="mb-8 flex flex-col gap-8 rounded-12 border border-transparent p-12 shadow-card">
       <p className="m-0 text-body-medium text-text-primary">{version.data.title}</p>
       <div className="max-h-320 overflow-y-auto">
         <MentionMarkdown headingLevel={3} className="text-body text-text-primary">

@@ -267,7 +267,7 @@ function ProjectSettingsPage({ workspaceId, project }: { workspaceId: string; pr
           message={renameProjectMessage}
           renamedToast="Project renamed"
         />
-        <div className="w-480 max-w-full px-24 pb-24">
+        <div className="w-480 max-w-full px-16 pb-16">
           <Field
             label="Prefix"
             hint={`Starts every issue ID, like ${project.prefix}-1. It can't be changed after the project is created.`}
@@ -276,7 +276,7 @@ function ProjectSettingsPage({ workspaceId, project }: { workspaceId: string; pr
           </Field>
         </div>
 
-        <section aria-labelledby="project-access-heading" className="flex flex-col gap-8 px-24 pb-24">
+        <section aria-labelledby="project-access-heading" className="flex flex-col gap-8 px-16 pb-16">
           <div className="flex h-44 items-center justify-between gap-12 pt-16">
             <h2 id="project-access-heading" className="text-section text-text-primary">
               Access
@@ -315,7 +315,7 @@ function ProjectSettingsPage({ workspaceId, project }: { workspaceId: string; pr
         </section>
 
         {isPrivate && !triage && (
-          <section aria-labelledby="project-members-heading" className="flex flex-col gap-8 px-24 pb-24">
+          <section aria-labelledby="project-members-heading" className="flex flex-col gap-8 px-16 pb-16">
             <div className="flex h-44 items-center justify-between gap-12 pt-16">
               <h2
                 ref={rows.headingRef}
@@ -360,13 +360,13 @@ function ProjectSettingsPage({ workspaceId, project }: { workspaceId: string; pr
           </section>
         )}
         {!isPrivate && !triage && (
-          <p className="px-24 pb-24 text-small text-text-tertiary">
+          <p className="px-16 pb-16 text-small text-text-tertiary">
             A public project has no member list. To take someone off it, remove them from the team or make the project
             private.
           </p>
         )}
 
-        <section aria-labelledby="project-archive-heading" className="flex flex-col gap-8 px-24 pb-24">
+        <section aria-labelledby="project-archive-heading" className="flex flex-col gap-8 px-16 pb-16">
           <div className="flex h-44 items-center justify-between gap-12 pt-16">
             <h2 id="project-archive-heading" className="text-section text-text-primary">
               Archive

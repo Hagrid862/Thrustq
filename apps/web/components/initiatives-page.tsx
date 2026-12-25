@@ -52,7 +52,7 @@ export function InitiativesPage({ workspace }: { workspace: string }) {
         title={TITLE}
         views={<InitiativeTabs workspace={workspace} current="initiatives" />}
         actions={
-          <Button size="small" aria-haspopup="dialog" onClick={() => setCreating(true)}>
+          <Button variant="primary" size="small" aria-haspopup="dialog" onClick={() => setCreating(true)}>
             <IconPlus aria-hidden size={14} />
             {/* A phone header has room for the icon only; the name stays. */}
             <span className="max-md:sr-only">New initiative</span>
@@ -62,7 +62,7 @@ export function InitiativesPage({ workspace }: { workspace: string }) {
       <ShellContent>
         <div
           className={cx(
-            'px-24 py-24 max-md:px-16 max-md:py-16',
+            'px-16 py-16 max-md:px-16 max-md:py-16',
             // Centred like the other empty states.
             rows.length === 0 && 'flex min-h-full items-center justify-center',
           )}
@@ -76,7 +76,7 @@ export function InitiativesPage({ workspace }: { workspace: string }) {
               <table className="w-full border-collapse text-body">
                 <caption className="sr-only">Initiatives</caption>
                 <thead>
-                  <tr className="border-border-default border-b">
+                  <tr>
                     {columns.map((column) => (
                       <th
                         key={column}
@@ -114,7 +114,7 @@ const indents = ['', 'pl-24', 'pl-48', 'pl-64', 'pl-80'];
 function Row({ workspace, row }: { workspace: string; row: InitiativeListRow }) {
   const { initiative, health, depth } = row;
   return (
-    <tr className="border-border-default border-b hover:bg-surface-hover">
+    <tr className="hover:bg-surface-hover [&>*:first-child]:rounded-l-8 [&>*:last-child]:rounded-r-8">
       <th scope="row" className="px-8 py-6 text-left font-normal">
         <span className={cx('flex items-center gap-8', indents[depth])}>
           <ProjectGlyph project={initiative} />

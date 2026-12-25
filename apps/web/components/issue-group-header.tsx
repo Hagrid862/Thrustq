@@ -44,7 +44,7 @@ export function IssueGroupHeader({ name, icon, count, expanded, onToggle, locked
           aria-disabled={locked || undefined}
           aria-label={groupLabel(name, count)}
           onClick={onToggle}
-          className="flex h-32 max-md:h-44 w-full items-center gap-8 rounded-6 bg-surface-group-header pr-12 pl-16 text-left -outline-offset-2 transition-colors duration-(--motion-hover-out) ease-(--motion-hover-easing) hover:bg-surface-chip-hover hover:duration-(--motion-hover-in)"
+          className="flex h-32 max-md:h-44 w-full items-center gap-8 rounded-8 bg-surface-group-header pr-12 pl-16 text-left -outline-offset-2 transition-colors duration-(--motion-hover-out) ease-(--motion-hover-easing) hover:bg-surface-chip-hover hover:duration-(--motion-hover-in)"
         >
           {/* One box for every mark (an 8 px dot to a 16 px avatar), so names start at the same x in each grouping. */}
           <span className="flex size-16 shrink-0 items-center justify-center">{icon}</span>

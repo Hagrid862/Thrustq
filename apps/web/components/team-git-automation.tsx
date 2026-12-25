@@ -105,7 +105,7 @@ export function TeamGitAutomation({ teamId }: { teamId: string }) {
   };
 
   return (
-    <section aria-labelledby={headingId} className="flex flex-col gap-12 px-24 pb-24">
+    <section aria-labelledby={headingId} className="flex flex-col gap-12 px-16 pb-16">
       <div className="flex h-44 items-center pt-16">
         <h2 id={headingId} className="text-section text-text-primary">
           Pull request automations
@@ -142,7 +142,7 @@ export function TeamGitAutomation({ teamId }: { teamId: string }) {
           {branches.map((rule, index) => (
             <fieldset
               key={rule.key}
-              className="m-0 flex flex-col gap-8 rounded-6 border border-transparent bg-surface-raised p-12 shadow-card"
+              className="m-0 flex flex-col gap-8 rounded-12 border border-transparent bg-surface-raised p-12 shadow-card"
             >
               <legend className="float-left w-full text-small-medium text-text-secondary">
                 Branch rule {index + 1}

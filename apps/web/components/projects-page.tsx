@@ -95,7 +95,7 @@ export function ProjectsPage({ workspace }: { workspace: string }) {
     <>
       <ShellHeader title={TITLE} />
       <ShellContent>
-        <div className="flex flex-col gap-16 px-24 py-24 max-md:px-16 max-md:py-16">
+        <div className="flex flex-col gap-16 px-16 py-16 max-md:px-16 max-md:py-16">
           <div className="flex flex-wrap items-end gap-12">
             <Field label="Status" className="w-160 max-md:grow">
               <Select
@@ -165,7 +165,7 @@ export function ProjectsPage({ workspace }: { workspace: string }) {
               <table className="w-full border-collapse text-body">
                 <caption className="sr-only">Projects</caption>
                 <thead>
-                  <tr className="border-border-default border-b">
+                  <tr>
                     {columns.map((column) => {
                       const sorted = sort.key === column.key;
                       return (
@@ -207,7 +207,7 @@ const cell = 'whitespace-nowrap px-8 py-6 text-text-secondary';
 function ProjectTableRow({ workspace, row, manages }: { workspace: string; row: ProjectListRow; manages: boolean }) {
   const { project, health } = row;
   return (
-    <tr className="border-border-default border-b hover:bg-surface-hover">
+    <tr className="hover:bg-surface-hover [&>*:first-child]:rounded-l-8 [&>*:last-child]:rounded-r-8">
       <th scope="row" className="px-8 py-6 text-left font-normal">
         <span className="flex items-center gap-8">
           <ProjectGlyph project={project} />

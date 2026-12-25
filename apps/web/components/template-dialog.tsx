@@ -172,7 +172,7 @@ export function TemplateDialog({ template, places, onClose, returnFocus }: Props
           className={cx(
             levelThree,
             modalMotion,
-            'fixed top-1/2 left-1/2 z-50 w-640 max-w-[calc(100vw-var(--space-16))] -translate-1/2 rounded-12 p-24',
+            'fixed top-1/2 left-1/2 z-50 w-640 max-w-[calc(100vw-var(--space-16))] -translate-1/2 rounded-12 p-16',
             'max-h-[calc(100dvh-var(--space-16))] overflow-y-auto wrap-anywhere',
           )}
         >
@@ -267,7 +267,7 @@ export function TemplateDialog({ template, places, onClose, returnFocus }: Props
                 Sub-issues
               </h3>
               {form.subIssues.map((sub, index) => (
-                <div key={sub.key} className="flex flex-col gap-8 rounded-6 border border-transparent p-8 shadow-card">
+                <div key={sub.key} className="flex flex-col gap-8 rounded-12 border border-transparent p-8 shadow-card">
                   <div className="flex items-center gap-8">
                     <TextInput
                       aria-label={`Sub-issue ${index + 1} title`}

@@ -246,7 +246,7 @@ function PanelContent({
       </div>
       {groupsUsed && <FilterGroupsDialog state={state} scope={scope} open={groupsOpen} onOpenChange={setGroupsOpen} />}
       {overlay && (
-        <div className="-mx-4 shrink-0 border-border-default border-t px-12 py-8">
+        <div className="-mx-4 shrink-0 px-12 py-8">
           <Button variant="primary" className="w-full max-md:h-44" onClick={onClose}>
             {showIssuesLabel(matchCount)}
           </Button>

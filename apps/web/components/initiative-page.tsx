@@ -142,7 +142,7 @@ function Initiative({
         }
       />
       <ShellContent>
-        <div className="flex w-full max-w-960 flex-col gap-32 px-24 py-24 max-md:px-16">
+        <div className="flex w-full max-w-960 flex-col gap-32 px-16 py-16 max-md:px-16">
           <div className="flex flex-wrap items-center gap-16">
             {health ? (
               <HealthBadge health={health} />
@@ -265,10 +265,7 @@ function SubInitiatives({
       ) : (
         <ul className="m-0 flex list-none flex-col p-0">
           {rows.map((row) => (
-            <li
-              key={row.initiative.id}
-              className="flex items-center gap-12 border-border-default border-b py-8 text-body"
-            >
+            <li key={row.initiative.id} className="flex items-center gap-12 py-8 text-body">
               <span className="flex min-w-0 flex-1 items-center gap-8">
                 <ProjectGlyph project={row.initiative} />
                 <Link

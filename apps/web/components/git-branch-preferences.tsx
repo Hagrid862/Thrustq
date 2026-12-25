@@ -21,7 +21,7 @@ const CHOICES: readonly { action: BranchCopyAction; label: string; description: 
 export function GitBranchPreferences() {
   const headingId = useId();
   return (
-    <section aria-labelledby={headingId} className="flex max-w-480 flex-col gap-12 px-24 pt-8 pb-24">
+    <section aria-labelledby={headingId} className="flex max-w-480 flex-col gap-12 px-16 pt-8 pb-16">
       <h2 id={headingId} className="m-0 text-body-medium text-text-primary">
         Copy git branch name
       </h2>

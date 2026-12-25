@@ -62,7 +62,7 @@ export function IssueView({ workspace, issueRef }: Props) {
  * below 1536 the main column starts the same 24 from the left. Wider than that the main column is centred in its space.
  */
 const grid =
-  'grid w-full grid-cols-1 gap-x-20 gap-y-16 p-24 max-md:gap-y-12 max-md:px-16 max-md:py-16 lg:grid-cols-[minmax(0,1fr)_301px] lg:grid-rows-[auto_auto_auto_1fr]';
+  'grid w-full grid-cols-1 gap-x-20 gap-y-16 p-16 max-md:gap-y-12 max-md:px-16 max-md:py-16 lg:grid-cols-[minmax(0,1fr)_301px] lg:grid-rows-[auto_auto_auto_1fr]';
 
 /** One block of the main column. */
 const mainColumn = 'lg:col-start-1 lg:w-full lg:max-w-760 2xl:justify-self-center';
@@ -128,7 +128,7 @@ function IssuePage({ workspace, issue }: { workspace: string; issue: SyncRow<'is
           <IssueProperties
             issue={issue}
             workspace={workspace}
-            className="lg:col-start-2 lg:row-span-4 lg:row-start-1 lg:self-start lg:rounded-8 lg:border lg:border-transparent lg:bg-surface-raised lg:p-8 lg:shadow-card"
+            className="lg:col-start-2 lg:row-span-4 lg:row-start-1 lg:self-start lg:rounded-12 lg:border lg:border-transparent lg:bg-surface-raised lg:p-8 lg:shadow-card"
           />
           <div className={mainColumn}>
             <IssueDescription issue={issue} />
@@ -163,7 +163,7 @@ function IssueSkeleton() {
             </div>
             <div
               aria-hidden
-              className="flex flex-col lg:col-start-2 lg:self-start lg:rounded-8 lg:border lg:border-transparent lg:bg-surface-raised lg:p-8 lg:shadow-card"
+              className="flex flex-col lg:col-start-2 lg:self-start lg:rounded-12 lg:border lg:border-transparent lg:bg-surface-raised lg:p-8 lg:shadow-card"
             >
               <SkeletonRow title="short" />
               <SkeletonRow title="short" />

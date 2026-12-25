@@ -747,7 +747,7 @@ export function MarkdownEditor({
           }}
           className={cx(
             'block max-h-480 min-h-120 w-full resize-none overflow-y-auto px-12 py-8 field-sizing-content',
-            'rounded-6 border border-border-input bg-surface-raised text-reading text-text-primary placeholder:text-text-tertiary',
+            'rounded-8 border border-border-input bg-surface-raised text-reading text-text-primary placeholder:text-text-tertiary',
             'transition-colors duration-(--motion-hover-out) ease-(--motion-hover-easing) hover:duration-(--motion-hover-in)',
             'enabled:not-aria-invalid:hover:border-text-tertiary aria-invalid:border-danger-text',
             'disabled:border-border-default disabled:text-text-disabled disabled:placeholder:text-text-disabled',
@@ -800,7 +800,7 @@ export function MarkdownEditor({
         <section
           id={previewId}
           aria-label="Preview"
-          className="max-h-480 min-h-120 overflow-y-auto rounded-6 border border-transparent bg-surface-raised px-12 py-8 shadow-card"
+          className="max-h-480 min-h-120 overflow-y-auto rounded-12 border border-transparent bg-surface-raised px-12 py-8 shadow-card"
         >
           {value.trim() ? (
             <Preview headingLevel={headingLevel} onToggleTask={editable ? toggleTask : undefined}>

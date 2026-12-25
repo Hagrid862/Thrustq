@@ -277,7 +277,7 @@ export function BoardColumn({
       role="group"
       aria-labelledby={headingId}
       className={cx(
-        'flex h-full w-300 shrink-0 flex-col gap-8 rounded-8 p-8 transition-colors duration-(--motion-hover-out)',
+        'flex h-full w-300 shrink-0 flex-col gap-8 rounded-12 p-8 transition-colors duration-(--motion-hover-out)',
         targeted && 'bg-surface-selected',
       )}
       data-status={grouping === 'status' ? (group.status?.category ?? value) : undefined}

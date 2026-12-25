@@ -36,7 +36,7 @@ export function TimeChoiceDialog({ title, open, onClose, onPick, current }: Time
           className={cx(
             levelThree,
             modalMotion,
-            'fixed top-1/2 left-1/2 z-50 w-400 max-w-[calc(100vw-var(--space-16))] -translate-1/2 rounded-12 p-24',
+            'fixed top-1/2 left-1/2 z-50 w-400 max-w-[calc(100vw-var(--space-16))] -translate-1/2 rounded-12 p-16',
             'max-h-[calc(100dvh-var(--space-16))] overflow-y-auto',
           )}
         >
@@ -84,7 +84,7 @@ function Choices({ onPick, onClose, current }: Pick<TimeChoiceDialogProps, 'onPi
           min={toLocalInput(now)}
           value={own}
           onChange={(event) => setOwn(event.target.value)}
-          className="min-w-0 flex-1 rounded-6 border border-border-input h-button bg-transparent px-8 text-body text-text-primary"
+          className="min-w-0 flex-1 rounded-8 border border-border-input h-input bg-surface-raised px-8 text-body text-text-primary"
         />
         <Button type="submit" variant="secondary" aria-disabled={!valid || undefined}>
           Set

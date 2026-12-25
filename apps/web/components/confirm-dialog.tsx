@@ -142,7 +142,7 @@ export function ConfirmDialog({
           className={cx(
             levelThree,
             modalMotion,
-            'fixed top-1/2 left-1/2 z-50 w-400 max-w-[calc(100vw-var(--space-16))] -translate-1/2 rounded-12 p-24',
+            'fixed top-1/2 left-1/2 z-50 w-400 max-w-[calc(100vw-var(--space-16))] -translate-1/2 rounded-12 p-16',
             // A long name wraps, and what is taller than the window scrolls, so both buttons stay reachable.
             'max-h-[calc(100dvh-var(--space-16))] overflow-y-auto wrap-anywhere',
           )}
@@ -151,7 +151,7 @@ export function ConfirmDialog({
           <Parts.Description render={<div />} className="mt-8 text-reading text-text-secondary">
             {children}
           </Parts.Description>
-          <div className="mt-24 flex flex-wrap items-center justify-end gap-x-8 gap-y-20">
+          <div className="mt-16 flex flex-wrap items-center justify-end gap-x-8 gap-y-20">
             {unavailable && (
               <p id={noteId} className="mr-auto text-small text-text-tertiary">
                 {unavailable}

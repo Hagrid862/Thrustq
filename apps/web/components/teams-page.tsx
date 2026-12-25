@@ -60,7 +60,7 @@ export function TeamsPage({ workspace }: { workspace: string }) {
       <ShellHeader title={TITLE} actions={manages ? <NewTeam workspace={workspace} /> : undefined} />
       <ShellContent>
         {rows.length === 0 ? (
-          <p className="p-24 text-body text-text-tertiary">
+          <p className="p-16 text-body text-text-tertiary">
             You're not in a team yet. Ask an owner or admin to add you.
           </p>
         ) : (
@@ -115,7 +115,7 @@ function TeamRow({
   return (
     <li
       aria-label={team.name}
-      className={cx('flex min-h-44 items-center gap-12 rounded-6 pr-8 pl-12 hover:bg-surface-hover', sub && 'ml-24')}
+      className={cx('flex min-h-44 items-center gap-12 rounded-8 pr-8 pl-12 hover:bg-surface-hover', sub && 'ml-24')}
     >
       <div className="flex min-w-0 flex-1 items-center gap-8">
         <Link
@@ -155,7 +155,7 @@ function TeamRow({
         <Link
           href={routes.teamSettings(workspace, team.id)}
           aria-label={`Settings of ${team.name}`}
-          className="grid size-24 shrink-0 place-items-center rounded-6 text-text-tertiary hover:text-text-secondary focus-visible:outline-2 focus-visible:outline-accent-focus focus-visible:outline-solid max-md:size-44"
+          className="grid size-24 shrink-0 place-items-center rounded-8 text-text-tertiary hover:text-text-secondary focus-visible:outline-2 focus-visible:outline-accent-focus focus-visible:outline-solid max-md:size-44"
         >
           <Icon as={IconSettings} />
         </Link>

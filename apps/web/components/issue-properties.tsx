@@ -162,7 +162,7 @@ function Row({ name, children }: { name: string; children: ReactNode }) {
 }
 
 const valueClass =
-  'flex h-menu-item w-full min-w-0 items-center gap-8 rounded-6 max-md:h-44 px-8 text-left text-body -outline-offset-2 transition-colors duration-(--motion-hover-out) ease-(--motion-hover-easing) hover:bg-surface-chip-hover hover:duration-(--motion-hover-in) aria-expanded:bg-surface-selected disabled:text-text-disabled';
+  'flex h-menu-item w-full min-w-0 items-center gap-8 rounded-8 max-md:h-44 px-8 text-left text-body -outline-offset-2 transition-colors duration-(--motion-hover-out) ease-(--motion-hover-easing) hover:bg-surface-chip-hover hover:duration-(--motion-hover-in) aria-expanded:bg-surface-selected disabled:text-text-disabled';
 
 type ValueButtonProps = {
   name: string;
@@ -397,7 +397,7 @@ function DueDate({ issueId, value }: { issueId: string; value: string | null }) 
           }}
           onChange={(event) => change(event.currentTarget.value)}
           className={cx(
-            'h-menu-item min-w-0 flex-1 rounded-6 bg-transparent max-md:h-44 text-body -outline-offset-2 hover:bg-surface-chip-hover disabled:text-text-disabled',
+            'h-menu-item min-w-0 flex-1 rounded-8 bg-transparent max-md:h-44 text-body -outline-offset-2 hover:bg-surface-chip-hover disabled:text-text-disabled',
             draft ? 'text-text-primary' : 'text-text-tertiary',
           )}
         />

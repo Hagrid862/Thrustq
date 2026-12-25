@@ -160,7 +160,7 @@ function TemplateRow({
   const actions = `Actions for ${template.name}`;
 
   return (
-    <li className="flex min-h-44 items-center gap-8 rounded-6 px-8 hover:bg-surface-hover">
+    <li className="flex min-h-44 items-center gap-8 rounded-8 px-8 hover:bg-surface-hover">
       <div className="flex min-w-0 flex-1 flex-col">
         <span className="truncate text-body text-text-primary">{template.name}</span>
         {summary && <span className="truncate text-small text-text-tertiary">{summary}</span>}

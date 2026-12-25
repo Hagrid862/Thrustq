@@ -91,7 +91,7 @@ export function TeamStatusSettings({ teamId }: { teamId: string }) {
   };
 
   return (
-    <section aria-labelledby={headingId} className="flex flex-col gap-12 px-24 pb-24">
+    <section aria-labelledby={headingId} className="flex flex-col gap-12 px-16 pb-16">
       <div className="flex h-44 items-center pt-16">
         <h2 ref={heading} tabIndex={-1} id={headingId} className="text-section text-text-primary">
           Statuses
@@ -244,7 +244,7 @@ function StatusFormDialog({ teamId, target, onClose }: { teamId: string; target:
           className={cx(
             levelThree,
             modalMotion,
-            'fixed top-1/2 left-1/2 z-50 w-400 max-w-[calc(100vw-var(--space-16))] -translate-1/2 rounded-12 p-24',
+            'fixed top-1/2 left-1/2 z-50 w-400 max-w-[calc(100vw-var(--space-16))] -translate-1/2 rounded-12 p-16',
             'max-h-[calc(100dvh-var(--space-16))] overflow-y-auto wrap-anywhere',
           )}
         >

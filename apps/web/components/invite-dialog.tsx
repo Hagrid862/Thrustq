@@ -79,7 +79,7 @@ export function InviteDialog({ open, onOpenChange, scope, returnFocus }: Props) 
           className={cx(
             levelThree,
             modalMotion,
-            'fixed top-1/2 left-1/2 z-50 max-h-[calc(100dvh-var(--space-16))] w-400 max-w-[calc(100vw-var(--space-16))] -translate-1/2 overflow-y-auto rounded-12 p-24',
+            'fixed top-1/2 left-1/2 z-50 max-h-[calc(100dvh-var(--space-16))] w-400 max-w-[calc(100vw-var(--space-16))] -translate-1/2 overflow-y-auto rounded-12 p-16',
           )}
         >
           <InviteForm scope={scope} locked={locked} onClose={() => onOpenChange(false)} />
@@ -317,7 +317,7 @@ function InviteForm({
             ))}
           </p>
         )}
-        <div className="flex flex-col gap-8 border-t border-border-default pt-16">
+        <div className="flex flex-col gap-8 pt-8">
           <div className="flex items-center justify-between gap-12">
             <p className="min-w-0 text-small text-text-secondary">No address yet? Share a link instead.</p>
             <Button
@@ -351,7 +351,7 @@ function InviteForm({
           )}
         </div>
       </div>
-      <div className="mt-24 flex items-center justify-end gap-8">
+      <div className="mt-16 flex items-center justify-end gap-8">
         {note && (
           <p id={noteId} role={lostConnection ? 'status' : undefined} className="mr-auto text-small text-text-tertiary">
             {note}

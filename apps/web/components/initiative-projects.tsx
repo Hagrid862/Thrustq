@@ -67,7 +67,7 @@ function ProjectRow({
     if (failure) toast(failure);
   };
   return (
-    <li className="flex flex-wrap items-center gap-12 border-border-default border-b py-8">
+    <li className="flex flex-wrap items-center gap-12 py-8">
       <span className="flex min-w-160 flex-1 items-center gap-8">
         <ProjectGlyph project={project} />
         <Link

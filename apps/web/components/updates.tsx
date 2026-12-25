@@ -228,7 +228,7 @@ function UpdateEntry({
   };
 
   return (
-    <li className="flex flex-col gap-8 rounded-8 border border-transparent bg-surface-raised p-12 shadow-card">
+    <li className="flex flex-col gap-8 rounded-12 border border-transparent bg-surface-raised p-12 shadow-card">
       <div className="flex flex-wrap items-center gap-8">
         <Avatar aria-hidden name={name} userId={update.author_id} size={18} />
         <span className="text-body-medium text-text-primary">{name}</span>

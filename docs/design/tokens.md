@@ -27,6 +27,7 @@ Ratio column: against `surface/panel` (for borders: on panel / bg / raised).
 | `surface/overlay-hover` | `#262A2A` (1.09 vs overlay) | `#F0F1F1` (1.13) | Hover and keyboard-active item inside a level-3 surface (picker, menu, command menu). `surface/hover` and `surface/selected` are only 1.05:1 on the dark overlay. `text/tertiary` on it 4.65 / 4.66 |
 | `surface/overlay-pressed` | `#2A2E2E` (1.15 vs overlay) | `#E9EBEB` (1.20) | Pressed fill: items on a level-3 surface, secondary and text buttons. Text on it is `text/secondary` (5.90 / 5.45), not tertiary (4.40 / 4.40). `label/green` on it 3.00 in light |
 | `surface/control` | `rgb(255 255 255 / 4%)` | `rgb(255 255 255 / 0%)` | Resting fill of secondary buttons and other controls with `shadow/control` and no fill of their own. In dark the soft shadow alone does not show them; in light it does |
+| `surface/chip` | `text/primary` at 7 % | `text/primary` at 7 % | The one chip fill: label, filter, count and reaction chips, keycaps, disabled secondary buttons. No border and no shadow |
 | `surface/chip-hover` | `#252929` | `#EEEFEF` | Hover fill of filter chips, list group headers, editable cells and issue properties. 1.15 against `surface/raised` in both modes; `text/tertiary` on it 4.71 / 4.57 |
 | `surface/skeleton` | `#313636` (1.49) | `#D5D8D8` (1.43) | Skeleton bars on the panel (`skeleton/row`). Decorative placeholders, about 1.5:1 so they read as "loading" without a border token |
 | `border/default` | `#1F2222` (1.14 / 1.23 / 1.06) | `#E8EAEA` (1.21 / 1.11 / 1.21) | Dividers and chip-label edges. Very faint on purpose; card edges come from the shadows |
@@ -76,6 +77,9 @@ Ratios: lowest over all 7 surfaces; on panel; on selected.
 | 17.01 / 1.08 | 15.31 / 1.20 | 13.21 / 1.39 | 11.08 / 1.65 | 9.12 / 2.01 | 6.90 / 2.65 | 4.83 / 3.80 | 3.30 / 5.55 | 2.35 / 7.80 | 1.55 / 11.80 | 1.11 / 16.56 |
 
 **Rules**
+- One spacing inside surfaces: 16 px (dialogs, boxed sections, page content).
+- One set of tabs: link tabs and `segmented/control` share a `surface/hover` track with the chosen item raised on it (`components/tabs.ts`).
+- Lists and tables have no row dividers; the hover fill and spacing separate the rows. Dividers stay between menu sections and in charts and written content.
 - Use the semantic tokens (`accent/text`, `accent/button`, `accent/on-button`, `accent/focus`) in components, not ramp steps.
 - Dark: accent text 300, primary button 400 with dark text, focus 400.
 - Light: accent text 700, primary button 700 with white text, focus 600.
@@ -153,15 +157,15 @@ Ratios on panel / selected / bg.
 
 ## Radii
 
-**Concentric rule:** inner radius = outer radius − padding (a 12 px card with 6 px padding holds 6 px controls). No corner smoothing on the web.
+**Concentric rule:** inner radius = outer radius − padding (a 12 px menu with 4 px padding holds 8 px items). No corner smoothing on the web.
 
 | Token | Value | Use |
 | --- | --- | --- |
-| `radius/4` | 4 | Keycap |
-| `radius/6` | 6 | Button, input, row highlight, group header, chip |
-| `radius/8` | 8 | Menu, popover, board card |
-| `radius/12` | 12 | Header card, content card, dialog, command menu |
-| `radius/full` | 999 | Avatar, badge, pill |
+| `radius/4` | 4 | Keycap, checkbox, the focus ring of a link in text |
+| `radius/6` | 6 | A segment inside a tab track |
+| `radius/8` | 8 | Controls and rows: button, input, select, tab track, menu item, list row, group header, sidebar item, tooltip |
+| `radius/12` | 12 | Surfaces: header and content cards, board card, boxed section, menu, popover, picker, toast, dialog, command menu |
+| `radius/full` | 999 | Chips, avatar, badge |
 
 ## Sizes
 
@@ -189,7 +193,7 @@ Sizes marked "—" have no Figma variable yet. Add one before a second component
 
 ## Elevation
 
-Four opaque levels, told apart by **shadows** more than by borders. In dark they are drop shadows only, with no light ring or inset highlight, so a surface stands out by its fill. In light `shadow/card` and `shadow/overlay` start with a faint 1 px ring; `shadow/control` and `shadow/raised` have none.
+Four opaque levels, told apart by **shadows** more than by borders. In dark they are drop shadows only, with no light ring or inset highlight, so a surface stands out by its fill. No shadow has a 1 px ring, in either mode.
 
 | Level | Surface | Shadow | Used for |
 | --- | --- | --- | --- |
@@ -202,10 +206,10 @@ Four opaque levels, told apart by **shadows** more than by borders. In dark they
 
 | Shadow | Dark | Light |
 | --- | --- | --- |
-| `shadow/card` | `0 1px 3px rgb(0 0 0 / 50%), 0 4px 12px rgb(0 0 0 / 35%)` | `0 0 0 1px rgb(16 24 22 / 5%), 0 1px 2px rgb(16 24 22 / 6%), 0 4px 12px rgb(16 24 22 / 5%)` |
+| `shadow/card` | `0 1px 3px rgb(0 0 0 / 50%), 0 4px 12px rgb(0 0 0 / 35%)` | `0 0 2px rgb(16 24 22 / 12%), 0 1px 3px rgb(16 24 22 / 8%), 0 4px 12px rgb(16 24 22 / 5%)` |
 | `shadow/raised` | `0 2px 6px rgb(0 0 0 / 50%), 0 10px 24px rgb(0 0 0 / 55%)` | `0 0 3px rgb(16 24 22 / 14%), 0 2px 4px rgb(16 24 22 / 6%), 0 8px 20px rgb(16 24 22 / 9%)` |
 | `shadow/control` | `0 1px 3px rgb(0 0 0 / 55%)` | `0 0 2px rgb(16 24 22 / 14%), 0 1px 3px rgb(16 24 22 / 10%)` |
-| `shadow/overlay` | `0 4px 12px rgb(0 0 0 / 40%), 0 16px 40px rgb(0 0 0 / 60%)` | `0 0 0 1px rgb(16 24 22 / 7%), 0 4px 12px rgb(16 24 22 / 8%), 0 16px 40px rgb(16 24 22 / 16%)` |
+| `shadow/overlay` | `0 4px 12px rgb(0 0 0 / 40%), 0 16px 40px rgb(0 0 0 / 60%)` | `0 0 3px rgb(16 24 22 / 14%), 0 4px 12px rgb(16 24 22 / 8%), 0 16px 40px rgb(16 24 22 / 16%)` |
 
 Figma has not been updated: it still has the effect styles `shadow/card-light`, `shadow/overlay` and `shadow/overlay-light` with the old values, and no `shadow/card`, `shadow/raised` or `shadow/control`.
 

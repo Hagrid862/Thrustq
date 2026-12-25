@@ -31,7 +31,7 @@ export function LabelChip({ color, children, className, ...rest }: Props) {
   return (
     <span
       className={cx(
-        'inline-flex h-20 max-w-full shrink-0 items-center gap-6 rounded-full border border-border-default pr-8 pl-6 text-small text-text-secondary',
+        'inline-flex h-20 max-w-full shrink-0 items-center gap-6 rounded-full border border-transparent bg-surface-chip pr-8 pl-6 text-small text-text-secondary',
         className,
       )}
       {...rest}

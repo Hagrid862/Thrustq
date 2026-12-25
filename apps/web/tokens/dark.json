@@ -44,6 +44,10 @@
       "$value": "rgb(255 255 255 / 4%)",
       "$type": "color"
     },
+    "chip": {
+      "$value": "rgb(236 239 238 / 7%)",
+      "$type": "color"
+    },
     "chip-hover": {
       "$value": "#252929",
       "$type": "color"

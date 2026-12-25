@@ -103,7 +103,7 @@ export function CreateTeamDialog({ open, onOpenChange, onCreated, returnFocus, r
           className={cx(
             levelThree,
             modalMotion,
-            'fixed top-1/2 left-1/2 z-50 max-h-[calc(100dvh-var(--space-16))] w-400 max-w-[calc(100vw-var(--space-16))] -translate-1/2 overflow-y-auto rounded-12 p-24',
+            'fixed top-1/2 left-1/2 z-50 max-h-[calc(100dvh-var(--space-16))] w-400 max-w-[calc(100vw-var(--space-16))] -translate-1/2 overflow-y-auto rounded-12 p-16',
           )}
         >
           <CreateTeamForm
@@ -351,7 +351,7 @@ function CreateTeamForm({
           </div>
         )}
       </div>
-      <div className="mt-24 flex items-center justify-end gap-8">
+      <div className="mt-16 flex items-center justify-end gap-8">
         {note && (
           <p id={noteId} role={lostConnection ? 'status' : undefined} className="mr-auto text-small text-text-tertiary">
             {note}

@@ -58,7 +58,7 @@ export function GithubPage() {
       <>
         <ShellHeader title={TITLE} />
         <ShellContent>
-          <div className="flex max-w-760 flex-col gap-32 p-24">
+          <div className="flex max-w-760 flex-col gap-32 p-16">
             <Connection />
             <BranchFormat />
             <SentryConnection />

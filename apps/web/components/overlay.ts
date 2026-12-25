@@ -18,7 +18,7 @@ export const levelThree =
  * The level-3 surface every popover, menu and picker shares (components.md): level 3 with
  * `radius/8`. Width and padding are the component's own.
  */
-export const overlaySurface = `rounded-8 ${levelThree}`;
+export const overlaySurface = `rounded-12 ${levelThree}`;
 
 /**
  * Enter and exit of menus, pickers and popovers (tokens.md, Motion): opacity and scale .98 → 1,
@@ -50,7 +50,7 @@ export const scrimClass =
  * outline to the hover fill, so it never depends on the tint alone. Disabled is `text/disabled`.
  */
 export const overlayItemClass = cx(
-  'group/item flex h-menu-item max-md:h-44 cursor-default select-none items-center gap-8 rounded-4 px-8 text-body text-text-primary outline-none',
+  'group/item flex h-menu-item max-md:h-44 cursor-default select-none items-center gap-8 rounded-8 px-8 text-body text-text-primary outline-none',
   'not-data-disabled:hover:bg-surface-overlay-hover not-data-disabled:active:bg-surface-overlay-pressed',
   'data-highlighted:bg-surface-overlay-hover data-highlighted:outline-1 data-highlighted:outline-accent-focus data-highlighted:-outline-offset-1 data-highlighted:outline-solid',
   'data-disabled:text-text-disabled',

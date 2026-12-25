@@ -155,13 +155,13 @@ function RefusedChangeDialog({ change, focusAfter, onClose }: DialogProps) {
           initialFocus={closeRef}
           className={`${levelThree} ${modalMotion} fixed top-1/2 left-1/2 z-50 flex max-h-[calc(100dvh-var(--space-16))] w-480 max-w-[calc(100vw-var(--space-16))] -translate-1/2 flex-col rounded-12 wrap-anywhere`}
         >
-          <Dialog.Title className="px-24 pt-24 text-section text-text-primary">A change couldn’t be sent</Dialog.Title>
+          <Dialog.Title className="px-16 pt-16 text-section text-text-primary">A change couldn’t be sent</Dialog.Title>
           {/* Scrolls when the text is long, so Close and Discard stay in reach; focusable to scroll by keyboard. */}
           <section
             aria-label="Changes"
             // biome-ignore lint/a11y/noNoninteractiveTabindex: a scrolling region needs the keyboard
             tabIndex={0}
-            className="flex min-h-0 flex-col gap-16 overflow-y-auto px-24 py-8"
+            className="flex min-h-0 flex-col gap-16 overflow-y-auto px-16 py-8"
           >
             <Dialog.Description className="text-reading text-text-secondary">
               The server won’t accept this change, so nothing after it has been sent. Copy any text you want to keep,
@@ -190,7 +190,7 @@ function RefusedChangeDialog({ change, focusAfter, onClose }: DialogProps) {
                   : `${waiting} other changes are waiting. They are sent after that.`}
             </p>
           </section>
-          <div className="flex flex-wrap items-center justify-end gap-8 px-24 pt-16 pb-24">
+          <div className="flex flex-wrap items-center justify-end gap-8 px-16 pt-16 pb-16">
             <Button ref={closeRef} variant="secondary" onClick={onClose}>
               Close
             </Button>

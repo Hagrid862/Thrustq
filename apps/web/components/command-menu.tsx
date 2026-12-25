@@ -243,7 +243,7 @@ export function CommandMenu({ registry, initialStep, open, onOpenChange }: Props
           )}
         >
           <Dialog.Title className="sr-only">Command menu</Dialog.Title>
-          <div className="flex h-command-input shrink-0 items-center gap-12 border-border-default border-b px-16">
+          <div className="flex h-command-input shrink-0 items-center gap-12 px-16">
             <Icon as={IconSearch} className="shrink-0 text-text-tertiary" />
             {step && canGoBack && (
               <button
@@ -251,7 +251,7 @@ export function CommandMenu({ registry, initialStep, open, onOpenChange }: Props
                 // The name starts with the visible step title (axe `label-content-name-mismatch`, #477).
                 aria-label={`${step.title}, back`}
                 onClick={back}
-                className="flex h-24 shrink-0 items-center gap-4 rounded-4 bg-surface-overlay-hover pr-4 pl-8 text-small-medium text-text-secondary outline-none hover:bg-surface-overlay-pressed hover:text-text-primary active:bg-surface-overlay-pressed active:text-text-primary focus-visible:outline-2 focus-visible:outline-accent-focus focus-visible:outline-offset-2 focus-visible:outline-solid"
+                className="flex h-24 shrink-0 items-center gap-4 rounded-full bg-surface-chip pr-4 pl-8 text-small-medium text-text-secondary outline-none hover:bg-surface-overlay-pressed hover:text-text-primary active:bg-surface-overlay-pressed active:text-text-primary focus-visible:outline-2 focus-visible:outline-accent-focus focus-visible:outline-offset-2 focus-visible:outline-solid"
               >
                 {step.title}
                 <Icon as={IconX} size={14} />
@@ -331,7 +331,7 @@ export function CommandMenu({ registry, initialStep, open, onOpenChange }: Props
 
           <div
             aria-hidden
-            className="flex h-35 shrink-0 items-center gap-16 border-border-default border-t px-16 text-small text-text-tertiary max-md:hidden"
+            className="flex h-35 shrink-0 items-center gap-16 px-16 text-small text-text-tertiary max-md:hidden"
           >
             <Hint keycap={<Kbd>{'↑↓'}</Kbd>}>Navigate</Hint>
             <Hint keycap={<Kbd>{'Enter'}</Kbd>}>Select</Hint>

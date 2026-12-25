@@ -239,7 +239,7 @@ export function IssueComment({ comment, myId, open, onReply, onResolve, replies 
       aria-label={`${comment.parent_id === null ? 'Comment' : 'Reply'} by ${name}`}
       data-highlighted={highlighted || undefined}
       className={cx(
-        'group/comment flex items-start gap-12 rounded-6 p-8 [contain:layout_style]',
+        'group/comment flex items-start gap-12 rounded-8 p-8 [contain:layout_style]',
         highlighted && 'bg-surface-selected',
         editing && 'relative z-10 focus-within:z-20',
       )}

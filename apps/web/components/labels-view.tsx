@@ -180,7 +180,7 @@ function Groups({ list, ...props }: RowProps & { list: LabelList }) {
 function LabelRow({ label, ...props }: RowProps & { label: SyncRow<'label'> }) {
   const count = props.counts.get(label.id) ?? 0;
   return (
-    <li className="flex min-h-44 items-center gap-8 rounded-6 px-8 hover:bg-surface-hover">
+    <li className="flex min-h-44 items-center gap-8 rounded-8 px-8 hover:bg-surface-hover">
       <LabelDot color={label.color} />
       <span className="max-w-[40%] truncate text-body text-text-primary">{label.name}</span>
       <span className="min-w-0 flex-1 truncate text-small text-text-tertiary">{label.description}</span>

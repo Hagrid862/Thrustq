@@ -16,7 +16,7 @@ type Props = {
 export function MemberSearch({ query, onQueryChange, found }: Props) {
   const searching = query.trim() !== '';
   return (
-    <div className="flex max-w-760 flex-col gap-8 px-24 pt-24">
+    <div className="flex max-w-760 flex-col gap-8 px-16 pt-16">
       <TextInput
         type="search"
         aria-label="Search members"

@@ -46,7 +46,7 @@ export function DateRangeFields({ name, value, onChange }: Props) {
   };
 
   const field = (label: string, text: string, onText: (next: string) => void) => (
-    <label className="flex h-30 items-center gap-8 px-8 text-body text-text-secondary max-md:h-44">
+    <label className="flex min-h-36 items-center gap-8 px-8 text-body text-text-secondary max-md:h-44">
       <span className="w-32 shrink-0">{label}</span>
       <input
         type="date"
@@ -55,7 +55,7 @@ export function DateRangeFields({ name, value, onChange }: Props) {
         value={text}
         onChange={(event) => onText(event.currentTarget.value)}
         className={cx(
-          'h-menu-item min-w-0 flex-1 rounded-6 bg-transparent text-body -outline-offset-2 hover:bg-surface-hover max-md:h-44',
+          'h-menu-item min-w-0 flex-1 rounded-8 border border-border-input bg-surface-raised px-8 text-body max-md:h-44',
           text ? 'text-text-primary' : 'text-text-tertiary',
         )}
       />

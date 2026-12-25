@@ -374,7 +374,7 @@ const baseComponents: Components = {
         alt={alt ?? ''}
         loading="lazy"
         draggable={false}
-        className="inline-block h-auto max-h-480 max-w-full rounded-6"
+        className="inline-block h-auto max-h-480 max-w-full rounded-8"
       />
     );
     if (node?.properties.dataLinked) return image;

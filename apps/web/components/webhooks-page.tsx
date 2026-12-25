@@ -1,5 +1,6 @@
 'use client';
 
+import { IconPlus } from '@tabler/icons-react';
 import { WEBHOOK_EDITOR_NOT_OWNER_REASON, type Webhook } from '@thrustq/shared';
 import { useEffect, useRef, useState } from 'react';
 import { useStoreStatus, useTeams, useUser, useWorkspaceRole } from '../lib/store';
@@ -107,13 +108,19 @@ function Webhooks({ userId }: { userId: string }) {
       <ShellHeader
         title={TITLE}
         actions={
-          <Button type="button" onClick={(event) => open({ kind: 'create' }, event)}>
+          <Button
+            type="button"
+            variant="primary"
+            size="small"
+            icon={IconPlus}
+            onClick={(event) => open({ kind: 'create' }, event)}
+          >
             Create webhook
           </Button>
         }
       />
       <ShellContent>
-        <div className="flex max-w-760 flex-col gap-16 p-24">
+        <div className="flex max-w-760 flex-col gap-16 p-16">
           <p className="m-0 max-w-560 text-reading text-text-secondary">
             A webhook sends a signed request to an address of yours, or a message to a Slack, Discord or Teams channel,
             when something happens in the workspace, or in one team. It sees what the owner who made it sees.
@@ -326,10 +333,7 @@ function WebhookItem({
 
   const inert = busy || undefined;
   return (
-    <li
-      data-row={webhook.id}
-      className="flex flex-col gap-8 border-border-default border-b py-12 first:pt-0 last:border-b-0"
-    >
+    <li data-row={webhook.id} className="flex flex-col gap-8 py-12 first:pt-0 last:border-b-0">
       <div className="flex min-w-0 flex-col gap-2">
         <h2 className="m-0 truncate text-body-medium text-text-primary" title={webhook.url}>
           {webhook.url}

@@ -17,6 +17,7 @@ import { IssueStatusIcon } from './issue-status-icon';
 import { LabelChip } from './label-chip';
 import { MoreChip } from './more-chip';
 import { PriorityIcon } from './priority-icon';
+import { PRIORITY_TINT } from './priority-wash';
 import { CommentsDetail, CycleDetail, DateDetail, DueDateDetail, EstimateDetail, SubIssuesDetail } from './row-details';
 import { SlaBadge } from './sla-badge';
 
@@ -92,15 +93,6 @@ function ProjectDetail({ projectId }: { projectId: string }) {
   if (!project) return null;
   return <span className="truncate text-small text-text-tertiary">{project.name}</span>;
 }
-
-/** A faint wash of the priority from the top left corner. "No priority" has none. */
-const PRIORITY_TINT = {
-  urgent: 'card-wash [--wash:color-mix(in_srgb,var(--priority-urgent)_16%,transparent)]',
-  high: 'card-wash [--wash:color-mix(in_srgb,var(--label-orange)_14%,transparent)]',
-  medium: 'card-wash [--wash:color-mix(in_srgb,var(--label-blue)_14%,transparent)]',
-  low: 'card-wash [--wash:color-mix(in_srgb,var(--status-backlog)_10%,transparent)]',
-  none: '',
-} as const;
 
 const PICKERS: readonly RowPicker[] = ['status', 'priority', 'assignee', 'labels', 'estimate', 'due_date'];
 

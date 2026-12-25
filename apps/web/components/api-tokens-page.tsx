@@ -1,7 +1,7 @@
 'use client';
 
 import { Dialog } from '@base-ui/react/dialog';
-import { IconCheck, IconCopy } from '@tabler/icons-react';
+import { IconCheck, IconCopy, IconPlus } from '@tabler/icons-react';
 import type { ApiToken, ApiTokenScope } from '@thrustq/shared';
 import { type FormEvent, type RefObject, useEffect, useRef, useState } from 'react';
 import {
@@ -99,13 +99,13 @@ export function ApiTokensPage() {
       <ShellHeader
         title={TITLE}
         actions={
-          <Button type="button" onClick={open}>
+          <Button type="button" variant="primary" size="small" icon={IconPlus} onClick={open}>
             Create token
           </Button>
         }
       />
       <ShellContent>
-        <div className="flex max-w-760 flex-col gap-16 p-24">
+        <div className="flex max-w-760 flex-col gap-16 p-16">
           <p className="m-0 max-w-560 text-reading text-text-secondary">
             A token acts as you, in the workspace you make it in. Treat tokens like passwords.
           </p>
@@ -164,7 +164,7 @@ function CreateTokenDialog({ open, onOpenChange, onCreated, onUnknown, returnFoc
           className={cx(
             levelThree,
             modalMotion,
-            'fixed top-1/2 left-1/2 z-50 w-400 max-w-[calc(100vw-var(--space-16))] -translate-1/2 rounded-12 p-24',
+            'fixed top-1/2 left-1/2 z-50 w-400 max-w-[calc(100vw-var(--space-16))] -translate-1/2 rounded-12 p-16',
             'max-h-[calc(100dvh-var(--space-16))] overflow-y-auto',
           )}
         >
@@ -344,7 +344,7 @@ function CreateForm({
           {note}
         </p>
       )}
-      <div className="mt-24 flex items-center justify-end gap-8">
+      <div className="mt-16 flex items-center justify-end gap-8">
         <Button type="button" variant="secondary" onClick={onCancel} aria-disabled={busy && !stalled}>
           Cancel
         </Button>
@@ -390,7 +390,7 @@ function Reveal({ fresh, onDone }: { fresh: Fresh; onDone: () => void }) {
           spellCheck={false}
           autoComplete="off"
           onFocus={(event) => event.currentTarget.select()}
-          className="h-input min-w-0 flex-1 rounded-6 border border-border-input bg-surface-raised px-8 font-mono text-small text-text-primary"
+          className="h-input min-w-0 flex-1 rounded-8 border border-border-input bg-surface-raised px-8 font-mono text-small text-text-primary"
         />
         <Button type="button" variant="secondary" icon={copied ? IconCheck : IconCopy} onClick={() => void copy()}>
           {copied ? 'Copied' : 'Copy'}
@@ -401,7 +401,7 @@ function Reveal({ fresh, onDone }: { fresh: Fresh; onDone: () => void }) {
           Your browser blocked copying. Copy the token above by hand.
         </p>
       )}
-      <div className="mt-24 flex justify-end">
+      <div className="mt-16 flex justify-end">
         <Button type="button" onClick={onDone}>
           Done
         </Button>
@@ -499,7 +499,7 @@ function TokenRow({ token, onRevoked }: { token: ApiToken; onRevoked: () => void
 
   return (
     <tr data-row={token.id} className="text-body text-text-primary hover:bg-surface-hover">
-      <th scope="row" className="max-w-160 truncate rounded-l-6 px-12 py-8 font-normal">
+      <th scope="row" className="max-w-160 truncate rounded-l-8 px-12 py-8 font-normal">
         {token.name}
       </th>
       <td className="max-w-160 truncate px-12 py-8 text-text-secondary">
@@ -511,7 +511,7 @@ function TokenRow({ token, onRevoked }: { token: ApiToken; onRevoked: () => void
       <td className={cx('px-12 py-8', expired ? 'text-text-tertiary' : 'text-text-secondary')}>
         {expiresText(token.expiresAt)}
       </td>
-      <td className={cx('rounded-r-6 px-8 py-4 text-right', stickyActions)}>
+      <td className={cx('rounded-r-8 px-8 py-4 text-right', stickyActions)}>
         <ConfirmDialog
           tone="danger"
           title={`Revoke “${token.name}”?`}

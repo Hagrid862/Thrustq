@@ -18,7 +18,7 @@ export type TextInputType = 'text' | 'search' | 'email' | 'password' | 'url' | '
  * `border/default` edge. Shared with `Textarea`.
  */
 export const textControlEdge =
-  'rounded-6 border border-border-input bg-surface-raised text-body text-text-primary transition-colors duration-(--motion-hover-out) ease-(--motion-hover-easing) hover:duration-(--motion-hover-in)';
+  'rounded-8 border border-border-input bg-surface-raised text-body text-text-primary transition-colors duration-(--motion-hover-out) ease-(--motion-hover-easing) hover:duration-(--motion-hover-in)';
 
 type Props = Omit<ComponentPropsWithRef<'input'>, 'type' | 'size'> & {
   type?: TextInputType;

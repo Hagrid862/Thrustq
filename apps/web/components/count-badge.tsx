@@ -14,7 +14,7 @@ export function CountBadge({ count, label, className }: { count: number; label: 
       <span
         aria-hidden
         className={cx(
-          'inline-flex h-18 min-w-18 shrink-0 items-center justify-center rounded-full bg-surface-selected px-6 text-micro text-accent-text tabular-nums',
+          'inline-flex h-18 min-w-18 shrink-0 items-center justify-center rounded-full bg-surface-chip px-6 text-micro text-accent-text tabular-nums',
           className,
         )}
       >

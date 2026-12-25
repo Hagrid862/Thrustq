@@ -1,9 +1,9 @@
 'use client';
 
 import Link from 'next/link';
-import { cx } from '../lib/cx';
 import { routes } from '../lib/routes';
 import { ShellHeader } from './shell-header';
+import { tabLink, tabTrack } from './tabs';
 
 /** The header the Archive and the Trash share: its title, and the way to the other of the two. */
 export function KeptIssuesHeader({ workspace, page }: { workspace: string; page: 'archive' | 'trash' }) {
@@ -16,17 +16,10 @@ export function KeptIssuesHeader({ workspace, page }: { workspace: string; page:
       title="Archive"
       actions={
         <nav aria-label="Archive">
-          <ul className="flex items-center gap-4 text-body">
+          <ul className={tabTrack}>
             {pages.map(({ id, name, href }) => (
-              <li key={id}>
-                <Link
-                  href={href}
-                  aria-current={id === page ? 'page' : undefined}
-                  className={cx(
-                    'rounded-6 px-8 py-4 hover:bg-surface-hover touch-target',
-                    id === page ? 'bg-surface-selected text-text-primary' : 'text-text-secondary',
-                  )}
-                >
+              <li key={id} className="flex">
+                <Link href={href} aria-current={id === page ? 'page' : undefined} className={tabLink(id === page)}>
                   {name}
                 </Link>
               </li>

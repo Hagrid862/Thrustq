@@ -51,7 +51,7 @@ export function CreateInitiativeDialog({ open, onOpenChange, onCreated, parentId
           className={cx(
             levelThree,
             modalMotion,
-            'fixed top-1/2 left-1/2 z-50 max-h-[calc(100dvh-var(--space-32))] w-400 max-w-[calc(100vw-var(--space-16))] -translate-1/2 overflow-y-auto rounded-12 p-24',
+            'fixed top-1/2 left-1/2 z-50 max-h-[calc(100dvh-var(--space-32))] w-400 max-w-[calc(100vw-var(--space-16))] -translate-1/2 overflow-y-auto rounded-12 p-16',
           )}
         >
           <Form locked={locked} onClose={() => onOpenChange(false)} onCreated={onCreated} parentId={parentId} />
@@ -179,7 +179,7 @@ function Form({
           <TextInput type="date" value={targetDate} onChange={(event) => setTargetDate(event.target.value)} />
         </Field>
       </div>
-      <div className="mt-24 flex items-center justify-end gap-8">
+      <div className="mt-16 flex items-center justify-end gap-8">
         {note && (
           <p role={lostConnection ? 'status' : undefined} className="mr-auto text-small text-text-tertiary">
             {note}

@@ -19,6 +19,7 @@ import { Icon } from './icon';
 import { IconButton } from './icon-button';
 import { keepLoadingIssueBoard } from './lazy-issue-board';
 import { SegmentedControl, type SegmentedOption } from './segmented-control';
+import { tabLink, tabTrack } from './tabs';
 
 export const layoutOptions: readonly SegmentedOption<ProjectLayout>[] = [
   { value: 'list', label: 'List', icon: IconList },
@@ -170,18 +171,13 @@ export function ProjectTabs({
     { id: 'overview', label: 'Overview', href: routes.projectOverview(workspace, prefix) },
   ] as const;
   return (
-    <nav aria-label="Project pages" className="flex shrink-0 items-center gap-2">
+    <nav aria-label="Project pages" className={tabTrack}>
       {tabs.map((tab) => (
         <Link
           key={tab.id}
           href={tab.href}
           aria-current={tab.id === current ? 'page' : undefined}
-          className={cx(
-            'touch-target rounded-6 px-8 py-4 text-body-medium outline-offset-2',
-            tab.id === current
-              ? 'bg-surface-selected text-text-primary'
-              : 'text-text-tertiary hover:bg-surface-hover hover:text-text-secondary',
-          )}
+          className={tabLink(tab.id === current)}
         >
           {tab.label}
         </Link>

@@ -114,7 +114,7 @@ function Properties({ display, kind, layout }: Props) {
               'focus-visible:outline-2 focus-visible:outline-accent-focus focus-visible:outline-solid',
               visible[property]
                 ? 'border-transparent bg-surface-selected text-text-primary shadow-control'
-                : 'border-border-default text-text-tertiary hover:bg-surface-hover',
+                : 'border-transparent bg-surface-chip text-text-tertiary hover:bg-surface-chip-hover',
             )}
           >
             {PROPERTY_NAMES[property]}

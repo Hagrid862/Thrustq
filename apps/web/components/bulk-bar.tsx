@@ -31,7 +31,7 @@ export function BulkBar({ count, onClear, actions, className }: Props) {
       data-bulk-bar
       className={cx(
         levelThree,
-        'fixed bottom-16 left-1/2 z-20 flex -translate-x-1/2 items-center gap-12 rounded-8 py-6 pr-6 pl-12 text-body text-text-primary',
+        'fixed bottom-16 left-1/2 z-20 flex -translate-x-1/2 items-center gap-12 rounded-12 py-6 pr-6 pl-12 text-body text-text-primary',
         className,
       )}
     >

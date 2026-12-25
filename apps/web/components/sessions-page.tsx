@@ -64,7 +64,7 @@ export function SessionsPage({
     <>
       <ShellHeader title={TITLE} />
       <ShellContent>
-        <div className="flex max-w-760 flex-col gap-16 p-24">
+        <div className="flex max-w-760 flex-col gap-16 p-16">
           <p className="m-0 max-w-560 text-reading text-text-secondary">
             Where you’re signed in. A session you end stops working at once. API tokens are separate and keep working.
           </p>
@@ -141,7 +141,7 @@ function SessionRow({
   return (
     <li
       data-row={session.id}
-      className="flex min-h-44 items-center gap-12 rounded-6 py-4 pr-8 pl-12 hover:bg-surface-hover"
+      className="flex min-h-44 items-center gap-12 rounded-8 py-4 pr-8 pl-12 hover:bg-surface-hover"
     >
       <div className="flex min-w-0 flex-1 flex-col">
         <span className="truncate text-body text-text-primary" title={session.userAgent ?? undefined}>
@@ -242,10 +242,7 @@ function SignOutEverywhere({
   };
 
   return (
-    <section
-      aria-labelledby={headingId}
-      className="flex flex-col items-start gap-8 border-t border-border-default pt-16"
-    >
+    <section aria-labelledby={headingId} className="flex flex-col items-start gap-8 pt-16">
       <h2 id={headingId} className="m-0 text-body-medium text-text-primary">
         Sign out everywhere
       </h2>

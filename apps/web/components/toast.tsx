@@ -24,7 +24,7 @@ export function Toast({ text, kind = 'message', action, className }: Props) {
   return (
     <div
       className={cx(
-        'flex min-h-40 items-center gap-12 rounded-8 px-12 py-8 text-body text-text-primary',
+        'flex min-h-40 items-center gap-12 rounded-12 px-12 py-8 text-body text-text-primary',
         levelThree,
         // The button's own padding makes its text sit as far in as the icon on the left.
         action && 'pr-8',

@@ -65,7 +65,7 @@ function CycleRow({
   return (
     <Link
       href={routes.cycle(workspace, cycle.team_id, cycle.number)}
-      className="flex h-row max-md:h-44 items-center gap-12 rounded-6 pr-12 pl-16 text-body -outline-offset-2 transition-colors duration-(--motion-hover-out) ease-(--motion-hover-easing) hover:bg-surface-hover hover:duration-(--motion-hover-in)"
+      className="flex h-row max-md:h-44 items-center gap-12 rounded-8 pr-12 pl-16 text-body -outline-offset-2 transition-colors duration-(--motion-hover-out) ease-(--motion-hover-easing) hover:bg-surface-hover hover:duration-(--motion-hover-in)"
     >
       <span className="flex w-16 shrink-0 justify-center text-text-tertiary">
         {current && <Icon as={IconRefresh} aria-hidden />}
@@ -121,7 +121,7 @@ function CycleSections({ workspace, groups, today, velocity }: SectionsProps) {
       {SECTIONS.map(({ key, title }) =>
         groups[key].length === 0 ? null : (
           <section key={key} aria-labelledby={`${headings}-${key}`} className="flex flex-col gap-2">
-            <h2 className="flex h-32 items-center gap-8 rounded-6 bg-surface-group-header pl-16 text-body-medium text-text-primary">
+            <h2 className="flex h-32 items-center gap-8 rounded-8 bg-surface-group-header pl-16 text-body-medium text-text-primary">
               <span id={`${headings}-${key}`}>{title}</span>
               <span className="text-small text-text-tertiary tabular-nums">{groups[key].length}</span>
             </h2>

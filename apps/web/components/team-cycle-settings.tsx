@@ -120,7 +120,7 @@ export function TeamCycleSettings({ teamId }: { teamId: string }) {
   };
 
   return (
-    <section aria-labelledby={headingId} className="flex flex-col gap-12 px-24 pb-24">
+    <section aria-labelledby={headingId} className="flex flex-col gap-12 px-16 pb-16">
       <div className="flex h-44 items-center pt-16">
         <h2 id={headingId} className="text-section text-text-primary">
           Cycles
@@ -286,7 +286,7 @@ function CycleListRow({
   };
 
   return (
-    <li className="flex min-h-44 flex-wrap items-center gap-x-12 gap-y-4 rounded-6 px-12 py-4 hover:bg-surface-hover">
+    <li className="flex min-h-44 flex-wrap items-center gap-x-12 gap-y-4 rounded-8 px-12 py-4 hover:bg-surface-hover">
       {editing === 'name' && engine ? (
         <CycleNameForm cycle={cycle} onDone={close} />
       ) : editing === 'dates' && engine ? (

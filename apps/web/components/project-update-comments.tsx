@@ -40,10 +40,7 @@ export function ProjectUpdateComments({
     <div className="flex flex-col gap-8">
       <UpdateReactions updateId={updateId} commentId={null} readOnly={readOnly} />
       {comments.length > 0 && (
-        <ul
-          aria-label={`Comments on the update by ${authorName}`}
-          className="flex flex-col gap-12 border-border-default border-t pt-12"
-        >
+        <ul aria-label={`Comments on the update by ${authorName}`} className="flex flex-col gap-12 pt-8">
           {comments.map((id) => (
             <CommentRow key={id} commentId={id} readOnly={readOnly} manages={manages} />
           ))}

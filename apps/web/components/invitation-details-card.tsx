@@ -32,7 +32,7 @@ export function InvitationDetailsCard({ invitation }: { invitation: InvitationDe
     ...scopeRows(invitation),
   ];
   return (
-    <dl className="flex flex-col divide-y divide-border-default rounded-8 border border-transparent bg-surface-raised px-12 shadow-card">
+    <dl className="flex flex-col rounded-12 border border-transparent bg-surface-raised px-12 shadow-card">
       {rows.map(({ label, value, detail }) => (
         <div key={label} className="flex min-h-36 items-baseline justify-between gap-16 py-8">
           <dt className="shrink-0 text-body text-text-secondary">{label}</dt>

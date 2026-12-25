@@ -98,7 +98,7 @@ function InvitationRow({ invitation, unavailable }: { invitation: Invitation; un
     // On a phone the address takes the first line, whole, and the buttons the second.
     <li
       data-row={invitation.id}
-      className="flex h-44 items-center gap-12 rounded-6 px-12 hover:bg-surface-hover max-md:h-auto max-md:min-h-44 max-md:flex-wrap max-md:gap-y-12 max-md:py-12"
+      className="flex h-44 items-center gap-12 rounded-8 px-12 hover:bg-surface-hover max-md:h-auto max-md:min-h-44 max-md:flex-wrap max-md:gap-y-12 max-md:py-12"
     >
       {isEmail ? (
         <Avatar name={label} userId={invitation.id} size={18} />
@@ -188,12 +188,12 @@ export function PendingInvitations({ manages }: Props) {
 
   const unavailable = online ? null : needsConnection;
   return (
-    <section aria-labelledby={headingId} className="flex max-w-760 flex-col px-12 pb-24">
+    <section aria-labelledby={headingId} className="flex max-w-760 flex-col px-12 pb-16">
       <h2
         ref={rows.headingRef}
         tabIndex={-1}
         id={headingId}
-        className="px-12 pt-24 pb-4 text-small-medium text-text-tertiary"
+        className="px-12 pt-16 pb-4 text-small-medium text-text-tertiary"
       >
         Pending invitations
       </h2>

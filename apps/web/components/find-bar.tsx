@@ -66,7 +66,7 @@ export function FindBar() {
       aria-label="Find in view"
       className={cx(
         levelThree,
-        'absolute top-64 right-12 z-20 flex w-320 max-w-[calc(100%-var(--space-24))] items-center gap-8 rounded-8 p-8',
+        'absolute top-64 right-12 z-20 flex w-320 max-w-[calc(100%-var(--space-24))] items-center gap-8 rounded-12 p-8',
         // A phone has no room beside the toolbar: the bar takes the whole width under the header.
         'max-md:top-52 max-md:right-8 max-md:left-8 max-md:w-auto max-md:max-w-none',
         // The peek panel takes the top right corner: the bar stands beside it, or over it where there is no room.

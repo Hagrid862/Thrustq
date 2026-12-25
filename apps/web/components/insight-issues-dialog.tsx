@@ -61,7 +61,7 @@ export function InsightIssuesDialog({ workspace, heading, unit, issues, onClose 
             levelThree,
             modalMotion,
             'fixed top-1/2 left-1/2 z-50 flex w-640 max-w-[calc(100vw-var(--space-16))] -translate-1/2 flex-col gap-12',
-            'max-h-[calc(100dvh-var(--space-16))] rounded-12 p-24 wrap-anywhere',
+            'max-h-[calc(100dvh-var(--space-16))] rounded-12 p-16 wrap-anywhere',
           )}
         >
           <div className="flex flex-col gap-4">
@@ -119,7 +119,7 @@ function Rows({
   return (
     <ul aria-label="Issues" className="-mx-4 my-0 flex min-h-0 list-none flex-col overflow-y-auto p-0 text-small">
       {rows.map((row) => (
-        <li key={row.id} className="border-border-default border-t first:border-t-0">
+        <li key={row.id} className="">
           <Link
             href={routes.issue(workspace, row.address)}
             onClick={onOpen}

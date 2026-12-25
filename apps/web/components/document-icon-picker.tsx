@@ -10,7 +10,7 @@ import { Popover } from './popover';
 import { projectIconColors, projectIcons } from './project-icon';
 
 const choice =
-  'touch-target flex size-button items-center justify-center rounded-6 hover:bg-surface-overlay-hover focus-visible:outline-1 focus-visible:outline-accent-focus focus-visible:outline-solid';
+  'touch-target flex size-button items-center justify-center rounded-8 hover:bg-surface-overlay-hover focus-visible:outline-1 focus-visible:outline-accent-focus focus-visible:outline-solid';
 
 const colorName = (color: string) => `${color.charAt(0).toUpperCase()}${color.slice(1)}`;
 

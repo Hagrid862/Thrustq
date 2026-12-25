@@ -51,7 +51,7 @@ function LabelDialog({ onClose, returnFocus, title, children }: DialogProps) {
           className={cx(
             levelThree,
             modalMotion,
-            'fixed top-1/2 left-1/2 z-50 w-400 max-w-[calc(100vw-var(--space-16))] -translate-1/2 rounded-12 p-24',
+            'fixed top-1/2 left-1/2 z-50 w-400 max-w-[calc(100vw-var(--space-16))] -translate-1/2 rounded-12 p-16',
             'max-h-[calc(100dvh-var(--space-16))] overflow-y-auto wrap-anywhere',
           )}
         >
@@ -76,7 +76,7 @@ function Actions({
   onCancel: () => void;
 }) {
   return (
-    <div className="mt-24 flex flex-wrap items-center justify-end gap-8">
+    <div className="mt-16 flex flex-wrap items-center justify-end gap-8">
       {note && <p className="mr-auto text-small text-text-tertiary">{note}</p>}
       <Button variant="secondary" onClick={onCancel}>
         Cancel

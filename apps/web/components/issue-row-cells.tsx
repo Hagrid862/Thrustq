@@ -69,7 +69,7 @@ function CellButton({ name, action, shortcut, children, className, ...rest }: Ce
         aria-haspopup="dialog"
         aria-keyshortcuts={keyShortcuts}
         className={cx(
-          'relative z-10 flex shrink-0 items-center rounded-6 border border-transparent p-4 -m-5 touch-target',
+          'relative z-10 flex shrink-0 items-center rounded-8 border border-transparent p-4 -m-5 touch-target',
           'outline-none transition-colors duration-(--motion-hover-out) ease-(--motion-hover-easing)',
           'hover:bg-surface-chip-hover hover:shadow-control hover:duration-(--motion-hover-in) aria-expanded:bg-surface-chip-hover aria-expanded:shadow-control',
           'focus-visible:outline-2 focus-visible:outline-accent-focus focus-visible:outline-solid disabled:cursor-default disabled:hover:bg-transparent disabled:hover:shadow-none',

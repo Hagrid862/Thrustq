@@ -394,7 +394,7 @@ export const syncRowSchemas = {
     data: z.record(z.string(), z.unknown()),
     read_at: timestampSchema.nullable(),
     /** While it is in the future the Inbox leaves the row out. Once it passed, the row is ordered by it (#704). */
-    snoozed_until: timestampSchema.nullable(),
+    snoozed_until: timestampSchema.nullable().default(null),
     created_at: timestampSchema,
   }),
   /**

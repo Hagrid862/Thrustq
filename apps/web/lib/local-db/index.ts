@@ -37,6 +37,7 @@ export {
   type RecoveredDrafts,
   recoverJournal,
 } from './journal';
+export { copyIsFromBeforeStatuses } from './old-server-copy';
 export { type LocalDatabaseStatus, type OpenedLocalDatabase, openLocalDatabase } from './open';
 export {
   enqueueMutation,

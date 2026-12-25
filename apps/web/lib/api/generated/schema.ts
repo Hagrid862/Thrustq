@@ -3487,7 +3487,10 @@ export interface components {
                     };
                     /** Format: date-time */
                     read_at: string | null;
-                    /** Format: date-time */
+                    /**
+                     * Format: date-time
+                     * @default null
+                     */
                     snoozed_until: string | null;
                     /** Format: date-time */
                     created_at: string;

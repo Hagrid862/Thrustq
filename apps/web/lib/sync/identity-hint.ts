@@ -101,6 +101,24 @@ export function parseWorkspaces(text: string | null): RememberedWorkspaces | nul
   }
 }
 
+/**
+ * The workspaces of an answer of `GET /api/auth/me`. An API from before #716, which this app can reach while a release
+ * deploys or after the API alone was rolled back, sends only `workspace`: that one, and those this browser remembers
+ * of the person, so that no copy of theirs is taken for one of a workspace they left.
+ */
+export function workspacesOf(me: {
+  user: { id: string };
+  workspace?: RememberedWorkspace | null;
+  workspaces?: readonly RememberedWorkspace[];
+}): readonly RememberedWorkspace[] {
+  if (Array.isArray(me.workspaces)) return me.workspaces;
+  const { workspace } = me;
+  if (!workspace) return [];
+  const remembered = parseWorkspaces(rememberedWorkspacesText());
+  const others = remembered?.userId === me.user.id ? remembered.workspaces : [];
+  return [workspace, ...others.filter(({ id }) => id !== workspace.id)];
+}
+
 /** Notes the workspace last opened, which the start page opens next time. */
 export function rememberLastWorkspace({ userId, workspaceId }: SyncIdentity): void {
   try {

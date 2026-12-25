@@ -39,6 +39,17 @@ describe('inWorkspace (#716)', () => {
     await expect(inWorkspace()).resolves.toEqual({ query: { workspace_id: WORKSPACE } });
   });
 
+  it('takes the one workspace an API from before several of them answers', async () => {
+    const user = { id: '01900000-0000-7000-8000-00000000000a', email: 'ana@example.com', name: null };
+    const workspace = { id: WORKSPACE, name: 'Globex', slug: 'globex' };
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => Response.json({ user, workspace })),
+    );
+    window.history.replaceState(null, '', '/globex/settings');
+    await expect(inWorkspace()).resolves.toEqual({ query: { workspace_id: WORKSPACE } });
+  });
+
   it('names none on a page of no workspace, or of one the person is not in', async () => {
     stubMe([{ id: WORKSPACE, slug: 'globex' }]);
     await expect(inWorkspace()).resolves.toEqual({});

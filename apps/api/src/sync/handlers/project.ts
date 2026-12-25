@@ -279,9 +279,9 @@ export const projectSetAccess: MutationHandler<'project.set_access'> = async (ar
  * back to it). Archiving an archived project is a no-op: it keeps its first `archived_at` and writes no change. `project.unarchive`
  * brings it back.
  *
- * Lock order: the project row (`for no key update`), as every change to a project, so a move into the project, or an
- * issue mutation that has locked it, commits before the archive and the next one sees `archived`; then the change
- * writer's counter.
+ * Lock order: the project row (`for update`), which waits for every change that passed `assertProjectNotArchived`
+ * (`key share`) and for a move into the project, so those commit before the archive and the next one sees `archived`;
+ * then the change writer's counter.
  */
 export const projectArchive: MutationHandler<'project.archive'> = async (
   { project_id },
@@ -292,7 +292,7 @@ export const projectArchive: MutationHandler<'project.archive'> = async (
     .select({ id: project.id })
     .from(project)
     .where(and(eq(project.id, project_id), eq(project.workspaceId, actor.workspaceId)))
-    .for('no key update');
+    .for('update');
   const current = await permissions.assertCanSeeProject(tx, actor, project_id);
   await permissions.assertAdmin(tx, actor);
   const [owningTeam] = await tx

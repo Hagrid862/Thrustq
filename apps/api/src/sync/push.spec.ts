@@ -200,6 +200,14 @@ describe.runIf(hasTestDatabase)('POST /api/sync/push', () => {
       await expectError(await send(userId, big(SYNC_LIMITS.requestBytes)), 400, 'bad_request');
     });
 
+    it('reads the body only of a request that is signed in', async () => {
+      const broken = () =>
+        request(app.getHttpServer()).post(PATH).set('Content-Type', 'application/json').send('{"mutations":');
+      await expectError(await broken(), 401, 'unauthorized');
+      const userId = viewers().teamMember.actor.userId;
+      await expectError(await broken().set(TEST_USER_HEADER, userId), 400, 'bad_request');
+    });
+
     it('keeps the 4 MB limit to the sync routes: every other route takes the default 100 kB', async () => {
       const post = (path: string, size: number) =>
         request(app.getHttpServer())

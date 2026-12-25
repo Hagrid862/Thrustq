@@ -109,8 +109,8 @@ describe.runIf(hasTestDatabase)('order of the Activity of one issue', () => {
   it('puts a change that started first and was applied second last, in the API too', async () => {
     const row = await publicIssue();
     await applyFirst(
-      // `set_assignee` locks the project before the issue; `set_status` doesn't lock the project.
-      (tx) => tx.select().from(project).where(eq(project.id, fixture.public.project.id)).for('update'),
+      // `set_assignee` locks the project before the issue; `set_status` only shares its key.
+      (tx) => tx.select().from(project).where(eq(project.id, fixture.public.project.id)).for('no key update'),
       () => run(owner(), 'issue.set_assignee', { issue_id: row.id, assignee_id: teamMember() }),
       () => run(owner(), 'issue.set_status', { issue_id: row.id, status: 'done' }),
     );

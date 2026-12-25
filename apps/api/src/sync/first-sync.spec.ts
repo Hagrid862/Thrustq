@@ -1,6 +1,7 @@
 import 'reflect-metadata';
 import { randomBytes } from 'node:crypto';
 import { once } from 'node:events';
+import type { IncomingMessage } from 'node:http';
 import { type AddressInfo, connect } from 'node:net';
 import { type INestApplication, Logger } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
@@ -15,7 +16,7 @@ import {
 import { sql } from 'drizzle-orm';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { ActorResolver, TEST_USER_HEADER } from '../actor/actor-resolver.js';
+import { TEST_USER_HEADER } from '../actor/actor-resolver.js';
 import { configureApp } from '../app.js';
 import { AppModule } from '../app.module.js';
 import { SessionService } from '../auth/session.service.js';
@@ -32,6 +33,7 @@ import {
   createWorkspaceMember,
 } from '../test/factories.js';
 import { FIRST_SYNC_UNSENT_BYTES, FirstSyncGate } from './first-sync-gate.js';
+import { ProtocolVersionInterceptor } from './protocol-version.interceptor.js';
 import { LARGE_PULL_CHANGES, LARGE_PULL_ROWS, PullService } from './pull.service.js';
 import { ANSWER_PACE } from './sync.controller.js';
 
@@ -201,15 +203,19 @@ describe.runIf(hasTestDatabase)('POST /api/sync/pull: first syncs at once', () =
   }, 30_000);
 
   it('builds nothing for a client that left before its request was handled', async () => {
-    const resolver = app.get(ActorResolver);
-    const resolve = resolver.resolve.bind(resolver);
+    // The client leaves once the body has been read, and before the route runs.
+    const intercept = ProtocolVersionInterceptor.prototype.intercept;
     let dropped: () => void = () => {};
-    const spy = vi.spyOn(resolver, 'resolve').mockImplementation(async (incoming, response) => {
-      const closed = once(incoming.socket, 'close');
+    async function leaving(this: ProtocolVersionInterceptor, ...[context, next]: Parameters<typeof intercept>) {
+      const closed = once(context.switchToHttp().getRequest<IncomingMessage>().socket, 'close');
       dropped();
       await closed;
-      return resolve(incoming, response);
-    });
+      return intercept.call(this, context, next);
+    }
+    // Nest takes a promise of the stream too.
+    const spy = vi
+      .spyOn(ProtocolVersionInterceptor.prototype, 'intercept')
+      .mockImplementation(leaving as unknown as typeof intercept);
     const pulls = vi.spyOn(app.get(PullService), 'pull');
     const entered = vi.spyOn(app.get(FirstSyncGate), 'enter');
     try {

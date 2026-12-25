@@ -9,7 +9,6 @@ import {
   ISSUE_API_BODY_BYTES,
   PICTURE_MAX_BYTES,
   PICTURE_TYPES,
-  SYNC_LIMITS,
 } from '@thrustq/shared';
 import type { NextFunction, Request, Response } from 'express';
 import { z } from 'zod';
@@ -22,13 +21,12 @@ import { syncSchemaComponents } from './sync/contract.js';
 export const DEFAULT_JSON_LIMIT = 100 * 1024;
 
 /**
- * A JSON body sent to a sync route (`/api/sync/…`), which takes up to the protocol's limit. The path is compared
- * without case, as Express routes it. The parser types its argument as Node's request; Express has made it its own by
- * then.
+ * A sync route (`/api/sync/…`), which reads its own JSON body, up to the protocol's limit, after the guards have let the
+ * caller in (`sync/sync-body.guard.ts`): no parser here may read it first. The path is compared without case, as
+ * Express routes it.
  */
-function isSyncJson(incoming: IncomingMessage): boolean {
-  const request = incoming as Request;
-  return request.path.toLowerCase().startsWith('/api/sync/') && Boolean(request.is('application/json'));
+function isSync(request: Request): boolean {
+  return request.path.toLowerCase().startsWith('/api/sync/');
 }
 
 /**
@@ -65,6 +63,7 @@ function isMcp(request: Request): boolean {
 function isDefaultBody(type: 'application/json' | 'application/x-www-form-urlencoded') {
   return (incoming: IncomingMessage): boolean => {
     const request = incoming as Request;
+    if (type === 'application/json' && isSync(request)) return false;
     return !isMcp(request) && Boolean(request.is(type));
   };
 }
@@ -111,14 +110,11 @@ export function configureApp(app: INestApplication) {
   // The integrations' deliveries first, whatever their content type, so no JSON parser reads them.
   // biome-ignore lint/correctness/useHookAtTopLevel: a Nest method, not a React hook.
   (app as NestExpressApplication).useBodyParser('raw', { limit: GITHUB_WEBHOOK_MAX_BYTES, type: isSignedDelivery });
-  // Three JSON parsers, all registered before Nest's own, which they then replace. The first reads only the sync
-  // routes, up to the protocol's limit (4 MB, sync-protocol.md "Push request"). The second reads only the routes that
-  // write a long text, up to 1 MB (`ISSUE_API_BODY_BYTES`). The third reads every other route with the
-  // default limit (100 kB), so the routes before sign-in don't parse large bodies; each skips a body one before it
-  // already read. Over a limit the answer is `400 bad_request` (`common/errors.ts`).
+  // Two JSON parsers, both registered before Nest's own, which they then replace. The first reads only the routes that
+  // write a long text, up to 1 MB (`ISSUE_API_BODY_BYTES`). The second reads every other route with the default limit
+  // (100 kB), so the routes before sign-in don't parse large bodies; it skips a body the first already read. Neither
+  // reads a sync body. Over a limit the answer is `400 bad_request` (`common/errors.ts`).
   const express = app as NestExpressApplication;
-  // biome-ignore lint/correctness/useHookAtTopLevel: a Nest method, not a React hook.
-  express.useBodyParser('json', { limit: SYNC_LIMITS.requestBytes, type: isSyncJson });
   // biome-ignore lint/correctness/useHookAtTopLevel: a Nest method, not a React hook.
   express.useBodyParser('json', { limit: ISSUE_API_BODY_BYTES, type: isLongTextJson });
   // biome-ignore lint/correctness/useHookAtTopLevel: a Nest method, not a React hook.

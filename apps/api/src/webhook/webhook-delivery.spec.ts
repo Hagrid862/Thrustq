@@ -1895,11 +1895,11 @@ describe.runIf(hasTestDatabase)('webhook delivery', { timeout: 60_000 }, () => {
         );
         return rows.length;
       };
-      // `set_assignee` locks the project before the issue and `set_status` doesn't lock the project: the first starts
-      // its transaction first and is applied second.
+      // `set_assignee` locks the project before the issue and `set_status` only shares its key: the first starts its
+      // transaction first and is applied second.
       let late: Promise<unknown> | undefined;
       await database.db.transaction(async (tx) => {
-        await tx.select().from(project).where(eq(project.id, w.open.id)).for('update');
+        await tx.select().from(project).where(eq(project.id, w.open.id)).for('no key update');
         late = pushAs(w, w.owner, 'issue.set_assignee', { issue_id: issueId, assignee_id: w.member });
         await expect.poll(lockWaits).toBe(1);
         await pushAs(w, w.owner, 'issue.set_status', { issue_id: issueId, status: 'done' });

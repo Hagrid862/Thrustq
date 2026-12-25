@@ -73,7 +73,10 @@ const replace = (path: string) => window.location.replace(path);
 /** Opens another page: it navigates, so it is a link that looks like a button, 44 px on phones. */
 function ButtonLink({ href, variant, children }: { href: string; variant: 'primary' | 'secondary'; children: string }) {
   return (
-    <Link href={href} className={cx(buttonBase, 'h-button w-full px-12 max-lg:h-44', buttonTones[variant].enabled)}>
+    <Link
+      href={href}
+      className={cx(buttonBase, 'h-button min-h-input w-full px-12 max-lg:h-44', buttonTones[variant].enabled)}
+    >
       {children}
     </Link>
   );
@@ -301,7 +304,7 @@ function Screen({ state, onAccept, onRetry, onSignOut }: ScreenProps): ReactNode
           <AuthHeading focusOnMount body={troubleMessage(state.trouble)}>
             Couldn't open the invitation
           </AuthHeading>
-          <Button variant="primary" onClick={onRetry} className="w-full max-lg:h-44">
+          <Button variant="primary" onClick={onRetry} className="min-h-input w-full max-lg:h-44">
             Try again
           </Button>
         </div>
@@ -344,7 +347,7 @@ function Screen({ state, onAccept, onRetry, onSignOut }: ScreenProps): ReactNode
             This invitation is for another account
           </AuthHeading>
           <InvitationDetailsCard invitation={state.invitation} />
-          <Button variant="primary" onClick={onSignOut} className="w-full max-lg:h-44">
+          <Button variant="primary" onClick={onSignOut} className="min-h-input w-full max-lg:h-44">
             Sign out and use the invited address
           </Button>
         </div>
@@ -372,7 +375,12 @@ function Screen({ state, onAccept, onRetry, onSignOut }: ScreenProps): ReactNode
                 Sign in to accept
               </ButtonLink>
             ) : (
-              <Button variant="primary" onClick={onAccept} aria-disabled={state.busy} className="w-full max-lg:h-44">
+              <Button
+                variant="primary"
+                onClick={onAccept}
+                aria-disabled={state.busy}
+                className="min-h-input w-full max-lg:h-44"
+              >
                 {state.busy ? 'Joining…' : 'Accept invitation'}
               </Button>
             )}

@@ -184,8 +184,7 @@ export function TeamGitAutomation({ teamId }: { teamId: string }) {
               <Button
                 type="button"
                 variant="text"
-                size="small"
-                className="-ml-6"
+                className="-ml-8"
                 onClick={() =>
                   setBranches((current) => [
                     ...current,
@@ -198,7 +197,6 @@ export function TeamGitAutomation({ teamId }: { teamId: string }) {
             )}
             <Button
               type="button"
-              size="small"
               aria-disabled={pending || !online || undefined}
               onClick={() => {
                 if (online) void save();
@@ -235,7 +233,7 @@ function RulePicker({
   const chosen = items.find((item) => item.value === value)?.label ?? value;
   return (
     <div className="flex items-center gap-8">
-      <span className="w-160 text-body text-text-secondary">{label}</span>
+      <span className="w-160 shrink-0 text-body text-text-secondary">{label}</span>
       <Picker
         label={name}
         placeholder="Find a status…"
@@ -245,7 +243,7 @@ function RulePicker({
           if (next !== null) onChange(next);
         }}
         trigger={
-          <Button variant="secondary" size="small" aria-label={`${name}: ${chosen}`}>
+          <Button variant="secondary" aria-label={`${name}: ${chosen}`}>
             {chosen}
             <IconChevronDown aria-hidden size={14} />
           </Button>

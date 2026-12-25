@@ -38,7 +38,7 @@ export function ChoiceFrame({
 }) {
   return (
     <div className={cx('group inline-flex flex-col text-body', className)}>
-      <label htmlFor={controlId} className={cx('flex items-start gap-8', labelClassName)}>
+      <label htmlFor={controlId} className={cx('relative flex items-start gap-8', labelClassName)}>
         <span className="grid h-20 shrink-0 place-items-center">{control}</span>
         <span className="text-text-primary group-has-disabled:text-text-disabled">{label}</span>
       </label>

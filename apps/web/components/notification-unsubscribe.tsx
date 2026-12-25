@@ -43,7 +43,10 @@ const what = (scope: NotificationType | 'all') =>
 
 function HomeLink({ children }: { children: string }) {
   return (
-    <Link href="/" className={cx(buttonBase, 'h-button w-full px-12 max-lg:h-44', buttonTones.secondary.enabled)}>
+    <Link
+      href="/"
+      className={cx(buttonBase, 'h-button min-h-input w-full px-12 max-lg:h-44', buttonTones.secondary.enabled)}
+    >
       {children}
     </Link>
   );
@@ -123,7 +126,12 @@ export function NotificationUnsubscribe({ send = unsubscribeNow }: Props) {
             {`Stop ${what(scope)}?`}
           </AuthHeading>
           <div aria-busy={pending} className="flex flex-col gap-16">
-            <Button variant="primary" onClick={turnOff} aria-disabled={pending} className="w-full max-lg:h-44">
+            <Button
+              variant="primary"
+              onClick={turnOff}
+              aria-disabled={pending}
+              className="min-h-input w-full max-lg:h-44"
+            >
               {state.kind === 'ready' && state.pending ? 'Turning off…' : 'Turn off these emails'}
             </Button>
             {/* Always in the page, so a screen reader announces the message as it appears. */}

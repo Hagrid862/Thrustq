@@ -159,7 +159,13 @@ function SessionRow({
           unavailable={unavailable}
           onConfirm={end}
           trigger={
-            <Button variant="danger-text" size="small" aria-label={`Sign out ${name}, signed in ${started}`}>
+            <Button
+              variant="danger-text"
+              size="small"
+              // The row is already hovered when the pointer is here, so the button takes the next step up.
+              className="hover:bg-surface-overlay-hover"
+              aria-label={`Sign out ${name}, signed in ${started}`}
+            >
               Sign out
             </Button>
           }

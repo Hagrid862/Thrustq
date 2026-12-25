@@ -280,7 +280,7 @@ function WebhookForm({
         {editing ? 'Edit webhook' : 'Create webhook'}
       </Dialog.Title>
       {/* Only this part scrolls, so Cancel and the submit stay in sight. The side padding keeps the focus rings whole. */}
-      <div className="-mx-16 mt-8 flex min-h-0 flex-col gap-16 overflow-y-auto px-16 pb-4">
+      <div className="relative -mx-16 mt-8 flex min-h-0 flex-col gap-16 overflow-y-auto px-16 pb-4">
         <Dialog.Description className="m-0 text-reading text-text-secondary">
           {chat
             ? 'Thrustq posts a short message to the channel when something happens. Everyone in the channel reads it.'
@@ -488,7 +488,13 @@ function Reveal({ fresh, rotated, onDone }: { fresh: WebhookWithSecret; rotated:
           onFocus={(event) => event.currentTarget.select()}
           className="h-input min-w-0 flex-1 rounded-8 border border-border-input bg-surface-raised px-8 font-mono text-small text-text-primary max-md:h-44"
         />
-        <Button type="button" variant="secondary" icon={copied ? IconCheck : IconCopy} onClick={() => void copy()}>
+        <Button
+          type="button"
+          variant="secondary"
+          icon={copied ? IconCheck : IconCopy}
+          className="min-h-input max-md:h-44"
+          onClick={() => void copy()}
+        >
           {copied ? 'Copied' : 'Copy'}
         </Button>
       </div>

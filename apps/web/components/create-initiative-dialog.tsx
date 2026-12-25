@@ -51,7 +51,7 @@ export function CreateInitiativeDialog({ open, onOpenChange, onCreated, parentId
           className={cx(
             levelThree,
             modalMotion,
-            'fixed top-1/2 left-1/2 z-50 max-h-[calc(100dvh-var(--space-16))] w-400 max-w-[calc(100vw-var(--space-16))] -translate-1/2 overflow-y-auto rounded-12 p-16',
+            'fixed top-1/2 left-1/2 z-50 flex max-h-[calc(100dvh-var(--space-16))] w-400 max-w-[calc(100vw-var(--space-16))] -translate-1/2 flex-col overflow-y-auto rounded-12 p-16',
           )}
         >
           <Form locked={locked} onClose={() => onOpenChange(false)} onCreated={onCreated} parentId={parentId} />
@@ -142,44 +142,47 @@ function Form({
   };
 
   return (
-    <form noValidate onSubmit={submit} aria-busy={pending} className="flex flex-col">
+    <form noValidate onSubmit={submit} aria-busy={pending} className="flex min-h-0 flex-col">
       <Dialog.Title className="text-section text-text-primary">
         {parentId ? 'New sub-initiative' : 'New initiative'}
       </Dialog.Title>
-      <Dialog.Description className="mt-8 text-reading text-text-secondary">
-        A goal that groups projects. Every member of the workspace sees it.
-      </Dialog.Description>
-      <div className="mt-16 flex flex-col gap-16">
-        <Field label="Name" error={error}>
-          <TextInput
-            name="name"
-            autoComplete="off"
-            value={name}
-            onChange={(event) => {
-              setName(event.target.value);
-              setError(undefined);
-            }}
-            readOnly={pending}
-            autoFocus
-          />
-        </Field>
-        <Field label="Status">
-          <Select value={status} onChange={(event) => setStatus(event.target.value as InitiativeStatus)}>
-            {INITIATIVE_STATUSES.map((value) => (
-              <option key={value} value={value}>
-                {initiativeStatusNames[value]}
-              </option>
-            ))}
-          </Select>
-        </Field>
-        <Field label="Owner">
-          <OwnerSelect value={ownerId} onChange={setOwner} />
-        </Field>
-        <Field label="Target date">
-          <TextInput type="date" value={targetDate} onChange={(event) => setTargetDate(event.target.value)} />
-        </Field>
+      {/* Only this part scrolls, so Cancel and the submit stay in sight. The side padding keeps the focus rings whole. */}
+      <div className="relative -mx-16 mt-8 min-h-0 overflow-y-auto px-16 pb-4">
+        <Dialog.Description className="m-0 text-reading text-text-secondary">
+          A goal that groups projects. Every member of the workspace sees it.
+        </Dialog.Description>
+        <div className="mt-16 flex flex-col gap-16">
+          <Field label="Name" error={error}>
+            <TextInput
+              name="name"
+              autoComplete="off"
+              value={name}
+              onChange={(event) => {
+                setName(event.target.value);
+                setError(undefined);
+              }}
+              readOnly={pending}
+              autoFocus
+            />
+          </Field>
+          <Field label="Status">
+            <Select value={status} onChange={(event) => setStatus(event.target.value as InitiativeStatus)}>
+              {INITIATIVE_STATUSES.map((value) => (
+                <option key={value} value={value}>
+                  {initiativeStatusNames[value]}
+                </option>
+              ))}
+            </Select>
+          </Field>
+          <Field label="Owner">
+            <OwnerSelect value={ownerId} onChange={setOwner} />
+          </Field>
+          <Field label="Target date">
+            <TextInput type="date" value={targetDate} onChange={(event) => setTargetDate(event.target.value)} />
+          </Field>
+        </div>
       </div>
-      <div className="mt-16 flex items-center justify-end gap-8">
+      <div className="mt-12 flex shrink-0 items-center justify-end gap-8">
         {note && (
           <p role={lostConnection ? 'status' : undefined} className="mr-auto text-small text-text-tertiary">
             {note}

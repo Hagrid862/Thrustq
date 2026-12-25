@@ -1,9 +1,11 @@
 'use client';
 
 import dynamic from 'next/dynamic';
+import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useState } from 'react';
 import { selectDocumentGroups, selectDocumentPlaces } from '../lib/document/documents';
+import { routes } from '../lib/routes';
 import { useQuery, useStoreStatus } from '../lib/store';
 import { useSyncIdentity } from '../lib/sync/provider';
 import { Button } from './button';
@@ -50,7 +52,25 @@ export function DocumentsView({ workspace }: { workspace: string }) {
   return (
     <>
       <ShellHeader
-        title={teamName ? `${teamName} documents` : 'Documents'}
+        title={
+          teamId && teamName ? (
+            // "Team / Documents", as the team's other pages: the team links to its list and shortens first.
+            <span className="flex min-w-0 items-baseline">
+              <Link
+                href={routes.team(workspace, teamId)}
+                className="-mx-4 min-w-32 shrink-9999 truncate rounded-4 px-4 text-text-tertiary -outline-offset-2 hover:text-text-secondary max-md:-mx-6 max-md:-my-12 max-md:px-6 max-md:py-12"
+              >
+                {teamName}
+              </Link>
+              <span aria-hidden className="shrink-0 px-6 text-text-tertiary">
+                /
+              </span>
+              <span className="min-w-0 truncate">Documents</span>
+            </span>
+          ) : (
+            'Documents'
+          )
+        }
         actions={
           <>
             <Button

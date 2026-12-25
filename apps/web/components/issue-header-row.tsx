@@ -156,6 +156,7 @@ export function IssueHeaderRow({ issueId, issueKey, workspace }: Props) {
           id: 'delete',
           label: 'Delete…',
           icon: IconTrash,
+          tone: 'danger' as const,
           // After the menu has closed, so the dialog doesn't open while the menu still holds focus.
           onSelect: () => window.setTimeout(() => setDeleting(true), 0),
         },

@@ -17,6 +17,7 @@ import type { InboxFilterOptions } from '../lib/store/inbox';
 import { contentId } from './app-shell';
 import { Button } from './button';
 import { FilterChip } from './filter-chip';
+import { FilterToggleLabel, filterToggleClass } from './filter-toggle-look';
 import { DropdownMenu, type MenuSection } from './menu';
 
 type Props = {
@@ -77,18 +78,22 @@ export function InboxFilterMenu({ filters, options, onChange }: Props) {
       ],
     },
   ];
+  const count =
+    INBOX_FILTER_FIELDS.reduce((sum, field) => sum + filters[field].length, 0) +
+    Number(filters.unreadOnly) +
+    Number(filters.showSnoozed);
   return (
     <DropdownMenu
-      // The "Filter" of the other toolbars, here opening a menu. Icon only on phones, and a real 44 px there: the 44 px
-      // hit area of a smaller button at the header's edge scrolls the page sideways.
+      // The "Filter" of the other toolbars, here opening a menu.
       trigger={
         <Button
           icon={IconFilter2}
+          className={filterToggleClass(isInboxFiltering(filters), count)}
           aria-label="Filter notifications"
+          aria-description={count > 0 ? `${count} selected` : undefined}
           aria-haspopup="menu"
-          className="max-md:size-44 max-md:px-0!"
         >
-          <span className="max-md:sr-only">Filter</span>
+          <FilterToggleLabel count={count} />
         </Button>
       }
       align="end"
@@ -137,13 +142,15 @@ export function InboxFilterBar({ filters, options, onChange }: Props) {
           onRemove={(event) => remove(event.currentTarget, { ...filters, showSnoozed: false })}
         />
       )}
-      <button
-        type="button"
-        className="touch-target text-small-medium text-text-tertiary hover:text-text-primary"
+      {/* As the issue lists' filter bar: at the right end. */}
+      <Button
+        variant="text"
+        size="small"
+        className="ml-auto"
         onClick={(event) => remove(event.currentTarget, NO_INBOX_FILTERS)}
       >
-        Clear
-      </button>
+        Clear filters
+      </Button>
     </div>
   );
 }

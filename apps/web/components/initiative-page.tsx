@@ -108,7 +108,7 @@ function Initiative({
           <span className="flex min-w-0 items-baseline">
             <Link
               href={routes.initiatives(workspace)}
-              className="shrink-0 rounded-4 text-text-tertiary -outline-offset-2 hover:text-text-secondary"
+              className="-mx-4 shrink-0 rounded-4 px-4 text-text-tertiary -outline-offset-2 hover:text-text-secondary"
             >
               Initiatives
             </Link>
@@ -119,7 +119,7 @@ function Initiative({
               <>
                 <Link
                   href={routes.initiative(workspace, parent.id)}
-                  className="min-w-0 max-w-200 truncate rounded-4 text-text-tertiary -outline-offset-2 hover:text-text-secondary max-md:hidden"
+                  className="-mx-4 min-w-0 max-w-200 truncate rounded-4 px-4 text-text-tertiary -outline-offset-2 hover:text-text-secondary max-md:hidden"
                 >
                   {parent.name}
                 </Link>

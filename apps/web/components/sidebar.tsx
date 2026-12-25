@@ -601,7 +601,7 @@ function TeamViewsSection({ workspace, userId }: { workspace: string; userId: st
                 href={href}
                 selected={pathname === href}
                 trailing={
-                  <span className="max-w-[40%] shrink-0 truncate text-small text-text-tertiary">
+                  <span className="max-w-[40%] shrink-0 truncate text-small text-text-tertiary group-hover/sidebar-item:text-text-secondary">
                     <span className="sr-only">, </span>
                     {team.name}
                   </span>
@@ -654,7 +654,11 @@ export function Sidebar({ workspace, className }: Props) {
     // The bar itself scrolls only in a window too short for its fixed parts (400% zoom).
     <nav
       aria-label="Sidebar"
-      className={cx('relative flex min-w-0 flex-1 flex-col gap-16 overflow-y-auto px-12', className)}
+      // On the canvas `surface/hover` can't be seen (1.02:1): the "+" and text buttons hover with the chip fill, as rows do.
+      className={cx(
+        'relative flex min-w-0 flex-1 flex-col gap-16 overflow-y-auto px-12 [--surface-hover:var(--surface-chip)]',
+        className,
+      )}
     >
       <div className="flex h-header shrink-0 items-center gap-4">
         <WorkspaceMenu workspace={workspace} name={row?.name ?? workspace} logoId={row?.logo_id} role={role} />

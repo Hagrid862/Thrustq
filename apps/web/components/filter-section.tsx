@@ -103,7 +103,7 @@ export function FilterSection({
           {options.map((option) => (
             <label
               key={option.value}
-              className="flex h-30 cursor-default select-none items-center gap-8 rounded-8 px-8 text-body text-text-primary transition-colors duration-(--motion-hover-out) ease-(--motion-hover-easing) hover:bg-surface-hover hover:duration-(--motion-hover-in) has-focus-visible:outline-2 has-focus-visible:-outline-offset-2 has-focus-visible:outline-accent-focus max-md:h-44"
+              className="relative flex h-30 cursor-default select-none items-center gap-8 rounded-8 px-8 text-body text-text-primary transition-colors duration-(--motion-hover-out) ease-(--motion-hover-easing) hover:bg-surface-hover hover:duration-(--motion-hover-in) has-focus-visible:outline-2 has-focus-visible:-outline-offset-2 has-focus-visible:outline-accent-focus max-md:h-44"
             >
               <input
                 type="checkbox"

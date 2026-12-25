@@ -24,14 +24,15 @@ type Props = {
 /** A row of the Archive and of the Trash (#697): status, ID, title, a note and one action. */
 export function KeptIssueRow({ issueKey, title, issue, note, href, action, select }: Props) {
   return (
-    <li className="relative flex min-h-row items-center gap-12 rounded-8 px-16 hover:bg-surface-hover max-md:flex-wrap max-md:py-8">
+    // The keyboard focus of the row's link rings the whole row: the title's own box would cut it.
+    <li className="relative flex min-h-row items-center gap-12 rounded-8 px-16 hover:bg-surface-hover has-[a:focus-visible]:outline-2 has-[a:focus-visible]:-outline-offset-2 has-[a:focus-visible]:outline-accent-focus has-[a:focus-visible]:outline-solid max-md:flex-wrap max-md:py-8">
       {select && <span className="relative flex shrink-0">{select}</span>}
       <IssueStatusIcon issue={issue} />
       <span className="w-72 shrink-0 text-small text-text-tertiary">{issueKey}</span>
       <span className="min-w-0 flex-1 truncate text-body text-text-primary">
         {href ? (
           // Stretched over the row, so a click anywhere but the action opens the issue.
-          <Link href={href} className="after:absolute after:inset-0">
+          <Link href={href} className="outline-none after:absolute after:inset-0">
             {title}
           </Link>
         ) : (

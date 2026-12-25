@@ -31,7 +31,7 @@ function SignInLink({ children }: { children: string }) {
   return (
     <Link
       href={signInRoute}
-      className={cx(buttonBase, 'h-button w-full px-12 max-lg:h-44', buttonTones.primary.enabled)}
+      className={cx(buttonBase, 'h-button min-h-input w-full px-12 max-lg:h-44', buttonTones.primary.enabled)}
     >
       {children}
     </Link>
@@ -127,7 +127,12 @@ export function SignInConfirm({ confirm = confirmWithToken, navigate = replace }
             Sign in to Thrustq
           </AuthHeading>
           <div aria-busy={pending} className="flex flex-col gap-16">
-            <Button variant="primary" onClick={signIn} aria-disabled={pending} className="w-full max-lg:h-44">
+            <Button
+              variant="primary"
+              onClick={signIn}
+              aria-disabled={pending}
+              className="min-h-input w-full max-lg:h-44"
+            >
               {state.kind === 'ready' && state.pending ? 'Signing in…' : 'Sign in'}
             </Button>
             {/* Always in the page, so a screen reader announces the message as it appears. */}

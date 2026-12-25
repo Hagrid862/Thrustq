@@ -90,15 +90,10 @@ export function ImportCsvDialog({ open, onOpenChange, project, returnFocus }: Im
           className={cx(
             levelThree,
             modalMotion,
-            'fixed top-1/2 left-1/2 z-50 max-h-[calc(100dvh-var(--space-16))] w-400 max-w-[calc(100vw-var(--space-16))] -translate-1/2 overflow-y-auto rounded-12 p-16',
+            'fixed top-1/2 left-1/2 z-50 flex max-h-[calc(100dvh-var(--space-16))] w-400 max-w-[calc(100vw-var(--space-16))] -translate-1/2 flex-col overflow-y-auto rounded-12 p-16',
           )}
         >
           <Dialog.Title className="text-section text-text-primary">Import CSV</Dialog.Title>
-          <Dialog.Description className="mt-8 mb-16 text-reading text-text-secondary">
-            Makes issues in {project.name} from a CSV file, such as an export of Thrustq, Asana or Trello, with at most{' '}
-            {IMPORT_MAX_ROWS} rows. Assignees and mentioned people are notified. Rows that are issues of the project
-            already are skipped.
-          </Dialog.Description>
           {/* Mounted only while open, so the next opening starts with no file. */}
           <ImportForm project={project} onClose={() => onOpenChange(false)} />
         </Dialog.Popup>
@@ -239,89 +234,97 @@ function ImportForm({ project, onClose }: { project: ImportCsvDialogProps['proje
 
   return (
     <form
-      className="flex flex-col gap-16"
+      className="flex min-h-0 flex-col"
       onSubmit={(event) => {
         event.preventDefault();
         void run();
       }}
     >
-      <Field label="CSV file" error={problem}>
-        <FileInput onChange={(event) => void choose(event)} />
-      </Field>
-      {file && mapping && (
-        <>
-          <fieldset className="flex flex-col gap-8">
-            <legend className="mb-8 text-small-medium text-text-secondary">Columns</legend>
-            {IMPORT_FIELDS.map(({ field, label }) => (
-              <Field key={field} label={label}>
-                <Select value={mapping[field] ?? ''} onChange={(event) => setColumn(field, event.target.value)}>
-                  <option value="">Not in the file</option>
-                  {file.headers.map((header, index) => (
-                    // Two columns can have one name, and the place is the column.
-                    // biome-ignore lint/suspicious/noArrayIndexKey: the headers never reorder.
-                    <option key={index} value={index}>
-                      {header || `Column ${index + 1}`}
-                    </option>
-                  ))}
-                </Select>
-              </Field>
-            ))}
-          </fieldset>
-          {values.length > 0 && (
+      {/* Only this part scrolls, so Cancel and the submit stay in sight. The side padding keeps the focus rings whole. */}
+      <div className="relative -mx-16 mt-8 flex min-h-0 flex-col gap-16 overflow-y-auto px-16 pb-4">
+        <Dialog.Description className="m-0 text-reading text-text-secondary">
+          Makes issues in {project.name} from a CSV file, such as an export of Thrustq, Asana or Trello, with at most{' '}
+          {IMPORT_MAX_ROWS} rows. Assignees and mentioned people are notified. Rows that are issues of the project
+          already are skipped.
+        </Dialog.Description>
+        <Field label="CSV file" error={problem}>
+          <FileInput onChange={(event) => void choose(event)} />
+        </Field>
+        {file && mapping && (
+          <>
             <fieldset className="flex flex-col gap-8">
-              <legend className="mb-8 text-small-medium text-text-secondary">Statuses</legend>
-              {values.map((value) => (
-                <Field key={value} label={value}>
-                  <Select
-                    value={statusOf(value, choices)}
-                    onChange={(event) => {
-                      const status = issueStatusSchema.parse(event.target.value);
-                      setChoices((now) => ({ ...now, [value]: status }));
-                    }}
-                  >
-                    {issueStatusSchema.options.map((status) => (
-                      <option key={status} value={status}>
-                        {statusNames[status]}
+              <legend className="mb-8 text-small-medium text-text-secondary">Columns</legend>
+              {IMPORT_FIELDS.map(({ field, label }) => (
+                <Field key={field} label={label}>
+                  <Select value={mapping[field] ?? ''} onChange={(event) => setColumn(field, event.target.value)}>
+                    <option value="">Not in the file</option>
+                    {file.headers.map((header, index) => (
+                      // Two columns can have one name, and the place is the column.
+                      // biome-ignore lint/suspicious/noArrayIndexKey: the headers never reorder.
+                      <option key={index} value={index}>
+                        {header || `Column ${index + 1}`}
                       </option>
                     ))}
                   </Select>
                 </Field>
               ))}
             </fieldset>
-          )}
-        </>
-      )}
-      {plan && (
-        <div role="status" className="flex flex-col gap-4 text-small text-text-secondary">
-          <p>
-            {count(plan.issues.length, 'issue')}
-            {plan.newLabels.length > 0 && ` and ${count(plan.newLabels.length, 'new label')}`} will be made.
-          </p>
-          {(commentTotal(plan) > 0 || plan.relations.length > 0) && (
+            {values.length > 0 && (
+              <fieldset className="flex flex-col gap-8">
+                <legend className="mb-8 text-small-medium text-text-secondary">Statuses</legend>
+                {values.map((value) => (
+                  <Field key={value} label={value}>
+                    <Select
+                      value={statusOf(value, choices)}
+                      onChange={(event) => {
+                        const status = issueStatusSchema.parse(event.target.value);
+                        setChoices((now) => ({ ...now, [value]: status }));
+                      }}
+                    >
+                      {issueStatusSchema.options.map((status) => (
+                        <option key={status} value={status}>
+                          {statusNames[status]}
+                        </option>
+                      ))}
+                    </Select>
+                  </Field>
+                ))}
+              </fieldset>
+            )}
+          </>
+        )}
+        {plan && (
+          <div role="status" className="flex flex-col gap-4 text-small text-text-secondary">
             <p>
-              With {count(commentTotal(plan), 'comment')} and {count(plan.relations.length, 'relation')}.
+              {count(plan.issues.length, 'issue')}
+              {plan.newLabels.length > 0 && ` and ${count(plan.newLabels.length, 'new label')}`} will be made.
             </p>
-          )}
-          {plan.duplicates > 0 && (
-            <>
+            {(commentTotal(plan) > 0 || plan.relations.length > 0) && (
               <p>
-                {plan.duplicates === 1 ? '1 row is' : `${plan.duplicates} rows are`} in this project already
-                {includeDuplicates ? '.' : ' and skipped.'}
+                With {count(commentTotal(plan), 'comment')} and {count(plan.relations.length, 'relation')}.
               </p>
-              <Checkbox
-                label="Import them again"
-                checked={includeDuplicates}
-                onChange={(event) => setIncludeDuplicates(event.target.checked)}
-              />
-            </>
-          )}
-          {needsConnection && <p>New labels need a connection. Go online, or leave the Labels column out.</p>}
-          {leftLines(plan).map((line) => (
-            <p key={line}>{line}</p>
-          ))}
-        </div>
-      )}
-      <div className="mt-8 flex justify-end gap-8">
+            )}
+            {plan.duplicates > 0 && (
+              <>
+                <p>
+                  {plan.duplicates === 1 ? '1 row is' : `${plan.duplicates} rows are`} in this project already
+                  {includeDuplicates ? '.' : ' and skipped.'}
+                </p>
+                <Checkbox
+                  label="Import them again"
+                  checked={includeDuplicates}
+                  onChange={(event) => setIncludeDuplicates(event.target.checked)}
+                />
+              </>
+            )}
+            {needsConnection && <p>New labels need a connection. Go online, or leave the Labels column out.</p>}
+            {leftLines(plan).map((line) => (
+              <p key={line}>{line}</p>
+            ))}
+          </div>
+        )}
+      </div>
+      <div className="mt-12 flex shrink-0 justify-end gap-8">
         <Button variant="secondary" onClick={onClose}>
           Cancel
         </Button>

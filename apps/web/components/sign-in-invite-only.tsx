@@ -23,7 +23,7 @@ export function SignInInviteOnly({ email, onChangeEmail }: Props) {
       <p className="text-body text-text-secondary">
         You tried <span className="wrap-anywhere text-text-primary">{email}</span>.
       </p>
-      <Button onClick={onChangeEmail} className="w-full max-lg:h-44">
+      <Button onClick={onChangeEmail} className="min-h-input w-full max-lg:h-44">
         Use a different email
       </Button>
     </div>

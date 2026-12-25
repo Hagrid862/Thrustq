@@ -104,7 +104,7 @@ export function CreateTeamDialog({ open, onOpenChange, onCreated, returnFocus, r
           className={cx(
             levelThree,
             modalMotion,
-            'fixed top-1/2 left-1/2 z-50 max-h-[calc(100dvh-var(--space-16))] w-400 max-w-[calc(100vw-var(--space-16))] -translate-1/2 overflow-y-auto rounded-12 p-16',
+            'fixed top-1/2 left-1/2 z-50 flex max-h-[calc(100dvh-var(--space-16))] w-400 max-w-[calc(100vw-var(--space-16))] -translate-1/2 flex-col overflow-y-auto rounded-12 p-16',
           )}
         >
           <CreateTeamForm
@@ -255,117 +255,120 @@ function CreateTeamForm({
   const note = lostConnection ? lostNote : unavailable && needsConnection;
 
   return (
-    <form noValidate onSubmit={submit} aria-busy={pending} className="flex flex-col">
+    <form noValidate onSubmit={submit} aria-busy={pending} className="flex min-h-0 flex-col">
       <Dialog.Title className="text-section text-text-primary">Create team</Dialog.Title>
-      <Dialog.Description className="mt-8 text-reading text-text-secondary">
-        A team groups projects and people. It starts with a Triage project.
-      </Dialog.Description>
-      <div className="mt-16 flex flex-col gap-16">
-        <Field label="Team name" error={errors.name}>
-          <TextInput
-            ref={nameInput}
-            name="name"
-            autoComplete="off"
-            placeholder="Web"
-            value={name}
-            onChange={(event) => changeName(event.target.value)}
-            readOnly={pending}
-            autoFocus
-          />
-        </Field>
-        <Field
-          label="Prefix"
-          error={
-            errors.prefix && (
-              <>
-                {errors.prefix}
-                {errors.suggestion && (
-                  <>
-                    {' '}
-                    <button
-                      type="button"
-                      onClick={() => applySuggestion(errors.suggestion as string)}
-                      className="rounded-4 text-accent-text underline outline-offset-2 focus-visible:outline-2 focus-visible:outline-accent-focus focus-visible:outline-solid"
-                    >
-                      Use {errors.suggestion}
-                    </button>
-                  </>
-                )}
-              </>
-            )
-          }
-          hint={
-            prefix
-              ? `Starts every issue ID in the Triage project, like ${prefix}-1. Can't be changed later.`
-              : "Starts every issue ID in the Triage project. Can't be changed later."
-          }
-        >
-          <TextInput
-            ref={prefixInput}
-            name="prefix"
-            autoComplete="off"
-            autoCapitalize="characters"
-            spellCheck={false}
-            placeholder="WEB"
-            value={prefix}
-            onChange={(event) => changePrefix(event.target.value)}
-            readOnly={pending}
-          />
-        </Field>
-        <div className="flex flex-col gap-6">
-          <span className="text-small-medium text-text-secondary">Access</span>
-          <SegmentedControl
-            label="Access"
-            options={[
-              { value: 'private', label: 'Private', disabled: pending },
-              { value: 'public', label: 'Public', disabled: pending || parent?.access === 'private' },
-            ]}
-            value={access}
-            onValueChange={setAccess}
-            className="self-start"
-          />
-          <p className="m-0 text-small text-text-tertiary">{TEAM_ACCESS_HINT[access]}</p>
-        </div>
-        {parents.length > 0 && (
-          <div className="flex flex-col gap-6">
-            <span className="text-small-medium text-text-secondary">Parent team</span>
-            <Picker
-              label="Parent team"
-              placeholder="Find a team…"
-              items={[
-                { value: NO_PARENT, label: 'No parent team' },
-                ...parents.map((team) => ({ value: team.id, label: team.name })),
-              ]}
-              value={parent?.id ?? NO_PARENT}
-              onValueChange={(value) => {
-                if (value !== null) setParentId(value === NO_PARENT ? null : value);
-                setErrors({});
-              }}
-              disabled={pending}
-              trigger={
-                // Drawn like `Select`: it is a field of the form.
-                <button
-                  type="button"
-                  aria-label={`Parent team: ${parent?.name ?? 'No parent team'}`}
-                  className={cx(
-                    'relative flex h-input w-full min-w-0 cursor-pointer items-center pr-32 pl-8 text-left max-md:h-44',
-                    textControlEdge,
-                    'enabled:hover:border-text-tertiary disabled:cursor-default disabled:border-border-default disabled:text-text-disabled',
-                    'focus-visible:outline-2 focus-visible:outline-accent-focus focus-visible:outline-offset-2 focus-visible:outline-solid',
-                  )}
-                >
-                  <span className="truncate">{parent?.name ?? 'No parent team'}</span>
-                  <Icon
-                    as={IconChevronDown}
-                    className="pointer-events-none absolute top-1/2 right-8 -translate-y-1/2 text-text-tertiary"
-                  />
-                </button>
-              }
+      {/* Only this part scrolls, so Cancel and the submit stay in sight. The side padding keeps the focus rings whole. */}
+      <div className="relative -mx-16 mt-8 min-h-0 overflow-y-auto px-16 pb-4">
+        <Dialog.Description className="m-0 text-reading text-text-secondary">
+          A team groups projects and people. It starts with a Triage project.
+        </Dialog.Description>
+        <div className="mt-16 flex flex-col gap-16">
+          <Field label="Team name" error={errors.name}>
+            <TextInput
+              ref={nameInput}
+              name="name"
+              autoComplete="off"
+              placeholder="Web"
+              value={name}
+              onChange={(event) => changeName(event.target.value)}
+              readOnly={pending}
+              autoFocus
             />
+          </Field>
+          <Field
+            label="Prefix"
+            error={
+              errors.prefix && (
+                <>
+                  {errors.prefix}
+                  {errors.suggestion && (
+                    <>
+                      {' '}
+                      <button
+                        type="button"
+                        onClick={() => applySuggestion(errors.suggestion as string)}
+                        className="rounded-4 text-accent-text underline outline-offset-2 focus-visible:outline-2 focus-visible:outline-accent-focus focus-visible:outline-solid"
+                      >
+                        Use {errors.suggestion}
+                      </button>
+                    </>
+                  )}
+                </>
+              )
+            }
+            hint={
+              prefix
+                ? `Starts every issue ID in the Triage project, like ${prefix}-1. Can't be changed later.`
+                : "Starts every issue ID in the Triage project. Can't be changed later."
+            }
+          >
+            <TextInput
+              ref={prefixInput}
+              name="prefix"
+              autoComplete="off"
+              autoCapitalize="characters"
+              spellCheck={false}
+              placeholder="WEB"
+              value={prefix}
+              onChange={(event) => changePrefix(event.target.value)}
+              readOnly={pending}
+            />
+          </Field>
+          <div className="flex flex-col gap-6">
+            <span className="text-small-medium text-text-secondary">Access</span>
+            <SegmentedControl
+              label="Access"
+              options={[
+                { value: 'private', label: 'Private', disabled: pending },
+                { value: 'public', label: 'Public', disabled: pending || parent?.access === 'private' },
+              ]}
+              value={access}
+              onValueChange={setAccess}
+              className="self-start"
+            />
+            <p className="m-0 text-small text-text-tertiary">{TEAM_ACCESS_HINT[access]}</p>
           </div>
-        )}
+          {parents.length > 0 && (
+            <div className="flex flex-col gap-6">
+              <span className="text-small-medium text-text-secondary">Parent team</span>
+              <Picker
+                label="Parent team"
+                placeholder="Find a team…"
+                items={[
+                  { value: NO_PARENT, label: 'No parent team' },
+                  ...parents.map((team) => ({ value: team.id, label: team.name })),
+                ]}
+                value={parent?.id ?? NO_PARENT}
+                onValueChange={(value) => {
+                  if (value !== null) setParentId(value === NO_PARENT ? null : value);
+                  setErrors({});
+                }}
+                disabled={pending}
+                trigger={
+                  // Drawn like `Select`: it is a field of the form.
+                  <button
+                    type="button"
+                    aria-label={`Parent team: ${parent?.name ?? 'No parent team'}`}
+                    className={cx(
+                      'relative flex h-input w-full min-w-0 cursor-pointer items-center pr-32 pl-8 text-left max-md:h-44',
+                      textControlEdge,
+                      'enabled:hover:border-text-tertiary disabled:cursor-default disabled:border-border-default disabled:text-text-disabled',
+                      'focus-visible:outline-2 focus-visible:outline-accent-focus focus-visible:outline-offset-2 focus-visible:outline-solid',
+                    )}
+                  >
+                    <span className="truncate">{parent?.name ?? 'No parent team'}</span>
+                    <Icon
+                      as={IconChevronDown}
+                      className="pointer-events-none absolute top-1/2 right-8 -translate-y-1/2 text-text-tertiary"
+                    />
+                  </button>
+                }
+              />
+            </div>
+          )}
+        </div>
       </div>
-      <div className="mt-16 flex items-center justify-end gap-8">
+      <div className="mt-12 flex shrink-0 items-center justify-end gap-8">
         {note && (
           <p id={noteId} role={lostConnection ? 'status' : undefined} className="mr-auto text-small text-text-tertiary">
             {note}

@@ -59,7 +59,7 @@ function Choice<Value extends string>({
           value={value}
           onChange={(event) => onChange(event.target.value as Value)}
           className={cx(
-            'h-button w-160 cursor-pointer appearance-none pr-28 pl-8 text-small max-md:h-44',
+            'h-button w-160 cursor-pointer appearance-none pr-28 pl-8 text-small max-md:h-44 max-md:text-body',
             textControlEdge,
             'hover:border-text-tertiary focus-visible:outline-2 focus-visible:outline-accent-focus focus-visible:outline-offset-2 focus-visible:outline-solid',
           )}

@@ -322,7 +322,11 @@ export function CommentComposer({
             Cancel
           </Button>
         )}
-        <Button variant="primary" aria-disabled={!writable || empty} onClick={() => void post()}>
+        <Button
+          variant={reply ? 'secondary' : 'primary'}
+          aria-disabled={!writable || empty}
+          onClick={() => void post()}
+        >
           {reply ? 'Reply' : 'Comment'}
         </Button>
       </div>

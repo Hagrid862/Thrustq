@@ -70,9 +70,12 @@ export function ShellHeader({ title, breadcrumb, pages, views, actions, classNam
         )}
       >
         <div className={cx('min-w-0', Boolean(pages) && 'max-md:flex-1')}>
-          {/* On phones the padding (offset by the margin) gives a link inside, the breadcrumb's team, room for a 44 px hit area. */}
+          {/* The padding (offset by the margin) keeps the ring of a link inside, which sits 4 px wider than its text, and on
+              phones gives the breadcrumb's team room for a 44 px hit area. */}
           {title && (
-            <h1 className="truncate text-header-title text-text-primary max-md:-my-14 max-md:py-14">{title}</h1>
+            <h1 className="-mx-4 truncate px-4 text-header-title text-text-primary max-md:-my-14 max-md:py-14">
+              {title}
+            </h1>
           )}
           {breadcrumb}
         </div>
@@ -82,7 +85,10 @@ export function ShellHeader({ title, breadcrumb, pages, views, actions, classNam
             <div className="shrink-0 max-md:order-1 md:hidden">{search}</div>
             {/* Ends the first line on phones. */}
             <span aria-hidden className="hidden max-md:order-1 max-md:block max-md:w-full" />
-            <div className="flex shrink-0 max-md:order-2 max-md:flex-1 max-md:pl-8">{pages}</div>
+            {/* The second line on phones is as tall as a touch target on every page, with or without buttons on it. */}
+            <div className="flex shrink-0 max-md:order-2 max-md:min-h-44 max-md:flex-1 max-md:items-center max-md:pl-8">
+              {pages}
+            </div>
           </>
         )}
         {/* The second line on phones too (a narrow window with a mouse draws the switch there). */}

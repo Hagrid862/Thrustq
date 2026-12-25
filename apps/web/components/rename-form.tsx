@@ -82,7 +82,7 @@ export function RenameForm({ label, hint, name, rename, message, renamedToast, a
   }
 
   const save = (
-    <Button type="submit" variant="primary" aria-disabled={inert} aria-describedby={offline ? noteId : undefined}>
+    <Button type="submit" aria-disabled={inert} aria-describedby={offline ? noteId : undefined}>
       {pending ? 'Saving…' : 'Save'}
     </Button>
   );

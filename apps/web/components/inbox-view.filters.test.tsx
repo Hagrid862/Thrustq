@@ -51,7 +51,7 @@ describe('the filters of the Inbox (#704)', () => {
     cleanup();
     open();
     expect(rowIds()).toEqual([N2, N1]);
-    await userEvent.setup().click(screen.getByRole('button', { name: 'Clear' }));
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Clear filters' }));
     expect(rowIds()).toEqual([N3, N2, N1]);
   });
 
@@ -75,7 +75,8 @@ describe('the filters of the Inbox (#704)', () => {
     await pick(user, 'Unread only');
     const main = within(screen.getByRole('main'));
     expect(main.getByText('No notifications match these filters.')).toBeTruthy();
-    await user.click(main.getByRole('button', { name: 'Clear filters' }));
+    // The chip row's "Clear filters" and the empty state's, as on the issue lists.
+    await user.click(main.getAllByRole('button', { name: 'Clear filters' })[0] as HTMLElement);
     expect(rowIds()).toEqual([N1]);
   });
 

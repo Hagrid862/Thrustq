@@ -51,14 +51,18 @@ export function Timeline({ workspace, sections }: { workspace: string; sections:
   );
   const range = timelineRange(dates, today);
   const axis: Axis = { range, ticks: timelineTicks(range), today: dayNumber(today) };
+  // Under group bands the names start 16 px in, as their labels do; else only the focus ring needs its 4 px.
+  const grouped = sections.some((section) => section.heading);
+  const names = grouped ? NAMES + 16 : NAMES;
+  const inset = grouped ? 'pl-16' : 'pl-4';
 
   return (
     // Keyboard users scroll it too: a region that scrolls takes focus (accessibility.md).
     // biome-ignore lint/a11y/noNoninteractiveTabindex: see above
     <section aria-label="Timeline" tabIndex={0} className="relative overflow-x-auto outline-offset-2">
-      <div style={{ minWidth: NAMES + axis.ticks.length * TICK }}>
+      <div style={{ minWidth: names + axis.ticks.length * TICK }}>
         <div aria-hidden className="flex h-28 border-border-default border-b">
-          <div className="sticky left-0 z-10 shrink-0 bg-surface-panel" style={{ width: NAMES }} />
+          <div className="sticky left-0 z-10 shrink-0 bg-surface-panel" style={{ width: names }} />
           <div className="relative flex-1">
             {axis.ticks.map((tick) => (
               <span
@@ -76,7 +80,7 @@ export function Timeline({ workspace, sections }: { workspace: string; sections:
             {section.heading}
             <ul>
               {section.projects.map((entry) => (
-                <Row key={entry.project.id} workspace={workspace} axis={axis} {...entry} />
+                <Row key={entry.project.id} workspace={workspace} axis={axis} names={names} inset={inset} {...entry} />
               ))}
             </ul>
           </div>
@@ -93,7 +97,14 @@ function datesSentence({ start_date: start, target_date: end }: SyncRow<'project
   return 'Unscheduled';
 }
 
-function Row({ workspace, project, milestones, axis }: TimelineProject & { workspace: string; axis: Axis }) {
+function Row({
+  workspace,
+  project,
+  milestones,
+  axis,
+  names,
+  inset,
+}: TimelineProject & { workspace: string; axis: Axis; names: number; inset: string }) {
   const { range } = axis;
   const label = useProjectLabel()(project);
   const at = (day: number) => `${timelinePosition(day, range)}%`;
@@ -103,10 +114,14 @@ function Row({ workspace, project, milestones, axis }: TimelineProject & { works
   const single = !project.start_date || !project.target_date;
   return (
     <li className="flex min-h-48 border-border-default border-b">
-      <div className="sticky left-0 z-10 flex shrink-0 flex-col bg-surface-panel py-6 pr-12" style={{ width: NAMES }}>
+      <div
+        className={cx('sticky left-0 z-10 flex shrink-0 flex-col bg-surface-panel py-6 pr-12', inset)}
+        style={{ width: names }}
+      >
         <Link
           href={routes.projectOverview(workspace, project.prefix)}
-          className="touch-target flex items-center gap-8 rounded-4 text-body text-text-primary outline-offset-2 hover:underline"
+          // The ring inside a box 4 px wider than the text: the scroll box would cut one drawn outside.
+          className="touch-target -mx-4 flex items-center gap-8 rounded-4 px-4 text-body text-text-primary -outline-offset-2 hover:underline"
         >
           <ProjectGlyph project={project} />
           <span className="truncate">{label}</span>

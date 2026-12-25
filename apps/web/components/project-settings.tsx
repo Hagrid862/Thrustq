@@ -261,6 +261,7 @@ function ProjectSettingsPage({ workspaceId, project }: { workspaceId: string; pr
       <ShellHeader
         title={
           <SettingsBreadcrumb
+            team={workspace && team ? { href: routes.team(workspace, team.id), name: team.name } : undefined}
             href={workspace ? routes.projectOverview(workspace, project.prefix) : null}
             name={project.name}
             page={TITLE}

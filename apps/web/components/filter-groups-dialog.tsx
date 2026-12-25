@@ -145,7 +145,7 @@ function RowValues({
         addContent(text);
       }}
       label={`${fieldName} values`}
-      className="flex max-h-[min(320px,60dvh)] w-240 flex-col overflow-y-auto p-4"
+      className="relative flex max-h-[min(320px,60dvh)] w-240 flex-col overflow-y-auto p-4"
       trigger={
         <button
           type="button"
@@ -164,7 +164,7 @@ function RowValues({
         return (
           <label
             key={option.value}
-            className="flex h-30 shrink-0 cursor-default select-none items-center gap-8 rounded-8 px-8 text-body text-text-primary hover:bg-surface-overlay-hover has-focus-visible:outline-2 has-focus-visible:-outline-offset-2 has-focus-visible:outline-accent-focus max-md:h-44"
+            className="relative flex h-30 shrink-0 cursor-default select-none items-center gap-8 rounded-8 px-8 text-body text-text-primary hover:bg-surface-overlay-hover has-focus-visible:outline-2 has-focus-visible:-outline-offset-2 has-focus-visible:outline-accent-focus max-md:h-44"
           >
             <input type="checkbox" checked={checked} onChange={() => toggle(option.value)} className="sr-only" />
             {option.leading && (

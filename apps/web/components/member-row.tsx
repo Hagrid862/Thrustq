@@ -35,28 +35,21 @@ type Props = {
 
 const ROLES: readonly WorkspaceRole[] = ['owner', 'admin', 'member', 'guest'];
 
-const AS_ROLE: Record<WorkspaceRole, string> = {
-  owner: 'an owner',
-  admin: 'an admin',
-  member: 'a member',
-  guest: 'a guest',
-};
-
-/** The roles the viewer may give, the person's current one disabled and the last owner's others explained (D10). */
-function roleItems({ person, role, viewerRole, soleOwner, unavailable, onSetRole }: Props, name: string): MenuItem[] {
+/** The roles the viewer may give, the person's current one checked and the last owner's others explained (D10). */
+function roleItems({ person, role, viewerRole, soleOwner, unavailable, onSetRole }: Props): MenuItem[] {
   return ROLES.filter((choice) => canManageRole(viewerRole, choice)).map((choice) => {
-    const reason =
-      role === choice
-        ? `${name} is already ${AS_ROLE[choice]}`
-        : choice !== 'owner' && soleOwner
-          ? LAST_OWNER_TEXT
-          : (unavailable ?? undefined);
+    const reason = role !== choice && soleOwner ? LAST_OWNER_TEXT : (unavailable ?? undefined);
     return {
       id: `role-${choice}-${person.user.id}`,
       label: roleLabel[choice],
+      checked: role === choice,
+      exclusive: true,
       disabled: reason !== undefined,
       disabledReason: reason,
-      onSelect: () => onSetRole(choice),
+      // Picking the current role changes nothing.
+      onSelect: () => {
+        if (choice !== role) onSetRole(choice);
+      },
     };
   });
 }
@@ -80,7 +73,7 @@ export function MemberRow(props: Props) {
   const removeReason = soleOwner ? LAST_OWNER_TEXT : isYou ? yourself : undefined;
   // The last owner's greyed rows say why in the menu itself, not only in a tooltip (D10).
   const roles: MenuSection[] = [
-    { id: 'roles', items: roleItems(props, name), footnote: soleOwner ? LAST_OWNER_TEXT : undefined },
+    { id: 'roles', items: roleItems(props), footnote: soleOwner ? LAST_OWNER_TEXT : undefined },
   ];
   const menu: MenuItems = [
     { id: 'role', items: [{ id: 'change-role', label: 'Change role', icon: IconUserCog, submenu: roles }] },

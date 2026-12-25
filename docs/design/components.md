@@ -20,7 +20,7 @@
 | `chip/more` | `Count` (text, "+1") | Overflow chip after 2 labels: 20 px pill, `type/small`, padding 6 |
 | `kbd` | `Key` (text) | Keycap: `type/micro`, `border/strong`, `radius/4` |
 | `badge/count` | `Count` (text) | The "new" marker count |
-| `sidebar/item` (component set, `2:1574`) | Variant `Selected` (`false` / `true`); `Label` (text), `Icon` (instance swap), `Badge` (bool), `Key` (bool) | 28 px. `Selected=true`: a raised `surface/raised` pill (`shadow/control`), medium `text/primary` label, `accent/text` icon; no outline |
+| `sidebar/item` (component set, `2:1574`) | Variant `Selected` (`false` / `true`); `Label` (text), `Icon` (instance swap), `Badge` (bool), `Key` (bool) | 28 px. `Selected=true`: a raised `surface/raised` pill (`shadow/control`), medium `text/primary` label, `accent/text` icon; no outline. An unselected row hovers `surface/chip`, and its badge and keycap then take `surface/raised` |
 | `list/group-header` (component set, `16:11085`) | Variants `Collapsed` (`false` / `true`) × `State` (`default` / `hover`); `Name` (text), `Count` (text), `Status` (instance swap) | 32 px, radius 6: status icon, name, count, chevron, spacer, add. See [Issue list](#issue-list-19) |
 | `list/issue-row` (component set, `16:11072`) | Variant `Cell hover` (`none` / `priority` / `status` / `assignee` / `labels`); `Priority`, `Status` (instance swap); `ID`, `Title`, `Date`, `Project name` (text); `Label 1`, `Label 2`, `More labels`, `Selected`, `Hover`, `Assignee` (bool, on), `New` (bool, off), `Project` (bool, off) | 36 px, radius 6, clipped. ID and date widths bound to `size/col-id` and `size/col-date`. Selected = `surface/selected` + 1 px `accent/focus` inner outline. See [Issue list](#issue-list-19) |
 
@@ -39,11 +39,11 @@ Each section on the page has a Dark card with the real component set, a Light ca
 **`button`**
 - Heights bound to `size/button` (28) and `size/button-sm` (24); icon-only width bound too; radius `radius/6`. Padding 8 left / 10 right (small 6 / 8) and gap 6 (small 4), with or without the leading icon.
 - `Type=primary`: `accent/button` with `accent/on-button`; hover `accent/button-hover`, pressed `accent/button-pressed`.
-- `Type=icon-primary`: the same fills and states as primary, icon only (`accent/on-button` icon), 28 / 24 px square, all five states. Used for the sidebar Create issue button. In the web build `icon-primary` is not filled: it is a raised `surface/raised` button (`shadow/control`) with an `accent/text` icon.
-- Secondary, text, icon-only: hover `surface/hover` (secondary: `surface/chip-hover`), pressed `surface/overlay-pressed`. Secondary has no visible border: its edge is `shadow/control` and its resting fill `surface/control` (seen in dark only).
+- `Type=icon-primary`: the same fills and states as primary, icon only (`accent/on-button` icon), 28 / 24 px square, all five states. Used for the sidebar Create issue button. In the web build `icon-primary` is not filled: it is a raised `surface/raised` button (`shadow/control`) with an `accent/text` icon, whose hover lays `surface/control-hover` over that fill.
+- Secondary, text, icon-only: hover `surface/hover` (secondary: `surface/control-hover`), pressed `surface/overlay-pressed` (secondary: the translucent `surface/control-hover` without its shadow, so it never goes darker than at rest on a dialog). Secondary has no visible border: its edge is `shadow/control` and its resting fill `surface/control` (seen in dark only). On the canvas (`surface/bg`: the sidebar, the signed-out screens) `surface/hover` can't be seen, so text and icon-only buttons hover `surface/chip` there.
 - Focus: a 2 px `accent/focus` ring layer, 2 px outside. Disabled: label, shortcut and icon in `text/disabled`.
 - `Type=danger`: the **filled red** button for a destructive confirm, all five states in both sizes. Fill `danger/button` (hover `danger/button-hover`, pressed `danger/button-pressed`), no border, label, icon and shortcut in `danger/on-button`; focus is the usual ring layer; disabled is `surface/hover` with `text/disabled`, like primary. Used by the destructive `dialog`.
-- `Type=danger-text` (like text): the low-emphasis destructive action, label and icon bound to `danger/text` inside the variant; hover `surface/overlay-hover`, pressed `surface/overlay-pressed` (the text-button fills would drop light `danger/text` below 4.5). Used by the comment Delete.
+- `Type=danger-text` (like text): the low-emphasis destructive action, label and icon bound to `danger/text` inside the variant; hover `surface/hover` like a text button (`surface/overlay-hover` on overlays), pressed `surface/overlay-pressed`. Used by the comment Delete.
 - Shortcut hint (`Shortcut` on): plain `type/small` text after the label, `text/tertiary` (`text/secondary` when pressed).
 
 **`filter/chip` and `filter/bar`**
@@ -53,7 +53,7 @@ Each section on the page has a Dark card with the real component set, a Light ca
 - `filter/bar` below 768 px (#589): no "+ Filter" (the header's Filter button is enough), and no "Save view" or "Update view" on a touch screen. A chip wider than the line cuts its value with an ellipsis. Where the buttons would leave the chips less than 160 px (a zoomed desktop window), they take a second line.
 
 **`segmented/segment` and `segmented/control`**
-- The control is a tinted track (`surface/hover`), with no visible border. Selected segment: a raised `surface/segment-selected` fill with `shadow/control`, `text/primary` label. Selected + pressed uses `surface/selected`. Unselected: no fill, `text/tertiary` label; hover `surface/chip-hover`, `text/primary`.
+- The control is a tinted track (`surface/hover`), with no visible border. Selected segment: a raised `surface/segment-selected` fill with `shadow/control`, `text/primary` label. Selected + pressed uses `surface/selected`. Unselected: no fill, `text/tertiary` label; hover `surface/chip` (translucent, so it shows on the track on a page and in a dialog), `text/primary`.
 - The segment's focus ring sits **inside** the segment (inset), because the control clips its children.
 - In Shell C the view switcher is `Segments=2, Active=first, Style=icon-label` (List | Board). `Segments=3` exists for later use; its third segment is a neutral placeholder, not a product view.
 
@@ -145,6 +145,8 @@ Section 10 `feedback` (frame `7:5398`): Dark card with the real sets, Light card
 - Level 3 with `radius/12`, 400 wide, `space/24` padding, on `overlay/scrim` (specimens in section 10, both modes). Title (`type/section`) is a question naming the object ("Make Web public?", "Remove Ana?"), body (`type/reading`, `text/secondary`), buttons right-aligned: Cancel (secondary) then the confirm button.
 - `confirm`: primary button "Make public". `destructive`: the confirm button repeats the verb and the name ("Remove Ana", the filled red `button` with `Type=danger`) and the body states the impact with numbers ("Ana will lose access to 3 private projects. 12 issues will be unassigned."). Never "OK", "Yes" or "Submit" (glossary).
 - Focus is trapped and returned to the trigger. `Esc` cancels.
+- A form dialog that can outgrow the window (Create webhook, Create token, Create team, New initiative, New template, Import CSV) keeps its title and its footer in place; what is between them scrolls.
+- Only the submit in a dialog's footer is primary. A section's own save inside a dialog (the cycle description) is secondary, like one on a page.
 
 **`tooltip`**
 - Level 3 (`surface/overlay`, `shadow/overlay`, `radius/6`), `type/small` label and the boxed `kbd` when `Shortcut` is on: "Create issue `C`". The same words as the button and the command menu. After 400 ms on hover or at once on keyboard focus; `Esc` hides it. Every icon-only button has one.
@@ -308,7 +310,7 @@ The screens and flow ("Issue list") built from the components above. Owner decis
 - **Row (`inbox/row`):** the `list/issue-row` frame, 36 px (44 on phones), without the priority, status, labels and assignee cells: avatar 18 and the name of who did it (`text/primary` while unread, `text/secondary` after), what they did (`text/secondary`: "commented", "assigned you", "mentioned you", "Status: In Review"), the issue ID (`text/tertiary`, hidden on phones), the title (the row's link, `text/primary` while unread and `text/tertiary` after) and the time on the right (`type/small`, `text/tertiary`: "now", "5m", "3h", "2d", then "Dec 6"; the full date on hover).
 - **Below 768 px (#589):** two lines in the 44 px row: avatar, name, what they did and the time, then the title under them.
 - **Unread:** the 6 px `accent/text` dot in the left padding, as for a new assignment ("New" marker). Its accessible name is part of the row's: "Ada commented, WEB-42: Fix the login, unread, Dec 10, 2026, 9:00 AM".
-- **Header:** the title "Inbox"; only while something is unread, the text button "Mark all as read" (as "Mark all as seen" in My issues); and "Filter", the raised button with `icon/filter-2` of the other toolbars (icon only on phones). It opens a menu, so it has no pressed state. No view switch.
+- **Header:** the title "Inbox"; only while something is unread, the text button "Mark all as read" (as "Mark all as seen" in My issues); and "Filter", the `filter/toggle` of the other toolbars (icon only on phones; selected fill and a count while a filter is set). It opens a menu, so it has no pressed state. The set filters are chips over the list, with "Clear filters" at the right end, as in `filter/bar`. No view switch.
 - **Empty:** "You're all caught up." (`empty/state`, no action).
 - **Keys:** `J` `K` and the arrows move, `Enter` opens the issue and marks it read, `U` toggles read and unread.
 
@@ -417,8 +419,8 @@ Section "15 mobile" (`23:44027`) on the Components page.
 
 ### Onboarding, members and settings (#29)
 
-- `member/row` (`23:62147`, section "16 member row" `23:64622` on the Components page): 44 px, `avatar`, name (`type/body`), email or expiry (`type/small`, `text/tertiary`), a small secondary `button` for the role ("Owner", "Member", with `icon/chevron-down`; "Resend" on a pending invitation) and "⋯" (a danger text "Revoke" on a pending invitation).
-- Sign-in and invitation screens (auth redesign, approved): split layout. Form side on the left (`brand/lockup` top left, the 360 px column centred, one `type/small` `text/tertiary` footer line), `auth/brand-panel` on the right (720 px). Phones stack `auth/brand-hero` above the form; inputs and buttons are 44 px there. Titles use `type/issue-title`.
+- `member/row` (`23:62147`, section "16 member row" `23:64622` on the Components page): 44 px, `avatar`, name (`type/body`), email or expiry (`type/small`, `text/tertiary`), a small secondary `button` for the role ("Owner", "Member", with `icon/chevron-down`; its menu checks the current role, and picking that one changes nothing; "Resend" on a pending invitation) and "⋯" (a danger text "Revoke" on a pending invitation).
+- Sign-in and invitation screens (auth redesign, approved): split layout. Form side on the left (`brand/lockup` top left, the 360 px column centred, one `type/small` `text/tertiary` footer line), `auth/brand-panel` on the right (720 px). Phones stack `auth/brand-hero` above the form; inputs and buttons are 44 px there. From there up, every full-width button of the column is 32 px, like the fields. Titles use `type/issue-title`.
 - **Sign-in words come from the app, not from Figma** (Nikodem, 2026-12-22, #373). The `[SIGNIN]` frames draw other words (among them a "Send sign-in link ↵" button); do not copy them into the build, and do not report the difference again. Layout, type and colour still follow Figma. The form and the footer of the first screen read: title "Sign in to Thrustq"; description "Enter your email address. We'll send you a link and a code to sign in."; button "Continue" ("Sending…" while the request runs); footer "No password needed. The link and code work for N minutes." (N is `SIGN_IN_EXPIRES_IN_MINUTES`).
 
 #### Auth components (new, section "Auth components" `23:64751` on the #29 page)

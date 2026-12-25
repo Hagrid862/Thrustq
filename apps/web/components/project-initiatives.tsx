@@ -95,7 +95,7 @@ export function ProjectInitiatives({
             </Select>
           </Field>
           <Button
-            className="mb-2"
+            className="min-h-input max-md:h-44"
             aria-disabled={unavailable || !initiativeId ? true : undefined}
             onClick={() => void send('initiative.add_project', initiativeId)}
           >

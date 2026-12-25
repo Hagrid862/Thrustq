@@ -50,7 +50,7 @@ export function ProjectBreadcrumb({ workspace, team, project }: BreadcrumbProps)
         <>
           <Link
             href={routes.team(workspace, team.id)}
-            className="min-w-24 shrink-9999 truncate rounded-4 text-text-tertiary -outline-offset-2 hover:text-text-secondary max-md:relative max-md:-mx-6 max-md:-my-12 max-md:px-6 max-md:py-12"
+            className="-mx-4 min-w-40 shrink-9999 truncate rounded-4 px-4 text-text-tertiary -outline-offset-2 hover:text-text-secondary max-md:relative max-md:-mx-6 max-md:-my-12 max-md:px-6 max-md:py-12"
           >
             {team.name}
           </Link>

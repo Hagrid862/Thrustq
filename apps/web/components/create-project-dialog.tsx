@@ -132,7 +132,7 @@ export function CreateProjectDialog({ open, onOpenChange, teamId, onCreated, ret
           className={cx(
             levelThree,
             modalMotion,
-            'fixed top-1/2 left-1/2 z-50 max-h-[calc(100dvh-var(--space-16))] w-400 max-w-[calc(100vw-var(--space-16))] -translate-1/2 overflow-y-auto rounded-12 p-16',
+            'fixed top-1/2 left-1/2 z-50 flex max-h-[calc(100dvh-var(--space-16))] w-400 max-w-[calc(100vw-var(--space-16))] -translate-1/2 flex-col overflow-y-auto rounded-12 p-16',
           )}
         >
           <CreateProjectForm
@@ -305,105 +305,108 @@ function CreateProjectForm({
   const membersHintId = useId();
 
   return (
-    <form noValidate onSubmit={submit} aria-busy={pending} className="flex flex-col">
+    <form noValidate onSubmit={submit} aria-busy={pending} className="flex min-h-0 flex-col">
       <Dialog.Title className="text-section text-text-primary">Create project</Dialog.Title>
-      <Dialog.Description className="mt-8 text-reading text-text-secondary">
-        A project holds issues. It belongs to one team.
-      </Dialog.Description>
-      <div className="mt-16 flex flex-col gap-16">
-        <Field label="Team" disabled={pending}>
-          <TeamSelect
-            teams={teams}
-            value={teamId}
-            onChange={(id) => {
-              setPickedTeam(id);
-              // The list belongs to the team: starting it empty again is what "a subset of the team" asks for.
-              setPicked({ teamId: id, ids: new Set() });
-              setErrors({});
-            }}
-            disabled={pending}
-          />
-        </Field>
-        <Field label="Project name" error={errors.name}>
-          <TextInput
-            ref={nameInput}
-            name="name"
-            autoComplete="off"
-            placeholder="Website"
-            value={name}
-            onChange={(event) => changeName(event.target.value)}
-            readOnly={pending}
-            autoFocus
-          />
-        </Field>
-        <Field
-          label="Prefix"
-          error={
-            errors.prefix && (
-              <>
-                {errors.prefix}
-                {errors.suggestion && (
-                  <>
-                    {' '}
-                    <button
-                      type="button"
-                      onClick={() => applySuggestion(errors.suggestion as string)}
-                      className="rounded-4 text-accent-text underline outline-offset-2 focus-visible:outline-2 focus-visible:outline-accent-focus focus-visible:outline-solid"
-                    >
-                      Use {errors.suggestion}
-                    </button>
-                  </>
-                )}
-              </>
-            )
-          }
-          hint={
-            prefix
-              ? `Starts every issue ID, like ${prefix}-1. Can't be changed later.`
-              : "Starts every issue ID. Can't be changed later."
-          }
-        >
-          <TextInput
-            ref={prefixInput}
-            name="prefix"
-            autoComplete="off"
-            autoCapitalize="characters"
-            spellCheck={false}
-            placeholder="WEB"
-            value={prefix}
-            onChange={(event) => changePrefix(event.target.value)}
-            readOnly={pending}
-          />
-        </Field>
-        <fieldset disabled={pending} className="flex min-w-0 flex-col gap-6">
-          <legend className="mb-6 text-small-medium text-text-secondary">Access</legend>
-          <SegmentedControl
-            label="Access"
-            options={ACCESS_OPTIONS}
-            value={access}
-            onValueChange={(next) => {
-              setAccess(next);
-              setErrors({});
-            }}
-            className="self-start"
-          />
-          <p id={accessHintId} className="text-small text-text-tertiary">
-            {access === 'public'
-              ? 'Everyone in the team can see it.'
-              : 'Only the people you pick can see it. Owners always can.'}
-          </p>
-        </fieldset>
-        {access === 'private' && (
-          <MembersField
-            describedBy={membersHintId}
-            hintId={membersHintId}
-            members={teamMembers}
-            picked={memberIds}
-            self={self}
-            onToggle={toggleMember}
-            disabled={pending}
-          />
-        )}
+      {/* The title and the actions stay put; on a short screen only this part scrolls. */}
+      <div className="relative -mx-16 mt-8 min-h-0 overflow-y-auto px-16 pb-4">
+        <Dialog.Description className="text-reading text-text-secondary">
+          A project holds issues. It belongs to one team.
+        </Dialog.Description>
+        <div className="mt-16 flex flex-col gap-16">
+          <Field label="Team" disabled={pending}>
+            <TeamSelect
+              teams={teams}
+              value={teamId}
+              onChange={(id) => {
+                setPickedTeam(id);
+                // The list belongs to the team: starting it empty again is what "a subset of the team" asks for.
+                setPicked({ teamId: id, ids: new Set() });
+                setErrors({});
+              }}
+              disabled={pending}
+            />
+          </Field>
+          <Field label="Project name" error={errors.name}>
+            <TextInput
+              ref={nameInput}
+              name="name"
+              autoComplete="off"
+              placeholder="Website"
+              value={name}
+              onChange={(event) => changeName(event.target.value)}
+              readOnly={pending}
+              autoFocus
+            />
+          </Field>
+          <Field
+            label="Prefix"
+            error={
+              errors.prefix && (
+                <>
+                  {errors.prefix}
+                  {errors.suggestion && (
+                    <>
+                      {' '}
+                      <button
+                        type="button"
+                        onClick={() => applySuggestion(errors.suggestion as string)}
+                        className="rounded-4 text-accent-text underline outline-offset-2 focus-visible:outline-2 focus-visible:outline-accent-focus focus-visible:outline-solid"
+                      >
+                        Use {errors.suggestion}
+                      </button>
+                    </>
+                  )}
+                </>
+              )
+            }
+            hint={
+              prefix
+                ? `Starts every issue ID, like ${prefix}-1. Can't be changed later.`
+                : "Starts every issue ID. Can't be changed later."
+            }
+          >
+            <TextInput
+              ref={prefixInput}
+              name="prefix"
+              autoComplete="off"
+              autoCapitalize="characters"
+              spellCheck={false}
+              placeholder="WEB"
+              value={prefix}
+              onChange={(event) => changePrefix(event.target.value)}
+              readOnly={pending}
+            />
+          </Field>
+          <fieldset disabled={pending} className="flex min-w-0 flex-col gap-6">
+            <legend className="mb-6 text-small-medium text-text-secondary">Access</legend>
+            <SegmentedControl
+              label="Access"
+              options={ACCESS_OPTIONS}
+              value={access}
+              onValueChange={(next) => {
+                setAccess(next);
+                setErrors({});
+              }}
+              className="self-start"
+            />
+            <p id={accessHintId} className="text-small text-text-tertiary">
+              {access === 'public'
+                ? 'Everyone in the team can see it.'
+                : 'Only the people you pick can see it. Owners always can.'}
+            </p>
+          </fieldset>
+          {access === 'private' && (
+            <MembersField
+              describedBy={membersHintId}
+              hintId={membersHintId}
+              members={teamMembers}
+              picked={memberIds}
+              self={self}
+              onToggle={toggleMember}
+              disabled={pending}
+            />
+          )}
+        </div>
       </div>
       <div className="mt-16 flex items-center justify-end gap-8">
         {note && (

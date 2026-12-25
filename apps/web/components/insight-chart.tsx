@@ -55,11 +55,15 @@ type BarProps = {
 function Bar({ name, parts, top, value, onShow }: BarProps) {
   return (
     <>
-      <span className="w-160 shrink-0 truncate text-text-secondary max-md:w-96" title={name}>
+      {/* 4 px wider than the name on each side, so the button's inset ring clears the letters and isn't cut. */}
+      <span className="-mx-4 w-168 shrink-0 truncate px-4 text-text-secondary max-md:w-104" title={name}>
         <button
           type="button"
           aria-label={`Show the issues of ${name}`}
-          className={cx(openable, 'max-w-full truncate -outline-offset-2 max-md:min-h-44')}
+          className={cx(
+            openable,
+            '-mx-4 max-w-[calc(100%+var(--space-8))] truncate px-4 -outline-offset-2 max-md:min-h-44',
+          )}
           onClick={() => onShow()}
         >
           {name}

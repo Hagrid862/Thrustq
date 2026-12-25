@@ -23,7 +23,8 @@ type Props = {
  */
 export function AuthLayout({ panel, heroHeadline, footer, children }: Props) {
   return (
-    <div className="flex min-h-dvh gap-8 bg-surface-bg p-8">
+    // On the canvas `surface/hover` can't be seen (1.02:1): text buttons hover with the chip fill.
+    <div className="flex min-h-dvh gap-8 bg-surface-bg p-8 [--surface-hover:var(--surface-chip)]">
       <div className="flex min-w-0 flex-1 flex-col">
         <AuthBrandHero headline={heroHeadline} className="lg:hidden" />
         <div className="hidden px-40 pt-32 lg:block">

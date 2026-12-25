@@ -133,7 +133,11 @@ function AddProject({ initiativeId, userId }: { initiativeId: string; userId: st
           ))}
         </Select>
       </Field>
-      <Button className="mb-2" aria-disabled={unavailable || !projectId ? true : undefined} onClick={() => void add()}>
+      <Button
+        className="min-h-input max-md:h-44"
+        aria-disabled={unavailable || !projectId ? true : undefined}
+        onClick={() => void add()}
+      >
         Add project
       </Button>
       {unavailable && <p className="text-small text-text-tertiary">{unavailable}</p>}

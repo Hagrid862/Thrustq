@@ -208,7 +208,7 @@ export function DashboardView({ workspace }: { workspace: string }) {
   return (
     <>
       <ShellHeader
-        title="Dashboard"
+        title="Insights"
         pages={<InsightsTabs workspace={workspace} current="dashboard" />}
         actions={
           ready &&

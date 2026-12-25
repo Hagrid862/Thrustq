@@ -77,7 +77,7 @@ export function TeamEstimateSettings({ teamId }: { teamId: string }) {
         Size issues on a scale of your choice. Changing the scale or turning estimates off keeps the ones already set.
       </p>
       <div className="flex items-center gap-8">
-        <span className="text-body text-text-secondary">Scale</span>
+        <span className="w-160 shrink-0 text-body text-text-secondary">Scale</span>
         <Picker
           label="Estimate scale"
           placeholder="Find a scale…"

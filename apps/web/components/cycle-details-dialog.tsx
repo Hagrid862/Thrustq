@@ -223,12 +223,7 @@ function Description({ cycle, unsaved }: { cycle: SyncRow<'cycle'>; unsaved: Ref
             onSubmit={() => void save()}
           />
           <div className="flex flex-wrap items-center gap-8">
-            <Button
-              size="small"
-              variant="primary"
-              aria-disabled={saving || unavailable ? true : undefined}
-              onClick={() => void save()}
-            >
+            <Button size="small" aria-disabled={saving || unavailable ? true : undefined} onClick={() => void save()}>
               Save description
             </Button>
             <Button size="small" variant="text" onClick={close}>

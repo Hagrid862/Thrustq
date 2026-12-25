@@ -89,7 +89,7 @@ export function SidebarItem({
     sidebarRow,
     selected
       ? 'bg-surface-raised font-medium text-text-primary shadow-control focus-visible:outline-2 focus-visible:-outline-offset-2'
-      : 'text-text-secondary hover:bg-surface-chip',
+      : 'group/sidebar-item text-text-secondary hover:bg-surface-chip',
     indent && 'ml-16',
     className,
   );

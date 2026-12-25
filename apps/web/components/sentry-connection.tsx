@@ -143,6 +143,7 @@ function SentryForm({
             type="button"
             variant="secondary"
             aria-label="Copy Sentry webhook URL"
+            className="min-h-input max-md:h-44"
             onClick={() => void copyWithToast(integration.webhookUrl, 'Webhook URL copied')}
           >
             Copy

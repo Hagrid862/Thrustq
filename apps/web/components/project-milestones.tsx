@@ -221,11 +221,11 @@ function MilestoneForm({
           onChange={(event) => setDate(event.target.value)}
           className="w-160"
         />
-        <Button type="submit" aria-disabled={unavailable ? true : undefined}>
+        <Button type="submit" aria-disabled={unavailable ? true : undefined} className="min-h-input max-md:h-44">
           {submitLabel}
         </Button>
         {onCancel && (
-          <Button variant="text" onClick={onCancel}>
+          <Button variant="text" onClick={onCancel} className="min-h-input max-md:h-44">
             Cancel
           </Button>
         )}

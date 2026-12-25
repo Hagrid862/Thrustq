@@ -12,8 +12,9 @@ export type IconButtonVariant = 'default' | 'primary';
 
 /** The accent is on the icon, not the fill: a raised neutral button that reads as the chrome's main action. */
 const raisedTone = {
+  // The hover tint is laid over the raised fill, not put in its place, so it shows on the canvas too.
   enabled:
-    'border border-transparent bg-surface-raised text-accent-text shadow-control hover:bg-surface-hover active:bg-surface-overlay-pressed',
+    'border border-transparent bg-surface-raised text-accent-text shadow-control hover:bg-linear-to-r hover:from-surface-control-hover hover:to-surface-control-hover active:bg-surface-overlay-pressed active:bg-none',
   disabled: buttonTones.primary.disabled,
 };
 

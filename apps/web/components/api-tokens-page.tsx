@@ -170,7 +170,7 @@ function CreateTokenDialog({ open, onOpenChange, onCreated, onUnknown, returnFoc
           className={cx(
             levelThree,
             modalMotion,
-            'fixed top-1/2 left-1/2 z-50 w-400 max-w-[calc(100vw-var(--space-16))] -translate-1/2 rounded-12 p-16',
+            'fixed top-1/2 left-1/2 z-50 flex w-400 max-w-[calc(100vw-var(--space-16))] -translate-1/2 flex-col rounded-12 p-16',
             'max-h-[calc(100dvh-var(--space-16))] overflow-y-auto',
           )}
         >
@@ -303,46 +303,54 @@ function CreateForm({
 
   const hint = SCOPE_CHOICES.find((choice) => choice.value === scope)?.hint;
   return (
-    <form noValidate onSubmit={(event) => void submit(event)} aria-busy={busy || undefined} className="flex flex-col">
+    <form
+      noValidate
+      onSubmit={(event) => void submit(event)}
+      aria-busy={busy || undefined}
+      className="flex min-h-0 flex-col"
+    >
       <Dialog.Title className="text-section text-text-primary">Create token</Dialog.Title>
-      <Dialog.Description className="mt-8 text-reading text-text-secondary">
-        A token lets a script or an AI agent use Thrustq as you, in this workspace.
-      </Dialog.Description>
-      <div className="mt-16 flex flex-col gap-16">
-        <Field label="Name" error={error} hint="What it is for, for example “Claude on my laptop”.">
-          <TextInput
-            ref={nameField}
-            value={name}
-            maxLength={80}
-            autoComplete="off"
-            autoFocus
-            readOnly={busy}
-            onChange={(event) => {
-              setName(event.target.value);
-              setError(undefined);
-            }}
-          />
-        </Field>
-        <div className="flex flex-col gap-6">
-          <span className="text-small-medium text-text-secondary">Access</span>
-          <SegmentedControl
-            label="Access"
-            options={SCOPE_CHOICES.map(({ value, label }) => ({ value, label }))}
-            value={scope}
-            onValueChange={setScope}
-            className="self-start"
-          />
-          <p className="m-0 text-small text-text-tertiary">{hint}</p>
-        </div>
-        <div className="flex flex-col gap-6">
-          <span className="text-small-medium text-text-secondary">Expires in</span>
-          <SegmentedControl
-            label="Expires in"
-            options={EXPIRY_CHOICES.map(({ value, label }) => ({ value, label }))}
-            value={expiry}
-            onValueChange={setExpiry}
-            className="self-start"
-          />
+      {/* Only this part scrolls, so Cancel and the submit stay in sight. The side padding keeps the focus rings whole. */}
+      <div className="relative -mx-16 mt-8 min-h-0 overflow-y-auto px-16 pb-4">
+        <Dialog.Description className="m-0 text-reading text-text-secondary">
+          A token lets a script or an AI agent use Thrustq as you, in this workspace.
+        </Dialog.Description>
+        <div className="mt-16 flex flex-col gap-16">
+          <Field label="Name" error={error} hint="What it is for, for example “Claude on my laptop”.">
+            <TextInput
+              ref={nameField}
+              value={name}
+              maxLength={80}
+              autoComplete="off"
+              autoFocus
+              readOnly={busy}
+              onChange={(event) => {
+                setName(event.target.value);
+                setError(undefined);
+              }}
+            />
+          </Field>
+          <div className="flex flex-col gap-6">
+            <span className="text-small-medium text-text-secondary">Access</span>
+            <SegmentedControl
+              label="Access"
+              options={SCOPE_CHOICES.map(({ value, label }) => ({ value, label }))}
+              value={scope}
+              onValueChange={setScope}
+              className="self-start"
+            />
+            <p className="m-0 text-small text-text-tertiary">{hint}</p>
+          </div>
+          <div className="flex flex-col gap-6">
+            <span className="text-small-medium text-text-secondary">Expires in</span>
+            <SegmentedControl
+              label="Expires in"
+              options={EXPIRY_CHOICES.map(({ value, label }) => ({ value, label }))}
+              value={expiry}
+              onValueChange={setExpiry}
+              className="self-start"
+            />
+          </div>
         </div>
       </div>
       {note && (
@@ -350,7 +358,7 @@ function CreateForm({
           {note}
         </p>
       )}
-      <div className="mt-16 flex items-center justify-end gap-8">
+      <div className="mt-12 flex shrink-0 items-center justify-end gap-8">
         <Button type="button" variant="secondary" onClick={onCancel} aria-disabled={busy && !stalled}>
           Cancel
         </Button>
@@ -398,7 +406,13 @@ function Reveal({ fresh, onDone }: { fresh: Fresh; onDone: () => void }) {
           onFocus={(event) => event.currentTarget.select()}
           className="h-input max-md:h-44 min-w-0 flex-1 rounded-8 border border-border-input bg-surface-raised px-8 font-mono text-small text-text-primary"
         />
-        <Button type="button" variant="secondary" icon={copied ? IconCheck : IconCopy} onClick={() => void copy()}>
+        <Button
+          type="button"
+          variant="secondary"
+          icon={copied ? IconCheck : IconCopy}
+          className="min-h-input max-md:h-44"
+          onClick={() => void copy()}
+        >
           {copied ? 'Copied' : 'Copy'}
         </Button>
       </div>

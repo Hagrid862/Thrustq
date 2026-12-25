@@ -328,7 +328,7 @@ export function IssueComment({ comment, myId, open, onReply, onResolve, replies 
               }}
             />
             <div className="flex items-center gap-8">
-              <Button variant="primary" size="small" aria-disabled={!unchanged && draft.trim() === ''} onClick={save}>
+              <Button size="small" aria-disabled={!unchanged && draft.trim() === ''} onClick={save}>
                 Save comment
               </Button>
               <Button variant="text" size="small" onClick={stopEditing}>

@@ -23,7 +23,7 @@ export const buttonTones = {
   },
   secondary: {
     enabled:
-      'border border-transparent bg-surface-control text-text-primary shadow-control hover:bg-surface-control-hover active:bg-surface-overlay-pressed',
+      'border border-transparent bg-surface-control text-text-primary shadow-control hover:bg-surface-control-hover active:bg-surface-control-hover active:shadow-none',
     disabled: 'border border-transparent bg-surface-chip text-text-disabled',
   },
   text: {
@@ -35,7 +35,7 @@ export const buttonTones = {
     disabled: 'bg-surface-hover text-text-disabled',
   },
   'danger-text': {
-    enabled: 'text-danger-text hover:bg-surface-overlay-hover active:bg-surface-overlay-pressed',
+    enabled: 'text-danger-text hover:bg-surface-hover active:bg-surface-overlay-pressed',
     disabled: 'text-text-disabled',
   },
 } as const satisfies Record<ButtonVariant, { enabled: string; disabled: string }>;

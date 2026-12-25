@@ -183,7 +183,8 @@ function UpdateForm({
       />
       <div className="flex items-center gap-8">
         <Button
-          size="small"
+          // An edit's Save is inline in its card; posting is the composer's button, at the default height.
+          size={onCancel ? 'small' : 'default'}
           variant={submitVariant}
           aria-disabled={unavailable || empty ? true : undefined}
           onClick={() => void submit()}

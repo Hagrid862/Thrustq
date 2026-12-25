@@ -133,7 +133,7 @@ function ParentPicker({
   const label = team.parent_id === null ? 'No parent team' : (parent?.name ?? 'A team you can’t see');
   return (
     <div className="flex items-center gap-8">
-      <span className="text-body text-text-secondary">Parent team</span>
+      <span className="w-160 shrink-0 text-body text-text-secondary">Parent team</span>
       <Picker
         label="Parent team"
         placeholder="Find a team…"

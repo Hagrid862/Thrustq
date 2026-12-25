@@ -443,7 +443,7 @@ function CycleDatesForm({ cycle, today, onDone }: { cycle: SyncRow<'cycle'>; tod
     >
       {field('First day', `${errorId}-first`, startsOn, setStartsOn, addDays(today, 1), first)}
       {field('Last day', `${errorId}-last`, endsOn, setEndsOn, startsOn)}
-      <Button type="submit" variant="primary" size="small" aria-disabled={pending || undefined}>
+      <Button type="submit" size="small" aria-disabled={pending || undefined}>
         {pending ? 'Saving…' : 'Save'}
       </Button>
       <Button type="button" variant="text" size="small" onClick={onDone}>
@@ -521,7 +521,7 @@ function CycleNameForm({ cycle, onDone }: { cycle: SyncRow<'cycle'>; onDone: () 
         onKeyDown={onKeyDown}
         className="min-w-160 flex-1"
       />
-      <Button type="submit" variant="primary" size="small" aria-disabled={pending || undefined}>
+      <Button type="submit" size="small" aria-disabled={pending || undefined}>
         {pending ? 'Saving…' : 'Save'}
       </Button>
       <Button type="button" variant="text" size="small" onClick={onDone}>

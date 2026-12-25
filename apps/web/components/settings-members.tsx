@@ -86,10 +86,13 @@ export function SettingsMemberRow({
   return (
     <li data-row={user.id} className="flex h-44 items-center gap-12 rounded-6 pr-8 pl-12 hover:bg-surface-hover">
       <Avatar name={name} userId={user.id} size={18} />
-      <div className="flex min-w-0 flex-1 items-baseline gap-8">
+      {/* A phone has no room for both on one line: the address goes under the name. */}
+      <div className="flex min-w-0 flex-1 items-baseline gap-8 max-md:flex-wrap max-md:gap-y-0">
         <span className="min-w-0 truncate text-body text-text-primary">{name}</span>
         {isYou && <span className="shrink-0 text-small text-text-tertiary">(you)</span>}
-        {named && <span className="min-w-0 truncate text-small text-text-tertiary">{user.email}</span>}
+        {named && (
+          <span className="min-w-0 truncate text-small text-text-tertiary max-md:basis-full">{user.email}</span>
+        )}
       </div>
       <span className="shrink-0 text-small text-text-secondary">{roleLabel[role]}</span>
       <DropdownMenu

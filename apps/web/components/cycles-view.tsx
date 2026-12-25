@@ -65,11 +65,8 @@ function CycleRow({
   return (
     <Link
       href={routes.cycle(workspace, cycle.team_id, cycle.number)}
-      className="flex h-row max-md:h-44 items-center gap-12 rounded-8 pr-12 pl-16 text-body -outline-offset-2 transition-colors duration-(--motion-hover-out) ease-(--motion-hover-easing) hover:bg-surface-hover hover:duration-(--motion-hover-in)"
+      className="flex h-row max-md:h-44 items-center gap-12 rounded-8 px-16 text-body -outline-offset-2 transition-colors duration-(--motion-hover-out) ease-(--motion-hover-easing) hover:bg-surface-hover hover:duration-(--motion-hover-in)"
     >
-      <span className="flex w-16 shrink-0 justify-center text-text-tertiary">
-        {current && <Icon as={IconRefresh} aria-hidden />}
-      </span>
       <span className="sr-only">{name}</span>
       <span aria-hidden className="min-w-0 truncate text-text-primary">
         {label}
@@ -79,6 +76,8 @@ function CycleRow({
           {number}
         </span>
       )}
+      {/* After the name, so the names of every group start under its header's label. */}
+      {current && <Icon as={IconRefresh} aria-hidden className="shrink-0 text-text-tertiary" />}
       <span aria-hidden className="ml-auto shrink-0 text-small text-text-tertiary tabular-nums">
         {range}
       </span>
@@ -184,7 +183,7 @@ export function CyclesView({ workspace, teamId }: Props) {
             <span className="flex min-w-0 items-baseline">
               <Link
                 href={routes.team(workspace, team.id)}
-                className="min-w-24 shrink-9999 truncate rounded-4 text-text-tertiary outline-offset-2 hover:text-text-secondary max-md:-mx-6 max-md:-my-12 max-md:px-6 max-md:py-12"
+                className="min-w-24 shrink-9999 truncate rounded-4 text-text-tertiary -outline-offset-2 hover:text-text-secondary max-md:-mx-6 max-md:-my-12 max-md:px-6 max-md:py-12"
               >
                 {team.name}
               </Link>

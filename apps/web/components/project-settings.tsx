@@ -38,6 +38,7 @@ import { MakePrivateDialog } from './make-private-dialog';
 import { RemoveProjectMemberDialog } from './remove-project-member-dialog';
 import { RenameForm } from './rename-form';
 import { SegmentedControl } from './segmented-control';
+import { SettingsBreadcrumb } from './settings-breadcrumb';
 import { AddMemberButton, SettingsMemberRow } from './settings-members';
 import { ShellContent } from './shell-content';
 import { ShellHeader } from './shell-header';
@@ -257,7 +258,15 @@ function ProjectSettingsPage({ workspaceId, project }: { workspaceId: string; pr
 
   return (
     <>
-      <ShellHeader title={TITLE} />
+      <ShellHeader
+        title={
+          <SettingsBreadcrumb
+            href={workspace ? routes.projectOverview(workspace, project.prefix) : null}
+            name={project.name}
+            page={TITLE}
+          />
+        }
+      />
       <ShellContent>
         <RenameForm
           label="Project name"
@@ -335,7 +344,7 @@ function ProjectSettingsPage({ workspaceId, project }: { workspaceId: string; pr
                 aria-label="Project members"
                 onFocus={rows.onFocus}
                 onBlur={rows.onBlur}
-                className="-mx-12 flex flex-col"
+                className="-mx-16 flex flex-col"
               >
                 {members.map((user) => (
                   <SettingsMemberRow

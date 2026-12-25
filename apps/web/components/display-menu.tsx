@@ -1,6 +1,6 @@
 'use client';
 
-import { IconAdjustmentsHorizontal, IconChevronDown } from '@tabler/icons-react';
+import { IconAdjustmentsHorizontal, IconCheck, IconChevronDown } from '@tabler/icons-react';
 import { DISPLAY_ORDERINGS, DISPLAY_PROPERTIES, type DisplayOptions, type DisplayProperty } from '@thrustq/shared';
 import { useMemo, useState } from 'react';
 import type { CommandSource } from '../lib/command-menu/commands';
@@ -59,7 +59,7 @@ function Choice<Value extends string>({
           value={value}
           onChange={(event) => onChange(event.target.value as Value)}
           className={cx(
-            'h-button w-160 cursor-pointer appearance-none pr-28 pl-8 text-small',
+            'h-button w-160 cursor-pointer appearance-none pr-28 pl-8 text-small max-md:h-44',
             textControlEdge,
             'hover:border-text-tertiary focus-visible:outline-2 focus-visible:outline-accent-focus focus-visible:outline-offset-2 focus-visible:outline-solid',
           )}
@@ -110,13 +110,15 @@ function Properties({ display, kind, layout }: Props) {
             aria-pressed={visible[property]}
             onClick={() => toggle(property)}
             className={cx(
-              'touch-target h-24 rounded-full border px-8 text-small outline-none',
+              'touch-target inline-flex h-24 items-center gap-4 rounded-full border border-transparent px-8 text-small outline-none',
               'focus-visible:outline-2 focus-visible:outline-accent-focus focus-visible:outline-solid',
+              // On is the chip with a check, off has no fill: never the fill alone.
               visible[property]
-                ? 'border-transparent bg-surface-selected text-text-primary shadow-control'
-                : 'border-transparent bg-surface-chip text-text-tertiary hover:bg-surface-chip-hover',
+                ? 'bg-surface-chip text-text-primary'
+                : 'text-text-tertiary hover:bg-surface-chip-hover',
             )}
           >
+            {visible[property] && <Icon as={IconCheck} size={12} />}
             {PROPERTY_NAMES[property]}
           </button>
         ))}
@@ -229,7 +231,8 @@ export function DisplayButton({ display, kind, layout, onLayoutChange }: Props) 
       open={open}
       onOpenChange={setOpen}
       align="end"
-      className="w-320 p-12"
+      className="w-320 p-16"
+      sheet
       trigger={
         <Button
           icon={IconAdjustmentsHorizontal}

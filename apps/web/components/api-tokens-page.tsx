@@ -99,13 +99,19 @@ export function ApiTokensPage() {
       <ShellHeader
         title={TITLE}
         actions={
-          <Button type="button" variant="primary" size="small" icon={IconPlus} onClick={open}>
+          <Button type="button" variant="primary" icon={IconPlus} onClick={open}>
             Create token
           </Button>
         }
       />
       <ShellContent>
-        <div className="flex max-w-760 flex-col gap-16 p-16">
+        <div
+          className={cx(
+            'flex flex-col gap-16 p-16',
+            // With no token the empty state takes the card, and centres in it.
+            state.status === 'ready' && state.tokens.length === 0 ? 'min-h-full' : 'max-w-760',
+          )}
+        >
           <p className="m-0 max-w-560 text-reading text-text-secondary">
             A token acts as you, in the workspace you make it in. Treat tokens like passwords.
           </p>
@@ -348,7 +354,7 @@ function CreateForm({
         <Button type="button" variant="secondary" onClick={onCancel} aria-disabled={busy && !stalled}>
           Cancel
         </Button>
-        <Button type="submit" aria-disabled={busy} aria-busy={busy || undefined}>
+        <Button type="submit" variant="primary" aria-disabled={busy} aria-busy={busy || undefined}>
           Create token
         </Button>
       </div>
@@ -390,7 +396,7 @@ function Reveal({ fresh, onDone }: { fresh: Fresh; onDone: () => void }) {
           spellCheck={false}
           autoComplete="off"
           onFocus={(event) => event.currentTarget.select()}
-          className="h-input min-w-0 flex-1 rounded-8 border border-border-input bg-surface-raised px-8 font-mono text-small text-text-primary"
+          className="h-input max-md:h-44 min-w-0 flex-1 rounded-8 border border-border-input bg-surface-raised px-8 font-mono text-small text-text-primary"
         />
         <Button type="button" variant="secondary" icon={copied ? IconCheck : IconCopy} onClick={() => void copy()}>
           {copied ? 'Copied' : 'Copy'}
@@ -438,7 +444,8 @@ function TokenList({
   }
   if (state.tokens.length === 0) {
     return (
-      <div className="flex flex-col items-start gap-12 py-8">
+      // Centred on both axes in what the intro leaves, like the other empty states.
+      <div className="flex flex-1 flex-col items-center justify-center gap-16 px-8 py-48 text-center">
         <p className="m-0 max-w-560 text-reading text-text-secondary">
           No API tokens yet. Create one to let a script or an AI agent use Thrustq as you.
         </p>
@@ -460,8 +467,11 @@ function TokenList({
   }
   return (
     // `relative`: the `sr-only` "Actions" heading is absolute, and would widen the page from outside this box.
-    <div className="relative -mx-12 overflow-x-auto">
-      <table aria-label="Your tokens" className="w-full border-collapse whitespace-nowrap text-left">
+    <div className="relative -mx-16 overflow-x-auto">
+      <table
+        aria-label="Your tokens"
+        className="w-full border-collapse whitespace-nowrap text-left [&_tr>*:first-child]:pl-16 [&_tr>*:last-child]:pr-16"
+      >
         <thead>
           <tr className="text-small-medium text-text-tertiary">
             {['Name', 'Workspace', 'Access', 'Created', 'Last used', 'Expires'].map((heading) => (

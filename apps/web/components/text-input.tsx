@@ -33,7 +33,7 @@ type Props = Omit<ComponentPropsWithRef<'input'>, 'type' | 'size'> & {
 };
 
 /**
- * `input` (components.md, #34): 32 px, fills its container (set the width with `className`).
+ * `input` (components.md, #34): 32 px (44 on phone), fills its container (set the width with `className`).
  * Label it with `Field`, or with `aria-label` when there is no visible label (the search input).
  * Native attributes and `ref` go to the `<input>`, `className` (layout only) to the box around it.
  */
@@ -46,7 +46,7 @@ export function TextInput({ type = 'text', icon, shortcut, className, placeholde
   return (
     <span
       className={cx(
-        'group flex h-input min-w-0 items-center gap-8 px-8',
+        'group flex h-input min-w-0 items-center gap-8 px-8 max-md:h-44',
         textControlEdge,
         'not-has-disabled:not-has-aria-invalid:hover:border-text-tertiary',
         'has-aria-invalid:border-danger-text',

@@ -100,7 +100,7 @@ function Details({ cycle, unsaved }: { cycle: SyncRow<'cycle'>; unsaved: RefObje
     <div className="flex flex-col gap-20">
       <div className="flex flex-col gap-4">
         <Dialog.Title className="text-section text-text-primary">{cycleLabel(cycle)}</Dialog.Title>
-        <Dialog.Description className="text-body text-text-secondary">
+        <Dialog.Description className="text-reading text-text-secondary">
           {cycleRange(cycle, today)}
           {stage === 'current' && ' · Current'}
         </Dialog.Description>
@@ -223,7 +223,12 @@ function Description({ cycle, unsaved }: { cycle: SyncRow<'cycle'>; unsaved: Ref
             onSubmit={() => void save()}
           />
           <div className="flex flex-wrap items-center gap-8">
-            <Button size="small" aria-disabled={saving || unavailable ? true : undefined} onClick={() => void save()}>
+            <Button
+              size="small"
+              variant="primary"
+              aria-disabled={saving || unavailable ? true : undefined}
+              onClick={() => void save()}
+            >
               Save description
             </Button>
             <Button size="small" variant="text" onClick={close}>

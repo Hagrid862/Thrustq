@@ -50,7 +50,7 @@ export function CycleBreadcrumb({ workspace, team, cycle }: Props) {
   const today = todayOf(useNow());
   const current = cycleStage(cycle, today) === 'current';
   const link =
-    'min-w-0 truncate rounded-4 text-text-tertiary outline-offset-2 hover:text-text-secondary max-md:-mx-6 max-md:-my-12 max-md:px-6 max-md:py-12';
+    'min-w-0 truncate rounded-4 text-text-tertiary -outline-offset-2 hover:text-text-secondary max-md:-mx-6 max-md:-my-12 max-md:px-6 max-md:py-12';
   const divider = 'shrink-0 px-6 text-text-tertiary';
   // With cycles turned off the sidebar has no "Cycles", so this link is the only way to the past ones and stays at
   // every width; the cycle's name goes under it when they don't fit on one line.

@@ -90,7 +90,7 @@ function IssuePage({ workspace, issue }: { workspace: string; issue: SyncRow<'is
         }
         breadcrumb={
           <nav aria-label="Breadcrumb">
-            <ol className="flex min-w-0 items-center gap-4 text-body text-text-secondary">
+            <ol className="flex min-w-0 items-center gap-4 text-header-title text-text-secondary">
               {team && (
                 <li className="flex min-w-0 items-center gap-4">
                   <Link

@@ -37,7 +37,7 @@ export function BulkBarActions({ issueIds }: { issueIds: readonly string[] }) {
         </Button>
       )}
       <Button
-        variant="text"
+        variant="danger-text"
         size="small"
         onClick={() => setDeleting({ subIssues: stayingSubIssues(new Query(store), issues).length })}
       >

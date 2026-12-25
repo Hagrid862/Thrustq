@@ -26,7 +26,8 @@ Ratio column: against `surface/panel` (for borders: on panel / bg / raised).
 | `surface/segment-selected` | `#2E3232` (1.41) | `#FFFFFF` (1.00) | The raised selected segment on the `surface/hover` track (with `shadow/control`). `text/primary` on it 11.21 / 17.91; inset focus ring on it 6.46 / 3.80 |
 | `surface/overlay-hover` | `#262A2A` (1.09 vs overlay) | `#F0F1F1` (1.13) | Hover and keyboard-active item inside a level-3 surface (picker, menu, command menu). `surface/hover` and `surface/selected` are only 1.05:1 on the dark overlay. `text/tertiary` on it 4.65 / 4.66 |
 | `surface/overlay-pressed` | `#2A2E2E` (1.15 vs overlay) | `#E9EBEB` (1.20) | Pressed fill: items on a level-3 surface, secondary and text buttons. Text on it is `text/secondary` (5.90 / 5.45), not tertiary (4.40 / 4.40). `label/green` on it 3.00 in light |
-| `surface/control` | `rgb(255 255 255 / 4%)` | `rgb(255 255 255 / 0%)` | Resting fill of secondary buttons and other controls with `shadow/control` and no fill of their own. In dark the soft shadow alone does not show them; in light it does |
+| `surface/control` | `rgb(255 255 255 / 7%)` | `#FFFFFF` | Resting fill of secondary buttons and other controls with `shadow/control` |
+| `surface/control-hover` | `rgb(255 255 255 / 11%)` | `rgb(20 24 23 / 6%)` | Their hover: translucent, so it lightens in dark and darkens in light on any surface |
 | `surface/chip` | `text/primary` at 7 % | `text/primary` at 7 % | The one chip fill: label, filter, count and reaction chips, keycaps, disabled secondary buttons. No border and no shadow |
 | `surface/chip-hover` | `#252929` | `#EEEFEF` | Hover fill of filter chips, list group headers, editable cells and issue properties. 1.15 against `surface/raised` in both modes; `text/tertiary` on it 4.71 / 4.57 |
 | `surface/skeleton` | `#313636` (1.49) | `#D5D8D8` (1.43) | Skeleton bars on the panel (`skeleton/row`). Decorative placeholders, about 1.5:1 so they read as "loading" without a border token |
@@ -62,7 +63,7 @@ Ratios: lowest over all 7 surfaces; on panel; on selected.
 | `danger/button-hover` | `#D03A28` (white 4.86) | `#A82A18` (white 6.98) | Danger button hover. Lighter in dark and darker in light, like the primary button |
 | `danger/button-pressed` | `#A82A18` (white 6.98) | `#8E2213` (white 8.79) | Danger button pressed |
 | `danger/on-button` | `#FFFFFF` | `#FFFFFF` | Label and icon on the danger button |
-| `accent/text` | `#52DFC2` (lowest 9.13; panel 11.08) | `#0B7663` (lowest 4.76; panel 5.55) | Accent text and icons (selected sidebar item's icon, on toggles, links) |
+| `accent/text` | `#52DFC2` (lowest 9.13; panel 11.08) | `#0A6F5D` (lowest 5.23; panel 6.10) | Accent text and icons (selected sidebar item's icon, on toggles, links) |
 | `accent/button` | `#2CCDAE` (panel 9.12) | `#0B7663` (panel 5.55) | Primary button fill |
 | `accent/on-button` | `#04120F` (9.51 on button) | `#FFFFFF` (5.55 on button) | Text and icons on the primary button |
 | `accent/focus` | `#2CCDAE` (panel 9.12, selected 7.51, bg 9.81) | `#0E9479` (panel 3.80, selected 3.26, bg 3.48) | Focus ring, keyboard selection outline, unread dots and insertion lines |

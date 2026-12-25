@@ -14,7 +14,7 @@ function focusList() {
 }
 
 /**
- * The "Mark all as seen" text button of the My issues header (F16 step 3, components.md): small, no icon, left of
+ * The "Mark all as seen" text button of the My issues header (F16 step 3, components.md): no icon, left of
  * Filter, there only while something is unseen. Running it clears the dots and the sidebar count, so the button goes;
  * focus moves to the list so it isn't lost with it (accessibility.md, issue list).
  */
@@ -23,7 +23,6 @@ export function MarkAllSeenButton({ markAll }: { markAll: MarkAllSeen }) {
   return (
     <Button
       variant="text"
-      size="small"
       // Below 768 px the header has room for the icon only; the words stay the button's name.
       className="max-md:min-h-44 max-md:min-w-44 max-md:px-0!"
       onClick={() => {

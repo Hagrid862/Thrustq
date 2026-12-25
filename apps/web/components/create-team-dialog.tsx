@@ -20,10 +20,11 @@ import {
 import { useKeptForm } from '../lib/use-kept-form';
 import { Button } from './button';
 import { Field } from './field';
+import { Icon } from './icon';
 import { levelThree, modalMotion, scrimClass } from './overlay';
 import { Picker } from './picker';
 import { SegmentedControl } from './segmented-control';
-import { TextInput } from './text-input';
+import { TextInput, textControlEdge } from './text-input';
 
 type Props = {
   open: boolean;
@@ -326,7 +327,7 @@ function CreateTeamForm({
           <p className="m-0 text-small text-text-tertiary">{TEAM_ACCESS_HINT[access]}</p>
         </div>
         {parents.length > 0 && (
-          <div className="flex items-center gap-8">
+          <div className="flex flex-col gap-6">
             <span className="text-small-medium text-text-secondary">Parent team</span>
             <Picker
               label="Parent team"
@@ -342,10 +343,23 @@ function CreateTeamForm({
               }}
               disabled={pending}
               trigger={
-                <Button size="small" aria-label={`Parent team: ${parent?.name ?? 'No parent team'}`}>
-                  {parent?.name ?? 'No parent team'}
-                  <IconChevronDown aria-hidden size={14} />
-                </Button>
+                // Drawn like `Select`: it is a field of the form.
+                <button
+                  type="button"
+                  aria-label={`Parent team: ${parent?.name ?? 'No parent team'}`}
+                  className={cx(
+                    'relative flex h-input w-full min-w-0 cursor-pointer items-center pr-32 pl-8 text-left max-md:h-44',
+                    textControlEdge,
+                    'enabled:hover:border-text-tertiary disabled:cursor-default disabled:border-border-default disabled:text-text-disabled',
+                    'focus-visible:outline-2 focus-visible:outline-accent-focus focus-visible:outline-offset-2 focus-visible:outline-solid',
+                  )}
+                >
+                  <span className="truncate">{parent?.name ?? 'No parent team'}</span>
+                  <Icon
+                    as={IconChevronDown}
+                    className="pointer-events-none absolute top-1/2 right-8 -translate-y-1/2 text-text-tertiary"
+                  />
+                </button>
               }
             />
           </div>

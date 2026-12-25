@@ -52,8 +52,7 @@ export function InitiativesPage({ workspace }: { workspace: string }) {
         title={TITLE}
         views={<InitiativeTabs workspace={workspace} current="initiatives" />}
         actions={
-          <Button variant="primary" size="small" aria-haspopup="dialog" onClick={() => setCreating(true)}>
-            <IconPlus aria-hidden size={14} />
+          <Button variant="primary" icon={IconPlus} aria-haspopup="dialog" onClick={() => setCreating(true)}>
             {/* A phone header has room for the icon only; the name stays. */}
             <span className="max-md:sr-only">New initiative</span>
           </Button>
@@ -62,7 +61,7 @@ export function InitiativesPage({ workspace }: { workspace: string }) {
       <ShellContent>
         <div
           className={cx(
-            'px-16 py-16 max-md:px-16 max-md:py-16',
+            'px-16 py-16',
             // Centred like the other empty states.
             rows.length === 0 && 'flex min-h-full items-center justify-center',
           )}
@@ -72,8 +71,8 @@ export function InitiativesPage({ workspace }: { workspace: string }) {
               No initiatives yet. An initiative groups projects toward a goal.
             </p>
           ) : (
-            <div className="relative overflow-x-auto">
-              <table className="w-full border-collapse text-body">
+            <div className="relative -mx-16 overflow-x-auto">
+              <table className="w-full border-collapse text-body [&_tr>*:first-child]:pl-16 [&_tr>*:last-child]:pr-16">
                 <caption className="sr-only">Initiatives</caption>
                 <thead>
                   <tr>
@@ -114,15 +113,15 @@ const indents = ['', 'pl-24', 'pl-48', 'pl-64', 'pl-80'];
 function Row({ workspace, row }: { workspace: string; row: InitiativeListRow }) {
   const { initiative, health, depth } = row;
   return (
-    <tr className="hover:bg-surface-hover [&>*:first-child]:rounded-l-8 [&>*:last-child]:rounded-r-8">
+    <tr className="hover:bg-surface-hover max-md:h-44 [&>*:first-child]:rounded-l-8 [&>*:last-child]:rounded-r-8">
       <th scope="row" className="px-8 py-6 text-left font-normal">
         <span className={cx('flex items-center gap-8', indents[depth])}>
           <ProjectGlyph project={initiative} />
           <Link
             href={routes.initiative(workspace, initiative.id)}
-            className="max-w-240 truncate rounded-4 text-text-primary outline-offset-2 hover:underline"
+            className="touch-target min-w-0 max-w-240 rounded-4 text-text-primary outline-offset-2 hover:underline"
           >
-            {initiative.name}
+            <span className="block truncate">{initiative.name}</span>
           </Link>
         </span>
       </th>

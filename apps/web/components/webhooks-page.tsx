@@ -3,6 +3,7 @@
 import { IconPlus } from '@tabler/icons-react';
 import { WEBHOOK_EDITOR_NOT_OWNER_REASON, type Webhook } from '@thrustq/shared';
 import { useEffect, useRef, useState } from 'react';
+import { cx } from '../lib/cx';
 import { useStoreStatus, useTeams, useUser, useWorkspaceRole } from '../lib/store';
 import { personLabel } from '../lib/store/query';
 import { useSyncIdentity, useSyncStatus } from '../lib/sync/provider';
@@ -108,19 +109,19 @@ function Webhooks({ userId }: { userId: string }) {
       <ShellHeader
         title={TITLE}
         actions={
-          <Button
-            type="button"
-            variant="primary"
-            size="small"
-            icon={IconPlus}
-            onClick={(event) => open({ kind: 'create' }, event)}
-          >
+          <Button type="button" variant="primary" icon={IconPlus} onClick={(event) => open({ kind: 'create' }, event)}>
             Create webhook
           </Button>
         }
       />
       <ShellContent>
-        <div className="flex max-w-760 flex-col gap-16 p-16">
+        <div
+          className={cx(
+            'flex flex-col gap-16 p-16',
+            // With no webhook the empty state takes the card, and centres in it.
+            state.status === 'ready' && state.webhooks.length === 0 ? 'min-h-full' : 'max-w-760',
+          )}
+        >
           <p className="m-0 max-w-560 text-reading text-text-secondary">
             A webhook sends a signed request to an address of yours, or a message to a Slack, Discord or Teams channel,
             when something happens in the workspace, or in one team. It sees what the owner who made it sees.
@@ -183,7 +184,8 @@ function WebhookList({
   }
   if (state.webhooks.length === 0) {
     return (
-      <div className="flex flex-col items-start gap-12 py-8">
+      // Centred on both axes in what the intro leaves, like the other empty states.
+      <div className="flex flex-1 flex-col items-center justify-center gap-16 px-8 py-48 text-center">
         <p className="m-0 max-w-560 text-reading text-text-secondary">
           No webhooks yet. Create one to have Thrustq call your server when an issue or a comment changes.
         </p>

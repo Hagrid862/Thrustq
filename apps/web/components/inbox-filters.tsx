@@ -1,6 +1,6 @@
 'use client';
 
-import { IconFilter } from '@tabler/icons-react';
+import { IconFilter2 } from '@tabler/icons-react';
 import { notificationTypeSchema } from '@thrustq/shared';
 import {
   INBOX_FIELD_NAMES,
@@ -15,8 +15,8 @@ import {
 import { NOTIFICATION_TYPES } from '../lib/notification/preferences';
 import type { InboxFilterOptions } from '../lib/store/inbox';
 import { contentId } from './app-shell';
+import { Button } from './button';
 import { FilterChip } from './filter-chip';
-import { IconButton } from './icon-button';
 import { DropdownMenu, type MenuSection } from './menu';
 
 type Props = {
@@ -79,8 +79,18 @@ export function InboxFilterMenu({ filters, options, onChange }: Props) {
   ];
   return (
     <DropdownMenu
-      // A real 44 px on phones: the 44 px hit area of a smaller button at the header's edge scrolls the page sideways.
-      trigger={<IconButton icon={IconFilter} label="Filter notifications" size="small" className="max-md:size-44" />}
+      // The "Filter" of the other toolbars, here opening a menu. Icon only on phones, and a real 44 px there: the 44 px
+      // hit area of a smaller button at the header's edge scrolls the page sideways.
+      trigger={
+        <Button
+          icon={IconFilter2}
+          aria-label="Filter notifications"
+          aria-haspopup="menu"
+          className="max-md:size-44 max-md:px-0!"
+        >
+          <span className="max-md:sr-only">Filter</span>
+        </Button>
+      }
       align="end"
       items={sections}
     />
@@ -102,7 +112,7 @@ export function InboxFilterBar({ filters, options, onChange }: Props) {
     });
   };
   return (
-    <div data-inbox-filters className="flex flex-wrap items-center gap-6 px-12 py-6">
+    <div data-inbox-filters className="flex flex-wrap items-center gap-6 px-16 py-6">
       {INBOX_FILTER_FIELDS.flatMap((field) =>
         filters[field].map((value) => (
           <FilterChip

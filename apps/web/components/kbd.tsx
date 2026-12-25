@@ -12,7 +12,7 @@ export function Kbd({ className, ...rest }: Props) {
   return (
     <kbd
       className={cx(
-        'inline-flex h-18 min-w-18 shrink-0 items-center justify-center rounded-4 border border-transparent bg-surface-chip px-4 font-sans text-micro text-text-tertiary',
+        'inline-flex h-18 min-w-18 shrink-0 items-center justify-center rounded-4 border border-transparent bg-surface-chip px-4 font-sans text-micro text-text-secondary',
         className,
       )}
       {...rest}

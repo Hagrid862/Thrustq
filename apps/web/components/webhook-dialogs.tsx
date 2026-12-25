@@ -73,7 +73,7 @@ export function WebhookDialog({ state, onClose, onChanged, returnFocus }: Props)
           className={cx(
             levelThree,
             modalMotion,
-            'fixed top-1/2 left-1/2 z-50 max-h-[calc(100dvh-var(--space-16))] w-400 max-w-[calc(100vw-var(--space-16))] -translate-1/2 overflow-y-auto rounded-12 p-16',
+            'fixed top-1/2 left-1/2 z-50 flex max-h-[calc(100dvh-var(--space-16))] w-400 max-w-[calc(100vw-var(--space-16))] -translate-1/2 flex-col overflow-y-auto rounded-12 p-16',
           )}
         >
           {state && (
@@ -162,7 +162,7 @@ function TeamSelect({
         value={value}
         onChange={(event) => onChange(event.target.value)}
         className={cx(
-          'h-input w-full min-w-0 cursor-pointer appearance-none pr-32 pl-8',
+          'h-input w-full min-w-0 cursor-pointer appearance-none pr-32 pl-8 max-md:h-44',
           textControlEdge,
           'hover:border-text-tertiary disabled:cursor-default disabled:border-border-default disabled:text-text-disabled',
           'focus-visible:outline-2 focus-visible:outline-accent-focus focus-visible:outline-offset-2 focus-visible:outline-solid',
@@ -270,16 +270,22 @@ function WebhookForm({
   };
 
   return (
-    <form noValidate onSubmit={(event) => void submit(event)} aria-busy={busy || undefined} className="flex flex-col">
+    <form
+      noValidate
+      onSubmit={(event) => void submit(event)}
+      aria-busy={busy || undefined}
+      className="flex min-h-0 flex-col"
+    >
       <Dialog.Title className="text-section text-text-primary">
         {editing ? 'Edit webhook' : 'Create webhook'}
       </Dialog.Title>
-      <Dialog.Description className="mt-8 text-reading text-text-secondary">
-        {chat
-          ? 'Thrustq posts a short message to the channel when something happens. Everyone in the channel reads it.'
-          : 'Thrustq sends a signed request to this address when something happens. It acts with the visibility of the owner who made it.'}
-      </Dialog.Description>
-      <div className="mt-16 flex flex-col gap-16">
+      {/* Only this part scrolls, so Cancel and the submit stay in sight. The side padding keeps the focus rings whole. */}
+      <div className="-mx-16 mt-8 flex min-h-0 flex-col gap-16 overflow-y-auto px-16 pb-4">
+        <Dialog.Description className="m-0 text-reading text-text-secondary">
+          {chat
+            ? 'Thrustq posts a short message to the channel when something happens. Everyone in the channel reads it.'
+            : 'Thrustq sends a signed request to this address when something happens. It acts with the visibility of the owner who made it.'}
+        </Dialog.Description>
         {!editing && (
           <div className="flex flex-col gap-6">
             <span className="text-small-medium text-text-secondary">Format</span>
@@ -369,11 +375,11 @@ function WebhookForm({
           {note}
         </p>
       )}
-      <div className="mt-16 flex items-center justify-end gap-8">
+      <div className="mt-12 flex shrink-0 items-center justify-end gap-8">
         <Button type="button" variant="secondary" onClick={onCancel} aria-disabled={busy}>
           Cancel
         </Button>
-        <Button type="submit" aria-disabled={busy} aria-busy={busy || undefined}>
+        <Button type="submit" variant="primary" aria-disabled={busy} aria-busy={busy || undefined}>
           {editing ? 'Save' : 'Create webhook'}
         </Button>
       </div>
@@ -431,7 +437,13 @@ function RotateStep({
         <Button type="button" variant="secondary" onClick={onCancel} aria-disabled={busy} autoFocus>
           Cancel
         </Button>
-        <Button type="button" onClick={() => void rotate()} aria-disabled={busy} aria-busy={busy || undefined}>
+        <Button
+          type="button"
+          variant="primary"
+          onClick={() => void rotate()}
+          aria-disabled={busy}
+          aria-busy={busy || undefined}
+        >
           Rotate secret
         </Button>
       </div>
@@ -474,7 +486,7 @@ function Reveal({ fresh, rotated, onDone }: { fresh: WebhookWithSecret; rotated:
           spellCheck={false}
           autoComplete="off"
           onFocus={(event) => event.currentTarget.select()}
-          className="h-input min-w-0 flex-1 rounded-8 border border-border-input bg-surface-raised px-8 font-mono text-small text-text-primary"
+          className="h-input min-w-0 flex-1 rounded-8 border border-border-input bg-surface-raised px-8 font-mono text-small text-text-primary max-md:h-44"
         />
         <Button type="button" variant="secondary" icon={copied ? IconCheck : IconCopy} onClick={() => void copy()}>
           {copied ? 'Copied' : 'Copy'}

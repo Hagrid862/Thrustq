@@ -27,6 +27,7 @@ import { DashboardMenu } from './dashboard-menu';
 import { Field } from './field';
 import { headerLink } from './header-link';
 import { InsightChart } from './insight-chart';
+import { InsightsTabs } from './insights-tabs';
 import { Select } from './select';
 import { ShellContent } from './shell-content';
 import { ShellHeader } from './shell-header';
@@ -57,7 +58,7 @@ function Card({ workspace, chart, title, onRemove }: CardProps) {
   return (
     <section
       aria-label={title}
-      className="flex min-w-0 flex-col gap-12 rounded-12 border border-transparent bg-surface-raised p-12 shadow-card"
+      className="flex min-w-0 flex-col gap-12 rounded-12 border border-transparent bg-surface-raised p-16 shadow-card"
     >
       <div className="-mr-8 flex items-center gap-8 max-md:-my-10">
         <h2 className="m-0 min-w-0 flex-1 text-body-medium text-text-primary">{title}</h2>
@@ -65,7 +66,8 @@ function Card({ workspace, chart, title, onRemove }: CardProps) {
           data-dashboard-open
           href={`${routes.insights(workspace)}${chart ? `?${chart}` : ''}`}
           aria-label={`Open ${title}`}
-          className={headerLink}
+          // Inline in a card, so 24 px like the button beside it.
+          className={`${headerLink} md:min-h-button-sm!`}
         >
           Open
         </Link>
@@ -207,36 +209,33 @@ export function DashboardView({ workspace }: { workspace: string }) {
     <>
       <ShellHeader
         title="Dashboard"
+        pages={<InsightsTabs workspace={workspace} current="dashboard" />}
         actions={
-          <>
-            <Link href={routes.insights(workspace)} className={headerLink}>
-              Insights
-            </Link>
-            {ready && identity && (
-              <DashboardMenu
-                key={dashboard?.id ?? ''}
-                name={name}
-                sharedWith={sharedWith}
-                mine={mine}
-                saved={dashboard !== null}
-                teams={teams}
-                disabled={!actions.canEdit}
-                onCreate={async (title) => {
-                  const made = await create(title, []);
-                  if (made) focusMenu();
-                  return made;
-                }}
-                onRename={(title) => withRow((id) => actions.rename(id, title))}
-                onSetSharing={(teamId) => withRow((id) => actions.setSharing(id, teamId))}
-                onDelete={async () => {
-                  if (dashboard && (await actions.remove(dashboard.id))) {
-                    select(null);
-                    focusMenu();
-                  }
-                }}
-              />
-            )}
-          </>
+          ready &&
+          identity && (
+            <DashboardMenu
+              key={dashboard?.id ?? ''}
+              name={name}
+              sharedWith={sharedWith}
+              mine={mine}
+              saved={dashboard !== null}
+              teams={teams}
+              disabled={!actions.canEdit}
+              onCreate={async (title) => {
+                const made = await create(title, []);
+                if (made) focusMenu();
+                return made;
+              }}
+              onRename={(title) => withRow((id) => actions.rename(id, title))}
+              onSetSharing={(teamId) => withRow((id) => actions.setSharing(id, teamId))}
+              onDelete={async () => {
+                if (dashboard && (await actions.remove(dashboard.id))) {
+                  select(null);
+                  focusMenu();
+                }
+              }}
+            />
+          )
         }
       />
       <ShellContent>
@@ -245,7 +244,7 @@ export function DashboardView({ workspace }: { workspace: string }) {
         ) : (
           <>
             {several && (
-              <div className="flex px-12 pt-12">
+              <div className="flex px-16 pt-16">
                 <Field label="Dashboard">
                   <Select value={dashboard?.id ?? ''} onChange={(event) => select(event.target.value || null)}>
                     {own.length === 0 && <option value="">{FIRST_DASHBOARD_NAME}</option>}
@@ -279,7 +278,7 @@ export function DashboardView({ workspace }: { workspace: string }) {
                 {canChange && dashboard && <Button onClick={() => void restore()}>Add the usual charts</Button>}
               </div>
             ) : (
-              <div className="grid gap-12 p-12 lg:grid-cols-2">
+              <div className="grid gap-16 p-16 lg:grid-cols-2">
                 {charts.map((chart, at) => (
                   <Card
                     key={chart}
@@ -291,7 +290,7 @@ export function DashboardView({ workspace }: { workspace: string }) {
                 ))}
               </div>
             )}
-            <p className="m-0 px-12 pb-12 text-small text-text-tertiary">{note}</p>
+            <p className="m-0 px-16 pb-16 text-small text-text-tertiary">{note}</p>
           </>
         )}
       </ShellContent>

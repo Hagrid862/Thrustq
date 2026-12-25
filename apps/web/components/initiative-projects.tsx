@@ -72,9 +72,9 @@ function ProjectRow({
         <ProjectGlyph project={project} />
         <Link
           href={routes.projectOverview(workspace, project.prefix)}
-          className="truncate rounded-4 text-body text-text-primary outline-offset-2 hover:underline"
+          className="touch-target min-w-0 rounded-4 text-body text-text-primary outline-offset-2 hover:underline"
         >
-          {label}
+          <span className="block truncate">{label}</span>
         </Link>
         {project.archived_at !== null && <span className="text-small text-text-tertiary">Archived</span>}
       </span>

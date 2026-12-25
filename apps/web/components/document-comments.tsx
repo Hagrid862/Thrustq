@@ -23,7 +23,7 @@ export function DocumentComments({ documentId, open }: { documentId: string; ope
   ]);
   return (
     <section aria-labelledby={heading} className="flex flex-col gap-8">
-      <h2 id={heading} className="px-8 text-section text-text-primary">
+      <h2 id={heading} className="px-8 text-header-title text-text-primary">
         Comments
       </h2>
       {threads.map((id) => (

@@ -59,7 +59,7 @@ function Bar({ name, parts, top, value, onShow }: BarProps) {
         <button
           type="button"
           aria-label={`Show the issues of ${name}`}
-          className={cx(openable, 'max-w-full truncate max-md:min-h-44')}
+          className={cx(openable, 'max-w-full truncate -outline-offset-2 max-md:min-h-44')}
           onClick={() => onShow()}
         >
           {name}

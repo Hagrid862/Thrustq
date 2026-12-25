@@ -77,6 +77,33 @@ const groups: Group[] = [
   ['avatar initials', text, ['avatar/text'], avatars],
 ];
 
+/** A translucent token laid over an opaque surface, as the browser paints it. */
+function over(mode: Mode, tint: string, surface: string): string {
+  const [r = 0, g = 0, b = 0, alpha = 0] = (modes[mode].get(tint)?.match(/[\d.]+/g) ?? []).map(Number);
+  const under = modes[mode].get(surface) ?? '';
+  return `#${[r, g, b]
+    .map((channel, index) => {
+      const base = Number.parseInt(under.slice(1 + index * 2, 3 + index * 2), 16);
+      return Math.round(base + (channel - base) * (alpha / 100))
+        .toString(16)
+        .padStart(2, '0');
+    })
+    .join('')}`;
+}
+
+describe.each(Object.keys(modes) as Mode[])('%s text on the see-through chip', (mode) => {
+  it.each(names('surface', 'bg panel raised overlay selected overlay-hover'))('over %s: at least 4.5:1', (surface) => {
+    const chip = over(mode, 'surface/chip', surface);
+    modes[mode].set('composite', chip);
+    for (const foreground of ['text/primary', 'text/secondary', 'accent/text']) {
+      expect({ foreground, ratio: contrast(mode, foreground, 'composite') >= text }).toEqual({
+        foreground,
+        ratio: true,
+      });
+    }
+  });
+});
+
 describe.each(Object.keys(modes) as Mode[])('%s contrast', (mode) => {
   it.each(groups)('%s: at least %s:1', (_, minimum, foregrounds, backgrounds) => {
     const failures = foregrounds.flatMap((foreground) =>
@@ -93,7 +120,7 @@ describe('documented ratios', () => {
   it.each<[Mode, string, string, number]>([
     ['dark', 'text/tertiary', 'surface/selected', 4.85],
     ['light', 'text/tertiary', 'surface/selected', 4.53],
-    ['light', 'accent/text', 'surface/selected', 4.76],
+    ['light', 'accent/text', 'surface/selected', 5.23],
     ['light', 'label/green', 'surface/selected', 3.08],
     ['light', 'status/in-progress', 'surface/selected', 3.2],
     ['light', 'accent/focus', 'surface/selected', 3.26],

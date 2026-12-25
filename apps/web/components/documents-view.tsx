@@ -55,7 +55,6 @@ export function DocumentsView({ workspace }: { workspace: string }) {
           <>
             <Button
               variant="text"
-              size="small"
               aria-haspopup="dialog"
               // With the icon-only "New document" this keeps the title whole on a 360 px phone.
               className="max-md:px-2!"
@@ -65,7 +64,6 @@ export function DocumentsView({ workspace }: { workspace: string }) {
             </Button>
             <Button
               variant="text"
-              size="small"
               aria-haspopup="dialog"
               // With the icon-only "New document" this keeps the title whole on a 360 px phone.
               className="max-md:px-2!"
@@ -83,10 +81,10 @@ export function DocumentsView({ workspace }: { workspace: string }) {
         ) : groups.length === 0 ? (
           <EmptyState kind="documents" />
         ) : (
-          <div className="flex flex-col gap-16 p-8">
+          <div className="flex flex-col gap-16">
             {groups.map((group) => (
-              <section key={group.key} aria-label={group.name} className="flex flex-col">
-                <h2 className="flex min-h-32 items-center px-8 text-body-medium text-text-primary">
+              <section key={group.key} aria-label={group.name} className="flex flex-col gap-2">
+                <h2 className="flex h-32 items-center rounded-8 bg-surface-group-header pl-16 text-body-medium text-text-primary">
                   {group.name}
                   {group.archived && <span className="ml-8 text-small text-text-tertiary">Archived</span>}
                 </h2>

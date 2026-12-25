@@ -114,6 +114,7 @@ function NewUpdate({
       {...field}
       initial={{ health: 'on_track', body: '' }}
       submitLabel="Post update"
+      submitVariant="primary"
       onSubmit={async (health, body) => {
         const failure = await onPost(health, body);
         if (!failure) setPosted((count) => count + 1);
@@ -126,6 +127,7 @@ function NewUpdate({
 function UpdateForm({
   initial,
   submitLabel,
+  submitVariant = 'secondary',
   label,
   placeholder,
   unavailable,
@@ -137,6 +139,8 @@ function UpdateForm({
   unavailable: string | undefined;
   initial: { health: ProjectHealth; body: string };
   submitLabel: string;
+  /** Posting is the composer's main action; saving an edit is not. */
+  submitVariant?: 'primary' | 'secondary';
   /** Answers what went wrong, or `null`. */
   onSubmit: (health: ProjectHealth, body: string) => Promise<string | null>;
   onCancel?: () => void;
@@ -178,7 +182,12 @@ function UpdateForm({
         onSubmit={() => void submit()}
       />
       <div className="flex items-center gap-8">
-        <Button size="small" aria-disabled={unavailable || empty ? true : undefined} onClick={() => void submit()}>
+        <Button
+          size="small"
+          variant={submitVariant}
+          aria-disabled={unavailable || empty ? true : undefined}
+          onClick={() => void submit()}
+        >
           {submitLabel}
         </Button>
         {onCancel && (
@@ -228,7 +237,7 @@ function UpdateEntry({
   };
 
   return (
-    <li className="flex flex-col gap-8 rounded-12 border border-transparent bg-surface-raised p-12 shadow-card">
+    <li className="flex flex-col gap-8 rounded-12 border border-transparent bg-surface-raised p-16 shadow-card">
       <div className="flex flex-wrap items-center gap-8">
         <Avatar aria-hidden name={name} userId={update.author_id} size={18} />
         <span className="text-body-medium text-text-primary">{name}</span>

@@ -52,6 +52,7 @@ export function SaveViewDialog({
             levelThree,
             modalMotion,
             'fixed top-1/2 left-1/2 z-50 w-400 max-w-[calc(100vw-var(--space-16))] -translate-1/2 rounded-12 p-16',
+            'max-h-[calc(100dvh-var(--space-16))] overflow-y-auto',
           )}
         >
           <Dialog.Title className="text-section text-text-primary">Save as new view</Dialog.Title>

@@ -69,7 +69,7 @@ export function ShortcutSheet({ open, onOpenChange, returnFocus }: Props) {
           className={cx(
             levelThree,
             modalMotion,
-            'fixed top-1/2 left-1/2 z-50 flex max-h-[min(640px,calc(100dvh-32px))] w-560 max-w-[calc(100vw-var(--space-16))] -translate-1/2 flex-col rounded-12',
+            'fixed top-1/2 left-1/2 z-50 flex max-h-[min(640px,calc(100dvh-var(--space-16)))] w-560 max-w-[calc(100vw-var(--space-16))] -translate-1/2 flex-col rounded-12',
           )}
         >
           <div className="flex shrink-0 flex-col gap-12 px-16 pt-16 pb-12">

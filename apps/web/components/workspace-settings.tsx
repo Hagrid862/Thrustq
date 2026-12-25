@@ -131,7 +131,7 @@ function Files({ workspaceId }: { workspaceId: string }) {
   return (
     <section aria-labelledby={headingId} className="flex w-480 max-w-full flex-col gap-12 p-16 pt-8">
       <div className="flex flex-col gap-4">
-        <h2 id={headingId} className="m-0 text-body-medium text-text-primary">
+        <h2 id={headingId} className="m-0 text-section text-text-primary">
           Files
         </h2>
         <p className="m-0 text-small text-text-secondary">
@@ -188,7 +188,7 @@ function ExportData({ workspaceId, exportData }: { workspaceId: string; exportDa
   return (
     <section aria-labelledby={headingId} className="flex w-480 max-w-full flex-col gap-12 p-16 pt-8">
       <div className="flex flex-col gap-4">
-        <h2 id={headingId} className="m-0 text-body-medium text-text-primary">
+        <h2 id={headingId} className="m-0 text-section text-text-primary">
           Export data
         </h2>
         <p className="m-0 text-small text-text-secondary">

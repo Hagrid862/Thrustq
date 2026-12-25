@@ -125,7 +125,9 @@ function ItemContent({ item, submenu = false }: { item: MenuItem; submenu?: bool
       <span className="min-w-0 flex-1 truncate">{item.label}</span>
       {item.trailing}
       {item.shortcut && <ShortcutKeys shortcut={item.shortcut} aria-hidden />}
-      {item.checked && <Icon as={IconCheck} className="shrink-0 text-text-secondary" />}
+      {item.checked && (
+        <Icon as={IconCheck} className="shrink-0 text-accent-text group-data-disabled/item:text-text-disabled" />
+      )}
       {submenu && (
         <Icon
           as={IconChevronRight}

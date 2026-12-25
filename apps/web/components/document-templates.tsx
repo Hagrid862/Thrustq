@@ -114,7 +114,7 @@ export function SaveTemplateDialog({ document, onClose }: { document: SyncRow<'d
   return (
     <Frame title="Save as template" onClose={onClose}>
       {places.length === 0 ? (
-        <p className="m-0 text-body text-text-secondary">
+        <p className="m-0 text-reading text-text-secondary">
           Only owners and admins can add a template for the whole workspace.
         </p>
       ) : (
@@ -214,7 +214,7 @@ export function DocumentTemplatesDialog({ onClose }: { onClose: () => void }) {
         <>
           {!online && <p className="m-0 text-small text-text-tertiary">{needsConnection}</p>}
           {groups.length === 0 && (
-            <p className="m-0 text-body text-text-secondary">
+            <p className="m-0 text-reading text-text-secondary">
               No templates yet. Open a document and choose “Save as template…”.
             </p>
           )}

@@ -40,7 +40,7 @@ export function SentryConnection() {
 
   return (
     <section aria-label="Sentry" className="flex flex-col items-start gap-12">
-      <h2 className="m-0 text-small-medium text-text-secondary">Sentry</h2>
+      <h2 className="m-0 text-section text-text-primary">Sentry</h2>
       <p className="m-0 max-w-560 text-reading text-text-secondary">
         A Sentry alert makes an issue, once for each Sentry issue.{' '}
         <a

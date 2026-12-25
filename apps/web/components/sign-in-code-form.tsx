@@ -88,7 +88,7 @@ export function SignInCodeForm({
           className="max-lg:h-44 [&_input]:tabular-nums"
         />
       </Field>
-      <Button type="submit" variant="primary" aria-disabled={pending} className="w-full max-lg:h-44">
+      <Button type="submit" variant="primary" aria-disabled={pending} className="min-h-input w-full max-lg:h-44">
         {pending ? 'Signing in…' : 'Sign in'}
       </Button>
       {/* Always in the page, so a screen reader announces the message as it appears. */}

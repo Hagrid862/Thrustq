@@ -144,7 +144,8 @@ export function MembersPage() {
               aria-label="Members"
               onFocus={rows.onFocus}
               onBlur={rows.onBlur}
-              className="flex max-w-760 flex-col gap-2 px-12 pt-16 pb-0"
+              // `member/row` is padded 12; here it takes the 16 of every list row.
+              className="flex max-w-760 flex-col gap-2 pt-16"
             >
               {shown.map((person) => {
                 const userId = person.user.id;

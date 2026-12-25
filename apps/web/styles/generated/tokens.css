@@ -159,7 +159,8 @@
   --surface-bg: #0A0B0B;
   --surface-chip: rgb(236 239 238 / 7%);
   --surface-chip-hover: #252929;
-  --surface-control: rgb(255 255 255 / 4%);
+  --surface-control: rgb(255 255 255 / 7%);
+  --surface-control-hover: rgb(255 255 255 / 11%);
   --surface-group-header: #171A1A;
   --surface-hover: #1C1F1F;
   --surface-overlay: #202323;
@@ -194,7 +195,7 @@
     --accent-button-pressed: #0A3F37;
     --accent-focus: #0E9479;
     --accent-on-button: #FFFFFF;
-    --accent-text: #0B7663;
+    --accent-text: #0A6F5D;
     --avatar-01: #3B6E8F;
     --avatar-02: #8F5B3B;
     --avatar-03: #5B3B8F;
@@ -241,7 +242,8 @@
     --surface-bg: #F4F5F5;
     --surface-chip: rgb(20 24 23 / 7%);
     --surface-chip-hover: #EEEFEF;
-    --surface-control: rgb(255 255 255 / 0%);
+    --surface-control: #FFFFFF;
+    --surface-control-hover: rgb(20 24 23 / 6%);
     --surface-group-header: #F8F9F9;
     --surface-hover: #F2F3F3;
     --surface-overlay: #FFFFFF;
@@ -276,7 +278,7 @@
   --accent-button-pressed: #0A3F37;
   --accent-focus: #0E9479;
   --accent-on-button: #FFFFFF;
-  --accent-text: #0B7663;
+  --accent-text: #0A6F5D;
   --avatar-01: #3B6E8F;
   --avatar-02: #8F5B3B;
   --avatar-03: #5B3B8F;
@@ -323,7 +325,8 @@
   --surface-bg: #F4F5F5;
   --surface-chip: rgb(20 24 23 / 7%);
   --surface-chip-hover: #EEEFEF;
-  --surface-control: rgb(255 255 255 / 0%);
+  --surface-control: #FFFFFF;
+  --surface-control-hover: rgb(20 24 23 / 6%);
   --surface-group-header: #F8F9F9;
   --surface-hover: #F2F3F3;
   --surface-overlay: #FFFFFF;

@@ -39,6 +39,8 @@ y 0  ┌──────────┬─────────────
 
 **Sidebar contents, top to bottom:** workspace menu and the Create issue button (top row); "Search issues…" with a `/` keycap; Inbox with the unread count; My issues with the "new" marker count; Saved views; Team views; "Teams" with "+" for owners, each team with "Current cycle" and "Cycles" (when cycles are on), its Triage project and projects (lock icon for private); footer with "Invite people" for owners and the sync indicator, which shows only "Offline, changes will sync" or "Syncing…" and **nothing when everything is synced**. While the sidebar is out of sight (collapsed, or below 1024 px) the same indicator sits in the header card, right before the actions (#441); see [Sync indicator](#sync-indicator-441).
 
+**Header controls** are 28 px (`size/button`) on every page; 24 px is for controls inline in rows and cards. A page with a create action shows it as a primary button with a "+". Switches between pages ("Issues | Overview", "List | Timeline", "Archived | Trash", "Insights | Dashboard") are tabs right after the title. Team settings and project settings have a breadcrumb: "Team / Team settings".
+
 **Header contents (project list view):** breadcrumb team / project, lock icon if private, progress (Should: "3/7" in `text/tertiary`, issues in Done out of all issues except the Canceled ones, which are neither done nor left to do; nothing while that total is 0; read as "3 of 7 issues done"); the List | Board switch right after the breadcrumb (12 px gap, left-aligned); a spacer; Filter (`filter/toggle`), [Display](components.md#display-options-694) and the more menu on the right (the build has Create issue there). No issue total: counts are on the status group headers. **My issues** adds a small "Mark all as seen" text button left of Filter, only while there are unseen assignments. The **Inbox** (`/{workspace}/inbox`, #436) has the title, a small "Mark all as read" text button on the right while something is unread, and one flat list of rows in the content card ([components](components.md#inbox-436)). When filters are set, a filter chip row (36) appears at the top of the content card, above the first group. A project's Issues | Overview links follow the breadcrumb; below 768 px the header has no room for them, so they get a second line with the header's actions at its end, and the breadcrumb and search keep the first. On a page without such links, the actions go to a second line below 768 px when they don't fit beside the whole title, so the title is not cut short; "New initiative" and "New document" are their icons there.
 
 ## Sync indicator (#441)
@@ -130,12 +132,17 @@ Selected: `surface/selected` + 1 px `accent/focus` inner outline following the r
 
 Groups are listed active work first (In Progress, In Review, Todo, Backlog, Done, Canceled); Done and Canceled start collapsed.
 
+## Content inset
+
+Inside the content card (4 px padding) every list row, group band and bar above a list has 16 px inside, so content starts 21 px from the card's edge (20 on phones) and a row's hover box 5. Surfaces (dashboard cards) start at 21 too and have 16 px inside. Documents, templates and search results group their rows under the issue list's group band.
+
 ## Max widths
 
 | Element | Width |
 | --- | --- |
 | Issue view text column (title, description, comments, Activity) | max 760; 24 from the left edge of the content card, centred in the space beside the properties from 1536 px |
 | Issue view properties column | 280; from 1024 px a card (`surface/raised`, `shadow/card`, `radius/8`, 8 px padding), not split off by a divider, docked 24 from the top and the right edge of the content card |
+| Team settings, project overview, initiative page | max 760, from the left |
 | Board column | 300, fixed; columns are plain lanes, only issue cards are raised (`shadow/card`) |
 | Command menu | 640, top at 18 % of the window |
 | Toast | 360, bottom right, 16 from the card edge |

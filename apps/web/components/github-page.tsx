@@ -181,7 +181,7 @@ function Connection() {
   }
   return (
     <section aria-label="Connection" className="flex flex-col gap-16">
-      <h2 className="m-0 text-small-medium text-text-secondary">GitHub</h2>
+      <h2 className="m-0 text-section text-text-primary">GitHub</h2>
       {intro}
       {integration.paused && (
         <p role="alert" className="m-0 max-w-560 text-small text-danger-text">
@@ -201,7 +201,7 @@ function Connection() {
         <li>Paste the payload URL and the secret, and set the content type to application/json.</li>
         <li>Choose “Let me select individual events”: Pull requests, Pull request reviews and Pushes.</li>
       </ol>
-      <h2 className="m-0 text-small-medium text-text-secondary">GitLab</h2>
+      <h2 className="m-0 text-section text-text-primary">GitLab</h2>
       <p className="m-0 max-w-560 text-small text-text-secondary">
         For merge requests, add a webhook in the GitLab project or group with this URL and the secret token, for push
         events and merge request events.{' '}

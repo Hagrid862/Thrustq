@@ -12,7 +12,7 @@ import { cx } from '../lib/cx';
  * dividers still show on the lighter surface in dark. Tooltips add `radius/6`, dialogs `radius/12`.
  */
 export const levelThree =
-  'border border-transparent bg-surface-overlay shadow-overlay outline-none [--border-default:var(--border-overlay)]';
+  'border border-transparent bg-surface-overlay shadow-overlay outline-none [--border-default:var(--border-overlay)] [--surface-hover:var(--surface-overlay-hover)]';
 
 /**
  * The level-3 surface every popover, menu and picker shares (components.md): level 3 with

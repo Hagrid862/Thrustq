@@ -1,6 +1,6 @@
 'use client';
 
-import { IconArrowMerge, IconDots, IconPencil, IconTrash } from '@tabler/icons-react';
+import { IconArrowMerge, IconDots, IconPencil, IconPlus, IconTrash } from '@tabler/icons-react';
 import { isWorkspaceAdmin, type SyncRow } from '@thrustq/shared';
 import { useRef, useState } from 'react';
 import { applicableLabels } from '../lib/issue/label-groups';
@@ -77,7 +77,7 @@ export function LabelsView() {
             <div className="flex items-center gap-8 max-md:pr-12">
               <Button
                 variant="secondary"
-                size="small"
+                icon={IconPlus}
                 aria-disabled={online ? undefined : true}
                 onClick={create('new-group')}
               >
@@ -85,7 +85,7 @@ export function LabelsView() {
               </Button>
               <Button
                 variant="primary"
-                size="small"
+                icon={IconPlus}
                 aria-disabled={online ? undefined : true}
                 onClick={create('new-label')}
               >
@@ -101,8 +101,8 @@ export function LabelsView() {
         ) : empty ? (
           <EmptyState kind="labels" />
         ) : (
-          <div className="flex flex-col gap-16 p-8">
-            {!online && <p className="px-8 text-small text-text-tertiary">{needsConnection}</p>}
+          <div className="flex flex-col gap-16">
+            {!online && <p className="px-16 text-small text-text-tertiary">{needsConnection}</p>}
             <Groups list={list} {...rowProps} />
             {list.ungrouped.length > 0 && (
               <ul aria-label={list.groups.length > 0 ? 'Labels in no group' : 'Labels'} className="flex flex-col">
@@ -158,14 +158,14 @@ type RowProps = {
 function Groups({ list, ...props }: RowProps & { list: LabelList }) {
   return list.groups.map(({ group, labels }) => (
     <section key={group.id} aria-label={`Group ${group.name}`} className="flex flex-col">
-      <div className="flex min-h-44 items-center gap-8 px-8">
+      <div className="flex min-h-44 items-center gap-8 px-16">
         <LabelDot color={group.color} />
         <h2 className="truncate text-body-medium text-text-primary">{group.name}</h2>
         <p className="min-w-0 flex-1 truncate text-small text-text-tertiary">{group.description}</p>
         <RowMenu label={group} {...props} />
       </div>
       {labels.length === 0 ? (
-        <p className="pl-32 text-small text-text-tertiary">No labels in this group.</p>
+        <p className="pl-40 text-small text-text-tertiary">No labels in this group.</p>
       ) : (
         <ul aria-label={group.name} className="flex flex-col pl-24">
           {labels.map((label) => (
@@ -180,7 +180,7 @@ function Groups({ list, ...props }: RowProps & { list: LabelList }) {
 function LabelRow({ label, ...props }: RowProps & { label: SyncRow<'label'> }) {
   const count = props.counts.get(label.id) ?? 0;
   return (
-    <li className="flex min-h-44 items-center gap-8 rounded-8 px-8 hover:bg-surface-hover">
+    <li className="flex min-h-44 items-center gap-8 rounded-8 px-16 hover:bg-surface-hover">
       <LabelDot color={label.color} />
       <span className="max-w-[40%] truncate text-body text-text-primary">{label.name}</span>
       <span className="min-w-0 flex-1 truncate text-small text-text-tertiary">{label.description}</span>

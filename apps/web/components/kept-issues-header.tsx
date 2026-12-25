@@ -14,7 +14,7 @@ export function KeptIssuesHeader({ workspace, page }: { workspace: string; page:
   return (
     <ShellHeader
       title="Archive"
-      actions={
+      pages={
         <nav aria-label="Archive">
           <ul className={tabTrack}>
             {pages.map(({ id, name, href }) => (

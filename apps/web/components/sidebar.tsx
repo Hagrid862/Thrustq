@@ -235,7 +235,7 @@ function WorkspaceMenu({
           <button
             ref={trigger}
             type="button"
-            className={cx(sidebarRow, 'flex-1 text-text-primary hover:bg-surface-hover')}
+            className={cx(sidebarRow, 'flex-1 text-text-primary hover:bg-surface-chip')}
           >
             <Avatar
               name={name}
@@ -279,7 +279,8 @@ function CreateTeamButton({ workspace }: { workspace: string }) {
         tooltip={canCreate ? undefined : needsConnection}
         aria-disabled={canCreate ? undefined : true}
         aria-haspopup="dialog"
-        className="max-md:size-44"
+        // The ring inset: the scroll box of "Teams" would cut it.
+        className="-outline-offset-2 max-md:size-44"
         onClick={() => setOpen(true)}
       />
       <LazyCreateTeamDialog
@@ -406,7 +407,7 @@ function ProjectRow({
           href={settingsHref}
           aria-label={`Project settings of ${project.name}`}
           aria-current={pathname === settingsHref ? 'page' : undefined}
-          className="absolute top-0 right-4 grid h-full w-24 place-items-center rounded-8 text-text-tertiary -outline-offset-2 hover:bg-surface-hover hover:text-text-secondary max-md:right-0 max-md:h-44 max-md:w-44 md:opacity-0 md:focus-visible:opacity-100 md:group-focus-within/row:opacity-100 md:group-hover/row:opacity-100 md:aria-[current=page]:opacity-100"
+          className="absolute top-0 right-4 grid h-full w-24 place-items-center rounded-8 text-text-tertiary -outline-offset-2 hover:bg-surface-chip hover:text-text-secondary max-md:right-0 max-md:h-44 max-md:w-44 md:opacity-0 md:focus-visible:opacity-100 md:group-focus-within/row:opacity-100 md:group-hover/row:opacity-100 md:aria-[current=page]:opacity-100"
         >
           <Icon as={IconSettings} />
         </Link>
@@ -513,7 +514,7 @@ function TeamSection({
             href={settingsHref}
             aria-label={`Settings of ${team.name}`}
             aria-current={pathname === settingsHref ? 'page' : undefined}
-            className="absolute top-0 right-4 grid h-full w-24 place-items-center rounded-8 text-text-tertiary -outline-offset-2 hover:bg-surface-hover hover:text-text-secondary max-md:right-0 max-md:h-44 max-md:w-44"
+            className="absolute top-0 right-4 grid h-full w-24 place-items-center rounded-8 text-text-tertiary -outline-offset-2 hover:bg-surface-chip hover:text-text-secondary max-md:right-0 max-md:h-44 max-md:w-44"
           >
             <Icon as={IconSettings} />
           </Link>

@@ -109,7 +109,7 @@ export function DeleteWorkspace({ name, deleteAfter }: { name: string; deleteAft
   return (
     <section aria-labelledby={headingId} className="flex w-480 max-w-full flex-col items-start gap-12 p-16 pt-8">
       <div className="flex flex-col gap-4">
-        <h2 id={headingId} className="m-0 text-body-medium text-text-primary">
+        <h2 id={headingId} className="m-0 text-section text-text-primary">
           Delete workspace
         </h2>
         <p className="m-0 text-small text-text-secondary">
@@ -125,7 +125,9 @@ export function DeleteWorkspace({ name, deleteAfter }: { name: string; deleteAft
       ) : (
         <Button
           ref={button}
-          variant="secondary"
+          variant="danger-text"
+          // Takes back the button's own padding, so its words start where the text above does.
+          className="-ml-8"
           aria-haspopup="dialog"
           onClick={() => {
             setTyped('');

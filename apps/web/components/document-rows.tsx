@@ -19,8 +19,8 @@ export function DocumentRows({
         <li key={document.id}>
           <Link
             href={routes.document(workspace, document.id)}
-            style={{ paddingLeft: `calc(var(--space-8) + ${depth} * var(--space-16))` }}
-            className="flex min-h-row items-center gap-8 rounded-8 pr-8 text-body text-text-primary -outline-offset-2 hover:bg-surface-hover max-md:min-h-44"
+            style={{ paddingLeft: `calc(var(--space-16) * ${depth + 1})` }}
+            className="flex min-h-row items-center gap-8 rounded-8 pr-16 text-body text-text-primary -outline-offset-2 hover:bg-surface-hover max-md:min-h-44"
           >
             <DocumentGlyph document={document} />
             <span className="min-w-0 flex-1 truncate">{document.title}</span>

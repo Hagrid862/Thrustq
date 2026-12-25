@@ -95,7 +95,7 @@ export function ProjectsPage({ workspace }: { workspace: string }) {
     <>
       <ShellHeader title={TITLE} />
       <ShellContent>
-        <div className="flex flex-col gap-16 px-16 py-16 max-md:px-16 max-md:py-16">
+        <div className="flex flex-col gap-16 px-16 py-16">
           <div className="flex flex-wrap items-end gap-12">
             <Field label="Status" className="w-160 max-md:grow">
               <Select
@@ -161,8 +161,8 @@ export function ProjectsPage({ workspace }: { workspace: string }) {
               <Button onClick={() => remember({ sort, filters: NO_FILTERS })}>Clear filters</Button>
             </div>
           ) : (
-            <div className="relative overflow-x-auto">
-              <table className="w-full border-collapse text-body">
+            <div className="relative -mx-16 overflow-x-auto">
+              <table className="w-full border-collapse text-body [&_tr>*:first-child]:pl-16 [&_tr>*:last-child]:pr-16">
                 <caption className="sr-only">Projects</caption>
                 <thead>
                   <tr>
@@ -207,15 +207,15 @@ const cell = 'whitespace-nowrap px-8 py-6 text-text-secondary';
 function ProjectTableRow({ workspace, row, manages }: { workspace: string; row: ProjectListRow; manages: boolean }) {
   const { project, health } = row;
   return (
-    <tr className="hover:bg-surface-hover [&>*:first-child]:rounded-l-8 [&>*:last-child]:rounded-r-8">
+    <tr className="hover:bg-surface-hover max-md:h-44 [&>*:first-child]:rounded-l-8 [&>*:last-child]:rounded-r-8">
       <th scope="row" className="px-8 py-6 text-left font-normal">
         <span className="flex items-center gap-8">
           <ProjectGlyph project={project} />
           <Link
             href={routes.projectOverview(workspace, project.prefix)}
-            className="max-w-240 truncate rounded-4 text-text-primary outline-offset-2 hover:underline"
+            className="touch-target min-w-0 max-w-240 rounded-4 text-text-primary outline-offset-2 hover:underline"
           >
-            {project.name}
+            <span className="block truncate">{project.name}</span>
           </Link>
           {project.access === 'private' && <span className="sr-only">, private</span>}
           {project.archived_at !== null && (

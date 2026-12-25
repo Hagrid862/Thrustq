@@ -98,7 +98,7 @@ function InvitationRow({ invitation, unavailable }: { invitation: Invitation; un
     // On a phone the address takes the first line, whole, and the buttons the second.
     <li
       data-row={invitation.id}
-      className="flex h-44 items-center gap-12 rounded-8 px-12 hover:bg-surface-hover max-md:h-auto max-md:min-h-44 max-md:flex-wrap max-md:gap-y-12 max-md:py-12"
+      className="flex h-44 items-center gap-12 rounded-8 px-16 hover:bg-surface-hover max-md:h-auto max-md:min-h-44 max-md:flex-wrap max-md:gap-y-12 max-md:py-12"
     >
       {isEmail ? (
         <Avatar name={label} userId={invitation.id} size={18} />
@@ -188,12 +188,12 @@ export function PendingInvitations({ manages }: Props) {
 
   const unavailable = online ? null : needsConnection;
   return (
-    <section aria-labelledby={headingId} className="flex max-w-760 flex-col px-12 pb-16">
+    <section aria-labelledby={headingId} className="flex max-w-760 flex-col pb-16">
       <h2
         ref={rows.headingRef}
         tabIndex={-1}
         id={headingId}
-        className="px-12 pt-16 pb-4 text-small-medium text-text-tertiary"
+        className="px-16 pt-16 pb-4 text-section text-text-primary"
       >
         Pending invitations
       </h2>
@@ -209,14 +209,14 @@ export function PendingInvitations({ manages }: Props) {
           ))}
         </ul>
       ) : state.status === 'failed' ? (
-        <p className="px-12 py-8 text-small text-text-secondary">
+        <p className="px-16 py-8 text-small text-text-secondary">
           Couldn’t load the pending invitations.{' '}
           <Button variant="text" size="small" onClick={() => setAttempt((count) => count + 1)}>
             Try again
           </Button>
         </p>
       ) : (
-        <p className="px-12 py-8 text-small text-text-tertiary">{online ? 'Loading…' : unreachable}</p>
+        <p className="px-16 py-8 text-small text-text-tertiary">{online ? 'Loading…' : unreachable}</p>
       )}
     </section>
   );

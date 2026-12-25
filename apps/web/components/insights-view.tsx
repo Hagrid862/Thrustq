@@ -1,7 +1,6 @@
 'use client';
 
 import { hasIssueNumber } from '@thrustq/shared';
-import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useCallback } from 'react';
 import { writeFilters } from '../lib/filters/model';
@@ -10,7 +9,6 @@ import { useIssueFilters } from '../lib/filters/use-issue-filters';
 import {
   DIMENSION_NAMES,
   DIMENSIONS,
-  dashboardHref,
   defaultRange,
   hasScatter,
   hasSegment,
@@ -39,8 +37,8 @@ import { Field } from './field';
 import { FilterBar } from './filter-bar';
 import { FilterToggle } from './filter-toggle';
 import { FiltersLayout, FiltersPanel } from './filters-panel';
-import { headerLink } from './header-link';
 import { InsightChart } from './insight-chart';
+import { InsightsTabs } from './insights-tabs';
 import { DropdownMenu } from './menu';
 import { Select } from './select';
 import { ShellContent } from './shell-content';
@@ -147,22 +145,18 @@ export function InsightsView({ workspace }: { workspace: string }) {
     >
       <ShellHeader
         title="Insights"
+        pages={<InsightsTabs workspace={workspace} current="insights" />}
         actions={
-          <>
-            <Link href={dashboardHref(workspace)} className={headerLink}>
-              Dashboard
-            </Link>
-            <FilterToggle
-              onClick={panel.toggle}
-              count={filterState.count}
-              pressed={panel.open}
-              active={panel.open || filterState.active}
-            />
-          </>
+          <FilterToggle
+            onClick={panel.toggle}
+            count={filterState.count}
+            pressed={panel.open}
+            active={panel.open || filterState.active}
+          />
         }
       />
       <ShellContent>
-        <div className="flex flex-wrap gap-8 p-12">
+        <div className="flex flex-wrap gap-8 px-16 py-12">
           <Choice<Measure>
             label="Measure"
             value={config.measure}
@@ -220,7 +214,7 @@ export function InsightsView({ workspace }: { workspace: string }) {
         {!ready ? (
           <SkeletonList />
         ) : (
-          <section aria-label={title} className="flex flex-col gap-16 p-12">
+          <section aria-label={title} className="flex flex-col gap-16 px-16 py-12">
             <div className="flex flex-wrap items-center justify-between gap-8">
               <h2 className="m-0 text-body-medium text-text-primary">{title}</h2>
               <div className="flex flex-wrap gap-8 max-md:-ml-6">

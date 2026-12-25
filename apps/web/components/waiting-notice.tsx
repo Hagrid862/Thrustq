@@ -14,7 +14,7 @@ export function WaitingNotice() {
   const { waiting } = useSyncStatus();
   if (!waiting) return null;
   return (
-    <p className="m-0 flex items-center gap-8 px-12 py-8 text-small text-text-secondary">
+    <p className="m-0 flex items-center gap-8 px-16 py-8 text-small text-text-secondary">
       <Icon as={IconRefresh} className="shrink-0" />
       <span className="min-w-0">{WAITING_TEXT}</span>
     </p>

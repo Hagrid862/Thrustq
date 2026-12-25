@@ -22,7 +22,7 @@ export function InvitationPreview({ workspaceName = 'Acme', className }: Props) 
     <div
       aria-hidden
       className={cx(
-        'flex w-284 max-w-full flex-col gap-16 rounded-12 border border-transparent bg-surface-raised p-20 shadow-card',
+        'flex w-284 max-w-full flex-col gap-16 rounded-12 border border-transparent bg-surface-raised p-16 shadow-card',
         className,
       )}
     >

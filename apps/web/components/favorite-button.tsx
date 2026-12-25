@@ -46,7 +46,6 @@ export function FavoriteButton({ kind, targetId }: { kind: FavoriteKind; targetI
     <IconButton
       icon={favorite ? IconStarFilled : IconStar}
       label={label}
-      size="small"
       className="max-md:hidden"
       aria-disabled={canEdit ? undefined : true}
       tooltip={canEdit ? undefined : unavailable}

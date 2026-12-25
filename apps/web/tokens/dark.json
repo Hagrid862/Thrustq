@@ -41,7 +41,11 @@
       "$type": "color"
     },
     "control": {
-      "$value": "rgb(255 255 255 / 4%)",
+      "$value": "rgb(255 255 255 / 7%)",
+      "$type": "color"
+    },
+    "control-hover": {
+      "$value": "rgb(255 255 255 / 11%)",
       "$type": "color"
     },
     "chip": {

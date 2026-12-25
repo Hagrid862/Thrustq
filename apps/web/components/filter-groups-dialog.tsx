@@ -408,7 +408,7 @@ export function FilterGroupsDialog({ open, ...props }: Props) {
           )}
         >
           <Dialog.Title className="m-0 text-section text-text-primary">Filter groups</Dialog.Title>
-          <Dialog.Description className="mt-8 mb-16 text-body text-text-secondary">
+          <Dialog.Description className="mt-8 mb-16 text-reading text-text-secondary">
             Each group counts as one condition beside the others of this page’s filters.
           </Dialog.Description>
           <Editor {...props} />

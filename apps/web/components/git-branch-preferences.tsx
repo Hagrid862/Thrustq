@@ -22,7 +22,7 @@ export function GitBranchPreferences() {
   const headingId = useId();
   return (
     <section aria-labelledby={headingId} className="flex max-w-480 flex-col gap-12 px-16 pt-8 pb-16">
-      <h2 id={headingId} className="m-0 text-body-medium text-text-primary">
+      <h2 id={headingId} className="m-0 text-section text-text-primary">
         Copy git branch name
       </h2>
       <p className="m-0 text-small text-text-secondary">These apply in this browser only.</p>

@@ -27,6 +27,7 @@ import { useConnectionGuard, useSyncEngine, useSyncIdentity } from '../lib/sync/
 import { claimRollbackNotices } from '../lib/sync/rollbacks';
 import { toast } from '../lib/toast';
 import { Button } from './button';
+import { Checkbox } from './checkbox';
 import { Field, useFieldControl } from './field';
 import { levelThree, modalMotion, scrimClass } from './overlay';
 import { Select } from './select';
@@ -307,14 +308,11 @@ function ImportForm({ project, onClose }: { project: ImportCsvDialogProps['proje
                 {plan.duplicates === 1 ? '1 row is' : `${plan.duplicates} rows are`} in this project already
                 {includeDuplicates ? '.' : ' and skipped.'}
               </p>
-              <label className="flex items-center gap-8">
-                <input
-                  type="checkbox"
-                  checked={includeDuplicates}
-                  onChange={(event) => setIncludeDuplicates(event.target.checked)}
-                />
-                Import them again
-              </label>
+              <Checkbox
+                label="Import them again"
+                checked={includeDuplicates}
+                onChange={(event) => setIncludeDuplicates(event.target.checked)}
+              />
             </>
           )}
           {needsConnection && <p>New labels need a connection. Go online, or leave the Labels column out.</p>}
@@ -329,6 +327,7 @@ function ImportForm({ project, onClose }: { project: ImportCsvDialogProps['proje
         </Button>
         <Button
           type="submit"
+          variant="primary"
           aria-disabled={ready && canEdit && !busy && !needsConnection ? undefined : true}
           aria-busy={busy || undefined}
         >
@@ -347,7 +346,8 @@ function FileInput({ onChange }: { onChange: (event: ChangeEvent<HTMLInputElemen
       {...control}
       type="file"
       accept=".csv,text/csv"
-      className="p-px text-small text-text-secondary file:mr-8 file:h-button file:cursor-pointer file:rounded-8 file:border-0 file:bg-transparent file:px-10 file:text-body-medium file:text-text-primary file:shadow-control hover:file:bg-surface-hover"
+      // The box of a field, so the focus ring is rounded; the padding centres the 24 px button in it.
+      className="h-input w-full min-w-0 rounded-8 border border-border-input bg-surface-raised p-3 text-small text-text-secondary file:mr-8 file:h-button-sm file:cursor-pointer file:rounded-8 file:border-0 file:bg-transparent file:px-8 file:text-body-medium file:text-text-primary file:shadow-control hover:file:bg-surface-hover max-md:h-44 max-md:py-9"
       onChange={onChange}
     />
   );

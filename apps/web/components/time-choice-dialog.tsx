@@ -5,7 +5,7 @@ import { useState } from 'react';
 import { cx } from '../lib/cx';
 import { timeChoices, timeLabel, toLocalInput } from '../lib/inbox/times';
 import { Button } from './button';
-import { levelThree, modalMotion, scrimClass } from './overlay';
+import { levelThree, modalMotion, overlayItemClass, scrimClass } from './overlay';
 
 export type TimeChoiceDialogProps = {
   /** What is being timed: "Snooze until", "Remind me". */
@@ -61,14 +61,21 @@ function Choices({ onPick, onClose, current }: Pick<TimeChoiceDialogProps, 'onPi
   return (
     <div className="mt-12 flex flex-col gap-4">
       {/* The rows' padding hangs outside, so their text lines up with the title and the date field. */}
-      <div className="-mr-10 -ml-8 flex flex-col gap-4">
+      <div className="-mx-8 flex flex-col">
         {timeChoices(now).map((choice) => (
-          <Button key={choice.id} variant="text" className="w-full max-md:h-44" onClick={() => pick(choice.at)}>
-            <span className="flex flex-1 items-center justify-between gap-12">
-              <span>{choice.label}</span>
-              <span className="text-small text-text-tertiary">{timeLabel(choice.at, now)}</span>
-            </span>
-          </Button>
+          <button
+            key={choice.id}
+            type="button"
+            // The picker's row; a real button also shows its ring for the keyboard.
+            className={cx(
+              overlayItemClass,
+              'w-full shrink-0 justify-between gap-12 text-left focus-visible:bg-surface-overlay-hover focus-visible:outline-1 focus-visible:outline-accent-focus focus-visible:-outline-offset-1 focus-visible:outline-solid',
+            )}
+            onClick={() => pick(choice.at)}
+          >
+            <span>{choice.label}</span>
+            <span className="text-small text-text-tertiary">{timeLabel(choice.at, now)}</span>
+          </button>
         ))}
       </div>
       <form
@@ -84,9 +91,10 @@ function Choices({ onPick, onClose, current }: Pick<TimeChoiceDialogProps, 'onPi
           min={toLocalInput(now)}
           value={own}
           onChange={(event) => setOwn(event.target.value)}
-          className="min-w-0 flex-1 rounded-8 border border-border-input h-input bg-surface-raised px-8 text-body text-text-primary"
+          className="h-input min-w-0 flex-1 rounded-8 border border-border-input bg-surface-raised px-8 text-body text-text-primary max-md:h-44"
         />
-        <Button type="submit" variant="secondary" aria-disabled={!valid || undefined}>
+        {/* As tall as the field beside it. */}
+        <Button type="submit" variant="primary" aria-disabled={!valid || undefined} className="min-h-input max-md:h-44">
           Set
         </Button>
       </form>

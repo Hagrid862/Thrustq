@@ -60,11 +60,11 @@ export function TeamsPage({ workspace }: { workspace: string }) {
       <ShellHeader title={TITLE} actions={manages ? <NewTeam workspace={workspace} /> : undefined} />
       <ShellContent>
         {rows.length === 0 ? (
-          <p className="p-16 text-body text-text-tertiary">
+          <p className="px-16 py-12 text-body text-text-tertiary">
             You're not in a team yet. Ask an owner or admin to add you.
           </p>
         ) : (
-          <ul aria-label={TITLE} className="flex max-w-760 flex-col gap-2 p-16">
+          <ul aria-label={TITLE} className="flex max-w-760 flex-col gap-2">
             {rows.map((row) => (
               <TeamRow
                 key={row.team.id}
@@ -115,14 +115,15 @@ function TeamRow({
   return (
     <li
       aria-label={team.name}
-      className={cx('flex min-h-44 items-center gap-12 rounded-8 pr-8 pl-12 hover:bg-surface-hover', sub && 'ml-24')}
+      className={cx('flex min-h-44 items-center gap-12 rounded-8 px-16 hover:bg-surface-hover', sub && 'ml-24')}
     >
       <div className="flex min-w-0 flex-1 items-center gap-8">
         <Link
           href={routes.team(workspace, team.id)}
-          className="min-w-0 truncate rounded-4 text-body text-text-primary focus-visible:outline-2 focus-visible:outline-accent-focus focus-visible:outline-solid"
+          className="touch-target min-w-0 rounded-4 text-body text-text-primary focus-visible:outline-2 focus-visible:outline-accent-focus focus-visible:outline-solid"
         >
-          {team.name}
+          {/* Cut short here: an `overflow` on the link would clip its touch target. */}
+          <span className="block truncate">{team.name}</span>
         </Link>
         {team.access === 'private' && (
           <>
@@ -193,7 +194,6 @@ function NewTeam({ workspace }: { workspace: string }) {
       <Button
         ref={button}
         variant="primary"
-        size="small"
         icon={IconPlus}
         aria-haspopup="dialog"
         aria-disabled={unavailable ? true : undefined}

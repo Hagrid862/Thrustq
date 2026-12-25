@@ -81,10 +81,10 @@ export function SaveViewForm({
         />
       </Field>
       <div className="flex justify-end gap-8">
-        <Button variant="secondary" size="small" onClick={onCancel} disabled={pending}>
+        <Button variant="secondary" onClick={onCancel} disabled={pending}>
           Cancel
         </Button>
-        <Button variant="primary" size="small" type="submit" aria-disabled={disabled || undefined}>
+        <Button variant="primary" type="submit" aria-disabled={disabled || undefined}>
           {submitLabel}
         </Button>
       </div>

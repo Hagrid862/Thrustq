@@ -66,7 +66,7 @@ export function InsightIssuesDialog({ workspace, heading, unit, issues, onClose 
         >
           <div className="flex flex-col gap-4">
             <Dialog.Title className="text-section text-text-primary">{heading}</Dialog.Title>
-            <Dialog.Description className="text-body text-text-secondary">{count}</Dialog.Description>
+            <Dialog.Description className="text-reading text-text-secondary">{count}</Dialog.Description>
           </div>
           <Rows workspace={workspace} unit={unit} issues={issues} onOpen={onClose} />
           {issues.length > ISSUES_SHOWN && (
@@ -117,13 +117,13 @@ function Rows({
       }),
   );
   return (
-    <ul aria-label="Issues" className="-mx-4 my-0 flex min-h-0 list-none flex-col overflow-y-auto p-0 text-small">
+    <ul aria-label="Issues" className="-mx-8 my-0 flex min-h-0 list-none flex-col overflow-y-auto p-0 text-small">
       {rows.map((row) => (
         <li key={row.id} className="">
           <Link
             href={routes.issue(workspace, row.address)}
             onClick={onOpen}
-            className="flex min-h-32 items-center gap-8 rounded-4 px-4 py-4 hover:bg-surface-hover max-md:min-h-44"
+            className="flex min-h-32 items-center gap-8 rounded-8 px-8 py-4 hover:bg-surface-hover max-md:min-h-44"
           >
             <StatusIcon status={row.status} />
             <span className="shrink-0 text-text-tertiary tabular-nums">{row.key}</span>

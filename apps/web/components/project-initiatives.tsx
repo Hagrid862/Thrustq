@@ -62,9 +62,9 @@ export function ProjectInitiatives({
                 <ProjectGlyph project={initiative} />
                 <Link
                   href={routes.initiative(workspace, initiative.id)}
-                  className="truncate rounded-4 text-body text-text-primary outline-offset-2 hover:underline"
+                  className="touch-target min-w-0 rounded-4 text-body text-text-primary outline-offset-2 hover:underline"
                 >
-                  {initiative.name}
+                  <span className="block truncate">{initiative.name}</span>
                 </Link>
               </span>
               <span className="text-small text-text-tertiary">{initiativeStatusNames[initiative.status]}</span>

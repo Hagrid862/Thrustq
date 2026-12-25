@@ -89,7 +89,9 @@ describe('TeamSettings', () => {
   describe('who sees it', () => {
     it('shows an owner the team name and its members under the page title', () => {
       setup();
-      expect(screen.getByRole('heading', { level: 1, name: 'Team settings' })).toBeDefined();
+      expect(screen.getByRole('heading', { level: 1, name: /Team settings$/ })).toBeDefined();
+      // The breadcrumb names the team, and leads back to it.
+      expect(screen.getByRole('link', { name: 'Web' }).getAttribute('href')).toBe(`/acme/team/${TEAM}`);
       expect(nameField().value).toBe('Web');
       // Ben is in Web; Dee is in it too but left the workspace.
       expect(

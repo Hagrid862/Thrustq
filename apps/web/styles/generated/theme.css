@@ -69,6 +69,7 @@
   --color-surface-chip: var(--surface-chip);
   --color-surface-chip-hover: var(--surface-chip-hover);
   --color-surface-control: var(--surface-control);
+  --color-surface-control-hover: var(--surface-control-hover);
   --color-surface-group-header: var(--surface-group-header);
   --color-surface-hover: var(--surface-hover);
   --color-surface-overlay: var(--surface-overlay);

@@ -1,8 +1,10 @@
 'use client';
 
 import { isWorkspaceAdmin } from '@thrustq/shared';
+import { useParams } from 'next/navigation';
 import { type RefObject, useEffect, useMemo, useRef, useState } from 'react';
 import { safeReportError } from '../lib/report-error';
+import { routes } from '../lib/routes';
 import {
   personLabel,
   useRow,
@@ -18,6 +20,7 @@ import { toast } from '../lib/toast';
 import { useFocusAfterRemoval } from '../lib/use-focus-after-removal';
 import { RemoveTeamMemberDialog } from './remove-team-member-dialog';
 import { RenameForm } from './rename-form';
+import { SettingsBreadcrumb } from './settings-breadcrumb';
 import { AddMemberButton, SettingsMemberRow } from './settings-members';
 import { ShellContent } from './shell-content';
 import { ShellHeader } from './shell-header';
@@ -89,6 +92,7 @@ function TeamSettingsPage({
   const engine = useSyncEngine();
   const sync = useSyncStatus();
   const identity = useSyncIdentity();
+  const workspace = useParams<{ workspace?: string }>()?.workspace;
   const people = useWorkspaceMembers(workspaceId);
   const teamUsers = useTeamMembers(teamId);
   const [removal, setRemoval] = useState<Removal | null>(null);
@@ -189,56 +193,66 @@ function TeamSettingsPage({
 
   return (
     <>
-      <ShellHeader title={TITLE} />
+      <ShellHeader
+        title={<SettingsBreadcrumb href={workspace ? routes.team(workspace, teamId) : null} name={name} page={TITLE} />}
+      />
       <ShellContent>
-        <RenameForm
-          label="Team name"
-          hint="Shown in the sidebar. The prefix of the Triage project stays the same."
-          name={name}
-          rename={(value) => (engine ? renameTeam(engine, teamId, value) : Promise.resolve({ kind: 'failed' }))}
-          message={renameTeamMessage}
-          renamedToast="Team renamed"
-        />
-        <section aria-labelledby="team-members-heading" className="flex flex-col gap-8 px-16 pb-16">
-          <div className="flex h-44 items-center justify-between gap-12 pt-16">
-            <h2
-              ref={rows.headingRef}
-              tabIndex={-1}
-              id="team-members-heading"
-              className="text-section text-text-primary"
-            >
-              Members
-            </h2>
-            <AddMemberButton
-              people={addable.map((person) => person.user)}
-              unavailable={unavailable}
-              onAdd={(userId) => void add(userId)}
-            />
-          </div>
-          {members.length === 0 ? (
-            <p className="px-12 text-body text-text-tertiary">No one is in this team yet.</p>
-          ) : (
-            <ul aria-label="Team members" onFocus={rows.onFocus} onBlur={rows.onBlur} className="-mx-12 flex flex-col">
-              {members.map((person) => (
-                <SettingsMemberRow
-                  key={person.user.id}
-                  user={person.user}
-                  role={person.membership.role}
-                  isYou={person.user.id === identity?.userId}
-                  unavailable={unavailable}
-                  onRemove={(returnFocus) => setRemoval({ userId: person.user.id, returnFocus })}
-                />
-              ))}
-            </ul>
-          )}
-        </section>
-        <TeamAccessSettings teamId={teamId} />
-        <TeamStatusSettings teamId={teamId} />
-        <TeamTriageSettings teamId={teamId} />
-        <TeamCycleSettings teamId={teamId} />
-        <TeamEstimateSettings teamId={teamId} />
-        <TeamLifecycleSettings teamId={teamId} />
-        {owner && <TeamGitAutomation teamId={teamId} />}
+        {/* The column of every form and detail page. */}
+        <div className="max-w-760">
+          <RenameForm
+            label="Team name"
+            hint="Shown in the sidebar. The prefix of the Triage project stays the same."
+            name={name}
+            rename={(value) => (engine ? renameTeam(engine, teamId, value) : Promise.resolve({ kind: 'failed' }))}
+            message={renameTeamMessage}
+            renamedToast="Team renamed"
+          />
+          <section aria-labelledby="team-members-heading" className="flex flex-col gap-8 px-16 pb-16">
+            <div className="flex h-44 items-center justify-between gap-12 pt-16">
+              <h2
+                ref={rows.headingRef}
+                tabIndex={-1}
+                id="team-members-heading"
+                className="text-section text-text-primary"
+              >
+                Members
+              </h2>
+              <AddMemberButton
+                people={addable.map((person) => person.user)}
+                unavailable={unavailable}
+                onAdd={(userId) => void add(userId)}
+              />
+            </div>
+            {members.length === 0 ? (
+              <p className="text-body text-text-tertiary">No one is in this team yet.</p>
+            ) : (
+              <ul
+                aria-label="Team members"
+                onFocus={rows.onFocus}
+                onBlur={rows.onBlur}
+                className="-mx-16 flex flex-col"
+              >
+                {members.map((person) => (
+                  <SettingsMemberRow
+                    key={person.user.id}
+                    user={person.user}
+                    role={person.membership.role}
+                    isYou={person.user.id === identity?.userId}
+                    unavailable={unavailable}
+                    onRemove={(returnFocus) => setRemoval({ userId: person.user.id, returnFocus })}
+                  />
+                ))}
+              </ul>
+            )}
+          </section>
+          <TeamAccessSettings teamId={teamId} />
+          <TeamStatusSettings teamId={teamId} />
+          <TeamTriageSettings teamId={teamId} />
+          <TeamCycleSettings teamId={teamId} />
+          <TeamEstimateSettings teamId={teamId} />
+          <TeamLifecycleSettings teamId={teamId} />
+          {owner && <TeamGitAutomation teamId={teamId} />}
+        </div>
       </ShellContent>
       {removal && removing && (
         <RemoveTeamMemberDialog

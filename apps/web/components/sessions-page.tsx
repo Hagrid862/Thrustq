@@ -108,7 +108,7 @@ function SessionList({
     );
   }
   return (
-    <ul aria-label="Your sessions" onFocus={rows.onFocus} onBlur={rows.onBlur} className="-mx-12 flex flex-col gap-2">
+    <ul aria-label="Your sessions" onFocus={rows.onFocus} onBlur={rows.onBlur} className="-mx-16 flex flex-col gap-2">
       {state.sessions.map((session) => (
         <SessionRow key={session.id} session={session} unavailable={unavailable} onEnded={() => onEnded(session.id)} />
       ))}
@@ -139,10 +139,7 @@ function SessionRow({
   };
 
   return (
-    <li
-      data-row={session.id}
-      className="flex min-h-44 items-center gap-12 rounded-8 py-4 pr-8 pl-12 hover:bg-surface-hover"
-    >
+    <li data-row={session.id} className="flex min-h-44 items-center gap-12 rounded-8 px-16 py-4 hover:bg-surface-hover">
       <div className="flex min-w-0 flex-1 flex-col">
         <span className="truncate text-body text-text-primary" title={session.userAgent ?? undefined}>
           {name}
@@ -243,7 +240,7 @@ function SignOutEverywhere({
 
   return (
     <section aria-labelledby={headingId} className="flex flex-col items-start gap-8 pt-16">
-      <h2 id={headingId} className="m-0 text-body-medium text-text-primary">
+      <h2 id={headingId} className="m-0 text-section text-text-primary">
         Sign out everywhere
       </h2>
       <p className="m-0 max-w-480 text-small text-text-secondary">
@@ -252,7 +249,9 @@ function SignOutEverywhere({
       </p>
       <Button
         type="button"
-        variant="secondary"
+        variant="danger-text"
+        // Takes back the button's own padding, so its words start where the text above does.
+        className="-ml-8"
         aria-disabled={unavailable !== undefined || busy || undefined}
         aria-busy={busy || undefined}
         onClick={() => void start()}

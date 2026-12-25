@@ -108,7 +108,7 @@ function Initiative({
           <span className="flex min-w-0 items-baseline">
             <Link
               href={routes.initiatives(workspace)}
-              className="shrink-0 rounded-4 text-text-tertiary outline-offset-2 hover:text-text-secondary"
+              className="shrink-0 rounded-4 text-text-tertiary -outline-offset-2 hover:text-text-secondary"
             >
               Initiatives
             </Link>
@@ -119,7 +119,7 @@ function Initiative({
               <>
                 <Link
                   href={routes.initiative(workspace, parent.id)}
-                  className="min-w-0 max-w-200 truncate rounded-4 text-text-tertiary outline-offset-2 hover:text-text-secondary max-md:hidden"
+                  className="min-w-0 max-w-200 truncate rounded-4 text-text-tertiary -outline-offset-2 hover:text-text-secondary max-md:hidden"
                 >
                   {parent.name}
                 </Link>
@@ -142,7 +142,7 @@ function Initiative({
         }
       />
       <ShellContent>
-        <div className="flex w-full max-w-960 flex-col gap-32 px-16 py-16 max-md:px-16">
+        <div className="flex w-full max-w-760 flex-col gap-32 px-16 py-16">
           <div className="flex flex-wrap items-center gap-16">
             {health ? (
               <HealthBadge health={health} />
@@ -216,12 +216,7 @@ function FollowInitiative({ initiativeId, userId }: { initiativeId: string; user
     if (failure) toast(failure);
   };
   return (
-    <Button
-      size="small"
-      aria-disabled={unavailable ? true : undefined}
-      title={unavailable ?? undefined}
-      onClick={toggle}
-    >
+    <Button aria-disabled={unavailable ? true : undefined} title={unavailable ?? undefined} onClick={toggle}>
       {subscribed ? 'Unsubscribe' : 'Subscribe'}
     </Button>
   );
@@ -270,9 +265,9 @@ function SubInitiatives({
                 <ProjectGlyph project={row.initiative} />
                 <Link
                   href={routes.initiative(workspace, row.initiative.id)}
-                  className="min-w-0 flex-1 truncate rounded-4 text-text-primary outline-offset-2 hover:underline"
+                  className="touch-target min-w-0 flex-1 rounded-4 text-text-primary outline-offset-2 hover:underline"
                 >
-                  {row.initiative.name}
+                  <span className="block truncate">{row.initiative.name}</span>
                 </Link>
               </span>
               <span className="text-small text-text-secondary max-md:hidden">
@@ -322,11 +317,7 @@ function DeleteInitiative({
       tone="danger"
       unavailable={unavailable ?? undefined}
       onConfirm={remove}
-      trigger={
-        <Button size="small" variant="danger-text">
-          Delete
-        </Button>
-      }
+      trigger={<Button variant="danger-text">Delete</Button>}
     >
       Its updates are deleted with it. Its projects stay as they are.
       {nested && ' Its sub-initiatives move up a level.'} It can’t be brought back.

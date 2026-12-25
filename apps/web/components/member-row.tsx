@@ -1,6 +1,6 @@
 'use client';
 
-import { IconDots, IconUserMinus } from '@tabler/icons-react';
+import { IconChevronDown, IconDots, IconUserCog, IconUserMinus } from '@tabler/icons-react';
 import { canManageRole } from '@thrustq/shared';
 import { type RefObject, useRef } from 'react';
 import { cx } from '../lib/cx';
@@ -83,7 +83,7 @@ export function MemberRow(props: Props) {
     { id: 'roles', items: roleItems(props, name), footnote: soleOwner ? LAST_OWNER_TEXT : undefined },
   ];
   const menu: MenuItems = [
-    { id: 'role', items: [{ id: 'change-role', label: 'Change role', submenu: roles }] },
+    { id: 'role', items: [{ id: 'change-role', label: 'Change role', icon: IconUserCog, submenu: roles }] },
     {
       id: 'remove',
       items: [
@@ -101,7 +101,7 @@ export function MemberRow(props: Props) {
   ];
 
   return (
-    <li data-row={person.user.id} className="flex h-44 items-center gap-12 rounded-8 px-12 hover:bg-surface-hover">
+    <li data-row={person.user.id} className="flex h-44 items-center gap-12 rounded-8 px-16 hover:bg-surface-hover">
       <Avatar name={name} userId={person.user.id} size={18} />
       {/* A phone has no room for both on one line: the address goes under the name. */}
       <div className="flex min-w-0 flex-1 items-baseline gap-8 max-md:flex-wrap max-md:gap-y-0">
@@ -124,6 +124,7 @@ export function MemberRow(props: Props) {
                 aria-busy={busy || undefined}
               >
                 {roleLabel[role]}
+                <IconChevronDown aria-hidden size={14} />
               </Button>
             }
           />

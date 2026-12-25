@@ -125,7 +125,7 @@ export function MyIssuesView({ workspace }: { workspace: string }) {
       />
       <MarkAllSeenAnnouncement markAll={markAll} />
       <ShellContent className={layout === 'board' ? 'flex flex-col' : undefined}>
-        <div className="flex shrink-0 overflow-x-auto p-8">
+        <div className="flex shrink-0 overflow-x-auto px-16 py-8">
           <SegmentedControl label="Which issues" options={MY_ISSUES_TABS} value={tab} onValueChange={setTab} />
         </div>
         <ListStateBody

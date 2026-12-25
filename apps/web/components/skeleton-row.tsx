@@ -15,7 +15,7 @@ type Props = { title?: SkeletonTitle; className?: string };
 /** One placeholder issue row, all decoration: put it in a `SkeletonList`. */
 export function SkeletonRow({ title = 'medium', className }: Props) {
   return (
-    <div aria-hidden className={cx('flex h-row items-center gap-12 px-12', className)}>
+    <div aria-hidden className={cx('flex h-row items-center gap-12 px-16', className)}>
       <span className={cx(bar, 'size-14 shrink-0 rounded-full')} />
       <span className="flex w-col-id shrink-0">
         <span className={cx(bar, 'h-8 w-40 rounded-4')} />

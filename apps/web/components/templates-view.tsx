@@ -1,6 +1,6 @@
 'use client';
 
-import { IconDots, IconPencil, IconTrash } from '@tabler/icons-react';
+import { IconDots, IconPencil, IconPlus, IconTrash } from '@tabler/icons-react';
 import type { SyncRow } from '@thrustq/shared';
 import { isWorkspaceAdmin } from '@thrustq/shared';
 import { useRef, useState } from 'react';
@@ -66,7 +66,7 @@ export function TemplatesView() {
           places.length > 0 && (
             <Button
               variant="primary"
-              size="small"
+              icon={IconPlus}
               aria-disabled={online ? undefined : true}
               onClick={() => online && show({ dialog: 'form', template: null })}
             >
@@ -81,12 +81,14 @@ export function TemplatesView() {
         ) : groups.length === 0 && online ? (
           <EmptyState kind="templates" />
         ) : (
-          <div className="flex flex-col gap-16 p-8">
-            {!online && <p className="px-8 text-small text-text-tertiary">{needsConnection}</p>}
+          <div className="flex flex-col gap-16">
+            {!online && <p className="px-16 text-small text-text-tertiary">{needsConnection}</p>}
             {groups.length === 0 && <EmptyState kind="templates" />}
             {groups.map((group) => (
-              <section key={group.teamId ?? ''} aria-label={group.name} className="flex flex-col">
-                <h2 className="flex min-h-44 items-center px-8 text-body-medium text-text-primary">{group.name}</h2>
+              <section key={group.teamId ?? ''} aria-label={group.name} className="flex flex-col gap-2">
+                <h2 className="flex h-32 items-center rounded-8 bg-surface-group-header pl-16 text-body-medium text-text-primary">
+                  {group.name}
+                </h2>
                 <ul aria-label={`${group.name} templates`} className="flex flex-col">
                   {group.templates.map((template) => (
                     <TemplateRow
@@ -160,7 +162,7 @@ function TemplateRow({
   const actions = `Actions for ${template.name}`;
 
   return (
-    <li className="flex min-h-44 items-center gap-8 rounded-8 px-8 hover:bg-surface-hover">
+    <li className="flex min-h-44 items-center gap-8 rounded-8 px-16 hover:bg-surface-hover">
       <div className="flex min-w-0 flex-1 flex-col">
         <span className="truncate text-body text-text-primary">{template.name}</span>
         {summary && <span className="truncate text-small text-text-tertiary">{summary}</span>}

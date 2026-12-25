@@ -99,10 +99,10 @@ function Item({
         </span>
       )}
       <span className={cx('flex shrink-0 items-center gap-4', !shownNote && 'ml-auto')}>
+        {command.shortcut && <ShortcutKeys shortcut={command.shortcut} aria-hidden />}
         {command.opensStep && !command.disabledReason && (
           <Icon aria-hidden as={IconChevronRight} className="text-text-tertiary" />
         )}
-        {command.shortcut && <ShortcutKeys shortcut={command.shortcut} aria-hidden />}
       </span>
     </div>
   );

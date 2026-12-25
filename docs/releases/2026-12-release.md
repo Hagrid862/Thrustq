@@ -1,6 +1,6 @@
-# Release after 2026-12-17: notes and checklist
+# Release after 2026-12-23: notes and checklist
 
-> The general rules are in the [release guide](../guides/release.md). This page is what is specific to this release: `dev` into `main`, after the release of 2026-12-17 (#535). Merging into `main` deploys to production, so only the owner merges.
+> The general rules are in the [release guide](../guides/release.md). This page is what is specific to this release: `dev` into `main`, after the releases of 2026-12-17 (#535) and 2026-12-23 (#654, monitoring only). Merging into `main` deploys to production, so only the owner merges.
 
 ## Notes
 
@@ -13,7 +13,7 @@
 - **Finding and working:** nested filters, saved views with display options, a search page, favorites, a context menu, a shortcut sheet, peek, themes and an installable app.
 - **Comments and inbox:** threads, resolve, reactions; snooze, reminders, due date notices; web push (off until its keys are set).
 - **Integrations:** GitHub and GitLab linking, Sentry alerts, webhooks to Slack, Discord and Teams, CSV import and export, more of the API for tokens and the MCP server, the MCP server also over HTTP.
-- **Operations:** error tracking with Sentry (off until its DSN is set), a backup monitor ping, the migration state in `/api/health`.
+- **Operations:** the migration state in `/api/health`. Error tracking and the backup monitor ping are in production since 2026-12-23.
 
 ### Fixed and faster
 
@@ -29,16 +29,16 @@ The full list: `git log --first-parent --oneline origin/main..origin/dev`.
 | Database | Migrations `0026` to `0064` run in the `api` pre-deploy step. No table or column is dropped or renamed, no type changes, no `CHECK` narrows, and every new `NOT NULL` column has a default. |
 | Services | No new service: `postgres`, `api`, `web`, `db-backup` as before. |
 | Required variables | None new. |
-| `.railway/railway.ts` | Only adds `preserve()` lines for the optional variables below. Merging does not apply it, and the release works without `railway config apply`. |
+| `.railway/railway.ts` | Only adds `preserve()` lines for the web push and file variables below. Merging does not apply it, and the release works without `railway config apply`. |
 
 Optional variables, all off while unset ([production variables](../guides/setup.md#production-variables)):
 
 | Service | Variables | Turns on |
 | --- | --- | --- |
-| `api`, `web` | `SENTRY_DSN` (each service its own project; `web` reads it at build time) | Error tracking ([monitoring](../guides/monitoring.md)) |
-| `db-backup` | `BACKUP_MONITOR_URL` | An alert when a backup fails or does not run ([how to make the URL](../guides/monitoring.md#backup-monitor)) |
 | `api` | `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | Web push. Both keys or neither: half a pair stops the API at start ([web push](../guides/setup.md#web-push)) |
 | `api` | `S3_ENDPOINT`, `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `S3_REGION` | Attached files in a private bucket. Unset, they are stored in the database (up to `ATTACHMENT_WORKSPACE_LIMIT_MB`, default 1024 per workspace), which makes the database and each dump larger. The database backup does not hold the bucket ([attachments](../guides/setup.md#attachments)) |
+
+`SENTRY_DSN` (`api`, `web`) and `BACKUP_MONITOR_URL` (`db-backup`) were set in Railway for #654; leave them.
 
 `FIRST_SYNC_CONCURRENCY` and `FIRST_SYNC_WAIT_SECONDS` have defaults that need no change.
 
@@ -51,7 +51,7 @@ Do the steps in order. The [release guide](../guides/release.md) explains each r
 1. - [ ] The release pull request is green (`check`, `images`, `e2e`) and its head is the commit you reviewed.
 2. - [ ] Nothing else is being merged into `dev` until the release is merged.
 3. - [ ] In Railway, look at the free space of the `postgres` volume. A test database grew from 348 to 746 MB in the upgrade; leave at least as much free as the database takes now, and more for a restore.
-4. - [ ] Optional: set the variables above (`api`, `web`, `db-backup`). If you apply `.railway/railway.ts`, run `railway config plan` from a checkout of `dev` first and apply only if it removes nothing.
+4. - [ ] Optional: set the variables above (`api`). If you apply `.railway/railway.ts`, run `railway config plan` from a checkout of `dev` first and apply only if it removes nothing.
 5. - [ ] Make a backup and see it in the bucket: `railway cron run --service db-backup` ([run a backup now](../guides/backups.md#run-a-backup-now)).
 6. - [ ] Write down the commit production runs: `git fetch && git rev-parse origin/main`.
 
@@ -73,7 +73,7 @@ The two halves also work in the other order (the [release guide](../guides/relea
 15. - [ ] Sign in, create an issue with `C`, reload, and see it still there. The first load after the release downloads the workspace again.
 16. - [ ] On your phone, open the app and reload once.
 17. - [ ] The `api` log has `Job runner started` and no new errors.
-18. - [ ] If Sentry is set up, send the [test errors](../guides/monitoring.md#test-error).
+18. - [ ] Send the [test errors](../guides/monitoring.md#test-error) and see them in Sentry.
 19. - [ ] After the next 03:00 UTC, the new backup is in the bucket.
 
 ## If something is wrong

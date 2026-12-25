@@ -95,10 +95,10 @@ function ProjectDetail({ projectId }: { projectId: string }) {
 
 /** A faint wash of the priority from the top left corner. "No priority" has none. */
 const PRIORITY_TINT = {
-  urgent: 'from-priority-urgent/16',
-  high: 'from-label-orange/14',
-  medium: 'from-label-blue/14',
-  low: 'from-status-backlog/10',
+  urgent: 'card-wash [--wash:color-mix(in_srgb,var(--priority-urgent)_16%,transparent)]',
+  high: 'card-wash [--wash:color-mix(in_srgb,var(--label-orange)_14%,transparent)]',
+  medium: 'card-wash [--wash:color-mix(in_srgb,var(--label-blue)_14%,transparent)]',
+  low: 'card-wash [--wash:color-mix(in_srgb,var(--status-backlog)_10%,transparent)]',
   none: '',
 } as const;
 
@@ -185,7 +185,7 @@ export const BoardCard = memo(function BoardCard({
             : marked
               ? 'border-transparent bg-surface-selected shadow-control'
               : cx(
-                  'border-transparent bg-surface-raised bg-linear-135 to-60% to-transparent shadow-control hover:bg-surface-chip-hover hover:shadow-raised',
+                  'border-transparent bg-surface-raised shadow-control hover:bg-surface-chip-hover hover:shadow-raised',
                   PRIORITY_TINT[issue.priority],
                 )),
       )}

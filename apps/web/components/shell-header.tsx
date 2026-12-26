@@ -102,7 +102,7 @@ export function ShellHeader({
           {/* The padding (offset by the margin) keeps the ring of a link inside, which sits 4 px wider than its text, and on
               phones gives the breadcrumb's team room for a 44 px hit area. */}
           {title && (
-            <h1 className="-mx-4 -my-2 truncate px-4 py-2 text-header-title text-text-primary max-md:-my-14 max-md:py-14">
+            <h1 className="-mx-4 -my-2 truncate px-4 py-2 text-header-title text-text-primary max-md:-mx-6 max-md:-my-14 max-md:px-6 max-md:py-14">
               {title}
             </h1>
           )}

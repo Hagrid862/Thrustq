@@ -314,68 +314,70 @@ export function BoardColumn({
           />
         )}
       </header>
-      {/* The 8 px around the cards keep their focus ring and shadow from being clipped by the scroll area. */}
-      <div className="-m-8 min-h-0 flex-1 overflow-y-auto p-8">
-        {issueIds.length === 0 ? (
-          <p className="m-0 px-12 py-16 text-center text-small text-text-tertiary">No issues</p>
-        ) : (
-          <ul ref={ref} aria-labelledby={headingId} className="relative m-0 list-none p-0">
-            {runs.flatMap((run, runIndex) => [
+      <div className="board-column-scroll min-h-0 flex-1 overflow-y-auto">
+        {/* As wide as a card, whatever the scrollbar takes: a classic bar eats the gutter, never the cards. */}
+        <div className="board-column-cards">
+          {issueIds.length === 0 ? (
+            <p className="m-0 px-12 py-16 text-center text-small text-text-tertiary">No issues</p>
+          ) : (
+            <ul ref={ref} aria-labelledby={headingId} className="relative m-0 list-none p-0">
+              {runs.flatMap((run, runIndex) => [
+                <li
+                  key={`gap:${run.start}`}
+                  aria-hidden
+                  style={{ height: offsetAt(layout, run.start) - offsetAt(layout, runs[runIndex - 1]?.end ?? 0) }}
+                />,
+                ...issueIds.slice(run.start, run.end).map((issueId, offset) => {
+                  const cardKey = keys[run.start + offset] ?? issueId;
+                  return (
+                    <CardSlot
+                      key={issueId}
+                      issueId={issueId}
+                      cardKey={cardKey}
+                      group={group}
+                      groupName={name}
+                      properties={properties}
+                      workspace={workspace}
+                      index={run.start + offset}
+                      count={issueIds.length}
+                      canDrag={canDrag}
+                      item={itemProps(cardKey)}
+                      picker={openPicker?.itemKey === cardKey ? openPicker.picker : null}
+                      targets={openPicker?.itemKey === cardKey ? openPicker.targets : null}
+                      onPicker={onPicker}
+                      lifted={lift?.issueId === issueId}
+                      onHeight={onHeight}
+                    />
+                  );
+                }),
+              ])}
               <li
-                key={`gap:${run.start}`}
+                key="gap:end"
                 aria-hidden
-                style={{ height: offsetAt(layout, run.start) - offsetAt(layout, runs[runIndex - 1]?.end ?? 0) }}
-              />,
-              ...issueIds.slice(run.start, run.end).map((issueId, offset) => {
-                const cardKey = keys[run.start + offset] ?? issueId;
-                return (
-                  <CardSlot
-                    key={issueId}
-                    issueId={issueId}
-                    cardKey={cardKey}
-                    group={group}
-                    groupName={name}
-                    properties={properties}
-                    workspace={workspace}
-                    index={run.start + offset}
-                    count={issueIds.length}
-                    canDrag={canDrag}
-                    item={itemProps(cardKey)}
-                    picker={openPicker?.itemKey === cardKey ? openPicker.picker : null}
-                    targets={openPicker?.itemKey === cardKey ? openPicker.targets : null}
-                    onPicker={onPicker}
-                    lifted={lift?.issueId === issueId}
-                    onHeight={onHeight}
-                  />
-                );
-              }),
-            ])}
-            <li
-              key="gap:end"
-              aria-hidden
-              style={{ height: listHeight(layout) - offsetAt(layout, runs[runs.length - 1]?.end ?? 0) }}
-            />
-            {targeted && dragged && (
-              <InsertionLine
-                ids={issueIds}
-                top={(index) => layout.offsets[index] ?? 0}
-                sourceId={dragged.issueId}
-                group={group}
-                compare={compare}
+                style={{ height: listHeight(layout) - offsetAt(layout, runs[runs.length - 1]?.end ?? 0) }}
               />
-            )}
-          </ul>
-        )}
-        {issueIds.length > 0 && !targeted && (
-          // A card cut by the bottom edge fades out. The room before it keeps the last card clear of the fade.
-          <>
-            <div aria-hidden className="h-8" />
-            <div
-              aria-hidden
-              className="pointer-events-none sticky -bottom-8 z-20 -mt-16 h-16 bg-linear-to-t from-surface-panel to-transparent forced-colors:hidden"
-            />
-          </>
-        )}
+              {targeted && dragged && (
+                <InsertionLine
+                  ids={issueIds}
+                  top={(index) => layout.offsets[index] ?? 0}
+                  sourceId={dragged.issueId}
+                  group={group}
+                  compare={compare}
+                />
+              )}
+            </ul>
+          )}
+          {issueIds.length > 0 && !targeted && (
+            // A card cut by the bottom edge fades out. The room before it keeps the last card clear of the fade.
+            <>
+              <div aria-hidden className="h-8" />
+              <div
+                aria-hidden
+                className="pointer-events-none sticky -bottom-8 z-20 -mt-16 h-16 bg-linear-to-t from-surface-panel to-transparent forced-colors:hidden"
+              />
+            </>
+          )}
+        </div>
       </div>
     </div>
   );

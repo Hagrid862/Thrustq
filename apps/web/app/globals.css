@@ -50,6 +50,18 @@
   }
 
   /*
+   * One scrollbar everywhere (tokens.md, "Scrollbars"): thin, a thumb that keeps 3:1 and no track. The standard
+   * properties, so the person's choice between overlay and always shown bars stays theirs.
+   */
+  :root {
+    scrollbar-color: var(--border-input) transparent;
+  }
+
+  * {
+    scrollbar-width: thin;
+  }
+
+  /*
    * One ring colour, also before it shows: `transition-colors` covers the outline's colour, and a ring that starts from
    * the text's colour flashes dark as it appears.
    */
@@ -230,32 +242,48 @@ main:has([data-board-code]) {
   width: var(--board-column);
 }
 
-@container board (min-width: 640px) and (max-width: 899.98px) {
+/*
+ * A column's scroll area reaches past the column into the 12 px between columns: 10 px of room for the cards' shadow on
+ * the left, 18 px on the right for the scrollbar, which so never covers a card. The cards keep their width in the column
+ * (`board-column-cards`); a classic bar takes its room from the gutter.
+ */
+@utility board-column-scroll {
+  margin: -8px -18px -8px -10px;
+  padding: 8px 0 8px 10px;
+  /* A shadow that reaches the left edge fades out there instead of stopping at a line. */
+  mask-image: linear-gradient(to right, transparent, #000 6px);
+}
+
+@utility board-column-cards {
+  width: calc(var(--board-column) - 16px);
+}
+
+@container board (min-width: 624px) and (max-width: 899.98px) {
   .board-column-width {
-    --board-column: clamp(264px, calc((100cqw - 132px) / 2 - 4px), 300px);
+    --board-column: clamp(264px, calc((100cqw - 72px) / 2 - 12px), 300px);
   }
 }
 
-@container board (min-width: 900px) and (max-width: 1159.98px) {
+@container board (min-width: 900px) and (max-width: 1175.98px) {
   .board-column-width {
-    --board-column: clamp(264px, calc((100cqw - 132px) / 3 - 4px), 300px);
+    --board-column: clamp(264px, calc((100cqw - 72px) / 3 - 12px), 300px);
   }
 }
 
-@container board (min-width: 1160px) and (max-width: 1439.98px) {
+@container board (min-width: 1176px) and (max-width: 1451.98px) {
   .board-column-width {
-    --board-column: clamp(264px, calc((100cqw - 132px) / 4 - 4px), 300px);
+    --board-column: clamp(264px, calc((100cqw - 72px) / 4 - 12px), 300px);
   }
 }
 
-@container board (min-width: 1440px) and (max-width: 1719.98px) {
+@container board (min-width: 1452px) and (max-width: 1727.98px) {
   .board-column-width {
-    --board-column: clamp(264px, calc((100cqw - 132px) / 5 - 4px), 300px);
+    --board-column: clamp(264px, calc((100cqw - 72px) / 5 - 12px), 300px);
   }
 }
 
-@container board (min-width: 1720px) {
+@container board (min-width: 1728px) {
   .board-column-width {
-    --board-column: clamp(264px, calc((100cqw - 132px) / 6 - 4px), 300px);
+    --board-column: clamp(264px, calc((100cqw - 72px) / 6 - 12px), 300px);
   }
 }

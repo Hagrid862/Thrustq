@@ -251,7 +251,7 @@ export function IssueBoard({
           data-board-code=""
           // The columns end above the bulk bar while cards are selected (WCAG 2.4.11).
           className={cx(
-            'flex min-h-0 w-max min-w-full flex-1 gap-4 p-4 pointer-coarse:select-none',
+            'flex min-h-0 w-max min-w-full flex-1 gap-12 p-4 pointer-coarse:select-none',
             markedIssueIds.length > 0 && 'pb-72',
           )}
         >

@@ -230,6 +230,10 @@ Figma has not been updated: it still has the effect styles `shadow/card-light`, 
 - A shadow is cut off by a parent with `overflow: hidden` or `auto` and no padding: give it room.
 - Colors and shadows come only from tokens.
 
+### Scrollbars
+
+One look for every scroll area, in both modes (`globals.css`): `scrollbar-width: thin`, a `border/input` thumb (3:1 on every surface) and no track. These are the standard properties, so overlay or always shown stays the person's system setting; forced colors use the system's. Code does not set its own scrollbar colors or widths. A scroll area that holds cards or controls with a shadow or a focus ring leaves them room inside its padding (negative margin, the same padding), and a bar never lies on content.
+
 ## Motion
 
 Short and functional: things appear fast, nothing bounces, optimistic changes never slide. **The UI responds in under 100 ms** (success criterion 7). Animations never block input; core actions show no spinner.
@@ -300,3 +304,4 @@ Short and functional: things appear fast, nothing bounces, optimistic changes ne
 | 2026-12-25 | Dark shadows (`card`, `raised`, `control`, `overlay`) are drop shadows only: no inset highlight and no light ring. Light `shadow/raised` lost its ring; board cards use `shadow/control` | Owner: the lighter edge on the top and sides of dark cards. Surfaces differ by their fill. Figma not updated |
 | 2026-12-26 | New `surface/marked` (dark `#152B27`, light `#E8F5F2`); marked list rows have it with a checkbox instead of a 2 px side bar, and the keyboard-selected row is a ring without a fill | Design review: a marked row, the keyboard row and a hovered row looked alike. Figma not updated |
 | 2026-12-26 | `surface/field` is opaque (`#FFFFFF` / `#1A1D1D`), fields get `shadow/control`, selects and pickers look like secondary buttons; `border/input` unchanged, it is already the lightest value that keeps 3:1 | Design review: a tinted field read as disabled, and selects looked like fields. Figma not updated |
+| 2026-12-26 | Themed thin scrollbars (`border/input` thumb, no track); see [Scrollbars](#scrollbars) | The browser's default bar cut into board cards and looked different in each mode |

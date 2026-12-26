@@ -25,6 +25,7 @@ import {
 import { type KeyboardEvent, type ReactElement, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useAttach } from '../lib/attachment/use-attach';
 import { dueLabel } from '../lib/board/format-due';
+import { cx } from '../lib/cx';
 import { cycleRange } from '../lib/cycle/cycles';
 import { useFindIssues } from '../lib/editor/issue-options';
 import { isArchived } from '../lib/issue/archived';
@@ -45,6 +46,7 @@ import { addRelationArgs } from '../lib/issue/relations';
 import { useEstimateScale } from '../lib/issue/use-estimate-scale';
 import { useIssueMutation } from '../lib/issue/use-issue-mutation';
 import { uuid7 } from '../lib/local-db/uuid7';
+import { projectLabel, sharedProjectNames } from '../lib/project/labels';
 import { matchesShortcut } from '../lib/shortcuts/definitions';
 import { useShortcut } from '../lib/shortcuts/hooks';
 import { isCurrentStatus } from '../lib/status/team-statuses';
@@ -180,6 +182,14 @@ export function CreateIssueDialog({ open, onOpenChange, initial, restored, onOpe
   const inert = problem !== null || !canEdit;
 
   const sections = useMemo(() => projectSections(targets, true), [targets]);
+  // As the picker's rows name it: every team has a "Triage", so the chip says which team's.
+  const projectName =
+    project &&
+    projectLabel(
+      project,
+      sharedProjectNames(targets.flatMap(({ projects }) => projects)),
+      targets.find(({ team }) => team.id === project.team_id)?.team.name,
+    );
   /** The `@` picker lists who can see the project the issue goes to (P8). */
   const mentionPeople = useMemo(() => mentionPeopleOf(viewers), [viewers]);
   const findIssues = useFindIssues();
@@ -473,13 +483,13 @@ export function CreateIssueDialog({ open, onOpenChange, initial, restored, onOpe
     <Button
       ref={chipRef('project')}
       size="small"
-      aria-label={chipName('Project', project?.name ?? '')}
-      className="min-w-0 max-w-200"
+      aria-label={chipName('Project', projectName ?? '')}
+      className="min-w-0 max-w-200 max-md:max-w-full"
     >
       {project ? <ProjectGlyph project={project} /> : <Icon as={IconSquareRounded} className="text-text-secondary" />}
       {/* A project and a status can share a name ("Triage"): then the chip says which of the two it is. */}
-      {expanded && project?.name === statusName && <span className="text-text-tertiary">Project</span>}
-      <span className="truncate">{project?.name ?? 'Project'}</span>
+      {expanded && projectName === statusName && <span className="text-text-tertiary">Project</span>}
+      <span className="truncate">{projectName ?? 'Project'}</span>
     </Button>
   );
 
@@ -558,7 +568,14 @@ export function CreateIssueDialog({ open, onOpenChange, initial, restored, onOpe
             </div>
 
             {/* biome-ignore lint/a11y/noStaticElementInteractions: the keys are handled for the chip buttons inside, which bubble here. */}
-            <div onKeyDown={onChipKeyDown} className="flex flex-wrap items-center gap-8">
+            <div
+              onKeyDown={onChipKeyDown}
+              className={cx(
+                'flex flex-wrap items-center gap-8',
+                // A phone's chips stand in two even columns, not in ragged lines.
+                expanded && 'max-md:grid max-md:grid-cols-2 max-md:[&>button]:justify-start',
+              )}
+            >
               <Picker
                 label="Project"
                 placeholder="Find a project…"
@@ -787,7 +804,7 @@ export function CreateIssueDialog({ open, onOpenChange, initial, restored, onOpe
                 </>
               )}
               {/* A row of its own under the chips. */}
-              <div className="flex w-full items-center justify-end gap-8 pt-4">
+              <div className="col-span-full flex w-full items-center justify-end gap-8 pt-4">
                 {expanded && (
                   <Toggle
                     label="Create more"
@@ -797,7 +814,7 @@ export function CreateIssueDialog({ open, onOpenChange, initial, restored, onOpe
                   />
                 )}
                 {!expanded && (
-                  <Button variant="text" shortcut="add-details" onClick={expand}>
+                  <Button shortcut="add-details" onClick={expand} className="mr-auto">
                     Add details
                   </Button>
                 )}

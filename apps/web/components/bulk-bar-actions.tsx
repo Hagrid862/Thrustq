@@ -38,7 +38,8 @@ export function BulkBarActions({ issueIds }: { issueIds: readonly string[] }) {
         </Button>
       )}
       <Button
-        className="text-danger-text!"
+        // No fill: on the bar's level-3 surface the secondary fill takes `danger/text` under 4.5:1 in dark.
+        variant="danger-text"
         icon={IconTrash}
         onClick={() => setDeleting({ subIssues: stayingSubIssues(new Query(store), issues).length })}
       >

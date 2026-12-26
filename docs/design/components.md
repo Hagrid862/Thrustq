@@ -321,7 +321,7 @@ The screens and flow ("Issue list") built from the components above. Owner decis
 
 ### Bulk bar
 
-Floats over the foot of the list while something is marked: a checked-box mark and "n selected" (`type/body-medium`), then Archive and Delete (secondary, Delete in `danger/text`) between two dividers, then "Clear selection" with its key. It wraps on a narrow window, and the list keeps 80 px of room under its last row.
+Floats over the foot of the list while something is marked: a checked-box mark and "n selected" (`type/body-medium`), then Archive (secondary) and Delete (`danger-text`, no fill) between two dividers, then "Clear selection" with its key. It wraps on a narrow window, and the list keeps 80 px of room under its last row.
 
 ### Context menu of rows and cards (#694)
 

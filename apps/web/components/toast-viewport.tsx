@@ -90,6 +90,7 @@ function ToastItem({
       <Toast
         text={text}
         kind={kind}
+        onDismiss={dismiss}
         action={
           action && {
             label: action.label,
@@ -110,8 +111,8 @@ function ToastItem({
  * top, at most three. Render it **once**, at the root of the app, and keep it mounted: its live regions
  * must exist before a toast arrives, or screen readers stay silent.
  *
- * The time of every toast stops while the pointer or focus is on the stack. `Tab` reaches the action;
- * `Esc` on it dismisses that toast.
+ * The time of every toast stops while the pointer or focus is on the stack. `Tab` reaches the action and
+ * the ×; `Esc` on either dismisses that toast.
  */
 export function ToastViewport({ className }: { className?: string }) {
   const toasts = useSyncExternalStore(subscribeToToasts, getToasts, getServerToasts);

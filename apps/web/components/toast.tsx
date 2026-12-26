@@ -1,9 +1,10 @@
-import { IconAlertTriangle, IconCheck } from '@tabler/icons-react';
+import { IconAlertTriangle, IconCheck, IconX } from '@tabler/icons-react';
 import { useId } from 'react';
 import { cx } from '../lib/cx';
 import type { ToastAction, ToastKind } from '../lib/toast';
 import { Button } from './button';
 import { Icon } from './icon';
+import { IconButton } from './icon-button';
 import { levelThree } from './overlay';
 
 type Props = {
@@ -12,6 +13,8 @@ type Props = {
   kind?: ToastKind;
   /** With it, this is the Figma `Kind=action` toast. */
   action?: ToastAction;
+  /** Draws the × that closes it. */
+  onDismiss?: () => void;
   className?: string;
 };
 
@@ -19,7 +22,7 @@ type Props = {
  * How one `toast` looks (components.md, #36). To raise one, call `toast()` from `lib/toast`;
  * `ToastViewport` does the position, timing and screen-reader announcement.
  */
-export function Toast({ text, kind = 'message', action, className }: Props) {
+export function Toast({ text, kind = 'message', action, onDismiss, className }: Props) {
   const textId = useId();
   return (
     <div
@@ -27,7 +30,7 @@ export function Toast({ text, kind = 'message', action, className }: Props) {
         'flex min-h-40 items-center gap-12 rounded-12 px-12 py-8 text-body text-text-primary',
         levelThree,
         // The button's own padding makes its text sit as far in as the icon on the left.
-        action && 'pr-8',
+        (action || onDismiss) && 'pr-8',
         className,
       )}
     >
@@ -44,6 +47,9 @@ export function Toast({ text, kind = 'message', action, className }: Props) {
         <Button variant="text" size="small" aria-describedby={textId} onClick={action.onClick}>
           {action.label}
         </Button>
+      )}
+      {onDismiss && (
+        <IconButton icon={IconX} label="Dismiss" size="small" aria-describedby={textId} onClick={onDismiss} />
       )}
     </div>
   );

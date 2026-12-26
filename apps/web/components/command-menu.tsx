@@ -44,17 +44,26 @@ const commandSheet = cx(
   'max-md:transition-[translate,opacity] max-md:data-ending-style:scale-100 max-md:data-ending-style:translate-y-full max-md:data-starting-style:scale-100 max-md:data-starting-style:translate-y-full',
 );
 
+/** The issue the commands of a group act on, when several name one and it is the same. */
+function sharedReference(commands: readonly Command[]): string | undefined {
+  const references = commands.flatMap((command) => command.reference ?? []);
+  return references.length > 1 && new Set(references).size === 1 ? references[0] : undefined;
+}
+
 /** One row (`picker/item` at 36 px): icon, title, a quieter line, then the chevron of a step or the shortcut. */
 function Item({
   command,
   id,
   active,
+  shared,
   onActivate,
   onRun,
 }: {
   command: Command;
   id: string;
   active: boolean;
+  /** Its group names the reference once, at its head. */
+  shared: boolean;
   onActivate: () => void;
   onRun: () => void;
 }) {
@@ -92,7 +101,10 @@ function Item({
         )
       )}
       {command.reference && (
-        <span className="shrink-0 text-small text-text-tertiary tabular-nums">{command.reference}</span>
+        // Said by every option, and drawn once when the whole group is about one issue.
+        <span className={shared ? 'sr-only' : 'shrink-0 text-small text-text-tertiary tabular-nums'}>
+          {command.reference}
+        </span>
       )}
       {/* Phones put the quieter line under the title, where it has the row's width. */}
       <span
@@ -304,31 +316,37 @@ export function CommandMenu({ registry, initialStep, open, onOpenChange }: Props
             role="listbox"
             aria-label={step?.title ?? 'Commands'}
             // The fade says there is more below; the bottom padding lets the last row scroll clear of it.
-            className="min-h-0 flex-1 overflow-y-auto scroll-pb-24 px-8 pt-8 pb-24 [mask-image:linear-gradient(to_bottom,black_calc(100%-24px),transparent)]"
+            className="min-h-0 flex-1 overflow-y-auto scroll-pb-24 px-8 pt-8 pb-24 max-md:mb-8 [mask-image:linear-gradient(to_bottom,black_calc(100%-24px),transparent)]"
             hidden={results.flat.length === 0}
           >
-            {results.groups.map((group) => (
-              // A group is a labelled run of options; `fieldset` would be a form control.
-              // biome-ignore lint/a11y/useSemanticElements: see above.
-              <div key={group.id} role="group" aria-labelledby={labelId(group.id)} className="flex flex-col">
-                <div
-                  id={labelId(group.id)}
-                  className="flex h-28 shrink-0 items-center px-8 pt-8 pb-4 text-small-medium text-text-tertiary"
-                >
-                  {group.label}
+            {results.groups.map((group) => {
+              const reference = sharedReference(group.commands);
+              return (
+                // A group is a labelled run of options; `fieldset` would be a form control.
+                // biome-ignore lint/a11y/useSemanticElements: see above.
+                <div key={group.id} role="group" aria-labelledby={labelId(group.id)} className="flex flex-col">
+                  <div className="flex h-28 shrink-0 items-center gap-8 px-8 pt-8 pb-4 text-small-medium text-text-tertiary">
+                    <span id={labelId(group.id)}>{group.label}</span>
+                    {reference && (
+                      <span aria-hidden className="rounded-full bg-surface-chip px-8 text-text-secondary tabular-nums">
+                        {reference}
+                      </span>
+                    )}
+                  </div>
+                  {group.commands.map((command) => (
+                    <Item
+                      key={command.id}
+                      command={command}
+                      id={optionId(command)}
+                      active={command === active}
+                      shared={reference !== undefined}
+                      onActivate={() => setActiveId(command.id)}
+                      onRun={() => run(command)}
+                    />
+                  ))}
                 </div>
-                {group.commands.map((command) => (
-                  <Item
-                    key={command.id}
-                    command={command}
-                    id={optionId(command)}
-                    active={command === active}
-                    onActivate={() => setActiveId(command.id)}
-                    onRun={() => run(command)}
-                  />
-                ))}
-              </div>
-            ))}
+              );
+            })}
           </div>
           {/* Polite live region, always mounted so the change is announced (accessibility.md). */}
           <div role="status" aria-live="polite" className={cx(results.empty && 'flex flex-col')}>

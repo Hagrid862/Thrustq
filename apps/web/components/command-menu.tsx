@@ -39,9 +39,10 @@ type Props = {
 /**
  * Phone web (#447): the menu is a bottom sheet, like a picker (components.md, "Mobile navigation"): 8 px from the
  * edges and from the keyboard (`interactiveWidget` in the layout resizes the page), sliding up instead of scaling.
+ * It keeps the full height whatever it lists, so the field does not move under the fingers while the person types.
  */
 const commandSheet = cx(
-  'max-md:inset-x-8 max-md:top-auto max-md:bottom-8 max-md:max-h-[calc(100dvh-16px)] max-md:w-auto max-md:max-w-none max-md:translate-x-0',
+  'max-md:inset-x-8 max-md:top-auto max-md:bottom-8 max-md:h-[calc(100dvh-16px)] max-md:max-h-none max-md:w-auto max-md:max-w-none max-md:translate-x-0',
   'max-md:transition-[translate,opacity] max-md:data-ending-style:scale-100 max-md:data-ending-style:translate-y-full max-md:data-starting-style:scale-100 max-md:data-starting-style:translate-y-full',
 );
 
@@ -382,8 +383,12 @@ export function CommandMenu({ registry, initialStep, open, onOpenChange }: Props
             aria-hidden
             className="flex h-35 shrink-0 items-center gap-16 border-t border-border-default px-16 text-small text-text-tertiary max-md:hidden"
           >
-            <Hint keycap={<Kbd>{'↑↓'}</Kbd>}>Navigate</Hint>
-            <Hint keycap={<Kbd>{'Enter'}</Kbd>}>Select</Hint>
+            {results.flat.length > 0 && (
+              <>
+                <Hint keycap={<Kbd>{'↑↓'}</Kbd>}>Navigate</Hint>
+                <Hint keycap={<Kbd>{'Enter'}</Kbd>}>Select</Hint>
+              </>
+            )}
             <Hint keycap={<ShortcutKeys shortcut="close" />}>{canGoBack ? 'Back' : 'Close'}</Hint>
           </div>
         </Dialog.Popup>

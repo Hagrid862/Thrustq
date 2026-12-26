@@ -4,12 +4,13 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 /**
  * A box that scrolls shows that there is more: its last rows fade while something is below them. Scrollbars are hidden
- * until touched on many systems, and a list cut between two rows reads as the whole list.
+ * until touched on many systems, and a list cut between two rows reads as the whole list. `scrolled` says that rows
+ * are above it too, for a line at the box's head.
  */
-/** How tall the fade is: the current row is kept above it. */
-const FADE = 40;
+/** How tall the fade is: the current row is kept above it. Less than a row, or the last one reads as turned off. */
+const FADE = 24;
 
-export const moreBelowFade = 'data-more:[mask-image:linear-gradient(to_bottom,black_calc(100%-40px),transparent)]';
+export const moreBelowFade = 'data-more:[mask-image:linear-gradient(to_bottom,black_calc(100%-24px),transparent)]';
 
 /** Scrolls a box just far enough to show this row above the fade. */
 export function keepInView(box: Element, row: Element) {
@@ -22,9 +23,12 @@ export function keepInView(box: Element, row: Element) {
 export function useMoreBelow<T extends HTMLElement>() {
   const ref = useRef<T>(null);
   const [more, setMore] = useState(false);
+  const [scrolled, setScrolled] = useState(false);
   const onScroll = useCallback(() => {
     const box = ref.current;
-    if (box) setMore(box.scrollHeight - box.clientHeight - box.scrollTop > 1);
+    if (!box) return;
+    setMore(box.scrollHeight - box.clientHeight - box.scrollTop > 1);
+    setScrolled(box.scrollTop > 0);
   }, []);
   /** Where the current row was last shown: it is brought into view again only when it or the box moves. */
   const shown = useRef('');
@@ -56,5 +60,5 @@ export function useMoreBelow<T extends HTMLElement>() {
     for (const child of box.children) observer.observe(child);
     return () => observer.disconnect();
   });
-  return { ref, more, onScroll };
+  return { ref, more, scrolled, onScroll };
 }

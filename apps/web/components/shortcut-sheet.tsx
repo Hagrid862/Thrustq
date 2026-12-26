@@ -98,7 +98,7 @@ export function ShortcutSheet({ open, onOpenChange, returnFocus }: Props) {
           >
             {sections.map((section, index) => (
               <div key={section.title} className="pb-12">
-                <h3 id={`${headingId}-${index}`} className="pt-8 pb-8 text-body-medium text-text-primary">
+                <h3 id={`${headingId}-${index}`} className="pt-8 pb-8 text-small-medium text-text-tertiary">
                   {section.title}
                 </h3>
                 <ul aria-labelledby={`${headingId}-${index}`}>

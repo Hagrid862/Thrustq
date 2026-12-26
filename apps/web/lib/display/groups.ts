@@ -402,7 +402,8 @@ export function selectDisplayGroups(
       }))
     : filteredByStatus;
   const showEmpty =
-    showsEmptyGroups(options, grouping) && !(layout === 'list' && filtered && !options.show_empty_groups);
+    showsEmptyGroups(options, grouping, { kind: scopeKindOf(scope), layout }) &&
+    !(layout === 'list' && filtered && !options.show_empty_groups);
 
   // The indexes are by priority then newest already: that order needs no sorting and reads no row.
   const indexOrder = options.order_by === 'priority' && !options.reverse;

@@ -354,7 +354,8 @@ describe('TimelinePage', () => {
   const names = () =>
     within(screen.getByRole('region', { name: 'Timeline' }))
       .getAllByRole('listitem')
-      .map((item) => within(item).getByRole('link').textContent);
+      // The project's name is the row's first link; an unscheduled one has "Set dates" after it.
+      .map((item) => within(item).getAllByRole('link')[0]?.textContent);
 
   it('groups the projects by initiative, then those in none', () => {
     setup(page);

@@ -3,10 +3,11 @@ import { dashboardHref } from '../lib/insights/model';
 import { routes } from '../lib/routes';
 import { linkTrack, tabLink } from './tabs';
 
-/** "Insights | Dashboard" in the header (#711): two pages, so links, the current one marked. */
+/** "Chart | Dashboard" after the title "Insights" (#711): two pages, so links, the current one marked. */
 export function InsightsTabs({ workspace, current }: { workspace: string; current: 'insights' | 'dashboard' }) {
   const tabs = [
-    { id: 'insights', label: 'Insights', href: routes.insights(workspace) },
+    // Not "Insights" again: the title beside it says that.
+    { id: 'insights', label: 'Chart', href: routes.insights(workspace) },
     { id: 'dashboard', label: 'Dashboard', href: dashboardHref(workspace) },
   ] as const;
   return (

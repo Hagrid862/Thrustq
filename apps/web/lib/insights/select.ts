@@ -281,7 +281,10 @@ const PALETTE = ['bg-label-blue', 'bg-label-green', 'bg-label-purple', 'bg-label
 const FIFTH_COLOR = 'bg-label-red';
 const OTHER_COLOR = 'bg-text-tertiary';
 const NONE_COLOR = 'bg-border-strong';
-/** A status and a priority wear the colours their icons have. */
+/**
+ * A status and a priority wear the colours their icons have. Canceled and Duplicate have the grey of Backlog on their
+ * icons, which tell them apart by shape; here they are lighter steps of it.
+ */
 const OWN_COLORS: Partial<Record<Dimension, Record<string, string>>> = {
   status: {
     backlog: 'bg-status-backlog',
@@ -289,7 +292,9 @@ const OWN_COLORS: Partial<Record<Dimension, Record<string, string>>> = {
     in_progress: 'bg-status-in-progress',
     in_review: 'bg-status-in-review',
     done: 'bg-status-done',
-    canceled: 'bg-status-canceled',
+    canceled: 'bg-status-canceled/45',
+    duplicate: 'bg-status-canceled/25',
+    triage: 'bg-label-orange',
   },
   priority: {
     urgent: 'bg-priority-urgent',

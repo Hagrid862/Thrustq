@@ -31,7 +31,13 @@ export function CycleDetailsButton({ cycle }: { cycle: SyncRow<'cycle'> }) {
 
   return (
     <>
-      <Button icon={IconChartLine} aria-label="Cycle details" aria-haspopup="dialog" onClick={show}>
+      <Button
+        icon={IconChartLine}
+        className="max-md:h-36 max-md:px-12"
+        aria-label="Cycle details"
+        aria-haspopup="dialog"
+        onClick={show}
+      >
         Details
       </Button>
       {Loaded && <Loaded cycle={cycle} open={open} onOpenChange={setOpen} />}

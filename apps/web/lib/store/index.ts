@@ -99,6 +99,7 @@ export {
   selectArchivedIssueIds,
   selectCommentAuthor,
   selectCyclePoints,
+  selectCycleProgress,
   selectCyclesOf,
   selectHasNewAssignment,
   selectIsBlocked,

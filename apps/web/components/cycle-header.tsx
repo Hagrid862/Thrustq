@@ -18,8 +18,11 @@ export function useViewerCycleProgress(cycleId: string) {
   return useCycleProgress(cycleId, viewerId);
 }
 
-/** A surface across the page with a few facts of one thing: a cycle's summary, a team's velocity. */
-export const summaryStrip = 'rounded-12 border border-transparent bg-surface-raised px-16 py-12 shadow-control';
+/**
+ * A line of facts over a list: a cycle's summary, a team's velocity. A bar like the filter bar, with no surface of its
+ * own, its words 16 px in like every row under it.
+ */
+export const summaryBar = 'flex min-h-40 shrink-0 flex-wrap items-center gap-x-12 gap-y-4 px-16 py-4 text-small';
 
 type Props = {
   workspace: string;
@@ -40,26 +43,21 @@ export function CycleSummary({ cycle }: { cycle: SyncRow<'cycle'> }) {
   const progress = useViewerCycleProgress(cycle.id);
   const points = useCyclePoints(cycle.id, useSyncIdentity()?.userId);
   return (
-    <section
-      aria-label="Cycle summary"
-      className={cx(
-        summaryStrip,
-        'mb-4 flex shrink-0 flex-wrap items-center gap-x-12 gap-y-8 text-small text-text-secondary',
-      )}
-    >
+    <section aria-label="Cycle summary" className={cx(summaryBar, 'text-text-secondary')}>
       <span className="inline-flex h-20 shrink-0 items-center rounded-full bg-surface-chip px-8 text-text-primary">
         {stageNames[stage]}
       </span>
       <span className="tabular-nums">{cycleRange(cycle, today)}</span>
       {progress.total > 0 && (
-        <span className="flex items-center gap-8 tabular-nums max-md:order-1">
-          <ProgressBar done={progress.done} total={progress.total} className="w-120 max-md:w-64" />
+        <span className="flex items-center gap-8 tabular-nums">
+          {/* A phone keeps the facts on one line: the words say what the bar would. */}
+          <ProgressBar done={progress.done} total={progress.total} className="w-120 max-md:hidden" />
           {progress.done} of {progress.total} done
         </span>
       )}
       {/* The unfinished issues of a past cycle have moved on, so only what it completed still adds up. */}
       {points && (
-        <span className="tabular-nums max-md:order-1">
+        <span className="tabular-nums">
           {stage === 'past' ? `${points.done} point${points.done === 1 ? '' : 's'} done` : pointsLabel(points)}
         </span>
       )}

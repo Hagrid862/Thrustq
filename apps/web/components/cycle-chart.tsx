@@ -41,7 +41,10 @@ export function CycleChart({ days, startsOn, endsOn, today, pace = true }: Props
   if (!day) return null;
 
   const span = daysBetween(startsOn, endsOn);
-  const top = Math.max(1, ...days.map((each) => each.scope));
+  // An even top, so the middle gridline has a whole figure.
+  const largest = Math.max(1, ...days.map((each) => each.scope));
+  const top = largest > 1 ? Math.ceil(largest / 2) * 2 : 1;
+  const marks = top > 1 ? [top, top / 2, 0] : [top, 0];
   const x = (at: number) => (span === 0 ? WIDTH / 2 : (at / span) * WIDTH);
   const y = (value: number) => HEIGHT - (value / top) * HEIGHT;
   const scopeNow = days[latest]?.scope ?? 0;
@@ -71,12 +74,12 @@ export function CycleChart({ days, startsOn, endsOn, today, pace = true }: Props
 
   return (
     <figure className="m-0 flex flex-col gap-8">
-      <figcaption className="flex flex-wrap items-center gap-x-16 gap-y-4 text-small text-text-secondary">
-        {/* The day the numbers are of comes first: at the right end it sat on the axis's own last date. */}
-        <span className="text-text-primary tabular-nums">{shortDate(day.date, today)}</span>
+      <figcaption className="flex flex-wrap items-center gap-x-16 gap-y-4 text-small text-text-secondary max-md:grid max-md:grid-cols-2">
+        {/* The day the numbers are of comes first, on its own line: a date beside the legend read as one more series. */}
+        <span className="col-span-2 basis-full text-text-tertiary tabular-nums">On {shortDate(day.date, today)}</span>
         {SERIES.map((series) => (
           <span key={series.key} className="flex items-center gap-6">
-            <span aria-hidden className={cx('h-2 w-12 shrink-0 rounded-full bg-current', series.color)} />
+            <span aria-hidden className={cx('h-4 w-12 shrink-0 rounded-full bg-current', series.color)} />
             {series.label}
             <span className="text-text-primary tabular-nums">{day[series.key]}</span>
           </span>
@@ -93,8 +96,9 @@ export function CycleChart({ days, startsOn, endsOn, today, pace = true }: Props
       </figcaption>
       <div className="flex gap-8">
         <div aria-hidden className="-my-8 flex flex-col justify-between text-small text-text-tertiary tabular-nums">
-          <span>{top}</span>
-          <span>0</span>
+          {marks.map((mark) => (
+            <span key={mark}>{mark}</span>
+          ))}
         </div>
         {/* A slider over the days: the arrow keys move it, and its value reads the day out. */}
         <div
@@ -121,13 +125,13 @@ export function CycleChart({ days, startsOn, endsOn, today, pace = true }: Props
             preserveAspectRatio="none"
             className="block h-160 w-full overflow-visible"
           >
-            {[0, 0.5, 1].map((share) => (
+            {marks.map((mark) => (
               <line
-                key={share}
+                key={mark}
                 x1={0}
                 x2={WIDTH}
-                y1={HEIGHT * share}
-                y2={HEIGHT * share}
+                y1={y(mark)}
+                y2={y(mark)}
                 className="text-border-default"
                 stroke="currentColor"
                 vectorEffect="non-scaling-stroke"
@@ -158,22 +162,27 @@ export function CycleChart({ days, startsOn, endsOn, today, pace = true }: Props
                 className={series.color}
                 fill="none"
                 stroke="currentColor"
-                strokeWidth={2}
+                strokeWidth={3}
                 strokeLinejoin="round"
                 strokeLinecap="round"
                 vectorEffect="non-scaling-stroke"
               />
             ))}
-            {/* The picked day, or the latest: a rule, which also shows a cycle's first day as more than nothing. */}
-            <line
-              x1={x(index)}
-              x2={x(index)}
-              y1={0}
-              y2={HEIGHT}
-              className="text-border-input"
-              stroke="currentColor"
-              vectorEffect="non-scaling-stroke"
-            />
+            {/*
+              The picked day, or the latest: a rule, which also shows a cycle's first day as more than nothing. On the
+              last day, unpicked, it would only be a line down the chart's edge.
+            */}
+            {(picked !== null || latest < span || latest === 0) && (
+              <line
+                x1={x(index)}
+                x2={x(index)}
+                y1={0}
+                y2={HEIGHT}
+                className="text-border-input"
+                stroke="currentColor"
+                vectorEffect="non-scaling-stroke"
+              />
+            )}
           </svg>
         </div>
       </div>

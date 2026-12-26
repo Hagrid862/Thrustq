@@ -8,7 +8,13 @@ import { cx } from '../lib/cx';
 import { useQuery, useSidebarTeams, useStoreStatus, useWorkspaceRole } from '../lib/store';
 import { useConnectionGuard, useSyncEngine, useSyncIdentity } from '../lib/sync/provider';
 import { useNeedsConnectionText } from '../lib/sync/use-needs-connection-text';
-import { selectTemplateGroups, sendTemplateChange, templateFacts, templateSummary } from '../lib/template/templates';
+import {
+  selectTemplateGroups,
+  sendTemplateChange,
+  type TemplateFacts,
+  templateFacts,
+  templateSummary,
+} from '../lib/template/templates';
 import { toast } from '../lib/toast';
 import { Button } from './button';
 import { ConfirmDialog } from './confirm-dialog';
@@ -32,6 +38,20 @@ type Open = { dialog: 'form' | 'delete'; template: SyncRow<'issue_template'> | n
 export function TemplatesView() {
   const ready = useStoreStatus() === 'ready';
   const groups = useQuery('template-groups', selectTemplateGroups);
+  // A column no template fills says nothing on any row: it is left out, for every group alike.
+  const filled = useQuery('template-columns', (query) => {
+    const facts = [...query.rows('issue_template')].map((row) => templateFacts(query, row));
+    return [
+      facts.some((each) => each.repeats !== null),
+      facts.some((each) => each.next !== null),
+      facts.some((each) => each.project !== null),
+      facts.some((each) => each.subIssues > 0),
+    ]
+      .map(Number)
+      .join('');
+  });
+  const shown = COLUMNS.filter((_, index) => filled[index] === '1');
+  const grid = columnsOf(shown.length);
   const identity = useSyncIdentity();
   const manages = isWorkspaceAdmin(useWorkspaceRole(identity?.userId ?? null));
   const teams = useSidebarTeams(identity?.userId);
@@ -100,10 +120,10 @@ export function TemplatesView() {
             {groups.length === 0 && <EmptyState kind="templates" create={createFirst} />}
             {groups.map((group) => (
               <section key={group.teamId ?? ''} aria-label={group.name} className="flex flex-col gap-2">
-                <div className={cx(listHeadClass, columns, 'rounded-8 px-16')}>
+                <div className={cx(listHeadClass, grid, 'rounded-8 px-16')}>
                   <h2 className="truncate text-body-medium text-text-primary">{group.name}</h2>
                   {/* Seen only: each row's line says these words itself. */}
-                  {['Repeats', 'Next', 'Project', 'Sub-issues'].map((heading) => (
+                  {shown.map(({ heading }) => (
                     <span key={heading} aria-hidden className="max-md:hidden">
                       {heading}
                     </span>
@@ -117,6 +137,8 @@ export function TemplatesView() {
                       editable={manages || template.team_id !== null}
                       unavailable={unavailable}
                       show={show}
+                      shown={shown}
+                      grid={grid}
                     />
                   ))}
                 </ul>
@@ -146,9 +168,35 @@ export function TemplatesView() {
   );
 }
 
-/** A group's heading and its rows share them; a phone row is the name with the facts under it, and the "…". */
-const columns =
-  'grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-12 md:grid-cols-[minmax(0,1fr)_128px_160px_160px_80px_28px]';
+type Column = {
+  heading: string;
+  /** What a cell says; muted words or "–" where the template has nothing of the kind. */
+  text: (facts: TemplateFacts) => string | null;
+  none: string;
+};
+
+/** The facts of a template a table can have, in the order `filled` counts them. */
+const COLUMNS: readonly Column[] = [
+  { heading: 'Repeats', text: (facts) => facts.repeats, none: 'Doesn’t repeat' },
+  { heading: 'Next', text: (facts) => facts.next, none: '–' },
+  { heading: 'Project', text: (facts) => facts.project, none: 'No project' },
+  { heading: 'Sub-issues', text: (facts) => (facts.subIssues > 0 ? String(facts.subIssues) : null), none: '–' },
+];
+
+/**
+ * A group's heading and its rows share them: the name, the facts some template has and the "…". The name keeps to a set
+ * width beside its facts, and the last of them takes the room left. A phone row is the name with the facts under it.
+ */
+function columnsOf(count: number) {
+  const wide = [
+    'md:grid-cols-[minmax(0,1fr)_28px]',
+    'md:grid-cols-[240px_minmax(0,1fr)_28px]',
+    'md:grid-cols-[240px_160px_minmax(0,1fr)_28px]',
+    'md:grid-cols-[240px_128px_160px_minmax(0,1fr)_28px]',
+    'md:grid-cols-[240px_128px_160px_160px_minmax(0,1fr)_28px]',
+  ];
+  return cx('grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-12', wide[count]);
+}
 
 /** One column of a row, muted where the template has nothing of the kind. Seen only: the row's line says it all. */
 function Fact({ text, none }: { text: string | null; none: string }) {
@@ -168,11 +216,15 @@ function TemplateRow({
   editable,
   unavailable,
   show,
+  shown,
+  grid,
 }: {
   template: SyncRow<'issue_template'>;
   editable: boolean;
   unavailable: string | undefined;
   show: (open: Open, from?: HTMLElement | null) => void;
+  shown: readonly Column[];
+  grid: string;
 }) {
   const facts = useQuery(`template-facts:${template.id}`, (query) => {
     const row = query.row('issue_template', template.id);
@@ -201,21 +253,14 @@ function TemplateRow({
   const actions = `Actions for ${template.name}`;
 
   return (
-    <li className={cx(columns, 'min-h-44 rounded-8 px-16 py-4 hover:bg-surface-hover')}>
+    <li className={cx(grid, 'min-h-44 rounded-8 px-16 py-4 hover:bg-surface-hover max-md:min-h-48')}>
       <div className="flex min-w-0 flex-col">
         <span className="truncate text-body text-text-primary">{template.name}</span>
         {/* The columns, as one line under the name on a phone. A screen reader hears it at every width. */}
         {summary && <span className="truncate text-small text-text-tertiary md:sr-only">{summary}</span>}
       </div>
-      {facts && (
-        <>
-          <Fact text={facts.repeats} none="Doesn’t repeat" />
-          {/* The reason a repeat is paused is long: the whole of it on hover. */}
-          <Fact text={facts.next} none="–" />
-          <Fact text={facts.project} none="No project" />
-          <Fact text={facts.subIssues > 0 ? String(facts.subIssues) : null} none="–" />
-        </>
-      )}
+      {/* The reason a repeat is paused is long: the whole of it on hover. */}
+      {facts && shown.map((column) => <Fact key={column.heading} text={column.text(facts)} none={column.none} />)}
       <span className="flex w-28 justify-end max-md:w-44">
         {editable && (
           <DropdownMenu

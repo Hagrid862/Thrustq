@@ -218,7 +218,8 @@ export function DocumentTemplatesDialog({ onClose }: { onClose: () => void }) {
           {groups.length === 0 && (
             <EmptyBody
               icon={IconTemplate}
-              sentence="No templates yet. Open a document and choose “Save as template…”."
+              sentence="No templates yet"
+              hint="Open a document and choose “Save as template…”."
               className="py-24"
             />
           )}

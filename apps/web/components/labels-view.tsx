@@ -14,6 +14,7 @@ import { toast } from '../lib/toast';
 import { Button } from './button';
 import { ConfirmDialog } from './confirm-dialog';
 import { EmptyState } from './empty-state';
+import { HeaderButton } from './header-button';
 import { IconButton } from './icon-button';
 import { LabelDot } from './label-chip';
 import { LabelFormDialog, type LabelFormTarget, MergeLabelDialog } from './label-dialogs';
@@ -76,26 +77,19 @@ export function LabelsView() {
         title="Labels"
         actions={
           edits && (
-            // The wrapper takes the phone inset the header gives a lone text button.
-            <div className="flex items-center gap-8 max-md:pr-12">
-              <Button
+            <>
+              <HeaderButton
                 variant="secondary"
                 icon={IconFolderPlus}
                 aria-disabled={online ? undefined : true}
                 onClick={create('new-group')}
               >
-                {/* A phone header has room for the icon only; the name stays. */}
-                <span className="max-md:sr-only">New group</span>
-              </Button>
-              <Button
-                variant="primary"
-                icon={IconPlus}
-                aria-disabled={online ? undefined : true}
-                onClick={create('new-label')}
-              >
+                New group
+              </HeaderButton>
+              <HeaderButton icon={IconPlus} aria-disabled={online ? undefined : true} onClick={create('new-label')}>
                 New label
-              </Button>
-            </div>
+              </HeaderButton>
+            </>
           )
         }
       />
@@ -107,8 +101,13 @@ export function LabelsView() {
             kind="labels"
             create={
               edits && (
-                <Button icon={IconPlus} aria-disabled={online ? undefined : true} onClick={create('new-label')}>
-                  Create a label
+                <Button
+                  variant="primary"
+                  icon={IconPlus}
+                  aria-disabled={online ? undefined : true}
+                  onClick={create('new-label')}
+                >
+                  New label
                 </Button>
               )
             }

@@ -15,7 +15,7 @@ export const RETRY_AFTER_MS: readonly number[] = [1_000, 5_000, 30_000];
 /** How long, at least, a retry the person asked for shows that it is trying: offline it fails at once. */
 const TRYING_MS = 400;
 
-const FAILED = "This couldn't be loaded.";
+const FAILED = "This couldn't be loaded";
 const FAILED_AGAIN = "This still couldn't be loaded. Check your connection, or reload the page.";
 
 let loaded: Board | undefined;

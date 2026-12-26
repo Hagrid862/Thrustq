@@ -12,6 +12,7 @@ import { toast } from '../lib/toast';
 import { Button } from './button';
 import { ConfirmDialog } from './confirm-dialog';
 import { EmptyState } from './empty-state';
+import { HeaderButton } from './header-button';
 import { IconButton } from './icon-button';
 import { DropdownMenu, type MenuItems } from './menu';
 import { ShellContent } from './shell-content';
@@ -61,11 +62,12 @@ export function TemplatesView() {
 
   const createFirst = places.length > 0 && (
     <Button
+      variant="primary"
       icon={IconPlus}
       aria-disabled={online ? undefined : true}
       onClick={() => online && show({ dialog: 'form', template: null })}
     >
-      Create a template
+      New template
     </Button>
   );
 
@@ -75,14 +77,13 @@ export function TemplatesView() {
         title="Templates"
         actions={
           places.length > 0 && (
-            <Button
-              variant="primary"
+            <HeaderButton
               icon={IconPlus}
               aria-disabled={online ? undefined : true}
               onClick={() => online && show({ dialog: 'form', template: null })}
             >
               New template
-            </Button>
+            </HeaderButton>
           )
         }
       />

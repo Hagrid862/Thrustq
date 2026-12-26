@@ -84,7 +84,7 @@ export function DocumentsView({ workspace }: { workspace: string }) {
               ]}
               trigger={<IconButton icon={IconDots} label="More for documents" className="touch-target" />}
             />
-            <NewDocumentButton workspace={workspace} places={places} />
+            <NewDocumentButton workspace={workspace} places={places} header />
           </>
         }
       />

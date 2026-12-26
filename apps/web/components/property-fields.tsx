@@ -131,7 +131,7 @@ export function DescriptionSection({
       </>
     );
   } else if (shown.trim() === '') {
-    body = <EmptyBody compact icon={IconFileText} sentence="No description." />;
+    body = <EmptyBody compact icon={IconFileText} sentence="No description yet" />;
   } else {
     body = <LazyMarkdown>{shown}</LazyMarkdown>;
   }

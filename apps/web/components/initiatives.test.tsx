@@ -376,7 +376,7 @@ describe('TimelinePage', () => {
 
   it('shows someone in no team no project', () => {
     setup(page, CAL);
-    expect(screen.getByRole('status').textContent).toBe('No projects to show.');
+    expect(screen.getByRole('status').textContent).toBe('No projects to show');
     expect(screen.queryByText('Website')).toBeNull();
   });
 });

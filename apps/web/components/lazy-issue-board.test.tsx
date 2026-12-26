@@ -13,7 +13,7 @@ const FakeBoard = ({ workspace }: { workspace: string }) => (
 );
 
 const props = { scope: { projectId: 'p' }, workspace: 'acme' };
-const failure = "This couldn't be loaded.";
+const failure = "This couldn't be loaded";
 const stillFailing = "This still couldn't be loaded. Check your connection, or reload the page.";
 
 /** A module of its own for each test: the loaded board is remembered for the life of the page. */

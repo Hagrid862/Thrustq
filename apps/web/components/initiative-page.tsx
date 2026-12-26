@@ -1,6 +1,6 @@
 'use client';
 
-import { IconPlus, IconTarget, IconTrash } from '@tabler/icons-react';
+import { IconBell, IconBellOff, IconPlus, IconTarget, IconTrash } from '@tabler/icons-react';
 import {
   isWorkspaceAdmin,
   nameSchema,
@@ -37,6 +37,7 @@ import { ConfirmDialog } from './confirm-dialog';
 import { EditableTitle } from './editable-title';
 import { EmptyBody } from './empty-state';
 import { FavoriteButton } from './favorite-button';
+import { HeaderButton, tallButtonsOnPhone } from './header-button';
 import { headerCrumb, headerCrumbSlash } from './header-link';
 import { HealthBadge } from './health-badge';
 import { Icon } from './icon';
@@ -140,6 +141,14 @@ function Initiative({
                   </Link>
                 </li>
               )}
+              <li className="flex min-w-0 items-baseline">
+                <span aria-hidden className={headerCrumbSlash}>
+                  /
+                </span>
+                <span aria-current="page" className="truncate">
+                  {initiative.name}
+                </span>
+              </li>
             </ol>
           </nav>
         }
@@ -168,7 +177,7 @@ function Initiative({
             progress={progress}
             className={cx(propertyCardClass, 'lg:row-span-2')}
           />
-          <div className={cx('flex min-w-0 flex-col gap-32 lg:row-start-2', detailColumnClass)}>
+          <div className={cx('flex min-w-0 flex-col gap-32 lg:row-start-2', detailColumnClass, tallButtonsOnPhone)}>
             <DescriptionSection
               stored={initiative.description}
               readOnly={false}
@@ -182,7 +191,9 @@ function Initiative({
             {timeline.length > 0 && (
               <div className="flex flex-col gap-8">
                 <h2 className="text-section text-text-primary">Timeline</h2>
-                <Timeline workspace={workspace} sections={[{ key: id, projects: timeline }]} />
+                <div className={cx(listCardClass, 'overflow-hidden')}>
+                  <Timeline workspace={workspace} sections={[{ key: id, projects: timeline }]} />
+                </div>
               </div>
             )}
             <Updates
@@ -259,9 +270,15 @@ function FollowInitiative({ initiativeId, userId }: { initiativeId: string; user
     if (failure) toast(failure);
   };
   return (
-    <Button aria-disabled={unavailable ? true : undefined} title={unavailable ?? undefined} onClick={toggle}>
+    <HeaderButton
+      variant="secondary"
+      icon={subscribed ? IconBellOff : IconBell}
+      aria-disabled={unavailable ? true : undefined}
+      title={unavailable ?? undefined}
+      onClick={toggle}
+    >
       {subscribed ? 'Unsubscribe' : 'Subscribe'}
-    </Button>
+    </HeaderButton>
   );
 }
 
@@ -301,7 +318,7 @@ function SubInitiatives({
         {rows.length > 0 && add}
       </div>
       {rows.length === 0 ? (
-        <EmptyBody compact icon={IconTarget} sentence="No sub-initiatives yet.">
+        <EmptyBody compact icon={IconTarget} sentence="No sub-initiatives yet" hint="Break the goal into smaller ones.">
           {add}
         </EmptyBody>
       ) : (

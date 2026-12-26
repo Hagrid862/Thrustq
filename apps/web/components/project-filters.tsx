@@ -121,6 +121,7 @@ export function ProjectFilterMenu({
     <DropdownMenu
       trigger={
         <Button
+          variant="text"
           icon={IconFilter2}
           className={filterToggleClass(count > 0, count)}
           aria-label="Filter projects"

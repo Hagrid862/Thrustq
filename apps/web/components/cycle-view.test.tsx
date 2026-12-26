@@ -156,7 +156,7 @@ describe('CycleView list', () => {
   it('says there are no issues in a cycle with none, and offers Create issue there', async () => {
     const user = open(3);
     const main = within(screen.getByRole('main'));
-    expect(main.getByText('No issues in this cycle yet.')).toBeTruthy();
+    expect(main.getByText('No issues in this cycle yet')).toBeTruthy();
     await user.click(main.getByRole('button', { name: 'Create issue' }));
     expect(createIssue.open).toHaveBeenLastCalledWith(expect.objectContaining({ cycleId: UPCOMING }));
   });
@@ -246,7 +246,7 @@ describe('CycleView filters', () => {
   it('says no issue matches, with a way out, when the filters hide them all', () => {
     window.history.replaceState(null, '', '/acme/team/cycle?status=canceled&priority=urgent');
     open(2);
-    expect(within(screen.getByRole('main')).getByText('No issues match these filters.')).toBeTruthy();
+    expect(within(screen.getByRole('main')).getByText('No issues match these filters')).toBeTruthy();
   });
 });
 

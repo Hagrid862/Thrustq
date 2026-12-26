@@ -32,7 +32,7 @@ describe('FirstRunEmptyState', () => {
         </SyncIdentityProvider>
       </StoreProvider>,
     );
-    expect(screen.getByText('No issues yet.')).toBeTruthy();
+    expect(screen.getByText('No issues yet')).toBeTruthy();
     await user.click(screen.getByRole('button', { name: 'Create issue' }));
     await waitFor(() => expect(screen.getByRole('dialog', { name: 'Create issue' })).toBeTruthy());
     expect(screen.getByRole('button', { name: 'Project: Triage' })).toBeTruthy();

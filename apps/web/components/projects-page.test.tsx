@@ -130,7 +130,7 @@ describe('ProjectsPage', () => {
     expect(shown()).toEqual(['Website']);
     await filter(user, 'Status', 'Completed');
     expect(screen.queryByRole('table')).toBeNull();
-    expect(screen.getByRole('status').textContent).toBe('No projects match these filters.');
+    expect(screen.getByRole('status').textContent).toBe('No projects match these filters');
     await user.click(screen.getByRole('button', { name: 'Clear all filters' }));
     expect(shown()).toHaveLength(5);
     await filter(user, 'Lead', 'Ben');

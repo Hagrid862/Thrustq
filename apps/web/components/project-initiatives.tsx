@@ -67,7 +67,12 @@ export function ProjectInitiatives({
         {joined.length > 0 && add}
       </div>
       {joined.length === 0 ? (
-        <EmptyBody compact icon={IconTarget} sentence="Not in an initiative.">
+        <EmptyBody
+          compact
+          icon={IconTarget}
+          sentence="Not in an initiative"
+          hint="An initiative groups projects toward a goal."
+        >
           {add}
         </EmptyBody>
       ) : (

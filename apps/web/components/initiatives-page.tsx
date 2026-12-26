@@ -15,6 +15,7 @@ import { usePhone } from '../lib/use-phone';
 import { Avatar } from './avatar';
 import { Button } from './button';
 import { EmptyBody } from './empty-state';
+import { HeaderButton } from './header-button';
 import { HealthBadge } from './health-badge';
 import { InitiativeTabs } from './initiative-tabs';
 import { LazyCreateInitiativeDialog } from './lazy-create-initiative-dialog';
@@ -58,10 +59,9 @@ export function InitiativesPage({ workspace }: { workspace: string }) {
         title={TITLE}
         views={<InitiativeTabs workspace={workspace} current="initiatives" />}
         actions={
-          <Button variant="primary" icon={IconPlus} aria-haspopup="dialog" onClick={() => setCreating(true)}>
-            {/* A phone header has room for the icon only; the name stays. */}
-            <span className="max-md:sr-only">New initiative</span>
-          </Button>
+          <HeaderButton icon={IconPlus} aria-haspopup="dialog" onClick={() => setCreating(true)}>
+            New initiative
+          </HeaderButton>
         }
       />
       <ShellContent>
@@ -76,10 +76,11 @@ export function InitiativesPage({ workspace }: { workspace: string }) {
             <EmptyBody
               icon={IconTargetArrow}
               status
-              sentence="No initiatives yet. An initiative groups projects toward a goal."
+              sentence="No initiatives yet"
+              hint="An initiative groups projects toward a goal."
             >
-              <Button icon={IconPlus} aria-haspopup="dialog" onClick={() => setCreating(true)}>
-                Create an initiative
+              <Button variant="primary" icon={IconPlus} aria-haspopup="dialog" onClick={() => setCreating(true)}>
+                New initiative
               </Button>
             </EmptyBody>
           ) : phone ? (

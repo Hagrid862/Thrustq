@@ -60,6 +60,13 @@ export function TimelinePage({ workspace }: { workspace: string }) {
     ),
   }));
 
+  const dated = groups.some(({ projects }) =>
+    projects.some(
+      ({ project, milestones }) =>
+        project.start_date !== null || project.target_date !== null || milestones.some((m) => m.target_date !== null),
+    ),
+  );
+
   return (
     <>
       <ShellHeader title={TITLE} views={<InitiativeTabs workspace={workspace} current="timeline" />} />
@@ -67,9 +74,26 @@ export function TimelinePage({ workspace }: { workspace: string }) {
         {/* No side padding: the group bands and names have their own 16 px, as in the other lists. */}
         <div className="py-12">
           {sections.length === 0 ? (
-            <EmptyBody icon={IconTimeline} sentence="No projects to show." status />
+            <EmptyBody
+              icon={IconTimeline}
+              sentence="No projects to show"
+              hint="Projects you can see show here."
+              status
+            />
           ) : (
-            <Timeline workspace={workspace} sections={sections} />
+            <>
+              <Timeline workspace={workspace} sections={sections} />
+              {/* Without one date the axis is a list of names beside an empty grid. */}
+              {!dated && (
+                <EmptyBody
+                  compact
+                  icon={IconTimeline}
+                  sentence="No dates yet"
+                  hint="Give a project a start or target date, and it draws a bar here."
+                  className="m-12"
+                />
+              )}
+            </>
           )}
         </div>
       </ShellContent>

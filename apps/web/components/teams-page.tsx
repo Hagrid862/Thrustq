@@ -25,6 +25,7 @@ import { Avatar } from './avatar';
 import { Button } from './button';
 import { ConfirmDialog } from './confirm-dialog';
 import { EmptyBody } from './empty-state';
+import { HeaderButton } from './header-button';
 import { Icon } from './icon';
 import { LazyCreateTeamDialog } from './lazy-create-dialogs';
 import { listHeadClass } from './list-head';
@@ -89,11 +90,11 @@ export function TeamsPage({ workspace }: { workspace: string }) {
 
   return (
     <>
-      <ShellHeader title={TITLE} actions={manages ? <NewTeam workspace={workspace} /> : undefined} />
+      <ShellHeader title={TITLE} actions={manages ? <NewTeam workspace={workspace} place="header" /> : undefined} />
       <ShellContent>
         {rows.length === 0 ? (
           <div className="flex min-h-full items-center justify-center p-16">
-            <EmptyBody icon={IconUsers} sentence="You're not in a team yet. Ask an owner or admin to add you." />
+            <EmptyBody icon={IconUsers} sentence="You're not in a team yet" hint="Ask an owner or admin to add you." />
           </div>
         ) : (
           <div className="flex flex-col gap-2 p-8">
@@ -116,6 +117,17 @@ export function TeamsPage({ workspace }: { workspace: string }) {
                 />
               ))}
             </ul>
+            {manages && rows.length === 1 && (
+              <EmptyBody
+                compact
+                icon={IconUsers}
+                sentence="One team so far"
+                hint="Each team has its own projects, statuses and members."
+                className="mt-12"
+              >
+                <NewTeam workspace={workspace} place="empty" />
+              </EmptyBody>
+            )}
           </div>
         )}
       </ShellContent>
@@ -197,8 +209,9 @@ function TeamRow({
         {(joined || joinable) && (
           <Button
             ref={button}
-            variant="text"
+            variant="secondary"
             size="small"
+            className="max-md:min-h-36"
             aria-label={joined ? `Leave ${team.name}` : `Join ${team.name}`}
             aria-disabled={inert || undefined}
             aria-busy={busy || undefined}
@@ -243,24 +256,25 @@ function TeamRow({
   );
 }
 
-/** "New team" in the page header: the dialog the sidebar's "+" opens. */
-function NewTeam({ workspace }: { workspace: string }) {
+/** "New team", in the page header or under a list of one: the dialog the sidebar's "+" opens. */
+function NewTeam({ workspace, place }: { workspace: string; place: 'header' | 'empty' }) {
   const router = useRouter();
   const { unavailable } = useConnectionGuard();
   const [open, setOpen] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
+  const Create = place === 'header' ? HeaderButton : Button;
   return (
     <>
-      <Button
-        ref={button}
+      <Create
         variant="primary"
+        ref={button}
         icon={IconPlus}
         aria-haspopup="dialog"
         aria-disabled={unavailable ? true : undefined}
         onClick={() => !unavailable && setOpen(true)}
       >
         New team
-      </Button>
+      </Create>
       <LazyCreateTeamDialog
         open={open}
         onOpenChange={setOpen}

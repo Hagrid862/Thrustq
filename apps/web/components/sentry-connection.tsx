@@ -147,7 +147,12 @@ function SentryForm({
       {integration && (
         <div className="flex w-full items-end gap-8">
           <Field label="Sentry webhook URL" className="min-w-0 flex-1">
-            <TextInput readOnly value={integration.webhookUrl} onFocus={(event) => event.currentTarget.select()} />
+            <TextInput
+              readOnly
+              value={integration.webhookUrl}
+              onFocus={(event) => event.currentTarget.select()}
+              className="font-mono text-ellipsis"
+            />
           </Field>
           <Button
             type="button"

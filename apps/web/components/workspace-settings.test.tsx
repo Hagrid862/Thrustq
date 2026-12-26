@@ -373,7 +373,7 @@ describe('WorkspaceSettings', () => {
     const DUE = '2027-01-06T12:00:00.000Z';
     const schedule = (store: Store, deleteAfter: string | null = DUE) =>
       act(() => store.batch((tx) => tx.putConfirmed('workspace', { ...rows.workspace(), delete_after: deleteAfter })));
-    const open = () => screen.getByRole('button', { name: 'Delete workspace…' });
+    const open = () => screen.getByRole('button', { name: 'Delete workspace' });
 
     it('asks for the name before it sends workspace.delete, then pulls for the date', async () => {
       const { user, mutate, pull } = setup();
@@ -407,7 +407,7 @@ describe('WorkspaceSettings', () => {
       const { user, store, mutate, pull } = setup();
       schedule(store);
       expect(screen.getByRole('main').textContent).toContain('Scheduled for January 6, 2027.');
-      expect(screen.queryByRole('button', { name: 'Delete workspace…' })).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Delete workspace' })).toBeNull();
       await user.click(screen.getByRole('button', { name: 'Keep workspace' }));
       expect(mutate).toHaveBeenCalledExactlyOnceWith('workspace.restore', {});
       await waitFor(() => expect(toast).toHaveBeenCalledWith('The workspace stays'));

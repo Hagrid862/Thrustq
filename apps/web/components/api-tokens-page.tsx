@@ -386,7 +386,7 @@ function Reveal({ fresh, onDone }: { fresh: Fresh; onDone: () => void }) {
     <div className="flex flex-col">
       <Dialog.Title className="text-section text-text-primary">Copy “{fresh.token.name}” now</Dialog.Title>
       <Dialog.Description className="mt-8 text-reading text-text-secondary">
-        Copy it now. You won’t be able to see it again.
+        You won’t be able to see it again.
       </Dialog.Description>
       <div className="mt-16 flex items-center gap-8">
         <input

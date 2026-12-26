@@ -1,6 +1,7 @@
 'use client';
 
 import {
+  IconAlertTriangle,
   IconDeviceLaptop,
   IconDeviceMobile,
   IconDevices,
@@ -30,6 +31,7 @@ import { toast } from '../lib/toast';
 import { useFocusAfterRemoval } from '../lib/use-focus-after-removal';
 import { Button } from './button';
 import { ConfirmDialog } from './confirm-dialog';
+import { EmptyBody } from './empty-state';
 import { Icon } from './icon';
 import { IconButton } from './icon-button';
 import { DropdownMenu } from './menu';
@@ -124,15 +126,16 @@ function SessionList({
       </div>
       {state.status === 'loading' && <p className="m-0 px-16 pt-8 pb-16 text-small text-text-tertiary">Loading…</p>}
       {state.status === 'failed' && (
-        <p className="m-0 px-16 pt-8 pb-16 text-small text-text-secondary">
-          {unavailable ?? 'Couldn’t load your sessions.'}{' '}
-          <Button variant="text" size="small" onClick={onRetry}>
-            Try again
-          </Button>
-        </p>
+        <EmptyBody
+          icon={IconAlertTriangle}
+          sentence="Couldn’t load your sessions"
+          hint={unavailable ?? 'Try again in a moment.'}
+        >
+          <Button onClick={onRetry}>Try again</Button>
+        </EmptyBody>
       )}
       {state.status === 'ready' && (
-        <ul aria-label="Your sessions" onFocus={rows.onFocus} onBlur={rows.onBlur}>
+        <ul aria-label="Your sessions" onFocus={rows.onFocus} onBlur={rows.onBlur} className="pb-8">
           {state.sessions.map((session) => (
             <SessionRow
               key={session.id}
@@ -209,7 +212,8 @@ function SessionRow({
       {!session.current && (
         <>
           <DropdownMenu
-            label={moreName}
+            // The title of its sheet on a phone: which session it is, without the button's "More for".
+            label={`${name} · signed in ${started}`}
             align="end"
             items={[
               {

@@ -1,3 +1,4 @@
+// biome-ignore-all lint/a11y/noRedundantRoles: the table stacks on a phone, and some browsers then drop its roles
 'use client';
 
 import { IconRefresh } from '@tabler/icons-react';
@@ -22,6 +23,8 @@ type State = { status: 'loading' } | { status: 'failed' } | { status: 'ready'; d
 export const DELIVERY_POLL_MS = 3000;
 /** An entry that is still `waiting` after this long is a retry that is due later: nobody is watching it. */
 const RECENT_MS = 120_000;
+
+const metaCell = 'px-12 py-6 text-text-secondary max-md:row-start-2 max-md:p-0 max-md:text-small';
 
 /** The note under the event: what kind of attempt this is. */
 function noteOf(delivery: WebhookDelivery): string | null {
@@ -132,21 +135,22 @@ function Body({
     );
   }
   return (
-    <div className="-mx-12 overflow-x-auto">
-      <table aria-label={`Deliveries of ${url}`} className="w-full border-collapse text-left">
-        <thead>
-          <tr className="text-small-medium text-text-tertiary">
+    // `relative`: the `sr-only` headings of a phone are absolute, and would widen the page from outside this box.
+    <div className="relative -mx-12 overflow-x-auto">
+      <table role="table" aria-label={`Deliveries of ${url}`} className="w-full border-collapse text-left max-md:block">
+        <thead role="rowgroup" className="max-md:sr-only">
+          <tr role="row" className="text-small-medium text-text-tertiary">
             {['Event', 'Result', 'Duration', 'Time'].map((heading) => (
-              <th key={heading} scope="col" className="px-12 pb-4 font-medium">
+              <th key={heading} role="columnheader" scope="col" className="px-12 pb-4 font-medium">
                 {heading}
               </th>
             ))}
-            <th scope="col" className="px-12 pb-4">
+            <th role="columnheader" scope="col" className="px-12 pb-4">
               <span className="sr-only">Actions</span>
             </th>
           </tr>
         </thead>
-        <tbody>
+        <tbody role="rowgroup" className="max-md:block">
           {state.deliveries.map((delivery) => (
             <DeliveryRow
               key={delivery.id}
@@ -176,21 +180,33 @@ function DeliveryRow({
   // A test event is sent with its own button, and an entry that has not been sent has nothing to send again.
   const canRedeliver = delivery.eventType !== 'ping' && delivery.state !== 'waiting';
   return (
-    <tr className="text-body text-text-primary hover:bg-surface-hover">
-      <th scope="row" className="rounded-l-8 px-12 py-6 font-normal">
+    // A phone has no room for five columns: the event and "Redeliver" make a line, the result, duration and time the next.
+    <tr
+      role="row"
+      className="text-body text-text-primary hover:bg-surface-hover max-md:grid max-md:grid-cols-[auto_auto_minmax(0,1fr)_auto] max-md:gap-x-12 max-md:border-border-default max-md:px-12 max-md:py-8 max-md:not-last:border-b"
+    >
+      <th role="rowheader" scope="row" className="rounded-l-8 px-12 py-6 font-normal max-md:col-span-3 max-md:p-0">
         {label}
         {note && <span className="block text-small text-text-tertiary">{note}</span>}
       </th>
-      <td className={cx('px-12 py-6', delivery.state === 'failed' ? 'text-danger-text' : 'text-text-secondary')}>
+      <td
+        role="cell"
+        className={cx(
+          'px-12 py-6 max-md:col-start-1 max-md:row-start-2 max-md:p-0 max-md:text-small',
+          delivery.state === 'failed' ? 'text-danger-text' : 'text-text-secondary',
+        )}
+      >
         {outcomeText(delivery)}
       </td>
-      <td className="px-12 py-6 text-text-secondary">{durationText(delivery.durationMs)}</td>
-      <td className="px-12 py-6 text-text-secondary">
+      <td role="cell" className={cx(metaCell, 'max-md:col-start-2')}>
+        {durationText(delivery.durationMs)}
+      </td>
+      <td role="cell" className={cx(metaCell, 'max-md:col-span-2 max-md:col-start-3 max-md:whitespace-nowrap')}>
         <time dateTime={when} title={when}>
           {whenText(when)}
         </time>
       </td>
-      <td className="rounded-r-8 px-8 py-4 text-right">
+      <td role="cell" className="rounded-r-8 px-8 py-4 text-right max-md:col-start-4 max-md:row-start-1 max-md:p-0">
         {canRedeliver && (
           <Button
             type="button"

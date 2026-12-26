@@ -1,5 +1,6 @@
 'use client';
 
+import { IconAlertTriangle } from '@tabler/icons-react';
 import {
   DEFAULT_GIT_BRANCH_FORMAT,
   type GithubIntegration,
@@ -26,6 +27,7 @@ import { toast } from '../lib/toast';
 import { whenText } from '../lib/webhook/webhooks';
 import { Button } from './button';
 import { ConfirmDialog } from './confirm-dialog';
+import { EmptyBody } from './empty-state';
 import { Field } from './field';
 import { IntegrationHeading, integrationCard } from './integration-card';
 import { SentryConnection } from './sentry-connection';
@@ -152,12 +154,18 @@ function Connection() {
   if (state.status === 'loading') return <p className="m-0 text-small text-text-tertiary">Loading…</p>;
   if (state.status === 'failed') {
     return (
-      <p className="m-0 text-small text-text-secondary">
-        Couldn’t load the GitHub connection.{' '}
-        <Button variant="text" size="small" onClick={readAgain}>
-          Try again
-        </Button>
-      </p>
+      <section aria-label="Connection">
+        <EmptyBody
+          compact
+          icon={IconAlertTriangle}
+          sentence="Couldn’t load the GitHub connection"
+          hint="Try again in a moment."
+        >
+          <Button size="small" onClick={readAgain}>
+            Try again
+          </Button>
+        </EmptyBody>
+      </section>
     );
   }
 
@@ -268,7 +276,13 @@ function CopyRow({ label, value, copied }: { label: string; value: string; copie
   return (
     <div className="flex items-end gap-8">
       <Field label={label} className="min-w-0 flex-1">
-        <TextInput readOnly value={value} onFocus={(event) => event.currentTarget.select()} />
+        {/* A value to copy, not to type: the monospace face tells it apart, and a long one ends in an ellipsis. */}
+        <TextInput
+          readOnly
+          value={value}
+          onFocus={(event) => event.currentTarget.select()}
+          className="font-mono text-ellipsis"
+        />
       </Field>
       <Button
         type="button"

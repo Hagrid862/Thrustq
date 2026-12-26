@@ -540,8 +540,9 @@ export function CreateIssueDialog({ open, onOpenChange, initial, restored, onOpe
               />
               {expanded && (
                 <MarkdownEditor
-                  // No box of its own, as the title above has none.
+                  // No box of its own, as the title above has none; its text lines up with the title's.
                   bare
+                  className="-mx-8"
                   attach={attach}
                   filesRef={files}
                   onUploadingChange={(next) => {

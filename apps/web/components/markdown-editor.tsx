@@ -783,7 +783,7 @@ export function MarkdownEditor({
               ? cx(
                   'bg-transparent text-reading text-text-primary placeholder:text-text-tertiary disabled:text-text-disabled disabled:placeholder:text-text-disabled',
                   // The box draws the ring; a bare field keeps the global one.
-                  boxed ? 'min-h-64 px-12 py-8 focus-visible:outline-hidden' : 'min-h-64 rounded-8 py-4',
+                  boxed ? 'min-h-64 px-12 py-8 focus-visible:outline-hidden' : 'min-h-64 rounded-8 px-8 py-4',
                 )
               : cx(
                   'min-h-120 px-12 py-8',

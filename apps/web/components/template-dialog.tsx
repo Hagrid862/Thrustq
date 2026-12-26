@@ -274,7 +274,6 @@ export function TemplateDialog({ template, places, onClose, returnFocus }: Props
                   onChange={(description) => set({ description })}
                   // `Esc` is the dialog's: it closes it.
                   onEscape={() => {}}
-                  className="px-8"
                 />
                 <p id={titleHintId} className="px-8 text-small text-text-tertiary">
                   Optional. A repeat without a title uses the template’s name.

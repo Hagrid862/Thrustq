@@ -16,6 +16,7 @@ import { ArchivedIssueBanner } from './archived-issue-banner';
 import { Delayed } from './delayed';
 import { FavoriteButton } from './favorite-button';
 import { headerCrumb, headerCrumbSlash } from './header-link';
+import { InboxCrumb, useOpenedFromInbox } from './inbox-crumb';
 import { IssueCommands } from './issue-commands';
 import { IssueComments } from './issue-comments';
 import { IssueDescription } from './issue-description';
@@ -69,6 +70,7 @@ function IssuePage({ workspace, issue }: { workspace: string; issue: SyncRow<'is
   const project = useRow('project', issue.project_id);
   const team = useRow('team', project?.team_id);
   useMarkSeenOnOpen(issue.id);
+  const fromInbox = useOpenedFromInbox(workspace);
   // For "Recently viewed" in the command menu (#699).
   const identity = useSyncIdentity();
   useEffect(() => {
@@ -89,8 +91,10 @@ function IssuePage({ workspace, issue }: { workspace: string; issue: SyncRow<'is
         breadcrumb={
           <nav aria-label="Breadcrumb">
             <ol className="flex min-w-0 items-baseline text-header-title">
+              {fromInbox && <InboxCrumb workspace={workspace} />}
               {team && (
-                <li className="flex min-w-0 items-baseline">
+                // A phone has no room for both the way back and the team.
+                <li className={cx('flex min-w-0 items-baseline', fromInbox && 'max-md:hidden')}>
                   <Link href={routes.team(workspace, team.id)} className={headerCrumb}>
                     {team.name}
                   </Link>

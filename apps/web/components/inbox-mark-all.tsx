@@ -3,8 +3,10 @@
 import { IconChecks } from '@tabler/icons-react';
 import { useMemo } from 'react';
 import type { CommandSource } from '../lib/command-menu/commands';
+import { usePhone } from '../lib/use-phone';
 import { Button } from './button';
 import { useRegisterCommands } from './command-menu-provider';
+import { IconButton } from './icon-button';
 
 /** Moves focus to the first row of the list, where it goes when the button that had it disappears. */
 function focusList() {
@@ -12,23 +14,23 @@ function focusList() {
 }
 
 /**
- * The "Mark all as read" text button of the Inbox header (P10, #436): no icon, like "Mark all as seen" of My
- * issues, there only while something is unread. Running it clears the dots and the sidebar count, so the button goes;
+ * The "Mark all as read" button of the Inbox header (P10, #436): a text button like "Mark all as seen" of My issues, an
+ * icon on phones, there only while something is unread. Running it clears the dots and the sidebar count, so the button goes;
  * focus moves to the list so it isn't lost with it (accessibility.md, issue list). The words "Marked all as read" are
  * said by the shell's polite region (`announce`, from the mutation).
  */
 export function MarkAllReadButton({ visible, run }: { visible: boolean; run: () => Promise<void> }) {
+  const phone = usePhone();
   if (!visible) return null;
-  return (
-    <Button
-      variant="text"
-      // No room beside the header's other buttons below 360 px: the Inbox actions menu has it there too.
-      className="max-[22.5rem]:hidden"
-      onClick={() => {
-        void run();
-        focusList();
-      }}
-    >
+  const press = () => {
+    void run();
+    focusList();
+  };
+  // A phone header's actions are icons.
+  return phone ? (
+    <IconButton icon={IconChecks} label="Mark all as read" onClick={press} />
+  ) : (
+    <Button variant="text" onClick={press}>
       Mark all as read
     </Button>
   );

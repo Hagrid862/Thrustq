@@ -1,10 +1,13 @@
 'use client';
 
+import type { WorkspaceRole as Role } from '@thrustq/shared';
+import { useId } from 'react';
 import { cx } from '../lib/cx';
 import { setNameMessage, setOwnName } from '../lib/profile/set-name';
 import { useStoreStatus, useUser, useWorkspaceRole } from '../lib/store';
 import { useSyncEngine, useSyncIdentity, useSyncStatus } from '../lib/sync/provider';
-import { GitBranchPreferences } from './git-branch-preferences';
+import { DangerZone } from './danger-zone';
+import { LeaveWorkspaceSection } from './leave-workspace-section';
 import { PictureField } from './picture-field';
 import { RenameForm } from './rename-form';
 import { SettingsLayout, settingsSection } from './settings-layout';
@@ -14,6 +17,8 @@ import { ShellNotFound } from './shell-not-found';
 import { ShellPlaceholder } from './shell-placeholder';
 
 const TITLE = 'Profile';
+
+const ROLE_NAMES: Record<Role, string> = { owner: 'Owner', admin: 'Admin', member: 'Member', guest: 'Guest' };
 
 type Props = {
   /** For tests. */
@@ -39,7 +44,7 @@ export function ProfileSettings({ save = setOwnName }: Props) {
     <>
       <ShellHeader title={TITLE} />
       <ShellContent>
-        <SettingsLayout page="profile">
+        <SettingsLayout>
           <div className={cx(settingsSection, 'gap-24')}>
             <PictureField
               label="Picture"
@@ -59,9 +64,30 @@ export function ProfileSettings({ save = setOwnName }: Props) {
               autoComplete="name"
             />
           </div>
-          <GitBranchPreferences />
+          <Membership email={user.email} role={role} />
+          <DangerZone>
+            <LeaveWorkspaceSection />
+          </DangerZone>
         </SettingsLayout>
       </ShellContent>
     </>
+  );
+}
+
+/** What the workspace knows the person as: the address they sign in with and their role, which only others change. */
+function Membership({ email, role }: { email: string; role: Role }) {
+  const headingId = useId();
+  return (
+    <section aria-labelledby={headingId} className={settingsSection}>
+      <h2 id={headingId} className="m-0 text-section text-text-primary">
+        Your membership
+      </h2>
+      <dl className="m-0 grid grid-cols-[auto_minmax(0,1fr)] gap-x-24 gap-y-8 text-body">
+        <dt className="text-text-tertiary">Email</dt>
+        <dd className="m-0 truncate text-text-primary">{email}</dd>
+        <dt className="text-text-tertiary">Role</dt>
+        <dd className="m-0 text-text-primary">{ROLE_NAMES[role]}</dd>
+      </dl>
+    </section>
   );
 }

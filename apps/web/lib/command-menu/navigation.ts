@@ -26,11 +26,12 @@ import {
   IconUsers,
   IconUsersGroup,
 } from '@tabler/icons-react';
-import type { SyncRow } from '@thrustq/shared';
+import type { SyncRow, WorkspaceRole } from '@thrustq/shared';
 import { projectIconColors, projectIconOf } from '../../components/project-icon';
 import { type FavoriteEntry, selectFavorites } from '../favorite/select';
 import { dashboardHref } from '../insights/model';
 import { routes } from '../routes';
+import { settingsGroups, settingsHome } from '../settings/pages';
 import { type Query, selectSavedViews, selectSidebarProjects, selectTeamViews, selectVisibleTeams } from '../store';
 import type { Command, CommandRunContext, CommandStep } from './commands';
 
@@ -61,10 +62,8 @@ export function selectNavigationTargets(query: Query, userId: string, workspace:
 
 export type NavigationOptions = {
   workspace: string;
-  /** An owner or admin: they have workspace settings. */
-  manages: boolean;
-  /** A guest: they have no initiatives (#715). */
-  guest?: boolean;
+  /** Which pages of Settings there are for the person. A guest has no initiatives either (#715). */
+  role: WorkspaceRole | null;
   targets: NavigationTargets;
   /** Opens a page: the router's `push`. */
   go: (href: string) => void;
@@ -193,11 +192,11 @@ export function favoriteStep({ targets, go }: NavigationOptions): CommandStep {
 }
 
 /**
- * The root commands: Inbox, My issues, Members, Settings (owners), "Go to team…", "Go to project…" and "Go to view…"
- * (each a step), and, once something is typed, every team, project and view by name.
+ * The root commands: Inbox, My issues, Members, Settings, "Go to team…", "Go to project…" and "Go to view…"
+ * (each a step), and, once something is typed, every page of Settings, team, project and view by name.
  */
 export function navigationCommands(options: NavigationOptions): Command[] {
-  const { workspace, manages, targets, go } = options;
+  const { workspace, role, targets, go } = options;
   const open = (href: string) => opener(go, href);
 
   const commands: Command[] = [
@@ -355,7 +354,7 @@ export function navigationCommands(options: NavigationOptions): Command[] {
       run: open(routes.timeline(workspace)),
     },
   ];
-  if (!options.guest) commands.push(...initiativePages);
+  if (role !== 'guest') commands.push(...initiativePages);
   commands.push({
     id: 'go:members',
     title: 'Go to Members',
@@ -372,15 +371,27 @@ export function navigationCommands(options: NavigationOptions): Command[] {
     keywords: ['join', 'leave'],
     run: open(routes.teams(workspace)),
   });
-  if (manages) {
+  commands.push({
+    id: 'go:settings',
+    title: 'Go to Settings',
+    group: 'navigation',
+    icon: IconSettings,
+    shortcut: 'go.settings',
+    keywords: ['preferences', 'account'],
+    run: open(settingsHome(workspace, role)),
+  });
+  // The other pages of Settings, found by name: the pages above that are in Settings too keep their places.
+  const listed = new Set(commands.map((command) => command.id));
+  for (const page of settingsGroups(workspace, role).flatMap((group) => group.pages)) {
+    if (listed.has(`go:${page.id}`)) continue;
     commands.push({
-      id: 'go:settings',
-      title: 'Go to Settings',
+      id: `go:${page.id}`,
+      title: `Go to ${page.label}`,
       group: 'navigation',
-      icon: IconSettings,
-      shortcut: 'go.settings',
-      keywords: ['workspace'],
-      run: open(routes.settings(workspace)),
+      icon: page.icon,
+      keywords: page.keywords,
+      searchOnly: true,
+      run: open(page.href),
     });
   }
   return [

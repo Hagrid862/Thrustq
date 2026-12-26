@@ -154,7 +154,7 @@ export function WorkspaceCommands({ workspace }: { workspace: string }) {
         ...newWorkspace,
         themeCommand(readThemeChoice),
         signOutCommand,
-        ...navigationCommands({ workspace, manages, guest, targets, go: (href) => router.push(href) }),
+        ...navigationCommands({ workspace, role, targets, go: (href) => router.push(href) }),
         ...switching,
       ],
     };

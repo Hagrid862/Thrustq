@@ -17,6 +17,7 @@ import { HeaderButton } from './header-button';
 import { IconButton } from './icon-button';
 import { listHeadClass } from './list-head';
 import { DropdownMenu, type MenuItems } from './menu';
+import { SettingsLayout, settingsCard } from './settings-layout';
 import { ShellContent } from './shell-content';
 import { ShellHeader } from './shell-header';
 import { SkeletonList } from './skeleton-list';
@@ -95,34 +96,40 @@ export function TemplatesView() {
         ) : groups.length === 0 && online ? (
           <EmptyState kind="templates" create={createFirst} />
         ) : (
-          <div className="flex flex-col gap-16 p-8">
-            {!online && <p className="px-16 text-small text-text-tertiary">{needsConnection}</p>}
-            {groups.length === 0 && <EmptyState kind="templates" create={createFirst} />}
-            {groups.map((group) => (
-              <section key={group.teamId ?? ''} aria-label={group.name} className="flex flex-col gap-2">
-                <div className={cx(listHeadClass, columns, 'rounded-8 px-16')}>
-                  <h2 className="truncate text-body-medium text-text-primary">{group.name}</h2>
-                  {/* Seen only: each row's line says these words itself. */}
-                  {['Repeats', 'Next', 'Project', 'Sub-issues'].map((heading) => (
-                    <span key={heading} aria-hidden className="max-md:hidden">
-                      {heading}
-                    </span>
-                  ))}
-                </div>
-                <ul aria-label={`${group.name} templates`} className="flex flex-col">
-                  {group.templates.map((template) => (
-                    <TemplateRow
-                      key={template.id}
-                      template={template}
-                      editable={manages || template.team_id !== null}
-                      unavailable={unavailable}
-                      show={show}
-                    />
-                  ))}
-                </ul>
-              </section>
-            ))}
-          </div>
+          <SettingsLayout wide>
+            <p className="m-0 max-w-560 text-reading text-text-secondary">
+              A template fills in a new issue, for the whole workspace or one team. It can also create the issue itself
+              on a schedule.
+            </p>
+            <div className={cx(settingsCard, 'flex flex-col gap-16 p-8')}>
+              {!online && <p className="px-16 text-small text-text-tertiary">{needsConnection}</p>}
+              {groups.length === 0 && <EmptyState kind="templates" create={createFirst} />}
+              {groups.map((group) => (
+                <section key={group.teamId ?? ''} aria-label={group.name} className="flex flex-col gap-2">
+                  <div className={cx(listHeadClass, columns, 'rounded-8 px-16')}>
+                    <h2 className="truncate text-body-medium text-text-primary">{group.name}</h2>
+                    {/* Seen only: each row's line says these words itself. */}
+                    {['Repeats', 'Next', 'Project', 'Sub-issues'].map((heading) => (
+                      <span key={heading} aria-hidden className="max-md:hidden">
+                        {heading}
+                      </span>
+                    ))}
+                  </div>
+                  <ul aria-label={`${group.name} templates`} className="flex flex-col">
+                    {group.templates.map((template) => (
+                      <TemplateRow
+                        key={template.id}
+                        template={template}
+                        editable={manages || template.team_id !== null}
+                        unavailable={unavailable}
+                        show={show}
+                      />
+                    ))}
+                  </ul>
+                </section>
+              ))}
+            </div>
+          </SettingsLayout>
         )}
       </ShellContent>
       {open?.dialog === 'form' && (

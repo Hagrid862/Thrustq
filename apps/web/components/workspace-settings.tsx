@@ -6,12 +6,15 @@ import dynamic from 'next/dynamic';
 import { useParams } from 'next/navigation';
 import { useEffect, useId, useState } from 'react';
 import { cx } from '../lib/cx';
+import { routes } from '../lib/routes';
 import { useStoreStatus, useWorkspace, useWorkspaceRole } from '../lib/store';
 import { useConnectionGuard, useSyncEngine, useSyncIdentity, useSyncStatus } from '../lib/sync/provider';
 import { toast } from '../lib/toast';
 import { startExport } from '../lib/workspace/export-workspace';
 import { renameMessage, renameWorkspace } from '../lib/workspace/rename-workspace';
 import { Button } from './button';
+import { CopyAddress } from './copy-address';
+import { DangerZone } from './danger-zone';
 import { PictureField } from './picture-field';
 import { RenameForm } from './rename-form';
 import { SettingsLayout, settingsSection } from './settings-layout';
@@ -22,7 +25,7 @@ import { ShellPlaceholder } from './shell-placeholder';
 import { Tooltip } from './tooltip';
 import { DeleteWorkspace } from './workspace-deletion';
 
-const TITLE = 'Settings';
+const TITLE = 'General';
 
 /** Loaded when an owner asks for the list. */
 const WorkspaceFiles = dynamic(() => import('./workspace-files').then((module) => module.WorkspaceFiles), {
@@ -40,8 +43,8 @@ type Props = {
 };
 
 /**
- * Workspace settings (#224, #133): the logo, the name, the export of the workspace's data and its deletion (#700), for owners and admins; the export and the deletion are for owners only. Reached from the
- * workspace menu, whose Settings item only owners and admins see; the page checks the role again, so a member who opens the address gets the same Not found as for a page that
+ * Workspace settings (#224, #133): the logo, the name, the export of the workspace's data and its deletion (#700), for owners and admins; the export and the deletion are for owners only. Reached from
+ * Settings, whose list has General only for owners and admins; the page checks the role again, so a member who opens the address gets the same Not found as for a page that
  * doesn't exist (D3), after the local copy has answered who they are. Until then, the skeleton: a missing role is not
  * yet "not an owner".
  */
@@ -89,7 +92,7 @@ function WorkspaceSettingsPage({ owner, workspaceId, name, logoId, deleteAfter, 
     <>
       <ShellHeader title={TITLE} />
       <ShellContent>
-        <SettingsLayout page="general">
+        <SettingsLayout>
           <div className={cx(settingsSection, 'gap-24')}>
             <PictureField
               label="Logo"
@@ -102,9 +105,14 @@ function WorkspaceSettingsPage({ owner, workspaceId, name, logoId, deleteAfter, 
             />
             <WorkspaceRenameForm name={name} rename={rename} />
           </div>
+          {slug && <WorkspaceAddress slug={slug} />}
           {owner && <ExportData workspaceId={workspaceId} exportData={exportData} />}
           {owner && <Files workspaceId={workspaceId} />}
-          {owner && <DeleteWorkspace name={name} deleteAfter={deleteAfter} />}
+          {owner && (
+            <DangerZone>
+              <DeleteWorkspace name={name} deleteAfter={deleteAfter} />
+            </DangerZone>
+          )}
         </SettingsLayout>
       </ShellContent>
     </>
@@ -128,6 +136,22 @@ function WorkspaceRenameForm({ name, rename }: { name: string; rename: typeof re
       renamedToast="Workspace renamed"
       autoComplete="organization"
     />
+  );
+}
+
+/** Where the workspace lives, to hand to someone who is already in it: the address is chosen once and stays (D15). */
+function WorkspaceAddress({ slug }: { slug: string }) {
+  const headingId = useId();
+  return (
+    <section aria-labelledby={headingId} className={settingsSection}>
+      <div className="flex flex-col gap-8">
+        <h2 id={headingId} className="m-0 text-section text-text-primary">
+          Workspace address
+        </h2>
+        <p className="m-0 text-body text-text-secondary">Only people in the workspace can open it.</p>
+      </div>
+      <CopyAddress path={routes.workspace(slug)} label="Workspace address" copied="Address copied" />
+    </section>
   );
 }
 

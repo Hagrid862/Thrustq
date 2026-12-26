@@ -171,7 +171,7 @@ export function MembersPage() {
         actions={manages ? <InviteButton /> : undefined}
       />
       <ShellContent>
-        <SettingsLayout page="members">
+        <SettingsLayout>
           {storeStatus === 'loading' || !identity ? (
             <SkeletonList />
           ) : (

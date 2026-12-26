@@ -111,6 +111,8 @@ export const routes = {
   /** Workspace settings: the name (#224). Members is its own page beside it (#95). */
   settings: (workspace: string) => `/${segment(workspace)}/settings`,
   members: (workspace: string) => `/${segment(workspace)}/settings/members`,
+  /** The person's theme, keyboard and git branch choices, kept in this browser: every member has the page. */
+  preferences: (workspace: string) => `/${segment(workspace)}/settings/preferences`,
   /** The person's own display name (#585): every member has the page. */
   profile: (workspace: string) => `/${segment(workspace)}/settings/profile`,
   /** Where the person is signed in (#700): their own sessions, so every member has the page. */
@@ -168,6 +170,7 @@ export const routePatterns: Record<RouteName, string> = {
   view: '/[workspace]/views/[viewId]',
   settings: '/[workspace]/settings',
   members: '/[workspace]/settings/members',
+  preferences: '/[workspace]/settings/preferences',
   profile: '/[workspace]/settings/profile',
   sessions: '/[workspace]/settings/sessions',
   tokens: '/[workspace]/settings/tokens',

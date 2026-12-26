@@ -13,9 +13,9 @@ import { ConfirmDialog } from './confirm-dialog';
 export const LAST_OWNER_CANT_LEAVE = 'A workspace needs at least one owner';
 
 /**
- * "Leave workspace" (#700). A hook, not an item: the entry is in the workspace menu, which closes before it runs. The
- * caller shows `dialog` anywhere in its tree, calls `start` from the menu item and disables the item with `disabled`
- * when there is a reason: no connection, or the person is the only owner.
+ * "Leave workspace" (#700), for the Profile page's button (`LeaveWorkspaceSection`). The caller shows `dialog` anywhere in
+ * its tree, calls `start` from the button and keeps the button off with `disabled` when there is a reason: no connection,
+ * or the person is the only owner.
  */
 export function useLeaveWorkspace(returnFocus?: RefObject<HTMLElement | null>): {
   start: () => void;

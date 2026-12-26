@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { rows } from '../lib/local-db/testing';
@@ -29,8 +29,10 @@ type Setup = { userId?: string; store?: Store; online?: boolean; answer?: Mutati
 function setup({ userId = BEN, store = sidebarStore(), online = true, answer = applied }: Setup = {}) {
   const tracker = new SyncStatusTracker({ online, hasCopy: true, catchingUp: false });
   const mutate = vi.fn(async () => ({ mutationId: 'm1', settled: Promise.resolve(answer) }));
+  const pull = vi.fn(async () => {});
   const engine = {
     mutate,
+    pull,
     getStatus: () => tracker.get(),
     subscribeStatus: (listener: () => void) => tracker.subscribe(listener),
   } as unknown as SyncEngine;
@@ -44,7 +46,7 @@ function setup({ userId = BEN, store = sidebarStore(), online = true, answer = a
       </SyncIdentityProvider>
     </StoreProvider>,
   );
-  return { user, store, mutate };
+  return { user, store, mutate, pull };
 }
 
 /** A person as sign-in makes them: no name yet. */
@@ -109,6 +111,33 @@ describe('ProfileSettings', () => {
   it('is Not found for someone with no current membership', () => {
     setup({ userId: '0193f000-0000-7000-8000-0000000000ff' });
     expect(screen.getByRole('main').textContent).toContain('Not found');
+  });
+
+  it('shows the address and the role the workspace knows the person by', () => {
+    setup();
+    const membership = screen.getByRole('region', { name: 'Your membership' });
+    expect(membership.textContent).toContain('ben@example.com');
+    expect(membership.textContent).toContain('Member');
+  });
+
+  it('keeps the only owner from leaving, and says why (#700)', async () => {
+    const { user, mutate } = setup({ userId: ANA });
+    const leave = screen.getByRole('button', { name: 'Leave workspace…' });
+    expect(leave.getAttribute('aria-disabled')).toBe('true');
+    expect(screen.getByText('A workspace needs at least one owner')).toBeDefined();
+    await user.click(leave);
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(mutate).not.toHaveBeenCalled();
+  });
+
+  it('asks before leaving, then sends workspace.leave (#700)', async () => {
+    const { user, mutate, pull } = setup();
+    await user.click(screen.getByRole('button', { name: 'Leave workspace…' }));
+    const dialog = await screen.findByRole('alertdialog', { name: 'Leave Acme?' });
+    expect(mutate).not.toHaveBeenCalled();
+    await user.click(within(dialog).getByRole('button', { name: 'Leave workspace' }));
+    expect(mutate).toHaveBeenCalledWith('workspace.leave', {});
+    await waitFor(() => expect(pull).toHaveBeenCalled());
   });
 
   it('waits while the local copy is loading', () => {

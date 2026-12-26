@@ -20,6 +20,7 @@ import { LabelDot } from './label-chip';
 import { LabelFormDialog, type LabelFormTarget, MergeLabelDialog } from './label-dialogs';
 import { listHeadClass } from './list-head';
 import { DropdownMenu, type MenuItems } from './menu';
+import { SettingsLayout, settingsCard } from './settings-layout';
 import { ShellContent } from './shell-content';
 import { ShellHeader } from './shell-header';
 import { SkeletonList } from './skeleton-list';
@@ -116,23 +117,28 @@ export function LabelsView() {
             }
           />
         ) : (
-          <div className="flex flex-col gap-8 p-8">
-            {!online && <p className="px-8 text-small text-text-tertiary">{needsConnection}</p>}
-            {/* Seen only: every row says these words itself. */}
-            <div aria-hidden className={cx(listHeadClass, columns, 'rounded-8 px-16 max-md:hidden')}>
-              <span>Name</span>
-              <span>Issues</span>
-              {described && <span>Description</span>}
+          <SettingsLayout>
+            <p className="m-0 max-w-560 text-reading text-text-secondary">
+              Labels mark issues of every team. A group holds labels of which an issue has one at most.
+            </p>
+            <div className={cx(settingsCard, 'flex flex-col gap-8 p-8')}>
+              {!online && <p className="px-8 text-small text-text-tertiary">{needsConnection}</p>}
+              {/* Seen only: every row says these words itself. */}
+              <div aria-hidden className={cx(listHeadClass, columns, 'rounded-8 px-16 max-md:hidden')}>
+                <span>Name</span>
+                <span>Issues</span>
+                {described && <span>Description</span>}
+              </div>
+              <Groups list={list} {...rowProps} />
+              {list.ungrouped.length > 0 && (
+                <ul aria-label={list.groups.length > 0 ? 'Labels in no group' : 'Labels'} className="flex flex-col">
+                  {list.ungrouped.map((label) => (
+                    <LabelRow key={label.id} label={label} {...rowProps} />
+                  ))}
+                </ul>
+              )}
             </div>
-            <Groups list={list} {...rowProps} />
-            {list.ungrouped.length > 0 && (
-              <ul aria-label={list.groups.length > 0 ? 'Labels in no group' : 'Labels'} className="flex flex-col">
-                {list.ungrouped.map((label) => (
-                  <LabelRow key={label.id} label={label} {...rowProps} />
-                ))}
-              </ul>
-            )}
-          </div>
+          </SettingsLayout>
         )}
       </ShellContent>
       {open?.dialog === 'form' && (

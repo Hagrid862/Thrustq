@@ -130,7 +130,7 @@ function Webhooks({ userId }: { userId: string }) {
         }
       />
       <ShellContent>
-        <SettingsLayout page="webhooks">
+        <SettingsLayout>
           <p className="m-0 max-w-560 text-reading text-text-secondary">
             A webhook sends a signed request to an address of yours, or a message to a Slack, Discord or Teams channel,
             when something happens in the workspace, or in one team. It sees what the owner who made it sees.

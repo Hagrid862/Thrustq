@@ -102,6 +102,7 @@ describe('WorkspaceCommands in the command menu', () => {
       'Go to Timeline',
       'Go to Members',
       'Go to Teams',
+      'Go to SettingsGS',
     ]);
   });
 

@@ -62,7 +62,7 @@ export function GithubPage() {
       <>
         <ShellHeader title={TITLE} />
         <ShellContent>
-          <SettingsLayout page="integrations">
+          <SettingsLayout>
             <Connection />
             <BranchFormat />
             <SentryConnection />

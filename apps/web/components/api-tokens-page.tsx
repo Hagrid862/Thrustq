@@ -4,7 +4,7 @@
 import { Dialog } from '@base-ui/react/dialog';
 import { IconAlertTriangle, IconCheck, IconCopy, IconDots, IconKey, IconPlus, IconTrash } from '@tabler/icons-react';
 import type { ApiToken, ApiTokenScope } from '@thrustq/shared';
-import { type FormEvent, type RefObject, useEffect, useRef, useState } from 'react';
+import { type FormEvent, type RefObject, useEffect, useId, useRef, useState } from 'react';
 import {
   createToken,
   dateText,
@@ -25,6 +25,7 @@ import { toast } from '../lib/toast';
 import { useFocusAfterRemoval } from '../lib/use-focus-after-removal';
 import { Button } from './button';
 import { ConfirmDialog } from './confirm-dialog';
+import { CopyAddress } from './copy-address';
 import { DialogPopup } from './dialog-popup';
 import { EmptyBody } from './empty-state';
 import { Field } from './field';
@@ -34,7 +35,7 @@ import { listHeadClass, listTableClass } from './list-head';
 import { DropdownMenu } from './menu';
 import { scrimClass } from './overlay';
 import { SegmentedControl } from './segmented-control';
-import { SettingsLayout, settingsCard } from './settings-layout';
+import { SettingsLayout, settingsCard, settingsSection } from './settings-layout';
 import { ShellContent } from './shell-content';
 import { ShellHeader } from './shell-header';
 import { TextInput, textControlEdge } from './text-input';
@@ -113,7 +114,7 @@ export function ApiTokensPage() {
         }
       />
       <ShellContent>
-        <SettingsLayout page="tokens">
+        <SettingsLayout>
           <p className="m-0 max-w-560 text-reading text-text-secondary">
             A token acts as you, in the workspace you make it in. Treat tokens like passwords.
           </p>
@@ -123,6 +124,7 @@ export function ApiTokensPage() {
             onRevoked={removed}
             onCreate={open}
           />
+          <McpServer />
         </SettingsLayout>
       </ShellContent>
       <CreateTokenDialog
@@ -133,6 +135,35 @@ export function ApiTokensPage() {
         returnFocus={opener}
       />
     </>
+  );
+}
+
+const MCP_GUIDE_URL = 'https://github.com/Hagrid862/Thrustq/blob/dev/docs/guides/mcp.md';
+
+/** What a token is for most often: the address of the built-in MCP server (#406), for an AI agent. */
+function McpServer() {
+  const headingId = useId();
+  return (
+    <section aria-labelledby={headingId} className={settingsSection}>
+      <div className="flex flex-col gap-8">
+        <h2 id={headingId} className="m-0 text-section text-text-primary">
+          Connect an AI agent
+        </h2>
+        <p className="m-0 text-body text-text-secondary">
+          Agents such as Claude Code read and change issues through this MCP server, with one of your tokens in the
+          <code className="font-mono"> Authorization: Bearer</code> header.{' '}
+          <a
+            href={MCP_GUIDE_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="rounded-4 text-accent-text underline outline-offset-2 focus-visible:outline-2 focus-visible:outline-accent-focus focus-visible:outline-solid"
+          >
+            Setup guide
+          </a>
+        </p>
+      </div>
+      <CopyAddress path="/api/mcp" label="MCP server address" copied="Address copied" />
+    </section>
   );
 }
 

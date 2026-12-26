@@ -12,7 +12,7 @@ const store = sidebarStore();
 const build = (userId: string, owner = false) => {
   const go = vi.fn();
   const targets = selectNavigationTargets(new Query(store), userId, 'acme');
-  const commands = navigationCommands({ workspace: 'acme', manages: owner, targets, go });
+  const commands = navigationCommands({ workspace: 'acme', role: owner ? 'owner' : 'member', targets, go });
   return { go, targets, commands };
 };
 const titles = (commands: readonly Command[]) => commands.map((entry) => entry.title);
@@ -40,6 +40,7 @@ describe('navigation commands', () => {
       'Go to Timeline',
       'Go to Members',
       'Go to Teams',
+      'Go to Settings',
     ]);
     expect(resolveResults({ sources: source, query: 'secu' }).flat.map((entry) => entry.title)).toEqual([
       'Go to project Security',
@@ -56,15 +57,31 @@ describe('navigation commands', () => {
     expect(everything).not.toContain('Go to team Apps');
   });
 
-  it('shows an owner every team and every project that is not archived, and Settings', () => {
+  it('shows an owner every team and every project that is not archived, and every page of Settings', () => {
     const { commands } = build(ANA, true);
     const all = titles(commands);
     expect(all).toContain('Go to team Apps');
     expect(all).toContain('Go to project Ops');
     expect(all).toContain('Go to project Mobile');
     expect(all).not.toContain('Go to project Old');
-    expect(all).toContain('Go to Settings');
-    expect(titles(build(BEN).commands)).not.toContain('Go to Settings');
+    expect(all).toContain('Go to General');
+    expect(all).toContain('Go to Webhooks');
+    expect(all).toContain('Go to Integrations');
+    const member = titles(build(BEN).commands);
+    expect(member).not.toContain('Go to General');
+    expect(member).not.toContain('Go to Webhooks');
+    expect(member).not.toContain('Go to Integrations');
+  });
+
+  it('leads "Go to Settings" to the workspace’s page for an owner and to the person’s own for a member', () => {
+    for (const [userId, owner, href] of [
+      [ANA, true, '/acme/settings'],
+      [BEN, false, '/acme/settings/profile'],
+    ] as const) {
+      const { commands, go } = build(userId, owner);
+      commands.find((entry) => entry.id === 'go:settings')?.run(menu());
+      expect(go).toHaveBeenCalledWith(href);
+    }
   });
 
   it('has no steps for someone in no team, and never lists inviting', () => {
@@ -85,6 +102,12 @@ describe('navigation commands', () => {
       'Go to Timeline',
       'Go to Members',
       'Go to Teams',
+      'Go to Settings',
+      'Go to Profile',
+      'Go to Preferences',
+      'Go to Notifications',
+      'Go to Sessions',
+      'Go to API tokens',
     ]);
     for (const entry of build(ANA, true).commands) {
       expect(`${entry.id} ${entry.title} ${entry.keywords?.join(' ') ?? ''}`).not.toMatch(/invit/i);

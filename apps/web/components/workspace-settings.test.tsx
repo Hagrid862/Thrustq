@@ -15,8 +15,9 @@ import { Sidebar } from './sidebar';
 import { DeletionNotice } from './workspace-deletion';
 import { EXPORT_COOLDOWN_MS, WorkspaceSettings } from './workspace-settings';
 
+const navigation = vi.hoisted(() => ({ pathname: '/acme/settings' }));
 vi.mock('next/navigation', () => ({
-  usePathname: () => '/acme/settings',
+  usePathname: () => navigation.pathname,
   useParams: () => ({ workspace: 'acme' }),
   useRouter: () => ({ push: vi.fn() }),
 }));
@@ -88,7 +89,7 @@ describe('WorkspaceSettings', () => {
   describe('who sees it', () => {
     it('shows an owner the name field with the current name, under the page title', () => {
       setup({ userId: ANA });
-      expect(screen.getByRole('heading', { level: 1, name: 'Settings' })).toBeDefined();
+      expect(screen.getByRole('heading', { level: 1, name: 'General' })).toBeDefined();
       expect(nameField().value).toBe('Acme');
     });
 
@@ -432,6 +433,8 @@ describe('WorkspaceSettings', () => {
   describe('in the sidebar', () => {
     it('shows the new name there as soon as the local copy has it, and never before', async () => {
       const { store, wrap, view } = setup();
+      // The app's sidebar: Settings has its own, without the name.
+      navigation.pathname = '/acme/my-issues';
       view.rerender(
         wrap(
           <>

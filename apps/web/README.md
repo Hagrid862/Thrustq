@@ -36,6 +36,7 @@ Every page of the signed-in app sits under the workspace slug, so addresses are 
 | `/[workspace]/views/[viewId]`               | A saved view (personal, or shared with a team), by UUID       | #129, #444       |
 | `/[workspace]/settings`                     | Workspace settings (name)                                     | #224             |
 | `/[workspace]/settings/members`             | Members                                                       | #95              |
+| `/[workspace]/settings/preferences`         | Preferences: theme, keyboard shortcuts, git branch copy       | #585             |
 | `/[workspace]/settings/profile`             | Profile (the person's own display name)                       | #585             |
 | `/[workspace]/settings/sessions`            | Sessions: where the person is signed in                       | #700             |
 | `/[workspace]/settings/tokens`              | API tokens (the person's own)                                 | #404             |

@@ -84,7 +84,7 @@ export function SessionsPage({
     <>
       <ShellHeader title={TITLE} />
       <ShellContent>
-        <SettingsLayout page="sessions">
+        <SettingsLayout>
           <p className="m-0 max-w-560 text-reading text-text-secondary">
             Where you’re signed in. A session you end stops working at once. API tokens are separate and keep working.
           </p>

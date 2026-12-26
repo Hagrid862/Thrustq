@@ -4,18 +4,13 @@ import {
   IconArchive,
   IconArrowsSplit,
   IconBell,
-  IconBellCog,
   IconCalendarEvent,
   IconChartBar,
   IconChevronDown,
-  IconDevices,
-  IconDoorExit,
   IconEdit,
   IconFileText,
   IconFilter2,
   IconInbox,
-  IconKey,
-  IconKeyboard,
   IconLock,
   IconLogout,
   IconPlus,
@@ -23,14 +18,9 @@ import {
   IconSearch,
   IconSettings,
   IconStack2,
-  IconSunMoon,
-  IconTag,
   IconTarget,
-  IconTemplate,
   IconUserCircle,
-  IconUserEdit,
   IconUserPlus,
-  IconUsers,
   IconUsersGroup,
 } from '@tabler/icons-react';
 import { isWorkspaceAdmin, picturePath, type SyncRow, type WorkspaceRole } from '@thrustq/shared';
@@ -43,6 +33,7 @@ import { useUnreadInboxCount } from '../lib/inbox/use-inbox';
 import { useInviteScope } from '../lib/invitation/scope';
 import { useNow } from '../lib/issue/use-now';
 import { createWorkspacePath, routes } from '../lib/routes';
+import { isSettingsPath, settingsHome } from '../lib/settings/pages';
 import {
   selectSidebarTeams,
   selectTriageIssues,
@@ -62,10 +53,8 @@ import { needsReload } from '../lib/sync/status';
 import { useNeedsConnectionText } from '../lib/sync/use-needs-connection-text';
 import { useRefusedChange } from '../lib/sync/use-refused-change';
 import { nestTeams } from '../lib/team/tree';
-import { setThemeChoice, themeChoices, themeNames } from '../lib/theme';
 import { isSnoozed } from '../lib/triage/model';
 import { moreBelowFade, useMoreBelow } from '../lib/use-more-below';
-import { useThemeChoice } from '../lib/use-theme';
 import { openWorkspacePage, useUnreadByWorkspace, useWorkspaces } from '../lib/workspace/use-workspaces';
 import { Avatar } from './avatar';
 import { useOpenIssueSearch } from './command-menu-provider';
@@ -78,12 +67,11 @@ import { LazyCreateProjectDialog, LazyCreateTeamDialog } from './lazy-create-dia
 import { LazyInviteDialog } from './lazy-invite-dialog';
 import { DropdownMenu, type MenuItems } from './menu';
 import { projectIconColors, projectIconOf } from './project-icon';
-import { ShortcutSheet } from './shortcut-sheet';
+import { SettingsSidebar } from './settings-sidebar';
 import { SidebarItem, sidebarRow } from './sidebar-item';
 import { useSidebar } from './sidebar-provider';
 import { SyncIndicator } from './sync-indicator';
-import { themeIcons } from './theme-command';
-import { useLeaveWorkspace } from './use-leave-workspace';
+import { TeamInitial } from './team-initial';
 import { useSignOut } from './use-sign-out';
 
 type Props = {
@@ -98,12 +86,10 @@ function isAt(pathname: string | null, href: string) {
 }
 
 /**
- * The workspace menu (components.md, `menu` `workspace`): Members, Teams, Labels and Templates, Settings for an owner or
- * admin (Webhooks and Integrations are reached from there, in the settings pages' own list), then the person's own: "Your
- * account" (Profile, Notifications, Sessions, API tokens; #585, #442, #700, #404), Theme (#699) and Keyboard shortcuts
- * (#590), then Leave workspace and Sign out behind dividers, in the danger tone. "Invite people" is not repeated here: it
- * is at the bottom of the sidebar and in `⌘K`. Choosing an item that opens a page also closes the phone drawer, which a link
- * click does by itself (`SidebarDrawer`).
+ * The workspace menu (components.md, `menu` `workspace`): the workspaces to switch to and Create workspace (#716), for
+ * whoever has more than this one or may make one, then Settings and Sign out. Everything else that was here is a page of
+ * Settings (`lib/settings/pages.ts`), which also has Theme, the keyboard shortcuts and Leave workspace. Choosing Settings
+ * leaves the phone drawer open: it then holds the settings pages to pick from.
  */
 function WorkspaceMenu({
   workspace,
@@ -117,17 +103,7 @@ function WorkspaceMenu({
   role: WorkspaceRole | null;
 }) {
   const router = useRouter();
-  const sidebar = useSidebar();
   const { start, dialog } = useSignOut();
-  const [keyboardOpen, setKeyboardOpen] = useState(false);
-  const theme = useThemeChoice();
-  const trigger = useRef<HTMLButtonElement>(null);
-  const leave = useLeaveWorkspace(trigger);
-
-  const open = (href: string) => () => {
-    sidebar?.setDrawerOpen(false);
-    router.push(href);
-  };
   const remembered = useWorkspaces();
   const workspaces = remembered?.workspaces ?? [];
   // The open workspace's own count is on Inbox; the others' are asked for when the menu opens.
@@ -167,73 +143,14 @@ function WorkspaceMenu({
         ]
       : []),
     {
-      id: 'pages',
-      label: 'This workspace',
-      items: [
-        { id: 'members', label: 'Members', icon: IconUsers, onSelect: open(routes.members(workspace)) },
-        { id: 'teams', label: 'Teams', icon: IconUsersGroup, onSelect: open(routes.teams(workspace)) },
-        { id: 'labels', label: 'Labels', icon: IconTag, onSelect: open(routes.labels(workspace)) },
-        { id: 'templates', label: 'Templates', icon: IconTemplate, onSelect: open(routes.templates(workspace)) },
-        ...(isWorkspaceAdmin(role)
-          ? [{ id: 'settings', label: 'Settings', icon: IconSettings, onSelect: open(routes.settings(workspace)) }]
-          : []),
-      ],
-    },
-    {
-      // Personal, so for every member and apart from the workspace's own pages above (#404).
-      id: 'personal',
+      id: 'settings',
       items: [
         {
-          id: 'account',
-          label: 'Your account',
-          icon: IconUserCircle,
-          submenu: [
-            { id: 'profile', label: 'Profile', icon: IconUserEdit, onSelect: open(routes.profile(workspace)) },
-            {
-              id: 'notifications',
-              label: 'Notifications',
-              icon: IconBellCog,
-              onSelect: open(routes.notifications(workspace)),
-            },
-            { id: 'sessions', label: 'Sessions', icon: IconDevices, onSelect: open(routes.sessions(workspace)) },
-            { id: 'tokens', label: 'API tokens', icon: IconKey, onSelect: open(routes.tokens(workspace)) },
-          ],
-        },
-        {
-          id: 'theme',
-          label: 'Theme',
-          icon: IconSunMoon,
-          submenu: themeChoices.map((choice) => ({
-            id: `theme-${choice}`,
-            label: themeNames[choice],
-            icon: themeIcons[choice],
-            checked: choice === theme,
-            exclusive: true,
-            onSelect: () => setThemeChoice(choice),
-          })),
-        },
-        {
-          id: 'keyboard',
-          label: 'Keyboard shortcuts',
-          icon: IconKeyboard,
-          shortcut: 'help',
-          onSelect: () => setKeyboardOpen(true),
-        },
-      ],
-    },
-    {
-      id: 'leave',
-      // A finger has no tooltip, so why the row can't be picked is written under it.
-      footnote: leave.disabled,
-      items: [
-        {
-          id: 'leave',
-          label: 'Leave workspace',
-          icon: IconDoorExit,
-          tone: 'danger',
-          disabled: leave.disabled !== undefined,
-          disabledReason: leave.disabled,
-          onSelect: leave.start,
+          id: 'settings',
+          label: 'Settings',
+          icon: IconSettings,
+          shortcut: 'go.settings',
+          onSelect: () => router.push(settingsHome(workspace, role)),
         },
       ],
     },
@@ -252,11 +169,7 @@ function WorkspaceMenu({
           if (open && workspaces.length > 1) refreshUnread();
         }}
         trigger={
-          <button
-            ref={trigger}
-            type="button"
-            className={cx(sidebarRow, 'flex-1 text-text-primary hover:bg-surface-chip')}
-          >
+          <button type="button" className={cx(sidebarRow, 'flex-1 text-text-primary hover:bg-surface-chip')}>
             <Avatar
               name={name}
               userId={workspace}
@@ -270,8 +183,6 @@ function WorkspaceMenu({
         }
       />
       {dialog}
-      {leave.dialog}
-      <ShortcutSheet open={keyboardOpen} onOpenChange={setKeyboardOpen} returnFocus={trigger} />
     </>
   );
 }
@@ -542,14 +453,7 @@ function TeamSection({
     <ul aria-label={sub ? `${team.name}, sub-team` : team.name} className={cx('flex flex-col gap-2', sub && 'pl-24')}>
       <li className="group/team relative flex flex-col">
         <SidebarItem
-          leading={
-            // Drawn by CSS, so the row's text stays the team's name.
-            <span
-              aria-hidden
-              data-initial={[...team.name][0]?.toUpperCase()}
-              className="grid size-16 shrink-0 place-items-center rounded-4 bg-surface-chip text-micro font-semibold text-text-secondary before:content-[attr(data-initial)] group-hover/sidebar-item:bg-surface-raised"
-            />
-          }
+          leading={<TeamInitial name={team.name} />}
           label={team.name}
           href={href}
           selected={pathname === href}
@@ -667,6 +571,18 @@ function TeamViewsSection({ workspace, userId }: { workspace: string; userId: st
 }
 
 /**
+ * The sidebar of the shell: the settings pages while one of them is open (`SettingsSidebar`), else the app's.
+ */
+export function Sidebar({ workspace, className }: Props) {
+  const pathname = usePathname();
+  return isSettingsPath(pathname, workspace) ? (
+    <SettingsSidebar workspace={workspace} className={className} />
+  ) : (
+    <AppSidebar workspace={workspace} className={className} />
+  );
+}
+
+/**
  * On phones the whole drawer scrolls, not the lists inside it, so the teams get the screen's height.
  *
  * The Shell C sidebar (layout.md, "Shell C anatomy"): side padding 12, filling the box it is shown in. The dock
@@ -682,7 +598,7 @@ function TeamViewsSection({ workspace, userId }: { workspace: string; userId: st
  * Keyboard (accessibility.md): every row is a link or a button in the tab order, in visual order, after the skip
  * link and before the header. The workspace menu opens with `Enter` or `Space` and moves with the arrows.
  */
-export function Sidebar({ workspace, className }: Props) {
+function AppSidebar({ workspace, className }: Props) {
   const pathname = usePathname();
   const teamsHeading = useId();
   const sync = useSyncStatus();

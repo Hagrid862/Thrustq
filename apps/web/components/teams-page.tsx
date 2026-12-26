@@ -29,6 +29,7 @@ import { HeaderButton } from './header-button';
 import { Icon } from './icon';
 import { LazyCreateTeamDialog } from './lazy-create-dialogs';
 import { listHeadClass } from './list-head';
+import { SettingsLayout, settingsCard } from './settings-layout';
 import { ShellContent } from './shell-content';
 import { ShellHeader } from './shell-header';
 import { ShellPlaceholder } from './shell-placeholder';
@@ -97,38 +98,43 @@ export function TeamsPage({ workspace }: { workspace: string }) {
             <EmptyBody icon={IconUsers} sentence="You're not in a team yet" hint="Ask an owner or admin to add you." />
           </div>
         ) : (
-          <div className="flex flex-col gap-2 p-8">
-            {/* Seen only: every row says these words itself. */}
-            <div aria-hidden className={cx(listHeadClass, columns, 'hidden rounded-8 px-16')}>
-              <span>Name</span>
-              <span>Access</span>
-              <span>Members</span>
-              <span>Projects</span>
+          <SettingsLayout>
+            <p className="m-0 max-w-560 text-reading text-text-secondary">
+              Each team has its own projects, statuses and members. Join a public team to see it in your sidebar.
+            </p>
+            <div className={cx(settingsCard, 'flex flex-col gap-2 p-8')}>
+              {/* Seen only: every row says these words itself. */}
+              <div aria-hidden className={cx(listHeadClass, columns, 'hidden rounded-8 px-16')}>
+                <span>Name</span>
+                <span>Access</span>
+                <span>Members</span>
+                <span>Projects</span>
+              </div>
+              <ul aria-label={TITLE} className="m-0 flex list-none flex-col gap-2 p-0">
+                {rows.map((row) => (
+                  <TeamRow
+                    key={row.team.id}
+                    workspace={workspace}
+                    row={row}
+                    guest={role === 'guest'}
+                    owner={role === 'owner'}
+                    manages={manages}
+                  />
+                ))}
+              </ul>
+              {manages && rows.length === 1 && (
+                <EmptyBody
+                  compact
+                  icon={IconUsers}
+                  sentence="One team so far"
+                  hint="Each team has its own projects, statuses and members."
+                  className="mt-12"
+                >
+                  <NewTeam workspace={workspace} place="empty" />
+                </EmptyBody>
+              )}
             </div>
-            <ul aria-label={TITLE} className="m-0 flex list-none flex-col gap-2 p-0">
-              {rows.map((row) => (
-                <TeamRow
-                  key={row.team.id}
-                  workspace={workspace}
-                  row={row}
-                  guest={role === 'guest'}
-                  owner={role === 'owner'}
-                  manages={manages}
-                />
-              ))}
-            </ul>
-            {manages && rows.length === 1 && (
-              <EmptyBody
-                compact
-                icon={IconUsers}
-                sentence="One team so far"
-                hint="Each team has its own projects, statuses and members."
-                className="mt-12"
-              >
-                <NewTeam workspace={workspace} place="empty" />
-              </EmptyBody>
-            )}
-          </div>
+          </SettingsLayout>
         )}
       </ShellContent>
     </>

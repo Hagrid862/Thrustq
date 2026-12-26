@@ -18,7 +18,7 @@ const CHOICES: readonly { action: BranchCopyAction; label: string; description: 
   },
 ];
 
-/** What "Copy git branch name" does besides copying (#693), on the Profile page. Kept in this browser. */
+/** What "Copy git branch name" does besides copying (#693), on the Preferences page. Kept in this browser. */
 export function GitBranchPreferences() {
   const headingId = useId();
   return (
@@ -26,7 +26,7 @@ export function GitBranchPreferences() {
       <h2 id={headingId} className="m-0 -mb-4 text-section text-text-primary">
         Copy git branch name
       </h2>
-      <p className="m-0 text-body text-text-secondary">These apply in this browser only.</p>
+      <p className="m-0 text-body text-text-secondary">What copying an issue’s branch name also does.</p>
       {CHOICES.map((choice) => (
         <Choice key={choice.action} {...choice} />
       ))}

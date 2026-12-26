@@ -1,11 +1,11 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { notification, preference } from '../lib/inbox/inbox-fixture';
 import { id, rows } from '../lib/local-db/testing';
-import { setSingleKeyShortcuts } from '../lib/shortcuts/preference';
+import { forgetAppPages, rememberAppPage } from '../lib/settings/return';
 import { cyclePagesRows, cyclePagesStore, NOW } from '../lib/store/cycle-pages-fixture';
 import { StoreProvider } from '../lib/store/hooks';
 import { LOGIN, listStore, OPS_TASK } from '../lib/store/list-fixture';
@@ -15,7 +15,6 @@ import { rememberWorkspaces } from '../lib/sync/identity-hint';
 import { SyncEngineProvider, SyncIdentityProvider } from '../lib/sync/provider';
 import type { SyncStatus } from '../lib/sync/status';
 import { setViewportWidth } from '../lib/testing/viewport';
-import { readThemeChoice, setThemeChoice } from '../lib/theme';
 import { AppShell } from './app-shell';
 import { IssueJumpCommands } from './command-menu-issues';
 import { CommandMenuProvider } from './command-menu-provider';
@@ -93,7 +92,6 @@ describe('Sidebar', () => {
   afterEach(() => {
     cleanup();
     vi.clearAllMocks();
-    setSingleKeyShortcuts(true);
   });
 
   it('is the navigation landmark with the frame of the sidebar, named by the workspace', () => {
@@ -444,13 +442,6 @@ describe('Sidebar', () => {
       );
     });
 
-    it('marks the team settings entry as the current page while it is open', () => {
-      navigation.pathname = `/acme/team/${TEAM}/settings`;
-      renderSidebar(ANA);
-      expect(screen.getByRole('link', { name: 'Settings of Web' }).getAttribute('aria-current')).toBe('page');
-      expect(screen.getByRole('link', { name: 'Web' }).getAttribute('aria-current')).toBeNull();
-    });
-
     it('keeps a team whose projects are all hidden, with a quiet line', () => {
       // Ben is in Apps too, whose only project is a private one he isn't in.
       const store = sidebarStore();
@@ -522,11 +513,8 @@ describe('Sidebar', () => {
       expect(await screen.findByRole('dialog', { name: 'Invite people to Acme' })).toBeDefined();
     });
 
-    it('opens it for the team on its page and its settings', async () => {
+    it('opens it for the team on its page', async () => {
       await invite(`/acme/team/${TEAM}`);
-      expect(await screen.findByRole('dialog', { name: 'Invite people to Web' })).toBeDefined();
-      cleanup();
-      await invite(`/acme/team/${TEAM}/settings`);
       expect(await screen.findByRole('dialog', { name: 'Invite people to Web' })).toBeDefined();
     });
 
@@ -622,136 +610,30 @@ describe('Sidebar', () => {
       });
     });
 
-    it('offers Members, Settings for an owner, and Sign out last', async () => {
-      const { menu } = await open(ANA);
-      expect(
-        within(menu)
-          .getAllByRole('menuitem')
-          .map((item) => item.textContent),
-      ).toEqual([
-        'Members',
-        'Teams',
-        'Labels',
-        'Templates',
-        'Settings',
-        'Your account',
-        'Theme',
-        'Keyboard shortcuts?',
-        'Leave workspace',
-        'Sign out',
-      ]);
+    const rows = (menu: HTMLElement) =>
+      within(menu)
+        .getAllByRole('menuitem')
+        .map((item) => item.textContent);
+
+    it('offers only Settings and Sign out to someone with one workspace, owner or member', async () => {
+      for (const userId of [ANA, BEN]) {
+        const { menu } = await open(userId);
+        // The keys of Settings are written after it.
+        expect(rows(menu)).toEqual([expect.stringMatching(/^Settings/), 'Sign out']);
+        cleanup();
+      }
     });
 
-    /** Picks a page of the "Your account" submenu. */
-    const account = async (user: Awaited<ReturnType<typeof open>>['user'], menu: HTMLElement, name: string) => {
-      await user.click(within(menu).getByRole('menuitem', { name: 'Your account' }));
-      // Without the pointer's path: jsdom has no layout, so the move to a submenu would read as leaving it.
-      fireEvent.click(await screen.findByRole('menuitem', { name }));
-    };
-
-    it('changes the theme from its submenu, with the current one checked', async () => {
-      const { user, menu } = await open(BEN);
-      await user.click(within(menu).getByRole('menuitem', { name: 'Theme' }));
-      const dark = await screen.findByRole('menuitemradio', { name: 'Dark' });
-      expect(screen.getByRole('menuitemradio', { name: 'System' }).getAttribute('aria-checked')).toBe('true');
-      fireEvent.click(dark);
-      expect(readThemeChoice()).toBe('dark');
-      setThemeChoice('system');
-    });
-
-    it('offers a member no Settings and no Webhooks', async () => {
-      const { menu } = await open(BEN);
-      expect(
-        within(menu)
-          .getAllByRole('menuitem')
-          .map((item) => item.textContent),
-      ).toEqual([
-        'Members',
-        'Teams',
-        'Labels',
-        'Templates',
-        'Your account',
-        'Theme',
-        'Keyboard shortcuts?',
-        'Leave workspace',
-        'Sign out',
-      ]);
-    });
-
-    it('keeps the only owner from leaving, and says why (#700)', async () => {
-      const engine = fakeEngine();
-      const { user, nav } = renderSidebar(ANA, sidebarStore(), engine);
-      await user.click(within(nav).getByRole('button', { name: 'Acme' }));
-      const item = await screen.findByRole('menuitem', { name: /Leave workspace/ });
-      expect(item.getAttribute('aria-disabled')).toBe('true');
-      await user.click(item);
-      expect(screen.queryByRole('alertdialog')).toBeNull();
-      expect(engine.mutate).not.toHaveBeenCalled();
-    });
-
-    it('asks before leaving, then sends workspace.leave (#700)', async () => {
-      const engine = fakeEngine();
-      const { user, nav } = renderSidebar(BEN, sidebarStore(), engine);
-      await user.click(within(nav).getByRole('button', { name: 'Acme' }));
-      await user.click(await screen.findByRole('menuitem', { name: 'Leave workspace' }));
-      const dialog = await screen.findByRole('alertdialog', { name: 'Leave Acme?' });
-      expect(engine.mutate).not.toHaveBeenCalled();
-      await user.click(within(dialog).getByRole('button', { name: 'Leave workspace' }));
-      expect(engine.mutate).toHaveBeenCalledWith('workspace.leave', {});
-      await waitFor(() => expect(engine.pull).toHaveBeenCalled());
-    });
-
-    it('opens the members page', async () => {
-      const { user, menu } = await open(BEN);
-      await user.click(within(menu).getByRole('menuitem', { name: 'Members' }));
-      expect(navigation.push).toHaveBeenCalledWith('/acme/settings/members');
-    });
-
-    it('opens the profile page for a member', async () => {
-      const { user, menu } = await open(BEN);
-      await account(user, menu, 'Profile');
-      expect(navigation.push).toHaveBeenCalledWith('/acme/settings/profile');
-    });
-
-    it('opens the API tokens page for a member, who has no Settings', async () => {
-      const { user, menu } = await open(BEN);
-      await account(user, menu, 'API tokens');
-      expect(navigation.push).toHaveBeenCalledWith('/acme/settings/tokens');
-    });
-
-    it('opens the notifications page for a member, who has no Settings', async () => {
-      const { user, menu } = await open(BEN);
-      await account(user, menu, 'Notifications');
-      expect(navigation.push).toHaveBeenCalledWith('/acme/settings/notifications');
-    });
-
-    it('opens the settings page for an owner', async () => {
-      const { user, menu } = await open(ANA);
-      await user.click(within(menu).getByRole('menuitem', { name: 'Settings' }));
-      expect(navigation.push).toHaveBeenCalledWith('/acme/settings');
-    });
-
-    it('has the switch for the single-key shortcuts, on by default, and gives focus back on close', async () => {
-      window.localStorage.removeItem('thrustq-single-key-shortcuts');
-      const { user } = await open(BEN);
-      const trigger = () => screen.getByRole('button', { name: 'Acme' });
-      const create = () => screen.getByRole('button', { name: 'Create issue' });
-      await user.click(screen.getByRole('menuitem', { name: 'Keyboard shortcuts' }));
-      const box = await screen.findByRole('dialog', { name: 'Keyboard shortcuts' });
-      const toggle = within(box).getByRole('switch', { name: /Single-key shortcuts/ }) as HTMLInputElement;
-      expect(toggle.checked).toBe(true);
-
-      await user.click(toggle);
-      expect(toggle.checked).toBe(false);
-      expect(window.localStorage.getItem('thrustq-single-key-shortcuts')).toBe('off');
-      await user.click(within(box).getByRole('button', { name: 'Close dialog' }));
-      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-      await waitFor(() => expect(document.activeElement).toBe(trigger()));
-      // No key is offered that does nothing: `C` is gone from the row.
-      expect(create().getAttribute('aria-keyshortcuts')).toBeNull();
-
-      act(() => setSingleKeyShortcuts(true));
-      expect(create().getAttribute('aria-keyshortcuts')).toBe('C');
+    it('opens the workspace’s settings for an owner and the person’s own for a member', async () => {
+      for (const [userId, href] of [
+        [ANA, '/acme/settings'],
+        [BEN, '/acme/settings/profile'],
+      ] as const) {
+        const { user, menu } = await open(userId);
+        await user.click(within(menu).getByRole('menuitem', { name: /^Settings/ }));
+        expect(navigation.push).toHaveBeenLastCalledWith(href);
+        cleanup();
+      }
     });
 
     it('signs out from the menu, and the sidebar has no separate Sign out entry', async () => {
@@ -812,9 +694,9 @@ describe('Sidebar', () => {
       await user.keyboard('{Enter}');
       const menu = await screen.findByRole('menu', { name: 'Workspace menu' });
       await waitFor(() => expect(menu.contains(document.activeElement)).toBe(true));
-      expect(document.activeElement?.textContent).toBe('Members');
+      expect(document.activeElement?.textContent).toMatch(/^Settings/);
       await user.keyboard('{ArrowDown}');
-      expect(document.activeElement?.textContent).toBe('Teams');
+      expect(document.activeElement?.textContent).toBe('Sign out');
       await user.keyboard('{Escape}');
       await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
       expect(document.activeElement).toBe(trigger);
@@ -1112,6 +994,104 @@ describe('Sidebar in the phone drawer', () => {
   });
 });
 
+describe('Sidebar in Settings', () => {
+  afterEach(() => {
+    cleanup();
+    vi.clearAllMocks();
+    forgetAppPages();
+  });
+
+  const renderAt = (pathname: string, userId: string) => {
+    navigation.pathname = pathname;
+    render(
+      <Providers store={sidebarStore()} userId={userId}>
+        <Sidebar workspace="acme" />
+      </Providers>,
+    );
+    return screen.getByRole('navigation', { name: 'Settings pages' });
+  };
+  const pagesOf = (nav: HTMLElement, section: string) =>
+    within(within(nav).getByRole('region', { name: section }))
+      .getAllByRole('link')
+      .map((link) => link.textContent);
+
+  it('takes the place of the app’s sidebar on every page of Settings, at the old addresses too', () => {
+    for (const path of [
+      '/acme/settings',
+      '/acme/settings/members',
+      '/acme/settings/preferences',
+      '/acme/labels',
+      '/acme/templates',
+      '/acme/teams',
+      `/acme/team/${TEAM}/settings`,
+    ]) {
+      renderAt(path, ANA);
+      expect(screen.queryByRole('navigation', { name: 'Sidebar' })).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Create issue' })).toBeNull();
+      cleanup();
+    }
+  });
+
+  it('leaves the app’s sidebar on a project’s settings and a team’s pages', () => {
+    for (const path of ['/acme/project/WEB/settings', `/acme/team/${TEAM}`, '/acme/my-issues']) {
+      navigation.pathname = path;
+      render(
+        <Providers store={sidebarStore()} userId={ANA}>
+          <Sidebar workspace="acme" />
+        </Providers>,
+      );
+      expect(screen.getByRole('navigation', { name: 'Sidebar' })).toBeDefined();
+      cleanup();
+    }
+  });
+
+  it('lists an owner’s pages in their groups, with the settings of each team', () => {
+    const nav = renderAt('/acme/settings', ANA);
+    expect(pagesOf(nav, 'Workspace')).toEqual([
+      'General',
+      'Members',
+      'Teams',
+      'Labels',
+      'Templates',
+      'Webhooks',
+      'Integrations',
+    ]);
+    expect(pagesOf(nav, 'Your account')).toEqual(['Profile', 'Preferences', 'Notifications', 'Sessions', 'API tokens']);
+    expect(pagesOf(nav, 'Team settings')).toContain('Web');
+  });
+
+  it('gives a member their own pages and the workspace’s they may open', () => {
+    const nav = renderAt('/acme/settings/profile', BEN);
+    expect(pagesOf(nav, 'Workspace')).toEqual(['Members', 'Teams', 'Labels', 'Templates']);
+    expect(within(nav).queryByRole('region', { name: 'Team settings' })).toBeNull();
+  });
+
+  it('marks the page being shown, and only it', () => {
+    const nav = renderAt('/acme/settings/members', ANA);
+    const current = within(nav)
+      .getAllByRole('link')
+      .filter((link) => link.getAttribute('aria-current') === 'page');
+    expect(current.map((link) => link.textContent)).toEqual(['Members']);
+  });
+
+  it('marks a team’s settings among the teams', () => {
+    const nav = renderAt(`/acme/team/${TEAM}/settings`, ANA);
+    expect(within(nav).getByRole('link', { name: 'Web' }).getAttribute('aria-current')).toBe('page');
+    expect(within(nav).getByRole('link', { name: 'Apps' }).getAttribute('aria-current')).toBeNull();
+  });
+
+  it('goes back to the page the person came from, else to My issues', () => {
+    const back = () => screen.getByRole('link', { name: 'Back to app' }).getAttribute('href');
+    renderAt('/acme/settings', ANA);
+    expect(back()).toBe('/acme/my-issues');
+    cleanup();
+    rememberAppPage('acme', '/acme/project/WEB?view=board');
+    rememberAppPage('globex', '/globex/inbox');
+    renderAt('/acme/settings', ANA);
+    expect(back()).toBe('/acme/project/WEB?view=board');
+  });
+});
+
 describe('Sidebar, roles and sub-teams (#715)', () => {
   beforeEach(() => {
     navigation.pathname = '/acme/my-issues';
@@ -1134,7 +1114,7 @@ describe('Sidebar, roles and sub-teams (#715)', () => {
     expect(within(nav).getByRole('link', { name: 'Settings of Web' })).toBeDefined();
     await user.click(within(nav).getByRole('button', { name: 'Acme' }));
     const menu = await screen.findByRole('menu', { name: 'Workspace menu' });
-    expect(within(menu).getByRole('menuitem', { name: 'Settings' })).toBeDefined();
+    expect(within(menu).getByRole('menuitem', { name: /^Settings/ })).toBeDefined();
   });
 
   it('indents a sub-team under its parent', () => {

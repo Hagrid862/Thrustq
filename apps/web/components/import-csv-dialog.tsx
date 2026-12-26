@@ -33,6 +33,7 @@ import { Field, useFieldControl } from './field';
 import { levelThree, modalMotion, scrimClass } from './overlay';
 import { Select } from './select';
 import { statusNames } from './status-icon';
+import { textControlEdge } from './text-input';
 
 export type ImportCsvDialogProps = {
   open: boolean;
@@ -359,7 +360,10 @@ function FileInput({ onChange }: { onChange: (event: ChangeEvent<HTMLInputElemen
       type="file"
       accept=".csv,text/csv"
       // The box of a field, so the focus ring is rounded; the padding centres the 24 px button in it.
-      className="h-input w-full min-w-0 rounded-8 border border-border-input bg-surface-raised p-3 text-small text-text-secondary file:mr-8 file:h-button-sm file:cursor-pointer file:rounded-8 file:border-0 file:bg-transparent file:px-8 file:text-body-medium file:text-text-primary file:shadow-control hover:file:bg-surface-hover max-md:h-44 max-md:py-9"
+      className={cx(
+        textControlEdge,
+        'h-input w-full min-w-0 p-3 text-small text-text-secondary file:mr-8 file:h-button-sm file:cursor-pointer file:rounded-8 file:border-0 file:bg-transparent file:px-8 file:text-body-medium file:text-text-primary file:shadow-control hover:file:bg-surface-hover max-md:h-44 max-md:py-9',
+      )}
       onChange={onChange}
     />
   );

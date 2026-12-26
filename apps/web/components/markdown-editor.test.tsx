@@ -143,8 +143,8 @@ describe('MarkdownEditor', () => {
   it('draws the issue/description edit look: raised, input edge, radius 8, min 120, max 480', () => {
     render(<Host />);
     for (const name of [
-      'bg-surface-raised',
-      'border-border-input',
+      'bg-surface-field',
+      'border-b-border-input',
       'rounded-8',
       'min-h-120',
       'max-h-480',

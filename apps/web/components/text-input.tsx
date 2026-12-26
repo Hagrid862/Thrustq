@@ -13,12 +13,13 @@ import { ShortcutKeys } from './shortcut-keys';
 export type TextInputType = 'text' | 'search' | 'email' | 'password' | 'url' | 'tel' | 'date';
 
 /**
- * The edge and fill of every text control: 1 px `border/input` on `surface/raised`. Hover strengthens
- * the edge to `text/tertiary` (the fill never changes), error is a `danger/text` edge, disabled a
- * `border/default` edge. Shared with `Textarea`.
+ * The edge and fill of every text control: a faint `surface/field` fill on a 1 px `border/input` bottom line, the
+ * 3:1 cue of the field. Hover strengthens the line to `text/tertiary` (the fill never changes), error is a
+ * `danger/text` edge all round, disabled a `border/default` line. The focus ring replaces the line. Shared with
+ * every other control that is filled in.
  */
 export const textControlEdge =
-  'rounded-8 border border-border-input bg-surface-raised text-body text-text-primary transition-colors duration-(--motion-hover-out) ease-(--motion-hover-easing) hover:duration-(--motion-hover-in)';
+  'rounded-8 border border-transparent border-b-border-input bg-surface-field text-body text-text-primary not-aria-invalid:focus-visible:border-b-transparent not-has-aria-invalid:has-focus-visible:border-b-transparent transition-colors duration-(--motion-hover-out) ease-(--motion-hover-easing) hover:duration-(--motion-hover-in)';
 
 type Props = Omit<ComponentPropsWithRef<'input'>, 'type' | 'size'> & {
   type?: TextInputType;
@@ -48,9 +49,9 @@ export function TextInput({ type = 'text', icon, shortcut, className, placeholde
       className={cx(
         'group flex h-input min-w-0 items-center gap-8 px-8 max-md:h-44',
         textControlEdge,
-        'not-has-disabled:not-has-aria-invalid:hover:border-text-tertiary',
+        'not-has-disabled:not-has-aria-invalid:hover:border-b-text-tertiary',
         'has-aria-invalid:border-danger-text',
-        'has-disabled:border-border-default has-disabled:text-text-disabled',
+        'has-disabled:border-b-border-default has-disabled:text-text-disabled',
         // The box draws the focus ring, 2 px outside, so it goes around the icon too.
         'has-focus-visible:outline-2 has-focus-visible:outline-accent-focus has-focus-visible:outline-offset-2 has-focus-visible:outline-solid',
         className,

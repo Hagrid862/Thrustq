@@ -13,7 +13,7 @@ describe('Textarea', () => {
     const textarea = screen.getByRole('textbox', { name: 'Description' });
     await user.type(textarea, 'First{Enter}Second');
     expect(textarea).toHaveProperty('value', 'First\nSecond');
-    expect(textarea.classList.contains('border-border-input')).toBe(true);
+    expect(textarea.classList.contains('border-b-border-input')).toBe(true);
   });
 
   it('error: the red edge follows aria-invalid', () => {

@@ -163,9 +163,9 @@ function TeamSelect({
         value={value}
         onChange={(event) => onChange(event.target.value)}
         className={cx(
-          'h-input w-full min-w-0 cursor-pointer appearance-none pr-32 pl-8 max-md:h-44',
+          'h-input w-full min-w-0 select-menu cursor-pointer pr-32 pl-8 max-md:h-44',
           textControlEdge,
-          'hover:border-text-tertiary disabled:cursor-default disabled:border-border-default disabled:text-text-disabled',
+          'hover:border-b-text-tertiary disabled:cursor-default disabled:border-b-border-default disabled:text-text-disabled',
           'focus-visible:outline-2 focus-visible:outline-accent-focus focus-visible:outline-offset-2 focus-visible:outline-solid',
         )}
       >
@@ -508,7 +508,7 @@ function Reveal({ fresh, rotated, onDone }: { fresh: WebhookWithSecret; rotated:
           spellCheck={false}
           autoComplete="off"
           onFocus={(event) => event.currentTarget.select()}
-          className="h-input min-w-0 flex-1 rounded-8 border border-border-input bg-surface-raised px-8 font-mono text-small text-text-primary max-md:h-44"
+          className={cx('h-input min-w-0 flex-1 px-8 font-mono max-md:h-44', textControlEdge, 'text-small')}
         />
         <Button
           type="button"

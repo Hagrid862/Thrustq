@@ -29,7 +29,7 @@ import { levelThree, modalMotion, scrimClass } from './overlay';
 import { SegmentedControl } from './segmented-control';
 import { ShellContent } from './shell-content';
 import { ShellHeader } from './shell-header';
-import { TextInput } from './text-input';
+import { TextInput, textControlEdge } from './text-input';
 
 type State = { status: 'loading' } | { status: 'failed' } | { status: 'ready'; tokens: ApiToken[] };
 
@@ -404,7 +404,7 @@ function Reveal({ fresh, onDone }: { fresh: Fresh; onDone: () => void }) {
           spellCheck={false}
           autoComplete="off"
           onFocus={(event) => event.currentTarget.select()}
-          className="h-input max-md:h-44 min-w-0 flex-1 rounded-8 border border-border-input bg-surface-raised px-8 font-mono text-small text-text-primary"
+          className={cx('h-input max-md:h-44 min-w-0 flex-1 px-8 font-mono', textControlEdge, 'text-small')}
         />
         <Button
           type="button"

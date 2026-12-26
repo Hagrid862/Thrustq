@@ -19,9 +19,9 @@ export function Textarea({ className, ...rest }: Props) {
       className={cx(
         'block min-h-64 w-full resize-y px-8 py-6 field-sizing-content placeholder:text-text-tertiary',
         textControlEdge,
-        'enabled:not-aria-invalid:hover:border-text-tertiary',
+        'enabled:not-aria-invalid:hover:border-b-text-tertiary',
         'aria-invalid:border-danger-text',
-        'disabled:border-border-default disabled:text-text-disabled disabled:placeholder:text-text-disabled',
+        'disabled:border-b-border-default disabled:text-text-disabled disabled:placeholder:text-text-disabled',
         className,
       )}
       {...textarea}

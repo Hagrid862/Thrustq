@@ -32,6 +32,7 @@ import { levelThree, modalMotion, scrimClass } from './overlay';
 import { Popover } from './popover';
 import { SegmentedControl } from './segmented-control';
 import { Select } from './select';
+import { textControlEdge } from './text-input';
 
 /** A condition being edited: the values as the web writes them, maybe none yet. */
 type Row = { id: number; field: FilterField; op: IssueFilterOperator; values: readonly string[] };
@@ -150,7 +151,10 @@ function RowValues({
         <button
           type="button"
           aria-label={`${fieldName} values: ${chosen || 'none chosen'}`}
-          className="flex h-input min-w-0 flex-1 cursor-pointer items-center gap-8 rounded-8 border border-border-input bg-surface-raised pr-8 pl-8 text-left text-body outline-offset-2 hover:border-text-tertiary focus-visible:outline-2 focus-visible:outline-accent-focus max-md:h-44"
+          className={cx(
+            'flex h-input min-w-0 flex-1 cursor-pointer items-center gap-8 pr-8 pl-8 text-left outline-offset-2 hover:border-b-text-tertiary focus-visible:outline-2 focus-visible:outline-accent-focus max-md:h-44',
+            textControlEdge,
+          )}
         >
           <span className={cx('min-w-0 flex-1 truncate', chosen ? 'text-text-primary' : 'text-text-tertiary')}>
             {chosen || 'Choose…'}

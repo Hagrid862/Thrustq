@@ -1,6 +1,6 @@
 'use client';
 
-import { IconPlus } from '@tabler/icons-react';
+import { IconPlus , IconTargetArrow } from '@tabler/icons-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
@@ -12,6 +12,7 @@ import { routes } from '../lib/routes';
 import { useQuery, useStoreStatus, useWorkspaceRole } from '../lib/store';
 import { useSyncIdentity, useSyncStatus } from '../lib/sync/provider';
 import { Button } from './button';
+import { EmptyBody } from './empty-state';
 import { HealthBadge } from './health-badge';
 import { InitiativeTabs } from './initiative-tabs';
 import { LazyCreateInitiativeDialog } from './lazy-create-initiative-dialog';
@@ -67,9 +68,11 @@ export function InitiativesPage({ workspace }: { workspace: string }) {
           )}
         >
           {rows.length === 0 ? (
-            <p role="status" className="py-48 text-center text-reading text-text-secondary">
-              No initiatives yet. An initiative groups projects toward a goal.
-            </p>
+            <EmptyBody icon={IconTargetArrow} status sentence="No initiatives yet. An initiative groups projects toward a goal.">
+              <Button icon={IconPlus} aria-haspopup="dialog" onClick={() => setCreating(true)}>
+                Create an initiative
+              </Button>
+            </EmptyBody>
           ) : (
             <div className="relative -mx-16 overflow-x-auto">
               <table className="w-full border-collapse text-body [&_tr>*:first-child]:pl-16 [&_tr>*:last-child]:pr-16">

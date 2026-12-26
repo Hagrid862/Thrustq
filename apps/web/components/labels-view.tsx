@@ -100,7 +100,16 @@ export function LabelsView() {
         {!ready ? (
           <SkeletonList />
         ) : empty ? (
-          <EmptyState kind="labels" />
+          <EmptyState
+            kind="labels"
+            create={
+              edits && (
+                <Button icon={IconPlus} aria-disabled={online ? undefined : true} onClick={create('new-label')}>
+                  Create a label
+                </Button>
+              )
+            }
+          />
         ) : (
           <div className="flex flex-col gap-16">
             {!online && <p className="px-16 text-small text-text-tertiary">{needsConnection}</p>}

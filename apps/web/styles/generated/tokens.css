@@ -162,6 +162,7 @@
   --surface-chip-hover: #252929;
   --surface-control: rgb(255 255 255 / 7%);
   --surface-control-hover: rgb(255 255 255 / 11%);
+  --surface-field: rgb(236 239 238 / 3%);
   --surface-group-header: #171A1A;
   --surface-hover: #1C1F1F;
   --surface-overlay: #202323;
@@ -246,6 +247,7 @@
     --surface-chip-hover: #EEEFEF;
     --surface-control: #FFFFFF;
     --surface-control-hover: rgb(20 24 23 / 6%);
+    --surface-field: rgb(20 24 23 / 3%);
     --surface-group-header: #F8F9F9;
     --surface-hover: #F2F3F3;
     --surface-overlay: #FFFFFF;
@@ -330,6 +332,7 @@
   --surface-chip-hover: #EEEFEF;
   --surface-control: #FFFFFF;
   --surface-control-hover: rgb(20 24 23 / 6%);
+  --surface-field: rgb(20 24 23 / 3%);
   --surface-group-header: #F8F9F9;
   --surface-hover: #F2F3F3;
   --surface-overlay: #FFFFFF;

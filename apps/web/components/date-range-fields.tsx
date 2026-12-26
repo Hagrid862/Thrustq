@@ -3,6 +3,7 @@
 import { dateSchema, type IssueFilterDateRange } from '@thrustq/shared';
 import { useEffect, useState } from 'react';
 import { cx } from '../lib/cx';
+import { textControlEdge } from './text-input';
 
 type Props = {
   /** "Due date": the fields are named "Due date from" and "Due date to". */
@@ -55,7 +56,8 @@ export function DateRangeFields({ name, value, onChange }: Props) {
         value={text}
         onChange={(event) => onText(event.currentTarget.value)}
         className={cx(
-          'h-menu-item min-w-0 flex-1 rounded-8 border border-border-input bg-surface-raised px-8 text-body max-md:h-44',
+          'h-menu-item min-w-0 flex-1 px-8 max-md:h-44',
+          textControlEdge,
           text ? 'text-text-primary' : 'text-text-tertiary',
         )}
       />

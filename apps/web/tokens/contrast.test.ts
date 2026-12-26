@@ -105,6 +105,19 @@ describe.each(Object.keys(modes) as Mode[])('%s text on the see-through chip', (
   });
 });
 
+describe.each(Object.keys(modes) as Mode[])('%s text in a field', (mode) => {
+  // Fields lie on a page's surfaces, in dialogs and in popovers. The hint inside is `text/tertiary`.
+  it.each(names('surface', 'bg panel raised overlay'))('over %s: at least 4.5:1', (surface) => {
+    modes[mode].set('composite', over(mode, 'surface/field', surface));
+    for (const foreground of ['text/primary', 'text/secondary', 'text/tertiary', 'danger/text']) {
+      expect({ foreground, ratio: contrast(mode, foreground, 'composite') >= text }).toEqual({
+        foreground,
+        ratio: true,
+      });
+    }
+  });
+});
+
 describe.each(Object.keys(modes) as Mode[])('%s text on a hovered chip button', (mode) => {
   // Filter chips and reactions lie on a page's surfaces, display chips in a popover or a sheet.
   it.each(names('surface', 'bg panel raised overlay'))('over %s: at least 4.5:1', (surface) => {

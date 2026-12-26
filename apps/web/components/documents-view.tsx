@@ -99,7 +99,7 @@ export function DocumentsView({ workspace }: { workspace: string }) {
         {!ready ? (
           <SkeletonList />
         ) : groups.length === 0 ? (
-          <EmptyState kind="documents" />
+          <EmptyState kind="documents" create={<NewDocumentButton workspace={workspace} places={places} />} />
         ) : (
           <div className="flex flex-col gap-16">
             {groups.map((group) => (

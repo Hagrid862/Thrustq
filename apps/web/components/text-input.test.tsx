@@ -8,16 +8,16 @@ import { TextInput } from './text-input';
 describe('TextInput', () => {
   afterEach(cleanup);
 
-  it('is a 32 px text input with the input edge on the raised surface', () => {
+  it('is a 32 px text input with the bottom line of a field on the field fill', () => {
     render(<TextInput aria-label="Issue title" placeholder="Issue title" />);
     const input = screen.getByRole('textbox', { name: 'Issue title' });
     const box = input.parentElement as HTMLElement;
     expect(input.getAttribute('type')).toBe('text');
     expect(box.classList.contains('h-input')).toBe(true);
-    expect(box.classList.contains('border-border-input')).toBe(true);
-    expect(box.classList.contains('bg-surface-raised')).toBe(true);
+    expect(box.classList.contains('border-b-border-input')).toBe(true);
+    expect(box.classList.contains('bg-surface-field')).toBe(true);
     // Hover strengthens the edge only; the fill never changes.
-    expect(box.className).toContain('hover:border-text-tertiary');
+    expect(box.className).toContain('hover:border-b-text-tertiary');
     expect(box.className).not.toContain('hover:bg-');
   });
 
@@ -50,7 +50,7 @@ describe('TextInput', () => {
     expect(input.parentElement?.querySelectorAll('svg')).toHaveLength(1);
   });
 
-  it('disabled: leaves the tab order, ignores typing and draws the default edge', async () => {
+  it('disabled: leaves the tab order, ignores typing and draws the default line', async () => {
     const user = userEvent.setup();
     render(
       <>
@@ -63,7 +63,7 @@ describe('TextInput', () => {
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'After' }));
     await user.type(input, 'x');
     expect(input).toHaveProperty('value', 'Locked');
-    expect(input.parentElement?.className).toContain('has-disabled:border-border-default');
+    expect(input.parentElement?.className).toContain('has-disabled:border-b-border-default');
   });
 
   it('draws the focus ring on the box, 2 px outside', () => {

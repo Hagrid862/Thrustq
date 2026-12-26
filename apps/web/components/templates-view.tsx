@@ -59,6 +59,16 @@ export function TemplatesView() {
     throw new Error(problem);
   };
 
+  const createFirst = places.length > 0 && (
+    <Button
+      icon={IconPlus}
+      aria-disabled={online ? undefined : true}
+      onClick={() => online && show({ dialog: 'form', template: null })}
+    >
+      Create a template
+    </Button>
+  );
+
   return (
     <>
       <ShellHeader
@@ -80,11 +90,11 @@ export function TemplatesView() {
         {!ready ? (
           <SkeletonList />
         ) : groups.length === 0 && online ? (
-          <EmptyState kind="templates" />
+          <EmptyState kind="templates" create={createFirst} />
         ) : (
           <div className="flex flex-col gap-16">
             {!online && <p className="px-16 text-small text-text-tertiary">{needsConnection}</p>}
-            {groups.length === 0 && <EmptyState kind="templates" />}
+            {groups.length === 0 && <EmptyState kind="templates" create={createFirst} />}
             {groups.map((group) => (
               <section key={group.teamId ?? ''} aria-label={group.name} className="flex flex-col gap-2">
                 <h2 className="flex h-32 items-center rounded-8 bg-surface-group-header pl-16 text-body-medium text-text-primary">

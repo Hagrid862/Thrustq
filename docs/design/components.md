@@ -76,8 +76,8 @@ Sections: 06 `input` · `field` `4:2998`, 07 `picker/item` `4:3242`, 08 `picker`
 | `picker` | `4:3890` | 14 | `Kind` (status, priority, assignee, labels) · `State` (default, filtered, empty; labels also create, offline) | — (the query and placeholder are text overrides on the `query` layer) |
 
 **`input` and `field`**
-- 32 px (`size/input`), width 240 by default and resizable, `surface/raised`, 1 px `border/input` edge, `radius/6`, `space/8` padding and gap, `type/body`. Sits on `surface/panel` or `surface/overlay`, never inside a hovered or selected row.
-- Hover strengthens the edge to `text/tertiary`; the fill doesn't change (`surface/hover` under `border/input` would drop below 3:1 in light mode). Focus is the 2 px `focus-ring`, 2 px outside, edge unchanged. Error: edge `danger/text`, always with the message in `field`. In light mode `danger/text` is `#C2331F` since #35 (was `#D03A28`), so the error edge and message are slightly darker than first built; one token for errors and destructive actions (owner decision). Disabled: `border/default`, `text/disabled`.
+- 32 px (`size/input`), width 240 by default and resizable, a `surface/field` fill with a 1 px `border/input` bottom line (the 3:1 cue of the field), `radius/8`, `space/8` padding and gap, `type/body`. Sits on `surface/panel` or `surface/overlay`, never inside a hovered or selected row.
+- Hover strengthens the line to `text/tertiary`; the fill doesn't change. Focus is the 2 px `focus-ring`, 2 px outside, in place of the line. Error: a `danger/text` edge all round, always with the message in `field`. In light mode `danger/text` is `#C2331F` since #35 (was `#D03A28`), so the error edge and message are slightly darker than first built; one token for errors and destructive actions (owner decision). Disabled: a `border/default` line, `text/disabled`. Every control that is filled in (select, textarea, the comment box) looks the same. Where the browser can (customizable `select`), a select's list is drawn like a menu.
 - Search: `icon/search`, placeholder "Search issues…", optional `/` keycap (`Shortcut`) while empty and unfocused. Text: placeholder "Issue title".
 - `field` = label (`type/small-medium`, `text/secondary`) above, hint (`text/tertiary`) or error (`danger/text`) below. The error says what to do, e.g. "Use 2–5 letters".
 
@@ -238,7 +238,7 @@ Section 13 `empty and error states` (frame `12:6982`): Dark card with the real s
 | `sync/indicator` | `12:7064` | 3 | `State` (offline, syncing, synced) | — |
 
 **`empty/state`**
-- One short sentence (`type/reading`, `text/secondary`) and at most one action. It fills the content card (under the filter bar, what is left of it) and centers on both axes; padding 48 top and bottom, 24 sides, gap 16. Text only: no icon, no illustration (owner decision). The action is a secondary `button` (the sidebar already carries the one primary action).
+- A glyph on a 48 px `surface/chip` tile (`radius/12`, the 20 px icon of the page, decorative), one short sentence (`type/reading`, `text/secondary`, at most 400 wide) and at most one action. It fills the content card (under the filter bar, what is left of it) and centers on both axes; padding 48 top and bottom, 24 sides, gap 16. No illustration. The action is a secondary `button` (the page's header carries the primary one). Pages that write their own sentence (initiatives, projects, webhooks and so on) use the same layout. The glyph replaces the earlier text-only rule.
 - `project`: "No issues yet." + Create issue `C`. `my-issues`: "Nothing assigned to you." (no action, owner decision) `no-results`: "No issues match these filters." + Clear filters. `no-team`: "You're not in a team yet. Ask an owner to add you." (no dead-end form). Board columns keep their own one-line "No issues" (#37).
 
 **`error/page`**

@@ -98,6 +98,71 @@
   }
 }
 
+/*
+ * The list of a native `select`, drawn like a menu where the browser can (customizable select); elsewhere the
+ * browser's own list and picker. The closed control keeps its classes and its chevron.
+ */
+@utility select-menu {
+  appearance: none;
+
+  @supports (appearance: base-select) {
+    appearance: base-select;
+
+    &::picker-icon {
+      display: none;
+    }
+
+    &::picker(select) {
+      appearance: base-select;
+      margin-block: 4px;
+      max-height: min(320px, 60vh);
+      padding: 4px;
+      border: 1px solid transparent;
+      border-radius: 12px;
+      background: var(--surface-overlay);
+      color: var(--text-primary);
+      box-shadow: var(--shadow-overlay);
+    }
+
+    & option {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-height: 28px;
+      padding: 4px 8px;
+      border-radius: 8px;
+      cursor: pointer;
+
+      @media (width < 48rem) {
+        min-height: 44px;
+      }
+    }
+
+    & option:hover,
+    & option:focus-visible {
+      background: var(--surface-overlay-hover);
+      outline: none;
+    }
+
+    & option::checkmark {
+      order: 1;
+      margin-inline-start: auto;
+      color: var(--accent-text);
+    }
+
+    @media (forced-colors: active) {
+      &::picker(select) {
+        border-color: CanvasText;
+      }
+
+      & option:hover,
+      & option:focus-visible {
+        outline: 2px solid Highlight;
+      }
+    }
+  }
+}
+
 /* The 48 px grid of `border/default` lines behind `auth/brand-panel` and `auth/brand-hero` (decorative). */
 @utility auth-grid {
   background-image:

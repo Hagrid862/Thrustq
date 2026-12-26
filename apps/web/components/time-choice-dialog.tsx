@@ -6,6 +6,7 @@ import { cx } from '../lib/cx';
 import { timeChoices, timeLabel, toLocalInput } from '../lib/inbox/times';
 import { Button } from './button';
 import { levelThree, modalMotion, overlayItemClass, scrimClass } from './overlay';
+import { textControlEdge } from './text-input';
 
 export type TimeChoiceDialogProps = {
   /** What is being timed: "Snooze until", "Remind me". */
@@ -91,7 +92,7 @@ function Choices({ onPick, onClose, current }: Pick<TimeChoiceDialogProps, 'onPi
           min={toLocalInput(now)}
           value={own}
           onChange={(event) => setOwn(event.target.value)}
-          className="h-input min-w-0 flex-1 rounded-8 border border-border-input bg-surface-raised px-8 text-body text-text-primary max-md:h-44"
+          className={cx('h-input min-w-0 flex-1 px-8 max-md:h-44', textControlEdge)}
         />
         {/* As tall as the field beside it. */}
         <Button type="submit" variant="primary" aria-disabled={!valid || undefined} className="min-h-input max-md:h-44">

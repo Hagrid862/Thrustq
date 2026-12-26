@@ -48,6 +48,10 @@
       "$value": "rgb(255 255 255 / 11%)",
       "$type": "color"
     },
+    "field": {
+      "$value": "rgb(236 239 238 / 3%)",
+      "$type": "color"
+    },
     "chip": {
       "$value": "rgb(236 239 238 / 7%)",
       "$type": "color"

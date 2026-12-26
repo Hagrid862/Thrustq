@@ -28,6 +28,7 @@ Ratio column: against `surface/panel` (for borders: on panel / bg / raised).
 | `surface/overlay-pressed` | `#2A2E2E` (1.15 vs overlay) | `#E9EBEB` (1.20) | Pressed fill: items on a level-3 surface, secondary and text buttons. Text on it is `text/secondary` (5.90 / 5.45), not tertiary (4.40 / 4.40). `label/green` on it 3.00 in light |
 | `surface/control` | `rgb(255 255 255 / 7%)` | `#FFFFFF` | Resting fill of secondary buttons and other controls with `shadow/control` |
 | `surface/control-hover` | `rgb(255 255 255 / 11%)` | `rgb(20 24 23 / 6%)` | Their hover (and a secondary button's pressed fill, without the shadow): translucent, so it lightens in dark and darkens in light on any surface |
+| `surface/field` | `text/primary` at 3 % | `text/primary` at 3 % | The fill of text fields and selects, over any surface; the field's edge is its `border/input` bottom line |
 | `surface/chip` | `text/primary` at 7 % | `text/primary` at 7 % | The one chip fill: label, filter, count and reaction chips, keycaps, disabled secondary buttons. No border and no shadow |
 | `surface/chip-button-hover` | `text/primary` at 12 % | `text/primary` at 12 % | Hover fill of chips that are buttons: filter, "+n", "+ Filter", reaction and Display property chips. Stronger than the resting `surface/chip`; `text/primary` and `text/secondary` on it stay at 4.5:1 |
 | `surface/chip-hover` | `#252929` | `#EEEFEF` | Hover fill of list group headers, editable cells and issue properties. 1.15 against `surface/raised` in both modes; `text/tertiary` on it 4.71 / 4.57 |
@@ -201,7 +202,7 @@ Four opaque levels, told apart by **shadows** more than by borders. In dark they
 | --- | --- | --- | --- |
 | 0 | `surface/bg` | — | Canvas, bare sidebar |
 | 1 | `surface/panel` | `shadow/card` | Header card, content card, filters panel, `auth/brand-panel` |
-| 2 | `surface/raised` | `shadow/card` (board cards: `shadow/control`, which has no ring in either mode); `shadow/raised` while a clickable card is hovered. Board cards add a faint wash of their priority color from the top left | Board cards, boxed sections (inputs keep their `border/input` edge) |
+| 2 | `surface/raised` | `shadow/card` (board cards: `shadow/control`, which has no ring in either mode); `shadow/raised` while a clickable card is hovered. Board cards add a faint wash of their priority color from the top left | Board cards, boxed sections (inputs keep their `border/input` line) |
 | 3 | `surface/overlay` | `shadow/overlay` | Menus, pickers, command menu, toasts, dialogs, floating bars, the overlay sidebar (768–1023 and peek) |
 
 `shadow/control` is for small controls that sit on any level: secondary buttons, filter chips, the selected segment, the selected sidebar item. The command menu and dialogs also dim the window with `overlay/scrim`. Below 768 px the header and content cards are full bleed, with no radius or shadow. It is a soft shadow with no 1 px ring: a ring laid over a grey track or fill mixed into a muddy edge.
@@ -217,7 +218,7 @@ Figma has not been updated: it still has the effect styles `shadow/card-light`, 
 
 **Rules**
 - A container (card, boxed section, tile, panel) has `shadow/card` and a **transparent** 1 px border, not a visible one. The border keeps the size the same and gives forced-colors mode an edge.
-- Borders that carry meaning stay: input and checkbox edges (`border/input`), error edges, focus rings, the keyboard selection outline, drop indicators, dashed "+ Filter" and drop slots.
+- Borders that carry meaning stay: the input line and checkbox edges (`border/input`), error edges, focus rings, the keyboard selection outline, drop indicators, dashed "+ Filter" and drop slots.
 - Dividers use `border/default`, which is faint. Keep one only where spacing or a card edge does not already separate.
 - A border token is too faint for a pressed fill: use `surface/overlay-pressed`.
 - Teal is for actions and text: the primary button, a checked checkbox or toggle, accent text and icons, focus rings, the keyboard selection outline, thin insertion bars and unread dots, the brand mark. Never a filled or tinted area, a glow or a decorative border.

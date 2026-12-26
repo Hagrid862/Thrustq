@@ -250,6 +250,16 @@ export function useSelection({
     focusItem(id);
   };
 
+  /** A row's checkbox: that item joins or leaves the marked ones, or with `Shift` the range up to it joins them. */
+  const checkItem = (id: string, range: boolean) => {
+    if (range) return markRangeTo(id);
+    const next = new Set(marked);
+    if (!next.delete(id)) next.add(id);
+    setMarks({ key: memoryKey, ids: next, anchor: id });
+    select(id);
+    focusItem(id);
+  };
+
   const list = enabled && kind === 'list';
   const board = enabled && kind === 'board';
   const bulkList = list && multi;
@@ -274,10 +284,11 @@ export function useSelection({
   useEscape(clearMarks, { enabled: multi && enabled && marked.size > 0, level: 'layer' });
 
   // The same functions for the life of the hook, reaching the current render's through a ref.
-  const latest = useRef({ select, markRangeTo, multi, selectedId });
+  const latest = useRef({ select, markRangeTo, checkItem, multi, selectedId });
   useLayoutEffect(() => {
-    latest.current = { select, markRangeTo, multi, selectedId };
+    latest.current = { select, markRangeTo, checkItem, multi, selectedId };
   });
+  const check = useCallback((id: string, range: boolean) => latest.current.checkItem(id, range), []);
   /**
    * The held item left the page (into a closed group, another column, out of the filters) while focus was on it, or in a
    * menu or picker that will try to give it back to the node that is gone. Once that is over, focus goes to the selected
@@ -387,6 +398,8 @@ export function useSelection({
     select,
     move,
     itemProps,
+    /** Bulk edit: a click on an item's checkbox. Stable. */
+    check,
     /** Whether a row or card with this key is there, drawn or not. */
     has: (id: string) => findSelection(columns, id) !== null,
     focusSelected,

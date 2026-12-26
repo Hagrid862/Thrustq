@@ -1,9 +1,10 @@
 'use client';
 
-import { IconX } from '@tabler/icons-react';
+import { IconSquareCheckFilled, IconX } from '@tabler/icons-react';
 import type { ReactNode } from 'react';
 import { cx } from '../lib/cx';
 import { Button } from './button';
+import { Icon } from './icon';
 import { levelThree } from './overlay';
 
 type Props = {
@@ -32,18 +33,22 @@ export function BulkBar({ count, onClear, actions, className }: Props) {
       data-bulk-bar
       className={cx(
         levelThree,
-        'fixed bottom-16 left-1/2 z-20 flex -translate-x-1/2 items-center gap-12 rounded-12 py-6 pr-6 pl-12 text-body text-text-primary',
+        'fixed bottom-16 left-1/2 z-20 flex w-max max-w-[calc(100vw-1rem)] -translate-x-1/2 flex-wrap items-center justify-center gap-8 rounded-12 p-8 text-body text-text-primary',
         className,
       )}
     >
-      <span className="whitespace-nowrap tabular-nums">{count} selected</span>
-      {actions}
-      <Button variant="text" size="small" icon={IconX} shortcut="close" onClick={onClear}>
+      <span className="flex items-center gap-8 pr-8 pl-8 text-body-medium whitespace-nowrap tabular-nums">
+        <Icon as={IconSquareCheckFilled} className="text-accent-text" />
+        {count} selected
+      </span>
+      {/* Apart from the count and from leaving the selection: what is done to it. */}
+      <span className="flex items-center gap-8 border-x border-border-default px-8 empty:hidden">{actions}</span>
+      <Button variant="text" icon={IconX} shortcut="close" onClick={onClear}>
         Clear selection
       </Button>
     </div>
   );
 }
 
-/** The space the bar needs under the content: its height (the 28 px button and 6 px padding) and its 16 px offset, with room to spare. */
-export const BULK_BAR_ROOM = 72;
+/** The space the bar needs under the content: its height (the 28 px button and 8 px padding) and its 16 px offset, with room to spare. */
+export const BULK_BAR_ROOM = 80;

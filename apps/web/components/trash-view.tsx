@@ -12,6 +12,7 @@ import { useWorkspaceRole } from '../lib/store';
 import { useSyncIdentity, useSyncStatus } from '../lib/sync/provider';
 import { useNeedsConnectionText } from '../lib/sync/use-needs-connection-text';
 import { toast } from '../lib/toast';
+import { usePhone } from '../lib/use-phone';
 import { Button } from './button';
 import { Checkbox } from './checkbox';
 import { ConfirmDialog } from './confirm-dialog';
@@ -51,6 +52,7 @@ export function TrashView({ workspace }: { workspace: string }) {
   const [marked, setMarked] = useState<ReadonlySet<string>>(new Set());
   const [purging, setPurging] = useState<Purging | null>(null);
   const moreButton = useRef<HTMLButtonElement>(null);
+  const phone = usePhone();
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: `pushed`, `online` and `attempt` say when to read again.
   useEffect(() => {
@@ -180,7 +182,7 @@ export function TrashView({ workspace }: { workspace: string }) {
           <EmptyState kind="trash" />
         ) : (
           <div className="flex flex-col gap-8">
-            <div className="flex min-h-row flex-wrap items-center gap-8 rounded-8 bg-surface-group-header pr-8 pl-16 max-md:min-h-44">
+            <div className="flex min-h-row flex-wrap items-center gap-8 rounded-8 bg-surface-group-header pr-8 pl-16 max-md:min-h-44 md:pl-8">
               <Checkbox
                 label={chosen.length === 0 ? 'Select all' : `${chosen.length} selected`}
                 checked={chosen.length === items.length}
@@ -191,6 +193,7 @@ export function TrashView({ workspace }: { workspace: string }) {
                   <Button
                     variant="secondary"
                     size="small"
+                    className="max-md:h-36 max-md:px-12"
                     {...inert}
                     onClick={() => {
                       if (!unavailable) void restoreChosen();
@@ -223,13 +226,19 @@ export function TrashView({ workspace }: { workspace: string }) {
                   key={issue.id}
                   issueKey={issue.key}
                   title={issue.title}
-                  issue={{ project_id: issue.project.id, status: issue.status, status_id: issue.status_id }}
-                  note={trashNote(issue)}
+                  issue={{
+                    priority: issue.priority,
+                    project_id: issue.project.id,
+                    status: issue.status,
+                    status_id: issue.status_id,
+                  }}
+                  // A phone's line has no room for who: the days left are what matter there.
+                  note={trashNote(phone ? { ...issue, deleted_by: null } : issue)}
                   select={
                     <Checkbox
                       label={<span className="sr-only">Select {issue.key}</span>}
                       // Takes back the gap before the hidden label.
-                      className="-mr-8"
+                      className="-mr-8 md:mr-0"
                       checked={marked.has(issue.id)}
                       onChange={(event) => {
                         const { checked } = event.target;
@@ -246,6 +255,7 @@ export function TrashView({ workspace }: { workspace: string }) {
                     <Button
                       variant="secondary"
                       size="small"
+                      className="max-md:h-36 max-md:px-12"
                       aria-label={`Restore ${issue.key}`}
                       {...inert}
                       onClick={() => {
@@ -259,7 +269,7 @@ export function TrashView({ workspace }: { workspace: string }) {
               ))}
             </ul>
             {trash.cursor !== null && (
-              <Button variant="secondary" className="self-center" onClick={() => void more()}>
+              <Button variant="secondary" className="self-center max-md:h-36 max-md:px-12" onClick={() => void more()}>
                 Show more
               </Button>
             )}

@@ -33,13 +33,12 @@ export function BulkBarActions({ issueIds }: { issueIds: readonly string[] }) {
   return (
     <>
       {toArchive.length > 0 && (
-        <Button variant="text" size="small" icon={IconArchive} onClick={() => void send(toArchive, 'Archived')}>
+        <Button icon={IconArchive} onClick={() => void send(toArchive, 'Archived')}>
           Archive
         </Button>
       )}
       <Button
-        variant="danger-text"
-        size="small"
+        className="text-danger-text!"
         icon={IconTrash}
         onClick={() => setDeleting({ subIssues: stayingSubIssues(new Query(store), issues).length })}
       >

@@ -12,6 +12,7 @@ import { useFiltersPanel } from '../lib/filters/use-filters-panel';
 import { useIssueFilters } from '../lib/filters/use-issue-filters';
 import { restoreLostFocus } from '../lib/focus';
 import type { IssueHit } from '../lib/issue/search';
+import { listDate } from '../lib/list/format-date';
 import { myIssuesViewState } from '../lib/list/view-state';
 import { routes } from '../lib/routes';
 import {
@@ -24,6 +25,7 @@ import {
 import { type ProjectHit, SEARCH_PAGE_SIZE, useSearchResults } from '../lib/search/results';
 import { useQuery, useStoreStatus } from '../lib/store';
 import { useSyncIdentity, useSyncStatus } from '../lib/sync/provider';
+import { usePhone } from '../lib/use-phone';
 import { Button } from './button';
 import { DocumentGlyph } from './document-glyph';
 import { EmptyBody } from './empty-state';
@@ -35,6 +37,7 @@ import { Icon } from './icon';
 import { IconButton } from './icon-button';
 import { IssueStatusIcon } from './issue-status-icon';
 import { ListStateBody } from './list-state-body';
+import { PriorityIcon } from './priority-icon';
 import { ProjectGlyph } from './project-icon';
 import { ShellContent } from './shell-content';
 import { ShellHeader } from './shell-header';
@@ -87,89 +90,136 @@ function useSearchText(): [string, (text: string) => void, () => void] {
 const DOCUMENT_LIMIT = 10;
 
 /**
- * Every result is one row of one height with the same columns: a glyph, the ID (an issue's key, a project's prefix,
- * empty for a document), the title with its snippet under it, and where it lives.
+ * A result has the anatomy of an issue list's row (`list/issue-row`): priority (or the project's or document's glyph),
+ * the ID (an issue's key, a project's prefix, empty for a document), the status, the title with what matched after it,
+ * where it lives and when it changed. 36 px, and two lines and 56 px on phones.
  */
 const resultLink =
-  'flex h-48 w-full items-center gap-8 rounded-8 px-16 text-body text-text-primary -outline-offset-2 hover:bg-surface-hover';
-const idColumn = 'w-col-id shrink-0 truncate text-small text-text-tertiary';
-const placeColumn = 'max-w-160 shrink-0 truncate text-small text-text-tertiary max-md:hidden';
+  'flex w-full min-w-0 rounded-8 px-16 text-body text-text-primary -outline-offset-2 hover:bg-surface-hover';
+const small = 'text-small text-text-tertiary';
+const idColumn = `min-w-col-id shrink-0 whitespace-nowrap tabular-nums ${small}`;
 
-function IssueResult({ hit, workspace, onOpen }: { hit: IssueHit; workspace: string; onOpen: () => void }) {
-  const { issue, project, key, movedFrom, match, titleRanges } = hit;
+type ResultProps = {
+  href: string;
+  onOpen: () => void;
+  phone: boolean;
+  /** Where an issue has its priority: 16 px. */
+  lead: ReactNode;
+  id: ReactNode;
+  /** Where an issue has its status: 14 px, kept empty by the others so the titles line up. */
+  status?: ReactNode;
+  title: ReactNode;
+  /** What matched in the description or a comment. */
+  detail?: ReactNode;
+  place: ReactNode;
+  changed?: string;
+};
+
+function Result({ href, onOpen, phone, lead, id, status, title, detail, place, changed }: ResultProps) {
+  const glyphs = (
+    <>
+      <span className="flex w-16 shrink-0 justify-center">{lead}</span>
+      {!phone && <span className={idColumn}>{id}</span>}
+      <span className="flex w-14 shrink-0 justify-center">{status}</span>
+    </>
+  );
   return (
     <li>
       <Link
         data-result
-        href={routes.issue(workspace, hasIssueNumber(issue) ? key : issue.id)}
+        href={href}
         onClick={onOpen}
-        className={resultLink}
+        className={cx(resultLink, phone ? 'h-56 flex-col justify-center gap-2' : 'h-row items-center gap-12 md:pl-32')}
       >
-        <IssueStatusIcon issue={issue} />
-        <span className={idColumn}>{movedFrom ?? key}</span>
-        <span className="flex min-w-0 flex-1 flex-col">
-          <span className="truncate">
-            <HighlightedText text={issue.title} ranges={titleRanges} />
-          </span>
-          {(movedFrom || match) && (
-            <span className="truncate text-small text-text-tertiary">
-              {movedFrom ? (
-                `moved to ${key}`
-              ) : match ? (
-                <>
-                  {match.field === 'comment' && 'Comment: '}
-                  <HighlightedText text={match.snippet} ranges={match.ranges} />
-                </>
-              ) : null}
+        {phone ? (
+          <>
+            <span className="flex min-w-0 items-center gap-8">
+              {glyphs}
+              <span className="min-w-0 truncate">{title}</span>
             </span>
-          )}
-        </span>
-        <span className={placeColumn}>{project.name}</span>
+            <span className="flex min-w-0 items-center gap-8">
+              <span aria-hidden className="w-16 shrink-0" />
+              <span aria-hidden className="w-14 shrink-0" />
+              <span className={idColumn}>{id}</span>
+              <span className={`min-w-0 truncate ${small}`}>{detail ?? place}</span>
+            </span>
+          </>
+        ) : (
+          <>
+            {glyphs}
+            <span className="flex min-w-0 flex-1 items-baseline gap-12">
+              <span className="min-w-0 max-w-full shrink-0 truncate">{title}</span>
+              {detail && <span className={`min-w-0 flex-1 truncate ${small}`}>{detail}</span>}
+            </span>
+            <span className={`w-112 shrink-0 truncate ${small}`}>{place}</span>
+            <span className={`w-col-date shrink-0 whitespace-nowrap text-right ${small}`}>
+              {changed && <time dateTime={changed}>{listDate(changed)}</time>}
+            </span>
+          </>
+        )}
       </Link>
     </li>
   );
 }
 
-function ProjectResult({ hit, workspace, onOpen }: { hit: ProjectHit; workspace: string; onOpen: () => void }) {
+type HitProps<T> = { hit: T; workspace: string; onOpen: () => void; phone: boolean };
+
+function IssueResult({ hit, workspace, onOpen, phone }: HitProps<IssueHit>) {
+  const { issue, project, key, movedFrom, match, titleRanges } = hit;
+  return (
+    <Result
+      href={routes.issue(workspace, hasIssueNumber(issue) ? key : issue.id)}
+      onOpen={onOpen}
+      phone={phone}
+      lead={<PriorityIcon priority={issue.priority} />}
+      id={movedFrom ?? key}
+      status={<IssueStatusIcon issue={issue} />}
+      title={<HighlightedText text={issue.title} ranges={titleRanges} />}
+      detail={
+        movedFrom ? (
+          `moved to ${key}`
+        ) : match ? (
+          <>
+            {match.field === 'comment' && 'Comment: '}
+            <HighlightedText text={match.snippet} ranges={match.ranges} />
+          </>
+        ) : undefined
+      }
+      place={project.name}
+      changed={issue.updated_at}
+    />
+  );
+}
+
+function ProjectResult({ hit, workspace, onOpen, phone }: HitProps<ProjectHit>) {
   const { project, teamName, nameRanges } = hit;
   return (
-    <li>
-      <Link data-result href={routes.project(workspace, project.prefix)} onClick={onOpen} className={resultLink}>
-        <span className="flex w-14 shrink-0 justify-center">
-          <ProjectGlyph project={project} />
-        </span>
-        <span className={idColumn}>{project.prefix}</span>
-        <span className="min-w-0 flex-1 truncate">
-          <HighlightedText text={project.name} ranges={nameRanges} />
-        </span>
-        <span className={cx(placeColumn, 'max-md:block')}>{project.archived_at === null ? teamName : 'Archived'}</span>
-      </Link>
-    </li>
+    <Result
+      href={routes.project(workspace, project.prefix)}
+      onOpen={onOpen}
+      phone={phone}
+      lead={<ProjectGlyph project={project} />}
+      id={project.prefix}
+      title={<HighlightedText text={project.name} ranges={nameRanges} />}
+      place={project.archived_at === null ? teamName : 'Archived'}
+    />
   );
 }
 
-function DocumentResult({ hit, workspace, onOpen }: { hit: DocumentHit; workspace: string; onOpen: () => void }) {
+function DocumentResult({ hit, workspace, onOpen, phone }: HitProps<DocumentHit>) {
   const { document, place, titleRanges, match } = hit;
   return (
-    <li>
-      <Link data-result href={routes.document(workspace, document.id)} onClick={onOpen} className={resultLink}>
-        <span className="flex w-14 shrink-0 justify-center">
-          <DocumentGlyph document={document} />
-        </span>
-        <span aria-hidden className="w-col-id shrink-0" />
-        <span className="flex min-w-0 flex-1 flex-col">
-          <span className="truncate">
-            <HighlightedText text={document.title} ranges={titleRanges} />
-          </span>
-          {match && (
-            <span className="truncate text-small text-text-tertiary">
-              <HighlightedText text={match.snippet} ranges={match.ranges} />
-            </span>
-          )}
-        </span>
-        <span className={placeColumn}>{place}</span>
-      </Link>
-    </li>
+    <Result
+      href={routes.document(workspace, document.id)}
+      onOpen={onOpen}
+      phone={phone}
+      lead={<DocumentGlyph document={document} />}
+      id={null}
+      title={<HighlightedText text={document.title} ranges={titleRanges} />}
+      detail={match ? <HighlightedText text={match.snippet} ranges={match.ranges} /> : undefined}
+      place={place}
+      changed={document.updated_at}
+    />
   );
 }
 
@@ -188,7 +238,7 @@ function Section({
   return (
     <section aria-label={title} className="flex flex-col gap-2 pt-8">
       {/* The group band of the issue list. */}
-      <div className="flex h-32 items-center justify-between gap-8 rounded-8 bg-surface-group-header pr-16 pl-16">
+      <div className="flex h-32 items-center justify-between gap-8 rounded-8 bg-surface-group-header pr-16 pl-16 md:pl-32">
         <div className="flex items-center gap-8">
           <h2 className="m-0 text-body-medium text-text-primary">{title}</h2>
           {count !== undefined && <span className="text-small text-text-tertiary tabular-nums">{count}</span>}
@@ -237,7 +287,12 @@ function RecentSearches({ owner, onChoose, onRemoved }: RecentProps) {
     >
       {recent.map((search, at) => (
         <li key={search} className="flex items-center gap-4 md:pr-10">
-          <button type="button" data-result className={`${resultLink} text-left`} onClick={() => onChoose(search)}>
+          <button
+            type="button"
+            data-result
+            className={`${resultLink} h-row items-center gap-12 text-left max-md:h-44 md:pl-32`}
+            onClick={() => onChoose(search)}
+          >
             <Icon as={IconClockHour4} className="shrink-0 text-text-tertiary" />
             <span className="min-w-0 flex-1 truncate">{search}</span>
           </button>
@@ -273,6 +328,7 @@ export function SearchPage({ workspace }: { workspace: string }) {
   const filterState = useIssueFilters();
   const panel = useFiltersPanel();
   const [text, setText, writeAddress] = useSearchText();
+  const phone = usePhone();
   const input = useRef<HTMLInputElement>(null);
   const results = useRef<HTMLDivElement>(null);
 
@@ -375,7 +431,7 @@ export function SearchPage({ workspace }: { workspace: string }) {
               }}
             />
           </div>
-          <FilterBar state={filterState} onOpenPanel={panel.show} />
+          <FilterBar inset state={filterState} onOpenPanel={panel.show} />
           <p role="status" className="sr-only">
             {count}
           </p>
@@ -406,7 +462,13 @@ export function SearchPage({ workspace }: { workspace: string }) {
                     {projects.length > 0 && (
                       <Section title="Projects" count={projectTotal}>
                         {projects.map((hit) => (
-                          <ProjectResult key={hit.project.id} hit={hit} workspace={workspace} onOpen={remember} />
+                          <ProjectResult
+                            key={hit.project.id}
+                            hit={hit}
+                            workspace={workspace}
+                            onOpen={remember}
+                            phone={phone}
+                          />
                         ))}
                         {projectTotal > projects.length && (
                           <li className="px-16 py-6 text-small text-text-tertiary">
@@ -418,14 +480,26 @@ export function SearchPage({ workspace }: { workspace: string }) {
                     {documents.length > 0 && (
                       <Section title="Documents" count={documents.length}>
                         {documents.map((hit) => (
-                          <DocumentResult key={hit.document.id} hit={hit} workspace={workspace} onOpen={remember} />
+                          <DocumentResult
+                            key={hit.document.id}
+                            hit={hit}
+                            workspace={workspace}
+                            onOpen={remember}
+                            phone={phone}
+                          />
                         ))}
                       </Section>
                     )}
                     {issues.length > 0 && (
                       <Section title="Issues" count={total}>
                         {issues.map((hit) => (
-                          <IssueResult key={hit.issue.id} hit={hit} workspace={workspace} onOpen={remember} />
+                          <IssueResult
+                            key={hit.issue.id}
+                            hit={hit}
+                            workspace={workspace}
+                            onOpen={remember}
+                            phone={phone}
+                          />
                         ))}
                       </Section>
                     )}

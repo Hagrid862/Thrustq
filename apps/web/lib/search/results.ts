@@ -11,7 +11,7 @@ import { canSeeProject, issueFilterTest, type Query, selectWorkspaceRole, useQue
 
 /** How many issues are drawn at first, and how many more "Show more" adds: the list is not virtualized. */
 export const SEARCH_PAGE_SIZE = 50;
-export const PROJECT_HIT_LIMIT = 8;
+export const PROJECT_HIT_LIMIT = 5;
 
 export type ProjectHit = {
   project: SyncRow<'project'>;

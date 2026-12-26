@@ -19,8 +19,7 @@ import {
 import { useSyncIdentity, useSyncStatus } from '../lib/sync/provider';
 import { useNoBoard } from '../lib/use-phone';
 import { useCreateIssue } from './create-issue-provider';
-import { CycleDetailsButton } from './cycle-details-button';
-import { CycleBreadcrumb } from './cycle-header';
+import { CycleBreadcrumb, CycleSummary } from './cycle-header';
 import { DisplayButton } from './display-menu';
 import { EmptyState } from './empty-state';
 import { FavoriteButton } from './favorite-button';
@@ -47,7 +46,7 @@ type Props = {
 
 /**
  * A cycle's page (P1, #427): the team's issues in the cycle, as the generic list or the board, with the usual filters
- * and, in the header, the cycle's dates and its progress, done out of total. Both layouts span the projects of the team:
+ * and, over it, the cycle's dates and its progress, done out of total. Both layouts span the projects of the team:
  * each row and card names its own project in its ID.
  *
  * Everything is read from the local copy, so a visit never waits for the network. A team the person isn't in and a
@@ -141,7 +140,6 @@ export function CycleView({ workspace, teamId, number }: Props) {
             filters={filterState}
             onToggleFilters={panel.toggle}
             panelOpen={panel.open}
-            leading={shown && <CycleDetailsButton cycle={shown} />}
             display={<DisplayButton display={display} kind="cycle" layout={layout} onLayoutChange={setLayout} />}
           >
             {shown && <FavoriteButton kind="cycle" targetId={shown.id} />}
@@ -157,6 +155,7 @@ export function CycleView({ workspace, teamId, number }: Props) {
         }
       />
       <ShellContent className={layout === 'board' ? 'flex flex-col' : undefined}>
+        {shown && <CycleSummary cycle={shown} />}
         <ListStateBody
           // A board that nothing matches keeps its six columns, each saying "No issues" (F9): the bar's "Clear filters" is the way out.
           state={kind === 'no-results' && layout === 'board' ? 'list' : kind}

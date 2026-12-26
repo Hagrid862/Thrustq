@@ -8,9 +8,9 @@ import { FilterToggleLabel, filterToggleClass } from './filter-toggle-look';
 import { filtersToggleAttribute } from './filters-toggle-attribute';
 
 type Props = Omit<ComponentPropsWithRef<'button'>, 'children' | 'aria-pressed'> & {
-  /** The filters panel is open, or filters are set: `surface/selected` and an `accent/text` icon. */
+  /** Filters are set: `surface/selected`, an `accent/text` icon and, with no count, a dot. */
   active?: boolean;
-  /** The panel is open: `aria-pressed`. Defaults to `active`, which also covers filters being set. */
+  /** The panel is open: `aria-pressed` and `surface/selected`, without the teal of set filters. Defaults to `active`. */
   pressed?: boolean;
   /** How many filter values are selected; shown only above zero. */
   count?: number;
@@ -30,7 +30,7 @@ export function FilterToggle({ active = false, pressed = active, count = 0, clas
       // A trigger that opens a menu (the Inbox) is not a toggle.
       aria-pressed={rest['aria-haspopup'] === 'menu' ? undefined : pressed}
       {...{ [filtersToggleAttribute]: '' }}
-      className={cx(filterToggleClass(active, count), className)}
+      className={cx(filterToggleClass(active, count), pressed && 'bg-surface-selected', className)}
       {...rest}
     >
       <FilterToggleLabel count={count} />

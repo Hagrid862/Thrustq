@@ -1,6 +1,7 @@
 /**
- * The one look of a set of tabs or a switch: a `surface/hover` track with the chosen item raised on it. Link tabs
- * ("Issues | Overview") and `segmented/control` share it. Its own file, so a page doesn't load another for it.
+ * The looks of a switch and of page tabs. A switch (`segmented/control`) is a `surface/hover` track with the chosen item
+ * raised on it. Link tabs ("Issues  Overview") are pages, not a setting, so they have no track: the current one is a
+ * quiet chip. Its own file, so a page doesn't load another for it.
  */
 export const tabTrack = 'inline-flex h-button shrink-0 gap-2 rounded-8 border border-transparent bg-surface-hover p-2';
 
@@ -18,5 +19,11 @@ export const tabSelected = `bg-surface-segment-selected text-text-primary shadow
 
 export const tabIdle = 'text-text-tertiary hover:bg-surface-chip hover:text-text-primary';
 
-/** A link tab. The ring is inset, so the track doesn't clip it. */
-export const tabLink = (current: boolean) => `${tabItem} px-8 -outline-offset-2 ${current ? tabSelected : tabIdle}`;
+/** The row of link tabs. */
+export const linkTrack = 'inline-flex h-button shrink-0 gap-2';
+
+/** A link tab. The ring is inset, so nothing around it clips it. */
+export const tabLink = (current: boolean) =>
+  `${tabItem} rounded-8 border border-transparent px-10 -outline-offset-2 ${
+    current ? `bg-surface-chip text-text-primary ${forcedColorsSelected}` : tabIdle
+  }`;

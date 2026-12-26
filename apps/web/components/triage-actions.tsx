@@ -47,15 +47,12 @@ export function TriageActions({ issueId, className }: { issueId: string; classNa
       { issue_id: issueId, until: until?.toISOString() ?? null },
       until === null ? `${name} is back in triage` : `Snoozed ${name}`,
     );
-  const button = 'shrink-0 max-md:px-4';
+  // A phone has room for the four words and no icons.
+  const button = 'shrink-0 max-md:px-8 max-md:[&>svg]:hidden';
 
   return (
     // biome-ignore lint/a11y/useSemanticElements: a named group of buttons, not a form control group (a `fieldset`).
-    <div
-      role="group"
-      aria-label={`Triage ${name}`}
-      className={cx('flex flex-wrap items-center gap-4 max-md:gap-x-2', className)}
-    >
+    <div role="group" aria-label={`Triage ${name}`} className={cx('flex flex-wrap items-center gap-4', className)}>
       <Button
         size="small"
         className={button}
@@ -69,6 +66,7 @@ export function TriageActions({ issueId, className }: { issueId: string; classNa
       </Button>
       <Button
         size="small"
+        variant="text"
         className={button}
         data-triage="duplicate"
         aria-keyshortcuts="2"
@@ -80,6 +78,7 @@ export function TriageActions({ issueId, className }: { issueId: string; classNa
       </Button>
       <Button
         size="small"
+        variant="text"
         className={button}
         data-triage="decline"
         aria-keyshortcuts="3"
@@ -91,6 +90,7 @@ export function TriageActions({ issueId, className }: { issueId: string; classNa
       </Button>
       <Button
         size="small"
+        variant="text"
         // As wide as "Snoozed", so a snoozed row's buttons stay in line with the others.
         className={cx(button, 'md:min-w-92')}
         data-triage="snooze"
@@ -181,7 +181,7 @@ function DeclineDialog({
               <Button variant="secondary" onClick={onClose}>
                 Cancel
               </Button>
-              <Button type="submit" variant="primary" aria-disabled={pending || undefined} aria-busy={pending}>
+              <Button type="submit" variant="danger" aria-disabled={pending || undefined} aria-busy={pending}>
                 Decline
               </Button>
             </div>

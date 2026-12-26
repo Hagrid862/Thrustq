@@ -151,7 +151,7 @@ export function InsightsView({ workspace }: { workspace: string }) {
             onClick={panel.toggle}
             count={filterState.count}
             pressed={panel.open}
-            active={panel.open || filterState.active}
+            active={filterState.active}
           />
         }
       />

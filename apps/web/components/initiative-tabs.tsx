@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { cx } from '../lib/cx';
 import { routes } from '../lib/routes';
-import { tabLink, tabTrack } from './tabs';
+import { linkTrack, tabLink } from './tabs';
 
 /** "Initiatives | Timeline" in the header (#709): two pages, so links, the current one marked. */
 export function InitiativeTabs({ workspace, current }: { workspace: string; current: 'initiatives' | 'timeline' }) {
@@ -10,7 +10,7 @@ export function InitiativeTabs({ workspace, current }: { workspace: string; curr
     { id: 'timeline', label: 'Timeline', href: routes.timeline(workspace) },
   ] as const;
   return (
-    <nav aria-label="Initiative pages" className={cx(tabTrack, 'max-md:ml-8')}>
+    <nav aria-label="Initiative pages" className={cx(linkTrack, 'max-md:ml-8')}>
       {tabs.map((tab) => (
         <Link
           key={tab.id}

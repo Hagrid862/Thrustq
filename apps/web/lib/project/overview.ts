@@ -2,26 +2,10 @@
  * The rules of the project overview that need no React (#696): the names of its values, the online mutations it sends
  * and what to tell the person when the server doesn't apply one.
  */
-import {
-  type MutationArgs,
-  type MutationName,
-  type ProjectStatus,
-  projectHealthSchema,
-  projectStatusSchema,
-} from '@thrustq/shared';
+import type { MutationArgs, MutationName } from '@thrustq/shared';
 import type { MutationOutcome, SyncEngine } from '../sync';
 
-export const projectStatusNames: Record<ProjectStatus, string> = {
-  backlog: 'Backlog',
-  planned: 'Planned',
-  in_progress: 'In Progress',
-  paused: 'Paused',
-  completed: 'Completed',
-  canceled: 'Canceled',
-};
-
-export const PROJECT_STATUSES = projectStatusSchema.options;
-export const PROJECT_HEALTHS = projectHealthSchema.options;
+export { PROJECT_HEALTHS, PROJECT_STATUSES, projectStatusNames } from './status';
 
 /** The mutations of the overview. All are online: the page shows what the server decided, with the pull that follows. */
 export type OverviewMutation = Extract<

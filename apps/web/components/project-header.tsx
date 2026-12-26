@@ -19,7 +19,7 @@ import { Icon } from './icon';
 import { IconButton } from './icon-button';
 import { keepLoadingIssueBoard } from './lazy-issue-board';
 import { SegmentedControl, type SegmentedOption } from './segmented-control';
-import { tabLink, tabTrack } from './tabs';
+import { linkTrack, tabLink } from './tabs';
 
 export const layoutOptions: readonly SegmentedOption<ProjectLayout>[] = [
   { value: 'list', label: 'List', icon: IconList },
@@ -172,7 +172,7 @@ export function ProjectTabs({
     { id: 'overview', label: 'Overview', href: routes.projectOverview(workspace, prefix) },
   ] as const;
   return (
-    <nav aria-label="Project pages" className={tabTrack}>
+    <nav aria-label="Project pages" className={linkTrack}>
       {tabs.map((tab) => (
         <Link
           key={tab.id}
@@ -223,7 +223,7 @@ export function ProjectActions({
           onClick={onToggleFilters}
           count={filters?.count}
           pressed={panelOpen}
-          active={panelOpen || filters?.active === true}
+          active={filters?.active === true}
         />
       )}
       {display}

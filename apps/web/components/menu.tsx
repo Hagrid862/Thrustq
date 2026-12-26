@@ -18,7 +18,7 @@ import type { ShortcutId } from '../lib/shortcuts/definitions';
 import { useShortcutHint } from '../lib/shortcuts/hooks';
 import { singleKeyShortcutsEnabled } from '../lib/shortcuts/preference';
 import { Icon } from './icon';
-import { overlayItemClass, overlayMotion, overlaySurface } from './overlay';
+import { overlayItemClass, overlayMotion, overlaySurface, scrimClass } from './overlay';
 import { ShortcutKeys } from './shortcut-keys';
 import { Tooltip } from './tooltip';
 
@@ -102,6 +102,16 @@ function jkToArrows(event: BaseUIEvent<KeyboardEvent<HTMLDivElement>>) {
   event.target.dispatchEvent(new globalThis.KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
 }
 
+/**
+ * A context menu on phone web (a long press) is a bottom sheet like the pickers, not a menu under the finger that runs
+ * off the screen: the positioner is pinned to the bottom edge, its submenus too, over their parent.
+ */
+const InSheet = createContext(false);
+const sheetPositioner =
+  'max-md:pointer-coarse:fixed! max-md:pointer-coarse:inset-x-8! max-md:pointer-coarse:top-auto! max-md:pointer-coarse:bottom-8! max-md:pointer-coarse:transform-none!';
+const sheetPopup =
+  'max-md:pointer-coarse:w-full max-md:pointer-coarse:max-h-[70dvh] max-md:pointer-coarse:origin-bottom';
+
 /** The inside of a row: leading icon, label, keycap, submenu chevron. */
 function ItemContent({ item, submenu = false }: { item: MenuItem; submenu?: boolean }) {
   const danger = item.tone === 'danger';
@@ -177,6 +187,7 @@ function DisabledItem({ item, submenu }: { item: MenuItem; submenu: boolean }) {
 function Row({ item }: { item: MenuItem }) {
   const submenu = item.submenu !== undefined;
   const { aria } = useShortcutHint(item.shortcut);
+  const sheet = useContext(InSheet);
   if (item.disabled) return <DisabledItem item={item} submenu={submenu} />;
   if (item.submenu) {
     return (
@@ -196,7 +207,7 @@ function Row({ item }: { item: MenuItem }) {
             alignOffset={-5}
             sideOffset={4}
             collisionPadding={8}
-            className="z-50"
+            className={cx('z-50', sheet && sheetPositioner)}
           >
             <Popup label={item.label} items={item.submenu} />
           </BaseMenu.Positioner>
@@ -256,6 +267,7 @@ function Popup({
   ref?: Ref<HTMLDivElement>;
   finalFocus?: () => HTMLElement | boolean;
 }) {
+  const sheet = useContext(InSheet);
   return (
     <BaseMenu.Popup
       ref={ref}
@@ -267,6 +279,7 @@ function Popup({
         overlaySurface,
         overlayMotion,
         'flex max-h-(--available-height) w-240 flex-col overflow-y-auto p-4',
+        sheet && sheetPopup,
       )}
     >
       {toSections(items).map((section, index) => (
@@ -400,8 +413,12 @@ export function ContextMenuPopup({
   const ref = useContext(ContextPopupRef);
   return (
     <BaseContextMenu.Portal>
-      <BaseContextMenu.Positioner collisionPadding={8} className="z-50">
-        <Popup ref={ref} label={label} items={items} finalFocus={finalFocus} />
+      {/* Only a sheet dims the page, as the phone pickers do. */}
+      <BaseContextMenu.Backdrop className={cx(scrimClass, 'hidden max-md:pointer-coarse:block')} />
+      <BaseContextMenu.Positioner collisionPadding={8} className={cx('z-50', sheetPositioner)}>
+        <InSheet value>
+          <Popup ref={ref} label={label} items={items} finalFocus={finalFocus} />
+        </InSheet>
       </BaseContextMenu.Positioner>
     </BaseContextMenu.Portal>
   );

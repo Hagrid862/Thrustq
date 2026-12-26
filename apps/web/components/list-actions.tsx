@@ -46,7 +46,7 @@ export function ListActions({
         onClick={onToggleFilters}
         count={filters?.count}
         pressed={panelOpen}
-        active={panelOpen || filters?.active === true}
+        active={filters?.active === true}
       />
       {display}
       <IconButton

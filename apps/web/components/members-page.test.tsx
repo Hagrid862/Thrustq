@@ -268,21 +268,6 @@ describe('MembersPage', () => {
       expect(mutate).toHaveBeenCalledWith('workspace_member.set_role', { user_id: BEN, role: 'guest' });
     });
 
-    it('is also in the "⋯" menu as Change role, a submenu opened with the arrow key', async () => {
-      const { user, mutate } = renderPage();
-      const more = within(row('Ben')).getByRole('button', { name: 'More for Ben' });
-      more.focus();
-      await user.keyboard('{Enter}');
-      // Opened with the keyboard, the first row is active.
-      await waitFor(() => expect(document.activeElement?.textContent).toBe('Change role'));
-      await user.keyboard('{ArrowRight}');
-      await screen.findByRole('menu', { name: 'Change role' });
-      // The submenu opens on its first row, "Owner" (Ben's own role, "Member", is checked further down).
-      await waitFor(() => expect(document.activeElement?.textContent).toBe('Owner'));
-      await user.keyboard('{Enter}');
-      expect(mutate).toHaveBeenCalledWith('workspace_member.set_role', { user_id: BEN, role: 'owner' });
-    });
-
     it('explains a refusal in a toast and puts the old role back', async () => {
       const { user } = renderPage({
         fake: fakeEngine({ status: 'rejected', code: 'membership_invalid', message: 'gone' } as MutationOutcome),
@@ -505,10 +490,8 @@ describe('MembersPage', () => {
       const more = within(row('Ben')).getByRole('button', { name: 'More for Ben' });
       more.focus();
       await user.keyboard('{Enter}');
-      // Change role is first and takes the focus a moment after the menu appears; Remove Ben is behind the divider.
-      await waitFor(() => expect(document.activeElement?.textContent).toBe('Change role'));
-      await user.keyboard('{ArrowDown}');
-      expect(document.activeElement?.textContent).toBe('Remove Ben');
+      // Opened with the keyboard, the first row takes the focus a moment after the menu appears.
+      await waitFor(() => expect(document.activeElement?.textContent).toBe('Remove Ben'));
       await user.keyboard('{Enter}');
       const dialog = await screen.findByRole('alertdialog', { name: 'Remove Ben?' });
       // Focus is in the dialog (on Cancel) before the key goes to it.

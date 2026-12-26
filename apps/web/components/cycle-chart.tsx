@@ -72,6 +72,8 @@ export function CycleChart({ days, startsOn, endsOn, today, pace = true }: Props
   return (
     <figure className="m-0 flex flex-col gap-8">
       <figcaption className="flex flex-wrap items-center gap-x-16 gap-y-4 text-small text-text-secondary">
+        {/* The day the numbers are of comes first: at the right end it sat on the axis's own last date. */}
+        <span className="text-text-primary tabular-nums">{shortDate(day.date, today)}</span>
         {SERIES.map((series) => (
           <span key={series.key} className="flex items-center gap-6">
             <span aria-hidden className={cx('h-2 w-12 shrink-0 rounded-full bg-current', series.color)} />
@@ -79,7 +81,6 @@ export function CycleChart({ days, startsOn, endsOn, today, pace = true }: Props
             <span className="text-text-primary tabular-nums">{day[series.key]}</span>
           </span>
         ))}
-        <span className="ml-auto text-text-tertiary">{shortDate(day.date, today)}</span>
       </figcaption>
       <div className="flex gap-8">
         <div aria-hidden className="-my-8 flex flex-col justify-between text-small text-text-tertiary tabular-nums">

@@ -113,7 +113,8 @@ describe('the Trash', () => {
       .mockResolvedValueOnce({ ok: true, purged: [ISSUE], more: true })
       .mockResolvedValueOnce({ ok: true, purged: [id('d9')], more: false });
     const user = show(<TrashView workspace="acme" />);
-    await user.click(await screen.findByRole('button', { name: 'Empty trash' }));
+    await user.click(await screen.findByRole('button', { name: 'Trash actions' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Empty trash' }));
     const dialog = await screen.findByRole('alertdialog', { name: 'Empty the trash?' });
     expect(purgeTrash).not.toHaveBeenCalled();
     fetchTrash.mockResolvedValue({ ok: true, page: { items: [], next_cursor: null } });
@@ -129,7 +130,8 @@ describe('the Trash', () => {
     purgeTrash.mockResolvedValue({ ok: true, purged: [ISSUE], more: false });
     const user = show(<TrashView workspace="acme" />);
     await user.click(await screen.findByRole('checkbox', { name: 'Select WEB-42' }));
-    await user.click(screen.getByRole('button', { name: 'Delete for good' }));
+    await user.click(screen.getByRole('button', { name: 'Trash actions' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Delete for good' }));
     const dialog = await screen.findByRole('alertdialog', { name: 'Delete 1 issue for good?' });
     await user.click(within(dialog).getByRole('button', { name: 'Delete for good' }));
     await waitFor(() => expect(purgeTrash).toHaveBeenCalledWith(id('1'), [ISSUE]));
@@ -149,7 +151,8 @@ describe('the Trash', () => {
       .mockResolvedValueOnce({ ok: true, purged: [], more: false });
     const user = show(<TrashView workspace="acme" />);
     await user.click(await screen.findByRole('checkbox', { name: 'Select all' }));
-    await user.click(screen.getByRole('button', { name: 'Delete for good' }));
+    await user.click(screen.getByRole('button', { name: 'Trash actions' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Delete for good' }));
     const dialog = await screen.findByRole('alertdialog', { name: 'Delete 201 issues for good?' });
     await user.click(within(dialog).getByRole('button', { name: 'Delete for good' }));
     await waitFor(() => expect(purgeTrash).toHaveBeenCalledTimes(2));

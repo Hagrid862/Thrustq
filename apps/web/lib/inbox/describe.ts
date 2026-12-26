@@ -5,9 +5,9 @@ import { isSystemNotification } from './filters';
 
 /**
  * What a notification says after who did it (P7): "commented", "replied", "reacted 👍", "assigned you", "mentioned you",
- * "Status: In Review".
+ * "set status to In Review".
  * The status is the one the change set (`data.to`, written by the server); a row whose `data` isn't that, which a
- * newer server could send, says "Status changed" rather than failing.
+ * newer server could send, says "changed the status" rather than failing.
  */
 export function notificationWhat(notification: Pick<SyncRow<'notification'>, 'type' | 'data'>): string {
   const labels: Record<Exclude<NotificationType, 'status_changed'>, string> = {
@@ -31,8 +31,8 @@ export function notificationWhat(notification: Pick<SyncRow<'notification'>, 'ty
   const to = issueStatusSchema.safeParse(notification.data.to);
   // The team's name (#714) where the notification has it.
   const { to_name: name } = notification.data;
-  if (typeof name === 'string' && name) return `Status: ${name}`;
-  return to.success ? `Status: ${statusNames[to.data as IssueStatus]}` : 'Status changed';
+  if (typeof name === 'string' && name) return `set status to ${name}`;
+  return to.success ? `set status to ${statusNames[to.data as IssueStatus]}` : 'changed the status';
 }
 
 const MINUTE = 60_000;
@@ -51,10 +51,10 @@ export function inboxTime(iso: string, now: Date = new Date()): string {
 
 /**
  * The row as one phrase, for the row's accessible name and the announcements: "Ada commented", "Ada assigned you",
- * and with a comma before a status, which isn't a verb: "Ada, Status: In Review".
+ * "Ada set status to In Review". A job's notice has no one behind it.
  */
 export function notificationPhrase(who: string, notification: Pick<SyncRow<'notification'>, 'type' | 'data'>): string {
   const what = notificationWhat(notification);
   if (isSystemNotification(notification.type)) return what;
-  return notification.type === 'status_changed' ? `${who}, ${what}` : `${who} ${what}`;
+  return `${who} ${what}`;
 }

@@ -70,8 +70,10 @@ describe('CycleView header', () => {
     for (const text of ['Web', 'Cycles', 'Cycle 2', 'Dec 14 – Dec 27', 'Current', '1 of 4 issues done']) {
       expect(title().textContent, text).toContain(text);
     }
-    // The visible text, apart from what only a screen reader gets.
-    expect(within(title()).getByText('1/4').textContent).toBe('1/4');
+    // The visible facts are in the summary over the list, with the way to the details.
+    const summary = screen.getByRole('region', { name: 'Cycle summary' });
+    for (const text of ['Current', 'Dec 14 – Dec 27', '1 of 4 done']) expect(summary.textContent).toContain(text);
+    expect(within(summary).getByRole('button', { name: 'Cycle details' })).toBeDefined();
     expect(within(title()).getByRole('link', { name: 'Web' }).getAttribute('href')).toBe(`/acme/team/${TEAM}`);
     expect(within(title()).getByRole('link', { name: 'Cycles' }).getAttribute('href')).toBe(
       `/acme/team/${TEAM}/cycles`,
@@ -85,19 +87,19 @@ describe('CycleView header', () => {
 
   it('counts for an owner what the member can’t see: the same cycle is 2 of 5', () => {
     open(2, { userId: ANA });
-    expect(within(title()).getByText('2/5')).toBeTruthy();
+    expect(screen.getByRole('region', { name: 'Cycle summary' }).textContent).toContain('2 of 5 done');
     expect(title().textContent).toContain('2 of 5 issues done');
   });
 
   it('has no "Current" on a past or an upcoming cycle, and no progress on one with nothing to do', () => {
     open(3);
     expect(title().textContent).not.toContain('Current');
-    expect(title().textContent).not.toMatch(/\d\/\d/);
+    expect(title().textContent).not.toContain('issues done');
     expect(title().textContent).toContain('Cycle 3');
     cleanup();
     open(1);
     expect(title().textContent).not.toContain('Current');
-    expect(within(title()).getByText('1/1')).toBeTruthy();
+    expect(title().textContent).toContain('1 of 1 issue done');
   });
 
   it('shows a cycle by its name when it has one', () => {

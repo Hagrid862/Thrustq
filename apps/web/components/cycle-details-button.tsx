@@ -5,11 +5,11 @@ import type { SyncRow } from '@thrustq/shared';
 import { useState } from 'react';
 import { safeReportError } from '../lib/report-error';
 import { toast } from '../lib/toast';
+import { Button } from './button';
 import type { CycleDetailsDialog } from './cycle-details-dialog';
-import { IconButton } from './icon-button';
 
 /**
- * Opens "Cycle details" from a cycle page's header. The dialog, with its chart and editor, is fetched on the first
+ * Opens "Cycle details" from a cycle page's summary. The dialog, with its chart and editor, is fetched on the first
  * click and is not part of the page's first load (#609).
  */
 export function CycleDetailsButton({ cycle }: { cycle: SyncRow<'cycle'> }) {
@@ -31,13 +31,9 @@ export function CycleDetailsButton({ cycle }: { cycle: SyncRow<'cycle'> }) {
 
   return (
     <>
-      <IconButton
-        icon={IconChartLine}
-        label="Cycle details"
-        aria-haspopup="dialog"
-        className="max-md:size-44"
-        onClick={show}
-      />
+      <Button icon={IconChartLine} aria-label="Cycle details" aria-haspopup="dialog" onClick={show}>
+        Details
+      </Button>
       {Loaded && <Loaded cycle={cycle} open={open} onOpenChange={setOpen} />}
     </>
   );

@@ -8,10 +8,15 @@ const dots: Record<ProjectHealth, string> = {
   off_track: 'bg-label-red',
 };
 
-/** A project's health: a dot and its name, so the color is never the only signal. */
+/** A project's health: a chip with a dot and its name, so the color is never the only signal. */
 export function HealthBadge({ health, className }: { health: ProjectHealth; className?: string }) {
   return (
-    <span className={cx('inline-flex shrink-0 items-center gap-6 text-small text-text-secondary', className)}>
+    <span
+      className={cx(
+        'inline-flex h-20 shrink-0 items-center gap-6 rounded-full border border-transparent bg-surface-chip px-8 text-small text-text-secondary',
+        className,
+      )}
+    >
       <span aria-hidden className={cx('size-8 shrink-0 rounded-full', dots[health])} />
       {healthNames[health]}
     </span>

@@ -1,5 +1,6 @@
 'use client';
 
+import { IconFilter2 } from '@tabler/icons-react';
 import { type SavedViewLayout, type SyncRow, sameDisplayOptions } from '@thrustq/shared';
 import { useRouter } from 'next/navigation';
 import { useMemo, useState } from 'react';
@@ -31,6 +32,7 @@ import { EmptyState } from './empty-state';
 import { FavoriteButton } from './favorite-button';
 import { FilterBar } from './filter-bar';
 import { FiltersLayout, FiltersPanel, focusFiltersToggle } from './filters-panel';
+import { Icon } from './icon';
 import { IssueList } from './issue-list';
 import { LazyIssueBoard } from './lazy-issue-board';
 import { ListActions } from './list-actions';
@@ -271,9 +273,15 @@ function SavedViewBody({
         />
       }
     >
-      {/* The header shows only the view's name (prototypes.md, "Filters and saved views"). */}
+      {/* The header shows only the view's name (prototypes.md, "Filters and saved views"), after the mark the sidebar
+          gives a view, so it doesn't read as any list. */}
       <ShellHeader
-        title={view.name}
+        title={
+          <>
+            <Icon as={IconFilter2} className="mr-8 inline-block align-text-bottom text-text-tertiary max-md:hidden" />
+            {view.name}
+          </>
+        }
         views={<ProjectViews layout={layout} onLayoutChange={setLayout} />}
         actions={toolbar}
       />

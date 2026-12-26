@@ -2,7 +2,14 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { isInboxFiltering, NO_INBOX_FILTERS } from '../lib/inbox/filters';
-import { useInboxClock, useInboxFilterOptions, useInboxIds, useUnreadInboxCount } from '../lib/inbox/use-inbox';
+import type { InboxSection } from '../lib/inbox/sections';
+import {
+  useInboxClock,
+  useInboxFilterOptions,
+  useInboxIds,
+  useInboxSections,
+  useUnreadInboxCount,
+} from '../lib/inbox/use-inbox';
 import { useInboxActions } from '../lib/inbox/use-inbox-actions';
 import { useInboxFilters } from '../lib/inbox/use-inbox-filters';
 import { useWindowedRange } from '../lib/list/use-windowed-range';
@@ -24,28 +31,46 @@ import { ListStateBody } from './list-state-body';
 import { ShellContent } from './shell-content';
 import { ShellHeader } from './shell-header';
 
-/** A row is `h-row` (`size/row`, 36) and `max-md:h-44` on phones (layout.md): the CSS and these must agree. */
+/** A row is `h-row` (`size/row`, 36) and `max-md:h-56` on phones, a date heading `h-32`: the CSS and these must agree. */
 const ROW_HEIGHT = 36;
-const PHONE_ROW_HEIGHT = 44;
+const PHONE_ROW_HEIGHT = 56;
+const HEADING_HEIGHT = 32;
 
-/** The rows are one flat run of one height: the top of row `i` is `i` times it. */
-function rowLayout(count: number, height: number): ListLayout {
-  return { offsets: Array.from({ length: count + 1 }, (_, index) => index * height) };
+type Item = { heading: InboxSection } | { id: string };
+
+/** The rows as one flat sequence, each date group's heading before its first row. */
+function withHeadings(ids: readonly string[], sections: readonly InboxSection[]): Item[] {
+  const items: Item[] = [];
+  for (const [index, id] of ids.entries()) {
+    const section = sections[index];
+    if (section && section !== sections[index - 1]) items.push({ heading: section });
+    items.push({ id });
+  }
+  return items;
+}
+
+function itemLayout(items: readonly Item[], rowHeight: number): ListLayout {
+  const offsets = [0];
+  for (const item of items) offsets.push((offsets.at(-1) ?? 0) + ('id' in item ? rowHeight : HEADING_HEIGHT));
+  return { offsets };
 }
 
 type ListProps = {
   workspace: string;
   ids: readonly string[];
+  /** The date group of each, in the same order. */
+  sections: readonly InboxSection[];
   /** Asks until when to snooze the notification. Stable. */
   onSnooze: (notificationId: string) => void;
   onSelectedChange: (notificationId: string | null) => void;
 };
 
-function InboxList({ workspace, ids, onSnooze, onSelectedChange }: ListProps) {
+function InboxList({ workspace, ids, sections, onSnooze, onSelectedChange }: ListProps) {
   const actions = useInboxActions();
   const now = useInboxClock(useSyncIdentity()?.userId);
   const phone = usePhone();
-  const layout = useMemo(() => rowLayout(ids.length, phone ? PHONE_ROW_HEIGHT : ROW_HEIGHT), [ids.length, phone]);
+  const items = useMemo(() => withHeadings(ids, sections), [ids, sections]);
+  const layout = useMemo(() => itemLayout(items, phone ? PHONE_ROW_HEIGHT : ROW_HEIGHT), [items, phone]);
   const { ref, range } = useWindowedRange<HTMLDivElement>(layout);
   const columns = useMemo(() => [ids], [ids]);
 
@@ -59,7 +84,8 @@ function InboxList({ workspace, ids, onSnooze, onSelectedChange }: ListProps) {
     [ref],
   );
   const selection = useSelection({ kind: 'list', columns, onOpen: openRow, memoryKey: `inbox:${workspace}` });
-  const selected = useRow('notification', selection.selectedId);
+  const selectedId = selection.selectedId;
+  const selected = useRow('notification', selectedId);
   useShortcut(
     'inbox.toggle-read',
     () => {
@@ -87,13 +113,12 @@ function InboxList({ workspace, ids, onSnooze, onSelectedChange }: ListProps) {
     },
     { enabled: selected !== undefined && canEdit },
   );
-  const selectedId = selection.selectedId;
   useEffect(() => onSelectedChange(selectedId), [selectedId, onSelectedChange]);
   const select = selection.select;
   const elementOf = selection.elementOf;
 
-  const pinned = selection.selectedId === null ? null : ids.indexOf(selection.selectedId);
-  const runs = drawnRuns(range, ids.length, pinned === -1 ? null : pinned);
+  const pinned = selection.selectedId === null ? -1 : items.findIndex((item) => 'id' in item && item.id === selectedId);
+  const runs = drawnRuns(range, items.length, pinned === -1 ? null : pinned);
   const children = [];
   let drawnUpTo = 0;
   for (const [index, run] of runs.entries()) {
@@ -104,22 +129,31 @@ function InboxList({ workspace, ids, onSnooze, onSelectedChange }: ListProps) {
         style={{ height: offsetAt(layout, run.start) - offsetAt(layout, drawnUpTo) }}
       />,
     );
-    for (const notificationId of ids.slice(run.start, run.end)) {
+    for (const item of items.slice(run.start, run.end)) {
       children.push(
-        <InboxRow
-          key={notificationId}
-          notificationId={notificationId}
-          workspace={workspace}
-          now={now}
-          item={selection.itemProps(notificationId)}
-          onOpen={markRead}
-        />,
+        'id' in item ? (
+          <InboxRow
+            key={item.id}
+            notificationId={item.id}
+            workspace={workspace}
+            now={now}
+            item={selection.itemProps(item.id)}
+            onOpen={markRead}
+          />
+        ) : (
+          <h2
+            key={`heading:${item.heading}`}
+            className="m-0 flex h-32 items-center rounded-8 bg-surface-group-header px-16 text-small-medium text-text-tertiary"
+          >
+            {item.heading}
+          </h2>
+        ),
       );
     }
     drawnUpTo = run.end;
   }
   children.push(
-    <div key="gap:end" aria-hidden style={{ height: offsetAt(layout, ids.length) - offsetAt(layout, drawnUpTo) }} />,
+    <div key="gap:end" aria-hidden style={{ height: offsetAt(layout, items.length) - offsetAt(layout, drawnUpTo) }} />,
   );
   return (
     <InboxContextMenu
@@ -157,6 +191,7 @@ export function InboxView({ workspace }: { workspace: string }) {
   const filterOptions = useInboxFilterOptions(userId);
   const filtering = isInboxFiltering(filters);
   const ids = useInboxIds(userId, filtering ? filters : undefined);
+  const sections = useInboxSections(userId, filtering ? filters : undefined);
   const unread = useUnreadInboxCount(userId);
   const { canEdit, markAllRead, snooze, remove, removeAll } = useInboxActions();
   const markAll = { visible: canEdit && unread > 0, run: markAllRead };
@@ -206,7 +241,15 @@ export function InboxView({ workspace }: { workspace: string }) {
       <ShellContent>
         <ListStateBody
           state={kind}
-          list={<InboxList workspace={workspace} ids={ids} onSnooze={setSnoozing} onSelectedChange={setSelectedId} />}
+          list={
+            <InboxList
+              workspace={workspace}
+              ids={ids}
+              sections={sections}
+              onSnooze={setSnoozing}
+              onSelectedChange={setSelectedId}
+            />
+          }
           empty={<EmptyState kind="inbox" />}
           onClearFilters={() => setFilters(NO_INBOX_FILTERS)}
           noResults="No notifications match these filters."

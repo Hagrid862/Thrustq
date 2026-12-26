@@ -1,7 +1,8 @@
 'use client';
 
+import { IconDots, IconTrash } from '@tabler/icons-react';
 import { TRASH_PURGE_MAX, type TrashedIssue } from '@thrustq/shared';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { announce } from '../lib/announce';
 import { issuesText } from '../lib/issue/bulk';
 import { fetchTrash, purgeTrash, trashNote } from '../lib/issue/trash';
@@ -15,8 +16,10 @@ import { Button } from './button';
 import { Checkbox } from './checkbox';
 import { ConfirmDialog } from './confirm-dialog';
 import { EmptyState } from './empty-state';
+import { IconButton } from './icon-button';
 import { KeptIssueRow } from './kept-issue-row';
 import { KeptIssuesHeader } from './kept-issues-header';
+import { DropdownMenu } from './menu';
 import { ShellContent } from './shell-content';
 import { SkeletonList } from './skeleton-list';
 
@@ -47,6 +50,7 @@ export function TrashView({ workspace }: { workspace: string }) {
   const [attempt, setAttempt] = useState(0);
   const [marked, setMarked] = useState<ReadonlySet<string>>(new Set());
   const [purging, setPurging] = useState<Purging | null>(null);
+  const moreButton = useRef<HTMLButtonElement>(null);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: `pushed`, `online` and `attempt` say when to read again.
   useEffect(() => {
@@ -147,6 +151,19 @@ export function TrashView({ workspace }: { workspace: string }) {
     'aria-disabled': unavailable || undefined,
     title: unavailable ? needsConnection : undefined,
   } as const;
+  const purgeItem = (id: string, label: string, target: Purging) => ({
+    id,
+    label,
+    icon: IconTrash,
+    tone: 'danger' as const,
+    disabled: unavailable,
+    disabledReason: unavailable ? needsConnection : undefined,
+    onSelect: () => setPurging(target),
+  });
+  const purgeItems = [
+    ...(chosen.length > 0 ? [purgeItem('chosen', 'Delete for good', { ids: chosen })] : []),
+    purgeItem('all', 'Empty trash', 'all'),
+  ];
   const purgeTitle =
     purging === 'all' || purging === null ? 'Empty the trash?' : `Delete ${issuesText(purging.ids.length)} for good?`;
   return (
@@ -163,13 +180,13 @@ export function TrashView({ workspace }: { workspace: string }) {
           <EmptyState kind="trash" />
         ) : (
           <div className="flex flex-col gap-8">
-            <div className="flex min-h-row flex-wrap items-center gap-8 px-16 max-md:gap-y-20">
+            <div className="flex min-h-row flex-wrap items-center gap-8 rounded-8 bg-surface-group-header pr-8 pl-16 max-md:min-h-44">
               <Checkbox
                 label={chosen.length === 0 ? 'Select all' : `${chosen.length} selected`}
                 checked={chosen.length === items.length}
                 onChange={(event) => setMarked(new Set(event.target.checked ? items.map((item) => item.id) : []))}
               />
-              <div className="ml-auto flex flex-wrap justify-end gap-8 max-md:gap-y-20">
+              <div className="ml-auto flex items-center gap-8">
                 {chosen.length > 0 && (
                   <Button
                     variant="secondary"
@@ -182,15 +199,21 @@ export function TrashView({ workspace }: { workspace: string }) {
                     Restore selected
                   </Button>
                 )}
-                {isOwner && chosen.length > 0 && (
-                  <Button variant="danger-text" size="small" {...inert} onClick={() => setPurging({ ids: chosen })}>
-                    Delete for good
-                  </Button>
-                )}
                 {isOwner && (
-                  <Button variant="danger-text" size="small" {...inert} onClick={() => setPurging('all')}>
-                    Empty trash
-                  </Button>
+                  <DropdownMenu
+                    label="Trash actions"
+                    align="end"
+                    items={purgeItems}
+                    trigger={
+                      <IconButton
+                        ref={moreButton}
+                        icon={IconDots}
+                        label="Trash actions"
+                        aria-haspopup="menu"
+                        className="max-md:size-44"
+                      />
+                    }
+                  />
                 )}
               </div>
             </div>
@@ -252,6 +275,7 @@ export function TrashView({ workspace }: { workspace: string }) {
         title={purgeTitle}
         confirmLabel={purging === 'all' || purging === null ? 'Empty trash' : 'Delete for good'}
         unavailable={unavailable ? needsConnection : undefined}
+        returnFocus={moreButton}
         onConfirm={() => (purging ? purge(purging) : undefined)}
       >
         {purging === 'all' || purging === null

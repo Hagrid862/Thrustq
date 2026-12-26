@@ -5,33 +5,17 @@ import Link from 'next/link';
 import { cx } from '../lib/cx';
 import { cycleRange, cycleStage, todayOf } from '../lib/cycle/cycles';
 import { useNow } from '../lib/issue/use-now';
-import { projectProgressLabel, projectProgressText } from '../lib/project/progress';
+import { pointsLabel, projectProgressLabel } from '../lib/project/progress';
 import { routes } from '../lib/routes';
-import { useCycleProgress } from '../lib/store';
+import { useCyclePoints, useCycleProgress } from '../lib/store';
 import { useSyncIdentity } from '../lib/sync/provider';
+import { CycleDetailsButton } from './cycle-details-button';
+import { ProgressBar } from './progress-bar';
 
 /** Done out of total of the cycle's issues that the person can see (P2). */
 export function useViewerCycleProgress(cycleId: string) {
   const viewerId = useSyncIdentity()?.userId;
   return useCycleProgress(cycleId, viewerId);
-}
-
-/**
- * A cycle's progress as the cycle pages write it: done out of total, the project's rule (F20, #205), counting only the
- * issues the person can see (P2). "3/7" for the eye, the sentence for a screen reader. Nothing shows for a cycle with
- * no issue to do, as for a project.
- */
-export function CycleProgress({ cycleId, className }: { cycleId: string; className?: string }) {
-  const progress = useViewerCycleProgress(cycleId);
-  if (progress.total === 0) return null;
-  return (
-    <>
-      <span aria-hidden className={className ?? 'ml-8 shrink-0 text-small text-text-tertiary tabular-nums'}>
-        {projectProgressText(progress)}
-      </span>
-      <span className="sr-only">, {projectProgressLabel(progress)}</span>
-    </>
-  );
 }
 
 type Props = {
@@ -40,15 +24,56 @@ type Props = {
   cycle: Pick<SyncRow<'cycle'>, 'id' | 'number' | 'name' | 'starts_on' | 'ends_on'>;
 };
 
+const stageNames = { current: 'Current', upcoming: 'Upcoming', past: 'Past' } as const;
+
 /**
- * "Team / Cycles / Cycle 5" with the cycle's dates ("Dec 14 – Dec 27", "Current" while it runs) and its progress after
- * it (#427, layout.md, header contents). It is the page's `h1`: the team links to its list, "Cycles" to the cycles
+ * The facts of a cycle over its list, on every device: whether it runs, its dates, how much of it is done, and the way
+ * to its details. The progress counts only the issues the person can see (P2), the project's rule (F20, #205); nothing
+ * of it shows for a cycle with no issue to do.
+ */
+export function CycleSummary({ cycle }: { cycle: SyncRow<'cycle'> }) {
+  const today = todayOf(useNow());
+  const stage = cycleStage(cycle, today);
+  const progress = useViewerCycleProgress(cycle.id);
+  const points = useCyclePoints(cycle.id, useSyncIdentity()?.userId);
+  return (
+    <section
+      aria-label="Cycle summary"
+      className="flex shrink-0 flex-wrap items-center gap-x-12 gap-y-8 px-16 pt-12 pb-4 text-small text-text-secondary"
+    >
+      <span className="inline-flex h-20 shrink-0 items-center rounded-full bg-surface-chip px-8 text-text-primary">
+        {stageNames[stage]}
+      </span>
+      <span className="tabular-nums">{cycleRange(cycle, today)}</span>
+      {progress.total > 0 && (
+        <span className="flex items-center gap-8 tabular-nums max-md:order-1">
+          <ProgressBar done={progress.done} total={progress.total} className="w-120 max-md:w-64" />
+          {progress.done} of {progress.total} done
+        </span>
+      )}
+      {/* The unfinished issues of a past cycle have moved on, so only what it completed still adds up. */}
+      {points && (
+        <span className="tabular-nums max-md:order-1">
+          {stage === 'past' ? `${points.done} point${points.done === 1 ? '' : 's'} done` : pointsLabel(points)}
+        </span>
+      )}
+      <span className="ml-auto">
+        <CycleDetailsButton cycle={cycle} />
+      </span>
+    </section>
+  );
+}
+
+/**
+ * "Team / Cycles / Cycle 5", with the cycle's dates, "Current" while it runs and its progress read after it (#427,
+ * layout.md, header contents). It is the page's `h1`: the team links to its list, "Cycles" to the cycles
  * page, the cycle is the page itself. One flex row, like a project's breadcrumb, so on a narrow header the names shorten.
- * Below `xl` the dates, "Current" and the progress are for screen readers only, so the names have the header's room.
+
  */
 export function CycleBreadcrumb({ workspace, team, cycle }: Props) {
   const today = todayOf(useNow());
   const current = cycleStage(cycle, today) === 'current';
+  const progress = useViewerCycleProgress(cycle.id);
   const link =
     '-mx-4 -my-2 min-w-0 truncate rounded-4 px-4 py-2 text-text-tertiary -outline-offset-2 hover:text-text-secondary max-md:-mx-6 max-md:-my-12 max-md:px-6 max-md:py-12';
   const divider = 'shrink-0 px-6 text-text-tertiary';
@@ -88,21 +113,12 @@ export function CycleBreadcrumb({ workspace, team, cycle }: Props) {
       >
         {cycleLabel(cycle)}
       </span>
-      <span className="sr-only">, </span>
-      <span className="ml-8 shrink-0 text-small text-text-tertiary max-xl:hidden">{cycleRange(cycle, today)}</span>
-      <span className="sr-only xl:hidden">{cycleRange(cycle, today)}</span>
-      {current && (
-        <>
-          <span aria-hidden className="ml-8 shrink-0 text-small text-accent-text max-xl:hidden">
-            Current
-          </span>
-          <span className="sr-only">, Current</span>
-        </>
-      )}
-      <CycleProgress
-        cycleId={cycle.id}
-        className="ml-8 shrink-0 text-small text-text-tertiary tabular-nums max-xl:hidden"
-      />
+      {/* Seen in the summary over the list (`CycleSummary`); the page's title still says them. */}
+      <span className="sr-only">
+        , {cycleRange(cycle, today)}
+        {current && ', Current'}
+        {progress.total > 0 && `, ${projectProgressLabel(progress)}`}
+      </span>
     </span>
   );
 }

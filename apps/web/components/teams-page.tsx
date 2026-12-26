@@ -1,28 +1,51 @@
 'use client';
 
-import { IconLock, IconPlus, IconSettings } from '@tabler/icons-react';
+import { IconLock, IconPlus, IconSettings, IconUsers } from '@tabler/icons-react';
 import { isWorkspaceAdmin, type SyncRow } from '@thrustq/shared';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useRef, useState } from 'react';
 import { cx } from '../lib/cx';
 import { routes } from '../lib/routes';
-import { selectTeamMembers, selectVisibleTeams, useQuery, useStoreStatus, useWorkspaceRole } from '../lib/store';
+import {
+  canSeeProject,
+  personLabel,
+  selectProjectsOf,
+  selectTeamMembers,
+  selectVisibleTeams,
+  useQuery,
+  useStoreStatus,
+  useWorkspaceRole,
+} from '../lib/store';
 import { useConnectionGuard, useSyncEngine, useSyncIdentity, useSyncStatus } from '../lib/sync/provider';
 import { changeTeamAccess, leaveTeamText } from '../lib/team/access';
 import { nestTeams } from '../lib/team/tree';
 import { toast } from '../lib/toast';
+import { Avatar } from './avatar';
 import { Button } from './button';
 import { ConfirmDialog } from './confirm-dialog';
+import { EmptyBody } from './empty-state';
 import { Icon } from './icon';
 import { LazyCreateTeamDialog } from './lazy-create-dialogs';
+import { listHeadClass } from './list-head';
 import { ShellContent } from './shell-content';
 import { ShellHeader } from './shell-header';
 import { ShellPlaceholder } from './shell-placeholder';
 
 const TITLE = 'Teams';
 
-type Row = { team: SyncRow<'team'>; sub: boolean; members: number; joined: boolean; subTeamsJoined: boolean };
+type Row = {
+  team: SyncRow<'team'>;
+  sub: boolean;
+  members: readonly { id: string; name: string }[];
+  /** The team's live projects the person can see. */
+  projects: number;
+  joined: boolean;
+  subTeamsJoined: boolean;
+};
+
+/** The columns from `md`: name, access, members, projects, actions. The headings and every row share them. */
+const columns = 'md:grid md:grid-cols-[minmax(0,1fr)_96px_160px_80px_104px] md:items-center md:gap-12';
 
 /**
  * The teams page (#715): every team the person can see, sub-teams under their parent, with Join on a public team they
@@ -37,13 +60,22 @@ export function TeamsPage({ workspace }: { workspace: string }) {
   const role = useWorkspaceRole(identity?.userId);
   const rows = useQuery(`teams-page:${userId}`, (query): Row[] => {
     const teams = selectVisibleTeams(query, userId).map((team) => {
-      const members = selectTeamMembers(query, team.id);
-      return { ...team, count: members.length, joined: members.some((user) => user.id === userId) };
+      const people = selectTeamMembers(query, team.id);
+      const projects = selectProjectsOf(query, team.id).filter((project) =>
+        canSeeProject(query, project, userId, role),
+      );
+      return {
+        ...team,
+        people: people.map((user) => ({ id: user.id, name: personLabel(user) })),
+        projects: projects.length,
+        joined: people.some((user) => user.id === userId),
+      };
     });
     return nestTeams(teams).map(({ team, sub }) => ({
       team,
       sub,
-      members: team.count,
+      members: team.people,
+      projects: team.projects,
       joined: team.joined,
       subTeamsJoined: teams.some((other) => other.parent_id === team.id && other.joined),
     }));
@@ -60,22 +92,31 @@ export function TeamsPage({ workspace }: { workspace: string }) {
       <ShellHeader title={TITLE} actions={manages ? <NewTeam workspace={workspace} /> : undefined} />
       <ShellContent>
         {rows.length === 0 ? (
-          <p className="px-16 py-12 text-body text-text-tertiary">
-            You're not in a team yet. Ask an owner or admin to add you.
-          </p>
+          <div className="flex min-h-full items-center justify-center p-16">
+            <EmptyBody icon={IconUsers} sentence="You're not in a team yet. Ask an owner or admin to add you." />
+          </div>
         ) : (
-          <ul aria-label={TITLE} className="flex max-w-760 flex-col gap-2">
-            {rows.map((row) => (
-              <TeamRow
-                key={row.team.id}
-                workspace={workspace}
-                row={row}
-                guest={role === 'guest'}
-                owner={role === 'owner'}
-                manages={manages}
-              />
-            ))}
-          </ul>
+          <div className="flex flex-col gap-2 p-8">
+            {/* Seen only: every row says these words itself. */}
+            <div aria-hidden className={cx(listHeadClass, columns, 'hidden rounded-8 px-8')}>
+              <span>Name</span>
+              <span>Access</span>
+              <span>Members</span>
+              <span>Projects</span>
+            </div>
+            <ul aria-label={TITLE} className="m-0 flex list-none flex-col gap-2 p-0">
+              {rows.map((row) => (
+                <TeamRow
+                  key={row.team.id}
+                  workspace={workspace}
+                  row={row}
+                  guest={role === 'guest'}
+                  owner={role === 'owner'}
+                  manages={manages}
+                />
+              ))}
+            </ul>
+          </div>
         )}
       </ShellContent>
     </>
@@ -84,7 +125,7 @@ export function TeamsPage({ workspace }: { workspace: string }) {
 
 function TeamRow({
   workspace,
-  row: { team, sub, members, joined, subTeamsJoined },
+  row: { team, sub, members, projects, joined, subTeamsJoined },
   guest,
   owner,
   manages,
@@ -115,52 +156,71 @@ function TeamRow({
   return (
     <li
       aria-label={team.name}
-      className={cx('flex min-h-44 items-center gap-12 rounded-8 px-16 hover:bg-surface-hover', sub && 'ml-24')}
+      className={cx(columns, 'flex min-h-48 items-center gap-12 rounded-8 px-8 py-4 hover:bg-surface-hover')}
     >
-      <div className="flex min-w-0 flex-1 items-center gap-8">
-        <Link
-          href={routes.team(workspace, team.id)}
-          className="touch-target min-w-0 rounded-4 text-body text-text-primary focus-visible:outline-2 focus-visible:outline-accent-focus focus-visible:outline-solid"
-        >
-          {/* Cut short here: an `overflow` on the link would clip its touch target. */}
-          <span className="block truncate">{team.name}</span>
-        </Link>
-        {team.access === 'private' && (
-          <>
-            <Icon as={IconLock} className="shrink-0 text-text-tertiary" />
-            <span className="sr-only">, private</span>
-          </>
-        )}
-        {sub && <span className="sr-only">, sub-team</span>}
-        <span className="shrink-0 text-small text-text-tertiary">
-          {members === 1 ? '1 member' : `${members} members`}
+      {/* On a phone the access and the counts are the name's second line; from `md` each has its column. */}
+      <div className="flex min-w-0 flex-1 flex-col gap-2 md:contents">
+        <span className={cx('flex min-w-0 items-center gap-8', sub && 'pl-24')}>
+          <Link
+            href={routes.team(workspace, team.id)}
+            className="touch-target min-w-0 rounded-4 text-body text-text-primary focus-visible:outline-2 focus-visible:outline-accent-focus focus-visible:outline-solid"
+          >
+            {/* Cut short here: an `overflow` on the link would clip its touch target. */}
+            <span className="block truncate">{team.name}</span>
+          </Link>
+          {sub && <span className="sr-only">, sub-team</span>}
+        </span>
+        <span className="flex flex-wrap items-center gap-x-8 gap-y-2 text-small text-text-secondary md:contents">
+          <span className="md:justify-self-start">
+            <span className="inline-flex h-20 items-center gap-4 rounded-full border border-transparent bg-surface-chip px-8">
+              {team.access === 'private' && <Icon as={IconLock} size={14} className="shrink-0 text-text-tertiary" />}
+              {team.access === 'private' ? 'Private' : 'Public'}
+            </span>
+          </span>
+          <span className="flex min-w-0 items-center gap-8">
+            {members.length > 0 && (
+              <span aria-hidden className="flex shrink-0 gap-2">
+                {members.slice(0, 3).map((member) => (
+                  <Avatar key={member.id} name={member.name} userId={member.id} size={18} />
+                ))}
+              </span>
+            )}
+            <span>{members.length === 1 ? '1 member' : `${members.length} members`}</span>
+          </span>
+          <span>
+            {projects}
+            <span className="md:sr-only"> {projects === 1 ? 'project' : 'projects'}</span>
+          </span>
         </span>
       </div>
-      {(joined || joinable) && (
-        <Button
-          ref={button}
-          size="small"
-          aria-label={joined ? `Leave ${team.name}` : `Join ${team.name}`}
-          aria-disabled={inert || undefined}
-          aria-busy={busy || undefined}
-          onClick={() => {
-            if (inert) return;
-            if (joined) setLeaving(true);
-            else void change('team.join', `You joined ${team.name}.`);
-          }}
-        >
-          {joined ? 'Leave' : 'Join'}
-        </Button>
-      )}
-      {manages && (
-        <Link
-          href={routes.teamSettings(workspace, team.id)}
-          aria-label={`Settings of ${team.name}`}
-          className="grid size-24 shrink-0 place-items-center rounded-8 text-text-tertiary hover:text-text-secondary focus-visible:outline-2 focus-visible:outline-accent-focus focus-visible:outline-solid max-md:size-44"
-        >
-          <Icon as={IconSettings} />
-        </Link>
-      )}
+      <span className="flex shrink-0 items-center justify-end gap-4">
+        {(joined || joinable) && (
+          <Button
+            ref={button}
+            variant="text"
+            size="small"
+            aria-label={joined ? `Leave ${team.name}` : `Join ${team.name}`}
+            aria-disabled={inert || undefined}
+            aria-busy={busy || undefined}
+            onClick={() => {
+              if (inert) return;
+              if (joined) setLeaving(true);
+              else void change('team.join', `You joined ${team.name}.`);
+            }}
+          >
+            {joined ? 'Leave' : 'Join'}
+          </Button>
+        )}
+        {manages && (
+          <Link
+            href={routes.teamSettings(workspace, team.id)}
+            aria-label={`Settings of ${team.name}`}
+            className="grid size-24 shrink-0 place-items-center rounded-8 text-text-tertiary hover:bg-surface-chip hover:text-text-secondary focus-visible:outline-2 focus-visible:outline-accent-focus focus-visible:outline-solid max-md:size-44"
+          >
+            <Icon as={IconSettings} />
+          </Link>
+        )}
+      </span>
       {leaving && (
         <ConfirmDialog
           tone="danger"

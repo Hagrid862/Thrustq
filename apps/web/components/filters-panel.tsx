@@ -164,8 +164,7 @@ function PanelContent({
   const groupCount = state.filters.groups?.length ?? 0;
   return (
     <>
-      {/* On the card the header's right edge is the sections' own: no extra inset there. */}
-      <div className={cx('flex h-36 shrink-0 items-center gap-8 pl-8 max-md:h-48', overlay && 'pr-2')}>
+      <div className="flex h-36 shrink-0 items-center gap-8 pr-2 pl-8 max-md:h-48">
         <h2 className="m-0 min-w-0 flex-1 truncate text-header-title text-text-primary">Filters</h2>
         {state.active && (
           <Button
@@ -181,7 +180,16 @@ function PanelContent({
             Clear filters
           </Button>
         )}
-        {overlay && <IconButton icon={IconX} label="Close filters" onClick={onClose} className="max-md:size-44" />}
+        <IconButton
+          icon={IconX}
+          label="Close filters"
+          onClick={() => {
+            onClose();
+            // The overlay's dialog gives focus back itself; the card goes with its button.
+            if (!overlay) focusFiltersToggle();
+          }}
+          className="max-md:size-44"
+        />
       </div>
       <div className="flex shrink-0 items-center gap-8 pr-8 pl-8 pb-4">
         <SegmentedControl

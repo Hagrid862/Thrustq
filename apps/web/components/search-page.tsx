@@ -1,10 +1,11 @@
 'use client';
 
-import { IconClockHour4, IconX } from '@tabler/icons-react';
+import { IconClockHour4, IconFilterOff, IconSearch, IconSearchOff, IconX } from '@tabler/icons-react';
 import { hasIssueNumber } from '@thrustq/shared';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { type KeyboardEvent, type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
+import { cx } from '../lib/cx';
 import { type DocumentHit, searchDocuments } from '../lib/document/documents';
 import { filtersKey } from '../lib/filters/model';
 import { useFiltersPanel } from '../lib/filters/use-filters-panel';
@@ -25,6 +26,7 @@ import { useQuery, useStoreStatus } from '../lib/store';
 import { useSyncIdentity, useSyncStatus } from '../lib/sync/provider';
 import { Button } from './button';
 import { DocumentGlyph } from './document-glyph';
+import { EmptyBody } from './empty-state';
 import { FilterBar } from './filter-bar';
 import { FilterToggle } from './filter-toggle';
 import { FiltersLayout, FiltersPanel } from './filters-panel';
@@ -84,8 +86,14 @@ function useSearchText(): [string, (text: string) => void, () => void] {
 /** How many documents the page lists: more, and the person types on. */
 const DOCUMENT_LIMIT = 10;
 
+/**
+ * Every result is one row of one height with the same columns: a glyph, the ID (an issue's key, a project's prefix,
+ * empty for a document), the title with its snippet under it, and where it lives.
+ */
 const resultLink =
-  'flex min-h-row w-full items-center gap-8 rounded-8 px-16 py-6 text-body text-text-primary -outline-offset-2 hover:bg-surface-hover max-md:min-h-44';
+  'flex h-48 w-full items-center gap-8 rounded-8 px-16 text-body text-text-primary -outline-offset-2 hover:bg-surface-hover';
+const idColumn = 'w-col-id shrink-0 truncate text-small text-text-tertiary';
+const placeColumn = 'max-w-160 shrink-0 truncate text-small text-text-tertiary max-md:hidden';
 
 function IssueResult({ hit, workspace, onOpen }: { hit: IssueHit; workspace: string; onOpen: () => void }) {
   const { issue, project, key, movedFrom, match, titleRanges } = hit;
@@ -98,7 +106,7 @@ function IssueResult({ hit, workspace, onOpen }: { hit: IssueHit; workspace: str
         className={resultLink}
       >
         <IssueStatusIcon issue={issue} />
-        <span className="w-col-id shrink-0 truncate text-small text-text-tertiary">{movedFrom ?? key}</span>
+        <span className={idColumn}>{movedFrom ?? key}</span>
         <span className="flex min-w-0 flex-1 flex-col">
           <span className="truncate">
             <HighlightedText text={issue.title} ranges={titleRanges} />
@@ -116,7 +124,7 @@ function IssueResult({ hit, workspace, onOpen }: { hit: IssueHit; workspace: str
             </span>
           )}
         </span>
-        <span className="max-w-160 shrink-0 truncate text-small text-text-tertiary max-md:hidden">{project.name}</span>
+        <span className={placeColumn}>{project.name}</span>
       </Link>
     </li>
   );
@@ -127,13 +135,14 @@ function ProjectResult({ hit, workspace, onOpen }: { hit: ProjectHit; workspace:
   return (
     <li>
       <Link data-result href={routes.project(workspace, project.prefix)} onClick={onOpen} className={resultLink}>
-        <ProjectGlyph project={project} />
+        <span className="flex w-14 shrink-0 justify-center">
+          <ProjectGlyph project={project} />
+        </span>
+        <span className={idColumn}>{project.prefix}</span>
         <span className="min-w-0 flex-1 truncate">
           <HighlightedText text={project.name} ranges={nameRanges} />
         </span>
-        <span className="shrink-0 text-small text-text-tertiary">
-          {project.archived_at === null ? teamName : 'Archived'}
-        </span>
+        <span className={cx(placeColumn, 'max-md:block')}>{project.archived_at === null ? teamName : 'Archived'}</span>
       </Link>
     </li>
   );
@@ -144,7 +153,10 @@ function DocumentResult({ hit, workspace, onOpen }: { hit: DocumentHit; workspac
   return (
     <li>
       <Link data-result href={routes.document(workspace, document.id)} onClick={onOpen} className={resultLink}>
-        <DocumentGlyph document={document} />
+        <span className="flex w-14 shrink-0 justify-center">
+          <DocumentGlyph document={document} />
+        </span>
+        <span aria-hidden className="w-col-id shrink-0" />
         <span className="flex min-w-0 flex-1 flex-col">
           <span className="truncate">
             <HighlightedText text={document.title} ranges={titleRanges} />
@@ -155,18 +167,32 @@ function DocumentResult({ hit, workspace, onOpen }: { hit: DocumentHit; workspac
             </span>
           )}
         </span>
-        <span className="max-w-160 shrink-0 truncate text-small text-text-tertiary max-md:hidden">{place}</span>
+        <span className={placeColumn}>{place}</span>
       </Link>
     </li>
   );
 }
 
-function Section({ title, action, children }: { title: string; action?: ReactNode; children: ReactNode }) {
+function Section({
+  title,
+  count,
+  action,
+  children,
+}: {
+  title: string;
+  /** How many there are, beside the title as on an issue group's header. */
+  count?: number;
+  action?: ReactNode;
+  children: ReactNode;
+}) {
   return (
-    <section aria-label={title} className="flex flex-col pt-8">
+    <section aria-label={title} className="flex flex-col gap-2 pt-8">
       {/* The group band of the issue list. */}
       <div className="flex h-32 items-center justify-between gap-8 rounded-8 bg-surface-group-header pr-16 pl-16">
-        <h2 className="m-0 text-body-medium text-text-primary">{title}</h2>
+        <div className="flex items-center gap-8">
+          <h2 className="m-0 text-body-medium text-text-primary">{title}</h2>
+          {count !== undefined && <span className="text-small text-text-tertiary tabular-nums">{count}</span>}
+        </div>
         {action}
       </div>
       <ul className="m-0 flex list-none flex-col p-0">{children}</ul>
@@ -185,9 +211,10 @@ function RecentSearches({ owner, onChoose, onRemoved }: RecentProps) {
   const recent = useRecentSearches(owner);
   if (recent.length === 0) {
     return (
-      <p className="m-0 px-16 py-12 text-body text-text-tertiary">
-        Search issues and projects by title, ID, description or comment, or filter the issues.
-      </p>
+      <EmptyBody
+        icon={IconSearch}
+        sentence="Search issues and projects by title, ID, description or comment, or filter the issues."
+      />
     );
   }
   return (
@@ -318,12 +345,13 @@ export function SearchPage({ workspace }: { workspace: string }) {
     >
       <ShellHeader
         title="Search"
+        search={false}
         actions={
           <FilterToggle
             onClick={panel.toggle}
             count={filterState.count}
             pressed={panel.open}
-            active={panel.open || filterState.active}
+            active={filterState.active}
           />
         }
       />
@@ -369,13 +397,14 @@ export function SearchPage({ workspace }: { workspace: string }) {
                     />
                   )
                 ) : nothing ? (
-                  <p className="m-0 px-16 py-12 text-body text-text-secondary">
-                    {text.trim() ? `Nothing found for “${text.trim()}”.` : 'No issues match these filters.'}
-                  </p>
+                  <EmptyBody
+                    icon={filterState.active ? IconFilterOff : IconSearchOff}
+                    sentence={text.trim() ? `Nothing found for “${text.trim()}”.` : 'No issues match these filters.'}
+                  />
                 ) : (
                   <>
                     {projects.length > 0 && (
-                      <Section title="Projects">
+                      <Section title="Projects" count={projectTotal}>
                         {projects.map((hit) => (
                           <ProjectResult key={hit.project.id} hit={hit} workspace={workspace} onOpen={remember} />
                         ))}
@@ -387,14 +416,14 @@ export function SearchPage({ workspace }: { workspace: string }) {
                       </Section>
                     )}
                     {documents.length > 0 && (
-                      <Section title="Documents">
+                      <Section title="Documents" count={documents.length}>
                         {documents.map((hit) => (
                           <DocumentResult key={hit.document.id} hit={hit} workspace={workspace} onOpen={remember} />
                         ))}
                       </Section>
                     )}
                     {issues.length > 0 && (
-                      <Section title="Issues" action={<span className="text-small text-text-tertiary">{count}</span>}>
+                      <Section title="Issues" count={total}>
                         {issues.map((hit) => (
                           <IssueResult key={hit.issue.id} hit={hit} workspace={workspace} onOpen={remember} />
                         ))}

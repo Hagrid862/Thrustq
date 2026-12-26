@@ -1,5 +1,6 @@
 'use client';
 
+import { IconX } from '@tabler/icons-react';
 import type { ReactNode } from 'react';
 import { cx } from '../lib/cx';
 import { Button } from './button';
@@ -37,7 +38,7 @@ export function BulkBar({ count, onClear, actions, className }: Props) {
     >
       <span className="whitespace-nowrap tabular-nums">{count} selected</span>
       {actions}
-      <Button variant="text" size="small" shortcut="close" onClick={onClear}>
+      <Button variant="text" size="small" icon={IconX} shortcut="close" onClick={onClear}>
         Clear selection
       </Button>
     </div>

@@ -12,6 +12,7 @@ import { routes } from '../lib/routes';
 import { useIssueStatus } from '../lib/status/use-statuses';
 import { personLabel, useIsBlocked, useIssue, useRow, useUser } from '../lib/store';
 import { useSyncIdentity } from '../lib/sync/provider';
+import { usePhone } from '../lib/use-phone';
 import type { SelectionItemProps } from '../lib/use-selection';
 import { BlockedMark } from './blocked-mark';
 import {
@@ -24,6 +25,7 @@ import {
   PriorityCell,
   StatusCell,
 } from './issue-row-cells';
+import { PhoneRowMeta } from './issue-row-meta';
 import { priorityNames } from './priority-icon';
 import { CommentsDetail, CycleDetail, DateDetail, SubIssuesDetail } from './row-details';
 import { SlaBadge } from './sla-badge';
@@ -62,7 +64,8 @@ const LIST_PROPERTIES = visibleProperties(DEFAULT_DISPLAY_OPTIONS, {
 
 /**
  * `list/issue-row` (components.md, layout.md "List row columns"): priority, ID, status, title, labels, assignee (the
- * project in My issues, F10) and date, unless the display options say otherwise (#694), 36 px high (44 on phones, which keep only priority, ID, status and title). The title is the row's link, stretched
+ * project in My issues, F10) and date, unless the display options say otherwise (#694), 36 px high. A phone row is two
+ * lines, 56 px: priority, ID, status and title, then the rest of what the row shows, to read only. The title is the row's link, stretched
  * over the whole row (to the issue's UUID until the server has numbered it, like the issue page); priority, status,
  * labels and assignee are buttons above it that open their picker (F8, #109). It reads its own issue, so a change to
  * one issue re-renders one row.
@@ -88,6 +91,7 @@ export const IssueRow = memo(function IssueRow({
   const blocked = useIsBlocked(issueId, useSyncIdentity()?.userId);
   const estimates = useEstimateScale(issue?.project_id) !== 'none';
   const status = useIssueStatus(issue);
+  const phone = usePhone();
   const change = useCallback((name: RowPicker, open: boolean) => onPicker(itemKey, name, open), [itemKey, onPicker]);
   // Closing a picker puts focus back on the row (not the cell), so `Enter` opens the issue and `J` / `K` go on.
   const row = useCallback(
@@ -119,7 +123,9 @@ export const IssueRow = memo(function IssueRow({
       data-issue-id={issueId}
       data-item-key={itemKey}
       className={cx(
-        'group/row @container relative flex h-row items-center gap-12 rounded-8 px-16 outline-none max-md:h-44',
+        'group/row @container relative flex h-row items-center gap-12 rounded-8 px-16 outline-none',
+        // The second line starts under the first; the title keeps to the first.
+        'max-md:h-56 max-md:flex-wrap max-md:content-center max-md:gap-y-2',
         'transition-colors duration-(--motion-hover-out) ease-(--motion-hover-easing) hover:bg-surface-hover hover:duration-(--motion-hover-in)',
         'data-marked:bg-surface-selected data-selected:bg-surface-selected data-selected:outline-1 data-selected:-outline-offset-1 data-selected:outline-accent-focus data-selected:outline-solid',
       )}
@@ -137,7 +143,7 @@ export const IssueRow = memo(function IssueRow({
         <span
           aria-hidden
           data-new-assignment=""
-          className="pointer-events-none absolute top-1/2 left-5 size-6 -translate-y-1/2 rounded-full bg-accent-text forced-colors:bg-[CanvasText]"
+          className="pointer-events-none absolute top-1/2 left-5 size-6 -translate-y-1/2 max-md:top-18 rounded-full bg-accent-text forced-colors:bg-[CanvasText]"
         />
       )}
       {properties.priority && (
@@ -152,7 +158,7 @@ export const IssueRow = memo(function IssueRow({
       <Link
         href={routes.issue(workspace, hasIssueNumber(issue) ? key : issue.id)}
         tabIndex={-1}
-        className="block min-w-0 flex-1 truncate text-body text-text-primary outline-none after:absolute after:inset-0 after:content-['']"
+        className="block min-w-0 flex-1 truncate text-body text-text-primary outline-none after:absolute after:inset-0 after:content-[''] max-md:basis-0"
       >
         {issue.title}
       </Link>
@@ -174,7 +180,9 @@ export const IssueRow = memo(function IssueRow({
         <DueDateCell issue={issue} picker={cellPicker(picker, 'due_date', change, row, targets)} />
       )}
       {properties.project && (
-        <span className="w-72 shrink-0 truncate text-small text-text-tertiary max-md:hidden">{project.name}</span>
+        <span className="w-112 shrink-0 truncate text-small text-text-tertiary max-xl:w-72 max-md:hidden">
+          {project.name}
+        </span>
       )}
       {properties.cycle && (
         // The column keeps its width without a cycle, so the ones after it line up.
@@ -187,6 +195,7 @@ export const IssueRow = memo(function IssueRow({
       )}
       {properties.created && <DateDetail at={issue.created_at} label="Created" className={DATE_COLUMN} />}
       {properties.updated && <DateDetail at={issue.updated_at} label="Updated" className={DATE_COLUMN} />}
+      {phone && <PhoneRowMeta issue={issue} properties={properties} project={project.name} assignee={assignee} />}
       {/* A key opens a picker whether or not the row shows its cell. */}
       {picker !== null && (!properties[picker] || (picker === 'estimate' && !estimates)) && (
         <AnchoredPicker issueId={issueId} name={picker} picker={cellPicker(picker, picker, change, row, targets)} />

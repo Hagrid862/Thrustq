@@ -29,6 +29,8 @@ type Props = {
    * Filter and Display are their icons (they look for `data-compact`), so the names keep the room.
    */
   compact?: boolean;
+  /** `false` on the search page, which is a search field itself: no phone search button over it. */
+  search?: boolean;
   className?: string;
 };
 
@@ -48,11 +50,22 @@ export const shellCard =
  * A `header` outside `main`, so it is the page's banner landmark. With neither title nor actions (Not found)
  * it is drawn as a plain card, so screen readers don't meet an empty banner.
  */
-export function ShellHeader({ title, breadcrumb, pages, views, actions, compact, className }: Props) {
+export function ShellHeader({
+  title,
+  breadcrumb,
+  pages,
+  views,
+  actions,
+  compact,
+  search: searchable = true,
+  className,
+}: Props) {
   const Root = title || breadcrumb || actions ? 'header' : 'div';
   // Phones: actions that don't fit beside the whole title go to a second line, so the title isn't cut short.
   const wraps = !pages && Boolean(title) && Boolean(actions);
-  const search = Root === 'header' && <HeaderSearchButton className={wraps ? 'max-md:ml-auto' : undefined} />;
+  const search = searchable && Root === 'header' && (
+    <HeaderSearchButton className={wraps ? 'max-md:ml-auto' : undefined} />
+  );
   const header = (
     <Root
       data-compact={compact || undefined}

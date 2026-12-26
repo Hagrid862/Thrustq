@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { routes } from '../lib/routes';
 import { ShellHeader } from './shell-header';
-import { tabLink, tabTrack } from './tabs';
+import { linkTrack, tabLink } from './tabs';
 
 /** The header the Archive and the Trash share: its title, and the way to the other of the two. */
 export function KeptIssuesHeader({ workspace, page }: { workspace: string; page: 'archive' | 'trash' }) {
@@ -16,7 +16,7 @@ export function KeptIssuesHeader({ workspace, page }: { workspace: string; page:
       title="Archive"
       pages={
         <nav aria-label="Archive">
-          <ul className={tabTrack}>
+          <ul className={linkTrack}>
             {pages.map(({ id, name, href }) => (
               <li key={id} className="flex">
                 <Link href={href} aria-current={id === page ? 'page' : undefined} className={tabLink(id === page)}>

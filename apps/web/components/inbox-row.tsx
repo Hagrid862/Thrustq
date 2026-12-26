@@ -31,8 +31,10 @@ type Props = {
 
 /**
  * One notification of the Inbox (P7, #436), drawn like a row of the issue list (`list/issue-row`, 36 px, 44 on
- * phones): who did it (avatar and name), what ("commented", "assigned you", "mentioned you", "Status: In Review"),
- * the issue ID and title (or "Initiative" or "Document" and its name, #810), and the time on the right. No Figma frame exists, so this follows the list row.
+ * phones): who did it (avatar and name), what ("commented", "assigned you", "mentioned you", "set status to In Review"),
+ * the issue ID and title (or "Initiative" or "Document" and its name, #810), and the time on the right. From `md` the
+ * person and the ID have columns of one width, so every title starts on one line down the list; a phone row is two
+ * lines, 56 px, with a hairline under it. No Figma frame exists, so this follows the list row.
  *
  * Unread has a 6 px dot in the left padding, like a new assignment (D24), and the name and title in the primary color;
  * a read row is quieter. The dot is decoration: the row's accessible name says "unread", which is what the keyboard
@@ -93,7 +95,9 @@ export const InboxRow = memo(function InboxRow({ notificationId, workspace, now,
       data-notification-id={notificationId}
       data-unread={unread ? '' : undefined}
       className={cx(
-        'group/row @container relative flex h-row items-center gap-12 rounded-8 px-16 outline-none max-md:h-44',
+        'group/row @container relative flex h-row items-center gap-12 rounded-8 px-16 outline-none',
+        // The hairline keeps two-line rows apart.
+        'max-md:h-56 max-md:rounded-none max-md:border-b max-md:border-border-default',
         // Two lines on a phone: who did what and when, then the title under them.
         'max-md:grid max-md:grid-cols-[minmax(0,1fr)_auto] max-md:content-center max-md:gap-y-0',
         'transition-colors duration-(--motion-hover-out) ease-(--motion-hover-easing) hover:bg-surface-hover hover:duration-(--motion-hover-in)',
@@ -105,37 +109,43 @@ export const InboxRow = memo(function InboxRow({ notificationId, workspace, now,
         <span
           aria-hidden
           data-unread-dot=""
-          className="pointer-events-none absolute top-1/2 left-5 size-6 -translate-y-1/2 rounded-full bg-accent-text forced-colors:bg-[CanvasText]"
+          // On a phone beside the avatar's line.
+          className="pointer-events-none absolute top-1/2 left-5 size-6 -translate-y-1/2 rounded-full bg-accent-text max-md:top-18 forced-colors:bg-[CanvasText]"
         />
       )}
-      <span className="flex max-w-[45%] shrink-0 items-center gap-8 text-body max-md:col-start-1 max-md:row-start-1 max-md:min-w-0 max-md:max-w-none">
-        {actor && <Avatar name={who} userId={actor.id} size={18} />}
-        {system && (
-          <Icon
-            as={notification.type === 'reminder' ? IconAlarm : IconCalendarDue}
-            className="shrink-0 text-text-secondary"
-          />
-        )}
+      <span className="flex w-240 shrink-0 items-center gap-8 text-body max-lg:w-200 max-md:col-start-1 max-md:row-start-1 max-md:w-auto max-md:min-w-0">
+        {/* One slot for the face or the glyph, so the words start alike. */}
+        <span className="flex w-18 shrink-0 justify-center">
+          {actor && <Avatar name={who} userId={actor.id} size={18} />}
+          {system && (
+            <Icon
+              as={notification.type === 'reminder' ? IconAlarm : IconCalendarDue}
+              className="shrink-0 text-text-secondary"
+            />
+          )}
+        </span>
         <span className="flex min-w-0 items-baseline gap-4 whitespace-nowrap">
           {!system && (
-            <span className={cx('truncate', unread ? 'text-text-primary' : 'text-text-secondary')}>{who}</span>
+            <span className={cx('truncate', unread ? 'text-body-medium text-text-primary' : 'text-text-secondary')}>
+              {who}
+            </span>
           )}
-          <span className={cx('shrink-0', system && unread ? 'text-text-primary' : 'text-text-secondary')}>
+          <span
+            className={cx('truncate', system && unread ? 'text-body-medium text-text-primary' : 'text-text-secondary')}
+          >
             {notificationWhat(notification)}
           </span>
         </span>
       </span>
-      <span className="min-w-col-id shrink-0 whitespace-nowrap text-small text-text-tertiary tabular-nums max-md:hidden">
-        {key}
-      </span>
+      <span className="w-72 shrink-0 truncate text-small text-text-tertiary tabular-nums max-md:hidden">{key}</span>
       <Link
         href={subject.href}
         tabIndex={-1}
         onClick={() => onOpen(notificationId)}
         className={cx(
           "block min-w-0 flex-1 truncate text-body outline-none after:absolute after:inset-0 after:content-['']",
-          'max-md:col-span-2 max-md:col-start-1 max-md:row-start-2',
-          unread ? 'text-text-primary' : 'text-text-tertiary',
+          'max-md:col-span-2 max-md:col-start-1 max-md:row-start-2 max-md:pl-26',
+          unread ? 'text-body-medium text-text-primary' : 'text-text-tertiary',
         )}
       >
         {title}

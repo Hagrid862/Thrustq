@@ -17,6 +17,14 @@ describe('FilterToggle', () => {
     expect(onClick).toHaveBeenCalledTimes(1);
   });
 
+  it('marks an open panel without the dot of set filters', () => {
+    render(<FilterToggle active={false} pressed />);
+    const button = screen.getByRole('button', { name: 'Filter' });
+    expect(button.getAttribute('aria-pressed')).toBe('true');
+    expect(button.classList.contains('bg-surface-selected')).toBe(true);
+    expect(button.classList.contains('after:bg-accent-focus')).toBe(false);
+  });
+
   it('is pressed and selected while the panel is open or filters are set', () => {
     render(<FilterToggle active />);
     const button = screen.getByRole('button', { name: 'Filter' });

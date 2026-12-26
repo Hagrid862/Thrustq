@@ -1,7 +1,7 @@
 'use client';
 
-import { IconChevronDown, IconDots, IconUserCog, IconUserMinus } from '@tabler/icons-react';
-import { canManageRole } from '@thrustq/shared';
+import { IconChevronDown, IconDots, IconUserMinus } from '@tabler/icons-react';
+import { canManageRole, isWorkspaceAdmin } from '@thrustq/shared';
 import { type RefObject, useRef } from 'react';
 import { cx } from '../lib/cx';
 import { LAST_OWNER_TEXT, roleLabel, type WorkspaceRole } from '../lib/members';
@@ -9,6 +9,7 @@ import { type Person, personLabel } from '../lib/store';
 import { Avatar } from './avatar';
 import { Button } from './button';
 import { IconButton } from './icon-button';
+import { memberColumns } from './member-columns';
 import { DropdownMenu, type MenuItem, type MenuItems, type MenuSection } from './menu';
 
 type Props = {
@@ -19,7 +20,7 @@ type Props = {
   isYou: boolean;
   /**
    * The role of the person looking at the page. Owners and admins get the role button and the menu, an admin not on an
-   * owner's row. Members and guests see the list read-only.
+   * owner's row (which keeps the menu's room, so the columns line up). Members and guests see the list read-only.
    */
   viewerRole: WorkspaceRole | null;
   /** This person is the only owner (read from the synced rows): they can't be demoted or removed (D10). */
@@ -55,11 +56,11 @@ function roleItems({ person, role, viewerRole, soleOwner, unavailable, onSetRole
 }
 
 /**
- * `member/row` (components.md): 44 px, the avatar, the name (`type/body`) over nothing else but the email
- * (`type/small`, `text/tertiary`) beside it, a small secondary button for the role and "⋯". The button opens the
- * roles the viewer may give; the "⋯" menu has Change role (a submenu) and, behind a divider, Remove in the danger tone (`menu` `member`).
- * Without the right to manage the person, the role is plain text with no menu. Both menus are `DropdownMenu`s: `Enter` or `Space` opens, the
- * arrows move, `Enter` picks, `Esc` closes.
+ * `member/row` (components.md): 44 px, the avatar, the name (`type/body`) and the email (`type/small`,
+ * `text/tertiary`) in their columns, a small secondary button for the role and "⋯". The button opens the roles the
+ * viewer may give; the "⋯" menu has Remove in the danger tone (`menu` `member`). Without the right to manage the
+ * person, the role is plain text with no menu. Both menus are `DropdownMenu`s: `Enter` or `Space` opens, the arrows
+ * move, `Enter` picks, `Esc` closes. A phone row puts the email under the name.
  */
 export function MemberRow(props: Props) {
   const { person, role, isYou, viewerRole, soleOwner, busy, onRemove } = props;
@@ -76,20 +77,14 @@ export function MemberRow(props: Props) {
     { id: 'roles', items: roleItems(props), footnote: soleOwner ? LAST_OWNER_TEXT : undefined },
   ];
   const menu: MenuItems = [
-    { id: 'role', items: [{ id: 'change-role', label: 'Change role', icon: IconUserCog, submenu: roles }] },
     {
       id: 'remove',
-      items: [
-        {
-          id: 'remove',
-          label: `Remove ${name}`,
-          icon: IconUserMinus,
-          tone: 'danger',
-          disabled: removeReason !== undefined,
-          disabledReason: removeReason,
-          onSelect: () => onRemove(moreRef),
-        },
-      ],
+      label: `Remove ${name}`,
+      icon: IconUserMinus,
+      tone: 'danger',
+      disabled: removeReason !== undefined,
+      disabledReason: removeReason,
+      onSelect: () => onRemove(moreRef),
     },
   ];
 
@@ -97,15 +92,19 @@ export function MemberRow(props: Props) {
     <li data-row={person.user.id} className="flex h-44 items-center gap-12 rounded-8 px-16 hover:bg-surface-hover">
       <Avatar name={name} userId={person.user.id} size={18} />
       {/* A phone has no room for both on one line: the address goes under the name. */}
-      <div className="flex min-w-0 flex-1 items-baseline gap-8 max-md:flex-wrap max-md:gap-y-0">
-        <span className="min-w-0 truncate text-body text-text-primary">{name}</span>
-        {isYou && <span className="shrink-0 text-small text-text-tertiary">(you)</span>}
+      <div className="flex min-w-0 flex-1 items-baseline gap-12 max-md:flex-col max-md:gap-0">
+        <span className={cx('flex min-w-0 items-baseline gap-8 max-md:max-w-full', memberColumns.name)}>
+          <span className="truncate text-body text-text-primary">{name}</span>
+          {isYou && <span className="shrink-0 text-small text-text-tertiary">(you)</span>}
+        </span>
         {named && (
-          <span className="min-w-0 truncate text-small text-text-tertiary max-md:basis-full">{person.user.email}</span>
+          <span className="min-w-0 flex-1 truncate text-small text-text-tertiary max-md:max-w-full">
+            {person.user.email}
+          </span>
         )}
       </div>
-      {canManage ? (
-        <>
+      <span className={memberColumns.role}>
+        {canManage ? (
           <DropdownMenu
             label={`Role of ${name}`}
             items={roles}
@@ -121,15 +120,21 @@ export function MemberRow(props: Props) {
               </Button>
             }
           />
-          <DropdownMenu
-            label={`Actions for ${name}`}
-            items={menu}
-            align="end"
-            trigger={<IconButton ref={moreRef} icon={IconDots} label={`More for ${name}`} size="small" />}
-          />
-        </>
-      ) : (
-        <span className={cx('shrink-0 text-small text-text-secondary')}>{roleLabel[role]}</span>
+        ) : (
+          <span className="px-8 text-small text-text-secondary">{roleLabel[role]}</span>
+        )}
+      </span>
+      {isWorkspaceAdmin(viewerRole) && (
+        <span className="flex w-24 shrink-0 justify-center">
+          {canManage && (
+            <DropdownMenu
+              label={`Actions for ${name}`}
+              items={menu}
+              align="end"
+              trigger={<IconButton ref={moreRef} icon={IconDots} label={`More for ${name}`} size="small" />}
+            />
+          )}
+        </span>
       )}
     </li>
   );

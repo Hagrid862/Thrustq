@@ -1,7 +1,10 @@
 'use client';
 
+import { IconPlus } from '@tabler/icons-react';
 import { isWorkspaceAdmin } from '@thrustq/shared';
 import { type RefObject, useEffect, useRef, useState } from 'react';
+import { cx } from '../lib/cx';
+import { useInviteScope } from '../lib/invitation/scope';
 import { failureText, matchingPeople, soleOwnerId, type WorkspaceRole } from '../lib/members';
 import { safeReportError } from '../lib/report-error';
 import { personLabel, useStoreStatus, useWorkspaceMembers, useWorkspaceRole } from '../lib/store';
@@ -9,6 +12,10 @@ import type { MutationHandle } from '../lib/sync';
 import { useConnectionGuard, useSyncEngine, useSyncIdentity, useSyncStatus } from '../lib/sync/provider';
 import { toast } from '../lib/toast';
 import { useFocusAfterRemoval } from '../lib/use-focus-after-removal';
+import { Button } from './button';
+import { LazyInviteDialog } from './lazy-invite-dialog';
+import { listHeadClass } from './list-head';
+import { memberColumns } from './member-columns';
 import { MemberRow } from './member-row';
 import { MemberSearch } from './member-search';
 import { PendingInvitations } from './pending-invitations';
@@ -18,6 +25,21 @@ import { ShellHeader } from './shell-header';
 import { SkeletonList } from './skeleton-list';
 
 type Removal = { userId: string; returnFocus: RefObject<HTMLElement | null> };
+
+/** "Invite" in the header, for owners and admins: the same dialog as the sidebar's "Invite people". */
+function InviteButton() {
+  const scope = useInviteScope();
+  const [open, setOpen] = useState(false);
+  const button = useRef<HTMLButtonElement>(null);
+  return (
+    <>
+      <Button ref={button} variant="primary" icon={IconPlus} aria-haspopup="dialog" onClick={() => setOpen(true)}>
+        Invite
+      </Button>
+      <LazyInviteDialog open={open} onOpenChange={setOpen} scope={scope} returnFocus={button} />
+    </>
+  );
+}
 
 /**
  * The workspace members page, `[WS-MEMBERS]` (F15, #95), opened from the workspace menu. The list is the synced
@@ -133,19 +155,43 @@ export function MembersPage() {
 
   return (
     <>
-      <ShellHeader title="Members" />
+      <ShellHeader
+        title="Members"
+        views={
+          people.length > 0 && (
+            <span className="shrink-0 text-small text-text-tertiary tabular-nums max-md:hidden">
+              {people.length} {people.length === 1 ? 'member' : 'members'}
+            </span>
+          )
+        }
+        actions={manages ? <InviteButton /> : undefined}
+      />
       <ShellContent>
         {storeStatus === 'loading' || !identity ? (
           <SkeletonList />
         ) : (
-          <>
+          <div className="flex flex-col gap-4 p-8">
             <MemberSearch query={query} onQueryChange={setQuery} found={shown.length} />
+            {/* Seen only: every row says these words itself. */}
+            {shown.length > 0 && (
+              <div aria-hidden className={cx(listHeadClass, 'flex items-center gap-12 rounded-8 px-16 max-md:hidden')}>
+                {/* The avatar's room and its gap, then the name. */}
+                <span className="flex min-w-0 flex-1 gap-12">
+                  <span className="w-270 shrink-0 pl-30">Name</span>
+                  <span>Email</span>
+                </span>
+                <span className={memberColumns.role}>
+                  <span className="px-8">Role</span>
+                </span>
+                {manages && <span className="w-24 shrink-0" />}
+              </div>
+            )}
             <ul
               aria-label="Members"
               onFocus={rows.onFocus}
               onBlur={rows.onBlur}
               // `member/row` is padded 12; here it takes the 16 of every list row.
-              className="flex max-w-760 flex-col gap-2 pt-16"
+              className="flex flex-col gap-2"
             >
               {shown.map((person) => {
                 const userId = person.user.id;
@@ -166,7 +212,7 @@ export function MembersPage() {
                 );
               })}
             </ul>
-          </>
+          </div>
         )}
         <PendingInvitations manages={manages} />
       </ShellContent>

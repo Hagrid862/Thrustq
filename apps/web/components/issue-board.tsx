@@ -288,6 +288,12 @@ export function IssueBoard({
               </ul>
             </section>
           )}
+          {/* A column cut by the right edge fades out. At the end of the scroll the fade rests on the room before it. */}
+          <div aria-hidden className="w-32 shrink-0" />
+          <div
+            aria-hidden
+            className="pointer-events-none sticky right-0 z-20 -ml-36 w-32 shrink-0 bg-linear-to-l from-surface-panel to-transparent forced-colors:hidden"
+          />
         </div>
       </CardContextMenu>
       <BulkBar

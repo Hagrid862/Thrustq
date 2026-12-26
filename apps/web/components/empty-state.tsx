@@ -71,7 +71,7 @@ const sentences: Record<Props['kind'], string> = {
   inbox: "You're all caught up.",
   archive: 'Nothing is archived.',
   trash: 'The trash is empty.',
-  triage: 'Nothing to triage.',
+  triage: 'Nothing to triage. New issues wait here until someone accepts them.',
   labels: 'No labels yet.',
   templates: 'No templates yet.',
   documents: 'No documents yet.',
@@ -124,8 +124,16 @@ export function EmptyBody({
   className?: string;
 }) {
   return (
-    <div className={cx('mx-auto flex w-full flex-col items-center justify-center gap-16 px-24 py-48 text-center', className)}>
-      <span aria-hidden className="flex size-48 items-center justify-center rounded-12 bg-surface-chip text-text-secondary">
+    <div
+      className={cx(
+        'mx-auto flex w-full flex-col items-center justify-center gap-16 px-24 py-48 text-center',
+        className,
+      )}
+    >
+      <span
+        aria-hidden
+        className="flex size-48 items-center justify-center rounded-12 bg-surface-chip text-text-secondary"
+      >
         <Icon as={icon} size={20} />
       </span>
       <p role={status ? 'status' : undefined} className="m-0 max-w-400 text-balance text-reading text-text-secondary">
@@ -175,7 +183,9 @@ export function EmptyState(props: Props) {
     // of the column `ListStateBody` puts them in.
     <EmptyBody
       icon={icons[props.kind]}
-      sentence={((props.kind === 'load-error' || props.kind === 'no-results') && props.sentence) || sentences[props.kind]}
+      sentence={
+        ((props.kind === 'load-error' || props.kind === 'no-results') && props.sentence) || sentences[props.kind]
+      }
       className={cx(props.kind === 'no-results' ? 'flex-1' : 'min-h-full', props.className)}
     >
       {actions}

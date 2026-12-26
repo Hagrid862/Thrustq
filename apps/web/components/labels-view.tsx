@@ -1,8 +1,9 @@
 'use client';
 
-import { IconArrowMerge, IconDots, IconPencil, IconPlus, IconTrash } from '@tabler/icons-react';
+import { IconArrowMerge, IconDots, IconFolderPlus, IconPencil, IconPlus, IconTrash } from '@tabler/icons-react';
 import { isWorkspaceAdmin, type SyncRow } from '@thrustq/shared';
 import { useRef, useState } from 'react';
+import { cx } from '../lib/cx';
 import { applicableLabels } from '../lib/issue/label-groups';
 import { sendLabelChange } from '../lib/labels/actions';
 import { type LabelList, selectLabelList } from '../lib/labels/model';
@@ -16,6 +17,7 @@ import { EmptyState } from './empty-state';
 import { IconButton } from './icon-button';
 import { LabelDot } from './label-chip';
 import { LabelFormDialog, type LabelFormTarget, MergeLabelDialog } from './label-dialogs';
+import { listHeadClass } from './list-head';
 import { DropdownMenu, type MenuItems } from './menu';
 import { ShellContent } from './shell-content';
 import { ShellHeader } from './shell-header';
@@ -78,11 +80,12 @@ export function LabelsView() {
             <div className="flex items-center gap-8 max-md:pr-12">
               <Button
                 variant="secondary"
-                icon={IconPlus}
+                icon={IconFolderPlus}
                 aria-disabled={online ? undefined : true}
                 onClick={create('new-group')}
               >
-                New group
+                {/* A phone header has room for the icon only; the name stays. */}
+                <span className="max-md:sr-only">New group</span>
               </Button>
               <Button
                 variant="primary"
@@ -111,8 +114,14 @@ export function LabelsView() {
             }
           />
         ) : (
-          <div className="flex flex-col gap-16">
-            {!online && <p className="px-16 text-small text-text-tertiary">{needsConnection}</p>}
+          <div className="flex flex-col gap-8 p-8">
+            {!online && <p className="px-8 text-small text-text-tertiary">{needsConnection}</p>}
+            {/* Seen only: every row says these words itself. */}
+            <div aria-hidden className={cx(listHeadClass, columns, 'rounded-8 px-16 max-md:hidden')}>
+              <span>Name</span>
+              <span>Issues</span>
+              <span>Description</span>
+            </div>
             <Groups list={list} {...rowProps} />
             {list.ungrouped.length > 0 && (
               <ul aria-label={list.groups.length > 0 ? 'Labels in no group' : 'Labels'} className="flex flex-col">
@@ -155,6 +164,10 @@ export function LabelsView() {
   );
 }
 
+/** The columns the headings and the rows share. */
+const columns =
+  'grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-x-12 md:grid-cols-[240px_80px_minmax(0,1fr)_28px]';
+
 type RowProps = {
   counts: LabelList['counts'];
   /** An owner or admin: merges and deletes. */
@@ -168,18 +181,18 @@ type RowProps = {
 function Groups({ list, ...props }: RowProps & { list: LabelList }) {
   return list.groups.map(({ group, labels }) => (
     <section key={group.id} aria-label={`Group ${group.name}`} className="flex flex-col">
-      <div className="flex min-h-44 items-center gap-8 px-16">
+      <div className="flex min-h-row items-center gap-8 rounded-8 bg-surface-group-header pr-8 pl-16 max-md:min-h-44">
         <LabelDot color={group.color} />
         <h2 className="truncate text-body-medium text-text-primary">{group.name}</h2>
         <p className="min-w-0 flex-1 truncate text-small text-text-tertiary">{group.description}</p>
         <RowMenu label={group} {...props} />
       </div>
       {labels.length === 0 ? (
-        <p className="pl-40 text-small text-text-tertiary">No labels in this group.</p>
+        <p className="py-8 pl-40 text-small text-text-tertiary">No labels in this group.</p>
       ) : (
-        <ul aria-label={group.name} className="flex flex-col pl-24">
+        <ul aria-label={group.name} className="flex flex-col pt-2">
           {labels.map((label) => (
-            <LabelRow key={label.id} label={label} {...props} />
+            <LabelRow key={label.id} label={label} grouped {...props} />
           ))}
         </ul>
       )}
@@ -187,15 +200,44 @@ function Groups({ list, ...props }: RowProps & { list: LabelList }) {
   ));
 }
 
-function LabelRow({ label, ...props }: RowProps & { label: SyncRow<'label'> }) {
+/**
+ * Name, how many issues have it, description, "⋯". A phone row puts the description under the name and keeps the count
+ * and the menu at the end.
+ */
+function LabelRow({ label, grouped = false, ...props }: RowProps & { label: SyncRow<'label'>; grouped?: boolean }) {
   const count = props.counts.get(label.id) ?? 0;
   return (
-    <li className="flex min-h-44 items-center gap-8 rounded-8 px-16 hover:bg-surface-hover">
-      <LabelDot color={label.color} />
-      <span className="max-w-[40%] truncate text-body text-text-primary">{label.name}</span>
-      <span className="min-w-0 flex-1 truncate text-small text-text-tertiary">{label.description}</span>
-      <span className="shrink-0 text-small text-text-secondary">{count === 1 ? '1 issue' : `${count} issues`}</span>
-      <RowMenu label={label} {...props} />
+    <li className={cx(columns, 'min-h-row rounded-8 pr-8 pl-16 hover:bg-surface-hover max-md:min-h-48')}>
+      <span className={cx('flex min-w-0 items-center gap-8', grouped && 'pl-16')}>
+        <LabelDot color={label.color} />
+        <span className="truncate text-body text-text-primary">{label.name}</span>
+      </span>
+      <span
+        className={cx(
+          'text-small text-text-secondary tabular-nums max-md:col-start-2 max-md:row-start-1',
+          label.description && 'max-md:row-span-2',
+        )}
+      >
+        {count === 1 ? '1 issue' : `${count} issues`}
+      </span>
+      <span
+        className={cx(
+          'min-w-0 truncate text-small text-text-tertiary max-md:row-start-2 max-md:pl-16',
+          grouped && 'max-md:pl-32',
+          !label.description && 'max-md:hidden',
+        )}
+      >
+        {label.description}
+      </span>
+      {/* The count and the menu stand beside both lines of a phone row, when there are two. */}
+      <span
+        className={cx(
+          'flex justify-end max-md:col-start-3 max-md:row-start-1',
+          label.description && 'max-md:row-span-2',
+        )}
+      >
+        <RowMenu label={label} {...props} />
+      </span>
     </li>
   );
 }

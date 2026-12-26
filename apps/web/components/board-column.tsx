@@ -277,7 +277,7 @@ export function BoardColumn({
       role="group"
       aria-labelledby={headingId}
       className={cx(
-        'flex h-full w-300 shrink-0 flex-col gap-8 rounded-12 p-8 transition-colors duration-(--motion-hover-out)',
+        'group/column flex h-full w-300 shrink-0 flex-col gap-8 rounded-12 p-8 transition-colors duration-(--motion-hover-out)',
         targeted && 'bg-surface-selected',
       )}
       data-status={grouping === 'status' ? (group.status?.category ?? value) : undefined}
@@ -296,7 +296,14 @@ export function BoardColumn({
         </h2>
         <span className="flex-1" />
         {onHide && (
-          <IconButton icon={IconEyeOff} size="small" label={`Hide ${name} column`} onClick={() => onHide(group)} />
+          <IconButton
+            icon={IconEyeOff}
+            size="small"
+            label={`Hide ${name} column`}
+            onClick={() => onHide(group)}
+            // With a mouse it shows when the column is pointed at or has focus; a finger always sees it.
+            className="pointer-fine:opacity-0 pointer-fine:group-focus-within/column:opacity-100 pointer-fine:group-hover/column:opacity-100"
+          />
         )}
         {canCreate && (
           <IconButton
@@ -310,7 +317,9 @@ export function BoardColumn({
       {/* The 8 px around the cards keep their focus ring and shadow from being clipped by the scroll area. */}
       <div className="-m-8 min-h-0 flex-1 overflow-y-auto p-8">
         {issueIds.length === 0 ? (
-          <p className="m-0 px-12 py-8 text-small text-text-tertiary">No issues</p>
+          <p className="m-0 rounded-12 bg-surface-chip px-12 py-16 text-center text-small text-text-tertiary">
+            No issues
+          </p>
         ) : (
           <ul ref={ref} aria-labelledby={headingId} className="relative m-0 list-none p-0">
             {runs.flatMap((run, runIndex) => [
@@ -358,6 +367,16 @@ export function BoardColumn({
               />
             )}
           </ul>
+        )}
+        {issueIds.length > 0 && !targeted && (
+          // A card cut by the bottom edge fades out. The room before it keeps the last card clear of the fade.
+          <>
+            <div aria-hidden className="h-16" />
+            <div
+              aria-hidden
+              className="pointer-events-none sticky -bottom-8 z-20 -mt-24 h-24 bg-linear-to-t from-surface-panel to-transparent forced-colors:hidden"
+            />
+          </>
         )}
       </div>
     </div>

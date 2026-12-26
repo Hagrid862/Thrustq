@@ -3,7 +3,6 @@
 import type { SyncRow } from '@thrustq/shared';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
-import { cx } from '../lib/cx';
 import { IssueStatusIcon } from './issue-status-icon';
 
 type Props = {
@@ -21,35 +20,36 @@ type Props = {
   select?: ReactNode;
 };
 
-/** A row of the Archive and of the Trash (#697): status, ID, title, a note and one action. */
+/**
+ * A row of the Archive and of the Trash (#697): status, ID, title, a note and one action. With a mouse the action shows
+ * on the row under the pointer or with the focus, and on a marked row. A phone row is the title over the ID and the
+ * note, with the action beside them.
+ */
 export function KeptIssueRow({ issueKey, title, issue, note, href, action, select }: Props) {
   return (
     // The keyboard focus of the row's link rings the whole row: the title's own box would cut it.
-    <li className="relative flex min-h-row items-center gap-12 rounded-8 px-16 hover:bg-surface-hover has-[a:focus-visible]:outline-2 has-[a:focus-visible]:-outline-offset-2 has-[a:focus-visible]:outline-accent-focus has-[a:focus-visible]:outline-solid max-md:flex-wrap max-md:py-8">
+    <li className="group relative flex min-h-row items-center gap-12 rounded-8 px-16 hover:bg-surface-hover has-[a:focus-visible]:outline-2 has-[a:focus-visible]:-outline-offset-2 has-[a:focus-visible]:outline-accent-focus has-[a:focus-visible]:outline-solid max-md:min-h-56 max-md:py-8">
       {select && <span className="relative flex shrink-0">{select}</span>}
       <IssueStatusIcon issue={issue} />
-      <span className="w-72 shrink-0 text-small text-text-tertiary">{issueKey}</span>
-      <span className="min-w-0 flex-1 truncate text-body text-text-primary">
-        {href ? (
-          // Stretched over the row, so a click anywhere but the action opens the issue.
-          <Link href={href} className="outline-none after:absolute after:inset-0">
-            {title}
-          </Link>
-        ) : (
-          title
-        )}
+      <span className="flex min-w-0 flex-1 items-center gap-12 max-md:flex-wrap max-md:items-baseline max-md:gap-x-8 max-md:gap-y-2">
+        <span className="w-72 shrink-0 text-small text-text-tertiary max-md:order-2 max-md:w-auto">{issueKey}</span>
+        <span className="min-w-0 flex-1 truncate text-body text-text-primary max-md:order-1 max-md:basis-full">
+          {href ? (
+            // Stretched over the row, so a click anywhere but the action opens the issue.
+            <Link href={href} className="outline-none after:absolute after:inset-0">
+              {title}
+            </Link>
+          ) : (
+            title
+          )}
+        </span>
+        <span className="shrink-0 text-small text-text-tertiary max-md:order-3 max-md:min-w-0 max-md:flex-1">
+          {note}
+        </span>
       </span>
-      {/* Phones: the note and the action start under the ID, past the box (if any) and the status icon. */}
-      <span
-        className={cx(
-          'shrink-0 text-small text-text-tertiary max-md:basis-full',
-          select ? 'max-md:pl-54' : 'max-md:pl-26',
-        )}
-      >
-        {note}
+      <span className="relative shrink-0 md:pointer-fine:opacity-0 md:pointer-fine:group-focus-within:opacity-100 md:pointer-fine:group-hover:opacity-100 md:pointer-fine:group-has-checked:opacity-100">
+        {action}
       </span>
-      {/* A margin, not padding: the space beside the action stays part of the row's link. */}
-      <span className={cx('relative shrink-0', select ? 'max-md:ml-54' : 'max-md:ml-26')}>{action}</span>
     </li>
   );
 }

@@ -28,7 +28,8 @@ Ratio column: against `surface/panel` (for borders: on panel / bg / raised).
 | `surface/overlay-pressed` | `#2A2E2E` (1.15 vs overlay) | `#E9EBEB` (1.20) | Pressed fill: items on a level-3 surface, secondary and text buttons. Text on it is `text/secondary` (5.90 / 5.45), not tertiary (4.40 / 4.40). `label/green` on it 3.00 in light |
 | `surface/control` | `rgb(255 255 255 / 7%)` | `#FFFFFF` | Resting fill of secondary buttons and other controls with `shadow/control` |
 | `surface/control-hover` | `rgb(255 255 255 / 11%)` | `rgb(20 24 23 / 6%)` | Their hover (and a secondary button's pressed fill, without the shadow): translucent, so it lightens in dark and darkens in light on any surface |
-| `surface/field` | `text/primary` at 3 % | `text/primary` at 3 % | The fill of text fields and selects, over any surface; the field's edge is its `border/input` bottom line |
+| `surface/field` | `text/primary` at 3 % | `text/primary` at 3 % | The fill of text fields and selects, over any surface; the field's edge is 1 px of `border/input` all round |
+| `surface/knob` | `#FFFFFF` | `#FFFFFF` | The knob of a toggle that is off, on its `border/input` track |
 | `surface/chip` | `text/primary` at 7 % | `text/primary` at 7 % | The one chip fill: label, filter, count and reaction chips, keycaps, disabled secondary buttons. No border and no shadow |
 | `surface/chip-button-hover` | `text/primary` at 12 % | `text/primary` at 12 % | Hover fill of chips that are buttons: filter, "+n", "+ Filter", reaction and Display property chips. Stronger than the resting `surface/chip`; `text/primary` and `text/secondary` on it stay at 4.5:1 |
 | `surface/chip-hover` | `#252929` | `#EEEFEF` | Hover fill of list group headers, editable cells and issue properties. 1.15 against `surface/raised` in both modes; `text/tertiary` on it 4.71 / 4.57 |
@@ -151,6 +152,9 @@ Ratios on panel / selected / bg.
 | `type/header-title` | 14 / 20 | 500 | −1% | Header breadcrumb, card titles |
 | `type/section` | 18 / 26 | 600 | −1.2% | Section headings |
 | `type/issue-title` | 24 / 32 | 600 | −1.8% | Issue title in the issue view |
+| `type/heading-1` | 20 / 28 | 600 | −1.4% | `#` in rendered Markdown |
+| `type/heading-2` | 17 / 24 | 600 | −1% | `##` in rendered Markdown |
+| `type/heading-3` | 15 / 22 | 600 | −0.8% | `###` in rendered Markdown; deeper levels are `type/body-medium`, `text/secondary` |
 
 `doc/*` text styles exist only for the Figma documentation page. Don't use them in the product.
 
@@ -218,7 +222,7 @@ Figma has not been updated: it still has the effect styles `shadow/card-light`, 
 
 **Rules**
 - A container (card, boxed section, tile, panel) has `shadow/card` and a **transparent** 1 px border, not a visible one. The border keeps the size the same and gives forced-colors mode an edge.
-- Borders that carry meaning stay: the input line and checkbox edges (`border/input`), error edges, focus rings, the keyboard selection outline, drop indicators, dashed "+ Filter" and drop slots.
+- Borders that carry meaning stay: the input and checkbox edges (`border/input`), error edges, focus rings, the keyboard selection outline, drop indicators, dashed "+ Filter" and drop slots.
 - Dividers use `border/default`, which is faint. Keep one only where spacing or a card edge does not already separate.
 - A border token is too faint for a pressed fill: use `surface/overlay-pressed`.
 - Teal is for actions and text: the primary button, a checked checkbox or toggle, accent text and icons, focus rings, the keyboard selection outline, thin insertion bars and unread dots, the brand mark. Never a filled or tinted area, a glow or a decorative border.
@@ -253,6 +257,7 @@ Short and functional: things appear fast, nothing bounces, optimistic changes ne
 | Current page (sidebar item) | A raised `surface/panel` pill with `shadow/control`, `type/body-medium` `text/primary` label and `accent/text` icon; no outline. In a sidebar shown at level 3 the fill is `surface/overlay-hover`. |
 | On (filter toggle, Display button) | `surface/selected` fill and `accent/text` icon; the Display button also gets a 6 px accent dot. |
 | Hover | `surface/hover`. |
+| Selected text (`::selection`) | A soft tint, `accent/focus` at 28 %, under the text's own color. |
 
 ## Changelog
 

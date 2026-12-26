@@ -32,7 +32,7 @@ Borders and shadow rings on cards, chips and buttons are below 3:1 and aren't fa
 ## Focus
 
 - Every interactive element shows a focus ring on **`:focus-visible`** (keyboard focus), not on mouse clicks.
-- Ring: **2 px `accent/focus`**. Offset **2 px** outside on controls (buttons, inputs, chips), **−2 px** (inset) on rows, sidebar items and segments so the parent's edge doesn't clip it.
+- Ring: **2 px `accent/focus`**. Offset **2 px** outside on controls (buttons, chips), **−1 px** on fields (on their own edge), **−2 px** (inset) on rows, sidebar items and segments so the parent's edge doesn't clip it.
 - In Figma the ring is a separate `focus-ring` layer: a 2 px `accent/focus` stroke, 2 px outside the button; inside the segment for segments, because the segmented control clips its children. On the web it's `outline` + `outline-offset`, not a box-shadow spread.
 - Never remove the outline without replacing it. Never rely on a color change alone.
 - Focus order follows the visual order: sidebar, header, content. Dialogs and the command menu trap focus and return it to where it came from on close.
@@ -54,7 +54,7 @@ WCAG 2.1.4 (Character Key Shortcuts): the workspace menu has **Keyboard shortcut
 
 - A visible `<label>` for every input. A placeholder never replaces a label (the search input has no visible label, so it carries `aria-label="Search issues"`).
 - Error: `aria-invalid="true"` and `aria-describedby` pointing at the message under the input. The message says what to do ("Use 2–5 letters"); the red edge alone never signals an error. Validate on blur or submit, not on every keystroke.
-- Focus: the 2 px `focus-ring`, 2 px outside, edge unchanged. Hover only strengthens the edge (`text/tertiary`); the fill never changes, because `surface/hover` under `border/input` drops below 3:1.
+- Focus: the 2 px `focus-ring` on the field's edge (offset −1 px). Hover only strengthens the edge (`text/tertiary`); the fill never changes, because `surface/hover` under `border/input` drops below 3:1.
 - Disabled uses `disabled` and leaves the tab order. `/` opens the search step of the command menu from outside a text field; `Esc` closes it, or goes back one step when the step was opened from the menu.
 
 ## Pickers

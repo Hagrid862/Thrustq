@@ -208,6 +208,8 @@ function WorkspaceMenu({
     },
     {
       id: 'session',
+      // A finger has no tooltip, so why the row can't be picked is written under the section.
+      footnote: leave.disabled && `Leave workspace: ${leave.disabled}`,
       items: [
         {
           id: 'leave',

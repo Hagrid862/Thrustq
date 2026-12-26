@@ -162,7 +162,7 @@ function Row({ name, children }: { name: string; children: ReactNode }) {
 }
 
 const valueClass =
-  'flex h-menu-item w-full min-w-0 items-center gap-8 rounded-8 max-md:h-44 px-8 text-left text-body -outline-offset-2 transition-colors duration-(--motion-hover-out) ease-(--motion-hover-easing) hover:bg-surface-chip-hover hover:duration-(--motion-hover-in) aria-expanded:bg-surface-selected disabled:text-text-disabled';
+  'flex min-h-menu-item w-full min-w-0 items-center gap-8 rounded-8 py-4 max-md:min-h-44 px-8 text-left text-body -outline-offset-2 transition-colors duration-(--motion-hover-out) ease-(--motion-hover-easing) hover:bg-surface-chip-hover hover:duration-(--motion-hover-in) aria-expanded:bg-surface-selected disabled:text-text-disabled';
 
 type ValueButtonProps = {
   name: string;

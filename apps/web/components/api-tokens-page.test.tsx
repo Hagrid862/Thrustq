@@ -149,7 +149,7 @@ describe('ApiTokensPage', () => {
       setup([token({ name: 'CI' })]);
       const cell = (await screen.findByRole('button', { name: 'Revoke CI' })).closest('td') as HTMLElement;
       expect(cell.className).toContain('max-md:sticky');
-      expect(cell.className).toContain('max-md:right-0');
+      expect(cell.className).toContain('max-md:-right-2');
     });
 
     it('shows no secret anywhere in it', async () => {

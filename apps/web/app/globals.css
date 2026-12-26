@@ -132,3 +132,8 @@
     color-mix(in srgb, var(--wash) 0.00%, transparent) 90%
   );
 }
+
+/* The date field's calendar button keeps the browser's ring, drawn in the app's focus colour. */
+::-webkit-calendar-picker-indicator {
+  outline-color: var(--accent-focus);
+}

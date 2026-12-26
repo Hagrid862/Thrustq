@@ -354,7 +354,7 @@ function WebhookItem({
         </p>
         {webhook.disabledReason && <p className="m-0 text-small text-danger-text">{webhook.disabledReason}</p>}
       </div>
-      <div className="flex flex-wrap items-center gap-8">
+      <div className="flex flex-wrap items-center gap-8 max-md:gap-y-20">
         <Button
           type="button"
           variant="secondary"

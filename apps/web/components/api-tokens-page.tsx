@@ -431,7 +431,8 @@ function Reveal({ fresh, onDone }: { fresh: Fresh; onDone: () => void }) {
 }
 
 /** On a phone the last column stays at the right edge, so "Revoke" is in sight while the rest scrolls under it. */
-const stickyActions = 'max-md:sticky max-md:right-0 max-md:bg-surface-panel';
+// 2 px past the edge, or slivers of the columns scrolled under it show beside it.
+const stickyActions = 'max-md:sticky max-md:-right-2 max-md:bg-surface-panel';
 
 function TokenList({
   state,

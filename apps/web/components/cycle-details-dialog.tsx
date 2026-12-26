@@ -31,6 +31,7 @@ type Props = {
 export function CycleDetailsDialog({ cycle, open, onOpenChange }: Props) {
   /** Whether the description holds text that isn't saved. */
   const unsaved = useRef(false);
+  const closeButton = useRef<HTMLButtonElement>(null);
   return (
     // Neither a click beside it nor `Esc` may drop a description being written.
     <Dialog.Root
@@ -45,6 +46,8 @@ export function CycleDetailsDialog({ cycle, open, onOpenChange }: Props) {
         <Dialog.Backdrop className={scrimClass} />
         <Dialog.Popup
           aria-modal="true"
+          // Not the chart, the first stop in the dialog: on a short screen focusing it scrolls the title away.
+          initialFocus={closeButton}
           className={cx(
             levelThree,
             modalMotion,
@@ -53,11 +56,13 @@ export function CycleDetailsDialog({ cycle, open, onOpenChange }: Props) {
           )}
         >
           {/* Only the details scroll, so Close stays in sight on a short screen. */}
-          <div className="relative -m-4 min-h-0 overflow-y-auto p-4">
+          <div className="relative -m-8 min-h-0 scroll-py-8 overflow-y-auto p-8">
             <Details cycle={cycle} unsaved={unsaved} />
           </div>
           <div className="mt-16 flex shrink-0 justify-end">
-            <Button onClick={() => onOpenChange(false)}>Close</Button>
+            <Button ref={closeButton} onClick={() => onOpenChange(false)}>
+              Close
+            </Button>
           </div>
         </Dialog.Popup>
       </Dialog.Portal>

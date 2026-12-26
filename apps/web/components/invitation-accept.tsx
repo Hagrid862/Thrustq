@@ -386,6 +386,12 @@ function Screen({ state, onAccept, onRetry, onSignOut }: ScreenProps): ReactNode
             <p role="alert" className="text-small text-danger-text empty:hidden">
               {state.error}
             </p>
+            {/* Whose account would join, before it does. */}
+            {signedIn && (
+              <p className="text-small text-text-tertiary">
+                Signed in as <span className="wrap-anywhere">{visitor.email}</span>.
+              </p>
+            )}
           </div>
         </div>
       );

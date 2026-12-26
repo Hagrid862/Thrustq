@@ -86,7 +86,7 @@ describe('StartScreen', () => {
     const navigate = vi.fn();
     render(<StartScreen navigate={navigate} />);
     await heading('Name your workspace');
-    expect(screen.getByRole('contentinfo').textContent).toBe('Signed in as ana@example.com.');
+    expect(screen.getByRole('contentinfo').textContent).toBe('Signed in as ana@example.com. Use a different email');
     await userEvent.setup().keyboard('Acme{Enter}');
     await vi.waitFor(() => expect(navigate).toHaveBeenCalledExactlyOnceWith('/acme/project/ACM?first-run'));
     expect(requests(fetch)).toEqual(['/api/auth/me', '/api/workspaces']);

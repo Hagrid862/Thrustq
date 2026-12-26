@@ -96,7 +96,11 @@ function TriageRow({ workspace, issue, now, phone, touch }: RowProps) {
     </span>
   );
   const idCell = (
-    <span aria-hidden className="min-w-col-id shrink-0 whitespace-nowrap text-small text-text-tertiary tabular-nums">
+    <span
+      aria-hidden
+      translate="no"
+      className="min-w-col-id shrink-0 whitespace-nowrap text-small text-text-tertiary tabular-nums"
+    >
       {key}
     </span>
   );

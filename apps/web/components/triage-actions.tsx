@@ -192,6 +192,7 @@ function DeclineDialog({
             <Field label="Reason (optional)">
               <Textarea
                 autoFocus
+                autoComplete="off"
                 value={reason}
                 onChange={(event) => setReason(event.target.value)}
                 onKeyDown={(event) => {

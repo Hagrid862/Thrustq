@@ -38,7 +38,7 @@ export function ArchiveView({ workspace }: { workspace: string }) {
         ) : (
           <div className="flex flex-col gap-2">
             {/* Seen only: every row says these words itself. */}
-            <div aria-hidden className={cx(listHeadClass, 'flex items-center rounded-8 px-16 md:pl-32')}>
+            <div aria-hidden className={cx(listHeadClass, 'flex items-center rounded-8 px-16 max-md:h-44 md:pl-32')}>
               Archived issues
             </div>
             <ul aria-label="Archived issues" className="flex flex-col">

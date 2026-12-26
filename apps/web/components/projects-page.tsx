@@ -255,7 +255,9 @@ function ProjectName({ workspace, row, manages }: { workspace: string; row: Proj
       >
         <span className="block truncate">{project.name}</span>
       </Link>
-      <span className="shrink-0 text-small text-text-tertiary">{project.prefix}</span>
+      <span className="shrink-0 text-small text-text-tertiary" translate="no">
+        {project.prefix}
+      </span>
       {project.access === 'private' && <span className="sr-only">, private</span>}
       {project.archived_at !== null && (
         <>
@@ -360,7 +362,10 @@ function ProjectPhoneRow({ workspace, row, manages }: { workspace: string; row: 
         </span>
         <span className="flex shrink-0 items-center gap-8 tabular-nums">
           <ProgressBar done={row.done} total={row.total} className="w-48" />
-          <span aria-hidden>{row.total === 0 ? 'No issues' : `${row.done}/${row.total}`}</span>
+          {/* As wide as "No issues", so the bars of the rows stand under each other. */}
+          <span aria-hidden className="min-w-56 text-right">
+            {row.total === 0 ? 'No issues' : `${row.done}/${row.total}`}
+          </span>
           <span className="sr-only">{progressSentence(row)}</span>
         </span>
       </span>

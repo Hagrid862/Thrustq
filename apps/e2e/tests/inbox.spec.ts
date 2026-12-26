@@ -20,7 +20,7 @@ test('the Inbox lists what others did, marks it read from the keyboard and passe
   const ada = owner.page;
   const ben = member.page;
   await ada.goto('/acme-rockets/project/ACM');
-  await expect(ada.getByText('No issues yet.')).toBeVisible();
+  await expect(ada.getByText('No issues yet')).toBeVisible();
   await guardAgainstMouse(ada);
 
   expect(await quickCreate(ada, 'Fix the login page')).toBe('ACM-1');
@@ -108,7 +108,7 @@ test('the Inbox lists what others did, marks it read from the keyboard and passe
 
   // Another person's Inbox has nothing in it, and says so.
   await ben.goto('/acme-rockets/inbox');
-  await expect(ben.getByText("You're all caught up.")).toBeVisible();
+  await expect(ben.getByText("You're all caught up")).toBeVisible();
   await expectNoSeriousAxeViolations(ben, 'Inbox: empty');
 
   // Nothing Ada did used a mouse.

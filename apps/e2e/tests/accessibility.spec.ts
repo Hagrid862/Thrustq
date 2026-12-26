@@ -49,7 +49,7 @@ test('the sign-in screens have no serious or critical axe findings', async ({ pa
   await expectNoSeriousAxeViolations(page, 'First run: name the workspace');
   await page.getByLabel('Workspace name').fill('Acme Rockets');
   await page.getByRole('button', { name: 'Create workspace' }).click();
-  await expect(page.getByText('No issues yet.')).toBeVisible();
+  await expect(page.getByText('No issues yet')).toBeVisible();
 
   // A stranger, now that the workspace exists: the invite-only answer.
   const stranger = await (await browser.newContext()).newPage();
@@ -205,10 +205,10 @@ test('the screens of a workspace have no serious or critical axe findings', asyn
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog')).toHaveCount(0);
 
-  await page.getByText('Board', { exact: true }).click();
+  await page.getByRole('radiogroup', { name: 'View' }).getByTitle('Board').click();
   await expect(page.getByRole('group', { name: /Backlog/ })).toBeVisible();
   await expectNoSeriousAxeViolations(page, 'Board');
-  await page.getByText('List', { exact: true }).click();
+  await page.getByRole('radiogroup', { name: 'View' }).getByTitle('List').click();
 
   // The issue view, and what it holds.
   await page.getByRole('link', { name: 'Fix the launch pad' }).click();
@@ -272,7 +272,7 @@ test('the screens of a workspace have no serious or critical axe findings', asyn
   // API tokens (#404): empty, the form, the secret that is shown once, and the list with a token in it.
   await page.goto('/acme-rockets/settings/tokens');
   await expect(page.getByRole('heading', { level: 1, name: 'API tokens' })).toBeVisible();
-  await expect(page.getByText('No API tokens yet.')).toBeVisible();
+  await expect(page.getByText('No API tokens yet')).toBeVisible();
   await expectNoSeriousAxeViolations(page, 'API tokens: none yet');
   await page.getByRole('banner').getByRole('button', { name: 'Create token' }).click();
   const tokenDialog = page.getByRole('dialog', { name: 'Create token' });

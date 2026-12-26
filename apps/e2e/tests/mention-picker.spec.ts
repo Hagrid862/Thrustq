@@ -25,13 +25,13 @@ test('@ lists only who can see the issue, writes the mention with the keyboard a
 
   // Set up with the mouse before the guard: a public issue in Triage, and a private project that only Ada is in.
   await ada.goto('/acme-rockets/project/ACM');
-  await expect(ada.getByText('No issues yet.')).toBeVisible();
+  await expect(ada.getByText('No issues yet')).toBeVisible();
   await expectReadyForChanges(ada);
   expect(await createIssue(ada, 'Fix the login page')).toBe('ACM-1');
   await createProject(ada, { team: 'Acme Rockets', name: 'Roadmap', prefix: 'MAP', access: 'private' });
   // `createIssue` reads the first toast on the page: a fresh page, so it reads its own.
   await ada.reload();
-  await expect(ada.getByText('No issues yet.')).toBeVisible();
+  await expect(ada.getByText('No issues yet')).toBeVisible();
   await expectReadyForChanges(ada);
   expect(await createIssue(ada, 'Plan the launch')).toBe('MAP-1');
 

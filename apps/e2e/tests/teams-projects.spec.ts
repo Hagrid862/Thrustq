@@ -26,7 +26,7 @@ test('the owner creates a team with the prefix proposed from its name, and it op
 
   // The team is in the sidebar with its Triage project, and the person is on it (step 3).
   await expect(page).toHaveURL(/\/acme-rockets\/project\/WEB$/);
-  await expect(page.getByRole('main').getByText('No issues yet.')).toBeVisible();
+  await expect(page.getByRole('main').getByText('No issues yet')).toBeVisible();
   const team = sidebar(page).getByRole('list', { name: 'Web Platform' });
   await expect(team.getByRole('link', { name: 'Triage', exact: true })).toHaveAttribute('aria-current', 'page');
 
@@ -63,7 +63,7 @@ test('a team needs a name, and a prefix used by another team is refused with a f
 test('the owner creates a public project and a private one for the owner alone, under their team', async ({ page }) => {
   await createProject(page, { team: 'Acme Rockets', name: 'Website', prefix: 'SITE' });
   await expect(page).toHaveURL(/\/acme-rockets\/project\/SITE$/);
-  await expect(page.getByRole('main').getByText('No issues yet.')).toBeVisible();
+  await expect(page.getByRole('main').getByText('No issues yet')).toBeVisible();
 
   // Private, nobody picked: "Owner alone" (D20).
   await createProject(page, { team: 'Acme Rockets', name: 'Roadmap', prefix: 'MAP', access: 'private' });

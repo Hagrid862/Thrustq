@@ -41,5 +41,5 @@ export async function createProject(
   }
   await dialog.getByRole('button', { name: 'Create project' }).click();
   await expect(dialog).toBeHidden();
-  await expect(page.getByRole('main').getByText('No issues yet.')).toBeVisible();
+  await expect(page.getByRole('main').getByText('No issues yet')).toBeVisible();
 }

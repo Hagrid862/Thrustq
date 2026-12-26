@@ -882,8 +882,11 @@ export function MarkdownEditor({
           )}
         >
           {!hideModeSwitch && modeSwitch}
-          {/* As tall as the switch beside it, so the row is the same with or without it. */}
-          <div className="ml-auto flex min-h-button min-w-0 flex-1 flex-wrap items-center justify-end gap-8">
+          {/*
+            As tall as the switch beside it, so the row is the same with or without it. It grows from its own width:
+            where the switch leaves no room (a comment edited on a phone) the actions move under it together.
+          */}
+          <div className="ml-auto flex min-h-button min-w-0 grow flex-wrap items-center justify-end gap-8">
             {footer}
           </div>
         </div>

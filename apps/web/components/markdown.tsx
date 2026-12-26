@@ -296,6 +296,7 @@ function IssueLink({
     <Link
       href={href}
       title={title}
+      translate="no"
       className="whitespace-nowrap rounded-4 bg-surface-raised px-4 py-px font-medium text-accent-text hover:underline"
     >
       {Object.hasOwn(statusNames, status) && (
@@ -392,6 +393,7 @@ const baseComponents: Components = {
   },
   code: ({ className, children }) => (
     <code
+      translate="no"
       className={cx(
         'rounded-4 border border-transparent bg-surface-chip-hover px-4 font-mono text-small',
         // The `language-*` class from a fence, which the highlighter reads. Nothing else from the input.
@@ -451,21 +453,29 @@ const baseComponents: Components = {
     <div
       // biome-ignore lint/a11y/noNoninteractiveTabindex: a scrollable region must be reachable by keyboard.
       tabIndex={0}
-      className="overflow-x-auto"
+      // The frame is on the box that scrolls: a table's own borders can't turn a corner.
+      className="w-fit max-w-full overflow-x-auto rounded-8 border border-border-default"
     >
-      <table className="border-collapse">{children}</table>
+      {/* The outer edges are the frame's. */}
+      <table className="border-collapse [&>:last-child>tr:last-child>*]:border-b-0">{children}</table>
     </div>
   ),
   thead: ({ children }) => <thead>{children}</thead>,
   tbody: ({ children }) => <tbody>{children}</tbody>,
   tr: ({ children }) => <tr>{children}</tr>,
   th: ({ children, style }) => (
-    <th style={cellAlign(style) || undefined} className="border border-border-default px-8 py-4 text-left font-medium">
+    <th
+      style={cellAlign(style) || undefined}
+      className="border-r border-b border-border-default px-8 py-4 text-left font-medium last:border-r-0"
+    >
       {children}
     </th>
   ),
   td: ({ children, style }) => (
-    <td style={cellAlign(style) || undefined} className="border border-border-default px-8 py-4">
+    <td
+      style={cellAlign(style) || undefined}
+      className="border-r border-b border-border-default px-8 py-4 last:border-r-0"
+    >
       {children}
     </td>
   ),

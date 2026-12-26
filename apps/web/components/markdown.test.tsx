@@ -25,6 +25,8 @@ const allowedAttributes = new Set([
   'tabindex',
   // The name of a task's box: the item's own text.
   'aria-label',
+  // Set by the renderer on code and issue IDs, never taken from the text.
+  'translate',
 ]);
 
 function renderMarkdown(markdown: string) {

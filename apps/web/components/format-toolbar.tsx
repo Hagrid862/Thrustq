@@ -66,7 +66,12 @@ export function FormatToolbar({ onApply, style }: Props) {
       aria-label="Formatting"
       onMouseDown={(event) => event.preventDefault()}
       style={style}
-      className={cx(overlaySurface, 'z-10 flex max-w-full gap-2 overflow-x-auto p-4', style ? 'absolute' : 'mx-8 mb-8')}
+      // In its own row it wraps: a phone is too narrow for all the buttons, and none may be out of sight.
+      className={cx(
+        overlaySurface,
+        'z-10 flex max-w-full gap-2 p-4',
+        style ? 'absolute overflow-x-auto' : 'mx-8 mb-8 flex-wrap',
+      )}
     >
       {actions.map((action) => (
         <IconButton

@@ -260,7 +260,8 @@ function VersionText({
   return (
     <div className="mb-8 flex flex-col gap-8 rounded-12 border border-transparent p-12 shadow-card">
       <p className="m-0 text-body-medium text-text-primary">{version.data.title}</p>
-      <div className="max-h-320 overflow-y-auto">
+      {/* The margin and the same padding keep a focus ring at the edge from being cut (tokens.md, "Scrollbars"). */}
+      <div className="-m-4 max-h-320 overflow-y-auto p-4">
         <MentionMarkdown headingLevel={3} className="text-body text-text-primary">
           {version.data.content}
         </MentionMarkdown>

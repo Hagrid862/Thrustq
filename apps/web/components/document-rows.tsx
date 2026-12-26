@@ -63,7 +63,7 @@ export function DocumentRows({
             href={routes.document(workspace, document.id)}
             // A step down is as wide as the corner mark and its gap.
             style={{ paddingLeft: `calc(var(--space-16) + var(--space-24) * ${Math.max(depth - 1, 0)})` }}
-            className="flex min-h-row items-center gap-8 rounded-8 pr-128 text-body text-text-primary -outline-offset-2 hover:bg-surface-hover max-md:min-h-44"
+            className="flex min-h-row items-center gap-8 rounded-8 pr-128 text-body text-text-primary -outline-offset-2 transition-colors duration-(--motion-hover-out) ease-(--motion-hover-easing) hover:bg-surface-hover hover:duration-(--motion-hover-in) max-md:min-h-44"
           >
             {depth > 0 && <Icon as={IconCornerDownRight} className="shrink-0 text-text-tertiary" />}
             <DocumentGlyph document={document} />

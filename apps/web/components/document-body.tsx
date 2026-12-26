@@ -235,7 +235,8 @@ export function DocumentBody({ workspace, document }: { workspace: string; docum
             notReady={titleNotReady}
             save={(title, over) => void mutate('document.set_title', { document_id: id, title, base_title: over })}
           />
-          <p className="m-0 px-8 text-small text-text-tertiary">
+          {/* Room below, so the line reads with the title and not with the first block of the text. */}
+          <p className="m-0 mb-8 px-8 text-small text-text-tertiary">
             {`In ${place} · edited ${edited} by ${editor?.name ?? 'Unknown member'}`}
             {archived && ' · This project is archived.'}
           </p>

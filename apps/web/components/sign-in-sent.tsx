@@ -139,7 +139,16 @@ export function SignInSent({
         {/* Pulled out by the text buttons' padding, so their labels line up with the column. */}
         <div className="-ml-8 flex flex-wrap items-center gap-x-8 gap-y-4">
           <Button variant="text" onClick={resend} aria-disabled={waiting || resending} className="max-lg:h-44">
-            {resending ? 'Sending…' : waiting ? `Resend link in ${clock(wait)}` : 'Resend link'}
+            {resending ? (
+              'Sending…'
+            ) : waiting ? (
+              <>
+                {/* The wait is information, so it keeps a readable colour while the control looks disabled. */}
+                Resend link <span className="text-text-secondary tabular-nums">in {clock(wait)}</span>
+              </>
+            ) : (
+              'Resend link'
+            )}
           </Button>
           <Button variant="text" onClick={onChangeEmail} className="max-lg:h-44">
             Use a different email

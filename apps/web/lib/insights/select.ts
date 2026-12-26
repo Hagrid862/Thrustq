@@ -56,7 +56,15 @@ export type Unit = 'issues' | 'points' | 'days';
 export type Cell = { key: string; name: string; value: number; issues: number };
 
 /** One bar: a slice, or a week or month of throughput. */
-export type Row = { key: string; name: string; value: number; issues: number; cells: Cell[] };
+export type Row = {
+  key: string;
+  name: string;
+  value: number;
+  issues: number;
+  cells: Cell[];
+  /** The colour of a status or a priority when the chart is sliced by it. */
+  color?: string;
+};
 
 /** A colour of a stacked bar and what it stands for; `keys` are the segments it covers. */
 export type Series = { key: string; name: string; color: string; keys: readonly string[] };
@@ -345,7 +353,8 @@ export type BarPart = {
 /** The coloured pieces of a bar: the legend's series, or the whole value without segments. */
 export function partsOf(row: Row, series: readonly Series[]): BarPart[] {
   if (series.length === 0) {
-    return [{ key: 'all', name: row.name, color: PLAIN_COLOR, value: row.value, size: row.value, keys: null }];
+    const color = row.color ?? PLAIN_COLOR;
+    return [{ key: 'all', name: row.name, color, value: row.value, size: row.value, keys: null }];
   }
   const parts = series.flatMap(({ key, name, color, keys }) => {
     const value = row.cells.reduce((total, cell) => (keys.includes(cell.key) ? total + cell.value : total), 0);
@@ -501,10 +510,13 @@ export function selectInsight(
     : records.length === 0
       ? []
       : buckets(from ?? earliest, today, bucket);
+  const sliceColors = sliced ? OWN_COLORS[config.slice] : undefined;
   const rows: Row[] = sliceKeys.map((key) => {
     const group = groups.get(key);
+    const color = sliceColors?.[key];
     return {
       key,
+      ...(color && { color }),
       name: sliced
         ? sliced.name(key)
         : bucket === 'week'

@@ -11,6 +11,7 @@ import { useNeedsConnectionText } from '../lib/sync/use-needs-connection-text';
 import { toast } from '../lib/toast';
 import { Button } from './button';
 import { Picker } from './picker';
+import { SettingRow } from './setting-row';
 
 export const SCALE_NAMES: Readonly<Record<EstimateScale, string>> = {
   none: 'No estimates',
@@ -76,8 +77,7 @@ export function TeamEstimateSettings({ teamId }: { teamId: string }) {
       <p className="text-body text-text-secondary">
         Size issues on a scale of your choice. Changing the scale or turning estimates off keeps the ones already set.
       </p>
-      <div className="flex items-center gap-8">
-        <span className="w-160 shrink-0 text-body text-text-secondary">Scale</span>
+      <SettingRow label="Scale">
         <Picker
           label="Estimate scale"
           placeholder="Find a scale…"
@@ -90,6 +90,8 @@ export function TeamEstimateSettings({ teamId }: { teamId: string }) {
           disabled={inert}
           trigger={
             <Button
+              variant="text"
+              className="-mr-8"
               aria-label={`Estimate scale: ${SCALE_NAMES[scale]}`}
               aria-describedby={online ? undefined : noteId}
               aria-disabled={inert || undefined}
@@ -99,7 +101,7 @@ export function TeamEstimateSettings({ teamId }: { teamId: string }) {
             </Button>
           }
         />
-      </div>
+      </SettingRow>
       {!online && (
         <p id={noteId} className="text-small text-text-tertiary">
           {needsConnection}

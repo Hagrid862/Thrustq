@@ -152,13 +152,14 @@ export function ConfirmDialog({
           <Parts.Description render={<div />} className="mt-8 text-reading text-text-secondary">
             {children}
           </Parts.Description>
-          <div className="mt-16 flex flex-wrap items-center justify-end gap-x-8 gap-y-20">
-            {unavailable && (
-              <p id={noteId} className="mr-auto text-small text-text-tertiary">
-                {unavailable}
-              </p>
-            )}
-            <div className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-x-8 gap-y-20">
+          {/* Why the action is off, on a line of its own: beside the buttons it would be squeezed. */}
+          {unavailable && (
+            <p id={noteId} className="mt-12 text-small text-text-tertiary">
+              {unavailable}
+            </p>
+          )}
+          <div className="mt-16 flex justify-end">
+            <div className="flex max-w-full flex-wrap items-center justify-end gap-x-8 gap-y-20">
               <Button ref={cancelRef} variant="secondary" aria-disabled={pending || undefined} onClick={cancel}>
                 Cancel
               </Button>

@@ -82,6 +82,14 @@ function Preferences({ userId, workspaceId }: { userId: string; workspaceId: str
               These are your own choices for this workspace. Another workspace has its own.
             </p>
           </div>
+          {/* The two columns are named once; a phone names each switch instead. */}
+          <div
+            aria-hidden
+            className="-mb-24 flex justify-end gap-24 text-small-medium text-text-tertiary max-md:hidden"
+          >
+            <span className="w-48 text-center">In-app</span>
+            <span className="w-48 text-center">Email</span>
+          </div>
           <ul aria-label="Notification types" className="m-0 flex list-none flex-col p-0">
             {preferences.map(({ type, in_app, email }) => (
               <TypeRow
@@ -144,7 +152,8 @@ function TypeRow({ type, inApp, email, inert, noteId, onChange }: RowProps) {
         </div>
         <div className="flex items-center gap-24">
           <Toggle
-            label="In-app"
+            label={<span className="md:sr-only">In-app</span>}
+            className="md:w-48 md:items-center"
             checked={inApp}
             aria-disabled={inert || undefined}
             aria-describedby={describedBy}
@@ -153,7 +162,8 @@ function TypeRow({ type, inApp, email, inert, noteId, onChange }: RowProps) {
             }}
           />
           <Toggle
-            label="Email"
+            label={<span className="md:sr-only">Email</span>}
+            className="md:w-48 md:items-center"
             checked={email}
             aria-disabled={inert || undefined}
             aria-describedby={describedBy}

@@ -19,7 +19,7 @@ import { type ReactNode, useEffect } from 'react';
 import { announce } from '../lib/announce';
 import { cx } from '../lib/cx';
 import { Button } from './button';
-import { Icon } from './icon';
+import { EmptyGlyph } from './empty-glyph';
 
 /** Each Figma `empty/state` `Kind`, with the handler of its one action where it has one. */
 type Props = { className?: string } & (
@@ -81,6 +81,8 @@ const sentences: Record<Props['kind'], string> = {
   'load-error': "This couldn't be loaded.",
 };
 
+const firstRunHint = 'Create your first issue, or a project to group work. You can invite your team from the sidebar.';
+
 const icons: Record<Props['kind'], TablerIcon> = {
   project: IconCircleDashed,
   cycle: IconCircleDashed,
@@ -111,6 +113,7 @@ const icons: Record<Props['kind'], TablerIcon> = {
 export function EmptyBody({
   icon,
   sentence,
+  hint,
   status,
   children,
   compact,
@@ -118,6 +121,8 @@ export function EmptyBody({
 }: {
   icon: TablerIcon;
   sentence: ReactNode;
+  /** A second, quieter line. Only the first run has one. */
+  hint?: string;
   /** The sentence is a live region, for a page that becomes empty under the reader. */
   status?: boolean;
   /** Buttons or links. */
@@ -134,15 +139,13 @@ export function EmptyBody({
         className,
       )}
     >
-      <span
-        aria-hidden
-        className="flex size-48 items-center justify-center rounded-12 bg-surface-chip text-text-secondary"
-      >
-        <Icon as={icon} size={20} />
-      </span>
-      <p role={status ? 'status' : undefined} className="m-0 max-w-400 text-balance text-reading text-text-secondary">
-        {sentence}
-      </p>
+      <EmptyGlyph icon={icon} />
+      <div className="flex max-w-400 flex-col gap-4 text-balance">
+        <p role={status ? 'status' : undefined} className="m-0 text-reading text-text-secondary">
+          {sentence}
+        </p>
+        {hint && <p className="m-0 text-body text-text-tertiary">{hint}</p>}
+      </div>
       {children && <div className="flex flex-wrap justify-center gap-8 empty:hidden">{children}</div>}
     </div>
   );
@@ -190,6 +193,8 @@ export function EmptyState(props: Props) {
       sentence={
         ((props.kind === 'load-error' || props.kind === 'no-results') && props.sentence) || sentences[props.kind]
       }
+      // The first run says what to do next; every other empty page has said enough.
+      hint={props.kind === 'first-run' ? firstRunHint : undefined}
       className={cx(props.kind === 'no-results' ? 'flex-1' : 'min-h-full', props.className)}
     >
       {actions}

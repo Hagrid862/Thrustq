@@ -1,5 +1,6 @@
 'use client';
 
+import { IconLinkOff } from '@tabler/icons-react';
 import type { NotificationType } from '@thrustq/shared';
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
@@ -11,6 +12,7 @@ import {
   unsubscribeScopeOfToken,
   unsubscribeTokenFromHash,
 } from '../lib/notification/unsubscribe';
+import { AuthFailure } from './auth-failure';
 import { AuthHeading } from './auth-heading';
 import { Button, buttonBase, buttonTones } from './button';
 
@@ -45,7 +47,7 @@ function HomeLink({ children }: { children: string }) {
   return (
     <Link
       href="/"
-      className={cx(buttonBase, 'h-button min-h-input w-full px-12 max-lg:h-44', buttonTones.secondary.enabled)}
+      className={cx(buttonBase, 'h-button min-h-input w-full px-12 max-lg:h-44', buttonTones.primary.enabled)}
     >
       {children}
     </Link>
@@ -98,7 +100,7 @@ export function NotificationUnsubscribe({ send = unsubscribeNow }: Props) {
   switch (state.kind) {
     case 'invalid-link':
       return (
-        <div className="flex flex-col gap-24">
+        <AuthFailure icon={IconLinkOff}>
           <AuthHeading
             focusOnMount
             body="Open the link from the email again. If you copied it, copy all of it. You can also change your emails in the notification preferences."
@@ -106,7 +108,7 @@ export function NotificationUnsubscribe({ send = unsubscribeNow }: Props) {
             This link doesn't work
           </AuthHeading>
           <HomeLink>Open Thrustq</HomeLink>
-        </div>
+        </AuthFailure>
       );
     case 'done':
       return (

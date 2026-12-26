@@ -62,6 +62,8 @@ type Props = {
   mentionPeople: readonly MentionPerson[];
   /** The region's name ("Description"), the empty field's words and the button that opens it. */
   words: { name: string; placeholder: string; edit: string };
+  /** A document's page: the text is edited in place, with no box around the field. */
+  plain?: boolean;
 };
 
 /**
@@ -95,6 +97,7 @@ export function SavedMarkdown({
   toolbar,
   mentionPeople,
   words,
+  plain,
 }: Props) {
   const engine = useSyncEngine();
   const draft = useDescriptionDraft(id);
@@ -290,6 +293,7 @@ export function SavedMarkdown({
       {editing ? (
         <MarkdownEditor
           ref={field}
+          plain={plain}
           aria-label={words.name}
           placeholder={words.placeholder}
           value={text}

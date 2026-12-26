@@ -18,6 +18,7 @@ import { FilterToggle } from './filter-toggle';
 import { Icon } from './icon';
 import { IconButton } from './icon-button';
 import { keepLoadingIssueBoard } from './lazy-issue-board';
+import { ProgressRing } from './progress-ring';
 import { SegmentedControl, type SegmentedOption } from './segmented-control';
 import { linkTrack, tabLink } from './tabs';
 
@@ -82,7 +83,12 @@ function ProjectProgress({ projectId }: { projectId: string }) {
   if (progress.total === 0) return null;
   return (
     <>
-      <span aria-hidden className="ml-8 shrink-0 text-small text-text-tertiary tabular-nums max-xl:hidden">
+      <span
+        aria-hidden
+        title={projectProgressLabel(progress)}
+        className="ml-8 inline-flex shrink-0 items-center gap-4 self-center text-small text-text-tertiary tabular-nums max-xl:hidden"
+      >
+        <ProgressRing done={progress.done} total={progress.total} />
         {projectProgressText(progress)}
       </span>
       <span className="sr-only">, {projectProgressLabel(progress)}</span>

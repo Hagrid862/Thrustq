@@ -1,5 +1,6 @@
 'use client';
 
+import { IconDots, IconTemplate, IconTrash } from '@tabler/icons-react';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
@@ -8,9 +9,10 @@ import { selectDocumentGroups, selectDocumentPlaces } from '../lib/document/docu
 import { routes } from '../lib/routes';
 import { useQuery, useStoreStatus } from '../lib/store';
 import { useSyncIdentity } from '../lib/sync/provider';
-import { Button } from './button';
 import { DocumentRows } from './document-rows';
 import { EmptyState } from './empty-state';
+import { IconButton } from './icon-button';
+import { DropdownMenu } from './menu';
 import { NewDocumentButton } from './new-document-button';
 import { ShellContent } from './shell-content';
 import { ShellHeader } from './shell-header';
@@ -27,7 +29,7 @@ const DocumentTemplatesDialog = dynamic(
 
 /**
  * The documents the person can see (#710), by place, each place's as a tree, read from the local copy. `?team=` shows
- * one team's and its projects'. The deleted ones are behind "Deleted".
+ * one team's and its projects'. Templates and the deleted ones are in the header's "…" menu.
  */
 export function DocumentsView({ workspace }: { workspace: string }) {
   const teamId = useSearchParams().get('team') ?? undefined;
@@ -73,24 +75,15 @@ export function DocumentsView({ workspace }: { workspace: string }) {
         }
         actions={
           <>
-            <Button
-              variant="text"
-              aria-haspopup="dialog"
-              // With the icon-only "New document" this keeps the title whole on a 360 px phone.
-              className="max-md:px-2!"
-              onClick={() => setDialog('templates')}
-            >
-              Templates
-            </Button>
-            <Button
-              variant="text"
-              aria-haspopup="dialog"
-              // With the icon-only "New document" this keeps the title whole on a 360 px phone.
-              className="max-md:px-2!"
-              onClick={() => setDialog('trash')}
-            >
-              Deleted
-            </Button>
+            <DropdownMenu
+              label="More for documents"
+              align="end"
+              items={[
+                { id: 'templates', label: 'Templates…', icon: IconTemplate, onSelect: () => setDialog('templates') },
+                { id: 'trash', label: 'Deleted documents…', icon: IconTrash, onSelect: () => setDialog('trash') },
+              ]}
+              trigger={<IconButton icon={IconDots} label="More for documents" className="touch-target" />}
+            />
             <NewDocumentButton workspace={workspace} places={places} />
           </>
         }

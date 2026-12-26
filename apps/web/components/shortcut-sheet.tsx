@@ -1,6 +1,7 @@
 'use client';
 
 import { Dialog } from '@base-ui/react/dialog';
+import { IconSearchOff } from '@tabler/icons-react';
 import { type RefObject, useId, useRef, useState } from 'react';
 import { cx } from '../lib/cx';
 import { useIsApplePlatform, useSingleKeyShortcuts } from '../lib/shortcuts/hooks';
@@ -8,6 +9,7 @@ import { formatChord, speakChord } from '../lib/shortcuts/keys';
 import { setSingleKeyShortcuts } from '../lib/shortcuts/preference';
 import { type SheetRow, shortcutSheet } from '../lib/shortcuts/sheet';
 import { Button } from './button';
+import { EmptyBody } from './empty-state';
 import { Kbd } from './kbd';
 import { levelThree, modalMotion, scrimClass } from './overlay';
 import { TextInput } from './text-input';
@@ -89,20 +91,22 @@ export function ShortcutSheet({ open, onOpenChange, returnFocus }: Props) {
           <section aria-label="Shortcuts" tabIndex={0} className="min-h-0 flex-1 overflow-y-auto px-16 pb-8">
             {sections.map((section, index) => (
               <div key={section.title} className="pb-12">
-                <h3 id={`${headingId}-${index}`} className="pb-4 text-small-medium text-text-tertiary">
+                <h3 id={`${headingId}-${index}`} className="pt-8 pb-8 text-body-medium text-text-primary">
                   {section.title}
                 </h3>
                 <ul aria-labelledby={`${headingId}-${index}`}>
                   {section.rows.map((row) => (
-                    <li key={row.id} className="flex min-h-28 items-center justify-between gap-16 py-2">
-                      <span className="min-w-0 text-body text-text-primary">{row.label}</span>
+                    <li key={row.id} className="flex min-h-32 items-center justify-between gap-16 py-4">
+                      <span className="min-w-0 text-body text-text-secondary">{row.label}</span>
                       <Keys row={row} />
                     </li>
                   ))}
                 </ul>
               </div>
             ))}
-            {sections.length === 0 && <p className="pb-12 text-body text-text-tertiary">No shortcuts found</p>}
+            {sections.length === 0 && (
+              <EmptyBody icon={IconSearchOff} sentence="No shortcuts found" className="py-32" />
+            )}
           </section>
           <div className="flex shrink-0 flex-col gap-16 px-16 pt-16 pb-16">
             <Toggle

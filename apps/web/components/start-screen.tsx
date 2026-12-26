@@ -141,7 +141,7 @@ export function StartScreen({
                 </Link>
               ) : (
                 // Pulled out by the text button's padding, so its label lines up with the column.
-                <Button variant="text" onClick={changeEmail} className="-ml-8 self-start max-lg:h-44">
+                <Button variant="text" onClick={changeEmail} className="-ml-8 self-start text-accent-text! max-lg:h-44">
                   Use a different email
                 </Button>
               )}

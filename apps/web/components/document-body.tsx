@@ -194,7 +194,7 @@ export function DocumentBody({ workspace, document }: { workspace: string; docum
               /
             </span>
             {ancestors.map((above) => (
-              <span key={above.id} className="flex min-w-0 items-baseline max-md:hidden">
+              <span key={above.id} className="flex min-w-0 shrink-9999 items-baseline max-md:hidden">
                 <Link href={routes.document(workspace, above.id)} className={headerCrumb}>
                   {above.title}
                 </Link>
@@ -203,7 +203,7 @@ export function DocumentBody({ workspace, document }: { workspace: string; docum
                 </span>
               </span>
             ))}
-            <span aria-current="page" className="min-w-0 truncate text-text-primary md:max-w-[50%] md:shrink-0">
+            <span aria-current="page" className="min-w-0 truncate text-text-primary">
               {document.title}
             </span>
           </nav>
@@ -260,6 +260,7 @@ export function DocumentBody({ workspace, document }: { workspace: string; docum
             attach={attach}
             mentionPeople={mentionPeople}
             words={WORDS}
+            plain
           />
           <OwnDocumentReactions document={document} open={!archived} />
           {children.length > 0 && (

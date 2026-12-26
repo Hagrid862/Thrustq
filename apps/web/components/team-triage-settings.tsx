@@ -17,6 +17,7 @@ import {
 import { Button } from './button';
 import { Picker } from './picker';
 import { priorityNames } from './priority-icon';
+import { SettingRow } from './setting-row';
 import { Toggle } from './toggle';
 
 const PRIORITIES: readonly RuledPriority[] = ['urgent', 'high', 'medium', 'low'];
@@ -73,8 +74,7 @@ export function TeamTriageSettings({ teamId }: { teamId: string }) {
         const hours = slaHoursOf(team, priority);
         const name = `${priorityNames[priority]} SLA`;
         return (
-          <div key={priority} className="flex items-center gap-8">
-            <span className="w-160 shrink-0 text-body text-text-secondary">{priorityNames[priority]}</span>
+          <SettingRow key={priority} label={priorityNames[priority]}>
             <Picker
               label={name}
               placeholder="Find a time…"
@@ -87,13 +87,18 @@ export function TeamTriageSettings({ teamId }: { teamId: string }) {
               }}
               disabled={inert}
               trigger={
-                <Button aria-label={`${name}: ${hoursLabel(hours)}`} aria-disabled={inert || undefined}>
+                <Button
+                  variant="text"
+                  aria-label={`${name}: ${hoursLabel(hours)}`}
+                  aria-disabled={inert || undefined}
+                  className="-mr-8"
+                >
                   {hoursLabel(hours)}
                   <IconChevronDown aria-hidden size={14} />
                 </Button>
               }
             />
-          </div>
+          </SettingRow>
         );
       })}
       {!online && <p className="text-small text-text-tertiary">{needsConnection}</p>}

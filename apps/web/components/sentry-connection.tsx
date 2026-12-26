@@ -1,7 +1,9 @@
 'use client';
 
+import { IconBug, IconChevronDown } from '@tabler/icons-react';
 import type { SentryIntegration } from '@thrustq/shared';
 import { type FormEvent, useEffect, useState } from 'react';
+import { cx } from '../lib/cx';
 import { githubTrouble } from '../lib/git/github';
 import { disconnectSentry, readSentry, saveSentry } from '../lib/git/sentry';
 import { copyWithToast } from '../lib/issue/copy';
@@ -12,7 +14,9 @@ import { whenText } from '../lib/webhook/webhooks';
 import { Button } from './button';
 import { ConfirmDialog } from './confirm-dialog';
 import { Field } from './field';
-import { Select } from './select';
+import { IntegrationHeading, integrationCard } from './integration-card';
+import { Picker } from './picker';
+import { SettingRow } from './setting-row';
 import { TextInput } from './text-input';
 
 const GUIDE_URL = 'https://github.com/Hagrid862/Thrustq/blob/dev/docs/guides/sentry.md';
@@ -39,8 +43,15 @@ export function SentryConnection() {
   }, [attempt]);
 
   return (
-    <section aria-label="Sentry" className="flex flex-col items-start gap-12">
-      <h2 className="m-0 -mb-4 text-section text-text-primary">Sentry</h2>
+    <section aria-label="Sentry" className={cx(integrationCard, 'flex flex-col items-start gap-12')}>
+      <IntegrationHeading
+        icon={IconBug}
+        name="Sentry"
+        status={
+          state.status === 'ready' &&
+          (state.integration ? (state.integration.paused ? 'Paused' : 'Connected') : 'Not connected')
+        }
+      />
       <p className="m-0 max-w-560 text-body text-text-secondary">
         A Sentry alert makes an issue, once for each Sentry issue.{' '}
         <a
@@ -127,7 +138,7 @@ function SentryForm({
   };
 
   return (
-    <form noValidate onSubmit={submit} className="flex w-full flex-col items-start gap-12">
+    <form noValidate onSubmit={submit} className="flex w-full flex-col items-stretch gap-12">
       {integration?.paused && (
         <p role="alert" className="m-0 max-w-560 text-small text-danger-text">
           Deliveries from Sentry are refused: the owner who entered the client secret is no longer an owner. Enter a new
@@ -155,8 +166,8 @@ function SentryForm({
           The project chosen for Sentry is archived or gone, so no issues are made. Choose another one.
         </p>
       )}
-      <Field label="Make issues in" className="w-full max-w-480">
-        <ProjectSelect
+      <SettingRow label="Make issues in">
+        <ProjectPicker
           options={projects.map((project) => ({
             id: project.id,
             name: `${teams.find((team) => team.id === project.team_id)?.name ?? ''} · ${project.name}`,
@@ -164,7 +175,7 @@ function SentryForm({
           value={projectId}
           onChange={setChosen}
         />
-      </Field>
+      </SettingRow>
       <Field
         label="Client secret"
         hint={
@@ -173,7 +184,7 @@ function SentryForm({
             : 'From the internal integration in Sentry. Nothing is accepted without it.'
         }
         error={problem}
-        className="w-full max-w-480"
+        className="w-full"
       >
         <TextInput
           type="password"
@@ -213,7 +224,7 @@ function SentryForm({
   );
 }
 
-function ProjectSelect({
+function ProjectPicker({
   options,
   value,
   onChange,
@@ -222,18 +233,22 @@ function ProjectSelect({
   value: string;
   onChange: (id: string) => void;
 }) {
+  const chosen = options.find((option) => option.id === value)?.name ?? 'Choose a project';
   return (
-    <Select value={value} onChange={(event) => onChange(event.target.value)}>
-      {value === '' && (
-        <option value="" disabled>
-          Choose a project
-        </option>
-      )}
-      {options.map((option) => (
-        <option key={option.id} value={option.id}>
-          {option.name}
-        </option>
-      ))}
-    </Select>
+    <Picker
+      label="Make issues in"
+      placeholder="Find a project…"
+      items={options.map((option) => ({ value: option.id, label: option.name }))}
+      value={value}
+      onValueChange={(next) => {
+        if (next !== null) onChange(next);
+      }}
+      trigger={
+        <Button variant="text" aria-label={`Make issues in: ${chosen}`} className="-mr-8 min-w-0">
+          <span className="truncate">{chosen}</span>
+          <IconChevronDown aria-hidden size={14} />
+        </Button>
+      }
+    />
   );
 }

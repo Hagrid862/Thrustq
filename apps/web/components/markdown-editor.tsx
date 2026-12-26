@@ -119,6 +119,8 @@ type Props = TextareaProps & {
   bare?: boolean;
   /** Layout only, on the box around the switch and the field. */
   className?: string;
+  /** No box: the field stands where the text it edits stood, as a document's page is written on (#710). */
+  plain?: boolean;
 };
 
 const modeOptions = [
@@ -211,6 +213,7 @@ export function MarkdownEditor({
   hideModeSwitch = false,
   bare = false,
   className,
+  plain = false,
   ref,
   onKeyDown,
   onPaste,
@@ -778,20 +781,23 @@ export function MarkdownEditor({
             addFiles(Array.from(event.dataTransfer.files));
           }}
           className={cx(
-            'block max-h-480 w-full resize-none overflow-y-auto field-sizing-content',
-            boxed || bare
-              ? cx(
-                  'bg-transparent text-reading text-text-primary placeholder:text-text-tertiary disabled:text-text-disabled disabled:placeholder:text-text-disabled',
-                  // The box draws the ring; a bare field keeps the global one.
-                  boxed ? 'min-h-64 px-12 py-8 focus-visible:outline-hidden' : 'min-h-64 rounded-8 px-8 py-4',
-                )
-              : cx(
-                  'min-h-120 px-12 py-8',
-                  textControlEdge,
-                  'text-reading placeholder:text-text-tertiary',
-                  'enabled:not-aria-invalid:hover:border-b-text-tertiary aria-invalid:border-danger-text',
-                  'disabled:border-b-border-default disabled:text-text-disabled disabled:placeholder:text-text-disabled',
-                ),
+            'block w-full resize-none field-sizing-content text-reading text-text-primary placeholder:text-text-tertiary disabled:text-text-disabled disabled:placeholder:text-text-disabled',
+            plain
+              ? // The caret says where the focus is; forced colors still draw their outline.
+                'min-h-120 overflow-y-hidden border-0 bg-transparent px-8 py-0 focus-visible:outline-hidden'
+              : boxed || bare
+                ? cx(
+                    'max-h-480 overflow-y-auto bg-transparent',
+                    // The box draws the ring; a bare field keeps the global one.
+                    boxed ? 'min-h-64 px-12 py-8 focus-visible:outline-hidden' : 'min-h-64 rounded-8 px-8 py-4',
+                  )
+                : cx(
+                    'max-h-480 min-h-120 overflow-y-auto px-12 py-8',
+                    textControlEdge,
+                    'text-reading placeholder:text-text-tertiary',
+                    'enabled:not-aria-invalid:hover:border-b-text-tertiary aria-invalid:border-danger-text',
+                    'disabled:border-b-border-default disabled:text-text-disabled disabled:placeholder:text-text-disabled',
+                  ),
           )}
         />
         {open && anchor && trigger && (

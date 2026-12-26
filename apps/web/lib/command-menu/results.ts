@@ -62,7 +62,7 @@ export function resolveResults({
       for (const command of source.commands) {
         if (trimmed ? command.idleOnly : command.searchOnly) continue;
         const rank = matchRank(command, trimmed);
-        if (rank !== null) add(command, rank);
+        if (rank !== null) add(command, !trimmed && command.last ? rank + 1 : rank);
       }
     }
     // What a source finds for the query is already a match; it follows the commands of its group.

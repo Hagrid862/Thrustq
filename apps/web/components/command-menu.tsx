@@ -1,7 +1,7 @@
 'use client';
 
 import { Dialog } from '@base-ui/react/dialog';
-import { IconChevronRight, IconSearch, IconX } from '@tabler/icons-react';
+import { IconChevronRight, IconSearch, IconSearchOff, IconX, type Icon as TablerIcon } from '@tabler/icons-react';
 import {
   type KeyboardEvent,
   type ReactNode,
@@ -19,6 +19,7 @@ import { cx } from '../lib/cx';
 import { STILL_LOADING_NOTICE } from '../lib/issue/create-issue';
 import { useShortcutHint } from '../lib/shortcuts/hooks';
 import { useSyncStatus } from '../lib/sync/provider';
+import { EmptyBody } from './empty-state';
 import { HighlightedText } from './highlighted-text';
 import { Icon } from './icon';
 import { IconButton } from './icon-button';
@@ -76,13 +77,16 @@ function Item({
       onPointerMove={onActivate}
       onClick={onRun}
       data-disabled={command.disabledReason ? '' : undefined}
-      className={commandItemClass}
+      className={cx(commandItemClass, shownNote && 'max-md:h-auto max-md:min-h-44 max-md:py-4')}
     >
       {command.leading ? (
         <span className="grid size-16 shrink-0 place-items-center">{command.leading}</span>
       ) : (
         command.icon && (
-          <span aria-hidden className="grid size-16 shrink-0 place-items-center text-text-secondary">
+          <span
+            aria-hidden
+            className={cx('grid size-16 shrink-0 place-items-center', command.iconClassName ?? 'text-text-secondary')}
+          >
             <Icon as={command.icon} />
           </span>
         )
@@ -90,14 +94,22 @@ function Item({
       {command.reference && (
         <span className="shrink-0 text-small text-text-tertiary tabular-nums">{command.reference}</span>
       )}
-      <span className="min-w-0 truncate">
-        <HighlightedText text={command.title} ranges={command.titleRanges} />
-      </span>
-      {shownNote && (
-        <span className="min-w-0 flex-1 truncate text-small text-text-tertiary">
-          <HighlightedText text={shownNote} ranges={command.disabledReason ? undefined : command.descriptionRanges} />
+      {/* Phones put the quieter line under the title, where it has the row's width. */}
+      <span
+        className={cx(
+          'flex min-w-0 items-baseline gap-8 max-md:flex-col max-md:items-stretch max-md:gap-0',
+          shownNote && 'flex-1',
+        )}
+      >
+        <span className={cx('min-w-0 truncate', shownNote && 'md:max-w-[75%] md:shrink-0')}>
+          <HighlightedText text={command.title} ranges={command.titleRanges} />
         </span>
-      )}
+        {shownNote && (
+          <span className="min-w-0 truncate text-small text-text-tertiary">
+            <HighlightedText text={shownNote} ranges={command.disabledReason ? undefined : command.descriptionRanges} />
+          </span>
+        )}
+      </span>
       <span className={cx('flex shrink-0 items-center gap-4', !shownNote && 'ml-auto')}>
         {command.shortcut && <ShortcutKeys shortcut={command.shortcut} aria-hidden />}
         {command.opensStep && !command.disabledReason && (
@@ -106,6 +118,11 @@ function Item({
       </span>
     </div>
   );
+}
+
+/** The list's place when it has no rows. */
+function Nothing({ icon, text }: { icon: TablerIcon; text: string }) {
+  return <EmptyBody icon={icon} sentence={text} className="py-24" />;
 }
 
 /** The key hints of the footer: decorative, the keys do the same everywhere. */
@@ -286,7 +303,8 @@ export function CommandMenu({ registry, initialStep, open, onOpenChange }: Props
             id={`${baseId}-list`}
             role="listbox"
             aria-label={step?.title ?? 'Commands'}
-            className="min-h-0 flex-1 overflow-y-auto p-8"
+            // The fade says there is more below; the bottom padding lets the last row scroll clear of it.
+            className="min-h-0 flex-1 overflow-y-auto scroll-pb-24 px-8 pt-8 pb-24 [mask-image:linear-gradient(to_bottom,black_calc(100%-24px),transparent)]"
             hidden={results.flat.length === 0}
           >
             {results.groups.map((group) => (
@@ -313,14 +331,8 @@ export function CommandMenu({ registry, initialStep, open, onOpenChange }: Props
             ))}
           </div>
           {/* Polite live region, always mounted so the change is announced (accessibility.md). */}
-          <div
-            role="status"
-            aria-live="polite"
-            className={cx(results.empty && 'flex h-command-item items-center px-16')}
-          >
-            {results.empty && (
-              <span className="text-body text-text-tertiary">{loading ? STILL_LOADING_NOTICE : 'No results'}</span>
-            )}
+          <div role="status" aria-live="polite" className={cx(results.empty && 'flex flex-col')}>
+            {results.empty && <Nothing icon={IconSearchOff} text={loading ? STILL_LOADING_NOTICE : 'No results'} />}
             {/* How many there are for what was typed; the list itself shows it to the eye. */}
             {!results.empty && query.trim() !== '' && (
               <span className="sr-only">
@@ -328,6 +340,11 @@ export function CommandMenu({ registry, initialStep, open, onOpenChange }: Props
               </span>
             )}
           </div>
+
+          {/* A search step that has nothing to list yet says what it searches. */}
+          {step?.search && results.flat.length === 0 && !results.empty && (
+            <Nothing icon={IconSearch} text="Find an issue by its ID or by words of its title or text." />
+          )}
 
           <div
             aria-hidden

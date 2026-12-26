@@ -1,6 +1,6 @@
 'use client';
 
-import { IconChevronDown } from '@tabler/icons-react';
+import { IconChevronDown, IconPlus } from '@tabler/icons-react';
 import {
   GIT_BRANCH_RULES_MAX,
   type GitAutomation,
@@ -17,6 +17,7 @@ import { useNeedsConnectionText } from '../lib/sync/use-needs-connection-text';
 import { toast } from '../lib/toast';
 import { Button } from './button';
 import { Picker } from './picker';
+import { SettingRow } from './setting-row';
 import { statusNames } from './status-icon';
 import { TextInput } from './text-input';
 
@@ -179,11 +180,13 @@ export function TeamGitAutomation({ teamId }: { teamId: string }) {
               ))}
             </fieldset>
           ))}
-          <div className="flex flex-wrap items-center gap-8">
+          {/* Adding a rule belongs to the list above; saving closes the section, at the other edge. */}
+          <div className="flex flex-wrap items-center justify-between gap-8">
             {branches.length < GIT_BRANCH_RULES_MAX && (
               <Button
                 type="button"
                 variant="text"
+                icon={IconPlus}
                 className="-ml-8"
                 onClick={() =>
                   setBranches((current) => [
@@ -197,6 +200,7 @@ export function TeamGitAutomation({ teamId }: { teamId: string }) {
             )}
             <Button
               type="button"
+              className="ml-auto"
               aria-disabled={pending || !online || undefined}
               onClick={() => {
                 if (online) void save();
@@ -232,8 +236,7 @@ function RulePicker({
 }) {
   const chosen = items.find((item) => item.value === value)?.label ?? value;
   return (
-    <div className="flex items-center gap-8">
-      <span className="w-160 shrink-0 text-body text-text-secondary">{label}</span>
+    <SettingRow label={label}>
       <Picker
         label={name}
         placeholder="Find a status…"
@@ -243,12 +246,12 @@ function RulePicker({
           if (next !== null) onChange(next);
         }}
         trigger={
-          <Button variant="secondary" aria-label={`${name}: ${chosen}`}>
+          <Button variant="text" aria-label={`${name}: ${chosen}`} className="-mr-8">
             {chosen}
             <IconChevronDown aria-hidden size={14} />
           </Button>
         }
       />
-    </div>
+    </SettingRow>
   );
 }

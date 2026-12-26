@@ -45,10 +45,12 @@ export const shellCard =
  * The header card (layout.md): 44 high (`size/header`), the sidebar button and the page title on the left, its
  * actions on the right, and the sync indicator before them while the sidebar is out of sight (`ShellSyncIndicator`;
  * a stopped sync has its own line under the card, `ShellSyncNotice`).
- * On phones it is the 48 px `mobile/header` with the menu button and the search button (the command menu), divided from the list by a 1 px `border/default`
- * line.
- * A `header` outside `main`, so it is the page's banner landmark. With neither title nor actions (Not found)
- * it is drawn as a plain card, so screen readers don't meet an empty banner.
+ * On phones it is the 48 px `mobile/header` with the menu button and the search button (the command menu), lifted from
+ * the list by the card shadow. Its buttons are 40 wide there, so a page's toolbar stays on the title's line; the title
+ * shortens first, and only below 72 px of it do the actions take a second line:
+ * five toolbar buttons beside a short title still fit a 360 px phone.
+ * A `header` outside `main`, so it is the page's banner landmark. With neither title nor actions (a page still
+ * loading) it is drawn as a plain card, so screen readers don't meet an empty banner.
  */
 export function ShellHeader({
   title,
@@ -61,7 +63,7 @@ export function ShellHeader({
   className,
 }: Props) {
   const Root = title || breadcrumb || actions ? 'header' : 'div';
-  // Phones: actions that don't fit beside the whole title go to a second line, so the title isn't cut short.
+  // Phones: actions that don't fit beside 72 px of the title go to a second line, so the title keeps its room.
   const wraps = !pages && Boolean(title) && Boolean(actions);
   const search = searchable && Root === 'header' && (
     <HeaderSearchButton className={wraps ? 'max-md:ml-auto' : undefined} />
@@ -71,7 +73,10 @@ export function ShellHeader({
       data-compact={compact || undefined}
       className={cx(
         shellCard,
-        'flex h-header shrink-0 items-center gap-12 pr-12 pl-16 max-md:gap-4 max-md:border-b max-md:px-4 max-md:py-2',
+        'flex h-header shrink-0 items-center gap-12 pr-12 pl-16 max-md:gap-0 max-md:px-4 max-md:py-2',
+        // The phone header is full bleed, with the card's shadow over the list instead of a line.
+        'max-md:relative max-md:z-10 max-md:border-b max-md:border-b-transparent max-md:shadow-card',
+        'max-md:[&>button]:w-40',
         pages || wraps ? 'max-md:h-auto max-md:flex-wrap' : 'max-md:h-48',
         wraps && 'max-md:min-h-48',
         Boolean(pages) && 'max-md:gap-y-2',
@@ -84,8 +89,7 @@ export function ShellHeader({
         className={cx(
           'flex min-w-0 flex-1 items-center gap-12 max-md:gap-4',
           Boolean(pages) && 'max-md:contents',
-          // Sized by the title to decide the wrap, and capped so the menu and search buttons stay on its line.
-          wraps && 'max-md:max-w-[calc(100%-8rem)] max-md:flex-auto',
+          wraps && 'max-md:flex-[1_1_4.5rem]',
         )}
       >
         <div className={cx('min-w-0', Boolean(pages) && 'max-md:flex-1')}>
@@ -119,7 +123,7 @@ export function ShellHeader({
       {actions && (
         <div
           className={cx(
-            'flex shrink-0 items-center gap-12 max-md:gap-4',
+            'flex shrink-0 items-center gap-12 max-md:gap-0 max-md:[&_.size-button]:w-40',
             // Phones: a text button at the end keeps the 16 px of the content below; icon buttons sit at the edge.
             'max-md:[&>:is(.h-button,.h-button-sm):last-child]:mr-12',
             Boolean(pages) && 'max-md:order-2',

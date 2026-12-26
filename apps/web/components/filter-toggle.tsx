@@ -25,12 +25,19 @@ type Props = Omit<ComponentPropsWithRef<'button'>, 'children' | 'aria-pressed'> 
 export function FilterToggle({ active = false, pressed = active, count = 0, className, ...rest }: Props) {
   return (
     <Button
+      variant="text"
       title="Filter"
       icon={IconFilter2}
       // A trigger that opens a menu (the Inbox) is not a toggle.
       aria-pressed={rest['aria-haspopup'] === 'menu' ? undefined : pressed}
       {...{ [filtersToggleAttribute]: '' }}
-      className={cx(filterToggleClass(active, count), pressed && 'bg-surface-selected', className)}
+      // The dot says something is filtering: a panel that is only open has the pressed fill.
+      className={cx(
+        filterToggleClass(active, count),
+        pressed && 'bg-surface-selected',
+        pressed && count === 0 && 'after:hidden',
+        className,
+      )}
       {...rest}
     >
       <FilterToggleLabel count={count} />

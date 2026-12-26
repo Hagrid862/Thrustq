@@ -1,10 +1,11 @@
 'use client';
 
+import { Dialog } from '@base-ui/react/dialog';
 /**
  * The dialogs of documents (#710): move, version history and the deleted ones. Loaded when first opened, so no page
  * carries them.
  */
-import { Dialog } from '@base-ui/react/dialog';
+import { IconTrash } from '@tabler/icons-react';
 import {
   DOCUMENT_MAX_DEPTH,
   type DocumentTrash,
@@ -32,6 +33,7 @@ import { useConnectionGuard, useSyncIdentity } from '../lib/sync/provider';
 import { useNeedsConnectionText } from '../lib/sync/use-needs-connection-text';
 import { toast } from '../lib/toast';
 import { Button } from './button';
+import { EmptyBody } from './empty-state';
 import { Field } from './field';
 import { MentionMarkdown } from './mention-markdown';
 import { levelThree, modalMotion, scrimClass } from './overlay';
@@ -306,7 +308,9 @@ export function DocumentTrashDialog({ onClose }: { onClose: () => void }) {
         {online ? 'They can be restored for 30 days.' : needsConnection}
       </p>
       <Waiting result={trash} />
-      {trash?.ok && items.length === 0 && <p className="m-0 text-body text-text-secondary">Nothing was deleted.</p>}
+      {trash?.ok && items.length === 0 && (
+        <EmptyBody icon={IconTrash} sentence="Nothing was deleted." className="py-24" />
+      )}
       {items.length > 0 && (
         <ul aria-label="Deleted documents" className="m-0 flex list-none flex-col gap-4 p-0">
           {items.map((item) => (

@@ -82,6 +82,7 @@ type PageProps = {
 };
 
 function WorkspaceSettingsPage({ owner, workspaceId, name, logoId, deleteAfter, rename, exportData }: PageProps) {
+  const slug = useParams<{ workspace?: string }>()?.workspace;
   return (
     <>
       <ShellHeader title={TITLE} />
@@ -90,7 +91,8 @@ function WorkspaceSettingsPage({ owner, workspaceId, name, logoId, deleteAfter, 
           label="Logo"
           hint="Shown in the sidebar. The middle square of the file is used."
           name={name}
-          colorKey={workspaceId}
+          // The swatch the sidebar picks, from the workspace's address.
+          colorKey={slug ?? workspaceId}
           target={{ kind: 'logo', workspaceId }}
           pictureId={logoId}
         />
@@ -129,7 +131,7 @@ function Files({ workspaceId }: { workspaceId: string }) {
   const [shown, setShown] = useState(false);
   const headingId = useId();
   return (
-    <section aria-labelledby={headingId} className="flex w-480 max-w-full flex-col gap-12 p-16">
+    <section aria-labelledby={headingId} className="flex w-full max-w-760 flex-col gap-12 p-16">
       <div className="flex flex-col gap-8">
         <h2 id={headingId} className="m-0 text-section text-text-primary">
           Files
@@ -186,7 +188,7 @@ function ExportData({ workspaceId, exportData }: { workspaceId: string; exportDa
   );
 
   return (
-    <section aria-labelledby={headingId} className="flex w-480 max-w-full flex-col gap-12 p-16">
+    <section aria-labelledby={headingId} className="flex w-full max-w-760 flex-col gap-12 p-16">
       <div className="flex flex-col gap-8">
         <h2 id={headingId} className="m-0 text-section text-text-primary">
           Export data

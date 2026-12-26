@@ -1,7 +1,15 @@
 'use client';
 
 import { Dialog } from '@base-ui/react/dialog';
-import { IconArrowDown, IconArrowUp, IconChevronDown, IconPencil, IconPlus, IconTrash } from '@tabler/icons-react';
+import {
+  IconArrowDown,
+  IconArrowUp,
+  IconChevronDown,
+  IconDots,
+  IconPencil,
+  IconPlus,
+  IconTrash,
+} from '@tabler/icons-react';
 import {
   type IssueStatus,
   issueStatusSchema,
@@ -29,6 +37,7 @@ import { ConfirmDialog } from './confirm-dialog';
 import { Field } from './field';
 import { IconButton } from './icon-button';
 import { LabelDot } from './label-chip';
+import { DropdownMenu, type MenuItems } from './menu';
 import { levelThree, modalMotion, scrimClass } from './overlay';
 import { Picker } from './picker';
 import { StatusIcon, statusNames } from './status-icon';
@@ -41,7 +50,9 @@ const CATEGORY_COLOR = 'default';
 
 const colorName = (color: string) => `${color[0]?.toUpperCase()}${color.slice(1)}`;
 
-type Editing = { kind: 'new'; category: WorkflowStatus } | { kind: 'edit'; status: Status };
+type Editing =
+  | { kind: 'new'; category: WorkflowStatus }
+  | { kind: 'edit'; status: Status; returnFocus: RefObject<HTMLElement | null> };
 
 /** The category a status can be added to, or `null`: a team has one Triage and one Duplicate status, no more (#708). */
 function addable(category: IssueStatus): WorkflowStatus | null {
@@ -107,67 +118,57 @@ export function TeamStatusSettings({ teamId }: { teamId: string }) {
           {needsConnection}
         </p>
       )}
-      {categories.map((category) => {
-        const rows = statuses.filter((status) => status.category === category);
-        const addInert = !online || full;
-        const open = addable(category);
-        return (
-          <div key={category} className="flex flex-col gap-4">
-            <div className="flex min-h-24 items-center justify-between gap-8">
-              <h3 className="text-small-medium text-text-tertiary">{statusNames[category]}</h3>
-              {open && (
-                <IconButton
-                  icon={IconPlus}
-                  size="small"
-                  label={`Add a status to ${statusNames[category]}`}
-                  tooltip={note ?? (full ? `A team has at most ${TEAM_STATUSES_MAX} statuses` : undefined)}
-                  aria-disabled={addInert || undefined}
-                  aria-describedby={online ? undefined : noteId}
-                  onClick={() => !addInert && setEditing({ kind: 'new', category: open })}
-                />
-              )}
+      {/* One table: the category in its own column, its statuses beside it. */}
+      <div className="flex flex-col">
+        {categories.map((category) => {
+          const rows = statuses.filter((status) => status.category === category);
+          const addInert = !online || full;
+          const open = addable(category);
+          return (
+            <div
+              key={category}
+              className="flex flex-wrap items-start gap-x-8 border-border-default border-b py-4 last:border-b-0"
+            >
+              <h3 className="flex h-32 w-120 shrink-0 items-center text-small-medium text-text-tertiary max-md:w-auto max-md:flex-1">
+                {statusNames[category]}
+              </h3>
+              <ul
+                aria-label={`${statusNames[category]} statuses`}
+                className="flex min-w-0 flex-1 flex-col max-md:order-1 max-md:basis-full"
+              >
+                {rows.map((status, index) => (
+                  <StatusRow
+                    key={status.id}
+                    status={status}
+                    category={category}
+                    online={online}
+                    note={note}
+                    first={index === 0}
+                    last={index === rows.length - 1}
+                    only={rows.length === 1}
+                    onMove={(by) => void move(status, by)}
+                    onEdit={(returnFocus) => setEditing({ kind: 'edit', status, returnFocus })}
+                    onDelete={() => setDeleting(status)}
+                  />
+                ))}
+              </ul>
+              <span className="flex h-32 w-24 shrink-0 items-center">
+                {open && (
+                  <IconButton
+                    icon={IconPlus}
+                    size="small"
+                    label={`Add a status to ${statusNames[category]}`}
+                    tooltip={note ?? (full ? `A team has at most ${TEAM_STATUSES_MAX} statuses` : undefined)}
+                    aria-disabled={addInert || undefined}
+                    aria-describedby={online ? undefined : noteId}
+                    onClick={() => !addInert && setEditing({ kind: 'new', category: open })}
+                  />
+                )}
+              </span>
             </div>
-            <ul aria-label={`${statusNames[category]} statuses`} className="flex flex-col">
-              {rows.map((status, index) => (
-                <li key={status.id} className="flex h-32 items-center gap-8">
-                  <StatusIcon status={category} name={status.name} color={status.color} aria-hidden />
-                  <span className="min-w-0 flex-1 truncate text-body text-text-primary">{status.name}</span>
-                  <IconButton
-                    icon={IconArrowUp}
-                    size="small"
-                    label={`Move ${status.name} up`}
-                    aria-disabled={!online || index === 0 || undefined}
-                    onClick={() => void move(status, -1)}
-                  />
-                  <IconButton
-                    icon={IconArrowDown}
-                    size="small"
-                    label={`Move ${status.name} down`}
-                    aria-disabled={!online || index === rows.length - 1 || undefined}
-                    onClick={() => void move(status, 1)}
-                  />
-                  <IconButton
-                    icon={IconPencil}
-                    size="small"
-                    label={`Edit ${status.name}`}
-                    tooltip={note}
-                    aria-disabled={!online || undefined}
-                    onClick={() => online && setEditing({ kind: 'edit', status })}
-                  />
-                  <IconButton
-                    icon={IconTrash}
-                    size="small"
-                    label={`Delete ${status.name}`}
-                    tooltip={note ?? (rows.length === 1 ? 'A category keeps at least one status' : undefined)}
-                    aria-disabled={!online || rows.length === 1 || undefined}
-                    onClick={() => online && rows.length > 1 && setDeleting(status)}
-                  />
-                </li>
-              ))}
-            </ul>
-          </div>
-        );
-      })}
+          );
+        })}
+      </div>
       {editing && <StatusFormDialog teamId={teamId} target={editing} onClose={() => setEditing(null)} />}
       {deleting && (
         <DeleteStatusDialog
@@ -181,9 +182,95 @@ export function TeamStatusSettings({ teamId }: { teamId: string }) {
   );
 }
 
+/** One status with what can be done to it behind its "…". */
+function StatusRow({
+  status,
+  category,
+  online,
+  note,
+  first,
+  last,
+  only,
+  onMove,
+  onEdit,
+  onDelete,
+}: {
+  status: Status;
+  category: IssueStatus;
+  online: boolean;
+  /** Why nothing can be changed, offline. */
+  note: string | undefined;
+  first: boolean;
+  last: boolean;
+  /** The only status of its category, which stays. */
+  only: boolean;
+  onMove: (by: -1 | 1) => void;
+  onEdit: (returnFocus: RefObject<HTMLElement | null>) => void;
+  onDelete: () => void;
+}) {
+  const more = useRef<HTMLButtonElement>(null);
+  const items: MenuItems = [
+    {
+      id: 'up',
+      label: 'Move up',
+      icon: IconArrowUp,
+      disabled: !online || first,
+      disabledReason: note,
+      onSelect: () => onMove(-1),
+    },
+    {
+      id: 'down',
+      label: 'Move down',
+      icon: IconArrowDown,
+      disabled: !online || last,
+      disabledReason: note,
+      onSelect: () => onMove(1),
+    },
+    {
+      id: 'edit',
+      label: 'Edit…',
+      icon: IconPencil,
+      disabled: !online,
+      disabledReason: note,
+      onSelect: () => onEdit(more),
+    },
+    {
+      id: 'delete',
+      label: 'Delete…',
+      icon: IconTrash,
+      tone: 'danger',
+      disabled: !online || only,
+      disabledReason: note ?? (only ? 'A category keeps at least one status' : undefined),
+      onSelect: onDelete,
+    },
+  ];
+  return (
+    <li className="flex h-32 items-center gap-8 max-md:h-44">
+      <StatusIcon status={category} name={status.name} color={status.color} aria-hidden />
+      <span className="min-w-0 flex-1 truncate text-body text-text-primary">{status.name}</span>
+      <DropdownMenu
+        label={`${status.name} actions`}
+        align="end"
+        items={items}
+        trigger={
+          <IconButton
+            ref={more}
+            icon={IconDots}
+            label={`More for ${status.name}`}
+            size="small"
+            className="touch-target"
+          />
+        }
+      />
+    </li>
+  );
+}
+
 /** A new status of one category, or the name and color of one there is. It stays open with the reason when refused. */
 function StatusFormDialog({ teamId, target, onClose }: { teamId: string; target: Editing; onClose: () => void }) {
-  const returnFocus = useReturnFocus(true);
+  const fromOpener = useReturnFocus(true);
+  // Edit comes from a menu item, gone by now: focus goes back to the row's "…".
+  const returnFocus = target.kind === 'edit' ? () => target.returnFocus.current ?? true : fromOpener;
   const engine = useSyncEngine();
   const { online } = useConnectionGuard();
   const needsConnection = useNeedsConnectionText();

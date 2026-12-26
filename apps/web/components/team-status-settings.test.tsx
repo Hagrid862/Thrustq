@@ -54,6 +54,12 @@ function setup({ answer, status = IDLE }: { answer?: MutationOutcome; status?: S
 const inReview = () => screen.getByRole('list', { name: 'In Review statuses' });
 const button = (name: string) => screen.getByRole('button', { name });
 
+/** Picks an item of a status's "…" menu. */
+const act = async (user: ReturnType<typeof userEvent.setup>, status: string, item: string) => {
+  await user.click(button(`More for ${status}`));
+  await user.click(await screen.findByRole('menuitem', { name: item }));
+};
+
 describe('the Statuses section of team settings (#714)', () => {
   it('lists the team’s statuses by category', () => {
     setup();
@@ -79,7 +85,7 @@ describe('the Statuses section of team settings (#714)', () => {
   it('renames a status, sending only what changed, and keeps the form open when the name is taken', async () => {
     const refused = { status: 'rejected', code: 'status_name_taken', message: 'x' } as unknown as MutationOutcome;
     const { mutate, user } = setup({ answer: refused });
-    await user.click(button('Edit QA'));
+    await act(user, 'QA', 'Edit…');
     const name = screen.getByRole('textbox', { name: 'Name' });
     await user.clear(name);
     await user.type(name, 'Done{Enter}');
@@ -90,7 +96,7 @@ describe('the Statuses section of team settings (#714)', () => {
 
   it('moves a status within its category', async () => {
     const { mutate, user } = setup();
-    await user.click(button('Move QA up'));
+    await act(user, 'QA', 'Move up');
     expect(mutate).toHaveBeenCalledWith('team_status.reorder', {
       team_id: TEAM,
       category: 'in_review',
@@ -98,13 +104,13 @@ describe('the Statuses section of team settings (#714)', () => {
     });
     await waitFor(() => expect(toast).toHaveBeenCalledWith('QA moved up'));
     // The last of its category can't go down.
-    await user.click(button('Move QA down'));
+    await act(user, 'QA', 'Move down');
     expect(mutate).toHaveBeenCalledTimes(1);
   });
 
   it('deletes a status after saying where its issues go', async () => {
     const { mutate, user } = setup();
-    await user.click(button('Delete QA'));
+    await act(user, 'QA', 'Delete…');
     const dialog = screen.getByRole('alertdialog', { name: 'Delete QA?' });
     expect(dialog.textContent).toContain('1 issue will move. They go to In Review.');
     await user.click(within(dialog).getByRole('button', { name: 'Delete QA' }));
@@ -113,14 +119,16 @@ describe('the Statuses section of team settings (#714)', () => {
 
   it('keeps the only status of a category', async () => {
     const { user } = setup();
-    await user.click(button('Delete Todo'));
+    await act(user, 'Todo', 'Delete…');
     expect(screen.queryByRole('alertdialog')).toBeNull();
   });
 
   it('sends nothing while offline', async () => {
     const { mutate, user } = setup({ status: OFFLINE });
-    await user.click(button('Move QA up'));
-    await user.click(button('Edit QA'));
+    await act(user, 'QA', 'Move up');
+    await user.keyboard('{Escape}');
+    await act(user, 'QA', 'Edit…');
+    await user.keyboard('{Escape}');
     await user.click(button('Add a status to Todo'));
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(mutate).not.toHaveBeenCalled();

@@ -1,7 +1,8 @@
+// biome-ignore-all lint/a11y/noRedundantRoles: the table stacks on a phone, and some browsers then drop its roles
 'use client';
 
 import { Dialog } from '@base-ui/react/dialog';
-import { IconCheck, IconCopy, IconPlus } from '@tabler/icons-react';
+import { IconAlertTriangle, IconCheck, IconCopy, IconDots, IconKey, IconPlus, IconTrash } from '@tabler/icons-react';
 import type { ApiToken, ApiTokenScope } from '@thrustq/shared';
 import { type FormEvent, type RefObject, useEffect, useRef, useState } from 'react';
 import {
@@ -24,7 +25,10 @@ import { toast } from '../lib/toast';
 import { useFocusAfterRemoval } from '../lib/use-focus-after-removal';
 import { Button } from './button';
 import { ConfirmDialog } from './confirm-dialog';
+import { EmptyBody } from './empty-state';
 import { Field } from './field';
+import { IconButton } from './icon-button';
+import { DropdownMenu } from './menu';
 import { levelThree, modalMotion, scrimClass } from './overlay';
 import { SegmentedControl } from './segmented-control';
 import { ShellContent } from './shell-content';
@@ -430,9 +434,13 @@ function Reveal({ fresh, onDone }: { fresh: Fresh; onDone: () => void }) {
   );
 }
 
-/** On a phone the last column stays at the right edge, so "Revoke" is in sight while the rest scrolls under it. */
-// 2 px past the edge, or slivers of the columns scrolled under it show beside it.
-const stickyActions = 'max-md:sticky max-md:-right-2 max-md:bg-surface-panel';
+/**
+ * A phone has no room for seven columns: each token stacks, its name and "Revoke" on the first line and every value on
+ * its own, named by its column. The roles keep it a table for a screen reader, which some browsers drop with the
+ * table's own display.
+ */
+const stackedCell =
+  'px-12 py-8 text-text-secondary max-md:col-start-1 max-md:whitespace-normal max-md:p-0 max-md:text-small max-md:before:text-text-tertiary max-md:before:content-[attr(data-label)]';
 
 function TokenList({
   state,
@@ -449,21 +457,19 @@ function TokenList({
   if (state.status === 'loading') return <p className="m-0 py-8 text-small text-text-tertiary">Loading…</p>;
   if (state.status === 'failed') {
     return (
-      <p className="m-0 py-8 text-small text-text-secondary">
-        Couldn’t load your tokens.{' '}
-        <Button variant="text" size="small" onClick={onRetry}>
-          Try again
-        </Button>
-      </p>
+      <EmptyBody icon={IconAlertTriangle} sentence="Couldn’t load your tokens.">
+        <Button onClick={onRetry}>Try again</Button>
+      </EmptyBody>
     );
   }
   if (state.tokens.length === 0) {
     return (
       // Centred on both axes in what the intro leaves, like the other empty states.
-      <div className="flex flex-1 flex-col items-center justify-center gap-16 px-8 py-48 text-center">
-        <p className="m-0 max-w-560 text-reading text-text-secondary">
-          No API tokens yet. Create one to let a script or an AI agent use Thrustq as you.
-        </p>
+      <EmptyBody
+        icon={IconKey}
+        sentence="No API tokens yet. Create one to let a script or an AI agent use Thrustq as you."
+        className="flex-1"
+      >
         <div className="flex items-center gap-12">
           <Button type="button" onClick={onCreate}>
             Create token
@@ -477,29 +483,30 @@ function TokenList({
             How tokens work
           </a>
         </div>
-      </div>
+      </EmptyBody>
     );
   }
   return (
     // `relative`: the `sr-only` "Actions" heading is absolute, and would widen the page from outside this box.
     <div className="relative -mx-16 overflow-x-auto">
       <table
+        role="table"
         aria-label="Your tokens"
-        className="w-full border-collapse whitespace-nowrap text-left [&_tr>*:first-child]:pl-16 [&_tr>*:last-child]:pr-16"
+        className="w-full border-collapse max-md:block whitespace-nowrap text-left md:[&_tr>*:first-child]:pl-16 md:[&_tr>*:last-child]:pr-16"
       >
-        <thead>
-          <tr className="text-small-medium text-text-tertiary">
+        <thead role="rowgroup" className="max-md:sr-only">
+          <tr role="row" className="text-small-medium text-text-tertiary">
             {['Name', 'Workspace', 'Access', 'Created', 'Last used', 'Expires'].map((heading) => (
-              <th key={heading} scope="col" className="px-12 py-6 font-medium">
+              <th key={heading} role="columnheader" scope="col" className="px-12 py-6 font-medium">
                 {heading}
               </th>
             ))}
-            <th scope="col" className={cx('px-12 py-6 font-medium', stickyActions)}>
+            <th role="columnheader" scope="col" className="px-12 py-6 font-medium">
               <span className="sr-only">Actions</span>
             </th>
           </tr>
         </thead>
-        <tbody onFocus={rows.onFocus}>
+        <tbody role="rowgroup" onFocus={rows.onFocus} className="max-md:block">
           {state.tokens.map((token) => (
             <TokenRow key={token.id} token={token} onRevoked={() => onRevoked(token.id)} />
           ))}
@@ -511,6 +518,8 @@ function TokenList({
 
 function TokenRow({ token, onRevoked }: { token: ApiToken; onRevoked: () => void }) {
   const expired = isExpired(token);
+  const [revoking, setRevoking] = useState(false);
+  const more = useRef<HTMLButtonElement>(null);
 
   const revoke = async () => {
     const answer = await revokeToken(token.id);
@@ -523,30 +532,63 @@ function TokenRow({ token, onRevoked }: { token: ApiToken; onRevoked: () => void
   };
 
   return (
-    <tr data-row={token.id} className="text-body text-text-primary hover:bg-surface-hover">
-      <th scope="row" className="max-w-160 truncate rounded-l-8 px-12 py-8 font-normal">
+    <tr
+      role="row"
+      data-row={token.id}
+      className="text-body text-text-primary hover:bg-surface-hover max-md:grid max-md:grid-cols-[minmax(0,1fr)_auto] max-md:gap-x-8 max-md:border-border-default max-md:border-b max-md:px-16 max-md:py-12"
+    >
+      <th
+        role="rowheader"
+        scope="row"
+        className="max-w-160 truncate rounded-l-8 px-12 py-8 font-normal max-md:col-start-1 max-md:row-start-1 max-md:max-w-none max-md:self-center max-md:p-0"
+      >
         {token.name}
       </th>
-      <td className="max-w-160 truncate px-12 py-8 text-text-secondary">
+      <td role="cell" data-label="Workspace " className={cx(stackedCell, 'max-w-160 truncate max-md:max-w-none')}>
         {token.workspace?.name ?? 'No longer a member'}
       </td>
-      <td className="px-12 py-8 text-text-secondary">{scopeLabel(token.scope)}</td>
-      <td className="px-12 py-8 text-text-secondary">{dateText(token.createdAt)}</td>
-      <td className="px-12 py-8 text-text-secondary">{lastUsedText(token.lastUsedAt)}</td>
-      <td className={cx('px-12 py-8', expired ? 'text-text-tertiary' : 'text-text-secondary')}>
+      <td role="cell" data-label="Access " className={stackedCell}>
+        {scopeLabel(token.scope)}
+      </td>
+      <td role="cell" data-label="Created " className={stackedCell}>
+        {dateText(token.createdAt)}
+      </td>
+      <td role="cell" data-label="Last used " className={stackedCell}>
+        {lastUsedText(token.lastUsedAt)}
+      </td>
+      <td role="cell" data-label="Expires " className={cx(stackedCell, expired && 'text-text-tertiary!')}>
         {expiresText(token.expiresAt)}
       </td>
-      <td className={cx('rounded-r-8 px-8 py-4 text-right', stickyActions)}>
+      <td role="cell" className="rounded-r-8 px-8 py-4 text-right max-md:col-start-2 max-md:row-start-1 max-md:p-0">
+        <DropdownMenu
+          label={`Actions for ${token.name}`}
+          align="end"
+          items={[
+            {
+              id: 'actions',
+              items: [
+                { id: 'revoke', label: 'Revoke…', icon: IconTrash, tone: 'danger', onSelect: () => setRevoking(true) },
+              ],
+            },
+          ]}
+          trigger={
+            <IconButton
+              ref={more}
+              icon={IconDots}
+              label={`More for ${token.name}`}
+              size="small"
+              className="touch-target"
+            />
+          }
+        />
         <ConfirmDialog
+          open={revoking}
+          onOpenChange={setRevoking}
+          returnFocus={more}
           tone="danger"
           title={`Revoke “${token.name}”?`}
           confirmLabel={`Revoke ${token.name}`}
           onConfirm={revoke}
-          trigger={
-            <Button variant="danger-text" size="small" aria-label={`Revoke ${token.name}`}>
-              Revoke
-            </Button>
-          }
         >
           Anything using it stops working right away. This can’t be undone.
         </ConfirmDialog>

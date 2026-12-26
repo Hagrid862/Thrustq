@@ -145,11 +145,11 @@ describe('ApiTokensPage', () => {
       expect(rows[1]?.textContent).toContain('Expired');
     });
 
-    it('keeps Revoke at the right edge on a phone, so it is in sight without scrolling (#589)', async () => {
+    it('keeps the menu of a row beside its name on a phone, so it is in sight without scrolling (#589)', async () => {
       setup([token({ name: 'CI' })]);
-      const cell = (await screen.findByRole('button', { name: 'Revoke CI' })).closest('td') as HTMLElement;
-      expect(cell.className).toContain('max-md:sticky');
-      expect(cell.className).toContain('max-md:-right-2');
+      const cell = (await screen.findByRole('button', { name: 'More for CI' })).closest('td') as HTMLElement;
+      expect(cell.className).toContain('max-md:col-start-2');
+      expect(cell.className).toContain('max-md:row-start-1');
     });
 
     it('shows no secret anywhere in it', async () => {
@@ -373,11 +373,17 @@ describe('ApiTokensPage', () => {
     });
   });
 
+  /** "Revoke…" of the token's menu, which opens the confirmation. */
+  async function revokeFromMenu(user: ReturnType<typeof userEvent.setup>, name: string) {
+    await user.click(screen.getByRole('button', { name: `More for ${name}` }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Revoke…' }));
+  }
+
   describe('revoking', () => {
     it('asks first, then calls DELETE, waits for the server and removes the row', async () => {
       const { user } = setup([token({})]);
       await table();
-      await user.click(screen.getByRole('button', { name: 'Revoke Claude on my laptop' }));
+      await revokeFromMenu(user, 'Claude on my laptop');
       const confirm = await screen.findByRole('alertdialog', { name: 'Revoke “Claude on my laptop”?' });
       expect(confirm.textContent).toContain('Anything using it stops working right away. This can’t be undone.');
       expect(apiMock).not.toHaveBeenCalledWith('delete', expect.anything(), expect.anything());
@@ -393,17 +399,17 @@ describe('ApiTokensPage', () => {
       const second = token({ id: '0193f300-0000-7000-8000-000000000002', name: 'CI' });
       const { user } = setup([token({}), second]);
       await table();
-      await user.click(screen.getByRole('button', { name: 'Revoke Claude on my laptop' }));
+      await revokeFromMenu(user, 'Claude on my laptop');
       const confirm = await screen.findByRole('alertdialog');
       await user.click(within(confirm).getByRole('button', { name: 'Revoke Claude on my laptop' }));
-      await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Revoke CI' })));
+      await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'More for CI' })));
     });
 
     it('still puts focus on the next row when Tab wrapped inside the dialog before confirming', async () => {
       const second = token({ id: '0193f300-0000-7000-8000-000000000002', name: 'CI' });
       const { user } = setup([token({}), second]);
       await table();
-      await user.click(screen.getByRole('button', { name: 'Revoke Claude on my laptop' }));
+      await revokeFromMenu(user, 'Claude on my laptop');
       const confirm = await screen.findByRole('alertdialog');
       const confirmButton = within(confirm).getByRole('button', { name: 'Revoke Claude on my laptop' });
       await waitFor(() => expect(document.activeElement).toBe(within(confirm).getByRole('button', { name: 'Cancel' })));
@@ -411,7 +417,7 @@ describe('ApiTokensPage', () => {
       await user.tab({ shift: true });
       await waitFor(() => expect(document.activeElement).toBe(confirmButton));
       await user.keyboard('{Enter}');
-      await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Revoke CI' })));
+      await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'More for CI' })));
     });
 
     it('does not remove the row before the server answers', async () => {
@@ -419,7 +425,7 @@ describe('ApiTokensPage', () => {
       await table();
       let answer: (value: unknown) => void = () => {};
       apiMock.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)));
-      await user.click(screen.getByRole('button', { name: 'Revoke Claude on my laptop' }));
+      await revokeFromMenu(user, 'Claude on my laptop');
       const confirm = await screen.findByRole('alertdialog');
       await user.click(within(confirm).getByRole('button', { name: 'Revoke Claude on my laptop' }));
       expect(screen.queryByText(/No API tokens yet/)).toBeNull();
@@ -431,7 +437,7 @@ describe('ApiTokensPage', () => {
       const { user } = setup([token({})]);
       await table();
       apiMock.mockRejectedValueOnce(new ApiRequestError('x', { status: 503, code: 'service_unavailable' }));
-      await user.click(screen.getByRole('button', { name: 'Revoke Claude on my laptop' }));
+      await revokeFromMenu(user, 'Claude on my laptop');
       const confirm = await screen.findByRole('alertdialog');
       await user.click(within(confirm).getByRole('button', { name: 'Revoke Claude on my laptop' }));
       await waitFor(() => expect(toast).toHaveBeenCalledWith('Couldn’t revoke Claude on my laptop. Try again.'));
@@ -443,7 +449,7 @@ describe('ApiTokensPage', () => {
     it('does nothing when the person cancels', async () => {
       const { user } = setup([token({})]);
       await table();
-      await user.click(screen.getByRole('button', { name: 'Revoke Claude on my laptop' }));
+      await revokeFromMenu(user, 'Claude on my laptop');
       const confirm = await screen.findByRole('alertdialog');
       await user.click(within(confirm).getByRole('button', { name: 'Cancel' }));
       expect(apiMock).not.toHaveBeenCalledWith('delete', expect.anything(), expect.anything());
@@ -457,7 +463,7 @@ describe('ApiTokensPage', () => {
     const box = await create(user, 'CI');
     await user.click(within(box).getByRole('button', { name: 'Done' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-    await user.click(screen.getAllByRole('button', { name: 'Revoke Claude on my laptop' })[0] as HTMLElement);
+    await revokeFromMenu(user, 'Claude on my laptop');
     const confirm = await screen.findByRole('alertdialog');
     await user.click(within(confirm).getByRole('button', { name: 'Revoke Claude on my laptop' }));
     await waitFor(() => expect(apiMock).toHaveBeenCalledWith('delete', expect.anything(), expect.anything()));

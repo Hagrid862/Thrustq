@@ -3,7 +3,7 @@ import { cx } from '../lib/cx';
 /** The classes and the content of `filter/toggle`, shared with the Inbox, whose "Filter" opens a menu, not a panel. */
 export function filterToggleClass(active: boolean, count: number) {
   return cx(
-    'pr-8! max-[400px]:min-w-44 max-[400px]:justify-center',
+    'pr-8! max-md:min-w-40 max-md:justify-center',
     active && 'bg-surface-selected [&_svg]:text-accent-text',
     // Without a count badge, a dot: the state doesn't depend on color or a faint fill (as on Display).
     active &&

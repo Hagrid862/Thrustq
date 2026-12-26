@@ -55,7 +55,7 @@ const cards: Card[] = [
 const looks: Record<Card['state'], string> = {
   default: 'border-transparent bg-surface-raised shadow-control',
   selected:
-    'border-transparent bg-surface-selected shadow-control outline-1 outline-accent-focus -outline-offset-1 outline-solid',
+    'border-transparent bg-surface-raised shadow-control outline-1 outline-accent-focus -outline-offset-1 outline-solid',
   dragging: 'translate-x-24 border-transparent bg-surface-overlay shadow-overlay',
 };
 
@@ -73,7 +73,7 @@ export function AuthProductPreview({ className }: { className?: string }) {
           className={cx(
             'flex flex-col gap-8 rounded-12 border bg-origin-border p-16',
             looks[card.state],
-            card.state === 'default' && PRIORITY_TINT[card.priority],
+            card.state !== 'dragging' && PRIORITY_TINT[card.priority],
           )}
         >
           <p className="text-body-medium text-text-primary">{card.title}</p>

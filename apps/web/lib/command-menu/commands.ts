@@ -78,6 +78,10 @@ export type Command = {
   title: string;
   group: CommandGroupId;
   icon?: TablerIcon;
+  /** The icon's color instead of `text/secondary`: a project's own. */
+  iconClassName?: string;
+  /** While nothing is typed, listed after the other commands of its group. */
+  last?: boolean;
   /** A ready-made leading element instead of `icon`: an issue's status icon, which isn't a Tabler icon. */
   leading?: ReactNode;
   /** A quiet reference before the title (an issue's ID), never matched: results from `search` aren't filtered. */

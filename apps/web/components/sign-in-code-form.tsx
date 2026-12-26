@@ -84,8 +84,9 @@ export function SignInCodeForm({
           maxLength={16}
           readOnly={pending}
           autoFocus={autoFocus}
+          onChange={() => setFieldError(undefined)}
           aria-describedby={describedBy}
-          className="max-lg:h-44 [&_input]:tabular-nums"
+          className="h-48 max-md:h-48 [&_input]:text-issue-title [&_input]:tracking-[0.3em] [&_input]:tabular-nums"
         />
       </Field>
       <Button type="submit" variant="primary" aria-disabled={pending} className="min-h-input w-full max-lg:h-44">

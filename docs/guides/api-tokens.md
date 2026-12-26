@@ -60,7 +60,7 @@ A token request needs no `Origin` (curl, Node and MCP clients send none). A fore
 
 ## Revoke a leaked token
 
-1. Sign in to the web app, open **API tokens** and press **Revoke** next to the token, then confirm. It stops working on its next request. You don't need to know the secret: tokens are listed by name.
+1. Sign in to the web app, open **API tokens**, choose **Revoke…** in the "…" menu of the token, then confirm. It stops working on its next request. You don't need to know the secret: tokens are listed by name.
 2. If you don't know which one leaked, revoke them all and make new ones. Check **Last used** first: a token that shows a use you don't recognise was probably used by someone else. A `Read and write` token may have changed issues, comments, labels and assignees that stay after the revoke: look at the Activity of the issues it touched (the actor is you) and at **Members** and the pending invitations. Tokens can't invite or remove people, so those need no check for a token.
 3. Also remove the secret from where it leaked (rewrite the history, rotate the chat, delete the log line). Revoking makes the secret useless, but it is still a secret that belonged to you.
 

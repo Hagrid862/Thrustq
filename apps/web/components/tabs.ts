@@ -5,8 +5,10 @@
  */
 export const tabTrack = 'inline-flex h-button shrink-0 gap-2 rounded-8 border border-transparent bg-surface-hover p-2';
 
-export const tabItem =
-  'touch-target relative inline-flex select-none items-center justify-center gap-6 rounded-6 text-body-medium transition-colors duration-(--motion-hover-out) ease-(--motion-hover-easing) hover:duration-(--motion-hover-in)';
+const itemBase =
+  'touch-target relative inline-flex select-none items-center justify-center gap-6 text-body-medium transition-colors duration-(--motion-hover-out) ease-(--motion-hover-easing) hover:duration-(--motion-hover-in)';
+
+export const tabItem = `${itemBase} rounded-6`;
 
 /**
  * Forced colors drops the fill and the shadow, so the chosen item has an outline there; it gives way to the 2 px focus

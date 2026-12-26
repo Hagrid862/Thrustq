@@ -167,6 +167,7 @@ function WorkspaceMenu({
       : []),
     {
       id: 'pages',
+      label: 'This workspace',
       items: [
         { id: 'members', label: 'Members', icon: IconUsers, onSelect: open(routes.members(workspace)) },
         { id: 'teams', label: 'Teams', icon: IconUsersGroup, onSelect: open(routes.teams(workspace)) },
@@ -186,6 +187,7 @@ function WorkspaceMenu({
     {
       // Personal, so for every member and apart from the workspace's own pages above (#404).
       id: 'personal',
+      label: 'Your account',
       items: [
         { id: 'profile', label: 'Profile', icon: IconUserEdit, onSelect: open(routes.profile(workspace)) },
         {
@@ -207,9 +209,9 @@ function WorkspaceMenu({
       ],
     },
     {
-      id: 'session',
-      // A finger has no tooltip, so why the row can't be picked is written under the section.
-      footnote: leave.disabled && `Leave workspace: ${leave.disabled}`,
+      id: 'leave',
+      // A finger has no tooltip, so why the row can't be picked is written under it.
+      footnote: leave.disabled,
       items: [
         {
           id: 'leave',
@@ -220,8 +222,11 @@ function WorkspaceMenu({
           disabledReason: leave.disabled,
           onSelect: leave.start,
         },
-        { id: 'sign-out', label: 'Sign out', icon: IconLogout, tone: 'danger', onSelect: () => void start() },
       ],
+    },
+    {
+      id: 'session',
+      items: [{ id: 'sign-out', label: 'Sign out', icon: IconLogout, tone: 'danger', onSelect: () => void start() }],
     },
   ];
 
@@ -326,6 +331,13 @@ function InviteButton() {
 }
 
 /**
+ * A team row's "+" and settings link: always shown on touch, and on hover or focus of the row where there is a mouse,
+ * so they don't compete with the names.
+ */
+const teamRowAction =
+  'pointer-fine:md:opacity-0 pointer-fine:md:focus-visible:opacity-100 pointer-fine:md:data-popup-open:opacity-100 pointer-fine:md:group-hover/team:opacity-100 pointer-fine:md:group-focus-within/team:opacity-100';
+
+/**
  * The "+" in a team's row, for owners and admins (F5): opens the create project dialog with this team chosen. Like the team's
  * "+", it needs a connection: offline it stays focusable and says so in its tooltip. After the project is made, the
  * person lands on it, and the phone drawer closes.
@@ -348,7 +360,7 @@ function CreateProjectButton({ workspace, team }: { workspace: string; team: Syn
         size="small"
         aria-disabled={canCreate ? undefined : true}
         aria-haspopup="dialog"
-        className="absolute top-1/2 right-28 -translate-y-1/2 max-md:right-44 max-md:size-44"
+        className={cx('absolute top-1/2 right-28 -translate-y-1/2 max-md:right-44 max-md:size-44', teamRowAction)}
         onClick={() => setOpen(true)}
       />
       <LazyCreateProjectDialog
@@ -368,6 +380,7 @@ function CreateProjectButton({ workspace, team }: { workspace: string; team: Syn
 /**
  * A project row: the Triage project has the inbox icon, a private one a lock after the name, read as "private". For
  * an owner it has a settings link beside it (#182), shown on hover and focus on a pointer device and always on touch.
+ * On phones only the open project has it, so a column of gears doesn't compete with the names.
  */
 function ProjectRow({
   workspace,
@@ -384,6 +397,7 @@ function ProjectRow({
   const href = routes.project(workspace, project.prefix);
   const settingsHref = routes.projectSettings(workspace, project.prefix);
   const isPrivate = project.access === 'private';
+  const open = isAt(pathname, href);
   return (
     <>
       <SidebarItem
@@ -392,8 +406,8 @@ function ProjectRow({
         label={project.name}
         indent
         href={href}
-        selected={isAt(pathname, href)}
-        className={manages ? 'pr-32 max-md:pr-44' : undefined}
+        selected={open}
+        className={manages ? cx('pr-32', open && 'max-md:pr-44') : undefined}
         trailing={
           isPrivate ? (
             <>
@@ -409,7 +423,10 @@ function ProjectRow({
           href={settingsHref}
           aria-label={`Project settings of ${project.name}`}
           aria-current={pathname === settingsHref ? 'page' : undefined}
-          className="absolute top-0 right-4 grid h-full w-24 place-items-center rounded-8 text-text-tertiary -outline-offset-2 hover:bg-surface-chip hover:text-text-secondary max-md:right-0 max-md:h-44 max-md:w-44 md:opacity-0 md:focus-visible:opacity-100 md:group-focus-within/row:opacity-100 md:group-hover/row:opacity-100 md:aria-[current=page]:opacity-100"
+          className={cx(
+            'absolute top-0 right-4 grid h-full w-24 place-items-center rounded-8 text-text-tertiary -outline-offset-2 hover:bg-surface-chip hover:text-text-secondary max-md:right-0 max-md:h-44 max-md:w-44 md:opacity-0 md:focus-visible:opacity-100 md:group-focus-within/row:opacity-100 md:group-hover/row:opacity-100 md:aria-[current=page]:opacity-100',
+            !open && 'max-md:hidden',
+          )}
         >
           <Icon as={IconSettings} />
         </Link>
@@ -502,7 +519,7 @@ function TeamSection({
   const settingsHref = routes.teamSettings(workspace, team.id);
   return (
     <ul aria-label={sub ? `${team.name}, sub-team` : team.name} className={cx('flex flex-col gap-2', sub && 'pl-12')}>
-      <li className="relative flex flex-col">
+      <li className="group/team relative flex flex-col">
         <SidebarItem
           label={team.name}
           href={href}
@@ -516,7 +533,10 @@ function TeamSection({
             href={settingsHref}
             aria-label={`Settings of ${team.name}`}
             aria-current={pathname === settingsHref ? 'page' : undefined}
-            className="absolute top-0 right-4 grid h-full w-24 place-items-center rounded-8 text-text-tertiary -outline-offset-2 hover:bg-surface-chip hover:text-text-secondary max-md:right-0 max-md:h-44 max-md:w-44"
+            className={cx(
+              'absolute top-0 right-4 grid h-full w-24 place-items-center rounded-8 text-text-tertiary -outline-offset-2 hover:bg-surface-chip hover:text-text-secondary max-md:right-0 max-md:h-44 max-md:w-44 aria-[current=page]:opacity-100',
+              teamRowAction,
+            )}
           >
             <Icon as={IconSettings} />
           </Link>
@@ -618,6 +638,8 @@ function TeamViewsSection({ workspace, userId }: { workspace: string; userId: st
 }
 
 /**
+ * On phones the whole drawer scrolls, not the lists inside it, so the teams get the screen's height.
+ *
  * The Shell C sidebar (layout.md, "Shell C anatomy"): side padding 12, filling the box it is shown in. The dock
  * (`SidebarDock`, bare on `surface/bg`, 240 wide from 1280 px and 220 below) and the overlay or phone drawer
  * (`SidebarDrawer`) set its width. Top to bottom: the workspace menu and Create issue (in a 44 px row on the header
@@ -740,7 +762,7 @@ export function Sidebar({ workspace, className }: Props) {
         The scroll boxes and the bar are `relative`: an `sr-only` text is absolute, and would leave an unpositioned box
         and stretch the whole document.
       */}
-      <div className="relative -mx-4 -mb-4 flex max-h-[max(96px,30%)] shrink-0 flex-col gap-16 overflow-y-auto px-4 pb-4 empty:hidden">
+      <div className="relative -mx-4 -mb-4 flex max-h-[max(96px,30%)] shrink-0 flex-col gap-16 overflow-y-auto px-4 pb-4 empty:hidden max-md:max-h-none max-md:overflow-visible">
         {userId && <FavoritesSection workspace={workspace} />}
         {userId && <SavedViewsSection workspace={workspace} userId={userId} />}
         {userId && <TeamViewsSection workspace={workspace} userId={userId} />}
@@ -748,7 +770,7 @@ export function Sidebar({ workspace, className }: Props) {
 
       <section
         aria-labelledby={teamsHeading}
-        className="relative -mx-4 -mb-4 flex min-h-160 flex-1 flex-col gap-2 overflow-y-auto px-4 pb-4"
+        className="relative -mx-4 -mb-4 flex min-h-160 flex-1 flex-col gap-2 overflow-y-auto px-4 pb-4 max-md:min-h-0 max-md:flex-[1_0_auto] max-md:overflow-visible"
       >
         <div className="flex h-sidebar-item shrink-0 items-center justify-between pr-2 max-md:h-44 max-md:pr-0">
           <h2 id={teamsHeading} className="px-8 text-small-medium text-text-tertiary">

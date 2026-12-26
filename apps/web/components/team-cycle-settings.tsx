@@ -35,6 +35,7 @@ import { Button } from './button';
 import { ConfirmDialog } from './confirm-dialog';
 import { DateInput } from './date-picker';
 import { Picker } from './picker';
+import { SettingRow } from './setting-row';
 import { TextInput } from './text-input';
 import { Toggle } from './toggle';
 
@@ -137,7 +138,7 @@ export function TeamCycleSettings({ teamId }: { teamId: string }) {
           if (!inert) change({ cycles_enabled: event.currentTarget.checked });
         }}
       />
-      <div className="flex flex-wrap items-center gap-x-24 gap-y-12">
+      <div className="flex flex-col gap-4">
         <SettingPicker
           caption="Length"
           label="Cycle length"
@@ -218,8 +219,7 @@ function SettingPicker({
 }) {
   const shown = items.find((item) => item.value === String(value))?.label ?? String(value);
   return (
-    <div className="flex items-center gap-8">
-      <span className="text-body text-text-secondary">{caption}</span>
+    <SettingRow label={caption}>
       <Picker
         label={label}
         placeholder={placeholder}
@@ -230,13 +230,13 @@ function SettingPicker({
         }}
         disabled={inert}
         trigger={
-          <Button aria-label={`${label}: ${shown}`} aria-disabled={inert || undefined}>
+          <Button variant="text" aria-label={`${label}: ${shown}`} aria-disabled={inert || undefined} className="-mr-8">
             {shown}
             <IconChevronDown aria-hidden size={14} />
           </Button>
         }
       />
-    </div>
+    </SettingRow>
   );
 }
 

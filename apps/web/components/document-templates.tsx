@@ -4,6 +4,7 @@
  * Document templates (#810): starting an empty document from one, saving a document as one, and the list to change and
  * delete them. Loaded when first needed, so no page carries it.
  */
+import { IconTemplate } from '@tabler/icons-react';
 import {
   ISSUE_TITLE_MAX_LENGTH,
   isWorkspaceAdmin,
@@ -29,6 +30,7 @@ import { useNeedsConnectionText } from '../lib/sync/use-needs-connection-text';
 import { toast } from '../lib/toast';
 import { Button } from './button';
 import { Frame } from './document-dialogs';
+import { EmptyBody } from './empty-state';
 import { Field } from './field';
 import { Select } from './select';
 import { TextInput } from './text-input';
@@ -214,9 +216,11 @@ export function DocumentTemplatesDialog({ onClose }: { onClose: () => void }) {
         <>
           {!online && <p className="m-0 text-small text-text-tertiary">{needsConnection}</p>}
           {groups.length === 0 && (
-            <p className="m-0 text-reading text-text-secondary">
-              No templates yet. Open a document and choose “Save as template…”.
-            </p>
+            <EmptyBody
+              icon={IconTemplate}
+              sentence="No templates yet. Open a document and choose “Save as template…”."
+              className="py-24"
+            />
           )}
           {groups.map((group) => (
             <section key={group.teamId ?? ''} aria-label={group.name} className="flex flex-col">

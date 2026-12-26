@@ -1,5 +1,6 @@
 'use client';
 
+import { IconDownload, IconFileTypeCsv, IconPhoto } from '@tabler/icons-react';
 import { hasIssueNumber } from '@thrustq/shared';
 import { useSearchParams } from 'next/navigation';
 import { useCallback } from 'react';
@@ -9,6 +10,7 @@ import { useIssueFilters } from '../lib/filters/use-issue-filters';
 import {
   DIMENSION_NAMES,
   DIMENSIONS,
+  type Dimension,
   defaultRange,
   hasScatter,
   hasSegment,
@@ -33,14 +35,14 @@ import { Query, useOwnDashboards, useStore, useStoreStatus } from '../lib/store'
 import { useSyncIdentity } from '../lib/sync/provider';
 import { toast } from '../lib/toast';
 import { Button } from './button';
-import { Field } from './field';
+import { ChipChoice } from './chip-choice';
 import { FilterBar } from './filter-bar';
 import { FilterToggle } from './filter-toggle';
 import { FiltersLayout, FiltersPanel } from './filters-panel';
+import { IconButton } from './icon-button';
 import { InsightChart } from './insight-chart';
 import { InsightsTabs } from './insights-tabs';
 import { DropdownMenu } from './menu';
-import { Select } from './select';
 import { ShellContent } from './shell-content';
 import { ShellHeader } from './shell-header';
 import { SkeletonList } from './skeleton-list';
@@ -62,27 +64,6 @@ function useInsightConfig(): [InsightConfig, (change: Partial<InsightConfig>) =>
     window.history.replaceState(null, '', `${pathname}${text ? `?${text}` : ''}${hash}`);
   }, []);
   return [config, update];
-}
-
-type ChoiceProps<T extends string> = {
-  label: string;
-  value: T | '';
-  options: readonly (readonly [T | '', string])[];
-  onChange: (value: T | '') => void;
-};
-
-function Choice<T extends string>({ label, value, options, onChange }: ChoiceProps<T>) {
-  return (
-    <Field label={label} className="min-w-0 flex-1 basis-160">
-      <Select value={value} onChange={(event) => onChange(event.currentTarget.value as T | '')}>
-        {options.map(([option, name]) => (
-          <option key={option} value={option}>
-            {name}
-          </option>
-        ))}
-      </Select>
-    </Field>
-  );
 }
 
 /**
@@ -156,42 +137,42 @@ export function InsightsView({ workspace }: { workspace: string }) {
         }
       />
       <ShellContent>
-        <div className="flex flex-wrap gap-8 px-16 py-12">
-          <Choice<Measure>
+        <div className="flex flex-wrap items-center gap-8 px-16 py-12 max-md:gap-y-12">
+          <ChipChoice<Measure>
             label="Measure"
             value={config.measure}
             options={MEASURES.map((measure) => [measure, MEASURE_NAMES[measure]])}
-            onChange={(measure) => measure && update({ measure })}
+            onChange={(measure) => update({ measure })}
           />
           {config.measure === 'status_time' && (
-            <Choice
+            <ChipChoice
               label="Status"
               value={config.status}
               options={WAITING_STATUSES.map((status) => [status, statusNames[status]])}
-              onChange={(status) => status && update({ status })}
+              onChange={(status) => update({ status })}
             />
           )}
           {hasScatter(config.measure) && (
-            <Choice
+            <ChipChoice
               label="Chart"
               value={config.scatter ? 'scatter' : 'bars'}
               options={[
                 ['bars', 'Bars'],
                 ['scatter', 'Scatter plot'],
               ]}
-              onChange={(chart) => chart && update({ scatter: chart === 'scatter' })}
+              onChange={(chart) => update({ scatter: chart === 'scatter' })}
             />
           )}
           {sliced && (
-            <Choice
+            <ChipChoice
               label="Slice by"
               value={config.slice}
               options={DIMENSIONS.map((dimension) => [dimension, DIMENSION_NAMES[dimension]])}
-              onChange={(slice) => slice && update({ slice })}
+              onChange={(slice) => update({ slice })}
             />
           )}
           {hasSegment(config.measure) && (
-            <Choice
+            <ChipChoice<Dimension | ''>
               label="Segment by"
               value={config.segment ?? ''}
               options={[
@@ -203,11 +184,11 @@ export function InsightsView({ workspace }: { workspace: string }) {
               onChange={(segment) => update({ segment: segment || null })}
             />
           )}
-          <Choice
+          <ChipChoice
             label={RANGE_LABELS[config.measure]}
             value={config.range}
             options={RANGES.map((range) => [range, RANGE_NAMES[range]])}
-            onChange={(range) => range && update({ range })}
+            onChange={(range) => update({ range })}
           />
         </div>
         <FilterBar state={filterState} onOpenPanel={panel.show} />
@@ -217,13 +198,16 @@ export function InsightsView({ workspace }: { workspace: string }) {
           <section aria-label={title} className="flex flex-col gap-16 px-16 py-12">
             <div className="flex flex-wrap items-center justify-between gap-8">
               <h2 className="m-0 text-body-medium text-text-primary">{title}</h2>
-              <div className="flex flex-wrap gap-8 max-md:-ml-8 max-md:gap-x-4">
-                <Button variant="text" onClick={() => void save('csv')}>
-                  Export CSV
-                </Button>
-                <Button variant="text" onClick={() => void save('png')}>
-                  Export image
-                </Button>
+              <div className="flex flex-wrap items-center gap-8">
+                <DropdownMenu
+                  label="Export"
+                  align="end"
+                  items={[
+                    { id: 'csv', label: 'Export CSV', icon: IconFileTypeCsv, onSelect: () => void save('csv') },
+                    { id: 'png', label: 'Export image', icon: IconPhoto, onSelect: () => void save('png') },
+                  ]}
+                  trigger={<IconButton icon={IconDownload} label="Export" className="touch-target" />}
+                />
                 {dashboards.length > 1 ? (
                   <DropdownMenu
                     label="Add to dashboard"

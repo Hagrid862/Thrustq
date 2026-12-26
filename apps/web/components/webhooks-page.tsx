@@ -1,6 +1,16 @@
 'use client';
 
-import { IconPlus } from '@tabler/icons-react';
+import {
+  IconAlertTriangle,
+  IconDots,
+  IconKey,
+  IconPencil,
+  IconPlayerPause,
+  IconPlus,
+  IconTrash,
+  IconUserCheck,
+  IconWebhook,
+} from '@tabler/icons-react';
 import { WEBHOOK_EDITOR_NOT_OWNER_REASON, type Webhook } from '@thrustq/shared';
 import { useEffect, useRef, useState } from 'react';
 import { cx } from '../lib/cx';
@@ -21,6 +31,9 @@ import {
 } from '../lib/webhook/webhooks';
 import { Button } from './button';
 import { ConfirmDialog } from './confirm-dialog';
+import { EmptyBody } from './empty-state';
+import { IconButton } from './icon-button';
+import { DropdownMenu, type MenuItems } from './menu';
 import { ShellContent } from './shell-content';
 import { ShellHeader } from './shell-header';
 import { ShellNotFound } from './shell-not-found';
@@ -174,21 +187,19 @@ function WebhookList({
   if (state.status === 'loading') return <p className="m-0 py-8 text-small text-text-tertiary">Loading…</p>;
   if (state.status === 'failed') {
     return (
-      <p className="m-0 py-8 text-small text-text-secondary">
-        Couldn’t load the webhooks.{' '}
-        <Button variant="text" size="small" onClick={onRetry}>
-          Try again
-        </Button>
-      </p>
+      <EmptyBody icon={IconAlertTriangle} sentence="Couldn’t load the webhooks.">
+        <Button onClick={onRetry}>Try again</Button>
+      </EmptyBody>
     );
   }
   if (state.webhooks.length === 0) {
     return (
       // Centred on both axes in what the intro leaves, like the other empty states.
-      <div className="flex flex-1 flex-col items-center justify-center gap-16 px-8 py-48 text-center">
-        <p className="m-0 max-w-560 text-reading text-text-secondary">
-          No webhooks yet. Create one to have Thrustq call your server when an issue or a comment changes.
-        </p>
+      <EmptyBody
+        icon={IconWebhook}
+        sentence="No webhooks yet. Create one to have Thrustq call your server when an issue or a comment changes."
+        className="flex-1"
+      >
         <div className="flex items-center gap-12">
           <Button type="button" onClick={onCreate}>
             Create webhook
@@ -202,11 +213,11 @@ function WebhookList({
             How webhooks work
           </a>
         </div>
-      </div>
+      </EmptyBody>
     );
   }
   return (
-    <ul aria-label="Webhooks" onFocus={rows.onFocus} className="m-0 flex list-none flex-col p-0">
+    <ul aria-label="Webhooks" onFocus={rows.onFocus} className="m-0 flex list-none flex-col gap-12 p-0">
       {state.webhooks.map((webhook) => (
         <WebhookItem
           key={webhook.id}
@@ -249,6 +260,8 @@ function WebhookItem({
   const [expanded, setExpanded] = useState(false);
   const [refresh, setRefresh] = useState(0);
   const [busy, setBusy] = useState(false);
+  const [asked, setAsked] = useState<'turn-on' | 'take-over' | 'delete' | null>(null);
+  const more = useRef<HTMLButtonElement>(null);
   const log = `webhook-log-${webhook.id}`;
   const mine = webhook.createdById === userId;
   // Turning on a webhook that lost its creator makes this owner its creator (#527), so it asks first. So does one whose
@@ -334,8 +347,34 @@ function WebhookItem({
   };
 
   const inert = busy || undefined;
+  /** The dialogs that open a menu item of this row from the menu's trigger, so a dialog hands focus back to it. */
+  const from = () => ({ currentTarget: more.current as HTMLButtonElement });
+  const menu: MenuItems = [
+    {
+      id: 'actions',
+      items: [
+        { id: 'edit', label: 'Edit…', icon: IconPencil, onSelect: () => onEdit(from()) },
+        ...(webhook.enabled
+          ? [{ id: 'off', label: 'Turn off', icon: IconPlayerPause, onSelect: () => void toggleEnabled() }]
+          : []),
+        ...(webhook.format === 'json'
+          ? [{ id: 'rotate', label: 'Rotate secret…', icon: IconKey, onSelect: () => onRotate(from()) }]
+          : []),
+        ...(mine
+          ? []
+          : [{ id: 'take-over', label: 'Take over…', icon: IconUserCheck, onSelect: () => setAsked('take-over') }]),
+      ],
+    },
+    {
+      id: 'delete',
+      items: [{ id: 'delete', label: 'Delete…', icon: IconTrash, tone: 'danger', onSelect: () => setAsked('delete') }],
+    },
+  ];
   return (
-    <li data-row={webhook.id} className="flex flex-col gap-8 py-12 first:pt-0 last:border-b-0">
+    <li
+      data-row={webhook.id}
+      className="flex flex-col gap-8 rounded-12 border border-transparent bg-surface-raised p-16 shadow-card"
+    >
       <div className="flex min-w-0 flex-col gap-2">
         <h2 className="m-0 truncate text-body-medium text-text-primary" title={webhook.url}>
           {webhook.url}
@@ -354,6 +393,7 @@ function WebhookItem({
         </p>
         {webhook.disabledReason && <p className="m-0 text-small text-danger-text">{webhook.disabledReason}</p>}
       </div>
+      {/* What is done often stands on the row; the rest, and the removal last, behind "…". */}
       <div className="flex flex-wrap items-center gap-8 max-md:gap-y-20">
         <Button
           type="button"
@@ -367,7 +407,7 @@ function WebhookItem({
         </Button>
         <Button
           type="button"
-          variant="secondary"
+          variant="text"
           size="small"
           aria-expanded={expanded}
           aria-controls={log}
@@ -376,82 +416,75 @@ function WebhookItem({
         >
           Deliveries
         </Button>
-        <Button
-          type="button"
-          variant="text"
-          size="small"
-          aria-label={`Edit ${webhook.url}`}
-          onClick={(event) => onEdit(event)}
-        >
-          Edit
-        </Button>
-        {adopts ? (
-          <ConfirmDialog
-            title={`Turn on ${webhook.url}?`}
-            confirmLabel="Turn on"
-            onConfirm={adopt}
-            trigger={
-              <Button variant="text" size="small" aria-label={`Turn on ${webhook.url}`}>
-                Turn on
-              </Button>
-            }
-          >
-            {editorLost
-              ? `A former owner set its address or secret, and you answer for them from now on. Check that you trust the address${rotateToo(webhook, 'they')}.`
-              : `Its maker is no longer an owner, so you become its maker: it sends what you can see (an owner sees every project${webhook.format === 'json' || webhook.includePrivate ? '' : ', private ones left out'}) to this address. Check that you trust the address${rotateToo(webhook, 'the maker')}.`}
-          </ConfirmDialog>
-        ) : (
+        {/* A webhook that is off is one the owner came to turn on. */}
+        {!webhook.enabled && (
           <Button
             type="button"
             variant="text"
             size="small"
+            aria-haspopup={adopts ? 'dialog' : undefined}
             aria-disabled={inert}
-            aria-label={`${webhook.enabled ? 'Turn off' : 'Turn on'} ${webhook.url}`}
-            onClick={() => void toggleEnabled()}
+            aria-label={`Turn on ${webhook.url}`}
+            onClick={() => (adopts ? setAsked('turn-on') : void toggleEnabled())}
           >
-            {webhook.enabled ? 'Turn off' : 'Turn on'}
+            Turn on
           </Button>
         )}
-        {webhook.format === 'json' && (
-          <Button
-            type="button"
-            variant="text"
-            size="small"
-            aria-label={`Rotate secret of ${webhook.url}`}
-            onClick={(event) => onRotate(event)}
-          >
-            Rotate secret
-          </Button>
-        )}
-        {!mine && (
-          <ConfirmDialog
-            title={`Take over ${webhook.url}?`}
-            confirmLabel="Take over"
-            onConfirm={takeOver}
-            trigger={
-              <Button variant="text" size="small" aria-label={`Take over ${webhook.url}`}>
-                Take over
-              </Button>
-            }
-          >
-            It will act with your visibility from now on (an owner sees every project). It keeps its address, events and
-            secret, and stays as it is: turn it on yourself if it is off.
-          </ConfirmDialog>
-        )}
+        <DropdownMenu
+          label={`Actions for ${webhook.url}`}
+          align="end"
+          items={menu}
+          trigger={
+            <IconButton
+              ref={more}
+              icon={IconDots}
+              label={`More for ${webhook.url}`}
+              size="small"
+              className="touch-target ml-auto"
+            />
+          }
+        />
+      </div>
+      {asked === 'turn-on' && (
+        <ConfirmDialog
+          open
+          onOpenChange={(open) => !open && setAsked(null)}
+          returnFocus={more}
+          title={`Turn on ${webhook.url}?`}
+          confirmLabel="Turn on"
+          onConfirm={adopt}
+        >
+          {editorLost
+            ? `A former owner set its address or secret, and you answer for them from now on. Check that you trust the address${rotateToo(webhook, 'they')}.`
+            : `Its maker is no longer an owner, so you become its maker: it sends what you can see (an owner sees every project${webhook.format === 'json' || webhook.includePrivate ? '' : ', private ones left out'}) to this address. Check that you trust the address${rotateToo(webhook, 'the maker')}.`}
+        </ConfirmDialog>
+      )}
+      {asked === 'take-over' && (
+        <ConfirmDialog
+          open
+          onOpenChange={(open) => !open && setAsked(null)}
+          returnFocus={more}
+          title={`Take over ${webhook.url}?`}
+          confirmLabel="Take over"
+          onConfirm={takeOver}
+        >
+          It will act with your visibility from now on (an owner sees every project). It keeps its address, events and
+          secret, and stays as it is: turn it on yourself if it is off.
+        </ConfirmDialog>
+      )}
+      {asked === 'delete' && (
         <ConfirmDialog
           tone="danger"
+          open
+          onOpenChange={(open) => !open && setAsked(null)}
+          returnFocus={more}
           title={`Delete ${webhook.url}?`}
           confirmLabel="Delete webhook"
           onConfirm={remove}
-          trigger={
-            <Button variant="danger-text" size="small" aria-label={`Delete ${webhook.url}`}>
-              Delete
-            </Button>
-          }
         >
           Nothing more is sent to it, and its delivery log is deleted. This can’t be undone.
         </ConfirmDialog>
-      </div>
+      )}
       {expanded && (
         <section id={log} aria-label={`Deliveries of ${webhook.url}`}>
           <WebhookDeliveries webhookId={webhook.id} url={webhook.url} refresh={refresh} />

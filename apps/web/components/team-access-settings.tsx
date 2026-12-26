@@ -11,6 +11,7 @@ import { Button } from './button';
 import { ConfirmDialog } from './confirm-dialog';
 import { Picker } from './picker';
 import { SegmentedControl } from './segmented-control';
+import { SettingRow } from './setting-row';
 
 const NO_PARENT = 'none';
 
@@ -59,7 +60,15 @@ export function TeamAccessSettings({ teamId }: { teamId: string }) {
           Access
         </h2>
       </div>
-      <div className="flex flex-col gap-6">
+      <SettingRow
+        label="Visibility"
+        hint={
+          <>
+            {TEAM_ACCESS_HINT[team.access]}
+            {privateParent && ' A sub-team of a private team is private.'}
+          </>
+        }
+      >
         <SegmentedControl
           label="Team access"
           options={[
@@ -68,13 +77,9 @@ export function TeamAccessSettings({ teamId }: { teamId: string }) {
           ]}
           value={team.access}
           onValueChange={(next) => next !== team.access && setAsked(next)}
-          className="self-start"
+          className="shrink-0"
         />
-        <p className="text-body text-text-secondary">
-          {TEAM_ACCESS_HINT[team.access]}
-          {privateParent && ' A sub-team of a private team is private.'}
-        </p>
-      </div>
+      </SettingRow>
       <ParentPicker
         team={team}
         parent={parent}
@@ -132,8 +137,7 @@ function ParentPicker({
   // The parent's row is missing for someone who can't see it: the team still says it has one.
   const label = team.parent_id === null ? 'No parent team' : (parent?.name ?? 'A team you can’t see');
   return (
-    <div className="flex items-center gap-8">
-      <span className="w-160 shrink-0 text-body text-text-secondary">Parent team</span>
+    <SettingRow label="Parent team">
       <Picker
         label="Parent team"
         placeholder="Find a team…"
@@ -149,12 +153,17 @@ function ParentPicker({
         }}
         disabled={disabled}
         trigger={
-          <Button aria-label={`Parent team: ${label}`} aria-disabled={disabled || undefined}>
+          <Button
+            variant="text"
+            aria-label={`Parent team: ${label}`}
+            aria-disabled={disabled || undefined}
+            className="-mr-8 min-w-0"
+          >
             {label}
             <IconChevronDown aria-hidden size={14} />
           </Button>
         }
       />
-    </div>
+    </SettingRow>
   );
 }

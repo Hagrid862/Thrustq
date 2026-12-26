@@ -1,11 +1,13 @@
 'use client';
 
+import { IconTimeline } from '@tabler/icons-react';
 import Link from 'next/link';
 import { selectTimeline } from '../lib/initiative/select';
 import { dayLabel } from '../lib/project/format';
 import { routes } from '../lib/routes';
 import { useQuery, useStoreStatus, useWorkspaceRole } from '../lib/store';
 import { useSyncIdentity, useSyncStatus } from '../lib/sync/provider';
+import { EmptyBody } from './empty-state';
 import { InitiativeTabs } from './initiative-tabs';
 import { ShellContent } from './shell-content';
 import { ShellHeader } from './shell-header';
@@ -65,9 +67,7 @@ export function TimelinePage({ workspace }: { workspace: string }) {
         {/* No side padding: the group bands and names have their own 16 px, as in the other lists. */}
         <div className="py-12">
           {sections.length === 0 ? (
-            <p role="status" className="py-48 text-center text-reading text-text-secondary">
-              No projects to show.
-            </p>
+            <EmptyBody icon={IconTimeline} sentence="No projects to show." status />
           ) : (
             <Timeline workspace={workspace} sections={sections} />
           )}

@@ -1,5 +1,6 @@
 'use client';
 
+import { IconChartBar, IconDots, IconTrash } from '@tabler/icons-react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useEffect, useMemo } from 'react';
@@ -23,12 +24,13 @@ import { routes } from '../lib/routes';
 import { useOwnDashboards, useRow, useSidebarTeams, useStoreStatus, useTeamDashboards, useUser } from '../lib/store';
 import { useSyncIdentity } from '../lib/sync/provider';
 import { Button } from './button';
+import { ChipChoice } from './chip-choice';
 import { DashboardMenu } from './dashboard-menu';
-import { Field } from './field';
-import { headerLink } from './header-link';
+import { EmptyBody } from './empty-state';
+import { IconButton } from './icon-button';
 import { InsightChart } from './insight-chart';
 import { InsightsTabs } from './insights-tabs';
-import { Select } from './select';
+import { DropdownMenu } from './menu';
 import { ShellContent } from './shell-content';
 import { ShellHeader } from './shell-header';
 import { SkeletonList } from './skeleton-list';
@@ -60,21 +62,25 @@ function Card({ workspace, chart, title, onRemove }: CardProps) {
       aria-label={title}
       className="flex min-w-0 flex-col gap-12 rounded-12 border border-transparent bg-surface-raised p-16 shadow-card"
     >
-      <div className="-mr-8 flex items-center gap-8 max-md:-my-10">
-        <h2 className="m-0 min-w-0 flex-1 text-body-medium text-text-primary">{title}</h2>
-        <Link
-          data-dashboard-open
-          href={`${routes.insights(workspace)}${chart ? `?${chart}` : ''}`}
-          aria-label={`Open ${title}`}
-          // Inline in a card, so 24 px like the button beside it.
-          className={`${headerLink} md:min-h-button-sm!`}
-        >
-          Open
-        </Link>
+      <div className="-mr-4 flex items-center gap-8">
+        <h2 className="m-0 min-w-0 flex-1 text-body-medium text-text-primary">
+          {/* The heading is the way to the chart on Insights. */}
+          <Link
+            data-dashboard-open
+            href={`${routes.insights(workspace)}${chart ? `?${chart}` : ''}`}
+            aria-label={`Open ${title}`}
+            className="touch-target relative rounded-4 hover:underline hover:underline-offset-2"
+          >
+            {title}
+          </Link>
+        </h2>
         {onRemove && (
-          <Button variant="text" size="small" aria-label={`Remove ${title} from the dashboard`} onClick={onRemove}>
-            Remove
-          </Button>
+          <DropdownMenu
+            label={`Actions for ${title}`}
+            align="end"
+            items={[{ id: 'remove', label: 'Remove from dashboard', icon: IconTrash, onSelect: onRemove }]}
+            trigger={<IconButton icon={IconDots} label={`Actions for ${title}`} className="touch-target" />}
+          />
         )}
       </div>
       <InsightChart
@@ -245,38 +251,35 @@ export function DashboardView({ workspace }: { workspace: string }) {
           <>
             {several && (
               <div className="flex px-16 pt-16">
-                <Field label="Dashboard">
-                  <Select value={dashboard?.id ?? ''} onChange={(event) => select(event.target.value || null)}>
-                    {own.length === 0 && <option value="">{FIRST_DASHBOARD_NAME}</option>}
-                    {own.length > 0 && (
-                      <optgroup label="Yours">
-                        {own.map((row) => (
-                          <option key={row.id} value={row.id}>
-                            {row.name}
-                          </option>
-                        ))}
-                      </optgroup>
-                    )}
-                    {shared.length > 0 && (
-                      <optgroup label="Shared with you">
-                        {shared.map(({ dashboard: row, team }) => (
-                          <option key={row.id} value={row.id}>
-                            {row.name} ({team.name})
-                          </option>
-                        ))}
-                      </optgroup>
-                    )}
-                  </Select>
-                </Field>
+                <ChipChoice
+                  label="Dashboard"
+                  value={dashboard?.id ?? ''}
+                  onChange={(id) => select(id || null)}
+                  groups={[
+                    {
+                      id: 'own',
+                      label: 'Yours',
+                      options:
+                        own.length === 0 ? [['', FIRST_DASHBOARD_NAME]] : own.map((row) => [row.id, row.name] as const),
+                    },
+                    {
+                      id: 'shared',
+                      label: 'Shared with you',
+                      options: shared.map(
+                        ({ dashboard: row, team }) => [row.id, `${row.name} (${team.name})`] as const,
+                      ),
+                    },
+                  ]}
+                />
               </div>
             )}
             {charts.length === 0 ? (
-              <div className="flex flex-col items-center gap-12 p-32 text-center">
-                <p className="m-0 text-body text-text-secondary">
-                  {mine ? 'No charts here. Add one from Insights.' : 'No charts here.'}
-                </p>
+              <EmptyBody
+                icon={IconChartBar}
+                sentence={mine ? 'No charts here. Add one from Insights.' : 'No charts here.'}
+              >
                 {canChange && dashboard && <Button onClick={() => void restore()}>Add the usual charts</Button>}
-              </div>
+              </EmptyBody>
             ) : (
               <div className="grid gap-16 p-16 lg:grid-cols-2">
                 {charts.map((chart, at) => (

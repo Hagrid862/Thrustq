@@ -107,7 +107,11 @@ export function DeleteWorkspace({ name, deleteAfter }: { name: string; deleteAft
   }
 
   return (
-    <section aria-labelledby={headingId} className="flex w-480 max-w-full flex-col items-start gap-12 p-16">
+    // Set apart under a line: nothing else on the page can't be taken back.
+    <section
+      aria-labelledby={headingId}
+      className="mx-16 mt-16 flex max-w-728 flex-col items-start gap-12 border-border-default border-t py-24"
+    >
       <div className="flex flex-col gap-8">
         <h2 id={headingId} className="m-0 text-section text-text-primary">
           Delete workspace
@@ -125,9 +129,8 @@ export function DeleteWorkspace({ name, deleteAfter }: { name: string; deleteAft
       ) : (
         <Button
           ref={button}
-          variant="danger-text"
-          // Takes back the button's own padding, so its words start where the text above does.
-          className="-ml-8"
+          variant="secondary"
+          className="text-danger-text!"
           aria-haspopup="dialog"
           onClick={() => {
             setTyped('');

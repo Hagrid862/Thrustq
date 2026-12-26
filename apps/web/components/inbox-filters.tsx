@@ -105,6 +105,7 @@ export function InboxFilterMenu({ filters, options, onChange }: Props) {
       // The "Filter" of the other toolbars, here opening a menu.
       trigger={
         <Button
+          variant="text"
           icon={IconFilter2}
           className={filterToggleClass(isInboxFiltering(filters), count)}
           aria-label="Filter notifications"

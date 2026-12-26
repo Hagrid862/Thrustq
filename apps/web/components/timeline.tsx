@@ -2,7 +2,7 @@
 
 import type { SyncRow } from '@thrustq/shared';
 import Link from 'next/link';
-import type { ReactNode } from 'react';
+import { type CSSProperties, type ReactNode, useEffect, useRef } from 'react';
 import { cx } from '../lib/cx';
 import type { TimelineProject } from '../lib/initiative/select';
 import {
@@ -30,8 +30,11 @@ const bars: Record<NonNullable<SyncRow<'project'>['color']>, string> = {
   green: 'bg-label-green',
 };
 
-/** The width of the names' column and the least width of one mark of the axis, in px. */
-const NAMES = 220;
+/**
+ * The width of the names' column and the least width of one mark of the axis. A phone has neither: each name stands
+ * over its own line of the axis, which fits the screen.
+ */
+const NAMES = 240;
 const TICK = 88;
 
 type Axis = { range: TimelineRange; ticks: { day: number; label: string }[]; today: number };
@@ -53,26 +56,51 @@ export function Timeline({ workspace, sections }: { workspace: string; sections:
   const axis: Axis = { range, ticks: timelineTicks(range), today: dayNumber(today) };
   // Under group bands the names start 16 px in, as their labels do; else only the focus ring needs its 4 px.
   const grouped = sections.some((section) => section.heading);
-  const names = grouped ? NAMES + 16 : NAMES;
-  const inset = grouped ? 'pl-16' : 'pl-4';
+  const inset = grouped ? 'md:pl-16 max-md:pl-16' : 'pl-4 max-md:pl-16';
+  // A phone's axis is as wide as the screen, so it names only as many marks as have room.
+  const nameEvery = Math.ceil(axis.ticks.length / 4);
+  const region = useRef<HTMLElement>(null);
+
+  // A long axis opens with today in sight, a third of the way in.
+  // Not on every render: `range` is a new object each time, and its two ends say when it really changed.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: see above
+  useEffect(() => {
+    const box = region.current;
+    if (!box || box.scrollWidth <= box.clientWidth) return;
+    const lane = box.scrollWidth - NAMES;
+    const at = (timelinePosition(dayNumber(today), range) / 100) * lane;
+    box.scrollLeft = Math.max(0, at - (box.clientWidth - NAMES) / 3);
+  }, [today, range.start, range.end]);
 
   return (
     // Keyboard users scroll it too: a region that scrolls takes focus (accessibility.md).
     // biome-ignore lint/a11y/noNoninteractiveTabindex: see above
-    <section aria-label="Timeline" tabIndex={0} className="relative overflow-x-auto outline-offset-2">
-      <div style={{ minWidth: names + axis.ticks.length * TICK }}>
-        <div aria-hidden className="flex h-28 border-border-default border-b">
-          <div className="sticky left-0 z-10 shrink-0 bg-surface-panel" style={{ width: names }} />
-          <div className="relative flex-1">
-            {axis.ticks.map((tick) => (
+    <section ref={region} aria-label="Timeline" tabIndex={0} className="relative overflow-x-auto outline-offset-2">
+      <div
+        className="md:min-w-(--timeline-width)"
+        style={{ '--timeline-width': `${NAMES + axis.ticks.length * TICK}px` } as CSSProperties}
+      >
+        <div aria-hidden className="flex h-44 border-border-default border-b">
+          <div className="sticky left-0 z-10 shrink-0 bg-surface-panel max-md:hidden" style={{ width: NAMES }} />
+          <div className="relative flex-1 max-md:mx-16">
+            {axis.ticks.map((tick, index) => (
               <span
                 key={tick.day}
-                className="absolute top-4 whitespace-nowrap pl-4 text-small text-text-tertiary"
+                className={cx(
+                  'absolute top-2 whitespace-nowrap pl-4 text-small text-text-tertiary',
+                  index % nameEvery !== 0 && 'max-md:hidden',
+                )}
                 style={{ left: `${timelinePosition(tick.day, range)}%` }}
               >
                 {tick.label}
               </span>
             ))}
+            <span
+              className="absolute bottom-4 -translate-x-1/2 whitespace-nowrap rounded-full bg-surface-chip px-6 text-micro text-accent-text"
+              style={{ left: `${timelinePosition(axis.today + 0.5, range)}%` }}
+            >
+              Today
+            </span>
           </div>
         </div>
         {sections.map((section) => (
@@ -80,7 +108,7 @@ export function Timeline({ workspace, sections }: { workspace: string; sections:
             {section.heading}
             <ul>
               {section.projects.map((entry) => (
-                <Row key={entry.project.id} workspace={workspace} axis={axis} names={names} inset={inset} {...entry} />
+                <Row key={entry.project.id} workspace={workspace} axis={axis} inset={inset} {...entry} />
               ))}
             </ul>
           </div>
@@ -102,9 +130,8 @@ function Row({
   project,
   milestones,
   axis,
-  names,
   inset,
-}: TimelineProject & { workspace: string; axis: Axis; names: number; inset: string }) {
+}: TimelineProject & { workspace: string; axis: Axis; inset: string }) {
   const { range } = axis;
   const label = useProjectLabel()(project);
   const at = (day: number) => `${timelinePosition(day, range)}%`;
@@ -112,11 +139,17 @@ function Row({
   const to = project.target_date ?? project.start_date;
   const color = project.color ? bars[project.color] : 'bg-text-tertiary';
   const single = !project.start_date || !project.target_date;
+  // A project with nothing to draw takes one line.
+  const bare = !from && !milestones.some((milestone) => milestone.target_date);
   return (
-    <li className="flex min-h-48 border-border-default border-b">
+    <li className="flex min-h-40 border-border-default border-b max-md:flex-col">
       <div
-        className={cx('sticky left-0 z-10 flex shrink-0 flex-col bg-surface-panel py-6 pr-12', inset)}
-        style={{ width: names }}
+        className={cx(
+          'sticky left-0 z-10 flex shrink-0 flex-col justify-center gap-2 bg-surface-panel py-8 pr-12 md:w-(--names) max-md:pb-4',
+          bare && 'max-md:pb-8',
+          inset,
+        )}
+        style={{ '--names': `${NAMES}px` } as CSSProperties}
       >
         <Link
           href={routes.projectOverview(workspace, project.prefix)}
@@ -128,12 +161,26 @@ function Row({
         </Link>
         <span className="text-small text-text-tertiary">{datesSentence(project)}</span>
         {milestones.length > 0 && (
-          <span className="sr-only">
-            Milestones: {milestones.map((m) => `${m.name}, ${dayLabel(m.target_date) ?? 'no date'}`).join('; ')}
-          </span>
+          <>
+            {/* The names of the diamonds, for the eye; a screen reader hears the sentence below. */}
+            <span aria-hidden className="flex flex-wrap gap-x-12 text-small text-text-secondary">
+              {milestones.map((milestone) => (
+                <span key={milestone.id} className="flex min-w-0 items-center gap-6">
+                  <span className="size-6 shrink-0 rotate-45 border border-text-primary" />
+                  <span className="truncate">{milestone.name}</span>
+                </span>
+              ))}
+            </span>
+            <span className="sr-only">
+              Milestones: {milestones.map((m) => `${m.name}, ${dayLabel(m.target_date) ?? 'no date'}`).join('; ')}
+            </span>
+          </>
         )}
       </div>
-      <div aria-hidden className="relative flex-1">
+      <div
+        aria-hidden
+        className={cx('relative flex-1 max-md:mx-16 max-md:h-32 max-md:flex-none', bare && 'max-md:hidden')}
+      >
         {axis.ticks.map((tick) => (
           <span
             key={tick.day}
@@ -145,11 +192,11 @@ function Row({
         {from && to && (
           <span
             data-mark={single ? 'point' : 'bar'}
-            title={datesSentence(project)}
+            title={`${label}, ${datesSentence(project)}`}
             className={cx(
-              'absolute top-1/2 h-8 min-w-8 -translate-y-1/2 rounded-full forced-color-adjust-none',
+              'absolute top-1/2 h-16 min-w-16 -translate-y-1/2 rounded-6 forced-color-adjust-none hover:brightness-110',
               color,
-              single && 'w-8',
+              single && 'w-16 rounded-full',
             )}
             style={{
               left: at(dayNumber(from)),
@@ -167,7 +214,7 @@ function Row({
                 key={milestone.id}
                 data-mark="milestone"
                 title={`${milestone.name}, ${dayLabel(milestone.target_date)}`}
-                className="absolute top-1/2 size-10 -translate-1/2 rotate-45 border border-text-primary bg-surface-panel"
+                className="absolute top-1/2 size-12 -translate-1/2 rotate-45 border border-text-primary bg-surface-panel"
                 style={{ left: at(dayNumber(milestone.target_date) + 0.5) }}
               />
             ),

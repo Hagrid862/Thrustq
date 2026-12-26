@@ -66,7 +66,7 @@ describe('SentryConnection', () => {
     vi.mocked(api).mockResolvedValue({ integration: { ...integration, projectId: OLD } } as never);
     const { user } = setup();
     expect((await screen.findByRole('alert')).textContent).toContain('no issues are made');
-    expect((screen.getByRole('combobox', { name: 'Make issues in' }) as HTMLSelectElement).value).toBe('');
+    expect(screen.getByRole('button', { name: 'Make issues in: Choose a project' })).toBeDefined();
     await user.click(screen.getByRole('button', { name: 'Save Sentry settings' }));
     expect(vi.mocked(api).mock.calls.some(([method]) => method === 'put')).toBe(false);
   });

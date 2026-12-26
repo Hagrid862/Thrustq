@@ -50,6 +50,8 @@ export function ShellShortcuts({ workspace }: { workspace: string }) {
           id: 'keyboard-shortcuts',
           title: 'Keyboard shortcuts',
           group: 'actions',
+          // Not what `⌘K` then Enter should do: Create issue leads.
+          last: true,
           icon: IconKeyboard,
           shortcut: 'help',
           keywords: ['help', 'keys'],

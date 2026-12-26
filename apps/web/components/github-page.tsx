@@ -1,5 +1,6 @@
 'use client';
 
+import { IconBrandGithub, IconBrandGitlab, IconGitBranch } from '@tabler/icons-react';
 import {
   DEFAULT_GIT_BRANCH_FORMAT,
   type GithubIntegration,
@@ -8,6 +9,7 @@ import {
   gitBranchName,
 } from '@thrustq/shared';
 import { type FormEvent, useEffect, useState } from 'react';
+import { cx } from '../lib/cx';
 import { selectBranchFormat } from '../lib/git/branch';
 import {
   connectGithub,
@@ -26,6 +28,7 @@ import { whenText } from '../lib/webhook/webhooks';
 import { Button } from './button';
 import { ConfirmDialog } from './confirm-dialog';
 import { Field } from './field';
+import { IntegrationHeading, integrationCard } from './integration-card';
 import { SentryConnection } from './sentry-connection';
 import { ShellContent } from './shell-content';
 import { ShellHeader } from './shell-header';
@@ -58,7 +61,7 @@ export function GithubPage() {
       <>
         <ShellHeader title={TITLE} />
         <ShellContent>
-          <div className="flex max-w-760 flex-col gap-32 p-16">
+          <div className="flex max-w-760 flex-col gap-16 p-16">
             <Connection />
             <BranchFormat />
             <SentryConnection />
@@ -171,7 +174,8 @@ function Connection() {
   );
   if (!integration) {
     return (
-      <section aria-label="Connection" className="flex flex-col items-start gap-12">
+      <section aria-label="Connection" className={cx(integrationCard, 'flex flex-col items-start gap-12')}>
+        <IntegrationHeading icon={IconBrandGithub} name="GitHub and GitLab" status="Not connected" />
         {intro}
         <Button type="button" aria-disabled={busy || undefined} onClick={() => void connect()}>
           Connect GitHub
@@ -180,10 +184,10 @@ function Connection() {
     );
   }
   return (
-    // GitHub, GitLab and what holds for both, 32 px apart like the page's other sections.
-    <section aria-label="Connection" className="flex flex-col gap-32">
-      <div className="flex flex-col gap-16">
-        <h2 className="m-0 -mb-8 text-section text-text-primary">GitHub</h2>
+    // GitHub, GitLab and what holds for both, each on its card like the page's other integrations.
+    <section aria-label="Connection" className="flex flex-col gap-16">
+      <div className={cx(integrationCard, 'flex flex-col gap-16')}>
+        <IntegrationHeading icon={IconBrandGithub} name="GitHub" status={integration.paused ? 'Paused' : 'Connected'} />
         {intro}
         {integration.paused && (
           <p role="alert" className="m-0 max-w-560 text-small text-danger-text">
@@ -204,8 +208,8 @@ function Connection() {
           <li>Choose “Let me select individual events”: Pull requests, Pull request reviews and Pushes.</li>
         </ol>
       </div>
-      <div className="flex flex-col gap-16">
-        <h2 className="m-0 -mb-8 text-section text-text-primary">GitLab</h2>
+      <div className={cx(integrationCard, 'flex flex-col gap-16')}>
+        <IntegrationHeading icon={IconBrandGitlab} name="GitLab" />
         <p className="m-0 max-w-560 text-body text-text-secondary">
           For merge requests, add a webhook in the GitLab project or group with this URL and the secret token, for push
           events and merge request events.{' '}
@@ -219,7 +223,7 @@ function Connection() {
           </div>
         )}
       </div>
-      <div className="flex flex-col gap-16">
+      <div className={cx(integrationCard, 'flex flex-col gap-16')}>
         <p className="m-0 flex flex-wrap items-center gap-8 text-small text-text-secondary">
           {integration.lastDeliveryAt
             ? `Last delivery: ${whenText(integration.lastDeliveryAt)}`
@@ -314,12 +318,18 @@ function BranchFormat() {
   };
 
   return (
-    <form noValidate onSubmit={submit} aria-label="Branch name format" className="flex flex-col items-start gap-12">
+    <form
+      noValidate
+      onSubmit={submit}
+      aria-label="Branch name format"
+      className={cx(integrationCard, 'flex flex-col items-start gap-12')}
+    >
+      <IntegrationHeading icon={IconGitBranch} name="Branch names" />
       <Field
         label="Branch name format"
         hint={`Used by “Copy git branch name”. {username}, {key} and {title}; the default is ${DEFAULT_GIT_BRANCH_FORMAT}.`}
         error={problem}
-        className="w-full max-w-480"
+        className="w-full"
       >
         <TextInput
           value={value}

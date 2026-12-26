@@ -290,11 +290,8 @@ describe('CommandMenu', () => {
       const { user } = await enterStep();
       await user.keyboard('{Escape}');
       expect(within(menu()).getByText('Close')).toBeTruthy();
-      expect(
-        within(options()[2] as HTMLElement)
-          .getByText('Move to project')
-          .parentElement?.querySelector('svg'),
-      ).toBeTruthy();
+      expect(within(options()[2] as HTMLElement).getByText('Move to project')).toBeTruthy();
+      expect((options()[2] as HTMLElement).querySelector('svg.tabler-icon-chevron-right')).toBeTruthy();
     });
   });
 

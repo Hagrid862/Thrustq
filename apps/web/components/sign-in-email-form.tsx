@@ -80,6 +80,8 @@ export function SignInEmailForm({
           defaultValue={defaultEmail}
           readOnly={pending}
           autoFocus={autoFocus}
+          // What was wrong with the old value says nothing about the one being typed.
+          onChange={() => setFieldError(undefined)}
           className="max-lg:h-44"
         />
       </Field>

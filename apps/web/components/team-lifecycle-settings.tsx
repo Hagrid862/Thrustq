@@ -8,6 +8,7 @@ import { useNeedsConnectionText } from '../lib/sync/use-needs-connection-text';
 import { type LifecycleChange, MONTH_ITEMS, monthsLabel, setLifecycleSettings } from '../lib/team/lifecycle-settings';
 import { Button } from './button';
 import { Picker } from './picker';
+import { SettingRow } from './setting-row';
 
 const ROWS = [
   {
@@ -60,11 +61,7 @@ export function TeamLifecycleSettings({ teamId }: { teamId: string }) {
       {ROWS.map(({ field, name, hint }) => {
         const months = team[field] ?? null;
         return (
-          <div key={field} className="flex flex-wrap items-center gap-x-24 gap-y-8">
-            <div className="flex min-w-0 flex-1 basis-240 flex-col">
-              <span className="text-body text-text-primary">{name}</span>
-              <span className="text-small text-text-tertiary">{hint}</span>
-            </div>
+          <SettingRow key={field} label={name} hint={hint}>
             <Picker
               label={name}
               placeholder="Find a period…"
@@ -77,13 +74,18 @@ export function TeamLifecycleSettings({ teamId }: { teamId: string }) {
               }}
               disabled={inert}
               trigger={
-                <Button aria-label={`${name}: ${monthsLabel(months)}`} aria-disabled={inert || undefined}>
+                <Button
+                  variant="text"
+                  aria-label={`${name}: ${monthsLabel(months)}`}
+                  aria-disabled={inert || undefined}
+                  className="-mr-8 shrink-0"
+                >
                   {monthsLabel(months)}
                   <IconChevronDown aria-hidden size={14} />
                 </Button>
               }
             />
-          </div>
+          </SettingRow>
         );
       })}
       {!online && <p className="text-small text-text-tertiary">{needsConnection}</p>}

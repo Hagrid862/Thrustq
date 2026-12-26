@@ -74,7 +74,7 @@ export function WebhookDialog({ state, onClose, onChanged, returnFocus }: Props)
           className={cx(
             levelThree,
             modalMotion,
-            'fixed top-1/2 left-1/2 z-50 flex max-h-[calc(100dvh-var(--space-16))] w-400 max-w-[calc(100vw-var(--space-16))] -translate-1/2 flex-col overflow-y-auto rounded-12 p-16',
+            'fixed top-1/2 left-1/2 z-50 flex max-h-[min(680px,calc(100dvh-var(--space-48)))] w-400 max-w-[calc(100vw-var(--space-16))] -translate-1/2 flex-col overflow-y-auto rounded-12 p-16',
           )}
         >
           {state && (
@@ -293,10 +293,11 @@ function WebhookForm({
       <Dialog.Title className="text-section text-text-primary">
         {editing ? 'Edit webhook' : 'Create webhook'}
       </Dialog.Title>
-      {/* Only this part scrolls, so Cancel and the submit stay in sight. The side padding keeps the focus rings whole. */}
+      {/* Only this part scrolls, so Cancel and the submit stay in sight. The side padding keeps the focus rings whole,
+          and the fade at the foot says there is more. */}
       <div
         ref={fields}
-        className="relative -mx-16 mt-8 flex min-h-0 scroll-py-4 flex-col gap-16 overflow-y-auto px-16 pb-4"
+        className="relative -mx-16 mt-8 flex min-h-0 scroll-pt-4 scroll-pb-24 flex-col gap-16 overflow-y-auto px-16 pb-24 [mask-image:linear-gradient(to_bottom,black_calc(100%-24px),transparent)]"
       >
         <Dialog.Description className="m-0 text-reading text-text-secondary">
           {chat

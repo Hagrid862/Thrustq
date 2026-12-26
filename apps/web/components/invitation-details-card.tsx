@@ -22,7 +22,8 @@ const roleNames = { owner: 'Owner', admin: 'Admin', member: 'Member', guest: 'Gu
 /**
  * The details card of `[INVITE-ACCEPT]` (prototypes.md, #29, point 13): who invited the person, to which workspace,
  * with which role, and which team or project. A description list, so a screen reader reads each label with its value.
- * `surface/raised`, `shadow/card`, `radius/8`; rows are 36 px with the label left and the value right-aligned.
+ * `surface/raised`, `shadow/card`, `radius/12`; labels in one column and values left-aligned beside them, so a value
+ * of two lines (the inviter's address) keeps the rows even.
  */
 export function InvitationDetailsCard({ invitation }: { invitation: InvitationDetails }) {
   const rows: Row[] = [
@@ -32,11 +33,11 @@ export function InvitationDetailsCard({ invitation }: { invitation: InvitationDe
     ...scopeRows(invitation),
   ];
   return (
-    <dl className="flex flex-col rounded-12 border border-transparent bg-surface-raised px-16 shadow-card">
+    <dl className="flex flex-col rounded-12 border border-transparent bg-surface-raised px-16 py-8 shadow-card">
       {rows.map(({ label, value, detail }) => (
-        <div key={label} className="flex min-h-36 items-baseline justify-between gap-16 py-8">
-          <dt className="shrink-0 text-body text-text-secondary">{label}</dt>
-          <dd className="min-w-0 text-right text-body text-text-primary">
+        <div key={label} className="grid min-h-36 grid-cols-[96px_minmax(0,1fr)] items-baseline gap-12 py-8">
+          <dt className="text-body text-text-secondary">{label}</dt>
+          <dd className="min-w-0 text-reading text-text-primary">
             <span className="break-words">{value}</span>
             {detail && <span className="block wrap-anywhere text-small text-text-tertiary">{detail}</span>}
           </dd>

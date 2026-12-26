@@ -235,11 +235,12 @@ export function DisplayButton({ display, kind, layout, onLayoutChange }: Props) 
       sheet
       trigger={
         <Button
+          variant="text"
           title="Display"
           icon={IconAdjustmentsHorizontal}
           shortcut="view.display"
           className={cx(
-            'pr-8! max-md:min-w-44 max-md:justify-center',
+            'pr-8! max-md:min-w-40 max-md:justify-center',
             // Changed options: a fill, an accent icon and a dot, so the state doesn't depend on color or a faint fill.
             display.changed &&
               'relative bg-surface-selected [&_svg]:text-accent-text after:absolute after:-top-2 after:-right-2 after:size-6 after:rounded-full after:bg-accent-focus',

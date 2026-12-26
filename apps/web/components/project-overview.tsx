@@ -219,8 +219,8 @@ function Properties({ project, readOnly }: { project: SyncRow<'project'>; readOn
           onChange={setLead}
           disabled={disabled}
         />
-        <DateRow name="Start date" short="Start" value={startDate} onChange={setStartDate} disabled={disabled} />
-        <DateRow name="Target date" short="Target" value={targetDate} onChange={setTargetDate} disabled={disabled} />
+        <DateRow name="Start date" value={startDate} onChange={setStartDate} disabled={disabled} />
+        <DateRow name="Target date" value={targetDate} onChange={setTargetDate} disabled={disabled} />
         <AppearanceRow
           icon={icon}
           color={color}
@@ -231,7 +231,7 @@ function Properties({ project, readOnly }: { project: SyncRow<'project'>; readOn
           disabled={disabled}
         />
       </PropertyList>
-      {!readOnly && unavailable && <p className="px-8 text-small text-text-tertiary max-md:px-0">{unavailable}</p>}
+      {!readOnly && unavailable && <p className="px-8 text-small text-text-tertiary">{unavailable}</p>}
     </section>
   );
 }

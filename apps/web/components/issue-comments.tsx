@@ -34,7 +34,7 @@ export const NEWEST_ROWS = 50;
 
 /** About how tall a row is in px: the room it is given until it is drawn. */
 const EVENT_HEIGHT = 32;
-const COMMENT_HEIGHT = 80;
+const COMMENT_HEIGHT = 90;
 const ROW_GAP = 8;
 
 const keyOf = (item: ThreadItem) => `${item.type}:${item.id}`;

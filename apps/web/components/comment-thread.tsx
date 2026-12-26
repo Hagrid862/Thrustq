@@ -95,7 +95,12 @@ export const CommentThread = memo(function CommentThread({ id, issueId, document
   const onReply = root ? reply : undefined;
 
   return (
-    <div ref={thread} data-thread className="flex flex-col gap-4">
+    // A card, so what people wrote stands apart from the lines of what happened.
+    <div
+      ref={thread}
+      data-thread
+      className="flex flex-col gap-4 rounded-12 border border-transparent bg-surface-raised p-4 shadow-card"
+    >
       {resolved && (
         <div className="flex items-center gap-8 rounded-8 px-8 py-6 text-small text-text-secondary">
           <Icon as={IconCircleCheck} className="shrink-0" />

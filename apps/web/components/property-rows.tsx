@@ -15,7 +15,7 @@ import { DateChoice } from './date-picker';
 import { Icon } from './icon';
 import { Picker, type PickerItem, type PickerSection } from './picker';
 import { ProjectGlyph, projectIcons } from './project-icon';
-import { PhonePrefix, PropertyRow, ValueButton } from './property-list';
+import { PropertyRow, ValueButton } from './property-list';
 
 export type Choice<T extends string> = {
   value: T;
@@ -129,15 +129,12 @@ export function PersonRow({
 
 export function DateRow({
   name,
-  short,
   value,
   onChange,
   disabled,
 }: {
   /** "Target date". */
   name: string;
-  /** What tells it from the other dates on a phone: "Target". */
-  short: string;
   value: string | null;
   onChange: (date: string | null) => void;
   disabled?: boolean;
@@ -155,7 +152,6 @@ export function DateRow({
         trigger={
           <ValueButton name={name} text={text} muted={!value}>
             <Icon as={IconCalendar} className="shrink-0 text-text-secondary" />
-            {value && <PhonePrefix>{short}</PhonePrefix>}
             <span className="truncate">{text}</span>
           </ValueButton>
         }

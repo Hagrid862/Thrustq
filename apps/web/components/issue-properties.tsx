@@ -29,7 +29,7 @@ import { PriorityIcon, priorityNames } from './priority-icon';
 import { PriorityPicker } from './priority-picker';
 import { ProjectGlyph } from './project-icon';
 import { ProjectPicker } from './project-picker';
-import { PhonePrefix, PropertyList, PropertyRow, ValueButton, ValueText } from './property-list';
+import { PropertyList, PropertyRow, ValueButton, ValueText } from './property-list';
 import { SlaBadge } from './sla-badge';
 import { StatusPicker } from './status-picker';
 
@@ -73,7 +73,6 @@ export function IssueProperties({ issue, className }: Props) {
   useShortcut('issue.set-estimate', toggle('estimate'), { enabled: canEdit && estimates });
   // `⇧D` opens the date picker (#775).
   useShortcut('issue.set-due-date', toggle('due'), { enabled: canEdit });
-  const hasLabels = useIssueLabels(issue.id).length > 0;
   // `I` assigns to you without a picker. It declines the key when it would do nothing, like the picker's own row.
   const canAssignMe = canEdit && !!myId && issue.assignee_id !== myId && viewers.some((user) => user.id === myId);
   useShortcut(
@@ -138,7 +137,7 @@ export function IssueProperties({ issue, className }: Props) {
             trigger={<AssigneeButton assigneeId={issue.assignee_id} />}
           />
         </PropertyRow>
-        <PropertyRow name="Labels" bare={hasLabels}>
+        <PropertyRow name="Labels">
           <LabelsPicker issueId={issue.id} {...picker('labels')} trigger={<LabelsButton issueId={issue.id} />} />
         </PropertyRow>
         <EstimateRow issue={issue} {...picker('estimate')} />
@@ -275,7 +274,6 @@ function CreatedBy({ creatorId }: { creatorId: string }) {
   return (
     <PropertyRow name="Created by">
       <ValueText className="text-text-secondary">
-        <PhonePrefix>By</PhonePrefix>
         <Avatar name={name} userId={creatorId} size={14} />
         <span className="truncate">{name}</span>
       </ValueText>
@@ -333,7 +331,6 @@ function DueDate({
         trigger={
           <ValueButton name="Due date" text={text} muted={!value} shortcut="issue.set-due-date">
             <Icon as={IconCalendar} className="shrink-0 text-text-secondary" />
-            {value && <PhonePrefix>Due</PhonePrefix>}
             <span className="truncate">{text}</span>
           </ValueButton>
         }

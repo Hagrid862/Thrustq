@@ -456,7 +456,7 @@ function Properties({
           onChange={setOwner}
           disabled={disabled}
         />
-        <DateRow name="Target date" short="Target" value={targetDate} onChange={setTargetDate} disabled={disabled} />
+        <DateRow name="Target date" value={targetDate} onChange={setTargetDate} disabled={disabled} />
         <ChoiceRow
           name="Part of"
           label="Change parent initiative"
@@ -475,7 +475,7 @@ function Properties({
           disabled={disabled}
         />
       </PropertyList>
-      {unavailable && <p className="px-8 text-small text-text-tertiary max-md:px-0">{unavailable}</p>}
+      {unavailable && <p className="px-8 text-small text-text-tertiary">{unavailable}</p>}
     </section>
   );
 }

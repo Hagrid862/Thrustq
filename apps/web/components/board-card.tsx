@@ -29,7 +29,10 @@ type Props = {
   properties?: VisibleProperties;
   /** The workspace slug of the address: the card's link. The ID's prefix is the issue's own project's. */
   workspace: string;
-  /** Keyboard selection (#191): `surface/selected` and the inner `accent/focus` outline, and the card's pickers. */
+  /**
+   * Keyboard selection (#191): the inner `accent/focus` outline and the card's pickers. A card keeps its priority wash;
+   * without one it takes `surface/selected`.
+   */
   selected?: boolean;
   /** Bulk edit (#453): one of the marked cards, `surface/selected` and a bar on its left edge. */
   marked?: boolean;
@@ -173,7 +176,14 @@ export const BoardCard = memo(function BoardCard({
           'transition-[color,background-color,box-shadow] duration-(--motion-hover-out) ease-(--motion-hover-easing) hover:duration-(--motion-hover-in)',
         !drag &&
           (selected
-            ? 'border-transparent bg-surface-selected shadow-control outline-1 -outline-offset-1 outline-accent-focus forced-colors:outline-2 forced-colors:-outline-offset-3 forced-colors:outline-[Highlight]'
+            ? cx(
+                'border-transparent shadow-control outline-1 -outline-offset-1 outline-accent-focus forced-colors:outline-2 forced-colors:-outline-offset-3 forced-colors:outline-[Highlight]',
+                // A priority's wash stays, over the card's own surface: over the selected fill the small grey text would
+                // be under 4.5:1. A card without one, and a marked card, take the fill.
+                marked || issue.priority === 'none'
+                  ? 'bg-surface-selected'
+                  : cx('bg-surface-raised', PRIORITY_TINT[issue.priority]),
+              )
             : marked
               ? 'border-transparent bg-surface-selected shadow-control'
               : cx(

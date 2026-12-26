@@ -13,6 +13,7 @@ import {
   searchNeedle,
   snippetWithRanges,
 } from '@thrustq/shared';
+import { plainMarkdown } from '../markdown-plain';
 import { projectLabel, sharedProjectNames } from '../project/labels';
 import {
   canSeeProject,
@@ -265,6 +266,6 @@ export function searchDocuments(query: Query, userId: string, text: string, limi
       document: row,
       place: selectPlaceName(query, placeOf(row)),
       titleRanges: matchRanges(row.title, needle.words),
-      ...(!inTitle && { match: snippetWithRanges(row.content, needle.words, foldedOf(row).content) }),
+      ...(!inTitle && { match: snippetWithRanges(plainMarkdown(row.content), needle.words) }),
     }));
 }

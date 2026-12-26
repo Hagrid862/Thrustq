@@ -23,6 +23,7 @@ import {
   type TextMatch,
   titleRank,
 } from '@thrustq/shared';
+import { plainMarkdown } from '../markdown-plain';
 import { canSeeProject, parseIssueKey, type Query, selectIssueByKey, selectWorkspaceRole } from '../store';
 import { compareCreated } from '../store/indexes';
 import { issueKey } from './issue-key';
@@ -216,7 +217,8 @@ export function searchIssues(
   // The snippets and the marks are made for the listed hits only: cutting and folding cost more than finding.
   const marked = highlightWords(needle);
   return found.slice(0, limit).map(({ hit, text }) => {
-    if (text) hit.match = { field: text.field, ...snippetWithRanges(text.text, text.words, text.folded) };
+    // The snippet quotes the words, not the Markdown around them.
+    if (text) hit.match = { field: text.field, ...snippetWithRanges(plainMarkdown(text.text), text.words) };
     if (!hit.movedFrom) hit.titleRanges = matchRanges(hit.issue.title, marked);
     return hit;
   });

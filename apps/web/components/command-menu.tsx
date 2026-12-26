@@ -19,6 +19,7 @@ import { cx } from '../lib/cx';
 import { STILL_LOADING_NOTICE } from '../lib/issue/create-issue';
 import { useShortcutHint } from '../lib/shortcuts/hooks';
 import { useSyncStatus } from '../lib/sync/provider';
+import { useWholeRows } from '../lib/use-whole-rows';
 import { EmptyBody } from './empty-state';
 import { HighlightedText } from './highlighted-text';
 import { Icon } from './icon';
@@ -123,7 +124,12 @@ function Item({
         )}
       </span>
       <span className={cx('flex shrink-0 items-center gap-4', !shownNote && 'ml-auto')}>
-        {command.shortcut && <ShortcutKeys shortcut={command.shortcut} aria-hidden />}
+        {command.shortcut && (
+          // A touch screen has no keys to press.
+          <span className="contents max-md:hidden">
+            <ShortcutKeys shortcut={command.shortcut} aria-hidden />
+          </span>
+        )}
         {command.opensStep && !command.disabledReason && (
           <Icon aria-hidden as={IconChevronRight} className="text-text-tertiary" />
         )}
@@ -172,6 +178,7 @@ export function CommandMenu({ registry, initialStep, open, onOpenChange }: Props
   const [query, setQuery] = useState('');
   const [activeId, setActiveId] = useState<string | null>(null);
   const input = useRef<HTMLInputElement>(null);
+  const list = useWholeRows('[role="option"]');
   const afterClose = useRef<(() => void)[]>([]);
 
   const step = steps.at(-1);
@@ -312,11 +319,12 @@ export function CommandMenu({ registry, initialStep, open, onOpenChange }: Props
           </div>
 
           <div
+            ref={list}
             id={`${baseId}-list`}
             role="listbox"
             aria-label={step?.title ?? 'Commands'}
-            // The fade says there is more below; the bottom padding lets the last row scroll clear of it.
-            className="min-h-0 flex-1 overflow-y-auto scroll-pb-24 px-8 pt-8 pb-24 max-md:mb-8 [mask-image:linear-gradient(to_bottom,black_calc(100%-24px),transparent)]"
+            // It ends on a whole row (`useWholeRows`): one cut through or faded reads as turned off.
+            className="relative min-h-0 flex-1 overflow-y-auto px-8 pt-8 pb-4 max-md:mb-8"
             hidden={results.flat.length === 0}
           >
             {results.groups.map((group) => {
@@ -372,7 +380,7 @@ export function CommandMenu({ registry, initialStep, open, onOpenChange }: Props
 
           <div
             aria-hidden
-            className="flex h-35 shrink-0 items-center gap-16 px-16 text-small text-text-tertiary max-md:hidden"
+            className="flex h-35 shrink-0 items-center gap-16 border-t border-border-default px-16 text-small text-text-tertiary max-md:hidden"
           >
             <Hint keycap={<Kbd>{'↑↓'}</Kbd>}>Navigate</Hint>
             <Hint keycap={<Kbd>{'Enter'}</Kbd>}>Select</Hint>

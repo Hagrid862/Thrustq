@@ -7,6 +7,7 @@ import { useIsApplePlatform, useSingleKeyShortcuts } from '../lib/shortcuts/hook
 import { formatChord, speakChord } from '../lib/shortcuts/keys';
 import { setSingleKeyShortcuts } from '../lib/shortcuts/preference';
 import { type SheetRow, shortcutSheet } from '../lib/shortcuts/sheet';
+import { useWholeRows } from '../lib/use-whole-rows';
 import { DialogPopup } from './dialog-popup';
 import { EmptyBody } from './empty-state';
 import { Icon } from './icon';
@@ -50,6 +51,7 @@ export function ShortcutSheet({ open, onOpenChange, returnFocus }: Props) {
   const enabled = useSingleKeyShortcuts();
   const [query, setQuery] = useState('');
   const search = useRef<HTMLInputElement>(null);
+  const list = useWholeRows('li');
   const headingId = useId();
   const sections = shortcutSheet(query);
   return (
@@ -87,11 +89,12 @@ export function ShortcutSheet({ open, onOpenChange, returnFocus }: Props) {
           </div>
           {/* A scrolling box of plain text needs the keyboard too. */}
           <section
+            ref={list}
             aria-label="Shortcuts"
             // biome-ignore lint/a11y/noNoninteractiveTabindex: see above.
             tabIndex={0}
-            // The fade says there is more below, and the padding lets the last row scroll clear of it.
-            className="min-h-0 flex-1 overflow-y-auto px-16 pb-24 [mask-image:linear-gradient(to_bottom,black_calc(100%-24px),transparent)]"
+            // It ends on a whole row (`useWholeRows`): one cut through or faded reads as turned off.
+            className="relative min-h-0 flex-1 overflow-y-auto px-16 pb-4"
           >
             {sections.map((section, index) => (
               <div key={section.title} className="pb-12">

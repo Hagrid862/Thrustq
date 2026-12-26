@@ -517,6 +517,8 @@ Every variable a deployment reads. Set the ones marked **you** in the Railway da
 | `db-backup` | `BACKUP_AGE_RECIPIENT`, `BACKUP_ALLOW_UNENCRYPTED` | **you** | Encrypt the dump, or say plain text is fine. One of them is required. |
 | `db-backup` | `BACKUP_MONITOR_URL` | **you** | Optional: the check-in URL of the cron monitor in Sentry ([Monitoring](monitoring.md#backup-monitor)). Without it a failed or missing backup sends nothing. |
 | `db-backup` | `R2_ENDPOINT`, `BACKUP_PREFIX` | nobody | Optional. The endpoint is made from `R2_ACCOUNT_ID`; the prefix of the dump names is `daily`. |
+| `cloudflared` | `TUNNEL_TOKEN` | **you** | The `dev` environment only: the token of its Cloudflare Tunnel ([dev environment](dev-environment.md)). |
+| `cloudflared` | `TUNNEL_METRICS` | `railway.ts` | The `dev` environment only: where `cloudflared` answers the health check. |
 
 The pre-deploy step (`node dist/database/migrate.js`) reads `DATABASE_URL` of `api` and nothing else.
 
@@ -562,6 +564,8 @@ Set both keys or neither: half a pair, or keys that do not belong together, stop
 
 ## Deploy to Railway (one-time, by the owner)
 
+There is also a [dev environment](dev-environment.md) of the `dev` branch, behind Cloudflare Access.
+
 Production is deployed: <https://thrustq.hagrido.com>, live since 2026-12-14 ([#141](https://github.com/Hagrid862/Thrustq/issues/141)), Railway project `successful-stillness`. Later releases follow [the release guide](release.md). The steps below are for a new environment; creating a project starts billing.
 
 1. Production builds from `main`, so what you want to run must be there.
@@ -569,7 +573,7 @@ Production is deployed: <https://thrustq.hagrido.com>, live since 2026-12-14 ([#
 3. In Railway, give the GitHub app access to `Hagrid862/Thrustq`.
 4. Install the Railway CLI, then in the repository run `railway login`.
 5. Create an empty project named `thrustq` and link it: `railway init --name thrustq`.
-6. Preview with `railway config plan`. Check that it lists `postgres`, `api`, `web` and `db-backup`, then run `railway config apply`. Set the `db-backup` variables ([backups](backups.md#variables-of-the-db-backup-service)) before its first 03:00 UTC run, or that run fails.
+6. Preview with `railway config plan --environment production`. Check that it lists `postgres`, `api`, `web` and `db-backup`, then run `railway config apply --environment production`. Set the `db-backup` variables ([backups](backups.md#variables-of-the-db-backup-service)) before its first 03:00 UTC run, or that run fails.
 7. Give `web` a domain (service, Settings, Networking, Generate Domain). Do **not** give `api` one.
 8. Open `https://<domain>/api/health`. It should answer `{"status":"ok","database":"ok","migrations":"current"}`.
 9. Back up `postgres` before real data goes in: the `db-backup` cron service dumps it to Cloudflare R2 every night (Hobby has no volume backups). Setup and the restore drill: [database backups](backups.md).

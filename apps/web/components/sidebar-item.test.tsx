@@ -45,7 +45,7 @@ describe('SidebarItem', () => {
 
   it('indents projects under their team', () => {
     render(<SidebarItem label="Web" href="/acme/project/WEB" indent />);
-    expect(screen.getByRole('link').className).toContain('ml-16');
+    expect(screen.getByRole('link').className).toContain('ml-24');
   });
 
   it('has no outline of its own when selected and keeps the 2 px inset ring for focus', () => {

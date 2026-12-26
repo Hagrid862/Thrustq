@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -15,6 +15,7 @@ import { rememberWorkspaces } from '../lib/sync/identity-hint';
 import { SyncEngineProvider, SyncIdentityProvider } from '../lib/sync/provider';
 import type { SyncStatus } from '../lib/sync/status';
 import { setViewportWidth } from '../lib/testing/viewport';
+import { readThemeChoice, setThemeChoice } from '../lib/theme';
 import { AppShell } from './app-shell';
 import { IssueJumpCommands } from './command-menu-issues';
 import { CommandMenuProvider } from './command-menu-provider';
@@ -633,12 +634,7 @@ describe('Sidebar', () => {
         'Labels',
         'Templates',
         'Settings',
-        'Webhooks',
-        'Integrations',
-        'Profile',
-        'Notifications',
-        'Sessions',
-        'API tokens',
+        'Your account',
         'Theme',
         'Keyboard shortcuts?',
         'Leave workspace',
@@ -646,10 +642,21 @@ describe('Sidebar', () => {
       ]);
     });
 
-    it('opens the webhooks page for an owner', async () => {
-      const { user, menu } = await open(ANA);
-      await user.click(within(menu).getByRole('menuitem', { name: 'Webhooks' }));
-      expect(navigation.push).toHaveBeenCalledWith('/acme/settings/webhooks');
+    /** Picks a page of the "Your account" submenu. */
+    const account = async (user: Awaited<ReturnType<typeof open>>['user'], menu: HTMLElement, name: string) => {
+      await user.click(within(menu).getByRole('menuitem', { name: 'Your account' }));
+      // Without the pointer's path: jsdom has no layout, so the move to a submenu would read as leaving it.
+      fireEvent.click(await screen.findByRole('menuitem', { name }));
+    };
+
+    it('changes the theme from its submenu, with the current one checked', async () => {
+      const { user, menu } = await open(BEN);
+      await user.click(within(menu).getByRole('menuitem', { name: 'Theme' }));
+      const dark = await screen.findByRole('menuitemradio', { name: 'Dark' });
+      expect(screen.getByRole('menuitemradio', { name: 'System' }).getAttribute('aria-checked')).toBe('true');
+      fireEvent.click(dark);
+      expect(readThemeChoice()).toBe('dark');
+      setThemeChoice('system');
     });
 
     it('offers a member no Settings and no Webhooks', async () => {
@@ -663,10 +670,7 @@ describe('Sidebar', () => {
         'Teams',
         'Labels',
         'Templates',
-        'Profile',
-        'Notifications',
-        'Sessions',
-        'API tokens',
+        'Your account',
         'Theme',
         'Keyboard shortcuts?',
         'Leave workspace',
@@ -705,19 +709,19 @@ describe('Sidebar', () => {
 
     it('opens the profile page for a member', async () => {
       const { user, menu } = await open(BEN);
-      await user.click(within(menu).getByRole('menuitem', { name: 'Profile' }));
+      await account(user, menu, 'Profile');
       expect(navigation.push).toHaveBeenCalledWith('/acme/settings/profile');
     });
 
     it('opens the API tokens page for a member, who has no Settings', async () => {
       const { user, menu } = await open(BEN);
-      await user.click(within(menu).getByRole('menuitem', { name: 'API tokens' }));
+      await account(user, menu, 'API tokens');
       expect(navigation.push).toHaveBeenCalledWith('/acme/settings/tokens');
     });
 
     it('opens the notifications page for a member, who has no Settings', async () => {
       const { user, menu } = await open(BEN);
-      await user.click(within(menu).getByRole('menuitem', { name: 'Notifications' }));
+      await account(user, menu, 'Notifications');
       expect(navigation.push).toHaveBeenCalledWith('/acme/settings/notifications');
     });
 
@@ -1124,15 +1128,13 @@ describe('Sidebar, roles and sub-teams (#715)', () => {
       ),
     });
 
-  it('gives an admin what an owner has for teams, without the owners’ pages', async () => {
+  it('gives an admin what an owner has for teams and settings', async () => {
     const { user, nav } = renderSidebar(BEN, admin(), fakeEngine());
     expect(within(nav).getByRole('button', { name: 'Create team' })).toBeDefined();
     expect(within(nav).getByRole('link', { name: 'Settings of Web' })).toBeDefined();
     await user.click(within(nav).getByRole('button', { name: 'Acme' }));
     const menu = await screen.findByRole('menu', { name: 'Workspace menu' });
     expect(within(menu).getByRole('menuitem', { name: 'Settings' })).toBeDefined();
-    expect(within(menu).queryByRole('menuitem', { name: 'Webhooks' })).toBeNull();
-    expect(within(menu).queryByRole('menuitem', { name: 'Integrations' })).toBeNull();
   });
 
   it('indents a sub-team under its parent', () => {

@@ -285,11 +285,12 @@ export function IssueComment({ comment, myId, open, onReply, onResolve, replies 
         editing && 'relative z-10 focus-within:z-20',
       )}
     >
-      <span className="flex h-20 shrink-0 items-center">
+      {/* As tall as the header, which its action buttons make 24 px (32 on a phone), so the face is on the name's line. */}
+      <span className="flex h-24 shrink-0 items-center max-md:h-32">
         {author && <Avatar name={author.name} userId={comment.author_id} size={18} />}
       </span>
       <div className="flex min-w-0 flex-1 flex-col gap-4">
-        <header className="flex min-h-20 flex-wrap items-center gap-8">
+        <header className="flex min-h-24 flex-wrap items-center gap-8 max-md:min-h-32">
           <span className="min-w-0 truncate text-body-medium text-text-primary">
             {name}
             {author?.former && <span className="text-text-tertiary"> (former member)</span>}

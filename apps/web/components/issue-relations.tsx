@@ -110,7 +110,10 @@ function RelationRow({
         )}
       >
         <IssueStatusIcon issue={issue} />
-        <span className="min-w-col-id shrink-0 whitespace-nowrap text-small text-text-tertiary tabular-nums">
+        <span
+          translate="no"
+          className="min-w-col-id shrink-0 whitespace-nowrap text-small text-text-tertiary tabular-nums"
+        >
           {key}
         </span>
         <span className="min-w-0 flex-1 truncate text-text-primary">{issue.title}</span>

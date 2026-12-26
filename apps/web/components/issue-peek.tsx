@@ -97,7 +97,7 @@ export function IssuePeek({ issueId, workspace, onClose }: Props) {
     >
       <div className="flex shrink-0 items-center gap-8 py-8 pr-8 pl-16">
         <p className="flex-1 truncate text-small text-text-tertiary">
-          {key} in {project.name}
+          <span translate="no">{key}</span> in {project.name}
         </p>
         <Link
           href={routes.issue(workspace, hasIssueNumber(issue) ? key : issue.id)}

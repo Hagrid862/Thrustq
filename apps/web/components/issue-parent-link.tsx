@@ -31,7 +31,9 @@ export function IssueParentLink({
       >
         <span className="shrink-0">Sub-issue of</span>
         <IssueStatusIcon issue={parent} />
-        <span className="shrink-0 whitespace-nowrap tabular-nums">{key}</span>
+        <span translate="no" className="shrink-0 whitespace-nowrap tabular-nums">
+          {key}
+        </span>
         <span className="min-w-0 truncate text-text-secondary">{parent.title}</span>
       </Link>
     </p>

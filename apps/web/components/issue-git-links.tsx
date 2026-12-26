@@ -12,6 +12,7 @@ import { useId } from 'react';
 import { cx } from '../lib/cx';
 import { useQuery } from '../lib/store';
 import { Icon } from './icon';
+import { sectionHeading } from './section-heading';
 
 type Link = SyncRow<'issue_git_link'>;
 
@@ -57,7 +58,7 @@ export function IssueGitLinks({ issueId }: { issueId: string }) {
 
   return (
     <section aria-labelledby={headingId} className="flex flex-col gap-4">
-      <h2 id={headingId} className="m-0 text-small-medium text-text-secondary">
+      <h2 id={headingId} className={cx(sectionHeading, 'px-8')}>
         Pull requests and commits
       </h2>
       <ul className="m-0 flex list-none flex-col p-0">

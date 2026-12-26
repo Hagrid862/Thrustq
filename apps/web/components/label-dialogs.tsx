@@ -1,7 +1,6 @@
 'use client';
 
 import { Dialog } from '@base-ui/react/dialog';
-import { IconChevronDown } from '@tabler/icons-react';
 import {
   LABEL_DESCRIPTION_MAX_LENGTH,
   type LabelColor,
@@ -10,29 +9,26 @@ import {
   type SyncRow,
 } from '@thrustq/shared';
 import { type FormEvent, type RefObject, useRef, useState } from 'react';
-import { cx } from '../lib/cx';
 import { sendLabelChange } from '../lib/labels/actions';
 import { uuid7 } from '../lib/local-db/uuid7';
 import { useConnectionGuard, useSyncEngine } from '../lib/sync/provider';
 import { useNeedsConnectionText } from '../lib/sync/use-needs-connection-text';
 import { Button } from './button';
+import { ColorSwatches, colorName } from './color-swatches';
+import { DialogPopup } from './dialog-popup';
 import { Field } from './field';
 import { LabelDot } from './label-chip';
 import { nextLabelColor } from './labels-picker';
-import { levelThree, modalMotion, scrimClass } from './overlay';
+import { scrimClass } from './overlay';
 import { Picker } from './picker';
+import { SelectTrigger } from './select';
 import { TextInput } from './text-input';
 
 /** What the dialog makes or changes. */
 export type LabelFormTarget = { kind: 'new-label' } | { kind: 'new-group' } | { kind: 'edit'; label: SyncRow<'label'> };
 
-/** A picker's button as wide as the fields of its form, as tall as a touch target on a phone. */
-const fieldButton = 'h-32 w-full max-md:h-44';
-
 /** The choice of the group picker that leaves the label in no group. */
 const NO_GROUP = 'none';
-
-const colorName = (color: LabelColor) => `${color[0]?.toUpperCase()}${color.slice(1)}`;
 
 type DialogProps = {
   onClose: () => void;
@@ -48,19 +44,13 @@ function LabelDialog({ onClose, returnFocus, title, children }: DialogProps) {
     <Dialog.Root open onOpenChange={(open) => !open && onClose()} disablePointerDismissal>
       <Dialog.Portal>
         <Dialog.Backdrop className={scrimClass} />
-        <Dialog.Popup
-          aria-modal="true"
+        <DialogPopup
           finalFocus={returnFocus}
-          className={cx(
-            levelThree,
-            modalMotion,
-            'fixed top-1/2 left-1/2 z-50 w-400 max-w-[calc(100vw-var(--space-16))] -translate-1/2 rounded-12 p-16',
-            'max-h-[calc(100dvh-var(--space-16))] overflow-y-auto wrap-anywhere',
-          )}
+          className="w-400 p-16 max-h-[calc(100dvh-var(--space-16))] overflow-y-auto wrap-anywhere"
         >
           <Dialog.Title className="text-section text-text-primary">{title}</Dialog.Title>
           {children}
-        </Dialog.Popup>
+        </DialogPopup>
       </Dialog.Portal>
     </Dialog.Root>
   );
@@ -192,24 +182,12 @@ export function LabelFormDialog({
             onChange={(event) => setDescription(event.target.value)}
           />
         </Field>
-        <div className="flex flex-col gap-8">
-          <Picker
-            label="Color"
-            items={labelColorSchema.options.map((value) => ({
-              value,
-              label: colorName(value),
-              leading: <LabelDot color={value} />,
-            }))}
-            value={color}
-            onValueChange={(value) => value && setColor(labelColorSchema.parse(value))}
-            trigger={
-              <Button variant="secondary" aria-label={`Color: ${colorName(color)}`} className={fieldButton}>
-                <LabelDot color={color} />
-                <span className="flex-1 text-left">{colorName(color)}</span>
-                <IconChevronDown size={16} aria-hidden />
-              </Button>
-            }
-          />
+        <ColorSwatches
+          swatches={labelColorSchema.options.map((value) => ({ value, name: colorName(value), color: value }))}
+          value={color}
+          onChange={setColor}
+        />
+        <div className="flex flex-col gap-8 empty:hidden">
           {!group && (groups.length > 0 || parentId) && (
             <Picker
               label="Group"
@@ -220,12 +198,9 @@ export function LabelFormDialog({
               value={parentId ?? NO_GROUP}
               onValueChange={(value) => setParentId(value === NO_GROUP ? null : value)}
               trigger={
-                <Button variant="secondary" className={fieldButton}>
-                  <span className="flex-1 text-left">
-                    Group: {groups.find((entry) => entry.id === parentId)?.name ?? 'none'}
-                  </span>
-                  <IconChevronDown size={16} aria-hidden />
-                </Button>
+                <SelectTrigger className="w-full">
+                  Group: {groups.find((entry) => entry.id === parentId)?.name ?? 'none'}
+                </SelectTrigger>
               }
             />
           )}
@@ -307,12 +282,7 @@ export function MergeLabelDialog({
             setTargetId(value);
             setError(undefined);
           }}
-          trigger={
-            <Button variant="secondary" className={fieldButton}>
-              <span className="flex-1 text-left">Into: {target?.name ?? 'choose a label'}</span>
-              <IconChevronDown size={16} aria-hidden />
-            </Button>
-          }
+          trigger={<SelectTrigger className="w-full">Into: {target?.name ?? 'choose a label'}</SelectTrigger>}
         />
         {error && (
           <p role="alert" className="text-small text-danger-text">

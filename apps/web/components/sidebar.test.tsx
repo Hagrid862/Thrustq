@@ -740,7 +740,7 @@ describe('Sidebar', () => {
       await user.click(toggle);
       expect(toggle.checked).toBe(false);
       expect(window.localStorage.getItem('thrustq-single-key-shortcuts')).toBe('off');
-      await user.click(within(box).getByRole('button', { name: 'Done' }));
+      await user.click(within(box).getByRole('button', { name: 'Close dialog' }));
       await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
       await waitFor(() => expect(document.activeElement).toBe(trigger()));
       // No key is offered that does nothing: `C` is gone from the row.

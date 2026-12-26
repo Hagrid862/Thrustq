@@ -704,6 +704,10 @@ describe('WebhooksPage', () => {
       // Back from the first button: past the dialog's focus guard and round to the last.
       await user.tab({ shift: true });
       await waitFor(() =>
+        expect(document.activeElement).toBe(within(box).getByRole('button', { name: 'Close dialog' })),
+      );
+      await user.tab({ shift: true });
+      await waitFor(() =>
         expect(document.activeElement).toBe(within(box).getByRole('button', { name: 'Delete webhook' })),
       );
       await user.keyboard('{Enter}');

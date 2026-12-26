@@ -3,12 +3,12 @@
 import { Dialog } from '@base-ui/react/dialog';
 import type { DisplayOptions, SavedViewLayout } from '@thrustq/shared';
 import type { RefObject } from 'react';
-import { cx } from '../lib/cx';
 import type { IssueFilters } from '../lib/filters/model';
 import type { SavedViewTarget } from '../lib/saved-views/model';
 import { useCreateView } from '../lib/saved-views/use-create-view';
 import { useSavedViewActions } from '../lib/saved-views/use-saved-view-actions';
-import { levelThree, modalMotion, scrimClass } from './overlay';
+import { DialogPopup } from './dialog-popup';
+import { scrimClass } from './overlay';
 import { SaveViewForm } from './save-view-form';
 
 type Props = {
@@ -45,15 +45,9 @@ export function SaveViewDialog({
     <Dialog.Root open={open} onOpenChange={onOpenChange} disablePointerDismissal>
       <Dialog.Portal>
         <Dialog.Backdrop className={scrimClass} />
-        <Dialog.Popup
-          aria-modal="true"
+        <DialogPopup
           finalFocus={returnFocus}
-          className={cx(
-            levelThree,
-            modalMotion,
-            'fixed top-1/2 left-1/2 z-50 w-400 max-w-[calc(100vw-var(--space-16))] -translate-1/2 rounded-12 p-16',
-            'max-h-[calc(100dvh-var(--space-16))] overflow-y-auto',
-          )}
+          className="w-400 p-16 max-h-[calc(100dvh-var(--space-16))] overflow-y-auto"
         >
           <Dialog.Title className="text-section text-text-primary">Save as new view</Dialog.Title>
           <Dialog.Description className="mt-8 mb-16 text-reading text-text-secondary">
@@ -67,7 +61,7 @@ export function SaveViewDialog({
               if (await save({ name, target, filters, layout, display })) onOpenChange(false);
             }}
           />
-        </Dialog.Popup>
+        </DialogPopup>
       </Dialog.Portal>
     </Dialog.Root>
   );

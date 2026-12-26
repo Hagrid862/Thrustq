@@ -85,7 +85,7 @@ describe('CreateProjectDialog', () => {
     const buttons = within(dialog())
       .getAllByRole('button')
       .map((button) => button.textContent);
-    expect(buttons).toEqual(['Web', 'Cancel', 'Create project']);
+    expect(buttons).toEqual(['Web', 'Cancel', 'Create project', '']);
   });
 
   it('starts with the team it was opened for, and lists every team of the owner', async () => {

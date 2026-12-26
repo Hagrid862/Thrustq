@@ -3,7 +3,6 @@
 import { Dialog } from '@base-ui/react/dialog';
 import { cycleLabel, isWorkspaceAdmin, MARKDOWN_MAX_LENGTH, type SyncRow } from '@thrustq/shared';
 import { type RefObject, useEffect, useId, useRef, useState } from 'react';
-import { cx } from '../lib/cx';
 import { cycleRange, cycleStage, shortDate, todayOf } from '../lib/cycle/cycles';
 import { capacityUsed, type Velocity } from '../lib/cycle/history';
 import { cycleFailureText, setCycleDescription } from '../lib/cycle/settings';
@@ -13,9 +12,10 @@ import { useConnectionGuard, useSyncEngine, useSyncIdentity } from '../lib/sync/
 import { Button } from './button';
 import { CycleChart } from './cycle-chart';
 import { useViewerCycleProgress } from './cycle-header';
+import { DialogPopup } from './dialog-popup';
 import { LazyMarkdown } from './lazy-markdown';
 import { MarkdownEditor } from './markdown-editor';
-import { levelThree, modalMotion, scrimClass } from './overlay';
+import { scrimClass } from './overlay';
 
 type Props = {
   cycle: SyncRow<'cycle'>;
@@ -44,27 +44,17 @@ export function CycleDetailsDialog({ cycle, open, onOpenChange }: Props) {
     >
       <Dialog.Portal>
         <Dialog.Backdrop className={scrimClass} />
-        <Dialog.Popup
-          aria-modal="true"
+        <DialogPopup
           // Not the chart, the first stop in the dialog: on a short screen focusing it scrolls the title away.
           initialFocus={closeButton}
-          className={cx(
-            levelThree,
-            modalMotion,
-            'fixed top-1/2 left-1/2 z-50 flex w-640 flex-col max-w-[calc(100vw-var(--space-16))] -translate-1/2 rounded-12 p-16',
-            'max-h-[calc(100dvh-var(--space-16))] overflow-y-auto wrap-anywhere',
-          )}
+          closeRef={closeButton}
+          className="flex w-640 flex-col p-16 max-h-[calc(100dvh-var(--space-16))] overflow-hidden wrap-anywhere"
         >
-          {/* Only the details scroll, so Close stays in sight on a short screen. */}
+          {/* Only the details scroll, so the "×" stays in sight on a short screen. */}
           <div className="relative -m-8 min-h-0 scroll-py-8 overflow-y-auto p-8">
             <Details cycle={cycle} unsaved={unsaved} />
           </div>
-          <div className="mt-16 flex shrink-0 justify-end">
-            <Button ref={closeButton} onClick={() => onOpenChange(false)}>
-              Close
-            </Button>
-          </div>
-        </Dialog.Popup>
+        </DialogPopup>
       </Dialog.Portal>
     </Dialog.Root>
   );

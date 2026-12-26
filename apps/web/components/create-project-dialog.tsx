@@ -3,7 +3,6 @@
 import { Dialog } from '@base-ui/react/dialog';
 import { IconUsers } from '@tabler/icons-react';
 import { type FormEvent, type ReactNode, type RefObject, useEffect, useId, useRef, useState } from 'react';
-import { cx } from '../lib/cx';
 import { type CreateProjectOutcome, createProject, type ProjectAccess } from '../lib/project/create-project';
 import { useSelfOnList } from '../lib/project/use-self-on-list';
 import { personLabel, usePrefixHolder, useTeamMembers, useTeams } from '../lib/store';
@@ -14,10 +13,13 @@ import { useKeptForm } from '../lib/use-kept-form';
 import { useShowProblem } from '../lib/use-show-problem';
 import { Button } from './button';
 import { Checkbox } from './checkbox';
+import { DialogPopup } from './dialog-popup';
 import { Field } from './field';
-import { levelThree, modalMotion, scrimClass } from './overlay';
+import { Icon } from './icon';
+import { scrimClass } from './overlay';
 import { Picker } from './picker';
 import { SegmentedControl } from './segmented-control';
+import { SelectTrigger } from './select';
 import { TextInput } from './text-input';
 
 type Props = {
@@ -62,8 +64,8 @@ function formMessage(outcome: CreateProjectOutcome): string | undefined {
   return undefined;
 }
 
-/** The team the project goes to, as a chip that opens a picker (as in "Create issue"). */
-function TeamChip({
+/** The team the project goes to: a field of the form that opens a picker. */
+function TeamField({
   teams,
   value,
   onChange,
@@ -86,9 +88,13 @@ function TeamChip({
         onValueChange={(id) => id !== null && onChange(id)}
         disabled={disabled}
         trigger={
-          <Button size="small" icon={IconUsers} aria-label={`Team: ${name}`} className="min-w-0 max-w-full self-start">
-            <span className="truncate">{name}</span>
-          </Button>
+          <SelectTrigger
+            aria-label={`Team: ${name}`}
+            leading={<Icon as={IconUsers} className="shrink-0 text-text-secondary" />}
+            className="w-full"
+          >
+            {name}
+          </SelectTrigger>
         }
       />
     </div>
@@ -138,15 +144,9 @@ export function CreateProjectDialog({ open, onOpenChange, teamId, onCreated, ret
       <Dialog.Portal>
         {/* `forceRender`: opened over a drawer or another dialog, it still dims what is under it. */}
         <Dialog.Backdrop forceRender className={scrimClass} />
-        <Dialog.Popup
-          // Base UI makes the rest of the page inert but leaves `aria-modal` out; accessibility.md asks for it.
-          aria-modal="true"
+        <DialogPopup
           finalFocus={returnFocus}
-          className={cx(
-            levelThree,
-            modalMotion,
-            'fixed top-1/2 left-1/2 z-50 flex max-h-[calc(100dvh-var(--space-16))] w-400 max-w-[calc(100vw-var(--space-16))] -translate-1/2 flex-col overflow-y-auto rounded-12 p-16',
-          )}
+          className="flex max-h-[calc(100dvh-var(--space-16))] w-400 flex-col overflow-y-auto p-16"
         >
           <CreateProjectForm
             locked={locked}
@@ -157,7 +157,7 @@ export function CreateProjectDialog({ open, onOpenChange, teamId, onCreated, ret
             onClose={() => change(false)}
             onCreated={onCreated}
           />
-        </Dialog.Popup>
+        </DialogPopup>
       </Dialog.Portal>
     </Dialog.Root>
   );
@@ -331,7 +331,7 @@ function CreateProjectForm({
           A project holds issues. It belongs to one team.
         </Dialog.Description>
         <div className="mt-16 flex flex-col gap-16">
-          <TeamChip
+          <TeamField
             teams={teams}
             value={teamId}
             onChange={(id) => {

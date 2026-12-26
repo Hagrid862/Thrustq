@@ -3,11 +3,10 @@
 import { Dialog } from '@base-ui/react/dialog';
 import { IconDeviceDesktop, IconMoon, IconSun } from '@tabler/icons-react';
 import type { RefObject } from 'react';
-import { cx } from '../lib/cx';
 import { setThemeChoice, type ThemeChoice, themeNames } from '../lib/theme';
 import { useThemeChoice } from '../lib/use-theme';
-import { Button } from './button';
-import { levelThree, modalMotion, scrimClass } from './overlay';
+import { DialogPopup } from './dialog-popup';
+import { scrimClass } from './overlay';
 import { SegmentedControl, type SegmentedOption } from './segmented-control';
 
 type Props = {
@@ -35,15 +34,9 @@ export function AppearanceDialog({ open, onOpenChange, returnFocus }: Props) {
       <Dialog.Portal>
         {/* Also over a sheet it opens from (the phone sidebar): without its own scrim the two have one fill. */}
         <Dialog.Backdrop forceRender className={scrimClass} />
-        <Dialog.Popup
-          aria-modal="true"
+        <DialogPopup
           finalFocus={returnFocus}
-          className={cx(
-            levelThree,
-            modalMotion,
-            'fixed top-1/2 left-1/2 z-50 w-400 max-w-[calc(100vw-var(--space-16))] -translate-1/2 rounded-12 p-16',
-            'max-h-[calc(100dvh-var(--space-16))] overflow-y-auto',
-          )}
+          className="w-400 p-16 max-h-[calc(100dvh-var(--space-16))] overflow-y-auto"
         >
           <Dialog.Title className="text-section text-text-primary">Theme</Dialog.Title>
           <Dialog.Description className="mt-8 text-reading text-text-secondary">
@@ -56,10 +49,7 @@ export function AppearanceDialog({ open, onOpenChange, returnFocus }: Props) {
             value={choice}
             onValueChange={setThemeChoice}
           />
-          <div className="mt-16 flex justify-end">
-            <Button onClick={() => onOpenChange(false)}>Done</Button>
-          </div>
-        </Dialog.Popup>
+        </DialogPopup>
       </Dialog.Portal>
     </Dialog.Root>
   );

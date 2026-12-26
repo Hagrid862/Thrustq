@@ -4,7 +4,6 @@ import { Dialog } from '@base-ui/react/dialog';
 import type { ProjectAccessImpact, SyncRow } from '@thrustq/shared';
 import { type RefObject, useEffect, useRef, useState } from 'react';
 import { api } from '../lib/api/client';
-import { cx } from '../lib/cx';
 import { accessImpactText } from '../lib/project/project-settings';
 import { useSelfOnList } from '../lib/project/use-self-on-list';
 import { safeReportError } from '../lib/report-error';
@@ -12,7 +11,8 @@ import { personLabel } from '../lib/store';
 import { useNeedsConnectionText } from '../lib/sync/use-needs-connection-text';
 import { Button } from './button';
 import { Checkbox } from './checkbox';
-import { levelThree, modalMotion, scrimClass } from './overlay';
+import { DialogPopup } from './dialog-popup';
+import { scrimClass } from './overlay';
 
 type Impact =
   | { status: 'loading' }
@@ -98,15 +98,9 @@ export function MakePrivateDialog({
     >
       <Dialog.Portal>
         <Dialog.Backdrop className={scrimClass} />
-        <Dialog.Popup
-          // Base UI makes the rest of the page inert but leaves `aria-modal` out; accessibility.md asks for it.
-          aria-modal="true"
+        <DialogPopup
           finalFocus={returnFocus}
-          className={cx(
-            levelThree,
-            modalMotion,
-            'fixed top-1/2 left-1/2 z-50 max-h-[calc(100dvh-var(--space-16))] w-400 max-w-[calc(100vw-var(--space-16))] -translate-1/2 overflow-y-auto rounded-12 p-16',
-          )}
+          className="max-h-[calc(100dvh-var(--space-16))] w-400 overflow-y-auto p-16"
         >
           {step === 'pick' ? (
             <PickStep
@@ -138,7 +132,7 @@ export function MakePrivateDialog({
               onConfirm={confirm}
             />
           )}
-        </Dialog.Popup>
+        </DialogPopup>
       </Dialog.Portal>
     </Dialog.Root>
   );

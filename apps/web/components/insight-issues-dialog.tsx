@@ -4,7 +4,6 @@ import { Dialog } from '@base-ui/react/dialog';
 import { hasIssueNumber } from '@thrustq/shared';
 import Link from 'next/link';
 import { csvFilename, downloadCsv, issuesCsv } from '../lib/csv/export-issues';
-import { cx } from '../lib/cx';
 import { formatValue, type Unit } from '../lib/insights/select';
 import { issueKey } from '../lib/issue/issue-key';
 import { safeReportError } from '../lib/report-error';
@@ -13,7 +12,8 @@ import { Query, useQuery, useStore } from '../lib/store';
 import { useSyncIdentity } from '../lib/sync/provider';
 import { toast } from '../lib/toast';
 import { Button } from './button';
-import { levelThree, modalMotion, scrimClass } from './overlay';
+import { DialogPopup } from './dialog-popup';
+import { scrimClass } from './overlay';
 import { StatusIcon } from './status-icon';
 
 /** More rows than this are not worth scrolling through; the file has all of them. */
@@ -55,15 +55,7 @@ export function InsightIssuesDialog({ workspace, heading, unit, issues, onClose 
     <Dialog.Root open onOpenChange={(open) => !open && onClose()}>
       <Dialog.Portal>
         <Dialog.Backdrop className={scrimClass} />
-        <Dialog.Popup
-          aria-modal="true"
-          className={cx(
-            levelThree,
-            modalMotion,
-            'fixed top-1/2 left-1/2 z-50 flex w-640 max-w-[calc(100vw-var(--space-16))] -translate-1/2 flex-col gap-12',
-            'max-h-[calc(100dvh-var(--space-16))] rounded-12 p-16 wrap-anywhere',
-          )}
-        >
+        <DialogPopup className="flex w-640 flex-col gap-12 max-h-[calc(100dvh-var(--space-16))] p-16 wrap-anywhere">
           <div className="flex flex-col gap-4">
             <Dialog.Title className="text-section text-text-primary">{heading}</Dialog.Title>
             <Dialog.Description className="text-reading text-text-secondary">{count}</Dialog.Description>
@@ -74,15 +66,12 @@ export function InsightIssuesDialog({ workspace, heading, unit, issues, onClose 
               The first {ISSUES_SHOWN} of {issues.length}. The CSV file has all of them.
             </p>
           )}
-          <div className="flex flex-wrap justify-end gap-8">
-            {issues.length > 0 && (
-              <Button variant="secondary" onClick={exportCsv}>
-                Export CSV
-              </Button>
-            )}
-            <Button onClick={onClose}>Close</Button>
-          </div>
-        </Dialog.Popup>
+          {issues.length > 0 && (
+            <Button variant="secondary" className="self-end" onClick={exportCsv}>
+              Export CSV
+            </Button>
+          )}
+        </DialogPopup>
       </Dialog.Portal>
     </Dialog.Root>
   );

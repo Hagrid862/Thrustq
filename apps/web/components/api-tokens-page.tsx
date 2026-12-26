@@ -25,11 +25,12 @@ import { toast } from '../lib/toast';
 import { useFocusAfterRemoval } from '../lib/use-focus-after-removal';
 import { Button } from './button';
 import { ConfirmDialog } from './confirm-dialog';
+import { DialogPopup } from './dialog-popup';
 import { EmptyBody } from './empty-state';
 import { Field } from './field';
 import { IconButton } from './icon-button';
 import { DropdownMenu } from './menu';
-import { levelThree, modalMotion, scrimClass } from './overlay';
+import { scrimClass } from './overlay';
 import { SegmentedControl } from './segmented-control';
 import { ShellContent } from './shell-content';
 import { ShellHeader } from './shell-header';
@@ -167,16 +168,9 @@ function CreateTokenDialog({ open, onOpenChange, onCreated, onUnknown, returnFoc
     >
       <Dialog.Portal>
         <Dialog.Backdrop className={scrimClass} />
-        <Dialog.Popup
-          // Base UI makes the rest of the page inert but leaves `aria-modal` out; accessibility.md asks for it.
-          aria-modal="true"
+        <DialogPopup
           finalFocus={returnFocus}
-          className={cx(
-            levelThree,
-            modalMotion,
-            'fixed top-1/2 left-1/2 z-50 flex w-400 max-w-[calc(100vw-var(--space-16))] -translate-1/2 flex-col rounded-12 p-16',
-            'max-h-[calc(100dvh-var(--space-16))] overflow-y-auto',
-          )}
+          className="flex w-400 flex-col p-16 max-h-[calc(100dvh-var(--space-16))] overflow-y-auto"
         >
           <CreateTokenSteps
             locked={locked}
@@ -184,7 +178,7 @@ function CreateTokenDialog({ open, onOpenChange, onCreated, onUnknown, returnFoc
             onCreated={onCreated}
             onUnknown={onUnknown}
           />
-        </Dialog.Popup>
+        </DialogPopup>
       </Dialog.Portal>
     </Dialog.Root>
   );

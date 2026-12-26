@@ -29,8 +29,9 @@ import { toast } from '../lib/toast';
 import { useShowProblem } from '../lib/use-show-problem';
 import { Button } from './button';
 import { Checkbox } from './checkbox';
+import { DialogPopup } from './dialog-popup';
 import { Field, useFieldControl } from './field';
-import { levelThree, modalMotion, scrimClass } from './overlay';
+import { scrimClass } from './overlay';
 import { Select } from './select';
 import { statusNames } from './status-icon';
 import { textControlEdge } from './text-input';
@@ -86,19 +87,14 @@ export function ImportCsvDialog({ open, onOpenChange, project, returnFocus }: Im
     <Dialog.Root open={open} onOpenChange={onOpenChange} disablePointerDismissal>
       <Dialog.Portal>
         <Dialog.Backdrop className={scrimClass} />
-        <Dialog.Popup
-          aria-modal="true"
+        <DialogPopup
           finalFocus={returnFocus}
-          className={cx(
-            levelThree,
-            modalMotion,
-            'fixed top-1/2 left-1/2 z-50 flex max-h-[calc(100dvh-var(--space-16))] w-400 max-w-[calc(100vw-var(--space-16))] -translate-1/2 flex-col overflow-y-auto rounded-12 p-16',
-          )}
+          className="flex max-h-[calc(100dvh-var(--space-16))] w-400 flex-col overflow-y-auto p-16"
         >
           <Dialog.Title className="text-section text-text-primary">Import CSV</Dialog.Title>
           {/* Mounted only while open, so the next opening starts with no file. */}
           <ImportForm project={project} onClose={() => onOpenChange(false)} />
-        </Dialog.Popup>
+        </DialogPopup>
       </Dialog.Portal>
     </Dialog.Root>
   );

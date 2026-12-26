@@ -76,7 +76,7 @@ describe('CreateTeamDialog', () => {
     expect(dialog().getAttribute('aria-modal')).toBe('true');
     expect(document.activeElement).toBe(nameInput());
     const buttons = within(dialog()).getAllByRole('button');
-    expect(buttons.map((button) => button.textContent)).toEqual(['Cancel', 'Create team']);
+    expect(buttons.map((button) => button.textContent)).toEqual(['Cancel', 'Create team', '']);
   });
 
   it('keeps Create disabled while the name is empty, and says nothing is wrong', async () => {

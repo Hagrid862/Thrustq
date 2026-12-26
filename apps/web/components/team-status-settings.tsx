@@ -1,15 +1,7 @@
 'use client';
 
 import { Dialog } from '@base-ui/react/dialog';
-import {
-  IconArrowDown,
-  IconArrowUp,
-  IconChevronDown,
-  IconDots,
-  IconPencil,
-  IconPlus,
-  IconTrash,
-} from '@tabler/icons-react';
+import { IconArrowDown, IconArrowUp, IconDots, IconPencil, IconPlus, IconTrash } from '@tabler/icons-react';
 import {
   type IssueStatus,
   issueStatusSchema,
@@ -23,7 +15,6 @@ import {
   workflowStatusSchema,
 } from '@thrustq/shared';
 import { type FormEvent, type RefObject, useId, useRef, useState } from 'react';
-import { cx } from '../lib/cx';
 import { uuid7 } from '../lib/local-db/uuid7';
 import { sendStatusChange } from '../lib/status/settings';
 import { useTeamStatuses } from '../lib/status/use-statuses';
@@ -33,13 +24,16 @@ import { useNeedsConnectionText } from '../lib/sync/use-needs-connection-text';
 import { toast } from '../lib/toast';
 import { useReturnFocus } from '../lib/use-return-focus';
 import { Button } from './button';
+import { ColorSwatches, colorName } from './color-swatches';
 import { ConfirmDialog } from './confirm-dialog';
+import { DialogPopup } from './dialog-popup';
 import { Field } from './field';
 import { IconButton } from './icon-button';
-import { LabelDot } from './label-chip';
+
 import { DropdownMenu, type MenuItems } from './menu';
-import { levelThree, modalMotion, scrimClass } from './overlay';
+import { scrimClass } from './overlay';
 import { Picker } from './picker';
+import { SelectTrigger } from './select';
 import { StatusIcon, statusNames } from './status-icon';
 import { TextInput } from './text-input';
 
@@ -47,8 +41,6 @@ type Status = SyncRow<'team_status'>;
 
 /** The choice that leaves a status the color of its category. */
 const CATEGORY_COLOR = 'default';
-
-const colorName = (color: string) => `${color[0]?.toUpperCase()}${color.slice(1)}`;
 
 type Editing =
   | { kind: 'new'; category: WorkflowStatus }
@@ -322,21 +314,13 @@ function StatusFormDialog({ teamId, target, onClose }: { teamId: string; target:
     else setError(problem);
   };
 
-  const shownColor = color ? colorName(color) : 'Default';
-
   return (
     <Dialog.Root open onOpenChange={(open) => !open && onClose()} disablePointerDismissal>
       <Dialog.Portal>
         <Dialog.Backdrop className={scrimClass} />
-        <Dialog.Popup
-          aria-modal="true"
+        <DialogPopup
           finalFocus={returnFocus}
-          className={cx(
-            levelThree,
-            modalMotion,
-            'fixed top-1/2 left-1/2 z-50 w-400 max-w-[calc(100vw-var(--space-16))] -translate-1/2 rounded-12 p-16',
-            'max-h-[calc(100dvh-var(--space-16))] overflow-y-auto wrap-anywhere',
-          )}
+          className="w-400 p-16 max-h-[calc(100dvh-var(--space-16))] overflow-y-auto wrap-anywhere"
         >
           <Dialog.Title className="text-section text-text-primary">
             {existing ? 'Edit status' : `New ${statusNames[category]} status`}
@@ -353,31 +337,18 @@ function StatusFormDialog({ teamId, target, onClose }: { teamId: string; target:
                 }}
               />
             </Field>
-            <div className="flex">
-              <Picker
-                label="Color"
-                items={[
-                  { value: CATEGORY_COLOR, label: 'Default' },
-                  ...labelColorSchema.options.map((value) => ({
-                    value,
-                    label: colorName(value),
-                    leading: <LabelDot color={value} />,
-                  })),
-                ]}
-                value={color ?? CATEGORY_COLOR}
-                onValueChange={(value) => {
-                  if (value === null) return;
-                  setColor(value === CATEGORY_COLOR ? null : labelColorSchema.parse(value));
-                }}
-                trigger={
-                  <Button variant="secondary" aria-label={`Color: ${shownColor}`}>
-                    <StatusIcon status={category} color={color} aria-hidden />
-                    {shownColor}
-                    <IconChevronDown size={16} aria-hidden />
-                  </Button>
-                }
-              />
-            </div>
+            <ColorSwatches
+              swatches={[
+                {
+                  value: CATEGORY_COLOR,
+                  name: 'Default',
+                  children: <StatusIcon status={category} color={null} aria-hidden />,
+                },
+                ...labelColorSchema.options.map((value) => ({ value, name: colorName(value), color: value })),
+              ]}
+              value={color ?? CATEGORY_COLOR}
+              onChange={(value) => setColor(value === CATEGORY_COLOR ? null : labelColorSchema.parse(value))}
+            />
             <div className="mt-8 flex flex-wrap items-center justify-end gap-8">
               {!online && <p className="mr-auto text-small text-text-tertiary">{needsConnection}</p>}
               <Button variant="secondary" onClick={onClose}>
@@ -393,7 +364,7 @@ function StatusFormDialog({ teamId, target, onClose }: { teamId: string; target:
               </Button>
             </div>
           </form>
-        </Dialog.Popup>
+        </DialogPopup>
       </Dialog.Portal>
     </Dialog.Root>
   );
@@ -462,10 +433,13 @@ function DeleteStatusDialog({
             value={target.id}
             onValueChange={(value) => value && setPicked(value)}
             trigger={
-              <Button variant="secondary" aria-label={`Move issues to: ${target.name}`}>
+              <SelectTrigger
+                aria-label={`Move issues to: ${target.name}`}
+                leading={<StatusIcon status={target.category} color={target.color} aria-hidden />}
+                className="min-w-0 flex-1"
+              >
                 {target.name}
-                <IconChevronDown size={16} aria-hidden />
-              </Button>
+              </SelectTrigger>
             }
           />
         </div>

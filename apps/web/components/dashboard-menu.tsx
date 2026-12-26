@@ -4,12 +4,12 @@ import { Dialog } from '@base-ui/react/dialog';
 import { IconDots, IconPencil, IconPlus, IconTrash, IconUsers, IconUsersMinus } from '@tabler/icons-react';
 import type { SyncRow } from '@thrustq/shared';
 import { type RefObject, useRef, useState } from 'react';
-import { cx } from '../lib/cx';
 import { viewNameMessage } from '../lib/saved-views/model';
 import { ConfirmDialog } from './confirm-dialog';
+import { DialogPopup } from './dialog-popup';
 import { IconButton } from './icon-button';
 import { DropdownMenu, type MenuItems, type MenuSection } from './menu';
-import { levelThree, modalMotion, scrimClass } from './overlay';
+import { scrimClass } from './overlay';
 import { SaveViewForm } from './save-view-form';
 
 type Props = {
@@ -52,15 +52,9 @@ function NameDialog({
     <Dialog.Root open onOpenChange={(open) => !open && onClose()} disablePointerDismissal>
       <Dialog.Portal>
         <Dialog.Backdrop className={scrimClass} />
-        <Dialog.Popup
-          aria-modal="true"
+        <DialogPopup
           finalFocus={returnFocus}
-          className={cx(
-            levelThree,
-            modalMotion,
-            'fixed top-1/2 left-1/2 z-50 w-400 max-w-[calc(100vw-var(--space-16))] -translate-1/2 rounded-12 p-16',
-            'max-h-[calc(100dvh-var(--space-16))] overflow-y-auto',
-          )}
+          className="w-400 p-16 max-h-[calc(100dvh-var(--space-16))] overflow-y-auto"
         >
           <Dialog.Title className="mb-16 text-section text-text-primary">{title}</Dialog.Title>
           <SaveViewForm
@@ -73,7 +67,7 @@ function NameDialog({
               if (await onSubmit(name)) onClose();
             }}
           />
-        </Dialog.Popup>
+        </DialogPopup>
       </Dialog.Portal>
     </Dialog.Root>
   );

@@ -4,7 +4,6 @@ import { Dialog } from '@base-ui/react/dialog';
 import { IconLink } from '@tabler/icons-react';
 import { INVITATION_MAX_EMAILS, type WorkspaceRole } from '@thrustq/shared';
 import { type FormEvent, type RefObject, useEffect, useId, useRef, useState } from 'react';
-import { cx } from '../lib/cx';
 import { notifyInvitationsChanged } from '../lib/invitation/changes';
 import {
   copyText,
@@ -32,8 +31,9 @@ import { useNeedsConnectionText } from '../lib/sync/use-needs-connection-text';
 import { toast } from '../lib/toast';
 import { useShowProblem } from '../lib/use-show-problem';
 import { Button } from './button';
+import { DialogPopup } from './dialog-popup';
 import { Field } from './field';
-import { levelThree, modalMotion, scrimClass } from './overlay';
+import { scrimClass } from './overlay';
 import { SegmentedControl } from './segmented-control';
 import { TextInput } from './text-input';
 import { Textarea } from './textarea';
@@ -75,17 +75,12 @@ export function InviteDialog({ open, onOpenChange, scope, returnFocus }: Props) 
       <Dialog.Portal>
         {/* `forceRender`: opened over a drawer or another dialog, it still dims what is under it. */}
         <Dialog.Backdrop forceRender className={scrimClass} />
-        <Dialog.Popup
-          aria-modal="true"
+        <DialogPopup
           finalFocus={returnFocus}
-          className={cx(
-            levelThree,
-            modalMotion,
-            'fixed top-1/2 left-1/2 z-50 flex max-h-[calc(100dvh-var(--space-16))] w-400 max-w-[calc(100vw-var(--space-16))] -translate-1/2 flex-col overflow-y-auto rounded-12 p-16',
-          )}
+          className="flex max-h-[calc(100dvh-var(--space-16))] w-400 flex-col overflow-y-auto p-16"
         >
           <InviteForm scope={scope} locked={locked} onClose={() => onOpenChange(false)} />
-        </Dialog.Popup>
+        </DialogPopup>
       </Dialog.Portal>
     </Dialog.Root>
   );
@@ -330,10 +325,11 @@ function InviteForm({
               ))}
             </p>
           )}
-          <div className="flex flex-col gap-8 pt-8">
+          <div className="flex flex-col gap-8 border-t border-border-default pt-12">
             <div className="flex items-center justify-between gap-12">
               <p className="min-w-0 text-small text-text-secondary">No address yet? Share a link instead.</p>
               <Button
+                variant="text"
                 icon={IconLink}
                 aria-disabled={busy || unavailable || linkOff ? true : undefined}
                 aria-busy={copying || undefined}

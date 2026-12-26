@@ -14,11 +14,12 @@ import { isSnoozed } from '../lib/triage/model';
 import { useReturnFocus } from '../lib/use-return-focus';
 import { Button } from './button';
 import { useOpenCommandStep } from './command-menu-provider';
+import { DialogPopup } from './dialog-popup';
 import { Field } from './field';
 import { Icon } from './icon';
 import { useRelationSteps } from './issue-relation-commands';
 import { LazyTimeChoiceDialog } from './lazy-time-choice-dialog';
-import { levelThree, modalMotion, scrimClass } from './overlay';
+import { scrimClass } from './overlay';
 import { Textarea } from './textarea';
 
 /** What a key does on a triage row, by the button it presses (Linear's keys). */
@@ -155,15 +156,9 @@ function DeclineDialog({
     <Dialog.Root open onOpenChange={(open) => !open && onClose()} disablePointerDismissal>
       <Dialog.Portal>
         <Dialog.Backdrop className={scrimClass} />
-        <Dialog.Popup
-          aria-modal="true"
+        <DialogPopup
           finalFocus={returnFocus}
-          className={cx(
-            levelThree,
-            modalMotion,
-            'fixed top-1/2 left-1/2 z-50 w-400 max-w-[calc(100vw-var(--space-16))] -translate-1/2 rounded-12 p-16',
-            'max-h-[calc(100dvh-var(--space-16))] overflow-y-auto wrap-anywhere',
-          )}
+          className="w-400 p-16 max-h-[calc(100dvh-var(--space-16))] overflow-y-auto wrap-anywhere"
         >
           <Dialog.Title className="text-section text-text-primary">Decline {name}?</Dialog.Title>
           <form noValidate onSubmit={submit} className="mt-16 flex flex-col gap-16">
@@ -186,7 +181,7 @@ function DeclineDialog({
               </Button>
             </div>
           </form>
-        </Dialog.Popup>
+        </DialogPopup>
       </Dialog.Portal>
     </Dialog.Root>
   );

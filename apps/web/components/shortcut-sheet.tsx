@@ -1,18 +1,17 @@
 'use client';
 
 import { Dialog } from '@base-ui/react/dialog';
-import { IconSearchOff } from '@tabler/icons-react';
+import { IconSearch, IconSearchOff } from '@tabler/icons-react';
 import { type RefObject, useId, useRef, useState } from 'react';
-import { cx } from '../lib/cx';
 import { useIsApplePlatform, useSingleKeyShortcuts } from '../lib/shortcuts/hooks';
 import { formatChord, speakChord } from '../lib/shortcuts/keys';
 import { setSingleKeyShortcuts } from '../lib/shortcuts/preference';
 import { type SheetRow, shortcutSheet } from '../lib/shortcuts/sheet';
-import { Button } from './button';
+import { DialogPopup } from './dialog-popup';
 import { EmptyBody } from './empty-state';
+import { Icon } from './icon';
 import { Kbd } from './kbd';
-import { levelThree, modalMotion, scrimClass } from './overlay';
-import { TextInput } from './text-input';
+import { scrimClass } from './overlay';
 import { Toggle } from './toggle';
 
 type Props = {
@@ -64,19 +63,18 @@ export function ShortcutSheet({ open, onOpenChange, returnFocus }: Props) {
       <Dialog.Portal>
         {/* Also over a sheet it opens from (the phone sidebar): without its own scrim the two have one fill. */}
         <Dialog.Backdrop forceRender className={scrimClass} />
-        <Dialog.Popup
-          aria-modal="true"
+        <DialogPopup
           initialFocus={search}
           finalFocus={returnFocus}
-          className={cx(
-            levelThree,
-            modalMotion,
-            'fixed top-1/2 left-1/2 z-50 flex max-h-[min(640px,calc(100dvh-var(--space-16)))] w-560 max-w-[calc(100vw-var(--space-16))] -translate-1/2 flex-col rounded-12',
-          )}
+          className="flex max-h-[min(640px,calc(100dvh-var(--space-16)))] w-560 flex-col"
         >
-          <div className="flex shrink-0 flex-col gap-12 px-16 pt-16 pb-12">
-            <Dialog.Title className="text-section text-text-primary">Keyboard shortcuts</Dialog.Title>
-            <TextInput
+          <Dialog.Title className="shrink-0 px-16 pt-16 text-section text-text-primary">
+            Keyboard shortcuts
+          </Dialog.Title>
+          {/* The same search head as the command menu: no box, a magnifier and the words. */}
+          <div className="flex h-command-input shrink-0 items-center gap-12 border-b border-border-default px-16">
+            <Icon as={IconSearch} className="shrink-0 text-text-tertiary" />
+            <input
               ref={search}
               aria-label="Search shortcuts"
               placeholder="Search shortcuts…"
@@ -84,11 +82,17 @@ export function ShortcutSheet({ open, onOpenChange, returnFocus }: Props) {
               autoComplete="off"
               spellCheck={false}
               onChange={(event) => setQuery(event.currentTarget.value)}
+              className="h-full min-w-0 flex-1 bg-transparent text-ellipsis text-reading text-text-primary outline-none placeholder:text-text-tertiary"
             />
           </div>
           {/* A scrolling box of plain text needs the keyboard too. */}
-          {/* biome-ignore lint/a11y/noNoninteractiveTabindex: see above. */}
-          <section aria-label="Shortcuts" tabIndex={0} className="min-h-0 flex-1 overflow-y-auto px-16 pb-8">
+          <section
+            aria-label="Shortcuts"
+            // biome-ignore lint/a11y/noNoninteractiveTabindex: see above.
+            tabIndex={0}
+            // The fade says there is more below, and the padding lets the last row scroll clear of it.
+            className="min-h-0 flex-1 overflow-y-auto px-16 pb-24 [mask-image:linear-gradient(to_bottom,black_calc(100%-24px),transparent)]"
+          >
             {sections.map((section, index) => (
               <div key={section.title} className="pb-12">
                 <h3 id={`${headingId}-${index}`} className="pt-8 pb-8 text-body-medium text-text-primary">
@@ -108,18 +112,15 @@ export function ShortcutSheet({ open, onOpenChange, returnFocus }: Props) {
               <EmptyBody icon={IconSearchOff} sentence="No shortcuts found" className="py-32" />
             )}
           </section>
-          <div className="flex shrink-0 flex-col gap-16 px-16 pt-16 pb-16">
+          <div className="flex shrink-0 flex-col gap-16 border-t border-border-default px-16 pt-16 pb-16">
             <Toggle
               label="Single-key shortcuts"
               description="Letters and symbols pressed on their own, like C, J or S. Shortcuts with ⌘ or Ctrl, the arrows, Enter and Esc always work. Saved in this browser."
               checked={enabled}
               onChange={(event) => setSingleKeyShortcuts(event.currentTarget.checked)}
             />
-            <div className="flex justify-end">
-              <Button onClick={() => onOpenChange(false)}>Done</Button>
-            </div>
           </div>
-        </Dialog.Popup>
+        </DialogPopup>
       </Dialog.Portal>
     </Dialog.Root>
   );

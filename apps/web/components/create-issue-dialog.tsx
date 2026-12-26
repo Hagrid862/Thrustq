@@ -12,7 +12,6 @@ import {
   IconTemplate,
   IconTriangle,
   IconUser,
-  IconX,
 } from '@tabler/icons-react';
 import {
   cycleLabel,
@@ -26,7 +25,6 @@ import {
 import { type KeyboardEvent, type ReactElement, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useAttach } from '../lib/attachment/use-attach';
 import { dueLabel } from '../lib/board/format-due';
-import { cx } from '../lib/cx';
 import { cycleRange } from '../lib/cycle/cycles';
 import { useFindIssues } from '../lib/editor/issue-options';
 import { isArchived } from '../lib/issue/archived';
@@ -86,6 +84,7 @@ import { Button } from './button';
 import { ConfirmDialog } from './confirm-dialog';
 import { ParentChip, RelationChips } from './create-issue-links';
 import { cycleSections, NO_CYCLE, useCycleChoices } from './cycle-picker';
+import { DialogPopup } from './dialog-popup';
 import { DueDateChoice } from './due-date-picker';
 import { EstimateChoice } from './estimate-picker';
 import { Icon } from './icon';
@@ -94,7 +93,7 @@ import { LabelDot } from './label-chip';
 import { labelItems, nextLabelColor } from './labels-picker';
 import { MarkdownEditor, type MarkdownEditorFiles } from './markdown-editor';
 import { milestoneSections, NO_MILESTONE } from './milestone-picker';
-import { levelThree, modalMotion, scrimClass } from './overlay';
+import { scrimClass } from './overlay';
 import { Picker } from './picker';
 import { PriorityIcon, priorityNames } from './priority-icon';
 import { priorityItems } from './priority-picker';
@@ -155,7 +154,7 @@ export function CreateIssueDialog({ open, onOpenChange, initial, restored, onOpe
   const [note, setNote] = useState('');
   const [openPicker, setOpenPicker] = useState<PickerName | null>(null);
   const sending = useRef(false);
-  const titleRef = useRef<HTMLInputElement>(null);
+  const titleRef = useRef<HTMLTextAreaElement>(null);
   const descriptionRef = useRef<HTMLTextAreaElement>(null);
   // Files added before the issue exists are the person's own until its description takes them (#701).
   const attach = useAttach({ workspaceId: identity?.workspaceId });
@@ -448,7 +447,7 @@ export function CreateIssueDialog({ open, onOpenChange, initial, restored, onOpe
     showPicker(name);
   };
 
-  const onTitleKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+  const onTitleKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
     const native = event.nativeEvent;
     if (native.isComposing || native.keyCode === 229) return;
     if (matchesShortcut(native, 'create-from-title')) {
@@ -478,6 +477,8 @@ export function CreateIssueDialog({ open, onOpenChange, initial, restored, onOpe
       className="min-w-0 max-w-200"
     >
       {project ? <ProjectGlyph project={project} /> : <Icon as={IconSquareRounded} className="text-text-secondary" />}
+      {/* A project and a status can share a name ("Triage"): then the chip says which of the two it is. */}
+      {expanded && project?.name === statusName && <span className="text-text-tertiary">Project</span>}
       <span className="truncate">{project?.name ?? 'Project'}</span>
     </Button>
   );
@@ -505,38 +506,32 @@ export function CreateIssueDialog({ open, onOpenChange, initial, restored, onOpe
       >
         <Dialog.Portal>
           <Dialog.Backdrop className={scrimClass} />
-          <Dialog.Popup
+          <DialogPopup
             finalFocus={returnFocus}
-            // Base UI makes the rest of the page inert but leaves `aria-modal` out; accessibility.md asks for it.
-            aria-modal="true"
             initialFocus={titleRef}
-            className={cx(
-              levelThree,
-              modalMotion,
-              'fixed top-[18%] left-1/2 z-50 flex w-640 max-w-[calc(100vw-var(--space-16))] -translate-x-1/2 flex-col gap-12 rounded-12 p-16 max-md:top-16',
-            )}
+            className="flex w-640 flex-col gap-12 p-16"
+            at="top"
           >
-            <div className="flex items-center justify-between gap-8">
-              <Dialog.Title className="text-small-medium text-text-tertiary">Create issue</Dialog.Title>
-              {/* With something typed it asks first, as `Esc` does. */}
-              <Dialog.Close render={<IconButton plain size="small" icon={IconX} label="Close" />} />
-            </div>
+            {/* The "×" asks first when something is typed, as `Esc` does. */}
+            <Dialog.Title className="text-section text-text-primary">Create issue</Dialog.Title>
             <div className="flex flex-col gap-8">
               <label htmlFor={titleId} className="sr-only">
                 Issue title
               </label>
-              <input
+              {/* A textarea, so a long title wraps where it can be read; it takes no line breaks. */}
+              <textarea
                 id={titleId}
                 ref={titleRef}
+                rows={1}
                 value={draft.title}
-                onChange={(event) => set({ title: event.target.value })}
+                onChange={(event) => set({ title: event.target.value.replace(/\n/g, ' ') })}
                 onKeyDown={onTitleKeyDown}
                 // The dialog opens on this field (F6 step 1); `initialFocus` alone lands a frame late.
                 // biome-ignore lint/a11y/noAutofocus: the person asked for this dialog, which is made for the title.
                 autoFocus
                 placeholder="Issue title"
                 autoComplete="off"
-                className="h-24 w-full bg-transparent text-section text-text-primary outline-none placeholder:text-text-tertiary"
+                className="min-h-26 w-full resize-none field-sizing-content bg-transparent text-section text-text-primary outline-none placeholder:text-text-tertiary"
               />
               {expanded && (
                 <MarkdownEditor
@@ -791,7 +786,8 @@ export function CreateIssueDialog({ open, onOpenChange, initial, restored, onOpe
                   <RelationChips value={draft.relations} onChange={(relations) => set({ relations })} />
                 </>
               )}
-              <div className="ml-auto flex items-center gap-8">
+              {/* A row of its own under the chips. */}
+              <div className="flex w-full items-center justify-end gap-8 pt-4">
                 {expanded && (
                   <Toggle
                     label="Create more"
@@ -843,7 +839,7 @@ export function CreateIssueDialog({ open, onOpenChange, initial, restored, onOpe
             <p role="status" className="text-small text-text-tertiary empty:hidden">
               {problem === 'long' ? `Use ${ISSUE_TITLE_MAX_LENGTH} characters or fewer in the title.` : note}
             </p>
-          </Dialog.Popup>
+          </DialogPopup>
         </Dialog.Portal>
       </Dialog.Root>
       <DiscardDialog

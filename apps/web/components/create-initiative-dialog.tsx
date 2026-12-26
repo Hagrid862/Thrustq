@@ -5,7 +5,6 @@ import { IconCalendar, IconUser } from '@tabler/icons-react';
 import { type InitiativeStatus, nameSchema } from '@thrustq/shared';
 import { type FormEvent, type RefObject, useEffect, useRef, useState } from 'react';
 import { dueLabel } from '../lib/board/format-due';
-import { cx } from '../lib/cx';
 import { initiativeFailureText } from '../lib/initiative/initiative-mutations';
 import { INITIATIVE_STATUSES, initiativeStatusNames, initiativeStatusShapes } from '../lib/initiative/status';
 import { uuid7 } from '../lib/local-db/uuid7';
@@ -19,9 +18,10 @@ import { useShowProblem } from '../lib/use-show-problem';
 import { Avatar } from './avatar';
 import { Button } from './button';
 import { DateChoice } from './date-picker';
+import { DialogPopup } from './dialog-popup';
 import { Field } from './field';
 import { Icon } from './icon';
-import { levelThree, modalMotion, scrimClass } from './overlay';
+import { scrimClass } from './overlay';
 import { useOwnerChoices } from './owner-choices';
 import { Picker } from './picker';
 import { personOfValue, personSections, valueOfPerson } from './property-rows';
@@ -57,17 +57,12 @@ export function CreateInitiativeDialog({ open, onOpenChange, onCreated, parentId
     >
       <Dialog.Portal>
         <Dialog.Backdrop className={scrimClass} />
-        <Dialog.Popup
-          aria-modal="true"
+        <DialogPopup
           finalFocus={returnFocus}
-          className={cx(
-            levelThree,
-            modalMotion,
-            'fixed top-1/2 left-1/2 z-50 flex max-h-[calc(100dvh-var(--space-16))] w-400 max-w-[calc(100vw-var(--space-16))] -translate-1/2 flex-col overflow-y-auto rounded-12 p-16',
-          )}
+          className="flex max-h-[calc(100dvh-var(--space-16))] w-400 flex-col overflow-y-auto p-16"
         >
           <Form locked={locked} onClose={() => onOpenChange(false)} onCreated={onCreated} parentId={parentId} />
-        </Dialog.Popup>
+        </DialogPopup>
       </Dialog.Portal>
     </Dialog.Root>
   );

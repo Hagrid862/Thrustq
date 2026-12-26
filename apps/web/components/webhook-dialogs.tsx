@@ -1,7 +1,7 @@
 'use client';
 
 import { Dialog } from '@base-ui/react/dialog';
-import { IconCheck, IconChevronDown, IconCopy } from '@tabler/icons-react';
+import { IconCheck, IconCopy } from '@tabler/icons-react';
 import type { Webhook, WebhookEvent, WebhookFormat, WebhookWithSecret } from '@thrustq/shared';
 import { type FormEvent, type RefObject, useEffect, useRef, useState } from 'react';
 import { cx } from '../lib/cx';
@@ -22,10 +22,11 @@ import {
 } from '../lib/webhook/webhooks';
 import { Button } from './button';
 import { Checkbox } from './checkbox';
-import { Field, useFieldControl } from './field';
-import { Icon } from './icon';
-import { levelThree, modalMotion, scrimClass } from './overlay';
+import { DialogPopup } from './dialog-popup';
+import { Field } from './field';
+import { scrimClass } from './overlay';
 import { SegmentedControl } from './segmented-control';
+import { Select } from './select';
 import { TextInput, textControlEdge } from './text-input';
 
 /** What the dialog is for. `edit` and `rotate` name the webhook. */
@@ -67,20 +68,14 @@ export function WebhookDialog({ state, onClose, onChanged, returnFocus }: Props)
     >
       <Dialog.Portal>
         <Dialog.Backdrop className={scrimClass} />
-        <Dialog.Popup
-          // Base UI makes the rest of the page inert but leaves `aria-modal` out; accessibility.md asks for it.
-          aria-modal="true"
+        <DialogPopup
           finalFocus={returnFocus}
-          className={cx(
-            levelThree,
-            modalMotion,
-            'fixed top-1/2 left-1/2 z-50 flex max-h-[min(680px,calc(100dvh-var(--space-48)))] w-400 max-w-[calc(100vw-var(--space-16))] -translate-1/2 flex-col overflow-y-auto rounded-12 p-16',
-          )}
+          className="flex max-h-[min(680px,calc(100dvh-var(--space-48)))] w-400 flex-col overflow-y-auto p-16"
         >
           {state && (
             <Steps state={state} revealing={revealing} pending={pending} onClose={onClose} onChanged={onChanged} />
           )}
-        </Dialog.Popup>
+        </DialogPopup>
       </Dialog.Portal>
     </Dialog.Root>
   );
@@ -142,46 +137,6 @@ const SCOPE_OPTIONS = [
   { value: 'workspace', label: 'Whole workspace' },
   { value: 'team', label: 'One team' },
 ] as const;
-
-/** A native `select` drawn like `input`, as the one of the create project dialog: it has a real label and every browser's picker. */
-function TeamSelect({
-  teams,
-  value,
-  onChange,
-  disabled,
-}: {
-  teams: readonly { id: string; name: string }[];
-  value: string;
-  onChange: (id: string) => void;
-  disabled: boolean;
-}) {
-  const control = useFieldControl({ disabled });
-  return (
-    <span className="relative flex">
-      <select
-        {...control}
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
-        className={cx(
-          'h-input w-full min-w-0 select-menu cursor-pointer pr-32 pl-8 max-md:h-44',
-          textControlEdge,
-          'hover:border-b-text-tertiary disabled:cursor-default disabled:border-b-border-default disabled:text-text-disabled',
-          'focus-visible:outline-2 focus-visible:outline-accent-focus focus-visible:outline-offset-2 focus-visible:outline-solid',
-        )}
-      >
-        {teams.map((team) => (
-          <option key={team.id} value={team.id}>
-            {team.name}
-          </option>
-        ))}
-      </select>
-      <Icon
-        as={IconChevronDown}
-        className="pointer-events-none absolute top-1/2 right-8 -translate-y-1/2 text-text-tertiary"
-      />
-    </span>
-  );
-}
 
 function WebhookForm({
   webhook,
@@ -379,7 +334,13 @@ function WebhookForm({
           {scope === 'team' && (
             <div ref={teamField}>
               <Field label="Team">
-                <TeamSelect teams={teams} value={chosenTeam} onChange={setTeamId} disabled={busy} />
+                <Select value={chosenTeam} onChange={(event) => setTeamId(event.target.value)} disabled={busy}>
+                  {teams.map((team) => (
+                    <option key={team.id} value={team.id}>
+                      {team.name}
+                    </option>
+                  ))}
+                </Select>
               </Field>
             </div>
           )}

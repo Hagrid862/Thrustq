@@ -1,10 +1,8 @@
 'use client';
 
 import { Dialog } from '@base-ui/react/dialog';
-import { IconChevronDown } from '@tabler/icons-react';
 import type { TeamAccess } from '@thrustq/shared';
 import { type FormEvent, type RefObject, useEffect, useId, useRef, useState } from 'react';
-import { cx } from '../lib/cx';
 import { selectVisibleTeams, usePrefixHolder, useQuery } from '../lib/store';
 import { useConnectionGuard, useSyncEngine, useSyncIdentity } from '../lib/sync/provider';
 import { useNeedsConnectionText } from '../lib/sync/use-needs-connection-text';
@@ -20,12 +18,13 @@ import {
 import { useKeptForm } from '../lib/use-kept-form';
 import { useShowProblem } from '../lib/use-show-problem';
 import { Button } from './button';
+import { DialogPopup } from './dialog-popup';
 import { Field } from './field';
-import { Icon } from './icon';
-import { levelThree, modalMotion, scrimClass } from './overlay';
+import { scrimClass } from './overlay';
 import { Picker } from './picker';
 import { SegmentedControl } from './segmented-control';
-import { TextInput, textControlEdge } from './text-input';
+import { SelectTrigger } from './select';
+import { TextInput } from './text-input';
 
 type Props = {
   open: boolean;
@@ -99,15 +98,9 @@ export function CreateTeamDialog({ open, onOpenChange, onCreated, returnFocus, r
       <Dialog.Portal>
         {/* `forceRender`: opened over a drawer or another dialog, it still dims what is under it. */}
         <Dialog.Backdrop forceRender className={scrimClass} />
-        <Dialog.Popup
-          // Base UI makes the rest of the page inert but leaves `aria-modal` out; accessibility.md asks for it.
-          aria-modal="true"
+        <DialogPopup
           finalFocus={returnFocus}
-          className={cx(
-            levelThree,
-            modalMotion,
-            'fixed top-1/2 left-1/2 z-50 flex max-h-[calc(100dvh-var(--space-16))] w-400 max-w-[calc(100vw-var(--space-16))] -translate-1/2 flex-col overflow-y-auto rounded-12 p-16',
-          )}
+          className="flex max-h-[calc(100dvh-var(--space-16))] w-400 flex-col overflow-y-auto p-16"
         >
           <CreateTeamForm
             locked={locked}
@@ -117,7 +110,7 @@ export function CreateTeamDialog({ open, onOpenChange, onCreated, returnFocus, r
             onClose={() => change(false)}
             onCreated={onCreated}
           />
-        </Dialog.Popup>
+        </DialogPopup>
       </Dialog.Portal>
     </Dialog.Root>
   );
@@ -353,23 +346,9 @@ function CreateTeamForm({
                 }}
                 disabled={pending}
                 trigger={
-                  // Drawn like `Select`: it is a field of the form.
-                  <button
-                    type="button"
-                    aria-label={`Parent team: ${parent?.name ?? 'No parent team'}`}
-                    className={cx(
-                      'relative flex h-input w-full min-w-0 cursor-pointer items-center pr-32 pl-8 text-left max-md:h-44',
-                      textControlEdge,
-                      'enabled:hover:border-b-text-tertiary disabled:cursor-default disabled:border-b-border-default disabled:text-text-disabled',
-                      'focus-visible:outline-2 focus-visible:outline-accent-focus focus-visible:outline-offset-2 focus-visible:outline-solid',
-                    )}
-                  >
-                    <span className="truncate">{parent?.name ?? 'No parent team'}</span>
-                    <Icon
-                      as={IconChevronDown}
-                      className="pointer-events-none absolute top-1/2 right-8 -translate-y-1/2 text-text-tertiary"
-                    />
-                  </button>
+                  <SelectTrigger aria-label={`Parent team: ${parent?.name ?? 'No parent team'}`} className="w-full">
+                    {parent?.name ?? 'No parent team'}
+                  </SelectTrigger>
                 }
               />
             </div>

@@ -415,6 +415,10 @@ describe('ApiTokensPage', () => {
       await waitFor(() => expect(document.activeElement).toBe(within(confirm).getByRole('button', { name: 'Cancel' })));
       // Back from the first button: past the dialog's focus guard and round to the last.
       await user.tab({ shift: true });
+      await waitFor(() =>
+        expect(document.activeElement).toBe(within(confirm).getByRole('button', { name: 'Close dialog' })),
+      );
+      await user.tab({ shift: true });
       await waitFor(() => expect(document.activeElement).toBe(confirmButton));
       await user.keyboard('{Enter}');
       await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'More for CI' })));

@@ -83,7 +83,12 @@ describe('ConfirmDialog', () => {
       await user.tab();
       expect(document.activeElement).toBe(confirmButton());
       await user.tab();
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Close dialog' }));
+      await user.tab();
       await waitFor(() => expect(document.activeElement).toBe(cancelButton()));
+      // And backwards: past the start to the "×", then to the action.
+      await user.tab({ shift: true });
+      await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Close dialog' })));
       await user.tab({ shift: true });
       await waitFor(() => expect(document.activeElement).toBe(confirmButton()));
     });

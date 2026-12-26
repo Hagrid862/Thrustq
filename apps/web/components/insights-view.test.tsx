@@ -306,7 +306,7 @@ describe('the issues behind a chart (#777)', () => {
     await user.click(screen.getByRole('button', { name: 'Show the issues of Todo' }));
     expect((await dialog()).getByRole('heading', { name: 'Todo' })).toBeTruthy();
     expect(await issuesIn()).toHaveLength(3);
-    await user.click((await dialog()).getByRole('button', { name: 'Close' }));
+    await user.click((await dialog()).getByRole('button', { name: 'Close dialog' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   });
 

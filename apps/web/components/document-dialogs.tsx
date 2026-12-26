@@ -16,7 +16,6 @@ import {
 } from '@thrustq/shared';
 import { type ReactNode, useEffect, useState } from 'react';
 import { announce } from '../lib/announce';
-import { cx } from '../lib/cx';
 import { fetchDocumentTrash, fetchVersion, fetchVersions, type Loaded } from '../lib/document/api';
 import {
   descendantIds,
@@ -33,10 +32,11 @@ import { useConnectionGuard, useSyncIdentity } from '../lib/sync/provider';
 import { useNeedsConnectionText } from '../lib/sync/use-needs-connection-text';
 import { toast } from '../lib/toast';
 import { Button } from './button';
+import { DialogPopup } from './dialog-popup';
 import { EmptyBody } from './empty-state';
 import { Field } from './field';
 import { MentionMarkdown } from './mention-markdown';
-import { levelThree, modalMotion, scrimClass } from './overlay';
+import { scrimClass } from './overlay';
 import { Select } from './select';
 
 export function Frame({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
@@ -44,18 +44,10 @@ export function Frame({ title, onClose, children }: { title: string; onClose: ()
     <Dialog.Root open onOpenChange={(next) => !next && onClose()}>
       <Dialog.Portal>
         <Dialog.Backdrop className={scrimClass} />
-        <Dialog.Popup
-          aria-modal="true"
-          className={cx(
-            levelThree,
-            modalMotion,
-            'fixed top-1/2 left-1/2 z-50 flex w-560 max-w-[calc(100vw-var(--space-16))] -translate-1/2 flex-col gap-16 rounded-12 p-16',
-            'max-h-[calc(100dvh-var(--space-16))] overflow-y-auto wrap-anywhere',
-          )}
-        >
+        <DialogPopup className="flex w-560 flex-col gap-16 p-16 max-h-[calc(100dvh-var(--space-16))] overflow-y-auto wrap-anywhere">
           <Dialog.Title className="text-section text-text-primary">{title}</Dialog.Title>
           {children}
-        </Dialog.Popup>
+        </DialogPopup>
       </Dialog.Portal>
     </Dialog.Root>
   );

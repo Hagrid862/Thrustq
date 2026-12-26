@@ -1,7 +1,7 @@
 'use client';
 
 import { Dialog } from '@base-ui/react/dialog';
-import { IconCheck, IconChevronDown, IconPlus, IconX } from '@tabler/icons-react';
+import { IconCheck, IconPlus, IconX } from '@tabler/icons-react';
 import {
   type IssueFilterOperator,
   MAX_ISSUE_FILTER_CONDITIONS,
@@ -9,7 +9,6 @@ import {
   parseIssueFilterDateRange,
 } from '@thrustq/shared';
 import { useRef, useState } from 'react';
-import { cx } from '../lib/cx';
 import { FIELD_NAMES, rangeName } from '../lib/filters/chips';
 import {
   conditionValues,
@@ -26,13 +25,13 @@ import type { IssueFiltersState } from '../lib/filters/use-issue-filters';
 import { Button } from './button';
 import { ContentFilterField } from './content-filter-field';
 import { DateRangeFields } from './date-range-fields';
+import { DialogPopup } from './dialog-popup';
 import { Icon } from './icon';
 import { IconButton } from './icon-button';
-import { levelThree, modalMotion, scrimClass } from './overlay';
+import { scrimClass } from './overlay';
 import { Popover } from './popover';
 import { SegmentedControl } from './segmented-control';
-import { Select } from './select';
-import { textControlEdge } from './text-input';
+import { Select, SelectTrigger } from './select';
 
 /** A condition being edited: the values as the web writes them, maybe none yet. */
 type Row = { id: number; field: FilterField; op: IssueFilterOperator; values: readonly string[] };
@@ -148,19 +147,9 @@ function RowValues({
       label={`${fieldName} values`}
       className="flex max-h-[min(320px,60dvh,var(--available-height))]! w-240 flex-col p-4"
       trigger={
-        <button
-          type="button"
-          aria-label={`${fieldName} values: ${chosen || 'none chosen'}`}
-          className={cx(
-            'flex h-input min-w-0 flex-1 cursor-pointer items-center gap-8 pr-8 pl-8 text-left outline-offset-2 hover:border-b-text-tertiary focus-visible:outline-2 focus-visible:outline-accent-focus max-md:h-44',
-            textControlEdge,
-          )}
-        >
-          <span className={cx('min-w-0 flex-1 truncate', chosen ? 'text-text-primary' : 'text-text-tertiary')}>
-            {chosen || 'Choose…'}
-          </span>
-          <Icon as={IconChevronDown} className="shrink-0 text-text-tertiary" />
-        </button>
+        <SelectTrigger aria-label={`${fieldName} values: ${chosen || 'none chosen'}`} className="flex-1">
+          <span className={chosen ? 'text-text-primary' : 'text-text-tertiary'}>{chosen || 'Choose…'}</span>
+        </SelectTrigger>
       }
     >
       {listed.map((option) => {
@@ -405,20 +394,13 @@ export function FilterGroupsDialog({ open, ...props }: Props) {
       <Dialog.Portal>
         {/* `forceRender`: opened over a drawer or another dialog, it still dims what is under it. */}
         <Dialog.Backdrop forceRender className={scrimClass} />
-        <Dialog.Popup
-          aria-modal="true"
-          className={cx(
-            levelThree,
-            modalMotion,
-            'fixed top-1/2 left-1/2 z-50 flex max-h-[calc(100dvh-var(--space-16))] w-640 max-w-[calc(100vw-var(--space-16))] -translate-1/2 flex-col rounded-12 p-16',
-          )}
-        >
+        <DialogPopup className="flex max-h-[calc(100dvh-var(--space-16))] w-640 flex-col p-16">
           <Dialog.Title className="m-0 text-section text-text-primary">Filter groups</Dialog.Title>
           <Dialog.Description className="mt-8 mb-16 text-reading text-text-secondary">
             Each group counts as one condition beside the others of this page’s filters.
           </Dialog.Description>
           <Editor {...props} />
-        </Dialog.Popup>
+        </DialogPopup>
       </Dialog.Portal>
     </Dialog.Root>
   );

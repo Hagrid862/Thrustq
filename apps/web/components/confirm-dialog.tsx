@@ -3,9 +3,9 @@
 import { AlertDialog } from '@base-ui/react/alert-dialog';
 import { Dialog } from '@base-ui/react/dialog';
 import { type ReactElement, type ReactNode, type RefObject, useId, useRef, useState } from 'react';
-import { cx } from '../lib/cx';
 import { Button } from './button';
-import { levelThree, modalMotion, scrimClass } from './overlay';
+import { DialogPopup } from './dialog-popup';
+import { scrimClass } from './overlay';
 
 /** `default` is the Figma `Kind=confirm` dialog; `danger` is `Kind=destructive`. */
 export type ConfirmDialogTone = 'default' | 'danger';
@@ -135,18 +135,10 @@ export function ConfirmDialog({
       <Parts.Portal>
         {/* `forceRender`: opened over a drawer or another dialog, it still dims what is under it. */}
         <Parts.Backdrop forceRender className={scrimClass} />
-        <Parts.Popup
-          // Base UI makes the rest of the page inert but leaves `aria-modal` out; accessibility.md asks for it.
-          aria-modal="true"
+        <DialogPopup
           initialFocus={danger ? cancelRef : confirmRef}
           finalFocus={returnFocus}
-          className={cx(
-            levelThree,
-            modalMotion,
-            'fixed top-1/2 left-1/2 z-50 w-400 max-w-[calc(100vw-var(--space-16))] -translate-1/2 rounded-12 p-16',
-            // A long name wraps, and what is taller than the window scrolls, so both buttons stay reachable.
-            'max-h-[calc(100dvh-var(--space-16))] overflow-y-auto wrap-anywhere',
-          )}
+          className="w-400 p-16 max-h-[calc(100dvh-var(--space-16))] overflow-y-auto wrap-anywhere"
         >
           <Parts.Title className="text-section text-text-primary">{title}</Parts.Title>
           <Parts.Description render={<div />} className="mt-8 text-reading text-text-secondary">
@@ -177,7 +169,7 @@ export function ConfirmDialog({
               </Button>
             </div>
           </div>
-        </Parts.Popup>
+        </DialogPopup>
       </Parts.Portal>
     </Parts.Root>
   );

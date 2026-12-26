@@ -24,7 +24,6 @@ import {
   TEMPLATE_SUB_ISSUE_LIMIT,
 } from '@thrustq/shared';
 import { type FormEvent, type ReactNode, type RefObject, useId, useMemo, useRef, useState } from 'react';
-import { cx } from '../lib/cx';
 import { assigneeAfterMove } from '../lib/issue/create-issue';
 import { estimateName } from '../lib/issue/estimate';
 import { pickedLabels } from '../lib/issue/label-groups';
@@ -58,6 +57,7 @@ import { assigneeOfValue, assigneeSections } from './assignee-picker';
 import { Avatar } from './avatar';
 import { Button } from './button';
 import { DateInput } from './date-picker';
+import { DialogPopup } from './dialog-popup';
 import { DueInDaysChip } from './due-in-days-chip';
 import { EstimateChoice } from './estimate-picker';
 import { Field } from './field';
@@ -65,7 +65,7 @@ import { Icon } from './icon';
 import { IconButton } from './icon-button';
 import { labelItems } from './labels-picker';
 import { MarkdownEditor } from './markdown-editor';
-import { levelThree, modalMotion, scrimClass } from './overlay';
+import { scrimClass } from './overlay';
 import { Picker } from './picker';
 import { PriorityIcon, priorityNames } from './priority-icon';
 import { priorityItems } from './priority-picker';
@@ -207,22 +207,13 @@ export function TemplateDialog({ template, places, onClose, returnFocus }: Props
     <Dialog.Root open onOpenChange={(open) => !open && onClose()} disablePointerDismissal>
       <Dialog.Portal>
         <Dialog.Backdrop className={scrimClass} />
-        <Dialog.Popup
-          aria-modal="true"
+        <DialogPopup
           finalFocus={returnFocus}
-          className={cx(
-            levelThree,
-            modalMotion,
-            'fixed top-1/2 left-1/2 z-50 flex w-640 max-w-[calc(100vw-var(--space-16))] -translate-1/2 flex-col rounded-12 p-16',
-            'max-h-[calc(100dvh-var(--space-16))] overflow-y-auto wrap-anywhere',
-          )}
+          className="flex w-640 flex-col p-16 max-h-[calc(100dvh-var(--space-16))] overflow-y-auto wrap-anywhere"
         >
-          <div className="flex items-center justify-between gap-8">
-            <Dialog.Title className="text-section text-text-primary">
-              {template ? 'Edit template' : 'New template'}
-            </Dialog.Title>
-            <Dialog.Close render={<IconButton plain size="small" icon={IconX} label="Close" />} />
-          </div>
+          <Dialog.Title className="text-section text-text-primary">
+            {template ? 'Edit template' : 'New template'}
+          </Dialog.Title>
           <form noValidate onSubmit={submit} className="flex min-h-0 flex-col">
             {/* Only this part scrolls, so Cancel and the submit stay in sight. The padding keeps the focus rings whole. */}
             <div
@@ -427,7 +418,7 @@ export function TemplateDialog({ template, places, onClose, returnFocus }: Props
               </Button>
             </div>
           </form>
-        </Dialog.Popup>
+        </DialogPopup>
       </Dialog.Portal>
     </Dialog.Root>
   );

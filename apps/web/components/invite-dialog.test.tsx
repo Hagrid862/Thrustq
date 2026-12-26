@@ -92,7 +92,7 @@ describe('InviteDialog', () => {
       within(dialog())
         .getAllByRole('button')
         .map((button) => button.textContent),
-    ).toEqual(['Copy invitation link', 'Cancel', 'Send invitation']);
+    ).toEqual(['Copy invitation link', 'Cancel', 'Send invitation', '']);
   });
 
   describe('the scope explanation', () => {

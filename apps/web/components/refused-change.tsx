@@ -16,8 +16,9 @@ import { toast } from '../lib/toast';
 import { contentId } from './app-shell';
 import { Button } from './button';
 import { ConfirmDialog } from './confirm-dialog';
+import { DialogPopup } from './dialog-popup';
 import { Icon } from './icon';
-import { levelThree, modalMotion, scrimClass } from './overlay';
+import { scrimClass } from './overlay';
 import { Textarea } from './textarea';
 
 const changes = (count: number) => (count === 1 ? '1 change' : `${count} changes`);
@@ -151,10 +152,10 @@ function RefusedChangeDialog({ change, focusAfter, onClose }: DialogProps) {
       <Dialog.Portal>
         {/* `forceRender`: opened over a drawer or another dialog, it still dims what is under it. */}
         <Dialog.Backdrop forceRender className={scrimClass} />
-        <Dialog.Popup
-          aria-modal="true"
+        <DialogPopup
+          close={false}
           initialFocus={closeRef}
-          className={`${levelThree} ${modalMotion} fixed top-1/2 left-1/2 z-50 flex max-h-[calc(100dvh-var(--space-16))] w-480 max-w-[calc(100vw-var(--space-16))] -translate-1/2 flex-col rounded-12 wrap-anywhere`}
+          className="flex max-h-[calc(100dvh-var(--space-16))] w-480 flex-col wrap-anywhere"
         >
           <Dialog.Title className="px-16 pt-16 text-section text-text-primary">A change couldn’t be sent</Dialog.Title>
           {/* Scrolls when the text is long, so Close and Discard stay in reach; focusable to scroll by keyboard. */}
@@ -215,7 +216,7 @@ function RefusedChangeDialog({ change, focusAfter, onClose }: DialogProps) {
                 ? ' The comment as first posted stays in its comment box, without your later edit.'
                 : ' The comment’s text stays in its comment box.')}
           </ConfirmDialog>
-        </Dialog.Popup>
+        </DialogPopup>
       </Dialog.Portal>
     </Dialog.Root>
   );

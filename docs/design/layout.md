@@ -128,9 +128,9 @@ Consistent with [platform differences](../product/platform-differences.md).
 | Assignee | 18 | Avatar. Hidden in My issues (always you) |
 | Date | 64 (`size/col-date`), right-aligned | `type/small`, `text/tertiary` |
 
-Selected: `surface/selected` + 1 px `accent/focus` inner outline following the radius. Hover: `surface/hover`. A new assignment (My issues) has a 6 px dot in the left padding, before the priority.
+Keyboard selection: a 1 px `accent/focus` inner outline following the radius, no fill. Marked for bulk edit: `surface/marked` and a checked box in the left gutter. Hover: `surface/hover`. From 768 px the row's content starts 32 px in, after the gutter that holds the checkbox, or the 6 px dot of a new assignment.
 
-Below 768 px a row is 56 high with two lines: priority, ID, status and title, then assignee, project, due date, estimate, cycle, labels and dates, as far as they are shown and fit.
+Below 768 px a row is 56 high with two lines: priority, status and title; then, under the title, the ID, assignee, due date, the first label and "+n", project, estimate and cycle, as far as they are shown and fit whole.
 
 Groups are listed active work first (In Progress, In Review, Todo, Backlog, Done, Canceled); Done and Canceled start collapsed.
 

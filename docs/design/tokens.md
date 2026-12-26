@@ -29,9 +29,9 @@ Ratio column: against `surface/panel` (for borders: on panel / bg / raised).
 | `surface/overlay-pressed` | `#2A2E2E` (1.15 vs overlay) | `#E9EBEB` (1.20) | Pressed fill: items on a level-3 surface, secondary and text buttons. Text on it is `text/secondary` (5.90 / 5.45), not tertiary (4.40 / 4.40). `label/green` on it 3.00 in light |
 | `surface/control` | `rgb(255 255 255 / 7%)` | `#FFFFFF` | Resting fill of secondary buttons and other controls with `shadow/control` |
 | `surface/control-hover` | `rgb(255 255 255 / 11%)` | `rgb(20 24 23 / 6%)` | Their hover (and a secondary button's pressed fill, without the shadow): translucent, so it lightens in dark and darkens in light on any surface |
-| `surface/field` | `text/primary` at 3 % | `text/primary` at 3 % | The fill of text fields and selects, over any surface; the field's edge is 1 px of `border/input` all round |
+| `surface/field` | `#1A1D1D` | `#FFFFFF` | The opaque fill of text fields (input, textarea, composer), the same as `surface/raised`, so a field never looks disabled; the edge is 1 px of `border/input` all round |
 | `surface/knob` | `#FFFFFF` | `#FFFFFF` | The knob of a toggle that is off, on its `border/input` track |
-| `surface/chip` | `text/primary` at 7 % | `text/primary` at 7 % | The one chip fill: label, filter, count and reaction chips, keycaps, disabled secondary buttons. No border and no shadow |
+| `surface/chip` | `text/primary` at 7 % | `text/primary` at 7 % | The one chip fill: label, filter, count and reaction chips, keycaps. Also the fill of disabled buttons and fields, which keep an edge. No border and no shadow |
 | `surface/chip-button-hover` | `text/primary` at 12 % | `text/primary` at 12 % | Hover fill of chips that are buttons: filter, "+n", "+ Filter", reaction and Display property chips. Stronger than the resting `surface/chip`; `text/primary` and `text/secondary` on it stay at 4.5:1 |
 | `surface/chip-hover` | `#252929` | `#EEEFEF` | Hover fill of list group headers, editable cells and issue properties. 1.15 against `surface/raised` in both modes; `text/tertiary` on it 4.71 / 4.57 |
 | `surface/skeleton` | `#313636` (1.49) | `#D5D8D8` (1.43) | Skeleton bars on the panel (`skeleton/row`). Decorative placeholders, about 1.5:1 so they read as "loading" without a border token |
@@ -146,7 +146,7 @@ Ratios on panel / selected / bg.
 | `type/micro` | 11 / 16 | 500 | +1% (0.01em) | Keycaps, badges |
 | `type/small` | 12 / 16 | 400 | 0 | Metadata, issue IDs, dates |
 | `type/small-medium` | 12 / 16 | 500 | 0 | Chips, labels |
-| `type/avatar-sm` | 9 / 12 | 500 | 0 | Initials in a 16 px avatar (picker items). 18 and 20 px avatars use `type/micro` |
+| `type/avatar-sm` | 9 / 12 | 500 | 0 | Initials in 18 and 20 px avatars. 16 px avatars use 8 px and 14 px ones 7 px, with no leading |
 | `type/body` | 13 / 20 | 400 | −0.5% | Rows, sidebar, menus |
 | `type/body-medium` | 13 / 20 | 500 | −0.5% | Selected sidebar item, buttons, group headers |
 | `type/reading` | 14 / 22 | 400 | −0.5% | Description, comments |
@@ -195,7 +195,7 @@ Ratios on panel / selected / bg.
 | Filter bar (top row of the list card, when filters are set) | 36 | `size/filter-bar` |
 | Toast | min 40 high, 360 wide | — |
 | Icons | 16 (default), 14 (chips, status in rows), 20 (large buttons) | — |
-| Avatar | 18 in rows, 20 in the sidebar, 16 in picker items (initials `type/avatar-sm`) | — |
+| Avatar | 18 in rows, 20 in the sidebar, 16 in picker items (initials `type/avatar-sm`; 8 px at 16) | — |
 
 Sizes marked "—" have no Figma variable yet. Add one before a second component needs the same value.
 
@@ -253,10 +253,10 @@ Short and functional: things appear fast, nothing bounces, optimistic changes ne
 
 | State | Treatment |
 | --- | --- |
-| Focus (`:focus-visible`) | 2 px `accent/focus` outline. Offset 2 px on controls, −2 px (inset) on rows and segments so the parent doesn't clip it. In Figma: a `focus-ring` layer with a 2 px `accent/focus` stroke. |
+| Focus (`:focus-visible`) | 2 px `accent/focus` outline, the one ring everywhere (every element's outline colour is set to it, so a colour transition never passes through another). Offset 2 px on controls, −2 px (inset) on rows and segments so the parent doesn't clip it. In Figma: a `focus-ring` layer with a 2 px `accent/focus` stroke. |
 | Keyboard selection in a list (the row holding the roving focus) | A **1 px `accent/focus` inner outline** that follows the row's radius, no fill. Thinner than the focus ring. |
 | Marked in a list (bulk edit) | `surface/marked` and the row's checked checkbox. No side bar. |
-| Selected or active (board cards, picker, menu and command items) | `surface/selected` (menu items: `surface/overlay-hover`) + the 1 px `accent/focus` inner outline. A card marked for bulk edit keeps its 2 px bar. |
+| Selected or active (board cards, picker, menu and command items) | `surface/selected` (menu items: `surface/overlay-hover`) + the 1 px `accent/focus` inner outline. In menus, pickers and the command menu the outline shows only while the keyboard is used (`data-input="keyboard"` on `<html>`) and in forced colors; a mouse gets the fill alone. A card marked for bulk edit keeps its 2 px bar. |
 | Current page (sidebar item) | A raised `surface/panel` pill with `shadow/control`, `type/body-medium` `text/primary` label and `accent/text` icon; no outline. In a sidebar shown at level 3 the fill is `surface/overlay-hover`. |
 | On (filter toggle, Display button) | `surface/selected` fill and `accent/text` icon; the Display button also gets a 6 px accent dot. |
 | Hover | `surface/hover`. |
@@ -299,3 +299,4 @@ Short and functional: things appear fast, nothing bounces, optimistic changes ne
 | 2026-12-25 | `shadow/control` lost its 1 px ring and became a soft shadow; new `surface/control` | Owner: tabs and header buttons should be edged by a shadow, not a border that mixes with the fill. Figma not updated |
 | 2026-12-25 | Dark shadows (`card`, `raised`, `control`, `overlay`) are drop shadows only: no inset highlight and no light ring. Light `shadow/raised` lost its ring; board cards use `shadow/control` | Owner: the lighter edge on the top and sides of dark cards. Surfaces differ by their fill. Figma not updated |
 | 2026-12-26 | New `surface/marked` (dark `#152B27`, light `#E8F5F2`); marked list rows have it with a checkbox instead of a 2 px side bar, and the keyboard-selected row is a ring without a fill | Design review: a marked row, the keyboard row and a hovered row looked alike. Figma not updated |
+| 2026-12-26 | `surface/field` is opaque (`#FFFFFF` / `#1A1D1D`), fields get `shadow/control`, selects and pickers look like secondary buttons; `border/input` unchanged, it is already the lightest value that keeps 3:1 | Design review: a tinted field read as disabled, and selects looked like fields. Figma not updated |

@@ -60,14 +60,14 @@ WCAG 2.1.4 (Character Key Shortcuts): the workspace menu has **Keyboard shortcut
 ## Pickers
 
 - Pattern: the filter input is `role="combobox"` with `aria-expanded` and `aria-controls`; the list is `role="listbox"`, items `role="option"` with `aria-selected` for the checked value. The labels picker adds `aria-multiselectable="true"`.
-- Focus stays in the filter input. The active item (moved with `↑` / `↓`, or the first match while typing; `J` / `K` type letters here, because focus is in the filter) is announced through `aria-activedescendant`, and shown by `surface/overlay-hover` **and** a 1 px `accent/focus` outline, not by tint alone.
+- Focus stays in the filter input. The active item (moved with `↑` / `↓`, or the first match while typing; `J` / `K` type letters here, because focus is in the filter) is announced through `aria-activedescendant`, and shown by `surface/overlay-hover` and, for keyboard users and in forced colors, a 1 px `accent/focus` outline, so it is not tint alone for them.
 - `Enter` picks. Status, priority and assignee close on pick; labels stay open and toggle the check. `Esc` closes and returns focus to the trigger; a picker opened on a list row or a board card returns it to the row or card, which announces its whole name with the new value. `Tab` doesn't leave the popover.
 - Checked is the check icon, not color. Disabled options use `aria-disabled="true"` and are skipped by the arrows ("Create label" while offline, with the line "Needs a connection").
 - "No results" is plain text in a polite live region.
 
 ## Menus and command menu
 
-- **Menu:** `role="menu"` with `role="menuitem"` rows and roving focus. `↑` / `↓` or `J` / `K` move, `Enter` runs, `→` opens a submenu and `←` closes it, `Esc` closes and returns focus to the trigger. Disabled items use `aria-disabled="true"` and are skipped. The active row is shown by `surface/overlay-hover` **and** a 1 px `accent/focus` outline.
+- **Menu:** `role="menu"` with `role="menuitem"` rows and roving focus. `↑` / `↓` or `J` / `K` move, `Enter` runs, `→` opens a submenu and `←` closes it, `Esc` closes and returns focus to the trigger. Disabled items use `aria-disabled="true"` and are skipped. The active row is shown by `surface/overlay-hover` and, for keyboard users and in forced colors, a 1 px `accent/focus` outline.
 - **Context menu of rows and cards** (#694): the same menu, opened on a row or card by right-click, long press, `Shift+F10` or the `ContextMenu` key; from the keyboard the first row is active at once, and focus returns to the row or card. Beside the rows those keys and a right-click keep the browser's own menu. One choice of a list (status, priority, assignee, cycle) is a `menuitemradio`, a label a `menuitemcheckbox`. On a touch screen a long press on a board card opens the menu when the finger lifts, and moving drags the card instead. Everything in the menu is also in the command menu, so neither gesture is the only way.
 - **Destructive item:** `picker/item` `Tone=danger`: `danger/text` plus the verb in the label ("Remove Ana", "Sign out"); the red is never the only signal. A removal opens a confirm dialog.
 - **Copy actions** (Copy issue ID, Copy link, Copy prompt) are menu items and command-menu items; each confirms with a polite toast ("Issue ID copied", "Link copied", "Prompt copied").

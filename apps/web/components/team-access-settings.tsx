@@ -12,6 +12,7 @@ import { ConfirmDialog } from './confirm-dialog';
 import { Picker } from './picker';
 import { SegmentedControl } from './segmented-control';
 import { SettingRow } from './setting-row';
+import { settingsSection } from './settings-layout';
 
 const NO_PARENT = 'none';
 
@@ -54,8 +55,8 @@ export function TeamAccessSettings({ teamId }: { teamId: string }) {
   };
 
   return (
-    <section aria-labelledby={headingId} className="flex flex-col gap-12 px-16 pb-16">
-      <div className="-mb-4 flex items-center pt-16">
+    <section aria-labelledby={headingId} className={settingsSection}>
+      <div className="-mb-4 flex items-center">
         <h2 id={headingId} className="text-section text-text-primary">
           Access
         </h2>

@@ -27,10 +27,13 @@ import { Button } from './button';
 import { ConfirmDialog } from './confirm-dialog';
 import { EmptyBody } from './empty-state';
 import { Field } from './field';
+import { HeaderButton } from './header-button';
 import { IconButton } from './icon-button';
+import { listHeadClass, listTableClass } from './list-head';
 import { DropdownMenu } from './menu';
 import { levelThree, modalMotion, scrimClass } from './overlay';
 import { SegmentedControl } from './segmented-control';
+import { SettingsLayout, settingsCard } from './settings-layout';
 import { ShellContent } from './shell-content';
 import { ShellHeader } from './shell-header';
 import { TextInput, textControlEdge } from './text-input';
@@ -103,19 +106,13 @@ export function ApiTokensPage() {
       <ShellHeader
         title={TITLE}
         actions={
-          <Button type="button" variant="primary" icon={IconPlus} onClick={open}>
+          <HeaderButton type="button" icon={IconPlus} onClick={open}>
             Create token
-          </Button>
+          </HeaderButton>
         }
       />
       <ShellContent>
-        <div
-          className={cx(
-            'flex flex-col gap-16 p-16',
-            // With no token the empty state takes the card, and centres in it.
-            state.status === 'ready' && state.tokens.length === 0 ? 'min-h-full' : 'max-w-760',
-          )}
-        >
+        <SettingsLayout page="tokens">
           <p className="m-0 max-w-560 text-reading text-text-secondary">
             A token acts as you, in the workspace you make it in. Treat tokens like passwords.
           </p>
@@ -125,7 +122,7 @@ export function ApiTokensPage() {
             onRevoked={removed}
             onCreate={open}
           />
-        </div>
+        </SettingsLayout>
       </ShellContent>
       <CreateTokenDialog
         open={creating}
@@ -440,7 +437,7 @@ function Reveal({ fresh, onDone }: { fresh: Fresh; onDone: () => void }) {
  * table's own display.
  */
 const stackedCell =
-  'px-12 py-8 text-text-secondary max-md:col-start-1 max-md:whitespace-normal max-md:p-0 max-md:text-small max-md:before:text-text-tertiary max-md:before:content-[attr(data-label)]';
+  'px-8 py-8 text-text-secondary max-md:col-span-2 max-md:grid max-md:grid-cols-[88px_minmax(0,1fr)] max-md:gap-x-8 max-md:whitespace-normal max-md:p-0 max-md:py-2 max-md:text-small max-md:before:text-text-tertiary max-md:before:content-[attr(data-label)]';
 
 function TokenList({
   state,
@@ -457,7 +454,7 @@ function TokenList({
   if (state.status === 'loading') return <p className="m-0 py-8 text-small text-text-tertiary">Loading…</p>;
   if (state.status === 'failed') {
     return (
-      <EmptyBody icon={IconAlertTriangle} sentence="Couldn’t load your tokens.">
+      <EmptyBody icon={IconAlertTriangle} sentence="Couldn’t load your tokens" hint="Try again in a moment.">
         <Button onClick={onRetry}>Try again</Button>
       </EmptyBody>
     );
@@ -467,11 +464,12 @@ function TokenList({
       // Centred on both axes in what the intro leaves, like the other empty states.
       <EmptyBody
         icon={IconKey}
-        sentence="No API tokens yet. Create one to let a script or an AI agent use Thrustq as you."
+        sentence="No API tokens yet"
+        hint="Create one to let a script or an AI agent use Thrustq as you."
         className="flex-1"
       >
         <div className="flex items-center gap-12">
-          <Button type="button" onClick={onCreate}>
+          <Button type="button" variant="primary" icon={IconPlus} onClick={onCreate}>
             Create token
           </Button>
           <a
@@ -488,20 +486,20 @@ function TokenList({
   }
   return (
     // `relative`: the `sr-only` "Actions" heading is absolute, and would widen the page from outside this box.
-    <div className="relative -mx-16 overflow-x-auto">
+    <div className={cx(settingsCard, 'relative overflow-x-auto p-8 max-md:p-0')}>
       <table
         role="table"
         aria-label="Your tokens"
-        className="w-full border-collapse max-md:block whitespace-nowrap text-left md:[&_tr>*:first-child]:pl-16 md:[&_tr>*:last-child]:pr-16"
+        className={cx(listTableClass, 'whitespace-nowrap text-left max-md:block')}
       >
         <thead role="rowgroup" className="max-md:sr-only">
-          <tr role="row" className="text-small-medium text-text-tertiary">
+          <tr role="row">
             {['Name', 'Workspace', 'Access', 'Created', 'Last used', 'Expires'].map((heading) => (
-              <th key={heading} role="columnheader" scope="col" className="px-12 py-6 font-medium">
+              <th key={heading} role="columnheader" scope="col" className={cx(listHeadClass, 'px-8')}>
                 {heading}
               </th>
             ))}
-            <th role="columnheader" scope="col" className="px-12 py-6 font-medium">
+            <th role="columnheader" scope="col" className={cx(listHeadClass, 'px-8')}>
               <span className="sr-only">Actions</span>
             </th>
           </tr>
@@ -535,12 +533,12 @@ function TokenRow({ token, onRevoked }: { token: ApiToken; onRevoked: () => void
     <tr
       role="row"
       data-row={token.id}
-      className="text-body text-text-primary hover:bg-surface-hover max-md:grid max-md:grid-cols-[minmax(0,1fr)_auto] max-md:gap-x-8 max-md:border-border-default max-md:border-b max-md:px-16 max-md:py-12"
+      className="text-body text-text-primary hover:bg-surface-hover max-md:grid max-md:grid-cols-[minmax(0,1fr)_auto] max-md:gap-x-8 max-md:border-border-default max-md:px-16 max-md:py-12 max-md:not-last:border-b"
     >
       <th
         role="rowheader"
         scope="row"
-        className="max-w-160 truncate rounded-l-8 px-12 py-8 font-normal max-md:col-start-1 max-md:row-start-1 max-md:max-w-none max-md:self-center max-md:p-0"
+        className="max-w-160 truncate rounded-l-8 px-8 py-8 font-normal max-md:col-start-1 max-md:row-start-1 max-md:max-w-none max-md:self-center max-md:p-0 max-md:text-body-medium"
       >
         {token.name}
       </th>

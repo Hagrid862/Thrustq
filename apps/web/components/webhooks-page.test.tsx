@@ -273,7 +273,7 @@ describe('WebhooksPage', () => {
   describe('the list', () => {
     it('says there are no webhooks, offers Create webhook and a link to the guide', async () => {
       const { user } = setup();
-      expect(await screen.findByText(/No webhooks yet\./)).toBeDefined();
+      expect(await screen.findByText(/No webhooks yet/)).toBeDefined();
       const guide = screen.getByRole('link', { name: 'How webhooks work' });
       expect(guide.getAttribute('href')).toContain('docs/guides/webhooks.md');
       expect(guide.getAttribute('rel')).toContain('noopener');
@@ -334,7 +334,7 @@ describe('WebhooksPage', () => {
           </SyncIdentityProvider>
         </StoreProvider>,
       );
-      expect(await screen.findByText(/Couldn’t load the webhooks\./)).toBeDefined();
+      expect(await screen.findByText(/Couldn’t load the webhooks/)).toBeDefined();
       await user.click(screen.getByRole('button', { name: 'Try again' }));
       expect(await list()).toBeDefined();
     });

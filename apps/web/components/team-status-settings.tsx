@@ -40,6 +40,7 @@ import { LabelDot } from './label-chip';
 import { DropdownMenu, type MenuItems } from './menu';
 import { levelThree, modalMotion, scrimClass } from './overlay';
 import { Picker } from './picker';
+import { settingsSection } from './settings-layout';
 import { StatusIcon, statusNames } from './status-icon';
 import { TextInput } from './text-input';
 
@@ -103,8 +104,8 @@ export function TeamStatusSettings({ teamId }: { teamId: string }) {
   };
 
   return (
-    <section aria-labelledby={headingId} className="flex flex-col gap-12 px-16 pb-16">
-      <div className="-mb-4 flex items-center pt-16">
+    <section aria-labelledby={headingId} className={settingsSection}>
+      <div className="-mb-4 flex items-center">
         <h2 ref={heading} tabIndex={-1} id={headingId} className="text-section text-text-primary">
           Statuses
         </h2>

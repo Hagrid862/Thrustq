@@ -145,7 +145,7 @@ describe('ProjectSettings', () => {
     it('shows the prefix read-only', () => {
       setup();
       // Text, not a field: there is nothing to type into.
-      expect(screen.getByText('Prefix').nextElementSibling?.textContent).toBe('SITE');
+      expect(screen.getByText('Prefix').parentElement?.nextElementSibling?.textContent).toBe('SITE');
       expect(screen.queryByRole('textbox', { name: 'Prefix' })).toBeNull();
       expect(screen.getByText(/can't be changed after the project is created/)).toBeDefined();
     });

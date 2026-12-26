@@ -36,6 +36,7 @@ import { ConfirmDialog } from './confirm-dialog';
 import { DateInput } from './date-picker';
 import { Picker } from './picker';
 import { SettingRow } from './setting-row';
+import { settingsSection } from './settings-layout';
 import { TextInput } from './text-input';
 import { Toggle } from './toggle';
 
@@ -122,8 +123,8 @@ export function TeamCycleSettings({ teamId }: { teamId: string }) {
   };
 
   return (
-    <section aria-labelledby={headingId} className="flex flex-col gap-12 px-16 pb-16">
-      <div className="-mb-4 flex items-center pt-16">
+    <section aria-labelledby={headingId} className={settingsSection}>
+      <div className="-mb-4 flex items-center">
         <h2 id={headingId} className="text-section text-text-primary">
           Cycles
         </h2>
@@ -189,7 +190,7 @@ export function TeamCycleSettings({ teamId }: { teamId: string }) {
         </p>
       )}
       {live.length > 0 && (
-        <ul aria-label="Current and upcoming cycles" className="-mx-16 flex flex-col">
+        <ul aria-label="Current and upcoming cycles" className="-mx-8 flex flex-col">
           {live.map((cycle) => (
             <CycleListRow key={cycle.id} cycle={cycle} today={today} online={online} enabled={enabled} />
           ))}
@@ -287,7 +288,7 @@ function CycleListRow({
   };
 
   return (
-    <li className="flex min-h-44 flex-wrap items-center gap-x-12 gap-y-4 rounded-8 px-16 py-4 hover:bg-surface-hover">
+    <li className="flex min-h-44 flex-wrap items-center gap-x-12 gap-y-4 rounded-8 px-8 py-4 hover:bg-surface-hover">
       {editing === 'name' && engine ? (
         <CycleNameForm cycle={cycle} onDone={close} />
       ) : editing === 'dates' && engine ? (

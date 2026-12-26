@@ -1,11 +1,13 @@
 'use client';
 
+import { cx } from '../lib/cx';
 import { setNameMessage, setOwnName } from '../lib/profile/set-name';
 import { useStoreStatus, useUser, useWorkspaceRole } from '../lib/store';
 import { useSyncEngine, useSyncIdentity, useSyncStatus } from '../lib/sync/provider';
 import { GitBranchPreferences } from './git-branch-preferences';
 import { PictureField } from './picture-field';
 import { RenameForm } from './rename-form';
+import { SettingsLayout, settingsSection } from './settings-layout';
 import { ShellContent } from './shell-content';
 import { ShellHeader } from './shell-header';
 import { ShellNotFound } from './shell-not-found';
@@ -37,24 +39,28 @@ export function ProfileSettings({ save = setOwnName }: Props) {
     <>
       <ShellHeader title={TITLE} />
       <ShellContent>
-        <PictureField
-          label="Picture"
-          hint="Shown beside your name. The middle square of the file is used."
-          name={user.name ?? user.email}
-          colorKey={user.id}
-          target={{ kind: 'avatar' }}
-          pictureId={user.avatar_id}
-        />
-        <RenameForm
-          label="Display name"
-          hint={`People see it instead of your email address, ${user.email}. It is the same in every workspace.`}
-          name={user.name ?? ''}
-          rename={(value) => (engine ? save(engine, value) : Promise.resolve({ kind: 'failed' }))}
-          message={setNameMessage}
-          renamedToast="Name saved"
-          autoComplete="name"
-        />
-        <GitBranchPreferences />
+        <SettingsLayout page="profile">
+          <div className={cx(settingsSection, 'gap-24')}>
+            <PictureField
+              label="Picture"
+              hint="Shown beside your name. The middle square of the file is used."
+              name={user.name ?? user.email}
+              colorKey={user.id}
+              target={{ kind: 'avatar' }}
+              pictureId={user.avatar_id}
+            />
+            <RenameForm
+              label="Display name"
+              hint={`People see it instead of your email address, ${user.email}. It is the same in every workspace.`}
+              name={user.name ?? ''}
+              rename={(value) => (engine ? save(engine, value) : Promise.resolve({ kind: 'failed' }))}
+              message={setNameMessage}
+              renamedToast="Name saved"
+              autoComplete="name"
+            />
+          </div>
+          <GitBranchPreferences />
+        </SettingsLayout>
       </ShellContent>
     </>
   );

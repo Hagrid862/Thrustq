@@ -30,6 +30,7 @@ import { ConfirmDialog } from './confirm-dialog';
 import { Field } from './field';
 import { IntegrationHeading, integrationCard } from './integration-card';
 import { SentryConnection } from './sentry-connection';
+import { SettingsLayout } from './settings-layout';
 import { ShellContent } from './shell-content';
 import { ShellHeader } from './shell-header';
 import { ShellNotFound } from './shell-not-found';
@@ -61,11 +62,11 @@ export function GithubPage() {
       <>
         <ShellHeader title={TITLE} />
         <ShellContent>
-          <div className="flex max-w-760 flex-col gap-16 p-16">
+          <SettingsLayout page="integrations">
             <Connection />
             <BranchFormat />
             <SentryConnection />
-          </div>
+          </SettingsLayout>
         </ShellContent>
       </>
     );

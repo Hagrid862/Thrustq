@@ -25,6 +25,7 @@ import { Icon } from './icon';
 import { IconButton } from './icon-button';
 import { memberColumns } from './member-columns';
 import { DropdownMenu, type MenuItems } from './menu';
+import { settingsCard } from './settings-layout';
 
 type Props = {
   /** An owner or admin. Invitations are theirs to see (the API refuses others): for anyone else nothing renders. */
@@ -99,7 +100,7 @@ function InvitationRow({ invitation, unavailable }: { invitation: Invitation; un
     // On a phone the address takes as many lines as it needs, over where it leads; the buttons stay at the end.
     <li
       data-row={invitation.id}
-      className="flex h-44 items-center gap-12 rounded-8 px-16 hover:bg-surface-hover max-md:h-auto max-md:min-h-48 max-md:py-8"
+      className="flex h-44 items-center gap-12 rounded-8 px-8 hover:bg-surface-hover max-md:h-auto max-md:min-h-48 max-md:py-8"
     >
       {isEmail ? (
         <Avatar name={label} userId={invitation.id} size={18} />
@@ -190,13 +191,8 @@ export function PendingInvitations({ manages }: Props) {
 
   const unavailable = online ? null : needsConnection;
   return (
-    <section aria-labelledby={headingId} className="flex flex-col px-8 pb-16">
-      <h2
-        ref={rows.headingRef}
-        tabIndex={-1}
-        id={headingId}
-        className="px-16 pt-16 pb-4 text-section text-text-primary"
-      >
+    <section aria-labelledby={headingId} className={cx(settingsCard, 'flex flex-col p-8')}>
+      <h2 ref={rows.headingRef} tabIndex={-1} id={headingId} className="px-8 pt-8 pb-8 text-section text-text-primary">
         Pending invitations
       </h2>
       {state.status === 'ready' ? (
@@ -211,14 +207,14 @@ export function PendingInvitations({ manages }: Props) {
           ))}
         </ul>
       ) : state.status === 'failed' ? (
-        <p className="px-16 py-8 text-small text-text-secondary">
+        <p className="px-8 py-8 text-small text-text-secondary">
           Couldn’t load the pending invitations.{' '}
           <Button variant="text" size="small" onClick={() => setAttempt((count) => count + 1)}>
             Try again
           </Button>
         </p>
       ) : (
-        <p className="px-16 py-8 text-small text-text-tertiary">{online ? 'Loading…' : unreachable}</p>
+        <p className="px-8 py-8 text-small text-text-tertiary">{online ? 'Loading…' : unreachable}</p>
       )}
     </section>
   );

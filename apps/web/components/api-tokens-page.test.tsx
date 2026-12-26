@@ -103,9 +103,7 @@ describe('ApiTokensPage', () => {
   describe('the empty state', () => {
     it('says there are no tokens, offers Create token and a link to the guide', async () => {
       const { user } = setup();
-      expect(
-        await screen.findByText(/No API tokens yet\. Create one to let a script or an AI agent use Thrustq as you\./),
-      ).toBeDefined();
+      expect(await screen.findByText('No API tokens yet')).toBeDefined();
       const guide = screen.getByRole('link', { name: 'How tokens work' });
       expect(guide.getAttribute('href')).toContain('docs/guides/api-tokens.md');
       expect(guide.getAttribute('rel')).toContain('noopener');

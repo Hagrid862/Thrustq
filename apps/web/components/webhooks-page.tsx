@@ -32,8 +32,10 @@ import {
 import { Button } from './button';
 import { ConfirmDialog } from './confirm-dialog';
 import { EmptyBody } from './empty-state';
+import { HeaderButton } from './header-button';
 import { IconButton } from './icon-button';
 import { DropdownMenu, type MenuItems } from './menu';
+import { SettingsLayout, settingsCard } from './settings-layout';
 import { ShellContent } from './shell-content';
 import { ShellHeader } from './shell-header';
 import { ShellNotFound } from './shell-not-found';
@@ -122,19 +124,13 @@ function Webhooks({ userId }: { userId: string }) {
       <ShellHeader
         title={TITLE}
         actions={
-          <Button type="button" variant="primary" icon={IconPlus} onClick={(event) => open({ kind: 'create' }, event)}>
+          <HeaderButton type="button" icon={IconPlus} onClick={(event) => open({ kind: 'create' }, event)}>
             Create webhook
-          </Button>
+          </HeaderButton>
         }
       />
       <ShellContent>
-        <div
-          className={cx(
-            'flex flex-col gap-16 p-16',
-            // With no webhook the empty state takes the card, and centres in it.
-            state.status === 'ready' && state.webhooks.length === 0 ? 'min-h-full' : 'max-w-760',
-          )}
-        >
+        <SettingsLayout page="webhooks">
           <p className="m-0 max-w-560 text-reading text-text-secondary">
             A webhook sends a signed request to an address of yours, or a message to a Slack, Discord or Teams channel,
             when something happens in the workspace, or in one team. It sees what the owner who made it sees.
@@ -149,7 +145,7 @@ function Webhooks({ userId }: { userId: string }) {
             onEdit={(webhook, event) => open({ kind: 'edit', webhook }, event)}
             onRotate={(webhook, event) => open({ kind: 'rotate', webhook }, event)}
           />
-        </div>
+        </SettingsLayout>
       </ShellContent>
       <WebhookDialog state={dialog} onClose={() => setDialog(null)} onChanged={changed} returnFocus={opener} />
     </>
@@ -187,7 +183,7 @@ function WebhookList({
   if (state.status === 'loading') return <p className="m-0 py-8 text-small text-text-tertiary">Loading…</p>;
   if (state.status === 'failed') {
     return (
-      <EmptyBody icon={IconAlertTriangle} sentence="Couldn’t load the webhooks.">
+      <EmptyBody icon={IconAlertTriangle} sentence="Couldn’t load the webhooks" hint="Try again in a moment.">
         <Button onClick={onRetry}>Try again</Button>
       </EmptyBody>
     );
@@ -197,11 +193,12 @@ function WebhookList({
       // Centred on both axes in what the intro leaves, like the other empty states.
       <EmptyBody
         icon={IconWebhook}
-        sentence="No webhooks yet. Create one to have Thrustq call your server when an issue or a comment changes."
+        sentence="No webhooks yet"
+        hint="Create one to have Thrustq call your server when an issue or a comment changes."
         className="flex-1"
       >
         <div className="flex items-center gap-12">
-          <Button type="button" onClick={onCreate}>
+          <Button type="button" variant="primary" icon={IconPlus} onClick={onCreate}>
             Create webhook
           </Button>
           <a
@@ -217,7 +214,7 @@ function WebhookList({
     );
   }
   return (
-    <ul aria-label="Webhooks" onFocus={rows.onFocus} className="m-0 flex list-none flex-col gap-12 p-0">
+    <ul aria-label="Webhooks" onFocus={rows.onFocus} className={cx(settingsCard, 'm-0 flex list-none flex-col p-0')}>
       {state.webhooks.map((webhook) => (
         <WebhookItem
           key={webhook.id}
@@ -371,10 +368,7 @@ function WebhookItem({
     },
   ];
   return (
-    <li
-      data-row={webhook.id}
-      className="flex flex-col gap-8 rounded-12 border border-transparent bg-surface-raised p-16 shadow-card"
-    >
+    <li data-row={webhook.id} className="flex flex-col gap-8 border-border-default p-16 not-first:border-t">
       <div className="flex min-w-0 flex-col gap-2">
         <h2 className="m-0 truncate text-body-medium text-text-primary" title={webhook.url}>
           {webhook.url}

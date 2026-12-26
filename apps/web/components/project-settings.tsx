@@ -4,6 +4,7 @@ import type { SyncRow } from '@thrustq/shared';
 import { isWorkspaceAdmin } from '@thrustq/shared';
 import { useParams, useRouter } from 'next/navigation';
 import { type RefObject, useEffect, useMemo, useRef, useState } from 'react';
+import { cx } from '../lib/cx';
 import { sendOverviewMutation } from '../lib/project/overview';
 import {
   addableToProject,
@@ -37,7 +38,9 @@ import { MakePrivateDialog } from './make-private-dialog';
 import { RemoveProjectMemberDialog } from './remove-project-member-dialog';
 import { RenameForm } from './rename-form';
 import { SegmentedControl } from './segmented-control';
+import { SettingRow } from './setting-row';
 import { SettingsBreadcrumb } from './settings-breadcrumb';
+import { SettingsLayout, settingsSection } from './settings-layout';
 import { AddMemberButton, SettingsMemberRow } from './settings-members';
 import { ShellContent } from './shell-content';
 import { ShellHeader } from './shell-header';
@@ -254,6 +257,13 @@ function ProjectSettingsPage({ workspaceId, project }: { workspaceId: string; pr
   const removingName = removing ? nameOf(removing.userId) : '';
   const rows = useFocusAfterRemoval(members.map((user) => user.id));
 
+  const sections = [
+    { id: 'project-general', label: 'General' },
+    { id: 'project-access', label: 'Access' },
+    ...(isPrivate && !triage ? [{ id: 'project-members', label: 'Members' }] : []),
+    { id: 'project-archive', label: 'Archive' },
+  ];
+
   return (
     <>
       <ShellHeader
@@ -267,29 +277,33 @@ function ProjectSettingsPage({ workspaceId, project }: { workspaceId: string; pr
         }
       />
       <ShellContent>
-        {/* The column of every form and detail page. */}
-        <div className="max-w-760">
-          <RenameForm
-            label="Project name"
-            hint="Shown in the sidebar and in lists."
-            name={project.name}
-            rename={(value) =>
-              engine ? renameProject(engine, project.id, value) : Promise.resolve({ kind: 'failed' })
-            }
-            message={renameProjectMessage}
-            renamedToast="Project renamed"
-          />
-          {/* Fixed at creation (D15), so it is text and no field. */}
-          <dl className="flex w-480 max-w-full flex-col gap-6 px-16 pb-16">
-            <dt className="text-small-medium text-text-secondary">Prefix</dt>
-            <dd className="text-body text-text-primary">{project.prefix}</dd>
-            <dd className="text-small text-text-tertiary">
-              Starts every issue ID, like {project.prefix}-1. It can't be changed after the project is created.
-            </dd>
-          </dl>
+        <SettingsLayout sections={sections}>
+          <div id="project-general" className={cx(settingsSection, 'gap-16')}>
+            <RenameForm
+              label="Project name"
+              hint="Shown in the sidebar and in lists."
+              name={project.name}
+              rename={(value) =>
+                engine ? renameProject(engine, project.id, value) : Promise.resolve({ kind: 'failed' })
+              }
+              message={renameProjectMessage}
+              renamedToast="Project renamed"
+            />
+            {/* Fixed at creation (D15), so it is text and no field. */}
+            <SettingRow
+              label="Prefix"
+              hint={`Starts every issue ID, like ${project.prefix}-1. It can't be changed after the project is created.`}
+            >
+              <span className="shrink-0 text-body text-text-primary">{project.prefix}</span>
+            </SettingRow>
+          </div>
 
-          <section aria-labelledby="project-access-heading" className="flex flex-col gap-8 px-16 pb-16">
-            <div className="flex items-center justify-between gap-12 pt-16">
+          <section
+            id="project-access"
+            aria-labelledby="project-access-heading"
+            className={cx(settingsSection, 'gap-8')}
+          >
+            <div className="flex items-center justify-between gap-12">
               <h2 id="project-access-heading" className="text-section text-text-primary">
                 Access
               </h2>
@@ -324,11 +338,21 @@ function ProjectSettingsPage({ workspaceId, project }: { workspaceId: string; pr
                 </div>
               </div>
             )}
+            {!isPrivate && !triage && (
+              <p className="text-small text-text-tertiary">
+                A public project has no member list. To take someone off it, remove them from the team or make the
+                project private.
+              </p>
+            )}
           </section>
 
           {isPrivate && !triage && (
-            <section aria-labelledby="project-members-heading" className="flex flex-col gap-8 px-16 pb-16">
-              <div className="flex items-center justify-between gap-12 pt-16">
+            <section
+              id="project-members"
+              aria-labelledby="project-members-heading"
+              className={cx(settingsSection, 'gap-8')}
+            >
+              <div className="flex items-center justify-between gap-12">
                 <h2
                   ref={rows.headingRef}
                   tabIndex={-1}
@@ -347,7 +371,7 @@ function ProjectSettingsPage({ workspaceId, project }: { workspaceId: string; pr
                   aria-label="Project members"
                   onFocus={rows.onFocus}
                   onBlur={rows.onBlur}
-                  className="-mx-16 flex flex-col"
+                  className="-mx-8 flex flex-col"
                 >
                   {members.map((user) => (
                     <SettingsMemberRow
@@ -371,15 +395,12 @@ function ProjectSettingsPage({ workspaceId, project }: { workspaceId: string; pr
               )}
             </section>
           )}
-          {!isPrivate && !triage && (
-            <p className="px-16 pb-16 text-body text-text-secondary">
-              A public project has no member list. To take someone off it, remove them from the team or make the project
-              private.
-            </p>
-          )}
-
-          <section aria-labelledby="project-archive-heading" className="flex flex-col gap-8 px-16 pb-16">
-            <div className="flex items-center justify-between gap-12 pt-16">
+          <section
+            id="project-archive"
+            aria-labelledby="project-archive-heading"
+            className={cx(settingsSection, 'gap-8')}
+          >
+            <div className="flex items-center justify-between gap-12">
               <h2 id="project-archive-heading" className="text-section text-text-primary">
                 Archive
               </h2>
@@ -410,6 +431,8 @@ function ProjectSettingsPage({ workspaceId, project }: { workspaceId: string; pr
                 <div className="flex items-center gap-12">
                   <Button
                     ref={archiveButton}
+                    // Takes the project away, so its words are red; it asks first.
+                    className="text-danger-text!"
                     aria-disabled={unavailable !== null ? true : undefined}
                     onClick={() => setFlow({ kind: 'archive' })}
                   >
@@ -424,7 +447,7 @@ function ProjectSettingsPage({ workspaceId, project }: { workspaceId: string; pr
               </div>
             )}
           </section>
-        </div>
+        </SettingsLayout>
       </ShellContent>
 
       {flow?.kind === 'private' && (

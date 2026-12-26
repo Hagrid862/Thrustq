@@ -9,6 +9,7 @@ import { type LifecycleChange, MONTH_ITEMS, monthsLabel, setLifecycleSettings } 
 import { Button } from './button';
 import { Picker } from './picker';
 import { SettingRow } from './setting-row';
+import { settingsSection } from './settings-layout';
 
 const ROWS = [
   {
@@ -52,8 +53,8 @@ export function TeamLifecycleSettings({ teamId }: { teamId: string }) {
   };
 
   return (
-    <section aria-labelledby={headingId} className="flex flex-col gap-12 px-16 pb-16">
-      <div className="-mb-4 flex items-center pt-16">
+    <section aria-labelledby={headingId} className={settingsSection}>
+      <div className="-mb-4 flex items-center">
         <h2 id={headingId} className="text-section text-text-primary">
           Old issues
         </h2>

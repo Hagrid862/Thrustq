@@ -1,6 +1,6 @@
 'use client';
 
-import { IconPlus } from '@tabler/icons-react';
+import { IconPlus, IconUsers } from '@tabler/icons-react';
 import { isWorkspaceAdmin } from '@thrustq/shared';
 import { type RefObject, useEffect, useRef, useState } from 'react';
 import { cx } from '../lib/cx';
@@ -13,6 +13,8 @@ import { useConnectionGuard, useSyncEngine, useSyncIdentity, useSyncStatus } fro
 import { toast } from '../lib/toast';
 import { useFocusAfterRemoval } from '../lib/use-focus-after-removal';
 import { Button } from './button';
+import { EmptyBody } from './empty-state';
+import { HeaderButton } from './header-button';
 import { LazyInviteDialog } from './lazy-invite-dialog';
 import { listHeadClass } from './list-head';
 import { memberColumns } from './member-columns';
@@ -20,6 +22,7 @@ import { MemberRow } from './member-row';
 import { MemberSearch } from './member-search';
 import { PendingInvitations } from './pending-invitations';
 import { RemoveMemberDialog } from './remove-member-dialog';
+import { SettingsLayout, settingsCard } from './settings-layout';
 import { ShellContent } from './shell-content';
 import { ShellHeader } from './shell-header';
 import { SkeletonList } from './skeleton-list';
@@ -27,15 +30,16 @@ import { SkeletonList } from './skeleton-list';
 type Removal = { userId: string; returnFocus: RefObject<HTMLElement | null> };
 
 /** "Invite" in the header, for owners and admins: the same dialog as the sidebar's "Invite people". */
-function InviteButton() {
+function InviteButton({ place = 'header' }: { place?: 'header' | 'empty' }) {
   const scope = useInviteScope();
   const [open, setOpen] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
+  const Invite = place === 'header' ? HeaderButton : Button;
   return (
     <>
-      <Button ref={button} variant="primary" icon={IconPlus} aria-haspopup="dialog" onClick={() => setOpen(true)}>
-        Invite
-      </Button>
+      <Invite variant="primary" ref={button} icon={IconPlus} aria-haspopup="dialog" onClick={() => setOpen(true)}>
+        {place === 'header' ? 'Invite' : 'Invite people'}
+      </Invite>
       <LazyInviteDialog open={open} onOpenChange={setOpen} scope={scope} returnFocus={button} />
     </>
   );
@@ -167,54 +171,71 @@ export function MembersPage() {
         actions={manages ? <InviteButton /> : undefined}
       />
       <ShellContent>
-        {storeStatus === 'loading' || !identity ? (
-          <SkeletonList />
-        ) : (
-          <div className="flex flex-col gap-4 p-8">
-            <MemberSearch query={query} onQueryChange={setQuery} found={shown.length} />
-            {/* Seen only: every row says these words itself. */}
-            {shown.length > 0 && (
-              <div aria-hidden className={cx(listHeadClass, 'flex items-center gap-12 rounded-8 px-16 max-md:hidden')}>
-                {/* The avatar's room and its gap, then the name. */}
-                <span className="flex min-w-0 flex-1 gap-12">
-                  <span className="w-270 shrink-0 pl-30">Name</span>
-                  <span>Email</span>
-                </span>
-                <span className={memberColumns.role}>
-                  <span className="px-8">Role</span>
-                </span>
-                {manages && <span className="w-24 shrink-0" />}
+        <SettingsLayout page="members">
+          {storeStatus === 'loading' || !identity ? (
+            <SkeletonList />
+          ) : (
+            <>
+              <div className={cx(settingsCard, 'flex flex-col gap-4 p-8')}>
+                <MemberSearch query={query} onQueryChange={setQuery} found={shown.length} />
+                {/* Seen only: every row says these words itself. */}
+                {shown.length > 0 && (
+                  <div
+                    aria-hidden
+                    className={cx(listHeadClass, 'flex items-center gap-12 rounded-8 px-8 max-md:hidden')}
+                  >
+                    {/* The avatar's room and its gap, then the name. */}
+                    <span className="flex min-w-0 flex-1 gap-12">
+                      <span className="w-270 shrink-0 pl-30">Name</span>
+                      <span>Email</span>
+                    </span>
+                    <span className={memberColumns.role}>
+                      <span className="px-8">Role</span>
+                    </span>
+                    {manages && <span className="w-24 shrink-0" />}
+                  </div>
+                )}
+                <ul
+                  aria-label="Members"
+                  onFocus={rows.onFocus}
+                  onBlur={rows.onBlur}
+                  // `member/row` is padded 12; here it takes the 16 of every list row.
+                  className="flex flex-col gap-2"
+                >
+                  {shown.map((person) => {
+                    const userId = person.user.id;
+                    const name = personLabel(person.user);
+                    return (
+                      <MemberRow
+                        key={userId}
+                        person={person}
+                        role={pending[userId] ?? person.membership.role}
+                        isYou={userId === identity.userId}
+                        viewerRole={viewerRole}
+                        soleOwner={userId === soleOwner}
+                        unavailable={unavailable}
+                        busy={userId in pending}
+                        onSetRole={(role) => void setRole(userId, name, role)}
+                        onRemove={(returnFocus) => setRemoval({ userId, returnFocus })}
+                      />
+                    );
+                  })}
+                </ul>
               </div>
-            )}
-            <ul
-              aria-label="Members"
-              onFocus={rows.onFocus}
-              onBlur={rows.onBlur}
-              // `member/row` is padded 12; here it takes the 16 of every list row.
-              className="flex flex-col gap-2"
-            >
-              {shown.map((person) => {
-                const userId = person.user.id;
-                const name = personLabel(person.user);
-                return (
-                  <MemberRow
-                    key={userId}
-                    person={person}
-                    role={pending[userId] ?? person.membership.role}
-                    isYou={userId === identity.userId}
-                    viewerRole={viewerRole}
-                    soleOwner={userId === soleOwner}
-                    unavailable={unavailable}
-                    busy={userId in pending}
-                    onSetRole={(role) => void setRole(userId, name, role)}
-                    onRemove={(returnFocus) => setRemoval({ userId, returnFocus })}
-                  />
-                );
-              })}
-            </ul>
-          </div>
-        )}
-        <PendingInvitations manages={manages} />
+              {manages && people.length === 1 && (
+                <EmptyBody
+                  compact
+                  icon={IconUsers}
+                  sentence="It's only you so far"
+                  hint="Invite the people you work with."
+                >
+                  <InviteButton place="empty" />
+                </EmptyBody>
+              )}
+            </>
+          )}
+          <PendingInvitations manages={manages} />
+        </SettingsLayout>
       </ShellContent>
       {removal && removing && (
         <RemoveMemberDialog

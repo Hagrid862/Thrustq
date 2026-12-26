@@ -6,7 +6,7 @@ import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { cx } from '../lib/cx';
 import { type InitiativeListRow, selectInitiativeList } from '../lib/initiative/select';
-import { initiativeStatusNames } from '../lib/initiative/status';
+import { initiativeStatusNames, initiativeStatusShapes } from '../lib/initiative/status';
 import { dayLabel, progressSentence } from '../lib/project/format';
 import { routes } from '../lib/routes';
 import { useQuery, useStoreStatus, useWorkspaceRole } from '../lib/store';
@@ -26,6 +26,7 @@ import { ShellContent } from './shell-content';
 import { ShellHeader } from './shell-header';
 import { ShellNotFound } from './shell-not-found';
 import { ShellPlaceholder } from './shell-placeholder';
+import { StatusIcon } from './status-icon';
 
 const TITLE = 'Initiatives';
 
@@ -142,6 +143,15 @@ function Name({ workspace, row }: { workspace: string; row: InitiativeListRow })
   );
 }
 
+function Status({ status }: { status: InitiativeListRow['initiative']['status'] }) {
+  return (
+    <span className="flex items-center gap-6">
+      <StatusIcon status={initiativeStatusShapes[status]} />
+      {initiativeStatusNames[status]}
+    </span>
+  );
+}
+
 function Owner({ row }: { row: InitiativeListRow }) {
   if (!row.initiative.owner_id || !row.ownerName) return muted('No owner');
   return (
@@ -168,7 +178,9 @@ function Row({ workspace, row }: { workspace: string; row: InitiativeListRow }) 
       <th scope="row" className={cx(cell, 'text-left font-normal')}>
         <Name workspace={workspace} row={row} />
       </th>
-      <td className={cell}>{initiativeStatusNames[initiative.status]}</td>
+      <td className={cell}>
+        <Status status={initiative.status} />
+      </td>
       <td className={cell}>
         <Owner row={row} />
       </td>
@@ -198,7 +210,7 @@ function PhoneRow({ workspace, row }: { workspace: string; row: InitiativeListRo
           indents[row.depth] || 'pl-24',
         )}
       >
-        <span>{initiativeStatusNames[initiative.status]}</span>
+        <Status status={initiative.status} />
         {row.ownerName && <Owner row={row} />}
         <span>
           {row.projects} {row.projects === 1 ? 'project' : 'projects'}

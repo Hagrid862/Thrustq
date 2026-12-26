@@ -142,7 +142,8 @@ function Initiative({
                   </Link>
                 </li>
               )}
-              <li className="flex min-w-0 items-baseline">
+              {/* A phone has no room for it beside the buttons, and the heading right under says it in full. */}
+              <li className="flex min-w-0 items-baseline max-md:hidden">
                 <span aria-hidden className={headerCrumbSlash}>
                   /
                 </span>

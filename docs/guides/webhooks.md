@@ -159,7 +159,7 @@ After you rotate a secret, the old one stops signing **at once**: the next attem
 
 ## The test event, redelivery and the log
 
-An owner can send a **test event** from the settings page (**Webhooks** in the workspace menu), and **redeliver** an entry of the log. Both go through the same path as any event: the request is signed, it has the same headers, it is made within about 10 seconds, and it goes through the SSRF guard below on the resolved address.
+An owner can send a **test event** from the settings page (**Settings** → **Webhooks**), and **redeliver** an entry of the log. Both go through the same path as any event: the request is signed, it has the same headers, it is made within about 10 seconds, and it goes through the SSRF guard below on the resolved address.
 
 - **`ping`** is the test event: `Thrustq-Event: ping`, and a body of the same shape with `"type": "ping"` and `"data": { "webhook_id": "…" }`. It holds no workspace data. Answer `2xx` like any other.
 - **A redelivery** is the event of a log entry sent again: the **same `id` in the body** (so a receiver that deduplicates on it sees a repeat, as with a retry), a new `Thrustq-Delivery`, and the payload as it is **now**.

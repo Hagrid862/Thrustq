@@ -1,7 +1,7 @@
 /**
  * Whether the single-key shortcuts (`C`, `/`, `J`, `S`, …) work (WCAG 2.1.4, Character Key Shortcuts: a key without a
- * modifier can be pressed by accident, above all with voice control). On unless the person turns them off in the
- * workspace menu; kept per browser in `localStorage`, like the other things that are about this keyboard and screen.
+ * modifier can be pressed by accident, above all with voice control). On unless the person turns them off on the
+ * Preferences page or in the shortcut sheet; kept per browser in `localStorage`, like the other things that are about this keyboard and screen.
  */
 const KEY = 'thrustq-single-key-shortcuts';
 

@@ -370,7 +370,7 @@ flowchart LR
 
 ### F15. Remove a member
 
-**Actor:** owner. **Trigger:** member list in `[WS-MEMBERS]` (workspace menu → "Members"), `[TEAM-SETTINGS]` or `[PROJECT-SETTINGS]` → "Remove".
+**Actor:** owner. **Trigger:** member list in `[WS-MEMBERS]` (Settings → "Members"), `[TEAM-SETTINGS]` or `[PROJECT-SETTINGS]` → "Remove".
 
 1. Confirm dialog shows the impact: "Ana will lose access to 3 private projects. 12 issues assigned to Ana will be unassigned."
 2. Confirm. Effect by scope:
@@ -540,8 +540,8 @@ Derived from the flows above. "Proto" is the Figma prototype issue that should c
 | `[WS-CREATE]` | First run: name the workspace | F1 | #29 |
 | `[INVITE]` | Invite dialog: emails, copy link, scope explanation | F2 | #29 |
 | `[INVITE-ACCEPT]` | Accept invitation: valid, expired / revoked, wrong account, blocked | F3 | #29 |
-| `[WS-MEMBERS]` | Workspace members: list, roles, pending invitations, remove. Opened from the workspace menu → "Members" | F2, F15 | #29 |
-| `[PROFILE]` | Your display name. Opened from the workspace menu → "Profile". Not prototyped (#585) | | _none yet_ |
+| `[WS-MEMBERS]` | Workspace members: list, roles, pending invitations, remove. Opened from Settings → "Members" | F2, F15 | #29 |
+| `[PROFILE]` | Your display name. Opened from Settings → "Profile". Not prototyped (#585) | | _none yet_ |
 | `[TEAM-CREATE]` / `[TEAM-SETTINGS]` | Create team, team members | F4, F15 | #29 |
 | `[PROJECT-CREATE]` / `[PROJECT-SETTINGS]` | Create project, access toggle, members | F5, F15 | #29 |
 | Confirm dialog | Impact confirmations: access change, move, remove member, delete comment, discard issue, delete view, archive, sign out offline | F5, F6, F13, F14, F15, F19, F20, F21 | #22, #24, #29 |
@@ -588,5 +588,5 @@ Settled in [ADR 0002](../architecture/decisions/0002-offline-and-sync-model.md).
 
 - Deleting issues: not in the Must list. Canceled covers it. Delete can come later.
 - Due dates, sub-issues and Activity on the issue: Should, with no flow of their own. They are fields and blocks of the issue view ([components](../design/components.md#issue-view-blocks-38-page-components-21604)).
-- Leaving and deleting a workspace: not prototyped. Built since (#700): "Leave workspace" in the workspace menu, and "Delete workspace" in workspace settings, with 14 days to take it back ([deletion](../architecture/data-model.md#deletion)).
+- Leaving and deleting a workspace: not prototyped. Built since (#700): "Leave workspace" on the Profile page, and "Delete workspace" in workspace settings, with 14 days to take it back ([deletion](../architecture/data-model.md#deletion)).
 - Allowlist management (who maintains it, where): an operator setting, not a product flow in the MVP.

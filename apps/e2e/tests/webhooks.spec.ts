@@ -42,7 +42,7 @@ test('an owner makes a webhook, copies its secret, sends a test event and reads 
   await expect(page.getByRole('button', { name: 'Acme Rockets' }).first()).toBeVisible();
   await guardAgainstMouse(page);
 
-  // The page, from Settings in the workspace menu, then the list of settings pages (owners only).
+  // The page, from Settings in the workspace menu, then the settings sidebar (Webhooks is for owners only).
   await press(page, 'Acme Rockets', 'button', true);
   await press(page, 'Settings', 'menuitem', true);
   await press(page, 'Webhooks', 'link', true);

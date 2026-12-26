@@ -6,7 +6,7 @@ An owner can download everything in their workspace as one JSON file, so their d
 
 ## How to get it
 
-- **In the app:** Settings (workspace menu, owners only) → **Export data**. The browser saves the file as `{workspace-slug}-export-{YYYY-MM-DD}.json`. It needs a connection.
+- **In the app:** Settings → **General** (owners only) → **Export data**. The browser saves the file as `{workspace-slug}-export-{YYYY-MM-DD}.json`. It needs a connection.
 - **From a script:** `GET /api/workspaces/{workspaceId}/export` with the session cookie.
 
 | Answer | When |

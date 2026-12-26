@@ -3,7 +3,7 @@ import { NotificationPreferencesPage } from '../../../../../components/notificat
 
 export const metadata: Metadata = { title: 'Notifications · Thrustq' };
 
-/** The person's own notification switches for this workspace (#442), opened from the workspace menu. Any member sees it. */
+/** The person's own notification switches for this workspace (#442), a page of Settings. Any member sees it. */
 export default function Page() {
   return <NotificationPreferencesPage />;
 }

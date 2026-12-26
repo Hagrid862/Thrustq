@@ -42,7 +42,7 @@ function Keys({ row }: { row: SheetRow }) {
 }
 
 /**
- * The shortcut sheet (`?`, "Keyboard shortcuts" in the workspace menu and the command menu, #699): every shortcut of
+ * The shortcut sheet (`?`, "Show all shortcuts" on the Preferences page and the command menu, #699): every shortcut of
  * the table, narrowed by typing, and the switch for the single-key ones (WCAG 2.1.4), on unless turned off. The switch
  * applies at once and is kept in this browser (`lib/shortcuts/preference.ts`).
  */

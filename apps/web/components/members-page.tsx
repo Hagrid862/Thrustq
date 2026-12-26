@@ -46,7 +46,7 @@ function InviteButton({ place = 'header' }: { place?: 'header' | 'empty' }) {
 }
 
 /**
- * The workspace members page, `[WS-MEMBERS]` (F15, #95), opened from the workspace menu. The list is the synced
+ * The workspace members page, `[WS-MEMBERS]` (F15, #95), a page of Settings. The list is the synced
  * `workspace_member` and `user` rows, so it shows at once and offline. An owner or admin changes a role from the role button or
  * "⋯" and removes someone behind the impact dialog; both are online mutations, so offline they are disabled with
  * "Needs a connection" and the row shows the new role only after the server applied it. The last owner can be neither

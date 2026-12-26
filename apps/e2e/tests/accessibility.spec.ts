@@ -285,6 +285,8 @@ test('the screens of a workspace have no serious or critical axe findings', asyn
   await page.getByRole('button', { name: 'Done' }).click();
   await expect(page.getByRole('table', { name: 'Your tokens' })).toBeVisible();
   await expectNoSeriousAxeViolations(page, 'API tokens: with a token');
+  // Settings has a sidebar of its own: back to the app for the app's.
+  await page.getByRole('link', { name: 'Back to app' }).click();
   await page.getByRole('link', { name: 'Project settings of Triage' }).click();
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
   await expectNoSeriousAxeViolations(page, 'Project settings');
@@ -292,6 +294,7 @@ test('the screens of a workspace have no serious or critical axe findings', asyn
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
   await expectNoSeriousAxeViolations(page, 'Team settings');
 
+  await page.getByRole('link', { name: 'Back to app' }).click();
   await page.getByRole('button', { name: 'Invite people' }).click();
   await expect(page.getByRole('dialog')).toBeVisible();
   await expectNoSeriousAxeViolations(page, 'Invite people');

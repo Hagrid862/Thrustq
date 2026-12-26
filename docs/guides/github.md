@@ -6,7 +6,7 @@ Pull requests and commits of your repositories link to issues and move their sta
 
 Only an owner can.
 
-1. In Thrustq, open the workspace menu, then **Integrations**, then **Connect GitHub**. You get the **payload URL** and the **secret**. The secret is shown this once.
+1. In Thrustq, open **Settings** → **Integrations**, then **Connect GitHub**. You get the **payload URL** and the **secret**. The secret is shown this once.
 2. In the repository on GitHub, open **Settings → Webhooks → Add webhook**:
    - **Payload URL:** the URL from step 1.
    - **Content type:** `application/json` (`application/x-www-form-urlencoded` works too).

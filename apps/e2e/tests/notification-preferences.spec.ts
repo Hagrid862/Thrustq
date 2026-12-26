@@ -7,7 +7,7 @@ import { pullAndWait } from '../support/pull';
 import { twoPeople } from '../support/workspace-setup';
 
 // Subscribe and the notification preferences (P7, P11, #442). Ada made an issue, so she is subscribed to it. She opens
-// "Notifications" from the workspace menu with the keyboard and turns the in-app switch of new comments off (their
+// "Notifications" through Settings in the workspace menu with the keyboard and turns the in-app switch of new comments off (their
 // email switch is off by default, so both are off). Ben comments: after a pull Ada has no unread notification, and
 // when she turns the switch back on there is still none, so the server made nothing (not just the Inbox hiding it).
 // Then she unsubscribes in the issue header and subscribes again from `⌘K`, each time with Ben commenting in between.
@@ -53,12 +53,15 @@ test('subscribing and the notification switches decide who is told, from the key
   // The sidebar's link: an issue opened from a notification has an "Inbox" crumb too.
   const inbox = ada.getByRole('navigation', { name: 'Sidebar' }).getByRole('link', { name: /^Inbox/ });
 
-  // The page, from the workspace menu: the trigger, "Your account", then "Notifications" (no mouse).
+  // The page, from the workspace menu: the trigger, "Settings", then "Notifications" in the settings sidebar (no mouse).
   await ada.getByRole('button', { name: 'Acme Rockets', exact: true }).focus();
   await ada.keyboard.press('Enter');
-  await ada.getByRole('menuitem', { name: 'Your account' }).focus();
-  await ada.keyboard.press('ArrowRight');
-  await ada.getByRole('menuitem', { name: 'Notifications' }).focus();
+  await ada.getByRole('menuitem', { name: 'Settings', exact: true }).focus();
+  await ada.keyboard.press('Enter');
+  const settingsPages = ada.getByRole('navigation', { name: 'Settings pages' });
+  // Focus follows into the sidebar that took the app's place.
+  await expect(settingsPages.getByRole('link', { name: 'General' })).toBeFocused();
+  await settingsPages.getByRole('link', { name: 'Notifications' }).focus();
   await ada.keyboard.press('Enter');
   await expect(ada).toHaveURL(/\/acme-rockets\/settings\/notifications$/);
   await expect(ada.getByRole('heading', { level: 1, name: 'Notifications' })).toBeVisible();
@@ -77,12 +80,20 @@ test('subscribing and the notification switches decide who is told, from the key
   await expect(switchOf(ada, 'Mentions', 'Email')).not.toBeChecked();
   await expectNoSeriousAxeViolations(ada, 'Notifications: some off');
 
-  // Ben comments; Ada pulls it. Nothing for her, and still nothing when the switch is back on: none was made.
+  // Ben comments; Ada pulls it. Nothing for her, and still nothing when the switch is back on: none was made. The
+  // Inbox is in the app's sidebar, so she goes back to it to look.
   await comment(ben, 'ACM-1', 'First comment');
+  const back = ada.getByRole('link', { name: 'Back to app' });
+  await back.focus();
+  await ada.keyboard.press('Enter');
   await pullAndWait(ada);
   await expect(inbox).toHaveAccessibleName('Inbox');
+  await runCommand(ada, 'go to notifications');
+  await expect(ada).toHaveURL(/\/acme-rockets\/settings\/notifications$/);
   await press(ada, 'New comments', 'In-app');
   await expect(switchOf(ada, 'New comments', 'In-app')).toBeChecked();
+  await back.focus();
+  await ada.keyboard.press('Enter');
   await pullAndWait(ada);
   await expect(inbox).toHaveAccessibleName('Inbox');
 

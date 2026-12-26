@@ -3,7 +3,7 @@ import { SessionsPage } from '../../../../../components/sessions-page';
 
 export const metadata: Metadata = { title: 'Sessions · Thrustq' };
 
-/** Where the person is signed in (#700), opened from the workspace menu. Any member sees it: the sessions are theirs. */
+/** Where the person is signed in (#700), a page of Settings. Any member sees it: the sessions are theirs. */
 export default function Page() {
   return <SessionsPage />;
 }

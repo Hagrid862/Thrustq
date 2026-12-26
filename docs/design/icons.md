@@ -138,10 +138,10 @@ Every icon used in the Figma components. All Tabler names were checked against `
 | `icon/notifications` | Inbox (sidebar, `⌘K`) | `bell` (`IconBell`) | `bell` | Not `inbox`: that icon is the Triage project's. Not in Figma (#436), SF Symbol to verify |
 | `icon/subscribe` | Subscribe (issue header, `⌘K`) | `bell` (`IconBell`) | `bell` | The same bell as the Inbox: it is the action, not a place. Not in Figma (#442) |
 | `icon/unsubscribe` | Unsubscribe (issue header, `⌘K`) | `bell-off` (`IconBellOff`) | `bell.slash` | Not in Figma (#442), SF Symbol to verify |
-| `icon/notification-settings` | Notifications (workspace menu) | `bell-cog` (`IconBellCog`) | `bell.badge` | A bell with a cog, to tell it from the Inbox. Not in Figma (#442), SF Symbol to verify |
-| `icon/profile` | Profile (workspace menu) | `user-edit` (`IconUserEdit`) | `person.text.rectangle` | A person with a pencil, to tell it from My issues and Members. Not in Figma (#585), SF Symbol to verify |
-| `icon/webhook` | Webhooks (workspace menu, owners) | `webhook` (`IconWebhook`) | `point.3.connected.trianglepath.dotted` | Not in Figma (#446), SF Symbol to verify |
-| `icon/theme` | Theme (workspace menu), "Change theme…" (`⌘K`) | `sun-moon` (`IconSunMoon`) | `circle.lefthalf.filled` | Not in Figma (#699), SF Symbol to verify |
+| `icon/notification-settings` | Notifications (settings sidebar) | `bell-cog` (`IconBellCog`) | `bell.badge` | A bell with a cog, to tell it from the Inbox. Not in Figma (#442), SF Symbol to verify |
+| `icon/profile` | Profile (settings sidebar) | `user-edit` (`IconUserEdit`) | `person.text.rectangle` | A person with a pencil, to tell it from My issues and Members. Not in Figma (#585), SF Symbol to verify |
+| `icon/webhook` | Webhooks (settings sidebar, owners) | `webhook` (`IconWebhook`) | `point.3.connected.trianglepath.dotted` | Not in Figma (#446), SF Symbol to verify |
+| `icon/theme` | "Change theme…" (`⌘K`) | `sun-moon` (`IconSunMoon`) | `circle.lefthalf.filled` | Not in Figma (#699), SF Symbol to verify |
 | `icon/theme/*` (3) | The choices Light, Dark and System | `sun`, `moon`, `device-desktop` (`IconSun`, `IconMoon`, `IconDeviceDesktop`) | `sun.max`, `moon`, `desktopcomputer` | Not in Figma (#699), SF Symbol to verify |
 | `icon/invite` | Invite people | `user-plus` (`IconUserPlus`) | `person.badge.plus` | |
 | `icon/more` | More menu, the issue view's "⋯" | `dots` (`IconDots`) | `ellipsis` | |
@@ -156,7 +156,7 @@ Every icon used in the Figma components. All Tabler names were checked against `
 | `icon/chevron-left` | Back (phone screens) | `chevron-left` (`IconChevronLeft`) | `chevron.left` | `23:44026`. Same check |
 | `icon/user-minus` | Remove a member (member menu, danger tone) | `user-minus` (`IconUserMinus`) | `person.badge.minus` | `7:4562`; shown in `danger/text` on the destructive item |
 | `icon/copy` | Copy issue ID | `copy` (`IconCopy`) | `doc.on.doc` | `7:4564` |
-| `icon/users` | Members (workspace menu) | `users` (`IconUsers`) | `person.2` | `15:7757`. Added 2026-12-07; Tabler `users` checked on jsDelivr (3.55.0) |
+| `icon/users` | Members (settings sidebar) | `users` (`IconUsers`) | `person.2` | `15:7757`. Added 2026-12-07; Tabler `users` checked on jsDelivr (3.55.0) |
 | `icon/link` | Copy link | `link` (`IconLink`) | `link` | `15:7758`. Added 2026-12-07; checked on jsDelivr (3.55.0) |
 | `icon/sparkles` | Copy prompt (menu, `⌘K`, issue header button) | `sparkles` (`IconSparkles`) | `sparkles` | `15:7759`. Added 2026-12-07; checked on jsDelivr (3.55.0) |
 | `icon/calendar` | Due date (board card details, issue properties) | `calendar` (`IconCalendar`) | `calendar` | `15:7760`. Added 2026-12-07; checked on jsDelivr (3.55.0). Drawn at 14 px on cards |

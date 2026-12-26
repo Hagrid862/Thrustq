@@ -16,7 +16,7 @@ A **label group** is a named set of labels, for example `Type` with `Bug`, `Feat
 
 ## The Labels page
 
-In the workspace menu, and in `⌘K` as **Go to Labels** (`/{workspace}/labels`). It lists the groups with their labels, then the labels in no group, with how many issues have each. The count is of the issues the person can see, archived ones included.
+A page of Settings (under "Workspace"), and in `⌘K` as **Go to Labels** (`/{workspace}/labels`). It lists the groups with their labels, then the labels in no group, with how many issues have each. The count is of the issues the person can see, archived ones included.
 
 | Change | Who |
 | --- | --- |

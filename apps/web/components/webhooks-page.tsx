@@ -13,7 +13,6 @@ import {
 } from '@tabler/icons-react';
 import { WEBHOOK_EDITOR_NOT_OWNER_REASON, type Webhook } from '@thrustq/shared';
 import { useEffect, useRef, useState } from 'react';
-import { cx } from '../lib/cx';
 import { useStoreStatus, useTeams, useUser, useWorkspaceRole } from '../lib/store';
 import { personLabel } from '../lib/store/query';
 import { useSyncIdentity, useSyncStatus } from '../lib/sync/provider';
@@ -132,10 +131,6 @@ function Webhooks({ userId }: { userId: string }) {
       />
       <ShellContent>
         <SettingsLayout page="webhooks">
-          <p className="m-0 max-w-560 text-reading text-text-secondary">
-            A webhook sends a signed request to an address of yours, or a message to a Slack, Discord or Teams channel,
-            when something happens in the workspace, or in one team. It sees what the owner who made it sees.
-          </p>
           <WebhookList
             state={state}
             userId={userId}
@@ -181,57 +176,59 @@ function WebhookList({
   onRotate: (webhook: Webhook, event: ClickFrom) => void;
 }) {
   const rows = useFocusAfterRemoval(state.status === 'ready' ? state.webhooks.map((webhook) => webhook.id) : null);
-  if (state.status === 'loading') return <p className="m-0 py-8 text-small text-text-tertiary">Loading…</p>;
-  if (state.status === 'failed') {
-    return (
-      <EmptyBody icon={IconAlertTriangle} sentence="Couldn’t load the webhooks" hint="Try again in a moment.">
-        <Button onClick={onRetry}>Try again</Button>
-      </EmptyBody>
-    );
-  }
-  if (state.webhooks.length === 0) {
-    return (
-      // Centred on both axes in what the intro leaves, like the other empty states.
-      <EmptyBody
-        icon={IconWebhook}
-        sentence="No webhooks yet"
-        hint="Create one to have Thrustq call your server when an issue or a comment changes."
-        className="flex-1"
-      >
-        <div className="flex items-center gap-12">
-          <Button type="button" variant="primary" icon={IconPlus} onClick={onCreate}>
-            Create webhook
-          </Button>
-          <a
-            href={GUIDE_URL}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="rounded-4 text-small text-accent-text underline outline-offset-2 focus-visible:outline-2 focus-visible:outline-accent-focus focus-visible:outline-solid"
-          >
-            How webhooks work
-          </a>
-        </div>
-      </EmptyBody>
-    );
-  }
   return (
     <div className={settingsSurface}>
-      <h2 className={cx(sectionHeading, 'px-16 pt-16')}>Webhooks</h2>
-      <ul aria-label="Webhooks" onFocus={rows.onFocus} className="m-0 flex list-none flex-col p-0">
-        {state.webhooks.map((webhook) => (
-          <WebhookItem
-            key={webhook.id}
-            webhook={webhook}
-            userId={userId}
-            onChanged={onChanged}
-            // What "Try again" does: the list is read anew.
-            onStale={onRetry}
-            onRemoved={() => onRemoved(webhook.id)}
-            onEdit={(event) => onEdit(webhook, event)}
-            onRotate={(event) => onRotate(webhook, event)}
-          />
-        ))}
-      </ul>
+      <div className="flex flex-col gap-8 px-16 pt-16">
+        <h2 className={sectionHeading}>Webhooks</h2>
+        <p className="m-0 max-w-480 text-body text-text-secondary">
+          A webhook sends a signed request to an address of yours, or a message to a Slack, Discord or Teams channel,
+          when something happens in the workspace, or in one team. It sees what the owner who made it sees.
+        </p>
+      </div>
+      {state.status === 'loading' && <p className="m-0 p-16 text-small text-text-tertiary">Loading…</p>}
+      {state.status === 'failed' && (
+        <EmptyBody icon={IconAlertTriangle} sentence="Couldn’t load the webhooks" hint="Try again in a moment.">
+          <Button onClick={onRetry}>Try again</Button>
+        </EmptyBody>
+      )}
+      {state.status === 'ready' && state.webhooks.length === 0 && (
+        <EmptyBody
+          icon={IconWebhook}
+          sentence="No webhooks yet"
+          hint="Create one to have Thrustq call your server when an issue or a comment changes."
+        >
+          <div className="flex items-center gap-12">
+            <Button type="button" variant="primary" icon={IconPlus} onClick={onCreate}>
+              Create webhook
+            </Button>
+            <a
+              href={GUIDE_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="rounded-4 text-small text-accent-text underline outline-offset-2 focus-visible:outline-2 focus-visible:outline-accent-focus focus-visible:outline-solid"
+            >
+              How webhooks work
+            </a>
+          </div>
+        </EmptyBody>
+      )}
+      {state.status === 'ready' && state.webhooks.length > 0 && (
+        <ul aria-label="Webhooks" onFocus={rows.onFocus} className="m-0 flex list-none flex-col p-0">
+          {state.webhooks.map((webhook) => (
+            <WebhookItem
+              key={webhook.id}
+              webhook={webhook}
+              userId={userId}
+              onChanged={onChanged}
+              // What "Try again" does: the list is read anew.
+              onStale={onRetry}
+              onRemoved={() => onRemoved(webhook.id)}
+              onEdit={(event) => onEdit(webhook, event)}
+              onRotate={(event) => onRotate(webhook, event)}
+            />
+          ))}
+        </ul>
+      )}
     </div>
   );
 }

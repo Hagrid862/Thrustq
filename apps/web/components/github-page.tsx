@@ -1,6 +1,5 @@
 'use client';
 
-import { IconBrandGithub, IconBrandGitlab, IconGitBranch } from '@tabler/icons-react';
 import {
   DEFAULT_GIT_BRANCH_FORMAT,
   type GithubIntegration,
@@ -176,9 +175,9 @@ function Connection() {
   if (!integration) {
     return (
       <section aria-label="Connection" className={cx(integrationCard, 'flex flex-col items-start gap-12')}>
-        <IntegrationHeading icon={IconBrandGithub} name="GitHub and GitLab" status="Not connected" />
+        <IntegrationHeading name="GitHub and GitLab" status="Not connected" />
         {intro}
-        <Button type="button" aria-disabled={busy || undefined} onClick={() => void connect()}>
+        <Button type="button" variant="primary" aria-disabled={busy || undefined} onClick={() => void connect()}>
           Connect GitHub
         </Button>
       </section>
@@ -188,7 +187,7 @@ function Connection() {
     // GitHub, GitLab and what holds for both, each on its card like the page's other integrations.
     <section aria-label="Connection" className="flex flex-col gap-16">
       <div className={cx(integrationCard, 'flex flex-col gap-16')}>
-        <IntegrationHeading icon={IconBrandGithub} name="GitHub" status={integration.paused ? 'Paused' : 'Connected'} />
+        <IntegrationHeading name="GitHub" status={integration.paused ? 'Paused' : 'Connected'} />
         {intro}
         {integration.paused && (
           <p role="alert" className="m-0 max-w-560 text-small text-danger-text">
@@ -210,7 +209,7 @@ function Connection() {
         </ol>
       </div>
       <div className={cx(integrationCard, 'flex flex-col gap-16')}>
-        <IntegrationHeading icon={IconBrandGitlab} name="GitLab" />
+        <IntegrationHeading name="GitLab" />
         <p className="m-0 max-w-560 text-body text-text-secondary">
           For merge requests, add a webhook in the GitLab project or group with this URL and the secret token, for push
           events and merge request events.{' '}
@@ -325,31 +324,39 @@ function BranchFormat() {
       aria-label="Branch name format"
       className={cx(integrationCard, 'flex flex-col items-start gap-12')}
     >
-      <IntegrationHeading icon={IconGitBranch} name="Branch names" />
+      <IntegrationHeading name="Branch names" />
       <Field
         label="Branch name format"
         hint={`Used by “Copy git branch name”. {username}, {key} and {title}; the default is ${DEFAULT_GIT_BRANCH_FORMAT}.`}
         error={problem}
-        className="w-full"
+        className="w-480 max-w-full"
       >
-        <TextInput
-          value={value}
-          autoComplete="off"
-          spellCheck={false}
-          onChange={(event) => {
-            setTyped(event.target.value);
-            setProblem(undefined);
-          }}
-        />
+        {/* The field-and-Save pattern of the other settings (`RenameForm`). */}
+        <div className="flex items-center gap-8">
+          <TextInput
+            value={value}
+            autoComplete="off"
+            spellCheck={false}
+            onChange={(event) => {
+              setTyped(event.target.value);
+              setProblem(undefined);
+            }}
+            className="min-w-0 flex-1"
+          />
+          <Button
+            type="submit"
+            className="min-h-input shrink-0 max-md:h-44"
+            aria-disabled={pending || !online || undefined}
+          >
+            {pending ? 'Saving…' : 'Save'}
+          </Button>
+        </div>
       </Field>
       {parsed.success && (
         <p className="m-0 text-small text-text-secondary [overflow-wrap:anywhere]">
           Example: <code className="font-mono">{gitBranchName(parsed.data, SAMPLE)}</code>
         </p>
       )}
-      <Button type="submit" variant="secondary" aria-disabled={pending || !online || undefined}>
-        {pending ? 'Saving…' : 'Save'}
-      </Button>
     </form>
   );
 }

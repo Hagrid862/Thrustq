@@ -1,6 +1,5 @@
 'use client';
 
-import { IconBug } from '@tabler/icons-react';
 import type { SentryIntegration } from '@thrustq/shared';
 import { type FormEvent, useEffect, useState } from 'react';
 import { cx } from '../lib/cx';
@@ -46,7 +45,6 @@ export function SentryConnection() {
   return (
     <section aria-label="Sentry" className={cx(integrationCard, 'flex flex-col items-start gap-12')}>
       <IntegrationHeading
-        icon={IconBug}
         name="Sentry"
         status={
           state.status === 'ready' &&
@@ -206,7 +204,7 @@ function SentryForm({
         </p>
       )}
       <div className="flex flex-wrap items-center gap-8">
-        <Button type="submit" variant="secondary" aria-disabled={busy || undefined}>
+        <Button type="submit" variant={integration ? 'secondary' : 'primary'} aria-disabled={busy || undefined}>
           {integration ? 'Save Sentry settings' : 'Connect Sentry'}
         </Button>
         {integration && (

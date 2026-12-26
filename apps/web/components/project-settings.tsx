@@ -39,7 +39,6 @@ import { RemoveProjectMemberDialog } from './remove-project-member-dialog';
 import { RenameForm } from './rename-form';
 import { sectionHeading } from './section-heading';
 import { SegmentedControl } from './segmented-control';
-import { SettingRow } from './setting-row';
 import { SettingsBreadcrumb } from './settings-breadcrumb';
 import { SettingsLayout, settingsSection } from './settings-layout';
 import { AddMemberButton, SettingsMemberRow } from './settings-members';
@@ -258,11 +257,13 @@ function ProjectSettingsPage({ workspaceId, project }: { workspaceId: string; pr
   const removingName = removing ? nameOf(removing.userId) : '';
   const rows = useFocusAfterRemoval(members.map((user) => user.id));
 
+  // The Triage project's access is fixed and it can't be archived: one card says both.
+  const fixed = triage && !archived;
   const sections = [
     { id: 'project-general', label: 'General' },
-    { id: 'project-access', label: 'Access' },
+    { id: 'project-access', label: fixed ? 'Access and archive' : 'Access' },
     ...(isPrivate && !triage ? [{ id: 'project-members', label: 'Members' }] : []),
-    { id: 'project-archive', label: 'Archive' },
+    ...(fixed ? [] : [{ id: 'project-archive', label: 'Archive' }]),
   ];
 
   return (
@@ -278,7 +279,7 @@ function ProjectSettingsPage({ workspaceId, project }: { workspaceId: string; pr
         }
       />
       <ShellContent>
-        <SettingsLayout sections={sections}>
+        <SettingsLayout sectionsTitle="Project" sections={sections}>
           <div id="project-general" className={cx(settingsSection, 'gap-16')}>
             <h2 className={sectionHeading}>General</h2>
             <RenameForm
@@ -292,12 +293,13 @@ function ProjectSettingsPage({ workspaceId, project }: { workspaceId: string; pr
               renamedToast="Project renamed"
             />
             {/* Fixed at creation (D15), so it is text and no field. */}
-            <SettingRow
-              label="Prefix"
-              hint={`Starts every issue ID, like ${project.prefix}-1. It can't be changed after the project is created.`}
-            >
-              <span className="shrink-0 text-body text-text-primary">{project.prefix}</span>
-            </SettingRow>
+            <div className="flex flex-col gap-6">
+              <span className="text-small-medium text-text-secondary">Prefix</span>
+              <span className="text-body text-text-primary">{project.prefix}</span>
+              <p className="m-0 text-small text-text-tertiary">
+                Starts every issue ID, like {project.prefix}-1. It can't be changed after the project is created.
+              </p>
+            </div>
           </div>
 
           <section
@@ -307,13 +309,16 @@ function ProjectSettingsPage({ workspaceId, project }: { workspaceId: string; pr
           >
             <div className="flex items-center justify-between gap-12">
               <h2 id="project-access-heading" className={sectionHeading}>
-                Access
+                {fixed ? 'Access and archive' : 'Access'}
               </h2>
             </div>
             {triage ? (
-              <p className="text-body text-text-secondary">
-                The Triage project is always public. Everyone in {teamName} can see it.
-              </p>
+              <>
+                <p className="text-body text-text-secondary">
+                  The Triage project is always public. Everyone in {teamName} can see it.
+                </p>
+                {fixed && <p className="text-body text-text-secondary">The Triage project can’t be archived.</p>}
+              </>
             ) : (
               <div className="flex flex-col gap-8">
                 <p className="text-body text-text-secondary">
@@ -392,58 +397,58 @@ function ProjectSettingsPage({ workspaceId, project }: { workspaceId: string; pr
               )}
             </section>
           )}
-          <section
-            id="project-archive"
-            aria-labelledby="project-archive-heading"
-            className={cx(settingsSection, 'gap-8')}
-          >
-            <div className="flex items-center justify-between gap-12">
-              <h2 id="project-archive-heading" className={sectionHeading}>
-                Archive
-              </h2>
-            </div>
-            {archived ? (
-              <div className="flex flex-col items-start gap-8">
-                <p className="text-body text-text-secondary">
-                  This project is archived. It is hidden from navigation and read-only. Its issues keep their status.
-                </p>
-                <div className="flex items-center gap-12">
-                  <Button aria-disabled={unavailable !== null ? true : undefined} onClick={() => void unarchive()}>
-                    Unarchive project
-                  </Button>
-                  {unavailable && (
-                    <Tooltip label={unavailable}>
-                      <p className="text-small text-text-tertiary">{unavailable}</p>
-                    </Tooltip>
-                  )}
-                </div>
+          {!fixed && (
+            <section
+              id="project-archive"
+              aria-labelledby="project-archive-heading"
+              className={cx(settingsSection, 'gap-8')}
+            >
+              <div className="flex items-center justify-between gap-12">
+                <h2 id="project-archive-heading" className={sectionHeading}>
+                  Archive
+                </h2>
               </div>
-            ) : triage ? (
-              <p className="text-body text-text-secondary">The Triage project can’t be archived.</p>
-            ) : (
-              <div className="flex flex-col items-start gap-8">
-                <p className="text-body text-text-secondary">
-                  Hides the project from navigation and makes it read-only. Only an owner or admin can archive it.
-                </p>
-                <div className="flex items-center gap-12">
-                  <Button
-                    ref={archiveButton}
-                    // Takes the project away, so its words are red; it asks first.
-                    className="text-danger-text!"
-                    aria-disabled={unavailable !== null ? true : undefined}
-                    onClick={() => setFlow({ kind: 'archive' })}
-                  >
-                    Archive project
-                  </Button>
-                  {unavailable && (
-                    <Tooltip label={unavailable}>
-                      <p className="text-small text-text-tertiary">{unavailable}</p>
-                    </Tooltip>
-                  )}
+              {archived ? (
+                <div className="flex flex-col items-start gap-8">
+                  <p className="text-body text-text-secondary">
+                    This project is archived. It is hidden from navigation and read-only. Its issues keep their status.
+                  </p>
+                  <div className="flex items-center gap-12">
+                    <Button aria-disabled={unavailable !== null ? true : undefined} onClick={() => void unarchive()}>
+                      Unarchive project
+                    </Button>
+                    {unavailable && (
+                      <Tooltip label={unavailable}>
+                        <p className="text-small text-text-tertiary">{unavailable}</p>
+                      </Tooltip>
+                    )}
+                  </div>
                 </div>
-              </div>
-            )}
-          </section>
+              ) : (
+                <div className="flex flex-col items-start gap-8">
+                  <p className="text-body text-text-secondary">
+                    Hides the project from navigation and makes it read-only. Only an owner or admin can archive it.
+                  </p>
+                  <div className="flex items-center gap-12">
+                    <Button
+                      ref={archiveButton}
+                      // Takes the project away, so its words are red; it asks first.
+                      className="text-danger-text!"
+                      aria-disabled={unavailable !== null ? true : undefined}
+                      onClick={() => setFlow({ kind: 'archive' })}
+                    >
+                      Archive project
+                    </Button>
+                    {unavailable && (
+                      <Tooltip label={unavailable}>
+                        <p className="text-small text-text-tertiary">{unavailable}</p>
+                      </Tooltip>
+                    )}
+                  </div>
+                </div>
+              )}
+            </section>
+          )}
         </SettingsLayout>
       </ShellContent>
 

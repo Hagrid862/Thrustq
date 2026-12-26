@@ -933,6 +933,8 @@ describe('WebhooksPage', () => {
       expect(document.activeElement).toBe(within(box).getByRole('textbox', { name: 'URL' }));
       await user.keyboard(URL_A);
       await user.tab();
+      expect(document.activeElement).toBe(within(box).getByRole('button', { name: 'Select all issues events' }));
+      await user.tab();
       expect(document.activeElement).toBe(within(box).getByRole('checkbox', { name: /^Issue created/ }));
       await user.keyboard(' ');
       expect((document.activeElement as HTMLInputElement).checked).toBe(true);

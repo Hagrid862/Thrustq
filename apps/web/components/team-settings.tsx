@@ -213,7 +213,7 @@ function TeamSettingsPage({
         title={<SettingsBreadcrumb href={workspace ? routes.team(workspace, teamId) : null} name={name} page={TITLE} />}
       />
       <ShellContent>
-        <SettingsLayout sections={owner ? [...SECTIONS, GIT_SECTION] : SECTIONS}>
+        <SettingsLayout sectionsTitle="Team" sections={owner ? [...SECTIONS, GIT_SECTION] : SECTIONS}>
           <div id="team-general" className={settingsSection}>
             <h2 className={sectionHeading}>General</h2>
             <RenameForm

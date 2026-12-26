@@ -35,7 +35,7 @@ import { DropdownMenu } from './menu';
 import { scrimClass } from './overlay';
 import { sectionHeading } from './section-heading';
 import { SegmentedControl } from './segmented-control';
-import { SettingsLayout, settingsCard } from './settings-layout';
+import { SettingsLayout, settingsSurface } from './settings-layout';
 import { ShellContent } from './shell-content';
 import { ShellHeader } from './shell-header';
 import { TextInput, textControlEdge } from './text-input';
@@ -115,9 +115,6 @@ export function ApiTokensPage() {
       />
       <ShellContent>
         <SettingsLayout page="tokens">
-          <p className="m-0 max-w-560 text-reading text-text-secondary">
-            A token acts as you, in the workspace you make it in. Treat tokens like passwords.
-          </p>
           <TokenList
             state={state}
             onRetry={() => setAttempt((count) => count + 1)}
@@ -447,66 +444,67 @@ function TokenList({
   onCreate: () => void;
 }) {
   const rows = useFocusAfterRemoval(state.status === 'ready' ? state.tokens.map((token) => token.id) : null);
-  if (state.status === 'loading') return <p className="m-0 py-8 text-small text-text-tertiary">Loading…</p>;
-  if (state.status === 'failed') {
-    return (
-      <EmptyBody icon={IconAlertTriangle} sentence="Couldn’t load your tokens" hint="Try again in a moment.">
-        <Button onClick={onRetry}>Try again</Button>
-      </EmptyBody>
-    );
-  }
-  if (state.tokens.length === 0) {
-    return (
-      // Centred on both axes in what the intro leaves, like the other empty states.
-      <EmptyBody
-        icon={IconKey}
-        sentence="No API tokens yet"
-        hint="Create one to let a script or an AI agent use Thrustq as you."
-        className="flex-1"
-      >
-        <div className="flex items-center gap-12">
-          <Button type="button" variant="primary" icon={IconPlus} onClick={onCreate}>
-            Create token
-          </Button>
-          <a
-            href={GUIDE_URL}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="rounded-4 text-small text-accent-text underline outline-offset-2 focus-visible:outline-2 focus-visible:outline-accent-focus focus-visible:outline-solid"
-          >
-            How tokens work
-          </a>
-        </div>
-      </EmptyBody>
-    );
-  }
   return (
     // `relative`: the `sr-only` "Actions" heading is absolute, and would widen the page from outside this box.
-    <div className={cx(settingsCard, 'relative overflow-x-auto p-8 max-md:p-0')}>
-      <h2 className={cx(sectionHeading, 'px-8 pt-8 pb-8 max-md:px-16 max-md:pt-16')}>Your tokens</h2>
-      <table
-        role="table"
-        aria-label="Your tokens"
-        className={cx(listTableClass, 'whitespace-nowrap text-left max-md:block')}
-      >
-        <thead role="rowgroup" className="max-md:sr-only">
-          <tr role="row">
-            {['Name', 'Workspace', 'Access', 'Created', 'Last used', 'Expires'].map((heading) => (
-              <th key={heading} role="columnheader" scope="col" className={cx(listHeadClass, 'px-8')}>
-                {heading}
+    <div className={cx(settingsSurface, 'relative overflow-x-auto p-8 max-md:p-0')}>
+      <div className="flex flex-col gap-8 px-8 py-8 max-md:px-16 max-md:pt-16">
+        <h2 className={sectionHeading}>Your tokens</h2>
+        <p className="m-0 max-w-480 text-body text-text-secondary">
+          A token acts as you, in the workspace you make it in. Treat tokens like passwords.
+        </p>
+      </div>
+      {state.status === 'loading' && <p className="m-0 p-8 text-small text-text-tertiary max-md:px-16">Loading…</p>}
+      {state.status === 'failed' && (
+        <EmptyBody icon={IconAlertTriangle} sentence="Couldn’t load your tokens" hint="Try again in a moment.">
+          <Button onClick={onRetry}>Try again</Button>
+        </EmptyBody>
+      )}
+      {state.status === 'ready' && state.tokens.length === 0 && (
+        <EmptyBody
+          icon={IconKey}
+          sentence="No API tokens yet"
+          hint="Create one to let a script or an AI agent use Thrustq as you."
+        >
+          <div className="flex items-center gap-12">
+            <Button type="button" variant="primary" icon={IconPlus} onClick={onCreate}>
+              Create token
+            </Button>
+            <a
+              href={GUIDE_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="rounded-4 text-small text-accent-text underline outline-offset-2 focus-visible:outline-2 focus-visible:outline-accent-focus focus-visible:outline-solid"
+            >
+              How tokens work
+            </a>
+          </div>
+        </EmptyBody>
+      )}
+      {state.status === 'ready' && state.tokens.length > 0 && (
+        <table
+          role="table"
+          aria-label="Your tokens"
+          className={cx(listTableClass, 'whitespace-nowrap text-left max-md:block')}
+        >
+          <thead role="rowgroup" className="max-md:sr-only">
+            <tr role="row">
+              {['Name', 'Workspace', 'Access', 'Created', 'Last used', 'Expires'].map((heading) => (
+                <th key={heading} role="columnheader" scope="col" className={cx(listHeadClass, 'px-8')}>
+                  {heading}
+                </th>
+              ))}
+              <th role="columnheader" scope="col" className={cx(listHeadClass, 'px-8')}>
+                <span className="sr-only">Actions</span>
               </th>
+            </tr>
+          </thead>
+          <tbody role="rowgroup" onFocus={rows.onFocus} className="max-md:block">
+            {state.tokens.map((token) => (
+              <TokenRow key={token.id} token={token} onRevoked={() => onRevoked(token.id)} />
             ))}
-            <th role="columnheader" scope="col" className={cx(listHeadClass, 'px-8')}>
-              <span className="sr-only">Actions</span>
-            </th>
-          </tr>
-        </thead>
-        <tbody role="rowgroup" onFocus={rows.onFocus} className="max-md:block">
-          {state.tokens.map((token) => (
-            <TokenRow key={token.id} token={token} onRevoked={() => onRevoked(token.id)} />
-          ))}
-        </tbody>
-      </table>
+          </tbody>
+        </table>
+      )}
     </div>
   );
 }

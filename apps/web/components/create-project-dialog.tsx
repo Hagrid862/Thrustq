@@ -444,7 +444,8 @@ function CreateProjectForm({
         <Button
           type="submit"
           variant="primary"
-          aria-disabled={inert ? true : undefined}
+          // As "Create team" and "Send invitation": nothing to send without a name.
+          aria-disabled={inert || name.trim() === '' ? true : undefined}
           aria-busy={pending || undefined}
           aria-describedby={unavailable ? noteId : undefined}
         >

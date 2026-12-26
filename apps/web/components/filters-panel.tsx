@@ -186,7 +186,8 @@ function PanelContent({
           <SheetClose label="Close filters" onClick={onClose} />
         </SheetHeader>
       ) : (
-        <div className="flex h-36 shrink-0 items-center gap-8 pr-2 pl-8">
+        // Its title sits on the line of the page header's beside it.
+        <div className="flex h-40 shrink-0 items-center gap-8 pr-4 pl-8">
           <h2 className="m-0 min-w-0 flex-1 truncate text-header-title text-text-primary">Filters</h2>
           {clear}
           <IconButton
@@ -200,7 +201,7 @@ function PanelContent({
           />
         </div>
       )}
-      <div className="flex shrink-0 items-center gap-8 pr-8 pl-8 pb-4">
+      <div className="-mx-4 flex shrink-0 items-center gap-8 border-b border-border-default px-12 pt-4 pb-8">
         <SegmentedControl
           label="Match"
           options={MATCHES}
@@ -210,7 +211,7 @@ function PanelContent({
         />
       </div>
       {/* `relative`: the radios are `sr-only`, absolute, and would stretch the document from outside this box. */}
-      <div className="relative flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto">
+      <div className="relative flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto pt-4">
         {sections.map(({ field, options }, index) => (
           <FilterSection
             key={field}

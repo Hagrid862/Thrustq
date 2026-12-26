@@ -23,6 +23,7 @@ import { Avatar } from './avatar';
 import { Button } from './button';
 import { Icon } from './icon';
 import { IconButton } from './icon-button';
+import { listHeadClass } from './list-head';
 import { memberColumns } from './member-columns';
 import { DropdownMenu, type MenuItems } from './menu';
 import { sectionHeading } from './section-heading';
@@ -98,11 +99,8 @@ function InvitationRow({ invitation, unavailable }: { invitation: Invitation; un
   ];
 
   return (
-    // On a phone the address takes as many lines as it needs, over where it leads; the buttons stay at the end.
-    <li
-      data-row={invitation.id}
-      className="flex h-44 items-center gap-12 rounded-8 px-8 hover:bg-surface-hover max-md:h-auto max-md:min-h-48 max-md:py-8"
-    >
+    // As a member's row: on a phone the address takes as many lines as it needs, over where it leads and "Resend".
+    <li data-row={invitation.id} className={cx('h-44 rounded-8 px-8 hover:bg-surface-hover', memberColumns.row)}>
       {isEmail ? (
         <Avatar name={label} userId={invitation.id} size={18} />
       ) : (
@@ -129,7 +127,7 @@ function InvitationRow({ invitation, unavailable }: { invitation: Invitation; un
         {isEmail && (
           <Button
             size="small"
-            className="max-md:h-36 max-md:px-12"
+            className="max-md:mt-4 max-md:h-36 max-md:px-12"
             aria-label={`Resend the invitation to ${label}`}
             aria-disabled={unavailable !== null || busy ? true : undefined}
             aria-busy={busy || undefined}
@@ -139,7 +137,7 @@ function InvitationRow({ invitation, unavailable }: { invitation: Invitation; un
           </Button>
         )}
       </span>
-      <span className="flex w-24 shrink-0 justify-center max-md:w-32">
+      <span className={memberColumns.more}>
         <DropdownMenu
           label={`Actions for ${label}`}
           items={menu}
@@ -197,6 +195,13 @@ export function PendingInvitations({ manages }: Props) {
       <h2 ref={rows.headingRef} tabIndex={-1} id={headingId} className={cx(sectionHeading, 'px-8 pt-8 pb-8')}>
         Pending invitations
       </h2>
+      {/* The same band as over the members; seen only, every row says these words itself. */}
+      {state.status === 'ready' && (
+        <div aria-hidden className={cx(listHeadClass, 'flex items-center gap-12 rounded-8 px-8 max-md:hidden')}>
+          <span className="w-270 shrink-0 pl-30">Email</span>
+          <span>Invitation</span>
+        </div>
+      )}
       {state.status === 'ready' ? (
         <ul
           aria-label="Pending invitations"

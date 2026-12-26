@@ -19,23 +19,22 @@ export function MemberSearch({ query, onQueryChange, found }: Props) {
   const searching = query.trim() !== '';
   return (
     <div className="flex flex-col gap-8 pb-4">
-      <div className="md:max-w-400">
-        <TextInput
-          type="search"
-          aria-label="Search members"
-          placeholder="Search by name or email"
-          autoComplete="off"
-          spellCheck={false}
-          value={query}
-          onChange={(event) => onQueryChange(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key !== 'Escape' || !query) return;
-            event.preventDefault();
-            event.stopPropagation();
-            onQueryChange('');
-          }}
-        />
-      </div>
+      {/* As wide as the table it searches. */}
+      <TextInput
+        type="search"
+        aria-label="Search members"
+        placeholder="Search by name or email"
+        autoComplete="off"
+        spellCheck={false}
+        value={query}
+        onChange={(event) => onQueryChange(event.target.value)}
+        onKeyDown={(event) => {
+          if (event.key !== 'Escape' || !query) return;
+          event.preventDefault();
+          event.stopPropagation();
+          onQueryChange('');
+        }}
+      />
       <p role="status" className="sr-only">
         {searching && found > 0 ? `${found} ${found === 1 ? 'member' : 'members'} found` : ''}
       </p>

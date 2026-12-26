@@ -3,10 +3,8 @@
 import { IconChecks } from '@tabler/icons-react';
 import { useMemo } from 'react';
 import type { CommandSource } from '../lib/command-menu/commands';
-import { Button } from './button';
 import { useRegisterCommands } from './command-menu-provider';
-import { headerActionOnPhone } from './header-button';
-import { Icon } from './icon';
+import { HeaderButton } from './header-button';
 
 /** Moves focus to the first row of the list, where it goes when the button that had it disappears. */
 function focusList() {
@@ -22,18 +20,17 @@ function focusList() {
 export function MarkAllReadButton({ visible, run }: { visible: boolean; run: () => Promise<void> }) {
   if (!visible) return null;
   return (
-    <Button
+    <HeaderButton
       variant="text"
-      // On a phone its icon, like every header action; the words stay the button's name.
-      className={headerActionOnPhone}
+      // With its icon, as "Filter" beside it; on a phone the icon alone, and the words stay the button's name.
+      icon={IconChecks}
       onClick={() => {
         void run();
         focusList();
       }}
     >
-      <Icon as={IconChecks} className="md:hidden" />
-      <span className="max-md:sr-only">Mark all as read</span>
-    </Button>
+      Mark all as read
+    </HeaderButton>
   );
 }
 

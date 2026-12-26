@@ -60,7 +60,8 @@ function roleItems({ person, role, viewerRole, soleOwner, unavailable, onSetRole
  * `text/tertiary`) in their columns, a small secondary button for the role and "⋯". The button opens the roles the
  * viewer may give; the "⋯" menu has Remove in the danger tone (`menu` `member`). Without the right to manage the
  * person, the role is plain text with no menu. Both menus are `DropdownMenu`s: `Enter` or `Space` opens, the arrows
- * move, `Enter` picks, `Esc` closes. A phone row puts the email under the name.
+ * move, `Enter` picks, `Esc` closes. A phone row stacks the name, the email and the role, so that neither the name nor
+ * the address is cut by the role's control.
  */
 export function MemberRow(props: Props) {
   const { person, role, isYou, viewerRole, soleOwner, busy, onRemove } = props;
@@ -89,20 +90,20 @@ export function MemberRow(props: Props) {
   ];
 
   return (
-    <li data-row={person.user.id} className="flex h-44 items-center gap-12 rounded-8 px-8 hover:bg-surface-hover">
+    <li data-row={person.user.id} className={cx('h-44 rounded-8 px-8 hover:bg-surface-hover', memberColumns.row)}>
       <Avatar name={name} userId={person.user.id} size={18} />
-      {/* A phone has no room for both on one line: the address goes under the name. */}
+      {/* A phone has no room for both on one line: the address goes under the name, the role under both. */}
       <div className="flex min-w-0 flex-1 items-baseline gap-12 max-md:flex-col max-md:gap-0">
         <span className={cx('flex min-w-0 items-baseline gap-8 max-md:max-w-full', memberColumns.name)}>
           {/* Without a name the address is in its own column, not twice. */}
           {named ? (
-            <span className="truncate text-body text-text-primary">{name}</span>
+            <span className={cx('text-body text-text-primary', memberColumns.wrap)}>{name}</span>
           ) : (
-            <span className="truncate text-body text-text-tertiary">No name</span>
+            <span className={cx('text-body text-text-tertiary', memberColumns.wrap)}>No name</span>
           )}
           {isYou && <span className="shrink-0 text-small text-text-tertiary">(you)</span>}
         </span>
-        <span className="min-w-0 flex-1 truncate text-small text-text-tertiary max-md:max-w-full">
+        <span className={cx('min-w-0 flex-1 text-small text-text-tertiary max-md:max-w-full', memberColumns.wrap)}>
           {person.user.email}
         </span>
       </div>
@@ -116,7 +117,8 @@ export function MemberRow(props: Props) {
               <SelectTrigger
                 size="compact"
                 quiet
-                className="w-full max-md:w-112"
+                // On a phone the text starts where the name's does.
+                className="w-full max-md:-ml-8 max-md:w-auto"
                 aria-label={`${roleLabel[role]}, change role of ${name}`}
                 aria-busy={busy || undefined}
               >
@@ -125,11 +127,11 @@ export function MemberRow(props: Props) {
             }
           />
         ) : (
-          <span className="px-8 text-small text-text-secondary">{roleLabel[role]}</span>
+          <span className="px-8 text-small text-text-secondary max-md:px-0">{roleLabel[role]}</span>
         )}
       </span>
       {isWorkspaceAdmin(viewerRole) && (
-        <span className="flex w-24 shrink-0 justify-center max-md:w-32">
+        <span className={memberColumns.more}>
           {canManage && (
             <DropdownMenu
               label={`Actions for ${name}`}

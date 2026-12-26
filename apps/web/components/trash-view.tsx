@@ -1,6 +1,6 @@
 'use client';
 
-import { IconDots, IconTrash } from '@tabler/icons-react';
+import { IconArrowBackUp, IconDots, IconTrash } from '@tabler/icons-react';
 import { TRASH_PURGE_MAX, type TrashedIssue } from '@thrustq/shared';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { announce } from '../lib/announce';
@@ -184,6 +184,11 @@ export function TrashView({ workspace }: { workspace: string }) {
           <div className="flex flex-col gap-8">
             <div className="flex min-h-row flex-wrap items-center gap-8 rounded-8 bg-surface-group-header pr-8 pl-16 max-md:min-h-44 md:pl-8">
               <Checkbox
+                // Some but not all marked: neither box nor empty, a dash.
+                ref={(input) => {
+                  if (input) input.indeterminate = chosen.length > 0 && chosen.length < items.length;
+                }}
+                className="[&_input:indeterminate]:border-accent-button [&_input:indeterminate]:bg-accent-button [&_span:has(>input:indeterminate)]:after:col-start-1 [&_span:has(>input:indeterminate)]:after:row-start-1 [&_span:has(>input:indeterminate)]:after:h-2 [&_span:has(>input:indeterminate)]:after:w-8 [&_span:has(>input:indeterminate)]:after:rounded-full [&_span:has(>input:indeterminate)]:after:bg-accent-on-button [&_span:has(>input:indeterminate)]:after:content-[''] forced-colors:[&_span:has(>input:indeterminate)]:after:bg-[CanvasText]"
                 label={chosen.length === 0 ? 'Select all' : `${chosen.length} selected`}
                 checked={chosen.length === items.length}
                 onChange={(event) => setMarked(new Set(event.target.checked ? items.map((item) => item.id) : []))}
@@ -251,20 +256,13 @@ export function TrashView({ workspace }: { workspace: string }) {
                       }}
                     />
                   }
-                  action={
-                    <Button
-                      variant="secondary"
-                      size="small"
-                      className="max-md:h-36 max-md:px-12"
-                      aria-label={`Restore ${issue.key}`}
-                      {...inert}
-                      onClick={() => {
-                        if (!unavailable) void restore(issue);
-                      }}
-                    >
-                      Restore
-                    </Button>
-                  }
+                  action={{
+                    label: 'Restore',
+                    icon: IconArrowBackUp,
+                    disabled: unavailable,
+                    reason: unavailable ? needsConnection : undefined,
+                    run: () => void restore(issue),
+                  }}
                 />
               ))}
             </ul>

@@ -59,7 +59,8 @@ export function TeamsPage({ workspace }: { workspace: string }) {
   const status = useStoreStatus();
   const sync = useSyncStatus();
   const role = useWorkspaceRole(identity?.userId);
-  const rows = useQuery(`teams-page:${userId}`, (query): Row[] => {
+  // The role is in the key: what an owner can see is counted again once it is known.
+  const rows = useQuery(`teams-page:${userId}:${role}`, (query): Row[] => {
     const teams = selectVisibleTeams(query, userId).map((team) => {
       const people = selectTeamMembers(query, team.id);
       const projects = selectProjectsOf(query, team.id).filter((project) =>
@@ -125,7 +126,7 @@ export function TeamsPage({ workspace }: { workspace: string }) {
                 hint="Each team has its own projects, statuses and members."
                 className="mt-12"
               >
-                <NewTeam workspace={workspace} place="empty" />
+                <NewTeam workspace={workspace} place="banner" />
               </EmptyBody>
             )}
           </div>
@@ -186,11 +187,10 @@ function TeamRow({
           {sub && <span className="sr-only">, sub-team</span>}
         </span>
         <span className="flex flex-wrap items-center gap-x-6 gap-y-2 text-small text-text-secondary md:contents">
-          <span className="md:justify-self-start">
-            <span className="inline-flex h-20 items-center gap-4 rounded-full border border-transparent bg-surface-chip px-8">
-              {team.access === 'private' && <Icon as={IconLock} size={14} className="shrink-0 text-text-tertiary" />}
-              {team.access === 'private' ? 'Private' : 'Public'}
-            </span>
+          {/* Words, not a chip: it is one more fact of the row, not a state to watch. */}
+          <span className="inline-flex items-center gap-4 md:justify-self-start">
+            {team.access === 'private' && <Icon as={IconLock} size={14} className="shrink-0 text-text-tertiary" />}
+            {team.access === 'private' ? 'Private' : 'Public'}
           </span>
           <span className="flex min-w-0 items-center gap-8">
             {members.length > 0 && (
@@ -212,7 +212,8 @@ function TeamRow({
         {(joined || joinable) && (
           <Button
             ref={button}
-            variant="secondary"
+            // Joining is the offer of the row; leaving asks first and stays quiet.
+            variant={joined ? 'text' : 'secondary'}
             size="small"
             className="max-md:min-h-36"
             aria-label={joined ? `Leave ${team.name}` : `Join ${team.name}`}
@@ -260,7 +261,7 @@ function TeamRow({
 }
 
 /** "New team", in the page header or under a list of one: the dialog the sidebar's "+" opens. */
-function NewTeam({ workspace, place }: { workspace: string; place: 'header' | 'empty' }) {
+function NewTeam({ workspace, place }: { workspace: string; place: 'header' | 'banner' }) {
   const router = useRouter();
   const { unavailable } = useConnectionGuard();
   const [open, setOpen] = useState(false);
@@ -269,7 +270,7 @@ function NewTeam({ workspace, place }: { workspace: string; place: 'header' | 'e
   return (
     <>
       <Create
-        variant="primary"
+        variant={place === 'header' ? 'primary' : 'secondary'}
         ref={button}
         icon={IconPlus}
         aria-haspopup="dialog"

@@ -4,10 +4,8 @@ import { IconChecks } from '@tabler/icons-react';
 import { useMemo } from 'react';
 import type { MarkAllSeen } from '../lib/assignment/use-mark-seen';
 import type { CommandSource } from '../lib/command-menu/commands';
-import { Button } from './button';
 import { useRegisterCommands } from './command-menu-provider';
-import { headerActionOnPhone } from './header-button';
-import { Icon } from './icon';
+import { HeaderButton } from './header-button';
 
 /** Moves focus to the first row of the list, where it goes when the button that had it disappears. */
 function focusList() {
@@ -15,25 +13,24 @@ function focusList() {
 }
 
 /**
- * The "Mark all as seen" text button of the My issues header (F16 step 3, components.md): no icon, left of
+ * The "Mark all as seen" text button of the My issues header (F16 step 3, components.md): left of
  * Filter, there only while something is unseen. Running it clears the dots and the sidebar count, so the button goes;
  * focus moves to the list so it isn't lost with it (accessibility.md, issue list).
  */
 export function MarkAllSeenButton({ markAll }: { markAll: MarkAllSeen }) {
   if (!markAll.visible) return null;
   return (
-    <Button
+    <HeaderButton
       variant="text"
-      // Below 768 px the header has room for the icon only; the words stay the button's name.
-      className={headerActionOnPhone}
+      // As the Inbox's "Mark all as read": below 768 px the icon alone, and the words stay the button's name.
+      icon={IconChecks}
       onClick={() => {
         void markAll.run();
         focusList();
       }}
     >
-      <Icon as={IconChecks} className="md:hidden" />
-      <span className="max-md:sr-only">Mark all as seen</span>
-    </Button>
+      Mark all as seen
+    </HeaderButton>
   );
 }
 

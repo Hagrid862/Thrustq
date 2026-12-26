@@ -107,13 +107,14 @@ describe('CreateProjectDialog', () => {
     expect(screen.queryByRole('group', { name: 'Members' })).toBeNull();
   });
 
-  it('asks for a name when Create is pressed without one, and sends nothing', async () => {
+  it('keeps Create disabled while the name is empty, and says nothing is wrong', async () => {
     const { user, mutate } = setup();
-    expect(create().getAttribute('aria-disabled')).toBeNull();
+    expect(create().getAttribute('aria-disabled')).toBe('true');
     await user.click(create());
     expect(mutate).not.toHaveBeenCalled();
-    expect(nameInput().getAttribute('aria-invalid')).toBe('true');
-    expect(document.activeElement).toBe(nameInput());
+    expect(nameInput().getAttribute('aria-invalid')).not.toBe('true');
+    await user.type(nameInput(), 'Website');
+    expect(create().getAttribute('aria-disabled')).toBeNull();
   });
 
   it('proposes the prefix from the name until the person types their own, and says it is fixed', async () => {

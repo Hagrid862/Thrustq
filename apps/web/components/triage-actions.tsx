@@ -80,8 +80,10 @@ export function TriageActions({ issueId, className, menu }: { issueId: string; c
         />
       ) : (
         <>
+          {/* One kind of button for all four; the main decision is the filled one. */}
           <Button
             size="small"
+            variant="primary"
             className={button}
             data-triage="accept"
             aria-keyshortcuts="1"
@@ -93,7 +95,6 @@ export function TriageActions({ issueId, className, menu }: { issueId: string; c
           </Button>
           <Button
             size="small"
-            variant="text"
             className={button}
             data-triage="duplicate"
             aria-keyshortcuts="2"
@@ -105,7 +106,6 @@ export function TriageActions({ issueId, className, menu }: { issueId: string; c
           </Button>
           <Button
             size="small"
-            variant="text"
             className={button}
             data-triage="decline"
             aria-keyshortcuts="3"
@@ -117,7 +117,6 @@ export function TriageActions({ issueId, className, menu }: { issueId: string; c
           </Button>
           <Button
             size="small"
-            variant="text"
             // As wide as "Snoozed", so a snoozed row's buttons stay in line with the others.
             className={cx(button, 'md:min-w-92')}
             data-triage="snooze"

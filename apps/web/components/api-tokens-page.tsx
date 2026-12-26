@@ -28,6 +28,7 @@ import { ConfirmDialog } from './confirm-dialog';
 import { EmptyBody } from './empty-state';
 import { Field } from './field';
 import { IconButton } from './icon-button';
+import { listHeadClass } from './list-head';
 import { DropdownMenu } from './menu';
 import { levelThree, modalMotion, scrimClass } from './overlay';
 import { SegmentedControl } from './segmented-control';
@@ -439,8 +440,9 @@ function Reveal({ fresh, onDone }: { fresh: Fresh; onDone: () => void }) {
  * its own, named by its column. The roles keep it a table for a screen reader, which some browsers drop with the
  * table's own display.
  */
+// On a phone a two-column list: the labels in one column, the values beside them.
 const stackedCell =
-  'px-12 py-8 text-text-secondary max-md:col-start-1 max-md:whitespace-normal max-md:p-0 max-md:text-small max-md:before:text-text-tertiary max-md:before:content-[attr(data-label)]';
+  'px-12 py-8 text-text-secondary max-md:col-span-2 max-md:col-start-1 max-md:flex max-md:min-w-0 max-md:gap-8 max-md:whitespace-normal max-md:p-0 max-md:text-small max-md:before:w-96 max-md:before:shrink-0 max-md:before:text-text-tertiary max-md:before:content-[attr(data-label)]';
 
 function TokenList({
   state,
@@ -495,13 +497,18 @@ function TokenList({
         className="w-full border-collapse max-md:block whitespace-nowrap text-left md:[&_tr>*:first-child]:pl-16 md:[&_tr>*:last-child]:pr-16"
       >
         <thead role="rowgroup" className="max-md:sr-only">
-          <tr role="row" className="text-small-medium text-text-tertiary">
+          <tr role="row">
             {['Name', 'Workspace', 'Access', 'Created', 'Last used', 'Expires'].map((heading) => (
-              <th key={heading} role="columnheader" scope="col" className="px-12 py-6 font-medium">
+              <th
+                key={heading}
+                role="columnheader"
+                scope="col"
+                className={cx(listHeadClass, 'rounded-l-none px-12 first:rounded-l-8')}
+              >
                 {heading}
               </th>
             ))}
-            <th role="columnheader" scope="col" className="px-12 py-6 font-medium">
+            <th role="columnheader" scope="col" className={cx(listHeadClass, 'rounded-r-8 px-12')}>
               <span className="sr-only">Actions</span>
             </th>
           </tr>
@@ -535,7 +542,7 @@ function TokenRow({ token, onRevoked }: { token: ApiToken; onRevoked: () => void
     <tr
       role="row"
       data-row={token.id}
-      className="text-body text-text-primary hover:bg-surface-hover max-md:grid max-md:grid-cols-[minmax(0,1fr)_auto] max-md:gap-x-8 max-md:border-border-default max-md:border-b max-md:px-16 max-md:py-12"
+      className="text-body text-text-primary hover:bg-surface-hover max-md:grid max-md:grid-cols-[minmax(0,1fr)_auto] max-md:gap-x-8 max-md:gap-y-4 max-md:border-border-default max-md:border-b max-md:px-16 max-md:py-12"
     >
       <th
         role="rowheader"

@@ -23,6 +23,7 @@ import { Avatar } from './avatar';
 import { Button } from './button';
 import { Icon } from './icon';
 import { IconButton } from './icon-button';
+import { listHeadClass } from './list-head';
 import { memberColumns } from './member-columns';
 import { DropdownMenu, type MenuItems } from './menu';
 
@@ -127,6 +128,7 @@ function InvitationRow({ invitation, unavailable }: { invitation: Invitation; un
         {isEmail && (
           <Button
             size="small"
+            className="max-md:h-36 max-md:px-12"
             aria-label={`Resend the invitation to ${label}`}
             aria-disabled={unavailable !== null || busy ? true : undefined}
             aria-busy={busy || undefined}
@@ -191,14 +193,22 @@ export function PendingInvitations({ manages }: Props) {
   const unavailable = online ? null : needsConnection;
   return (
     <section aria-labelledby={headingId} className="flex flex-col px-8 pb-16">
-      <h2
-        ref={rows.headingRef}
-        tabIndex={-1}
-        id={headingId}
-        className="px-16 pt-16 pb-4 text-section text-text-primary"
-      >
-        Pending invitations
-      </h2>
+      {/* The head of the members' table again: the same band and the same columns. */}
+      <div className={cx(listHeadClass, 'mt-12 flex items-center gap-12 rounded-8 px-16')}>
+        <span className="flex min-w-0 flex-1 items-center gap-12">
+          <h2
+            ref={rows.headingRef}
+            tabIndex={-1}
+            id={headingId}
+            className="truncate text-body-medium text-text-primary md:w-270 md:shrink-0"
+          >
+            Pending invitations
+          </h2>
+          <span aria-hidden className="max-md:hidden">
+            Invited to
+          </span>
+        </span>
+      </div>
       {state.status === 'ready' ? (
         <ul
           aria-label="Pending invitations"

@@ -13,7 +13,7 @@ function Edited({ at, by }: { at: string; by: string | null }) {
   const editor = useCommentAuthor(by ?? '');
   const when = useRelativeTime(at);
   return (
-    <span className="pointer-events-none absolute inset-y-0 right-12 flex items-center gap-8 text-small text-text-tertiary">
+    <span className="pointer-events-none absolute inset-y-0 right-16 flex items-center gap-8 text-small text-text-tertiary">
       <span className="sr-only">Edited </span>
       {when}
       {editor && by && (

@@ -11,6 +11,7 @@ import { useLabels, useQuery, useStoreStatus, useWorkspaceRole } from '../lib/st
 import { useConnectionGuard, useSyncEngine, useSyncIdentity } from '../lib/sync/provider';
 import { useNeedsConnectionText } from '../lib/sync/use-needs-connection-text';
 import { toast } from '../lib/toast';
+import { usePhone } from '../lib/use-phone';
 import { Button } from './button';
 import { ConfirmDialog } from './confirm-dialog';
 import { EmptyState } from './empty-state';
@@ -68,7 +69,11 @@ export function LabelsView() {
   };
 
   const empty = list.groups.length === 0 && list.ungrouped.length === 0;
-  const rowProps = { counts: list.counts, manages, edits, unavailable, show };
+  // A column that is empty on every row is left out.
+  const described = labels.some((label) => !label.is_group && label.description);
+  const phone = usePhone();
+  const columns = columnsOf(described);
+  const rowProps = { counts: list.counts, manages, edits, unavailable, show, columns, described };
 
   return (
     <>
@@ -79,7 +84,8 @@ export function LabelsView() {
             // The wrapper takes the phone inset the header gives a lone text button.
             <div className="flex items-center gap-8 max-md:pr-12">
               <Button
-                variant="secondary"
+                // A phone header's icon actions have no box.
+                variant={phone ? 'text' : 'secondary'}
                 icon={IconFolderPlus}
                 aria-disabled={online ? undefined : true}
                 onClick={create('new-group')}
@@ -120,7 +126,7 @@ export function LabelsView() {
             <div aria-hidden className={cx(listHeadClass, columns, 'rounded-8 px-16 max-md:hidden')}>
               <span>Name</span>
               <span>Issues</span>
-              <span>Description</span>
+              {described && <span>Description</span>}
             </div>
             <Groups list={list} {...rowProps} />
             {list.ungrouped.length > 0 && (
@@ -165,8 +171,11 @@ export function LabelsView() {
 }
 
 /** The columns the headings and the rows share. */
-const columns =
-  'grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-x-12 md:grid-cols-[240px_80px_minmax(0,1fr)_28px]';
+const columnsOf = (described: boolean) =>
+  cx(
+    'grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-x-12',
+    described ? 'md:grid-cols-[240px_80px_minmax(0,1fr)_28px]' : 'md:grid-cols-[minmax(0,1fr)_80px_28px]',
+  );
 
 type RowProps = {
   counts: LabelList['counts'];
@@ -176,6 +185,10 @@ type RowProps = {
   edits: boolean;
   unavailable: string | undefined;
   show: (open: Open, from?: HTMLElement | null) => void;
+  /** The grid of the headings and the rows. */
+  columns: string;
+  /** Some label has a description: the table has the column. */
+  described: boolean;
 };
 
 function Groups({ list, ...props }: RowProps & { list: LabelList }) {
@@ -206,6 +219,7 @@ function Groups({ list, ...props }: RowProps & { list: LabelList }) {
  */
 function LabelRow({ label, grouped = false, ...props }: RowProps & { label: SyncRow<'label'>; grouped?: boolean }) {
   const count = props.counts.get(label.id) ?? 0;
+  const { columns } = props;
   return (
     <li className={cx(columns, 'min-h-row rounded-8 pr-8 pl-16 hover:bg-surface-hover max-md:min-h-48')}>
       <span className={cx('flex min-w-0 items-center gap-8', grouped && 'pl-16')}>
@@ -225,6 +239,7 @@ function LabelRow({ label, grouped = false, ...props }: RowProps & { label: Sync
           'min-w-0 truncate text-small text-text-tertiary max-md:row-start-2 max-md:pl-16',
           grouped && 'max-md:pl-32',
           !label.description && 'max-md:hidden',
+          !props.described && 'md:hidden',
         )}
       >
         {label.description}

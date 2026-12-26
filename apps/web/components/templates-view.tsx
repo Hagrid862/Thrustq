@@ -4,15 +4,17 @@ import { IconDots, IconPencil, IconPlus, IconTrash } from '@tabler/icons-react';
 import type { SyncRow } from '@thrustq/shared';
 import { isWorkspaceAdmin } from '@thrustq/shared';
 import { useRef, useState } from 'react';
+import { cx } from '../lib/cx';
 import { useQuery, useSidebarTeams, useStoreStatus, useWorkspaceRole } from '../lib/store';
 import { useConnectionGuard, useSyncEngine, useSyncIdentity } from '../lib/sync/provider';
 import { useNeedsConnectionText } from '../lib/sync/use-needs-connection-text';
-import { selectTemplateGroups, sendTemplateChange, templateSummary } from '../lib/template/templates';
+import { selectTemplateGroups, sendTemplateChange, templateFacts, templateSummary } from '../lib/template/templates';
 import { toast } from '../lib/toast';
 import { Button } from './button';
 import { ConfirmDialog } from './confirm-dialog';
 import { EmptyState } from './empty-state';
 import { IconButton } from './icon-button';
+import { listHeadClass } from './list-head';
 import { DropdownMenu, type MenuItems } from './menu';
 import { ShellContent } from './shell-content';
 import { ShellHeader } from './shell-header';
@@ -92,14 +94,20 @@ export function TemplatesView() {
         ) : groups.length === 0 && online ? (
           <EmptyState kind="templates" create={createFirst} />
         ) : (
-          <div className="flex flex-col gap-16">
+          <div className="flex flex-col gap-16 p-8">
             {!online && <p className="px-16 text-small text-text-tertiary">{needsConnection}</p>}
             {groups.length === 0 && <EmptyState kind="templates" create={createFirst} />}
             {groups.map((group) => (
               <section key={group.teamId ?? ''} aria-label={group.name} className="flex flex-col gap-2">
-                <h2 className="flex h-32 items-center rounded-8 bg-surface-group-header pl-16 text-body-medium text-text-primary">
-                  {group.name}
-                </h2>
+                <div className={cx(listHeadClass, columns, 'rounded-8 px-16')}>
+                  <h2 className="truncate text-body-medium text-text-primary">{group.name}</h2>
+                  {/* Seen only: each row's line says these words itself. */}
+                  {['Repeats', 'Next', 'Project', 'Sub-issues'].map((heading) => (
+                    <span key={heading} aria-hidden className="max-md:hidden">
+                      {heading}
+                    </span>
+                  ))}
+                </div>
                 <ul aria-label={`${group.name} templates`} className="flex flex-col">
                   {group.templates.map((template) => (
                     <TemplateRow
@@ -137,6 +145,23 @@ export function TemplatesView() {
   );
 }
 
+/** A group's heading and its rows share them; a phone row is the name with the facts under it, and the "…". */
+const columns =
+  'grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-12 md:grid-cols-[minmax(0,1fr)_128px_160px_160px_80px_28px]';
+
+/** One column of a row, muted where the template has nothing of the kind. Seen only: the row's line says it all. */
+function Fact({ text, none }: { text: string | null; none: string }) {
+  return (
+    <span
+      aria-hidden
+      title={text ?? undefined}
+      className={cx('truncate text-small max-md:hidden', text ? 'text-text-secondary' : 'text-text-tertiary')}
+    >
+      {text ?? none}
+    </span>
+  );
+}
+
 function TemplateRow({
   template,
   editable,
@@ -148,10 +173,11 @@ function TemplateRow({
   unavailable: string | undefined;
   show: (open: Open, from?: HTMLElement | null) => void;
 }) {
-  const summary = useQuery(`template-summary:${template.id}`, (query) => {
+  const facts = useQuery(`template-facts:${template.id}`, (query) => {
     const row = query.row('issue_template', template.id);
-    return row ? templateSummary(query, row) : '';
+    return row ? templateFacts(query, row) : null;
   });
+  const summary = facts ? templateSummary(facts) : '';
   const disabled = { disabled: unavailable !== undefined, disabledReason: unavailable };
   const button = useRef<HTMLButtonElement>(null);
   const items: MenuItems = [
@@ -174,21 +200,39 @@ function TemplateRow({
   const actions = `Actions for ${template.name}`;
 
   return (
-    <li className="flex min-h-44 items-center gap-8 rounded-8 px-16 hover:bg-surface-hover">
-      <div className="flex min-w-0 flex-1 flex-col">
+    <li className={cx(columns, 'min-h-44 rounded-8 px-16 py-4 hover:bg-surface-hover')}>
+      <div className="flex min-w-0 flex-col">
         <span className="truncate text-body text-text-primary">{template.name}</span>
-        {summary && <span className="truncate text-small text-text-tertiary">{summary}</span>}
+        {/* The columns, as one line under the name on a phone. A screen reader hears it at every width. */}
+        {summary && <span className="truncate text-small text-text-tertiary md:sr-only">{summary}</span>}
       </div>
-      {editable && (
-        <DropdownMenu
-          label={actions}
-          align="end"
-          items={items}
-          trigger={
-            <IconButton ref={button} icon={IconDots} label={actions} aria-haspopup="menu" className="max-md:size-44" />
-          }
-        />
+      {facts && (
+        <>
+          <Fact text={facts.repeats} none="Doesn’t repeat" />
+          {/* The reason a repeat is paused is long: the whole of it on hover. */}
+          <Fact text={facts.next} none="–" />
+          <Fact text={facts.project} none="No project" />
+          <Fact text={facts.subIssues > 0 ? String(facts.subIssues) : null} none="–" />
+        </>
       )}
+      <span className="flex w-28 justify-end max-md:w-44">
+        {editable && (
+          <DropdownMenu
+            label={actions}
+            align="end"
+            items={items}
+            trigger={
+              <IconButton
+                ref={button}
+                icon={IconDots}
+                label={actions}
+                aria-haspopup="menu"
+                className="max-md:size-44"
+              />
+            }
+          />
+        )}
+      </span>
     </li>
   );
 }

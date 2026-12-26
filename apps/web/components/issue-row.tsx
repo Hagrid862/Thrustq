@@ -142,7 +142,9 @@ export const IssueRow = memo(function IssueRow({
     <StatusCell issue={issue} picker={cellPicker(picker, 'status', change, row, targets)} />
   );
   const issueIdCell = properties.id && (
-    <span className="min-w-col-id shrink-0 whitespace-nowrap text-small text-text-tertiary tabular-nums">{key}</span>
+    <span className="min-w-col-id shrink-0 whitespace-nowrap text-small text-text-tertiary tabular-nums" translate="no">
+      {key}
+    </span>
   );
   const dot = isNew && (
     // `New` (components.md): 6 px, `accent/text`, in the left padding: under the checkbox's place on a wide window,

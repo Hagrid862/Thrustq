@@ -120,7 +120,11 @@ function Result({ href, onOpen, phone, lead, id, status, title, detail, place, c
   const glyphs = (
     <>
       <span className="flex w-16 shrink-0 justify-center">{lead}</span>
-      {!phone && <span className={idColumn}>{id}</span>}
+      {!phone && (
+        <span className={idColumn} translate="no">
+          {id}
+        </span>
+      )}
       <span className="flex w-14 shrink-0 justify-center">{status}</span>
     </>
   );
@@ -141,7 +145,12 @@ function Result({ href, onOpen, phone, lead, id, status, title, detail, place, c
             <span className="flex min-w-0 items-center gap-8">
               <span aria-hidden className="w-16 shrink-0" />
               <span aria-hidden className="w-14 shrink-0" />
-              <span className={idColumn}>{id}</span>
+              {/* A document has no ID: its second line starts under its title. */}
+              {id !== null && (
+                <span className={idColumn} translate="no">
+                  {id}
+                </span>
+              )}
               <span className={`min-w-0 truncate ${small}`}>{detail ?? place}</span>
             </span>
           </>
@@ -424,6 +433,7 @@ export function SearchPage({ workspace }: { workspace: string }) {
             <TextInput
               ref={input}
               type="search"
+              name="q"
               aria-label="Search issues and projects"
               placeholder="Search…"
               value={text}
@@ -487,7 +497,7 @@ export function SearchPage({ workspace }: { workspace: string }) {
                           />
                         ))}
                         {projectTotal > projects.length && (
-                          <li className="px-16 py-6 text-small text-text-tertiary">
+                          <li className="px-16 py-6 text-small text-text-tertiary md:pl-32">
                             {projectTotal - projects.length} more. Type more to narrow the projects.
                           </li>
                         )}

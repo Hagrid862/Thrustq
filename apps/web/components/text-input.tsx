@@ -13,13 +13,23 @@ import { ShortcutKeys } from './shortcut-keys';
 export type TextInputType = 'text' | 'search' | 'email' | 'password' | 'url' | 'tel' | 'date';
 
 /**
- * The edge and fill of every text control: a faint `surface/field` fill on a 1 px `border/input` bottom line, the
- * 3:1 cue of the field. Hover strengthens the line to `text/tertiary` (the fill never changes), error is a
- * `danger/text` edge all round, disabled a `border/default` line. The focus ring replaces the line, and is red on a field in error. Shared with
- * every other control that is filled in.
+ * The edge and fill of every text control and value picker: a faint `surface/field` fill inside one 1 px `border/input`
+ * edge all round, the 3:1 cue of the field. The shape never changes: hover strengthens the edge to `text/tertiary`,
+ * focus draws 2 px of `accent/focus` on the edge itself, an error is the same in `danger/text`, disabled a
+ * `border/default` edge. Shared with every other control that is filled in.
  */
-export const textControlEdge =
-  'rounded-8 border border-transparent border-b-border-input bg-surface-field text-body text-text-primary not-aria-invalid:focus-visible:border-b-transparent not-has-aria-invalid:has-focus-visible:border-b-transparent aria-invalid:focus-visible:border-transparent aria-invalid:focus-visible:outline-danger-text has-aria-invalid:has-focus-visible:border-transparent has-aria-invalid:has-focus-visible:outline-danger-text transition-colors duration-(--motion-hover-out) ease-(--motion-hover-easing) hover:duration-(--motion-hover-in)';
+export const textControlEdge = cx(
+  'rounded-8 border border-border-input bg-surface-field text-body text-text-primary transition-colors duration-(--motion-hover-out) ease-(--motion-hover-easing) hover:duration-(--motion-hover-in)',
+  'focus-visible:outline-2 focus-visible:-outline-offset-1 focus-visible:outline-accent-focus focus-visible:outline-solid',
+  'aria-invalid:border-danger-text aria-invalid:focus-visible:outline-danger-text',
+);
+
+/** The same for a box around a field (an icon and an input, a composer): the box draws the edge and the ring. */
+export const textBoxEdge = cx(
+  textControlEdge,
+  'has-[input:focus-visible,textarea:focus-visible]:outline-2 has-[input:focus-visible,textarea:focus-visible]:-outline-offset-1 has-[input:focus-visible,textarea:focus-visible]:outline-accent-focus has-[input:focus-visible,textarea:focus-visible]:outline-solid',
+  'has-aria-invalid:border-danger-text has-aria-invalid:has-[input:focus-visible,textarea:focus-visible]:outline-danger-text',
+);
 
 type Props = Omit<ComponentPropsWithRef<'input'>, 'type' | 'size'> & {
   type?: TextInputType;
@@ -48,12 +58,10 @@ export function TextInput({ type = 'text', icon, shortcut, className, placeholde
     <span
       className={cx(
         'group flex h-input min-w-0 items-center gap-8 px-8 max-md:h-44',
-        textControlEdge,
-        'not-has-disabled:not-has-aria-invalid:hover:border-b-text-tertiary',
-        'has-aria-invalid:border-danger-text',
-        'has-disabled:border-b-border-default has-disabled:text-text-disabled',
-        // The box draws the focus ring, 2 px outside, so it goes around the icon too.
-        'has-focus-visible:outline-2 has-focus-visible:outline-accent-focus has-focus-visible:outline-offset-2 has-focus-visible:outline-solid',
+        // The box draws the edge and the focus ring, so they go around the icon too.
+        textBoxEdge,
+        'not-has-disabled:not-has-aria-invalid:hover:border-text-tertiary',
+        'has-disabled:border-border-default has-disabled:text-text-disabled',
         className,
       )}
     >

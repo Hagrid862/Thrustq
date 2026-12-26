@@ -1,16 +1,16 @@
 'use client';
 
-import { IconChevronDown, IconDots, IconUserMinus } from '@tabler/icons-react';
+import { IconDots, IconUserMinus } from '@tabler/icons-react';
 import { canManageRole, isWorkspaceAdmin } from '@thrustq/shared';
 import { type RefObject, useRef } from 'react';
 import { cx } from '../lib/cx';
 import { LAST_OWNER_TEXT, roleLabel, type WorkspaceRole } from '../lib/members';
 import { type Person, personLabel } from '../lib/store';
 import { Avatar } from './avatar';
-import { Button } from './button';
 import { IconButton } from './icon-button';
 import { memberColumns } from './member-columns';
 import { DropdownMenu, type MenuItem, type MenuItems, type MenuSection } from './menu';
+import { SelectTrigger } from './select';
 
 type Props = {
   person: Person;
@@ -110,14 +110,14 @@ export function MemberRow(props: Props) {
             items={roles}
             align="end"
             trigger={
-              <Button
-                size="small"
+              <SelectTrigger
+                size="compact"
+                className="w-full max-md:w-112"
                 aria-label={`${roleLabel[role]}, change role of ${name}`}
                 aria-busy={busy || undefined}
               >
                 {roleLabel[role]}
-                <IconChevronDown aria-hidden size={14} />
-              </Button>
+              </SelectTrigger>
             }
           />
         ) : (

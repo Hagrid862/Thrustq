@@ -1,6 +1,6 @@
 'use client';
 
-import { IconBug, IconChevronDown } from '@tabler/icons-react';
+import { IconBug } from '@tabler/icons-react';
 import type { SentryIntegration } from '@thrustq/shared';
 import { type FormEvent, useEffect, useState } from 'react';
 import { cx } from '../lib/cx';
@@ -16,7 +16,8 @@ import { ConfirmDialog } from './confirm-dialog';
 import { Field } from './field';
 import { IntegrationHeading, integrationCard } from './integration-card';
 import { Picker } from './picker';
-import { SettingRow } from './setting-row';
+import { SelectTrigger } from './select';
+import { SettingRow, settingValue } from './setting-row';
 import { TextInput } from './text-input';
 
 const GUIDE_URL = 'https://github.com/Hagrid862/Thrustq/blob/dev/docs/guides/sentry.md';
@@ -244,10 +245,9 @@ function ProjectPicker({
         if (next !== null) onChange(next);
       }}
       trigger={
-        <Button variant="text" aria-label={`Make issues in: ${chosen}`} className="-mr-8 min-w-0">
-          <span className="truncate">{chosen}</span>
-          <IconChevronDown aria-hidden size={14} />
-        </Button>
+        <SelectTrigger size="compact" className={settingValue} aria-label={`Make issues in: ${chosen}`}>
+          {chosen}
+        </SelectTrigger>
       }
     />
   );

@@ -1,6 +1,6 @@
 'use client';
 
-import { IconChevronDown, IconPlus } from '@tabler/icons-react';
+import { IconPlus } from '@tabler/icons-react';
 import {
   GIT_BRANCH_RULES_MAX,
   type GitAutomation,
@@ -17,7 +17,8 @@ import { useNeedsConnectionText } from '../lib/sync/use-needs-connection-text';
 import { toast } from '../lib/toast';
 import { Button } from './button';
 import { Picker } from './picker';
-import { SettingRow } from './setting-row';
+import { SelectTrigger } from './select';
+import { SettingRow, settingValue } from './setting-row';
 import { statusNames } from './status-icon';
 import { TextInput } from './text-input';
 
@@ -246,10 +247,9 @@ function RulePicker({
           if (next !== null) onChange(next);
         }}
         trigger={
-          <Button variant="text" aria-label={`${name}: ${chosen}`} className="-mr-8">
+          <SelectTrigger size="compact" className={settingValue} aria-label={`${name}: ${chosen}`}>
             {chosen}
-            <IconChevronDown aria-hidden size={14} />
-          </Button>
+          </SelectTrigger>
         }
       />
     </SettingRow>

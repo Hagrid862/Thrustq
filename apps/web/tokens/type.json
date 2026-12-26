@@ -144,6 +144,60 @@
         "$type": "dimension"
       }
     },
+    "heading-1": {
+      "size": {
+        "$value": "20px",
+        "$type": "dimension"
+      },
+      "line-height": {
+        "$value": "28px",
+        "$type": "dimension"
+      },
+      "weight": {
+        "$value": 600,
+        "$type": "fontWeight"
+      },
+      "tracking": {
+        "$value": "-0.014em",
+        "$type": "dimension"
+      }
+    },
+    "heading-2": {
+      "size": {
+        "$value": "17px",
+        "$type": "dimension"
+      },
+      "line-height": {
+        "$value": "24px",
+        "$type": "dimension"
+      },
+      "weight": {
+        "$value": 600,
+        "$type": "fontWeight"
+      },
+      "tracking": {
+        "$value": "-0.01em",
+        "$type": "dimension"
+      }
+    },
+    "heading-3": {
+      "size": {
+        "$value": "15px",
+        "$type": "dimension"
+      },
+      "line-height": {
+        "$value": "22px",
+        "$type": "dimension"
+      },
+      "weight": {
+        "$value": 600,
+        "$type": "fontWeight"
+      },
+      "tracking": {
+        "$value": "-0.008em",
+        "$type": "dimension"
+      }
+    },
     "section": {
       "size": {
         "$value": "18px",

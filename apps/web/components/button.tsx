@@ -8,7 +8,7 @@ import { ShortcutHint } from './shortcut-hint';
 
 /** Figma `button` `Type`, without the icon-only types (those are `IconButton`). */
 export type ButtonVariant = 'primary' | 'secondary' | 'text' | 'danger' | 'danger-text';
-/** Figma `Size`: 28 px (`size/button`) or 24 px (`size/button-sm`). */
+/** Figma `Size`: 28 px (`size/button`) or 24 px (`size/button-sm`); a text button on a phone is at least 36 px. */
 export type ButtonSize = 'default' | 'small';
 
 /** Shared by `Button` and `IconButton`: shape, hover motion (0 ms in, 120 ms out) and disabled handling. */
@@ -129,7 +129,9 @@ export function Button({
         'group touch-target',
         buttonBase,
         // Figma pads the variants 8 / 10 and 6 / 8 whether or not the leading icon is shown.
+        // A text button on a phone is at least 36 px tall.
         size === 'default' ? 'h-button gap-6 pr-10 pl-8' : 'h-button-sm gap-4 pr-8 pl-6',
+        'max-md:min-h-36',
         inert ? tone.disabled : tone.enabled,
         className,
       )}

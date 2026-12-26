@@ -72,6 +72,18 @@
   --type-header-title-size: 14px;
   --type-header-title-tracking: -0.01em;
   --type-header-title-weight: 500;
+  --type-heading-1-line-height: 28px;
+  --type-heading-1-size: 20px;
+  --type-heading-1-tracking: -0.014em;
+  --type-heading-1-weight: 600;
+  --type-heading-2-line-height: 24px;
+  --type-heading-2-size: 17px;
+  --type-heading-2-tracking: -0.01em;
+  --type-heading-2-weight: 600;
+  --type-heading-3-line-height: 22px;
+  --type-heading-3-size: 15px;
+  --type-heading-3-tracking: -0.008em;
+  --type-heading-3-weight: 600;
   --type-issue-title-line-height: 32px;
   --type-issue-title-size: 24px;
   --type-issue-title-tracking: -0.018em;
@@ -165,6 +177,7 @@
   --surface-field: rgb(236 239 238 / 3%);
   --surface-group-header: #171A1A;
   --surface-hover: #1C1F1F;
+  --surface-knob: #FFFFFF;
   --surface-overlay: #202323;
   --surface-overlay-hover: #262A2A;
   --surface-overlay-pressed: #2A2E2E;
@@ -250,6 +263,7 @@
     --surface-field: rgb(20 24 23 / 3%);
     --surface-group-header: #F8F9F9;
     --surface-hover: #F2F3F3;
+    --surface-knob: #FFFFFF;
     --surface-overlay: #FFFFFF;
     --surface-overlay-hover: #F0F1F1;
     --surface-overlay-pressed: #E9EBEB;
@@ -335,6 +349,7 @@
   --surface-field: rgb(20 24 23 / 3%);
   --surface-group-header: #F8F9F9;
   --surface-hover: #F2F3F3;
+  --surface-knob: #FFFFFF;
   --surface-overlay: #FFFFFF;
   --surface-overlay-hover: #F0F1F1;
   --surface-overlay-pressed: #E9EBEB;

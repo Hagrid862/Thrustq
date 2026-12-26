@@ -52,10 +52,9 @@
     outline-offset: 2px;
   }
 
-  /* Selected text. Selected rows and items are styled by their components. */
+  /* Selected text: a soft tint under the text as it is. Selected rows and items are styled by their components. */
   ::selection {
-    background: var(--accent-button);
-    color: var(--accent-on-button);
+    background: color-mix(in srgb, var(--accent-focus) 28%, transparent);
   }
 
   /*
@@ -107,6 +106,8 @@
 
   @supports (appearance: base-select) {
     appearance: base-select;
+    /* A customizable select lays its value out itself: without this it sits against the top edge. */
+    align-items: center;
 
     &::picker-icon {
       display: none;

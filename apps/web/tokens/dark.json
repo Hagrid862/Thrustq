@@ -1,5 +1,9 @@
 {
   "surface": {
+    "knob": {
+      "$value": "#FFFFFF",
+      "$type": "color"
+    },
     "bg": {
       "$value": "#0A0B0B",
       "$type": "color"

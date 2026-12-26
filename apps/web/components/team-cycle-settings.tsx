@@ -1,6 +1,5 @@
 'use client';
 
-import { IconChevronDown } from '@tabler/icons-react';
 import {
   addDays,
   CYCLE_COOLDOWN_WEEKS_MAX,
@@ -35,7 +34,8 @@ import { Button } from './button';
 import { ConfirmDialog } from './confirm-dialog';
 import { DateInput } from './date-picker';
 import { Picker } from './picker';
-import { SettingRow } from './setting-row';
+import { SelectTrigger } from './select';
+import { SettingRow, settingValue } from './setting-row';
 import { TextInput } from './text-input';
 import { Toggle } from './toggle';
 
@@ -230,10 +230,14 @@ function SettingPicker({
         }}
         disabled={inert}
         trigger={
-          <Button variant="text" aria-label={`${label}: ${shown}`} aria-disabled={inert || undefined} className="-mr-8">
+          <SelectTrigger
+            size="compact"
+            className={settingValue}
+            aria-label={`${label}: ${shown}`}
+            aria-disabled={inert || undefined}
+          >
             {shown}
-            <IconChevronDown aria-hidden size={14} />
-          </Button>
+          </SelectTrigger>
         }
       />
     </SettingRow>

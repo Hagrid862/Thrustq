@@ -151,8 +151,8 @@ type FieldProps = DateRules & {
 export const fieldButtonClass = cx(
   'flex h-input min-w-0 cursor-pointer items-center gap-8 px-8 text-left max-md:h-44',
   textControlEdge,
-  'enabled:not-aria-invalid:hover:border-b-text-tertiary aria-invalid:border-danger-text',
-  'disabled:cursor-default disabled:border-b-border-default disabled:text-text-disabled',
+  'enabled:not-aria-invalid:hover:border-text-tertiary',
+  'disabled:cursor-default disabled:border-border-default disabled:text-text-disabled',
 );
 
 /** A date in a form: drawn as a field, it opens the date picker. Inside a `Field` it takes the label and the message. */

@@ -1,14 +1,13 @@
 'use client';
 
-import { IconChevronDown } from '@tabler/icons-react';
 import { useId, useRef, useState } from 'react';
 import { useRow } from '../lib/store';
 import { useConnectionGuard, useSyncEngine } from '../lib/sync/provider';
 import { useNeedsConnectionText } from '../lib/sync/use-needs-connection-text';
 import { type LifecycleChange, MONTH_ITEMS, monthsLabel, setLifecycleSettings } from '../lib/team/lifecycle-settings';
-import { Button } from './button';
 import { Picker } from './picker';
-import { SettingRow } from './setting-row';
+import { SelectTrigger } from './select';
+import { SettingRow, settingValue } from './setting-row';
 
 const ROWS = [
   {
@@ -74,15 +73,14 @@ export function TeamLifecycleSettings({ teamId }: { teamId: string }) {
               }}
               disabled={inert}
               trigger={
-                <Button
-                  variant="text"
+                <SelectTrigger
+                  size="compact"
+                  className={settingValue}
                   aria-label={`${name}: ${monthsLabel(months)}`}
                   aria-disabled={inert || undefined}
-                  className="-mr-8 shrink-0"
                 >
                   {monthsLabel(months)}
-                  <IconChevronDown aria-hidden size={14} />
-                </Button>
+                </SelectTrigger>
               }
             />
           </SettingRow>

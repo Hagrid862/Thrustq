@@ -74,6 +74,7 @@
   --color-surface-field: var(--surface-field);
   --color-surface-group-header: var(--surface-group-header);
   --color-surface-hover: var(--surface-hover);
+  --color-surface-knob: var(--surface-knob);
   --color-surface-overlay: var(--surface-overlay);
   --color-surface-overlay-hover: var(--surface-overlay-hover);
   --color-surface-overlay-pressed: var(--surface-overlay-pressed);
@@ -132,6 +133,18 @@
   --text-header-title--line-height: var(--type-header-title-line-height);
   --text-header-title--letter-spacing: var(--type-header-title-tracking);
   --text-header-title--font-weight: var(--type-header-title-weight);
+  --text-heading-1: var(--type-heading-1-size);
+  --text-heading-1--line-height: var(--type-heading-1-line-height);
+  --text-heading-1--letter-spacing: var(--type-heading-1-tracking);
+  --text-heading-1--font-weight: var(--type-heading-1-weight);
+  --text-heading-2: var(--type-heading-2-size);
+  --text-heading-2--line-height: var(--type-heading-2-line-height);
+  --text-heading-2--letter-spacing: var(--type-heading-2-tracking);
+  --text-heading-2--font-weight: var(--type-heading-2-weight);
+  --text-heading-3: var(--type-heading-3-size);
+  --text-heading-3--line-height: var(--type-heading-3-line-height);
+  --text-heading-3--letter-spacing: var(--type-heading-3-tracking);
+  --text-heading-3--font-weight: var(--type-heading-3-weight);
   --text-issue-title: var(--type-issue-title-size);
   --text-issue-title--line-height: var(--type-issue-title-line-height);
   --text-issue-title--letter-spacing: var(--type-issue-title-tracking);
@@ -172,6 +185,10 @@
 
 @utility shadow-raised {
   box-shadow: var(--shadow-raised);
+}
+
+@utility text-heading-1 {
+  font-variation-settings: 'opsz' 32;
 }
 
 @utility text-issue-title {

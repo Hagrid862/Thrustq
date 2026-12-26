@@ -20,9 +20,8 @@ export function Textarea({ className, ...rest }: Props) {
         // The field grows with its text; the browser's resize handle is only for one that can't.
         'block min-h-64 w-full resize-y px-8 py-6 field-sizing-content placeholder:text-text-tertiary supports-[field-sizing:content]:resize-none',
         textControlEdge,
-        'enabled:not-aria-invalid:hover:border-b-text-tertiary',
-        'aria-invalid:border-danger-text',
-        'disabled:border-b-border-default disabled:text-text-disabled disabled:placeholder:text-text-disabled',
+        'enabled:not-aria-invalid:hover:border-text-tertiary',
+        'disabled:border-border-default disabled:text-text-disabled disabled:placeholder:text-text-disabled',
         className,
       )}
       {...textarea}

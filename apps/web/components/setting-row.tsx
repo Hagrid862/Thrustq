@@ -1,5 +1,8 @@
 import type { ReactNode } from 'react';
 
+/** The width of a setting's value picker, so the values of a section stand in one column. */
+export const settingValue = 'w-176 shrink-0 max-md:w-144';
+
 /**
  * One setting of a settings page: what it is on the left, the control that shows its value at the right edge of the
  * column, as the members' roles and the statuses' actions stand.

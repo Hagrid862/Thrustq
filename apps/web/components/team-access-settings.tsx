@@ -1,17 +1,16 @@
 'use client';
 
-import { IconChevronDown } from '@tabler/icons-react';
 import type { SyncRow, TeamAccess } from '@thrustq/shared';
 import { useId, useRef, useState } from 'react';
 import { selectVisibleTeams, useQuery, useRow } from '../lib/store';
 import { useConnectionGuard, useSyncEngine, useSyncIdentity } from '../lib/sync/provider';
 import { changeTeamAccess, TEAM_ACCESS_HINT, type TeamAccessChange } from '../lib/team/access';
 import { toast } from '../lib/toast';
-import { Button } from './button';
 import { ConfirmDialog } from './confirm-dialog';
 import { Picker } from './picker';
 import { SegmentedControl } from './segmented-control';
-import { SettingRow } from './setting-row';
+import { SelectTrigger } from './select';
+import { SettingRow, settingValue } from './setting-row';
 
 const NO_PARENT = 'none';
 
@@ -153,15 +152,14 @@ function ParentPicker({
         }}
         disabled={disabled}
         trigger={
-          <Button
-            variant="text"
+          <SelectTrigger
+            size="compact"
+            className={settingValue}
             aria-label={`Parent team: ${label}`}
             aria-disabled={disabled || undefined}
-            className="-mr-8 min-w-0"
           >
             {label}
-            <IconChevronDown aria-hidden size={14} />
-          </Button>
+          </SelectTrigger>
         }
       />
     </SettingRow>

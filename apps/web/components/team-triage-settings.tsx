@@ -1,6 +1,5 @@
 'use client';
 
-import { IconChevronDown } from '@tabler/icons-react';
 import { slaHoursOf } from '@thrustq/shared';
 import { useId, useRef, useState } from 'react';
 import { useRow } from '../lib/store';
@@ -14,10 +13,10 @@ import {
   setSlaRules,
   setTriage,
 } from '../lib/team/triage-settings';
-import { Button } from './button';
 import { Picker } from './picker';
 import { priorityNames } from './priority-icon';
-import { SettingRow } from './setting-row';
+import { SelectTrigger } from './select';
+import { SettingRow, settingValue } from './setting-row';
 import { Toggle } from './toggle';
 
 const PRIORITIES: readonly RuledPriority[] = ['urgent', 'high', 'medium', 'low'];
@@ -87,15 +86,14 @@ export function TeamTriageSettings({ teamId }: { teamId: string }) {
               }}
               disabled={inert}
               trigger={
-                <Button
-                  variant="text"
+                <SelectTrigger
+                  size="compact"
+                  className={settingValue}
                   aria-label={`${name}: ${hoursLabel(hours)}`}
                   aria-disabled={inert || undefined}
-                  className="-mr-8"
                 >
                   {hoursLabel(hours)}
-                  <IconChevronDown aria-hidden size={14} />
-                </Button>
+                </SelectTrigger>
               }
             />
           </SettingRow>

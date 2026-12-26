@@ -1,9 +1,7 @@
 'use client';
 
-import { IconChevronDown } from '@tabler/icons-react';
-import { cx } from '../lib/cx';
-import { Icon } from './icon';
 import { DropdownMenu, type MenuItems, type MenuSection } from './menu';
+import { SelectTrigger } from './select';
 
 /** The values to choose from, as one list or under headings. */
 export type ChipOptions<T extends string> = readonly (readonly [T, string])[];
@@ -16,8 +14,8 @@ type Props<T extends string> = {
 } & ({ options: ChipOptions<T>; groups?: never } | { groups: readonly ChipGroup<T>[]; options?: never });
 
 /**
- * One choice of a chart as a quiet chip, "Slice by Status", that opens a menu of the values: a row of them stands where
- * a form of selects would.
+ * One choice of a chart, "Slice by Status": the compact value trigger with its name inside, opening a menu of the
+ * values. A row of them stands where a form of selects would.
  */
 export function ChipChoice<T extends string>({ label, value, onChange, options, groups }: Props<T>) {
   const sections: readonly ChipGroup<T>[] = groups ?? [{ id: label, options }];
@@ -44,18 +42,9 @@ export function ChipChoice<T extends string>({ label, value, onChange, options, 
       align="start"
       items={items}
       trigger={
-        <button
-          type="button"
-          aria-label={`${label}: ${current}`}
-          className={cx(
-            'touch-target relative inline-flex h-button min-w-0 max-w-full cursor-pointer select-none items-center gap-6 rounded-full border border-transparent bg-surface-chip pr-8 pl-12 text-small',
-            'transition-colors duration-(--motion-hover-out) ease-(--motion-hover-easing) hover:bg-surface-chip-button-hover hover:duration-(--motion-hover-in) max-md:h-32',
-          )}
-        >
-          <span className="shrink-0 text-text-tertiary">{label}</span>
-          <span className="truncate text-small-medium text-text-primary">{current}</span>
-          <Icon as={IconChevronDown} size={12} className="shrink-0 text-text-tertiary" />
-        </button>
+        <SelectTrigger size="compact" caption={label} aria-label={`${label}: ${current}`} className="max-w-full">
+          {current}
+        </SelectTrigger>
       }
     />
   );

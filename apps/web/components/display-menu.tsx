@@ -1,8 +1,8 @@
 'use client';
 
-import { IconAdjustmentsHorizontal, IconCheck, IconChevronDown } from '@tabler/icons-react';
+import { IconAdjustmentsHorizontal, IconCheck } from '@tabler/icons-react';
 import { DISPLAY_ORDERINGS, DISPLAY_PROPERTIES, type DisplayOptions, type DisplayProperty } from '@thrustq/shared';
-import { useMemo, useState } from 'react';
+import { useId, useMemo, useState } from 'react';
 import type { CommandSource } from '../lib/command-menu/commands';
 import { cx } from '../lib/cx';
 import {
@@ -27,7 +27,7 @@ import { Icon } from './icon';
 import { Popover } from './popover';
 import { layoutOptions } from './project-header';
 import { SegmentedControl } from './segmented-control';
-import { textControlEdge } from './text-input';
+import { Select } from './select';
 import { Toggle } from './toggle';
 
 type Props = {
@@ -51,32 +51,26 @@ function Choice<Value extends string>({
   options: readonly (readonly [Value, string])[];
   onChange: (value: Value) => void;
 }) {
+  const id = useId();
   return (
-    <label className="flex items-center justify-between gap-12">
-      <span className="text-small text-text-secondary">{label}</span>
-      <span className="relative flex">
-        <select
-          value={value}
-          onChange={(event) => onChange(event.target.value as Value)}
-          className={cx(
-            'h-button w-160 select-menu cursor-pointer pr-28 pl-8 text-small max-md:h-44 max-md:text-body',
-            textControlEdge,
-            'hover:border-b-text-tertiary focus-visible:outline-2 focus-visible:outline-accent-focus focus-visible:outline-offset-2 focus-visible:outline-solid',
-          )}
-        >
-          {options.map(([option, name]) => (
-            <option key={option} value={option}>
-              {name}
-            </option>
-          ))}
-        </select>
-        <Icon
-          as={IconChevronDown}
-          size={14}
-          className="pointer-events-none absolute top-1/2 right-8 -translate-y-1/2 text-text-tertiary"
-        />
-      </span>
-    </label>
+    <div className="flex items-center justify-between gap-12">
+      <label htmlFor={id} className="text-small text-text-secondary">
+        {label}
+      </label>
+      <Select
+        id={id}
+        size="compact"
+        value={value}
+        onChange={(event) => onChange(event.target.value as Value)}
+        className="w-176"
+      >
+        {options.map(([option, name]) => (
+          <option key={option} value={option}>
+            {name}
+          </option>
+        ))}
+      </Select>
+    </div>
   );
 }
 

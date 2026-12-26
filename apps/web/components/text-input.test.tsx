@@ -8,16 +8,16 @@ import { TextInput } from './text-input';
 describe('TextInput', () => {
   afterEach(cleanup);
 
-  it('is a 32 px text input with the bottom line of a field on the field fill', () => {
+  it('is a 32 px text input with one field edge all round on the field fill', () => {
     render(<TextInput aria-label="Issue title" placeholder="Issue title" />);
     const input = screen.getByRole('textbox', { name: 'Issue title' });
     const box = input.parentElement as HTMLElement;
     expect(input.getAttribute('type')).toBe('text');
     expect(box.classList.contains('h-input')).toBe(true);
-    expect(box.classList.contains('border-b-border-input')).toBe(true);
+    expect(box.classList.contains('border-border-input')).toBe(true);
     expect(box.classList.contains('bg-surface-field')).toBe(true);
     // Hover strengthens the edge only; the fill never changes.
-    expect(box.className).toContain('hover:border-b-text-tertiary');
+    expect(box.className).toContain('hover:border-text-tertiary');
     expect(box.className).not.toContain('hover:bg-');
   });
 
@@ -63,14 +63,16 @@ describe('TextInput', () => {
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'After' }));
     await user.type(input, 'x');
     expect(input).toHaveProperty('value', 'Locked');
-    expect(input.parentElement?.className).toContain('has-disabled:border-b-border-default');
+    expect(input.parentElement?.className).toContain('has-disabled:border-border-default');
   });
 
-  it('draws the focus ring on the box, 2 px outside', () => {
+  it('draws the focus ring on the box, on its edge', () => {
     render(<TextInput aria-label="Issue title" />);
     const input = screen.getByRole('textbox', { name: 'Issue title' });
     expect(input.classList.contains('focus-visible:outline-none')).toBe(true);
-    expect(input.parentElement?.classList.contains('has-focus-visible:outline-offset-2')).toBe(true);
+    expect(
+      input.parentElement?.classList.contains('has-[input:focus-visible,textarea:focus-visible]:-outline-offset-1'),
+    ).toBe(true);
   });
 
   it('passes native attributes and ref to the input and className to the box', () => {

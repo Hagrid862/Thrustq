@@ -1,6 +1,5 @@
 'use client';
 
-import { IconChevronDown } from '@tabler/icons-react';
 import { type EstimateScale, estimateScaleSchema } from '@thrustq/shared';
 import { useId, useRef, useState } from 'react';
 import { scaleValuesText } from '../lib/issue/estimate';
@@ -9,9 +8,9 @@ import { useRow } from '../lib/store';
 import { useConnectionGuard, useSyncEngine } from '../lib/sync/provider';
 import { useNeedsConnectionText } from '../lib/sync/use-needs-connection-text';
 import { toast } from '../lib/toast';
-import { Button } from './button';
 import { Picker } from './picker';
-import { SettingRow } from './setting-row';
+import { SelectTrigger } from './select';
+import { SettingRow, settingValue } from './setting-row';
 
 export const SCALE_NAMES: Readonly<Record<EstimateScale, string>> = {
   none: 'No estimates',
@@ -89,16 +88,15 @@ export function TeamEstimateSettings({ teamId }: { teamId: string }) {
           }}
           disabled={inert}
           trigger={
-            <Button
-              variant="text"
-              className="-mr-8"
+            <SelectTrigger
+              size="compact"
+              className={settingValue}
               aria-label={`Estimate scale: ${SCALE_NAMES[scale]}`}
               aria-describedby={online ? undefined : noteId}
               aria-disabled={inert || undefined}
             >
               {SCALE_NAMES[scale]}
-              <IconChevronDown aria-hidden size={14} />
-            </Button>
+            </SelectTrigger>
           }
         />
       </SettingRow>

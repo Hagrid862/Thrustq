@@ -75,26 +75,25 @@ function Preferences({ userId, workspaceId }: { userId: string; workspaceId: str
       <ShellHeader title={TITLE} />
       <ShellContent>
         <SettingsLayout page="notifications">
-          <div className="flex max-w-560 flex-col gap-8">
-            <p className="m-0 text-reading text-text-secondary">
-              Choose what reaches you{workspace ? ` in ${workspace.name}` : ''}. “In-app” puts it in your Inbox. “Email”
-              sends a digest of what is still unread after 15 minutes, at most one email every 15 minutes. With both
-              off, you are not told.
-            </p>
-            <p className="m-0 text-small text-text-tertiary">
-              These are your own choices for this workspace. Another workspace has its own.
-            </p>
-          </div>
           <div className={cx(settingsCard, 'flex flex-col')}>
-            <div className="flex items-center gap-24 max-md:pb-4">
-              <h2 className={cx(sectionHeading, 'min-w-0 flex-1')}>What reaches you</h2>
-              {/* The two columns are named once; a phone names each switch instead. */}
-              <span aria-hidden className="w-48 text-center text-small-medium text-text-tertiary max-md:hidden">
-                In-app
-              </span>
-              <span aria-hidden className="w-48 text-center text-small-medium text-text-tertiary max-md:hidden">
-                Email
-              </span>
+            <div className="flex flex-col gap-8">
+              <h2 className={sectionHeading}>What reaches you</h2>
+              <p className="m-0 max-w-480 text-body text-text-secondary">
+                Choose what reaches you{workspace ? ` in ${workspace.name}` : ''}. “In-app” puts it in your Inbox.
+                “Email” sends a digest of what is still unread after 15 minutes, at most one email every 15 minutes.
+                With both off, you are not told.
+              </p>
+              <p className="m-0 text-small text-text-tertiary">
+                These are your own choices for this workspace. Another workspace has its own.
+              </p>
+            </div>
+            {/* The two columns are named once, over the switches; to a screen reader each switch names itself. */}
+            <div
+              aria-hidden
+              className="flex justify-end gap-24 pt-12 text-small-medium text-text-tertiary max-md:gap-8"
+            >
+              <span className="w-48 text-center">In-app</span>
+              <span className="w-48 text-center">Email</span>
             </div>
             <ul aria-label="Notification types" className="m-0 flex list-none flex-col p-0">
               {preferences.map(({ type, in_app, email }) => (
@@ -147,9 +146,9 @@ function TypeRow({ type, inApp, email, inert, noteId, onChange }: RowProps) {
         aria-labelledby={nameId}
         aria-describedby={descriptionId}
         data-notification-type={type}
-        className="m-0 -mx-8 flex min-w-0 flex-wrap items-center justify-between gap-x-24 gap-y-12 rounded-8 border-0 px-8 py-12 hover:bg-surface-hover"
+        className="m-0 -mx-8 flex min-w-0 items-center justify-between gap-x-24 rounded-8 border-0 px-8 py-12 hover:bg-surface-hover max-md:gap-x-12"
       >
-        <div className="flex min-w-0 flex-1 basis-[240px] flex-col gap-2">
+        <div className="flex min-w-0 flex-1 flex-col gap-2">
           <h3 id={nameId} className="m-0 text-body-medium text-text-primary">
             {name}
           </h3>
@@ -157,10 +156,10 @@ function TypeRow({ type, inApp, email, inert, noteId, onChange }: RowProps) {
             {description}
           </p>
         </div>
-        <div className="flex items-center gap-24">
+        <div className="flex shrink-0 items-center gap-24 max-md:gap-8">
           <Toggle
-            label={<span className="md:sr-only">In-app</span>}
-            className="md:w-48 md:items-center"
+            label={<span className="sr-only">In-app</span>}
+            className="w-48 items-center"
             checked={inApp}
             aria-disabled={inert || undefined}
             aria-describedby={describedBy}
@@ -169,8 +168,8 @@ function TypeRow({ type, inApp, email, inert, noteId, onChange }: RowProps) {
             }}
           />
           <Toggle
-            label={<span className="md:sr-only">Email</span>}
-            className="md:w-48 md:items-center"
+            label={<span className="sr-only">Email</span>}
+            className="w-48 items-center"
             checked={email}
             aria-disabled={inert || undefined}
             aria-describedby={describedBy}

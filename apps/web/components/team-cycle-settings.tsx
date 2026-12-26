@@ -147,7 +147,7 @@ export function TeamCycleSettings({ teamId }: { teamId: string }) {
           placeholder="Find a length…"
           items={LENGTH_ITEMS}
           value={lengthWeeks}
-          inert={inert}
+          inert={inert || !enabled}
           onChange={(weeks) => change({ cycle_length_weeks: weeks })}
         />
         <SettingPicker
@@ -156,7 +156,7 @@ export function TeamCycleSettings({ teamId }: { teamId: string }) {
           placeholder="Find a day…"
           items={WEEKDAY_ITEMS}
           value={startWeekday}
-          inert={inert}
+          inert={inert || !enabled}
           onChange={(day) => change({ cycle_start_weekday: day })}
         />
         <SettingPicker
@@ -165,7 +165,7 @@ export function TeamCycleSettings({ teamId }: { teamId: string }) {
           placeholder="Find a length…"
           items={COOLDOWN_ITEMS}
           value={cooldown}
-          inert={inert}
+          inert={inert || !enabled}
           onChange={(weeks) => changeOptions({ cooldown_weeks: weeks })}
         />
       </div>
@@ -173,10 +173,10 @@ export function TeamCycleSettings({ teamId }: { teamId: string }) {
         label="Add started issues to the current cycle"
         description="An issue with no cycle joins the running one when it moves to In progress or In review."
         checked={autoAdd}
-        aria-disabled={inert || undefined}
+        aria-disabled={inert || !enabled || undefined}
         aria-describedby={online ? undefined : noteId}
         onChange={(event) => {
-          if (!inert) changeOptions({ auto_add: event.currentTarget.checked });
+          if (!inert && enabled) changeOptions({ auto_add: event.currentTarget.checked });
         }}
       />
       {!online && (

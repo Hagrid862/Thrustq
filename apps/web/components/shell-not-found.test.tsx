@@ -11,8 +11,8 @@ describe('ShellNotFound', () => {
 
   it('shows Not found in the content card, as the only h1', () => {
     render(<ShellNotFound />);
-    // The band has no title of its own: the card's heading names the page, once.
-    expect(screen.getByRole('banner').textContent).not.toContain('Not found');
+    // The band names the page as plain text: the card's heading is the one heading.
+    expect(screen.getByRole('banner').textContent).toContain('Page not found');
     expect(screen.getByRole('heading', { level: 1, name: 'Not found' })).toBeDefined();
     expect(screen.getByRole('main').textContent).toContain('Not found');
     expect(screen.getAllByRole('heading', { level: 1 }).map((heading) => heading.textContent)).toEqual(['Not found']);

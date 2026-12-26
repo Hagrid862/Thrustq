@@ -117,7 +117,7 @@ export function TeamGitAutomation({ teamId }: { teamId: string }) {
       </div>
       <p className="m-0 max-w-560 text-body text-text-secondary">
         The status an issue gets when its GitHub pull request reaches a step. With several pull requests it moves when
-        the last one gets there.
+        the last one gets there. Changes here apply when you save them.
       </p>
       {state.status === 'loading' && (
         <p className="m-0 text-small text-text-tertiary">{online ? 'Loading…' : needsConnection}</p>

@@ -84,8 +84,8 @@ The sidebar lists the person's favorite issues, projects, saved views and cycles
 
 One anatomy for General, Members, Webhooks, Integrations, Profile, Notifications, Sessions, API tokens, team settings and project settings (`SettingsLayout`):
 
-- **One column**, at most 760, centred in the content card. Every section stands on a surface (`surface/raised`, `shadow/card`, `radius/12`, 16 px inside), 16 px apart, and has a heading (`type/header-title`). A list or table of a page is in a card too.
-- **Beside the column**, from 1280 px: the list of settings pages ("Workspace" and "Your account", only the pages the person may open, the current one raised), or, on team and project settings, links to the page's own sections ("On this page"), the section being read raised like the current page (`aria-current="location"`). Below 1280 px the list of pages is a menu button over the column, named after the open page; the section links are left out.
+- **One column**, at most 760, centred in the content card (from 1280 px together with the list beside it, as one block). Every section stands on a surface (`surface/raised`, `shadow/card`, `radius/12`, 16 px inside), 16 px apart, and has a heading (`type/header-title`). A list or table of a page is in a card too.
+- **Beside the column**, from 1280 px: the list of settings pages ("Workspace" and "Your account", only the pages the person may open, the current one raised), or, on team and project settings, links to the page's own sections ("On this page", under the name "Team" or "Project"), the section being read raised like the current page (`aria-current="location"`). Below 1280 px the list of pages is a menu button over the column, named after the open page; the section links are left out.
 - **A setting** is a row: label and hint left, control at the right edge.
 - **What can't be undone or takes the thing away** (archive, delete) has its own section at the end, with a secondary button in `danger/text`.
 

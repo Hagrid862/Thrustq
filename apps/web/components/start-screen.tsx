@@ -13,6 +13,7 @@ import { createWorkspacePath, routes } from '../lib/routes';
 import { lastWorkspaceId } from '../lib/sync/identity-hint';
 import type { createWorkspace } from '../lib/workspace/create-workspace';
 import { AuthHeading } from './auth-heading';
+import { authLink } from './auth-link';
 import { Button, buttonBase, buttonTones } from './button';
 import { Delayed } from './delayed';
 import { FirstRunLayout } from './first-run-layout';
@@ -141,7 +142,7 @@ export function StartScreen({
                 </Link>
               ) : (
                 // Pulled out by the text button's padding, so its label lines up with the column.
-                <Button variant="text" onClick={changeEmail} className="-ml-8 self-start max-lg:h-44">
+                <Button variant="text" onClick={changeEmail} className={cx(authLink, '-ml-8 self-start')}>
                   Use a different email
                 </Button>
               )}

@@ -8,7 +8,7 @@ import { cx } from '../lib/cx';
 import { copyText } from '../lib/invitation/invite';
 import { useTeams } from '../lib/store';
 import { toast } from '../lib/toast';
-import { moreBelowFade, useMoreBelow } from '../lib/use-more-below';
+import { useMoreBelow } from '../lib/use-more-below';
 import { useShowProblem } from '../lib/use-show-problem';
 import {
   CHAT_URL_HINTS,
@@ -186,6 +186,12 @@ function WebhookForm({
     setEvents((current) => (on ? [...current, event] : current.filter((entry) => entry !== event)));
     setEventsError(undefined);
   };
+  /** Every event of one kind of thing at once, on or off. */
+  const toggleAll = (group: readonly WebhookEvent[], on: boolean) => {
+    if (busy) return;
+    setEvents((current) => [...current.filter((entry) => !group.includes(entry)), ...(on ? group : [])]);
+    setEventsError(undefined);
+  };
 
   const submit = async (submitted: FormEvent) => {
     submitted.preventDefault();
@@ -250,15 +256,12 @@ function WebhookForm({
         {editing ? 'Edit webhook' : 'Create webhook'}
       </Dialog.Title>
       {/* Only this part scrolls, so Cancel and the submit stay in sight. The side padding keeps the focus rings whole,
-          and the fade at the foot says there is more, while there is. */}
+          and a line at the foot says there is more, while there is: no row is washed out as if it were off. */}
       <div
         ref={fields}
         onScroll={onScroll}
         data-more={more || undefined}
-        className={cx(
-          'relative -mx-16 mt-8 flex min-h-0 scroll-pt-4 scroll-pb-24 flex-col gap-16 overflow-y-auto px-16 pb-8',
-          moreBelowFade,
-        )}
+        className="relative -mx-16 mt-8 flex min-h-0 scroll-py-4 flex-col gap-16 overflow-y-auto border-b border-transparent px-16 pb-8 data-more:border-border-default"
       >
         <Dialog.Description className="m-0 text-reading text-text-secondary">
           {chat
@@ -305,23 +308,45 @@ function WebhookForm({
         </Field>
         <fieldset className="m-0 flex min-w-0 flex-col gap-8 border-0 p-0 max-md:gap-32">
           <legend className="mb-6 p-0 text-small-medium text-text-secondary">Events</legend>
-          {EVENT_GROUPS.map((group) => (
-            <fieldset key={group} className="m-0 min-w-0 border-0 p-0">
-              <legend className="mb-6 p-0 text-small text-text-tertiary">{group}</legend>
-              {/* Two columns where there is room, so every event is in sight without scrolling. */}
-              <div className="grid gap-8 max-md:gap-24 md:grid-cols-2 md:gap-x-16">
-                {EVENT_CHOICES.filter((choice) => choice.group === group).map((choice) => (
-                  <Checkbox
-                    key={choice.value}
-                    label={choice.label}
-                    description={choice.hint}
-                    checked={events.includes(choice.value)}
-                    onChange={(event) => toggle(choice.value, event.target.checked)}
-                  />
-                ))}
-              </div>
-            </fieldset>
-          ))}
+          {EVENT_GROUPS.map((group) => {
+            const choices = EVENT_CHOICES.filter((choice) => choice.group === group);
+            const values = choices.map((choice) => choice.value);
+            const all = values.every((value) => events.includes(value));
+            const action = all ? 'Clear all' : 'Select all';
+            return (
+              <fieldset key={group} className="m-0 min-w-0 border-0 p-0">
+                <legend className="sr-only">{group}</legend>
+                <div className="mb-6 flex min-h-button-sm items-center justify-between gap-8 border-b border-border-default pb-4">
+                  <span aria-hidden className="text-small-medium text-text-primary">
+                    {group}
+                  </span>
+                  <Button
+                    type="button"
+                    variant="text"
+                    size="small"
+                    className="-mr-6 max-md:min-h-36"
+                    aria-label={`${action} ${group.toLowerCase()} events`}
+                    aria-disabled={busy || undefined}
+                    onClick={() => toggleAll(values, !all)}
+                  >
+                    {action}
+                  </Button>
+                </div>
+                {/* Two columns where there is room, so every event is in sight without scrolling. */}
+                <div className="grid gap-8 max-md:gap-24 md:grid-cols-2 md:gap-x-16">
+                  {choices.map((choice) => (
+                    <Checkbox
+                      key={choice.value}
+                      label={choice.label}
+                      description={choice.hint}
+                      checked={events.includes(choice.value)}
+                      onChange={(event) => toggle(choice.value, event.target.checked)}
+                    />
+                  ))}
+                </div>
+              </fieldset>
+            );
+          })}
           {eventsError && (
             <p role="alert" className="m-0 text-small text-danger-text">
               {eventsError}

@@ -86,9 +86,6 @@ export function SessionsPage({
       <ShellHeader title={TITLE} />
       <ShellContent>
         <SettingsLayout page="sessions">
-          <p className="m-0 max-w-560 text-reading text-text-secondary">
-            Where you’re signed in. A session you end stops working at once. API tokens are separate and keep working.
-          </p>
           <SessionList
             state={state}
             unavailable={unavailable}
@@ -117,30 +114,35 @@ function SessionList({
   onEnded: (id: string) => void;
 }) {
   const rows = useFocusAfterRemoval(state.status === 'ready' ? state.sessions.map((session) => session.id) : null);
-  if (state.status === 'loading') return <p className="m-0 py-8 text-small text-text-tertiary">Loading…</p>;
-  if (state.status === 'failed') {
-    return (
-      <p className="m-0 py-8 text-small text-text-secondary">
-        {unavailable ?? 'Couldn’t load your sessions.'}{' '}
-        <Button variant="text" size="small" onClick={onRetry}>
-          Try again
-        </Button>
-      </p>
-    );
-  }
   return (
     <div className={settingsSurface}>
-      <h2 className={cx(sectionHeading, 'px-16 pt-16 pb-4')}>Signed-in devices</h2>
-      <ul aria-label="Your sessions" onFocus={rows.onFocus} onBlur={rows.onBlur}>
-        {state.sessions.map((session) => (
-          <SessionRow
-            key={session.id}
-            session={session}
-            unavailable={unavailable}
-            onEnded={() => onEnded(session.id)}
-          />
-        ))}
-      </ul>
+      <div className="flex flex-col gap-8 px-16 pt-16 pb-4">
+        <h2 className={sectionHeading}>Signed-in devices</h2>
+        <p className="m-0 max-w-480 text-body text-text-secondary">
+          Where you’re signed in. A session you end stops working at once. API tokens are separate and keep working.
+        </p>
+      </div>
+      {state.status === 'loading' && <p className="m-0 px-16 pt-8 pb-16 text-small text-text-tertiary">Loading…</p>}
+      {state.status === 'failed' && (
+        <p className="m-0 px-16 pt-8 pb-16 text-small text-text-secondary">
+          {unavailable ?? 'Couldn’t load your sessions.'}{' '}
+          <Button variant="text" size="small" onClick={onRetry}>
+            Try again
+          </Button>
+        </p>
+      )}
+      {state.status === 'ready' && (
+        <ul aria-label="Your sessions" onFocus={rows.onFocus} onBlur={rows.onBlur}>
+          {state.sessions.map((session) => (
+            <SessionRow
+              key={session.id}
+              session={session}
+              unavailable={unavailable}
+              onEnded={() => onEnded(session.id)}
+            />
+          ))}
+        </ul>
+      )}
     </div>
   );
 }

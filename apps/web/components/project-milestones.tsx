@@ -135,7 +135,7 @@ function MilestoneRow({ milestone, readOnly }: { milestone: SyncRow<'milestone'>
       {/* On a phone the date and the progress take a line of their own, under the name and its menu. */}
       <span className="flex items-center gap-12 max-md:order-last max-md:basis-full">
         <span className="text-small text-text-tertiary">{dayLabel(milestone.target_date) ?? 'No date'}</span>
-        <ProgressBar label={`Progress of ${milestone.name}`} {...progress} />
+        {progress.total > 0 && <ProgressBar label={`Progress of ${milestone.name}`} {...progress} />}
         <span className="min-w-88 text-small text-text-tertiary tabular-nums">{progressSentence(progress)}</span>
       </span>
       {!readOnly && (

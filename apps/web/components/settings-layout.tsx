@@ -73,8 +73,10 @@ const railIdle = 'text-text-secondary hover:bg-surface-hover';
 const railCurrent = cx('bg-surface-raised font-medium text-text-primary shadow-control', forcedColorsSelected);
 
 /** The column left of the settings, from `xl`. */
-const rail =
-  'hidden w-180 xl:sticky xl:top-16 xl:col-start-1 xl:row-start-1 xl:flex xl:flex-col xl:gap-16 xl:self-start xl:justify-self-end';
+const rail = 'hidden w-180 xl:sticky xl:top-16 xl:col-start-1 xl:row-start-1 xl:flex xl:flex-col xl:self-start';
+
+/** The name over a group of the column's links. */
+const railHeading = 'px-8 pb-4 text-small-medium text-text-tertiary';
 
 /** The list of settings pages beside the settings, and below `xl` a menu over them. */
 function PagesNav({ workspace, current }: { workspace: string; current: SettingsPageId }) {
@@ -83,10 +85,10 @@ function PagesNav({ workspace, current }: { workspace: string; current: Settings
   if (!label) return null;
   return (
     <>
-      <nav aria-label="Settings pages" className={rail}>
+      <nav aria-label="Settings pages" className={cx(rail, 'xl:gap-16')}>
         {groups.map((group) => (
           <div key={group.id} className="flex flex-col gap-2">
-            <p className="px-8 pb-4 text-small-medium text-text-tertiary">{group.label}</p>
+            <p className={railHeading}>{group.label}</p>
             {group.entries.map((entry) => (
               <Link
                 key={entry.id}
@@ -138,10 +140,12 @@ function PagesMenu({ groups, current, label }: { groups: Group[]; current: Setti
  * The sections of one long settings page, as links down to them, the one being read marked as the pages' list marks the
  * open page. From `xl`, where there is room beside the column.
  */
-function SectionsNav({ sections }: { sections: readonly { id: string; label: string }[] }) {
+function SectionsNav({ title, sections }: { title?: string; sections: readonly { id: string; label: string }[] }) {
   const { current, pick } = useCurrentSection(sections.map((section) => section.id));
   return (
     <nav aria-label="On this page" className={cx(rail, 'xl:gap-2')}>
+      {/* The list of pages starts with its group's name: so does this one, and both start at the same height. */}
+      {title && <p className={railHeading}>{title}</p>}
       {sections.map((section) => (
         <a
           key={section.id}
@@ -158,16 +162,18 @@ function SectionsNav({ sections }: { sections: readonly { id: string; label: str
 }
 
 /**
- * Every settings page: one column of up to 760, centred, with its sections on surfaces, and beside it either the other
- * settings pages (`page`) or this page's sections (`sections`).
+ * Every settings page: one column of up to 760 with its sections on surfaces, and beside it either the other settings
+ * pages (`page`) or this page's sections (`sections`, under `sectionsTitle`). The two are centred as one block.
  */
 export function SettingsLayout({
   page,
   sections,
+  sectionsTitle,
   children,
 }: {
   page?: SettingsPageId;
   sections?: readonly { id: string; label: string }[];
+  sectionsTitle?: string;
   children: ReactNode;
 }) {
   const workspace = useParams<{ workspace?: string }>()?.workspace;
@@ -176,12 +182,12 @@ export function SettingsLayout({
     <div
       className={cx(
         'grid min-h-full grid-cols-[minmax(0,760px)] justify-center gap-x-24 gap-y-16 p-16 max-md:p-12',
-        'xl:grid-cols-[minmax(180px,1fr)_minmax(0,760px)_minmax(0,1fr)]',
+        'xl:grid-cols-[180px_minmax(0,760px)]',
         // Below `xl` the menu of the pages has a row of its own, as tall as it is.
         pages && 'grid-rows-[auto_1fr] xl:grid-rows-[1fr]',
       )}
     >
-      {sections && <SectionsNav sections={sections} />}
+      {sections && <SectionsNav title={sectionsTitle} sections={sections} />}
       {pages && <PagesNav workspace={workspace} current={page} />}
       <div className={cx('flex min-w-0 flex-col gap-16 xl:col-start-2 xl:row-start-1', tallButtonsOnPhone)}>
         {children}

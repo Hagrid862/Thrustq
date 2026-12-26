@@ -18,7 +18,8 @@ type Props = {
  */
 export function SignInInviteOnly({ email, onChangeEmail }: Props) {
   return (
-    <AuthFailure icon={IconLock}>
+    // The footer promises a link and a code, and none was sent.
+    <AuthFailure icon={IconLock} footnote={false}>
       <AuthHeading focusOnMount body="Ask someone to invite you, then sign in with the address they invited.">
         Thrustq is invite-only for now
       </AuthHeading>

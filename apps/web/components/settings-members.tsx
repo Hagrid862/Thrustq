@@ -58,7 +58,7 @@ export function AddMemberButton({
 }
 
 /**
- * `member/row` (components.md): 44 px, the avatar, the name over nothing but the email beside it, the person's role in
+ * `member/row` (components.md): 44 px, the avatar, the name and the email in two columns, the person's role in
  * the workspace as text, and "⋯" with Remove in the danger tone. Offline the item is disabled with "Needs a
  * connection". Shared by the team and project settings pages.
  */
@@ -82,13 +82,13 @@ export function SettingsMemberRow({
   return (
     <li data-row={user.id} className="flex h-44 items-center gap-12 rounded-8 px-8 hover:bg-surface-hover">
       <Avatar name={name} userId={user.id} size={18} />
-      {/* A phone has no room for both on one line: the address goes under the name. */}
-      <div className="flex min-w-0 flex-1 items-baseline gap-8 max-md:flex-wrap max-md:gap-y-0">
-        <span className="min-w-0 truncate text-body text-text-primary">{name}</span>
-        {isYou && <span className="shrink-0 text-small text-text-tertiary">(you)</span>}
-        {named && (
-          <span className="min-w-0 truncate text-small text-text-tertiary max-md:basis-full">{user.email}</span>
-        )}
+      {/* Name and address in two columns, as on the workspace's members; a phone puts the address under the name. */}
+      <div className="flex min-w-0 flex-1 flex-col md:grid md:grid-cols-2 md:items-baseline md:gap-12">
+        <span className="flex min-w-0 items-baseline gap-8">
+          <span className="min-w-0 truncate text-body text-text-primary">{name}</span>
+          {isYou && <span className="shrink-0 text-small text-text-tertiary">(you)</span>}
+        </span>
+        {named && <span className="min-w-0 truncate text-small text-text-tertiary">{user.email}</span>}
       </div>
       <span className="shrink-0 text-small text-text-secondary">{roleLabel[role]}</span>
       <DropdownMenu

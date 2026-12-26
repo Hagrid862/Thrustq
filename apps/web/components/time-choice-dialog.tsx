@@ -10,7 +10,7 @@ import { Button } from './button';
 import { DateInput, fieldButtonClass } from './date-picker';
 import { DialogPopup } from './dialog-popup';
 import { Icon } from './icon';
-import { scrimClass } from './overlay';
+import { commandItemClass, scrimClass } from './overlay';
 import { Picker, type PickerItem } from './picker';
 
 export type TimeChoiceDialogProps = {
@@ -80,13 +80,16 @@ function Choices({ onPick, onClose, current }: Pick<TimeChoiceDialogProps, 'onPi
   };
   return (
     <div className="mt-12 flex flex-col gap-4">
-      {/* A filled row with a clock, so each one reads as a button before the pointer is on it. */}
-      <div className="flex flex-col gap-4">
+      {/* Rows as in a menu: a fill on hover, the ring from the keyboard. Out by their padding, so the icons line up. */}
+      <div className="-mx-8 flex flex-col">
         {timeChoices(now).map((choice) => (
           <button
             key={choice.id}
             type="button"
-            className="flex h-36 w-full shrink-0 cursor-pointer select-none items-center gap-8 rounded-8 bg-surface-chip px-12 text-left text-body text-text-primary outline-none hover:bg-surface-overlay-pressed focus-visible:outline-2 focus-visible:outline-accent-focus focus-visible:outline-offset-1 focus-visible:outline-solid active:bg-surface-overlay-pressed max-md:h-44"
+            className={cx(
+              commandItemClass,
+              'w-full cursor-pointer text-left focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent-focus focus-visible:outline-solid',
+            )}
             onClick={() => pick(choice.at)}
           >
             <Icon as={IconClock} className="shrink-0 text-text-secondary" />

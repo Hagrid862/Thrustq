@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { cx } from '../lib/cx';
 import { issueKey } from '../lib/issue/issue-key';
 import { useIssueEditing } from '../lib/issue/use-archived';
 import { listDate } from '../lib/list/format-date';
@@ -10,6 +11,7 @@ import { Button } from './button';
 import { EmptyState } from './empty-state';
 import { KeptIssueRow } from './kept-issue-row';
 import { KeptIssuesHeader } from './kept-issues-header';
+import { listHeadClass } from './list-head';
 import { ShellContent } from './shell-content';
 import { SkeletonList } from './skeleton-list';
 
@@ -33,14 +35,22 @@ export function ArchiveView({ workspace }: { workspace: string }) {
         ) : ids.length === 0 ? (
           <EmptyState kind="archive" />
         ) : (
-          <div className="flex flex-col gap-8">
+          <div className="flex flex-col gap-2">
+            {/* Seen only: every row says these words itself. */}
+            <div aria-hidden className={cx(listHeadClass, 'flex items-center rounded-8 px-16 md:pl-32')}>
+              Archived issues
+            </div>
             <ul aria-label="Archived issues" className="flex flex-col">
               {ids.slice(0, shown).map((id) => (
                 <ArchivedRow key={id} issueId={id} workspace={workspace} />
               ))}
             </ul>
             {ids.length > shown && (
-              <Button variant="secondary" className="self-center" onClick={() => setShown(shown + PAGE)}>
+              <Button
+                variant="secondary"
+                className="self-center max-md:h-36 max-md:px-12"
+                onClick={() => setShown(shown + PAGE)}
+              >
                 Show more
               </Button>
             )}
@@ -68,6 +78,7 @@ function ArchivedRow({ issueId, workspace }: { issueId: string; workspace: strin
         <Button
           variant="secondary"
           size="small"
+          className="max-md:h-36 max-md:px-12"
           aria-label={`Unarchive ${key}`}
           aria-disabled={canEdit ? undefined : true}
           onClick={() => {

@@ -115,9 +115,9 @@ describe('matchesFilters', () => {
 });
 
 describe('counting and comparing', () => {
-  it('counts the selected values across fields', () => {
+  it('counts the filtered fields, however many values each has', () => {
     expect(filterCount(EMPTY_FILTERS)).toBe(0);
-    expect(filterCount(filtersFromFields({ status: ['todo', 'done'], label: [BUG] }))).toBe(3);
+    expect(filterCount(filtersFromFields({ status: ['todo', 'done'], label: [BUG] }))).toBe(2);
   });
 
   it('knows whether anything is set', () => {
@@ -579,13 +579,13 @@ describe('the panel’s choices for the fields of #433', () => {
     ]);
   });
 
-  it('count a value of the new fields like any other', () => {
+  it('count a new field once, like any other', () => {
     const filters = setFilterValues(
       setFilterValues(EMPTY_FILTERS, 'due_date', ['overdue', 'due_this_week']),
       'creator',
       [ANA],
     );
-    expect(filterCount(filters)).toBe(3);
+    expect(filterCount(filters)).toBe(2);
     expect(isFiltering(filters)).toBe(true);
   });
 });
@@ -616,10 +616,10 @@ describe('groups and ranges (#706)', () => {
     expect(sameFilters(parseFilters(params), filtersFromFields({ status: ['todo'] }))).toBe(true);
   });
 
-  it('keeps the groups when a section changes, and counts their values', () => {
+  it('keeps the groups when a section changes, and counts each once', () => {
     const next = toggleFilterValue(grouped, 'status', 'todo');
     expect(next.groups).toHaveLength(1);
-    expect(filterCount(next)).toBe(4);
+    expect(filterCount(next)).toBe(3);
     expect(clearFilterField(next, 'status').groups).toHaveLength(1);
     expect(setFilterGroups(next, []).groups ?? []).toEqual([]);
     expect(isFiltering(setFilterGroups(EMPTY_FILTERS, [group]))).toBe(true);

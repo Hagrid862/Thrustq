@@ -18,6 +18,9 @@ export function useViewerCycleProgress(cycleId: string) {
   return useCycleProgress(cycleId, viewerId);
 }
 
+/** A surface across the page with a few facts of one thing: a cycle's summary, a team's velocity. */
+export const summaryStrip = 'rounded-12 border border-transparent bg-surface-raised px-16 py-12 shadow-control';
+
 type Props = {
   workspace: string;
   team: Pick<SyncRow<'team'>, 'id' | 'name' | 'cycles_enabled'> | undefined;
@@ -39,7 +42,10 @@ export function CycleSummary({ cycle }: { cycle: SyncRow<'cycle'> }) {
   return (
     <section
       aria-label="Cycle summary"
-      className="flex shrink-0 flex-wrap items-center gap-x-12 gap-y-8 px-16 pt-12 pb-4 text-small text-text-secondary"
+      className={cx(
+        summaryStrip,
+        'mb-4 flex shrink-0 flex-wrap items-center gap-x-12 gap-y-8 text-small text-text-secondary',
+      )}
     >
       <span className="inline-flex h-20 shrink-0 items-center rounded-full bg-surface-chip px-8 text-text-primary">
         {stageNames[stage]}

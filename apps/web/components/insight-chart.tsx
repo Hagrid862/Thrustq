@@ -108,7 +108,8 @@ function Bars({ result, onShow }: { result: BarsResult; onShow: Show }) {
   ];
 
   return (
-    <ul aria-label="Bars" className="m-0 flex list-none flex-col gap-6 p-0 text-small">
+    // Capped: on a wide window a bar of the whole page is a slab, and its figure is far from its name.
+    <ul aria-label="Bars" className="m-0 flex max-w-760 list-none flex-col gap-6 p-0 text-small">
       {rows.map((row) => (
         <li key={row.key} className="flex flex-col gap-4">
           <div className={cx('flex min-h-20 items-center gap-12', grouped && 'pt-8 text-small-medium')}>
@@ -158,7 +159,7 @@ function Columns({ result, onShow }: { result: BarsResult; onShow: Show }) {
   const middle = top > 1 ? top / 2 : 0;
   const ticks = [...new Set([0, Math.floor((rows.length - 1) / 2), rows.length - 1])];
   return (
-    <div className="flex gap-8">
+    <div className="flex max-w-760 gap-8">
       <div aria-hidden className="flex h-160 flex-col justify-between text-small text-text-tertiary tabular-nums">
         <span>{top}</span>
         {middle > 0 && <span>{middle}</span>}
@@ -171,11 +172,12 @@ function Columns({ result, onShow }: { result: BarsResult; onShow: Show }) {
           {middle > 0 && <span className="border-border-default border-t" />}
           <span className="border-border-default border-t" />
         </span>
-        <ul aria-label="Columns" className="relative m-0 flex h-160 list-none items-stretch gap-2 p-0">
+        <ul aria-label="Columns" className="relative m-0 flex h-160 list-none items-stretch justify-between gap-2 p-0">
           {rows.map((row) => (
             <li
               key={row.key}
-              className="relative flex min-w-0 flex-1 flex-col-reverse gap-2"
+              // A few weeks don't make each column a slab.
+              className="relative flex min-w-0 max-w-48 flex-1 flex-col-reverse gap-2"
               title={`${row.name}: ${formatValue(row.value, unit)}`}
             >
               <span className="sr-only">
@@ -307,11 +309,15 @@ function Figures({ result }: { result: Pick<BarsResult, 'stats' | 'unit' | 'issu
         ]
       : [['Issues', String(issues)]];
   return (
-    <dl className="m-0 flex flex-wrap gap-x-32 gap-y-8">
+    // A tile a figure, as the velocity of the cycles.
+    <dl className="m-0 flex flex-wrap gap-8">
       {figures.map(([label, figure]) => (
-        <div key={label} className="flex flex-col">
+        <div
+          key={label}
+          className="flex min-w-120 flex-col rounded-12 border border-transparent bg-surface-raised px-16 py-12 shadow-control"
+        >
           <dt className="text-small text-text-tertiary">{label}</dt>
-          <dd className="m-0 text-header-title text-text-primary">{figure}</dd>
+          <dd className="m-0 text-section text-text-primary tabular-nums">{figure}</dd>
         </div>
       ))}
     </dl>

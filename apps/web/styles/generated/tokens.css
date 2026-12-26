@@ -178,6 +178,7 @@
   --surface-group-header: #171A1A;
   --surface-hover: #1C1F1F;
   --surface-knob: #FFFFFF;
+  --surface-marked: #152B27;
   --surface-overlay: #202323;
   --surface-overlay-hover: #262A2A;
   --surface-overlay-pressed: #2A2E2E;
@@ -264,6 +265,7 @@
     --surface-group-header: #F8F9F9;
     --surface-hover: #F2F3F3;
     --surface-knob: #FFFFFF;
+    --surface-marked: #E8F5F2;
     --surface-overlay: #FFFFFF;
     --surface-overlay-hover: #F0F1F1;
     --surface-overlay-pressed: #E9EBEB;
@@ -350,6 +352,7 @@
   --surface-group-header: #F8F9F9;
   --surface-hover: #F2F3F3;
   --surface-knob: #FFFFFF;
+  --surface-marked: #E8F5F2;
   --surface-overlay: #FFFFFF;
   --surface-overlay-hover: #F0F1F1;
   --surface-overlay-pressed: #E9EBEB;

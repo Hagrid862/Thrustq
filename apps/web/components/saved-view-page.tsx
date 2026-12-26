@@ -294,6 +294,7 @@ function SavedViewBody({
           onClearFilters={filterState.clear}
           filterBar={
             <FilterBar
+              inset={layout === 'list'}
               scope={scope}
               state={filterState}
               onOpenPanel={panel.show}

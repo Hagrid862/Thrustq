@@ -8,7 +8,7 @@
 
 ## Colors
 
-All colors are opaque except `overlay/scrim`, the one translucent color (shadows are not color tokens, see [Elevation](#elevation)). Neutrals are close to pure grey, with a trace of green. Surface, hover and selected fills carry no teal.
+All colors are opaque except `overlay/scrim`, the one translucent color (shadows are not color tokens, see [Elevation](#elevation)). Neutrals are close to pure grey, with a trace of green. Surface and hover fills carry no teal; the one tinted fill is `surface/marked`.
 
 ### Surfaces and borders
 
@@ -21,7 +21,8 @@ Ratio column: against `surface/panel` (for borders: on panel / bg / raised).
 | `surface/raised` | `#1A1D1D` (1.08) | `#FFFFFF` (1.00) | Board cards, boxed sections, inputs, chips (level 2) |
 | `surface/overlay` | `#202323` (1.16) | `#FFFFFF` (1.00) | Menus, pickers, command menu, toasts, dialogs (level 3) |
 | `surface/hover` | `#1C1F1F` (1.10) | `#F2F3F3` (1.11) | Row and item hover, the segmented control's track |
-| `surface/selected` | `#232727` (1.21) | `#ECEEEE` (1.16) | Keyboard-selected and marked rows and cards, on or open controls, mention chip. Neutral |
+| `surface/selected` | `#232727` (1.21) | `#ECEEEE` (1.16) | Keyboard-selected board cards, on or open controls, mention chip. Neutral |
+| `surface/marked` | `#152B27` (1.23) | `#E8F5F2` (1.12) | Rows marked for bulk edit: the one tinted fill, together with the row's checked checkbox. `text/tertiary` on it 4.78 / 4.71 |
 | `surface/group-header` | `#171A1A` (1.05) | `#F8F9F9` (1.05) | Status group header band in lists |
 | `surface/segment-selected` | `#2E3232` (1.41) | `#FFFFFF` (1.00) | The raised selected segment on the `surface/hover` track (with `shadow/control`). `text/primary` on it 11.21 / 17.91; inset focus ring on it 6.46 / 3.80 |
 | `surface/overlay-hover` | `#262A2A` (1.09 vs overlay) | `#F0F1F1` (1.13) | Hover and keyboard-active item inside a level-3 surface (picker, menu, command menu). `surface/hover` and `surface/selected` are only 1.05:1 on the dark overlay. `text/tertiary` on it 4.65 / 4.66 |
@@ -225,7 +226,7 @@ Figma has not been updated: it still has the effect styles `shadow/card-light`, 
 - Borders that carry meaning stay: the input and checkbox edges (`border/input`), error edges, focus rings, the keyboard selection outline, drop indicators, dashed "+ Filter" and drop slots.
 - Dividers use `border/default`, which is faint. Keep one only where spacing or a card edge does not already separate.
 - A border token is too faint for a pressed fill: use `surface/overlay-pressed`.
-- Teal is for actions and text: the primary button, a checked checkbox or toggle, accent text and icons, focus rings, the keyboard selection outline, thin insertion bars and unread dots, the brand mark. Never a filled or tinted area, a glow or a decorative border.
+- Teal is for actions and text: the primary button, a checked checkbox or toggle, accent text and icons, focus rings, the keyboard selection outline, thin insertion bars and unread dots, the brand mark. The one tinted area is `surface/marked`, the rows marked for bulk edit. Otherwise never a filled or tinted area, a glow or a decorative border.
 - A shadow is cut off by a parent with `overflow: hidden` or `auto` and no padding: give it room.
 - Colors and shadows come only from tokens.
 
@@ -253,7 +254,9 @@ Short and functional: things appear fast, nothing bounces, optimistic changes ne
 | State | Treatment |
 | --- | --- |
 | Focus (`:focus-visible`) | 2 px `accent/focus` outline. Offset 2 px on controls, −2 px (inset) on rows and segments so the parent doesn't clip it. In Figma: a `focus-ring` layer with a 2 px `accent/focus` stroke. |
-| Selected or active (rows, board cards, picker, menu and command items) | `surface/selected` (menu items: `surface/overlay-hover`) + a **1 px `accent/focus` inner outline** that is the element's own border, so it follows its radius. No straight side bars, except the 2 px bar on rows and cards marked for bulk edit. Thinner than the focus ring. |
+| Keyboard selection in a list (the row holding the roving focus) | A **1 px `accent/focus` inner outline** that follows the row's radius, no fill. Thinner than the focus ring. |
+| Marked in a list (bulk edit) | `surface/marked` and the row's checked checkbox. No side bar. |
+| Selected or active (board cards, picker, menu and command items) | `surface/selected` (menu items: `surface/overlay-hover`) + the 1 px `accent/focus` inner outline. A card marked for bulk edit keeps its 2 px bar. |
 | Current page (sidebar item) | A raised `surface/panel` pill with `shadow/control`, `type/body-medium` `text/primary` label and `accent/text` icon; no outline. In a sidebar shown at level 3 the fill is `surface/overlay-hover`. |
 | On (filter toggle, Display button) | `surface/selected` fill and `accent/text` icon; the Display button also gets a 6 px accent dot. |
 | Hover | `surface/hover`. |
@@ -295,3 +298,4 @@ Short and functional: things appear fast, nothing bounces, optimistic changes ne
 | 2026-12-25 | New `border/overlay`, used as `border/default` on level 3 | The faint dark divider could not be seen on `surface/overlay`. Figma not updated |
 | 2026-12-25 | `shadow/control` lost its 1 px ring and became a soft shadow; new `surface/control` | Owner: tabs and header buttons should be edged by a shadow, not a border that mixes with the fill. Figma not updated |
 | 2026-12-25 | Dark shadows (`card`, `raised`, `control`, `overlay`) are drop shadows only: no inset highlight and no light ring. Light `shadow/raised` lost its ring; board cards use `shadow/control` | Owner: the lighter edge on the top and sides of dark cards. Surfaces differ by their fill. Figma not updated |
+| 2026-12-26 | New `surface/marked` (dark `#152B27`, light `#E8F5F2`); marked list rows have it with a checkbox instead of a 2 px side bar, and the keyboard-selected row is a ring without a fill | Design review: a marked row, the keyboard row and a hovered row looked alike. Figma not updated |

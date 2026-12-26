@@ -44,8 +44,8 @@ const OPERATORS = [
 /**
  * `filter/section` (components.md, #24): the collapsible category of the filters panel. A 30 px header (`radius/6`,
  * `type/body-medium`): name, the `badge/count` of selected values (only above zero and only while collapsed, where the
- * checkmarks aren't in view) and a chevron, down when open, right when collapsed. The header is a button with
- * `aria-expanded` (`Enter` or `Space`); the options are checkboxes (`Space`), `picker/item` rows with a checkmark,
+ * ticked boxes aren't in view) and a chevron, down when open, right when collapsed. The header is a button with
+ * `aria-expanded` (`Enter` or `Space`); the options are checkboxes (`Space`) in `picker/item` rows, the box drawn at rest,
  * which apply at once. Under the header an "is" / "is not" switch (`segmented/control`, no Figma frame yet) says whether
  * the checked values are wanted or not. `Tab` goes through the headers and the open options (accessibility.md, filters panel).
  * Rows are 44 px on phones.
@@ -105,12 +105,20 @@ export function FilterSection({
               key={option.value}
               className="relative flex h-30 cursor-default select-none items-center gap-8 rounded-8 px-8 text-body text-text-primary transition-colors duration-(--motion-hover-out) ease-(--motion-hover-easing) hover:bg-surface-hover hover:duration-(--motion-hover-in) has-focus-visible:outline-2 has-focus-visible:-outline-offset-2 has-focus-visible:outline-accent-focus max-md:h-44"
             >
-              <input
-                type="checkbox"
-                checked={option.checked}
-                onChange={() => onToggle(option.value)}
-                className="sr-only"
-              />
+              {/* The box shows at rest, so a row reads as something to tick and not as a legend. */}
+              <span className="grid size-16 shrink-0 place-items-center">
+                <input
+                  type="checkbox"
+                  checked={option.checked}
+                  onChange={() => onToggle(option.value)}
+                  className="peer col-start-1 row-start-1 size-16 appearance-none rounded-4 border border-border-input bg-surface-raised outline-none checked:border-accent-button checked:bg-accent-button"
+                />
+                <Icon
+                  as={IconCheck}
+                  size={14}
+                  className="pointer-events-none invisible col-start-1 row-start-1 text-accent-on-button peer-checked:visible"
+                />
+              </span>
               {/* An option without a mark keeps its slot, so the labels of one section share a left edge. */}
               {hasLeading && (
                 <span aria-hidden className="grid size-16 shrink-0 place-items-center">
@@ -118,8 +126,6 @@ export function FilterSection({
                 </span>
               )}
               <span className="min-w-0 flex-1 truncate">{option.label}</span>
-              {/* Checked is the check icon in `accent/text`, never a tint alone. */}
-              {option.checked && <Icon as={IconCheck} className="shrink-0 text-accent-text" />}
             </label>
           ))}
           {footer}

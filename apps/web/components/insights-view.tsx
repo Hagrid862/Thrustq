@@ -208,31 +208,34 @@ export function InsightsView({ workspace }: { workspace: string }) {
                   ]}
                   trigger={<IconButton icon={IconDownload} label="Export" className="touch-target" />}
                 />
-                {dashboards.length > 1 ? (
-                  <DropdownMenu
-                    label="Add to dashboard"
-                    align="end"
-                    items={dashboards.map((dashboard) => ({
-                      id: dashboard.id,
-                      label: dashboard.name,
-                      onSelect: () => addTo(dashboard),
-                    }))}
-                    trigger={
-                      <Button variant="secondary" aria-disabled={!canEdit || undefined}>
-                        Add to dashboard
-                      </Button>
-                    }
-                    disabled={!canEdit}
-                  />
-                ) : (
-                  <Button
-                    variant="secondary"
-                    aria-disabled={!canEdit || undefined}
-                    onClick={() => canEdit && addTo(dashboards[0] ?? null)}
-                  >
-                    Add to dashboard
-                  </Button>
-                )}
+                {/* Nothing to keep while the chart counts nothing. */}
+                {result.kind !== 'loading' &&
+                  result.issues > 0 &&
+                  (dashboards.length > 1 ? (
+                    <DropdownMenu
+                      label="Add to dashboard"
+                      align="end"
+                      items={dashboards.map((dashboard) => ({
+                        id: dashboard.id,
+                        label: dashboard.name,
+                        onSelect: () => addTo(dashboard),
+                      }))}
+                      trigger={
+                        <Button variant="secondary" aria-disabled={!canEdit || undefined}>
+                          Add to dashboard
+                        </Button>
+                      }
+                      disabled={!canEdit}
+                    />
+                  ) : (
+                    <Button
+                      variant="secondary"
+                      aria-disabled={!canEdit || undefined}
+                      onClick={() => canEdit && addTo(dashboards[0] ?? null)}
+                    >
+                      Add to dashboard
+                    </Button>
+                  ))}
               </div>
             </div>
             <InsightChart result={result} workspace={workspace} slice={sliceName} title={title} />

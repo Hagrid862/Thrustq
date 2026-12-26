@@ -5,6 +5,7 @@ import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useState } from 'react';
+import { cx } from '../lib/cx';
 import { selectDocumentGroups, selectDocumentPlaces } from '../lib/document/documents';
 import { routes } from '../lib/routes';
 import { useQuery, useStoreStatus } from '../lib/store';
@@ -12,6 +13,7 @@ import { useSyncIdentity } from '../lib/sync/provider';
 import { DocumentRows } from './document-rows';
 import { EmptyState } from './empty-state';
 import { IconButton } from './icon-button';
+import { listHeadClass } from './list-head';
 import { DropdownMenu } from './menu';
 import { NewDocumentButton } from './new-document-button';
 import { ShellContent } from './shell-content';
@@ -94,13 +96,17 @@ export function DocumentsView({ workspace }: { workspace: string }) {
         ) : groups.length === 0 ? (
           <EmptyState kind="documents" create={<NewDocumentButton workspace={workspace} places={places} />} />
         ) : (
-          <div className="flex flex-col gap-16">
+          <div className="flex flex-col gap-16 p-8">
             {groups.map((group) => (
               <section key={group.key} aria-label={group.name} className="flex flex-col gap-2">
-                <h2 className="flex h-32 items-center rounded-8 bg-surface-group-header pl-16 text-body-medium text-text-primary">
-                  {group.name}
-                  {group.archived && <span className="ml-8 text-small text-text-tertiary">Archived</span>}
-                </h2>
+                <div className={cx(listHeadClass, 'flex items-center gap-12 rounded-8 px-16')}>
+                  <h2 className="min-w-0 flex-1 truncate text-body-medium text-text-primary">
+                    {group.name}
+                    {group.archived && <span className="ml-8 text-small text-text-tertiary">Archived</span>}
+                  </h2>
+                  {/* Seen only: each row says it was edited. */}
+                  <span aria-hidden>Edited</span>
+                </div>
                 <DocumentRows workspace={workspace} nodes={group.nodes} label={`${group.name} documents`} />
               </section>
             ))}

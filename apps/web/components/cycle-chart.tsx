@@ -81,6 +81,15 @@ export function CycleChart({ days, startsOn, endsOn, today, pace = true }: Props
             <span className="text-text-primary tabular-nums">{day[series.key]}</span>
           </span>
         ))}
+        {/* The dashed line has its own mark, drawn as it is. */}
+        {pace && span > 0 && (
+          <span className="flex items-center gap-6">
+            <svg aria-hidden focusable="false" className="h-2 w-16 shrink-0 text-text-tertiary">
+              <line x1="0" y1="1" x2="16" y2="1" stroke="currentColor" strokeWidth="2" strokeDasharray="6 4" />
+            </svg>
+            Even pace
+          </span>
+        )}
       </figcaption>
       <div className="flex gap-8">
         <div aria-hidden className="-my-8 flex flex-col justify-between text-small text-text-tertiary tabular-nums">
@@ -133,7 +142,8 @@ export function CycleChart({ days, startsOn, endsOn, today, pace = true }: Props
                 y2={y(scopeNow)}
                 className="text-text-tertiary"
                 stroke="currentColor"
-                strokeDasharray="4 4"
+                strokeWidth={2}
+                strokeDasharray="6 6"
                 vectorEffect="non-scaling-stroke"
               />
             )}

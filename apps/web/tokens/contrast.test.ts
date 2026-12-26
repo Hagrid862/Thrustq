@@ -30,7 +30,7 @@ function contrast(mode: Mode, foreground: string, background: string): number {
 
 const names = (group: string, list: string) => list.split(' ').map((name) => `${group}/${name}`);
 
-const surfaces = names('surface', 'bg panel raised overlay hover selected group-header');
+const surfaces = names('surface', 'bg panel raised overlay hover selected marked group-header');
 const bodyText = [...names('text', 'primary secondary tertiary'), 'accent/text'];
 const icons = [
   ...names('status', 'backlog todo in-progress in-review done canceled'),
@@ -42,8 +42,8 @@ const avatars = Array.from({ length: 16 }, (_, index) => `avatar/${String(index 
 type Group = [rule: string, minimum: number, foregrounds: string[], backgrounds: string[]];
 
 const groups: Group[] = [
-  ['text on all seven surfaces', text, bodyText, surfaces],
-  ['icons, dots and focus ring', nonText, [...icons, 'accent/focus'], names('surface', 'panel selected bg')],
+  ['text on all eight surfaces', text, bodyText, surfaces],
+  ['icons, dots and focus ring', nonText, [...icons, 'accent/focus'], names('surface', 'panel selected marked bg')],
   ['input edge', nonText, ['border/input'], names('surface', 'panel raised overlay bg')],
   // Buttons, filter chips, segmented control.
   ['pressed button text', text, ['text/primary', 'text/secondary'], ['surface/overlay-pressed']],
@@ -93,16 +93,19 @@ function over(mode: Mode, tint: string, surface: string): string {
 }
 
 describe.each(Object.keys(modes) as Mode[])('%s text on the see-through chip', (mode) => {
-  it.each(names('surface', 'bg panel raised overlay selected overlay-hover'))('over %s: at least 4.5:1', (surface) => {
-    const chip = over(mode, 'surface/chip', surface);
-    modes[mode].set('composite', chip);
-    for (const foreground of ['text/primary', 'text/secondary', 'accent/text']) {
-      expect({ foreground, ratio: contrast(mode, foreground, 'composite') >= text }).toEqual({
-        foreground,
-        ratio: true,
-      });
-    }
-  });
+  it.each(names('surface', 'bg panel raised overlay selected marked overlay-hover'))(
+    'over %s: at least 4.5:1',
+    (surface) => {
+      const chip = over(mode, 'surface/chip', surface);
+      modes[mode].set('composite', chip);
+      for (const foreground of ['text/primary', 'text/secondary', 'accent/text']) {
+        expect({ foreground, ratio: contrast(mode, foreground, 'composite') >= text }).toEqual({
+          foreground,
+          ratio: true,
+        });
+      }
+    },
+  );
 });
 
 describe.each(Object.keys(modes) as Mode[])('%s text in a field', (mode) => {

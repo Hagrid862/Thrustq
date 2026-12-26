@@ -45,10 +45,18 @@ export function effectiveGrouping(grouping: DisplayGrouping, kind: ScopeKind, la
 
 /**
  * Whether empty groups and columns show. Left alone, the fixed sets (statuses, priorities) show all of theirs, and
- * people, projects, labels and cycles only those with issues: a workspace can have hundreds of labels.
+ * people, projects, labels and cycles only those with issues: a workspace can have hundreds of labels. A cycle's list
+ * leaves them out too: a cycle holds few issues, and a band for every status is most of the page. Its board keeps the
+ * columns, to drop a card into.
  */
-export function showsEmptyGroups(options: DisplayOptions, grouping: DisplayGrouping): boolean {
-  return options.show_empty_groups ?? (grouping === 'status' || grouping === 'priority');
+export function showsEmptyGroups(
+  options: DisplayOptions,
+  grouping: DisplayGrouping,
+  page: { kind: ScopeKind; layout: DisplayLayout },
+): boolean {
+  if (options.show_empty_groups !== null) return options.show_empty_groups;
+  if (page.kind === 'cycle' && page.layout === 'list') return false;
+  return grouping === 'status' || grouping === 'priority';
 }
 
 /** The names the display menu and the screen readers use. */

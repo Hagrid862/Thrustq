@@ -169,7 +169,7 @@ describe('cycle', () => {
 });
 
 describe('the match count and the number on the toggle', () => {
-  it('counts the issues that pass, and a date condition counts one value like any other', () => {
+  it('counts the issues that pass, and a date condition counts as one filter', () => {
     const overdue = filter('all', { field: 'due_date', op: 'is_any_of', values: ['overdue'] });
     expect(selectScopeMatchCount(new Query(copy), TEAM_ANA, overdue)).toBe(1);
     expect(selectScopeMatchCount(new Query(copy), TEAM_ANA, EMPTY_FILTERS)).toBeGreaterThan(1);

@@ -88,6 +88,7 @@ function DisplayGroupHeader({
   locked,
   onToggle,
   onCreate,
+  inset,
 }: {
   group: DisplayGroup;
   count: number;
@@ -95,6 +96,7 @@ function DisplayGroupHeader({
   locked: boolean;
   onToggle: (group: DisplayGroup) => void;
   onCreate: (group: DisplayGroup) => void;
+  inset: boolean;
 }) {
   const name = useGroupName(group);
   const canCreate = useCanCreateIn(group);
@@ -108,6 +110,7 @@ function DisplayGroupHeader({
       locked={locked}
       onCreate={canCreate ? () => onCreate(group) : undefined}
       createLabel={createInGroupLabel(group.grouping, name)}
+      inset={inset}
     />
   );
 }
@@ -229,6 +232,7 @@ export function IssueList({ scope, workspace, filters, options = DEFAULT_DISPLAY
     countMarked,
     thingOf: issueOfItemKey,
   });
+  const onCheck = touchPhone ? undefined : selection.check;
   const markedIssueIds = useMemo(() => issuesOfItemKeys(selection.markedIds), [selection.markedIds]);
   const selectedIssueId = selection.selectedId === null ? null : issueOfItemKey(selection.selectedId);
   const pickers = useRowShortcuts({
@@ -307,6 +311,7 @@ export function IssueList({ scope, workspace, filters, options = DEFAULT_DISPLAY
             locked={find !== ''}
             onToggle={toggle}
             onCreate={(group) => createIssue.open({ ...createIn, ...groupDefaults(group) })}
+            inset={!touchPhone}
           />
         ) : (
           <IssueRow
@@ -320,6 +325,7 @@ export function IssueList({ scope, workspace, filters, options = DEFAULT_DISPLAY
             picker={openPicker?.itemKey === item.itemKey ? openPicker.picker : null}
             targets={openPicker?.itemKey === item.itemKey ? openPicker.targets : null}
             onPicker={onPicker}
+            onCheck={onCheck}
           />
         ),
       );
@@ -342,7 +348,12 @@ export function IssueList({ scope, workspace, filters, options = DEFAULT_DISPLAY
     <>
       <IssueContextMenu workspace={workspace} selection={selection}>
         {/* A long press on a row opens its menu (#694), so on a touch screen it doesn't select text. */}
-        <div ref={ref} className="pointer-coarse:select-none">
+        <div
+          ref={ref}
+          // While rows are marked, every row shows its checkbox.
+          data-marking={selection.markedIds.length > 0 || undefined}
+          className="group/marks pointer-coarse:select-none"
+        >
           {/* The keyboard-selected row is the issue the command menu acts on (F12, #194); the marked rows, all of them (#453). */}
           <IssueCommands issueId={markedIssueIds.length > 0 ? null : selectedIssueId} workspace={workspace} />
           <BulkIssueCommands issueIds={markedIssueIds} />

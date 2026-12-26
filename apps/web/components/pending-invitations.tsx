@@ -128,6 +128,7 @@ function InvitationRow({ invitation, unavailable }: { invitation: Invitation; un
         {isEmail && (
           <Button
             size="small"
+            className="max-md:h-36 max-md:px-12"
             aria-label={`Resend the invitation to ${label}`}
             aria-disabled={unavailable !== null || busy ? true : undefined}
             aria-busy={busy || undefined}

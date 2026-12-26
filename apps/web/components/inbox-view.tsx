@@ -114,6 +114,17 @@ function InboxList({ workspace, ids, sections, onSnooze, onSelectedChange }: Lis
     { enabled: selected !== undefined && canEdit },
   );
   useEffect(() => onSelectedChange(selectedId), [selectedId, onSelectedChange]);
+  const rowActions = useMemo(
+    () =>
+      canEdit
+        ? {
+            toggleRead: (id: string) => void toggleRead(id),
+            snooze: onSnooze,
+            remove: (id: string) => void remove(id),
+          }
+        : undefined,
+    [canEdit, toggleRead, onSnooze, remove],
+  );
   const select = selection.select;
   const elementOf = selection.elementOf;
 
@@ -139,11 +150,12 @@ function InboxList({ workspace, ids, sections, onSnooze, onSelectedChange }: Lis
             now={now}
             item={selection.itemProps(item.id)}
             onOpen={markRead}
+            actions={rowActions}
           />
         ) : (
           <h2
             key={`heading:${item.heading}`}
-            className="m-0 flex h-32 items-center rounded-8 bg-surface-group-header px-16 text-small-medium text-text-tertiary"
+            className="m-0 flex h-32 items-center rounded-8 bg-surface-group-header px-16 text-body-medium text-text-primary md:pl-32"
           >
             {item.heading}
           </h2>

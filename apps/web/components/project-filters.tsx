@@ -5,7 +5,6 @@ import {
   IconArchive,
   IconArrowsSort,
   IconCircleDashed,
-  IconFilter2,
   IconUser,
   IconUsers,
   type Icon as TablerIcon,
@@ -13,9 +12,8 @@ import {
 import { healthNames } from '../lib/project/health';
 import { NO_FILTERS, type ProjectListFilters, type ProjectSort, type ProjectSortKey } from '../lib/project/list';
 import { PROJECT_HEALTHS, PROJECT_STATUSES, projectStatusNames } from '../lib/project/status';
-import { Button } from './button';
 import { FilterChipRow, type RowChip } from './filter-chip-row';
-import { FilterToggleLabel, filterToggleClass } from './filter-toggle-look';
+import { FilterToggle } from './filter-toggle';
 import { DropdownMenu, type MenuSection } from './menu';
 
 type Value = { id: string; name: string };
@@ -120,16 +118,13 @@ export function ProjectFilterMenu({
   return (
     <DropdownMenu
       trigger={
-        <Button
-          variant="text"
-          icon={IconFilter2}
-          className={filterToggleClass(count > 0, count)}
+        <FilterToggle
+          active={count > 0}
+          count={count}
           aria-label="Filter projects"
           aria-description={count > 0 ? `${count} selected` : undefined}
           aria-haspopup="menu"
-        >
-          <FilterToggleLabel count={count} />
-        </Button>
+        />
       }
       align="end"
       items={sections}

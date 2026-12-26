@@ -94,14 +94,17 @@ export function MemberRow(props: Props) {
       {/* A phone has no room for both on one line: the address goes under the name. */}
       <div className="flex min-w-0 flex-1 items-baseline gap-12 max-md:flex-col max-md:gap-0">
         <span className={cx('flex min-w-0 items-baseline gap-8 max-md:max-w-full', memberColumns.name)}>
-          <span className="truncate text-body text-text-primary">{name}</span>
+          {/* Without a name the address is in its own column, not twice. */}
+          {named ? (
+            <span className="truncate text-body text-text-primary">{name}</span>
+          ) : (
+            <span className="truncate text-body text-text-tertiary">No name</span>
+          )}
           {isYou && <span className="shrink-0 text-small text-text-tertiary">(you)</span>}
         </span>
-        {named && (
-          <span className="min-w-0 flex-1 truncate text-small text-text-tertiary max-md:max-w-full">
-            {person.user.email}
-          </span>
-        )}
+        <span className="min-w-0 flex-1 truncate text-small text-text-tertiary max-md:max-w-full">
+          {person.user.email}
+        </span>
       </div>
       <span className={memberColumns.role}>
         {canManage ? (

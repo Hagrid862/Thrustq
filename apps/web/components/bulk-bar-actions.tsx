@@ -33,13 +33,13 @@ export function BulkBarActions({ issueIds }: { issueIds: readonly string[] }) {
   return (
     <>
       {toArchive.length > 0 && (
-        <Button variant="text" size="small" icon={IconArchive} onClick={() => void send(toArchive, 'Archived')}>
+        <Button icon={IconArchive} onClick={() => void send(toArchive, 'Archived')}>
           Archive
         </Button>
       )}
       <Button
+        // No fill: on the bar's level-3 surface the secondary fill takes `danger/text` under 4.5:1 in dark.
         variant="danger-text"
-        size="small"
         icon={IconTrash}
         onClick={() => setDeleting({ subIssues: stayingSubIssues(new Query(store), issues).length })}
       >

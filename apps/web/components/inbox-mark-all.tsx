@@ -14,8 +14,8 @@ function focusList() {
 }
 
 /**
- * The "Mark all as read" text button of the Inbox header (P10, #436): no icon, like "Mark all as seen" of My
- * issues, there only while something is unread. Running it clears the dots and the sidebar count, so the button goes;
+ * The "Mark all as read" button of the Inbox header (P10, #436): a text button like "Mark all as seen" of My issues, an
+ * icon on phones, there only while something is unread. Running it clears the dots and the sidebar count, so the button goes;
  * focus moves to the list so it isn't lost with it (accessibility.md, issue list). The words "Marked all as read" are
  * said by the shell's polite region (`announce`, from the mutation).
  */

@@ -165,6 +165,6 @@ describe('TeamView filters', () => {
   it('shows the filters count on the Filter toggle', () => {
     at('status=todo,backlog&priority=none');
     open(TEAM);
-    expect(screen.getByRole('button', { name: /Filter.*3 selected/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Filter.*2 selected/ })).toBeTruthy();
   });
 });

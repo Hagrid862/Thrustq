@@ -28,6 +28,10 @@
       "$value": "#ECEEEE",
       "$type": "color"
     },
+    "marked": {
+      "$value": "#E8F5F2",
+      "$type": "color"
+    },
     "group-header": {
       "$value": "#F8F9F9",
       "$type": "color"

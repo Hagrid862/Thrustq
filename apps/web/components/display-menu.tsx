@@ -174,7 +174,7 @@ function DisplayPanel({ display, kind, layout, onLayoutChange }: Props) {
       {grouping !== 'none' && (
         <Toggle
           label={layout === 'board' ? 'Show empty columns' : 'Show empty groups'}
-          checked={showsEmptyGroups(options, grouping)}
+          checked={showsEmptyGroups(options, grouping, { kind, layout })}
           onChange={(event) => update({ show_empty_groups: event.target.checked })}
         />
       )}

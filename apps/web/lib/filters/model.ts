@@ -32,7 +32,6 @@ import {
   type IssuePriority,
   type IssueStatus,
   isIssueFilterActive,
-  issueFilterConditions,
   issueFilterDateRangeValue,
   issueFilterGroupSchema,
   issueFilterKey,
@@ -89,14 +88,12 @@ export function conditionValues(condition: IssueFilterCondition): readonly strin
 }
 
 /**
- * How many values are selected across the conditions, those in groups included: the number on the Filter toggle. A
- * condition with no values (`is empty`) counts one.
+ * How many filters are set: one for each field with a condition and one for each group, so the number on the Filter
+ * toggle is the number of chips in the filter bar.
  */
 export function filterCount(filters: IssueFilters): number {
-  return issueFilterConditions(normalizeIssueFilter(filters)).reduce(
-    (sum, condition) => sum + Math.max(1, conditionValues(condition).length),
-    0,
-  );
+  const { conditions, groups } = normalizeIssueFilter(filters);
+  return new Set(conditions.map((condition) => condition.field)).size + (groups?.length ?? 0);
 }
 
 /** Whether any filter is set. */

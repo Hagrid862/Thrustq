@@ -203,3 +203,46 @@
 ::-webkit-calendar-picker-indicator {
   outline-color: var(--accent-focus);
 }
+
+/*
+ * The width of a board's columns follows the room the board has, so the column cut by the right edge is a clear peek:
+ * 264 to 300 px, never cut through the right end of a card, where its avatar is (docs/design/components.md, Board).
+ */
+main:has([data-board-code]) {
+  container: board / inline-size;
+}
+
+@utility board-column-width {
+  --board-column: 300px;
+  width: var(--board-column);
+}
+
+@container board (min-width: 640px) and (max-width: 899.98px) {
+  .board-column-width {
+    --board-column: clamp(264px, calc((100cqw - 132px) / 2 - 4px), 300px);
+  }
+}
+
+@container board (min-width: 900px) and (max-width: 1159.98px) {
+  .board-column-width {
+    --board-column: clamp(264px, calc((100cqw - 132px) / 3 - 4px), 300px);
+  }
+}
+
+@container board (min-width: 1160px) and (max-width: 1439.98px) {
+  .board-column-width {
+    --board-column: clamp(264px, calc((100cqw - 132px) / 4 - 4px), 300px);
+  }
+}
+
+@container board (min-width: 1440px) and (max-width: 1719.98px) {
+  .board-column-width {
+    --board-column: clamp(264px, calc((100cqw - 132px) / 5 - 4px), 300px);
+  }
+}
+
+@container board (min-width: 1720px) {
+  .board-column-width {
+    --board-column: clamp(264px, calc((100cqw - 132px) / 6 - 4px), 300px);
+  }
+}

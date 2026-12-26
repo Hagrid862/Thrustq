@@ -2,11 +2,12 @@
 
 import type { SyncRow } from '@thrustq/shared';
 import type { VisibleProperties } from '../lib/display/options';
-import { listDate } from '../lib/list/format-date';
 import { personLabel, useIssueLabels } from '../lib/store';
 import { Avatar } from './avatar';
-import { LabelDot } from './label-chip';
+import { LabelChip } from './label-chip';
+import { MoreChip } from './more-chip';
 import { CycleDetail, DueDateDetail, EstimateDetail } from './row-details';
+import { SlaBadge } from './sla-badge';
 
 type Props = {
   issue: SyncRow<'issue'>;
@@ -17,36 +18,38 @@ type Props = {
 };
 
 /**
- * A phone row's second line: what the columns of a wider row say, in their order and only where the row has a value, so
- * a phone loses none of it. To read only: the pickers are in the row's menu and on the issue. Kept to one line.
+ * What follows the ID on a phone row's second line, only where the row has a value: assignee (the avatar), due date,
+ * SLA, the first label and "+N", project, estimate and cycle. The dates of creation and change stay on the issue. To read
+ * only: the pickers are in the row's menu and on the issue. One line: what doesn't fit whole wraps out of sight, so
+ * nothing is cut to a few letters.
  */
 export function PhoneRowMeta({ issue, properties, project, assignee }: Props) {
   return (
-    <span className="flex w-full min-w-0 items-center gap-8 overflow-hidden pl-24 text-small whitespace-nowrap text-text-tertiary">
+    <span className="flex h-20 min-w-0 flex-1 flex-wrap items-center gap-x-8 overflow-hidden text-small whitespace-nowrap text-text-tertiary">
       {properties.assignee && assignee && (
-        <span className="flex shrink-0 items-center gap-4">
+        <span className="flex h-20 shrink-0 items-center">
           <Avatar name={personLabel(assignee)} userId={assignee.id} size={14} aria-hidden />
-          <span className="max-w-120 truncate">{personLabel(assignee)}</span>
+          <span className="sr-only">{personLabel(assignee)}</span>
         </span>
       )}
-      {properties.project && <span className="max-w-140 shrink-0 truncate">{project}</span>}
       {properties.due_date && <DueDateDetail dueDate={issue.due_date} status={issue.status} />}
+      <SlaBadge times={issue} running />
+      {properties.labels && <Labels issueId={issue.id} />}
+      {properties.project && <span className="max-w-140 shrink-0 truncate leading-20">{project}</span>}
       {properties.estimate && <EstimateDetail projectId={issue.project_id} estimate={issue.estimate} />}
       {properties.cycle && <CycleDetail cycleId={issue.cycle_id} className="shrink-0" />}
-      {properties.labels && <Labels issueId={issue.id} />}
-      {properties.created && <span className="shrink-0">Created {listDate(issue.created_at)}</span>}
-      {properties.updated && <span className="shrink-0">Updated {listDate(issue.updated_at)}</span>}
     </span>
   );
 }
 
-/** The labels as dots and names, in the little room that is left. */
+/** The first label whole, as on a wide row, and how many more there are. */
 function Labels({ issueId }: { issueId: string }) {
-  const labels = useIssueLabels(issueId);
-  return labels.map((label) => (
-    <span key={label.id} className="flex min-w-0 items-center gap-4">
-      <LabelDot color={label.color} className="size-6" />
-      <span className="truncate">{label.name}</span>
+  const [first, ...more] = useIssueLabels(issueId);
+  if (!first) return null;
+  return (
+    <span className="flex max-w-full shrink-0 items-center gap-4">
+      <LabelChip color={first.color}>{first.name}</LabelChip>
+      {more.length > 0 && <MoreChip count={more.length} />}
     </span>
-  ));
+  );
 }

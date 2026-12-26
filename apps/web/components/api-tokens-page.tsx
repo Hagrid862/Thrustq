@@ -430,6 +430,7 @@ function Reveal({ fresh, onDone }: { fresh: Fresh; onDone: () => void }) {
  * its own, named by its column. The roles keep it a table for a screen reader, which some browsers drop with the
  * table's own display.
  */
+// On a phone a two-column list: the labels in one column, the values beside them.
 const stackedCell =
   'px-8 py-8 text-text-secondary max-md:col-span-2 max-md:grid max-md:grid-cols-[88px_minmax(0,1fr)] max-md:gap-x-8 max-md:whitespace-normal max-md:p-0 max-md:py-2 max-md:text-small max-md:before:text-text-tertiary max-md:before:content-[attr(data-label)]';
 

@@ -165,6 +165,7 @@ export function MyIssuesView({ workspace }: { workspace: string }) {
           onClearFilters={filterState.clear}
           filterBar={
             <FilterBar
+              inset={layout === 'list'}
               scope={scope}
               state={filterState}
               onOpenPanel={panel.show}

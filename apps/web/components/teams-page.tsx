@@ -99,7 +99,7 @@ export function TeamsPage({ workspace }: { workspace: string }) {
         ) : (
           <div className="flex flex-col gap-2 p-8">
             {/* Seen only: every row says these words itself. */}
-            <div aria-hidden className={cx(listHeadClass, columns, 'hidden rounded-8 px-8')}>
+            <div aria-hidden className={cx(listHeadClass, columns, 'hidden rounded-8 px-16')}>
               <span>Name</span>
               <span>Access</span>
               <span>Members</span>
@@ -168,7 +168,10 @@ function TeamRow({
   return (
     <li
       aria-label={team.name}
-      className={cx(columns, 'flex min-h-48 items-center gap-12 rounded-8 px-8 py-4 hover:bg-surface-hover')}
+      className={cx(
+        columns,
+        'flex min-h-44 items-center gap-12 rounded-8 px-16 py-4 hover:bg-surface-hover max-md:gap-8 max-md:py-8',
+      )}
     >
       {/* On a phone the access and the counts are the name's second line; from `md` each has its column. */}
       <div className="flex min-w-0 flex-1 flex-col gap-2 md:contents">
@@ -182,7 +185,7 @@ function TeamRow({
           </Link>
           {sub && <span className="sr-only">, sub-team</span>}
         </span>
-        <span className="flex flex-wrap items-center gap-x-8 gap-y-2 text-small text-text-secondary md:contents">
+        <span className="flex flex-wrap items-center gap-x-6 gap-y-2 text-small text-text-secondary md:contents">
           <span className="md:justify-self-start">
             <span className="inline-flex h-20 items-center gap-4 rounded-full border border-transparent bg-surface-chip px-8">
               {team.access === 'private' && <Icon as={IconLock} size={14} className="shrink-0 text-text-tertiary" />}
@@ -191,7 +194,7 @@ function TeamRow({
           </span>
           <span className="flex min-w-0 items-center gap-8">
             {members.length > 0 && (
-              <span aria-hidden className="flex shrink-0 gap-2">
+              <span aria-hidden className="flex shrink-0 gap-2 max-md:hidden">
                 {members.slice(0, 3).map((member) => (
                   <Avatar key={member.id} name={member.name} userId={member.id} size={18} />
                 ))}
@@ -205,7 +208,7 @@ function TeamRow({
           </span>
         </span>
       </div>
-      <span className="flex shrink-0 items-center justify-end gap-4">
+      <span className="flex shrink-0 items-center justify-end gap-4 max-md:gap-0">
         {(joined || joinable) && (
           <Button
             ref={button}

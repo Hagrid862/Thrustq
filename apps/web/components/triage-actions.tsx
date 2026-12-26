@@ -20,6 +20,7 @@ import { Icon } from './icon';
 import { useRelationSteps } from './issue-relation-commands';
 import { LazyTimeChoiceDialog } from './lazy-time-choice-dialog';
 import { scrimClass } from './overlay';
+import { RowMenu } from './row-menu';
 import { Textarea } from './textarea';
 
 /** What a key does on a triage row, by the button it presses (Linear's keys). */
@@ -28,9 +29,10 @@ export const TRIAGE_KEYS: Record<string, string> = { '1': 'accept', '2': 'duplic
 /**
  * What the team does with an issue in triage (#708, docs/product/triage.md): accept it into the backlog, mark it as a
  * duplicate, decline it (canceled, with a reason if wanted) or snooze it. All queued offline like any change. Each
- * button says its key in `data-triage`, so a row can press it from the keyboard.
+ * button says its key in `data-triage`, so a row can press it from the keyboard. A touch phone's row has no room for
+ * four buttons: `menu` puts them behind its "…", which opens as a sheet there.
  */
-export function TriageActions({ issueId, className }: { issueId: string; className?: string }) {
+export function TriageActions({ issueId, className, menu }: { issueId: string; className?: string; menu?: boolean }) {
   const issue = useIssue(issueId);
   const project = useRow('project', issue?.project_id);
   const { canEdit, mutate } = useIssueEditing(issueId);
@@ -48,60 +50,86 @@ export function TriageActions({ issueId, className }: { issueId: string; classNa
       { issue_id: issueId, until: until?.toISOString() ?? null },
       until === null ? `${name} is back in triage` : `Snoozed ${name}`,
     );
-  // A phone has room for the four words and no icons.
+  const accept = () => void mutate('issue.set_status', { issue_id: issueId, status: 'backlog' }, `Accepted ${name}`);
+  const duplicate = () => {
+    if (relationSteps) openStep?.(relationSteps('duplicate_of'));
+  };
+  const noDuplicate = !canEdit || !relationSteps || !openStep;
+  const snoozeLabel = isSnoozed(issue, now) ? 'Snoozed' : 'Snooze';
+  // A narrow window has room for the four words and no icons.
   const button = 'shrink-0 max-md:px-8 max-md:[&>svg]:hidden';
 
   return (
     // biome-ignore lint/a11y/useSemanticElements: a named group of buttons, not a form control group (a `fieldset`).
     <div role="group" aria-label={`Triage ${name}`} className={cx('flex flex-wrap items-center gap-4', className)}>
-      <Button
-        size="small"
-        className={button}
-        data-triage="accept"
-        aria-keyshortcuts="1"
-        disabled={!canEdit}
-        onClick={() => void mutate('issue.set_status', { issue_id: issueId, status: 'backlog' }, `Accepted ${name}`)}
-      >
-        <Icon as={IconCheck} aria-hidden />
-        Accept
-      </Button>
-      <Button
-        size="small"
-        variant="text"
-        className={button}
-        data-triage="duplicate"
-        aria-keyshortcuts="2"
-        disabled={!canEdit || !relationSteps || !openStep}
-        onClick={() => relationSteps && openStep?.(relationSteps('duplicate_of'))}
-      >
-        <Icon as={IconCopy} aria-hidden />
-        Duplicate
-      </Button>
-      <Button
-        size="small"
-        variant="text"
-        className={button}
-        data-triage="decline"
-        aria-keyshortcuts="3"
-        disabled={!canEdit}
-        onClick={() => setDeclining(true)}
-      >
-        <Icon as={IconX} aria-hidden />
-        Decline
-      </Button>
-      <Button
-        size="small"
-        variant="text"
-        // As wide as "Snoozed", so a snoozed row's buttons stay in line with the others.
-        className={cx(button, 'md:min-w-92')}
-        data-triage="snooze"
-        aria-keyshortcuts="H"
-        disabled={!canEdit}
-        onClick={() => setSnoozing(true)}
-      >
-        <Icon as={IconClockPause} aria-hidden />
-        {isSnoozed(issue, now) ? 'Snoozed' : 'Snooze'}
-      </Button>
+      {menu ? (
+        <RowMenu
+          label={`Triage actions for ${name}`}
+          items={[
+            { id: 'accept', label: 'Accept', icon: IconCheck, disabled: !canEdit, onSelect: accept },
+            { id: 'duplicate', label: 'Duplicate', icon: IconCopy, disabled: noDuplicate, onSelect: duplicate },
+            { id: 'decline', label: 'Decline', icon: IconX, disabled: !canEdit, onSelect: () => setDeclining(true) },
+            {
+              id: 'snooze',
+              label: snoozeLabel,
+              icon: IconClockPause,
+              disabled: !canEdit,
+              onSelect: () => setSnoozing(true),
+            },
+          ]}
+        />
+      ) : (
+        <>
+          <Button
+            size="small"
+            className={button}
+            data-triage="accept"
+            aria-keyshortcuts="1"
+            disabled={!canEdit}
+            onClick={accept}
+          >
+            <Icon as={IconCheck} aria-hidden />
+            Accept
+          </Button>
+          <Button
+            size="small"
+            variant="text"
+            className={button}
+            data-triage="duplicate"
+            aria-keyshortcuts="2"
+            disabled={noDuplicate}
+            onClick={duplicate}
+          >
+            <Icon as={IconCopy} aria-hidden />
+            Duplicate
+          </Button>
+          <Button
+            size="small"
+            variant="text"
+            className={button}
+            data-triage="decline"
+            aria-keyshortcuts="3"
+            disabled={!canEdit}
+            onClick={() => setDeclining(true)}
+          >
+            <Icon as={IconX} aria-hidden />
+            Decline
+          </Button>
+          <Button
+            size="small"
+            variant="text"
+            // As wide as "Snoozed", so a snoozed row's buttons stay in line with the others.
+            className={cx(button, 'md:min-w-92')}
+            data-triage="snooze"
+            aria-keyshortcuts="H"
+            disabled={!canEdit}
+            onClick={() => setSnoozing(true)}
+          >
+            <Icon as={IconClockPause} aria-hidden />
+            {snoozeLabel}
+          </Button>
+        </>
+      )}
       {declining && (
         <DeclineDialog
           name={name}

@@ -213,7 +213,7 @@ function InsertionLine({
 }
 
 /**
- * `board/column` (components.md, #111): a 300 px plain lane, a 32 px header (the group's icon, name, count, "+" and
+ * `board/column` (components.md, #111): a plain lane of 264 to 300 px (`board-column-width`), a 32 px header (the group's icon, name, count, "+" and
  * "hide") and the cards, scrolling on their own. A group labelled by its heading, a list of cards inside
  * (accessibility.md). Only the cards near the viewport are in the DOM: a column of hundreds stays cheap (the MVP budget
  * is 1,000 issues in one project, and one column may hold most of them).
@@ -277,7 +277,7 @@ export function BoardColumn({
       role="group"
       aria-labelledby={headingId}
       className={cx(
-        'group/column flex h-full w-300 shrink-0 flex-col gap-8 rounded-12 p-8 transition-colors duration-(--motion-hover-out)',
+        'group/column board-column-width flex h-full shrink-0 flex-col gap-8 rounded-12 p-8 transition-colors duration-(--motion-hover-out)',
         targeted && 'bg-surface-selected',
       )}
       data-status={grouping === 'status' ? (group.status?.category ?? value) : undefined}

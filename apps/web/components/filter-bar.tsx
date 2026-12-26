@@ -131,6 +131,8 @@ type Props = {
    * still offers "Update view". Without chips the bar has the actions only.
    */
   keepWithoutChips?: boolean;
+  /** Above list rows, which keep a gutter for their checkbox: the chips start where the rows' content does. */
+  inset?: boolean;
 };
 
 /**
@@ -146,7 +148,7 @@ type Props = {
  * Removing a chip moves focus to the next chip's ×, or the one before; with none left but "+n" to it; with none left
  * (the bar goes) to the page.
  */
-export function FilterBar({ state, scope, onOpenPanel, actions, keepWithoutChips = false }: Props) {
+export function FilterBar({ state, scope, onOpenPanel, actions, keepWithoutChips = false, inset = false }: Props) {
   const chips = useFilterChips(state, scope);
   const bar = useRef<HTMLUListElement>(null);
   const more = useRef<HTMLButtonElement>(null);
@@ -197,6 +199,7 @@ export function FilterBar({ state, scope, onOpenPanel, actions, keepWithoutChips
     <div
       className={cx(
         'sticky top-0 left-0 z-10 flex h-filter-bar items-center gap-6 bg-surface-panel px-16',
+        inset && 'md:pl-32',
         // Below `md` the buttons take a line of their own when they would leave the chips less than 160 px.
         'max-md:h-auto max-md:min-h-44 max-md:flex-wrap',
         // Without chips the bar holds only "Update view", which a phone doesn't have.
@@ -253,6 +256,7 @@ export function FilterBar({ state, scope, onOpenPanel, actions, keepWithoutChips
           <Button
             variant="text"
             size="small"
+            className="max-md:h-36 max-md:px-12"
             onClick={() => {
               refocus.current = { field: null };
               state.clear();

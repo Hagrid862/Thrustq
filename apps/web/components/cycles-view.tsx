@@ -10,9 +10,17 @@ import { useNow } from '../lib/issue/use-now';
 import { teamViewState } from '../lib/list/view-state';
 import { pointsLabel, projectProgressLabel, projectProgressText } from '../lib/project/progress';
 import { routes } from '../lib/routes';
-import { useCyclePoints, useCyclesOf, useStoreStatus, useTeamOfPerson, useTeamVelocity } from '../lib/store';
+import {
+  selectCyclePoints,
+  useCyclePoints,
+  useCyclesOf,
+  useQuery,
+  useStoreStatus,
+  useTeamOfPerson,
+  useTeamVelocity,
+} from '../lib/store';
 import { useSyncIdentity, useSyncStatus } from '../lib/sync/provider';
-import { useViewerCycleProgress } from './cycle-header';
+import { summaryStrip, useViewerCycleProgress } from './cycle-header';
 import { EmptyState } from './empty-state';
 import { listHeadClass } from './list-head';
 import { ProgressBar } from './progress-bar';
@@ -28,15 +36,18 @@ const SECTIONS: readonly { key: keyof CycleGroups; title: string }[] = [
 ];
 
 /**
- * The columns from `md`: cycle, dates, progress, capacity, points. A group's heading and its rows share them; a phone
- * row is the name and the dates, then the rest on a second line.
+ * The columns from `md`: cycle, dates, progress, capacity and, when any cycle has them, points. A group's heading and its
+ * rows share them; a phone row is the name and the dates, then the rest on a second line.
  */
-const columns =
-  'grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-12 md:grid-cols-[minmax(0,1fr)_160px_200px_128px_80px]';
+const columnsOf = (points: boolean) =>
+  cx(
+    'grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-12',
+    points ? 'md:grid-cols-[minmax(0,1fr)_160px_200px_128px_80px]' : 'md:grid-cols-[minmax(0,1fr)_160px_200px_128px]',
+  );
 
 /** The running cycle stands out as a card, like a card of the board; the others are rows. */
 const currentCard = 'rounded-12 bg-surface-raised py-16 shadow-control hover:bg-surface-chip-hover hover:shadow-raised';
-const plainRow = 'min-h-40 rounded-8 py-4 hover:bg-surface-hover max-md:py-8';
+const plainRow = 'min-h-44 rounded-8 py-4 hover:bg-surface-hover max-md:py-8';
 
 /**
  * One cycle of the list: a link to its page with the name, the dates and the progress, done out of total, of the issues
@@ -51,9 +62,12 @@ function CycleRow({
   today,
   current,
   velocity,
+  showPoints,
 }: {
   workspace: string;
   cycle: SyncRow<'cycle'>;
+  /** The table has a Points column. */
+  showPoints: boolean;
   today: string;
   current: boolean;
   /** Left out for a cycle that is over. */
@@ -78,7 +92,7 @@ function CycleRow({
     <Link
       href={routes.cycle(workspace, cycle.team_id, cycle.number)}
       className={cx(
-        columns,
+        columnsOf(showPoints),
         'gap-y-4 border border-transparent px-16 text-body -outline-offset-2 transition-[color,background-color,box-shadow] duration-(--motion-hover-out) ease-(--motion-hover-easing) hover:duration-(--motion-hover-in)',
         current ? currentCard : plainRow,
       )}
@@ -108,12 +122,14 @@ function CycleRow({
           {/* A cycle that is over takes no capacity: its column stays clear. */}
           {capacity ?? (over ? null : '–')}
         </span>
-        <span
-          aria-hidden
-          className={cx('text-small text-text-tertiary tabular-nums md:text-right', !points && 'max-md:hidden')}
-        >
-          {points ? `${over ? points.done : projectProgressText(points)} pts` : '–'}
-        </span>
+        {showPoints && (
+          <span
+            aria-hidden
+            className={cx('text-small text-text-tertiary tabular-nums md:text-right', !points && 'max-md:hidden')}
+          >
+            {points ? `${over ? points.done : projectProgressText(points)} pts` : '–'}
+          </span>
+        )}
       </span>
     </Link>
   );
@@ -134,13 +150,19 @@ type SectionsProps = {
 
 function CycleSections({ workspace, groups, today, velocity }: SectionsProps) {
   const headings = useId();
+  const userId = useSyncIdentity()?.userId;
+  const ids = SECTIONS.flatMap(({ key }) => groups[key].map((cycle) => cycle.id));
+  // A column of dashes says nothing: it is there once a cycle's issues are estimated.
+  const showPoints = useQuery(`cycles-points:${userId}:${ids.join()}`, (query) =>
+    ids.some((id) => selectCyclePoints(query, id, userId) !== null),
+  );
   return (
     <div className="flex flex-col gap-16 p-8">
       {velocity && <VelocityTile velocity={velocity} />}
       {SECTIONS.map(({ key, title }) =>
         groups[key].length === 0 ? null : (
           <section key={key} aria-labelledby={`${headings}-${key}`} className="flex flex-col gap-2">
-            <div className={cx(listHeadClass, columns, 'rounded-8 border border-transparent px-16')}>
+            <div className={cx(listHeadClass, columnsOf(showPoints), 'rounded-8 border border-transparent px-16')}>
               <h2 className="flex items-center gap-8 text-body-medium text-text-primary">
                 <span id={`${headings}-${key}`}>{title}</span>
                 <span className="text-small text-text-tertiary tabular-nums">{groups[key].length}</span>
@@ -155,9 +177,11 @@ function CycleSections({ workspace, groups, today, velocity }: SectionsProps) {
               <span aria-hidden className="max-md:hidden">
                 {key !== 'past' && 'Capacity'}
               </span>
-              <span aria-hidden className="text-right max-md:hidden">
-                Points
-              </span>
+              {showPoints && (
+                <span aria-hidden className="text-right max-md:hidden">
+                  Points
+                </span>
+              )}
             </div>
             <ul className="m-0 flex list-none flex-col gap-2 p-0">
               {groups[key].map((cycle) => (
@@ -168,6 +192,7 @@ function CycleSections({ workspace, groups, today, velocity }: SectionsProps) {
                     today={today}
                     current={key === 'current'}
                     velocity={key === 'past' ? undefined : velocity}
+                    showPoints={showPoints}
                   />
                 </li>
               ))}
@@ -179,11 +204,11 @@ function CycleSections({ workspace, groups, today, velocity }: SectionsProps) {
   );
 }
 
-/** The team's velocity as a number with its words; a screen reader hears the one sentence. */
+/** The team's velocity as a strip over the cycles, a number with its words; a screen reader hears the one sentence. */
 function VelocityTile({ velocity }: { velocity: Velocity }) {
   const { issues, cycles } = velocity;
   return (
-    <div className="flex w-fit flex-col gap-2 rounded-12 border border-transparent bg-surface-raised px-16 py-12 shadow-control max-md:w-full">
+    <div className={cx(summaryStrip, 'flex flex-wrap items-baseline gap-x-12 gap-y-2')}>
       <p className="sr-only">{velocityText(velocity)}</p>
       <span aria-hidden className="text-small text-text-tertiary">
         Velocity

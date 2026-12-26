@@ -37,7 +37,12 @@ export function FilterChipRow({ chips, onClear }: { chips: readonly RowChip[]; o
           onRemove={(event) => remove(event.currentTarget, chip.onRemove)}
         />
       ))}
-      <Button variant="text" size="small" className="ml-auto" onClick={(event) => remove(event.currentTarget, onClear)}>
+      <Button
+        variant="text"
+        size="small"
+        className="ml-auto max-md:h-36 max-md:px-12"
+        onClick={(event) => remove(event.currentTarget, onClear)}
+      >
         Clear filters
       </Button>
     </div>

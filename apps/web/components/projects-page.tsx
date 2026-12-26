@@ -187,7 +187,7 @@ export function ProjectsPage({ workspace }: { workspace: string }) {
                           key={column.key}
                           scope="col"
                           aria-sort={sorted ? (sort.descending ? 'descending' : 'ascending') : undefined}
-                          className={cx(listHeadClass, 'whitespace-nowrap px-8')}
+                          className={cx(listHeadClass, 'whitespace-nowrap px-8 first:pl-16')}
                         >
                           <button
                             type="button"
@@ -238,7 +238,7 @@ export function ProjectsPage({ workspace }: { workspace: string }) {
   );
 }
 
-const cell = 'h-40 whitespace-nowrap px-8 text-text-secondary group-hover/row:bg-surface-hover';
+const cell = 'h-44 whitespace-nowrap px-8 text-text-secondary first:pl-16 group-hover/row:bg-surface-hover';
 
 const muted = (text: string) => <span className="text-text-tertiary">{text}</span>;
 
@@ -250,7 +250,7 @@ function ProjectName({ workspace, row, manages }: { workspace: string; row: Proj
       <ProjectGlyph project={project} />
       <Link
         href={routes.projectOverview(workspace, project.prefix)}
-        className="touch-target min-w-0 max-w-240 rounded-4 text-text-primary outline-offset-2 hover:underline"
+        className="touch-target min-w-0 max-w-240 rounded-4 text-text-primary outline-offset-2"
       >
         <span className="block truncate">{project.name}</span>
       </Link>
@@ -326,30 +326,42 @@ function ProjectTableRow({ workspace, row, manages }: { workspace: string; row: 
   );
 }
 
-/** A phone's row: the name and health, then what the table's columns say, then the progress. Nothing is cut off. */
+/**
+ * A phone's row, two fixed lines as an issue's: the name and health, then what the table's columns say (team, status,
+ * priority, lead, target date) and the progress at the end. What doesn't fit whole is left to the project's page.
+ */
 function ProjectPhoneRow({ workspace, row, manages }: { workspace: string; row: ProjectListRow; manages: boolean }) {
   const { project, health } = row;
   const target = dayLabel(project.target_date);
   return (
-    <li className="relative flex flex-col gap-4 rounded-8 px-8 py-10 hover:bg-surface-hover">
-      <span className="flex items-center justify-between gap-8">
+    <li className="relative flex h-56 flex-col justify-center gap-2 rounded-8 px-8 hover:bg-surface-hover">
+      <span className="flex min-w-0 items-center justify-between gap-8">
         <ProjectName workspace={workspace} row={row} manages={manages} />
         {health && <HealthBadge health={health} />}
       </span>
-      <span className="flex flex-wrap items-center gap-x-12 gap-y-4 pl-24 text-small text-text-secondary">
-        <span>{row.teamName}</span>
-        <Status row={row} />
-        {project.priority !== issuePrioritySchema.enum.none && (
-          <span className="flex items-center gap-4">
-            <PriorityIcon priority={project.priority} />
-            {priorityNames[project.priority]}
-          </span>
-        )}
-        {row.leadName && <Lead row={row} />}
-        {target && <span>{target}</span>}
-      </span>
-      <span className="flex items-center pl-24 text-small text-text-tertiary">
-        <Progress row={row} />
+      <span className="flex min-w-0 items-center gap-12 pl-24 text-small text-text-tertiary">
+        <span className="flex h-20 min-w-0 flex-1 flex-wrap items-center gap-x-12 overflow-hidden whitespace-nowrap">
+          <span className="max-w-140 truncate leading-20">{row.teamName}</span>
+          <Status row={row} />
+          {project.priority !== issuePrioritySchema.enum.none && (
+            <span className="flex h-20 items-center gap-4">
+              <PriorityIcon priority={project.priority} />
+              {priorityNames[project.priority]}
+            </span>
+          )}
+          {row.leadName && project.lead_id && (
+            <span className="flex h-20 items-center">
+              <Avatar name={row.leadName} userId={project.lead_id} size={16} aria-hidden />
+              <span className="sr-only">Lead: {row.leadName}</span>
+            </span>
+          )}
+          {target && <span className="leading-20">{target}</span>}
+        </span>
+        <span className="flex shrink-0 items-center gap-8 tabular-nums">
+          <ProgressBar done={row.done} total={row.total} className="w-48" />
+          <span aria-hidden>{row.total === 0 ? 'No issues' : `${row.done}/${row.total}`}</span>
+          <span className="sr-only">{progressSentence(row)}</span>
+        </span>
       </span>
     </li>
   );

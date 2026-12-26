@@ -89,7 +89,9 @@ afterEach(cleanup);
 describe('the templates page', () => {
   it('groups the templates and says what repeats', () => {
     show();
-    expect(screen.getByRole('list', { name: 'Workspace templates' }).textContent).toBe('Bug report');
+    expect(screen.getByRole('list', { name: 'Workspace templates' }).textContent).toBe(
+      'Bug reportDoesn’t repeat–No project–',
+    );
     const web = screen.getByRole('list', { name: 'Web templates' });
     expect(web.textContent).toContain('Every 2 weeks · next Jan 4, 2027 · Website · 1 sub-issue');
   });

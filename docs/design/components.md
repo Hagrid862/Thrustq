@@ -186,7 +186,7 @@ Section 11 `board` (frame `12:5632`): Dark card with the real sets, Light card w
 - `hover`: `surface/chip-hover` and `shadow/raised` (`surface/hover` is only 1.02:1 on `surface/raised` in dark). `selected` (keyboard selection, arrow keys): the 1 px `accent/focus` inner outline, the same mark as the selected list row. A card with a priority keeps its wash on `surface/raised` (over `surface/selected` the `text/tertiary` of the card would be under 4.5:1); a card without a priority, and a marked one, take `surface/selected`. `focus`: 2 px `accent/focus` ring outside. `dragging`: lifted to level 3 (`surface/overlay`, `shadow/overlay`), no tilt. A card picked up with the keyboard stays inside its column, so it takes `shadow/raised` (the larger shadow was cut off there) and the `accent/focus` inner outline. `ghost`: a dashed `border/strong` slot where the card left.
 
 **`board/column`**
-- 300 wide, a plain lane (no fill, no border) on the content card, `space/8` padding and gap. Header 32 px: status icon (14), status name (`type/body-medium`), count (`type/small`, `text/tertiary`), small icon-only add `button`.
+- 264 to 300 wide, following the room the board has, so the column cut by the right edge shows a clear part and never a sliced avatar. A plain lane (no fill, no border) on the content card, `space/8` padding and gap. Header 32 px: status icon (14), status name (`type/body-medium`), count (`type/small`, `text/tertiary`), small icon-only add `button`.
 - `drop-target`: quiet: the lane in `surface/selected` and a 2 px `accent/focus` insertion line between cards, no outline. `empty`: "No issues" (glossary), no action.
 - Columns follow the workflow order, Backlog → Canceled (glossary: status names, never "column" or "lane" in the UI; "Board", never "kanban").
 
@@ -298,9 +298,12 @@ The screens and flow ("Issue list") built from the components above. Owner decis
 - `State=default`: `surface/group-header`. `State=hover`: `surface/chip-hover` (`surface/hover` is almost the same as the band). A click anywhere on the header except "+" toggles the group.
 
 **`list/issue-row`**
+- **One anatomy** for every list of issues: a team's, a project's, My issues, a saved view, a cycle's, the triage queue, search results, Archive and Trash. From 768 px: a 32 px left gutter, priority, ID, status, title, then what the list adds (labels, project, assignee, dates, a note). The group headers above start their content at the same 32 px.
+- **Phone** (below 768 px): always two lines in 56 px. Priority, status and title; then, under the title, the ID and what else fits. What doesn't fit is left out whole, never cut to a few letters: the first label in full and "+n". Created and Updated are not shown.
+- **Marking** (bulk edit): with a mouse, a checkbox shows in the gutter on the row under the pointer or with the focus, and on every row while one is marked. A marked row has its box checked and the `surface/marked` fill. A touch screen has no boxes.
 - **Editable-cell hover** (`Cell hover`): only the cell under the pointer gets a raised fill (`surface/chip-hover` + `shadow/control`, radius 6) and a tooltip with the action and shortcut ("Set status `S`"). The labels cell has 4 px padding for it.
 - **"Blocked" mark** (P15, #429): `icon/blocked`, 14 px, `text/secondary`, after the title, when the issue has an open blocker (not Done or Canceled) the person can see. Accessible name "Blocked by an open issue"; the row's own name adds ", blocked", which the keyboard selection reads.
-- **"New" marker** (`New`): a 6 px `accent/text` dot in the left padding, before the priority; accessible name "New assignment".
+- **"New" marker** (`New`): a 6 px `accent/text` dot inside the row, in the gutter before the priority (the checkbox takes its place while it shows); on a phone at the end of the title's line. Accessible name "New assignment".
 - **Rolled-back change:** the row simply shows the old value again. The rollback toast alone explains it; no highlight on the row.
 
 **My issues**
@@ -321,6 +324,10 @@ The screens and flow ("Issue list") built from the components above. Owner decis
 - **Estimate** ([#702](https://github.com/Hagrid862/Thrustq/issues/702), no Figma frame; [estimates](../product/estimates.md)): a row or card shows it only when the issue has one and its team uses estimates, as `icon/triangle` and the value ("3", or "M" on a T-shirt scale). On a row it is a button left of the due date that opens the picker: "No estimate" and the values of the scale. What a typed query starts with comes first, so "s" picks the size S.
 - **Due date** ([#702](https://github.com/Hagrid862/Thrustq/issues/702), no Figma frame): a row or card shows it only when the issue has one. Once it has passed while the issue is open it is in `danger/text` with `icon/calendar-overdue`, and the row button's name ends in ", overdue". On a row it is a button left of the fixed columns that opens the due date picker: "No due date", Today, Tomorrow, End of this week (Friday), In one week, In one month, and any date typed ("fri", "dec 31", "in 2 weeks", `2027-03-04`).
 
+### Bulk bar
+
+Floats over the foot of the list while something is marked: a checked-box mark and "n selected" (`type/body-medium`), then Archive (secondary) and Delete (`danger-text`, no fill) between two dividers, then "Clear selection" with its key. It wraps on a narrow window, and the list keeps 80 px of room under its last row.
+
 ### Context menu of rows and cards (#694)
 
 **No Figma frame of its own:** it is the `menu` of section 09 (`Kind=issue`) with more rows.
@@ -336,13 +343,16 @@ The screens and flow ("Issue list") built from the components above. Owner decis
 
 One look for every list that is not the issue list (no Figma frames):
 
-- **Heading band:** 32 px, `surface/group-header`, `radius/8`, `type/small-medium`, `text/tertiary`, naming the columns (projects, initiatives, teams, cycles, labels, members). The rows under it share its columns. A phone has no band: its rows stack.
+- **Heading band:** 32 px, `surface/group-header`, `radius/8`, `type/small-medium`, `text/tertiary`, naming the columns (projects, initiatives, teams, cycles, labels, members, pending invitations, API tokens, templates, documents, archive). The rows under it share its columns. A phone has no band, or only the group's name: its rows stack. A column that no row fills is left out (a label's description, a cycle's points); an empty value is a muted "No lead", "No date", "–".
+- **Row heights:** 36 px for a one-line row, 44 px for a table row with controls (projects, cycles, teams, templates), 56 px for a two-line phone row.
 - **`progress` bar:** 6 px, full radius, `surface/chip` track, `status/done` fill, with the numbers in words beside it (projects, initiatives, cycles).
 - **Health** is a chip (`surface/chip`), everywhere it is shown.
 - **Filtering** is the `filter/toggle` with a menu or panel, and chips over the list with "Clear filters". The projects page has a submenu each for Status, Health, Team and Lead, "Show archived", and on a phone "Sort by".
-- **Row actions:** Archive and Trash show Unarchive or Restore on the row under the pointer, with the focus or marked (always on a touch screen). Destructive ones ("Delete for good", "Empty trash", "Sign out") are in a "⋯" menu.
-- **Triage rows:** at least 44 px; Accept (secondary), Decline, Duplicate and Snooze (text) take the creator's place on hover and focus. Phone rows are soft cards (`surface/raised`, `shadow/control`, `radius/12`) with the actions under them.
-- **Cycle page:** above the list, the stage ("Current", "Upcoming", "Past"), the dates, the progress and the points on every width, with "Details" at the end.
+- **Row actions:** Archive and Trash show Unarchive or Restore on the row under the pointer, with the focus or marked (always on a touch screen, without a box). Join and Leave of a team are secondary buttons. Destructive ones ("Delete for good", "Empty trash", "Sign out") are in a "⋯" menu. A text button in a list is at least 36 px tall on a phone.
+- **Triage rows:** the issue row above under a "Triage" header with its count, ending in the creator and the date. With a mouse, Accept (secondary), Duplicate, Decline and Snooze (text) cover the end of the row on hover and focus. A touch screen has them in a "⋯" menu on each row, a bottom sheet. A narrow window with a mouse keeps them on a third line.
+- **Cycle page:** above the list, a summary strip (`surface/raised`, `shadow/control`, `radius/12`) with the stage ("Current", "Upcoming", "Past"), the dates, the progress and the points on every width, with "Details" at the end. Status groups without issues are left out.
+- **Timeline:** bars are 12 px pills at 60 % opacity, full under the pointer. A milestone's name stands under its diamond, on a further line where two would meet; one without a date is named in the project's column. An unscheduled project has "Set dates", a link to its overview. A phone names every month without the year.
+- **Insights:** the tabs are "Chart" and "Dashboard". Totals are stat tiles (`surface/raised`, `radius/12`), charts are at most 760 px wide with columns of 48 px at most, and "Add to dashboard" shows only when the chart has issues. Canceled, Duplicate and Triage have colours of their own.
 - **Sessions:** a `surface/raised` card, a rule between rows, a device icon, "This device" as a chip.
 
 ### Inbox (#436)
@@ -351,9 +361,11 @@ One look for every list that is not the issue list (no Figma frames):
 
 - **Sidebar:** "Inbox" (`icon/bell`) above My issues, with the `badge/count` of unread notifications ("Inbox, 3 unread" for a screen reader). In the phone drawer like the other items.
 - **Date groups:** rows are under "Today", "Yesterday", "Last 7 days", "Last 30 days" and "Older", each an `h2` with the look of a group header (32 px, no chevron).
-- **Row (`inbox/row`):** the `list/issue-row` frame, 36 px (56 on phones), with fixed columns for who did what (240 px, 200 below 1024) and the ID (72 px), without the priority, status, labels and assignee cells: avatar 18 and the name of who did it (`text/primary` while unread, `text/secondary` after), what they did (`text/secondary`: "commented", "assigned you", "mentioned you", "set status to In Review"), the issue ID (`text/tertiary`, hidden on phones), the title (the row's link, `text/primary` while unread and `text/tertiary` after) and the time on the right (`type/small`, `text/tertiary`: "now", "5m", "3h", "2d", then "Dec 6"; the full date on hover).
-- **Below 768 px (#589):** two lines in the 56 px row, with a rule under it: avatar, name, what they did and the time, then the title under them.
-- **Unread:** the 6 px `accent/text` dot in the left padding, as for a new assignment ("New" marker), and the name and title in medium weight. Its accessible name is part of the row's: "Ada commented, WEB-42: Fix the login, unread, Dec 10, 2026, 9:00 AM".
+- **Row (`inbox/row`):** the `list/issue-row` frame and gutter: the face of who did it (18 px, or a glyph for a reminder) where a row has its priority, the issue ID (72 px), the title (the row's link: medium `text/primary` while unread, `text/secondary` after), who did what in one `text/tertiary` column on the right (240 px, 160 below 1024: "Ada commented") and the time. No rules between rows.
+- **Row actions:** with a mouse, Mark as read or unread, Snooze and Delete show at the end of the row under the pointer. The keys and the long-press menu do the same.
+- **Below 768 px (#589):** two lines in the 56 px row: face and title; then, under the title, the ID, who did what and the time.
+- **Unread:** the 6 px `accent/text` dot inside the row, in the gutter (on a phone beside the face), and the title in medium weight. Its accessible name is part of the row's: "Ada commented, WEB-42: Fix the login, unread, Dec 10, 2026, 9:00 AM".
+- **An issue opened from a notification** has "← Inbox" as its first crumb, which goes back to the list where it was. On a phone it replaces the team's crumb.
 - **Header:** the title "Inbox"; only while something is unread, the text button "Mark all as read" (as "Mark all as seen" in My issues); and "Filter", the `filter/toggle` of the other toolbars (icon only on phones; selected fill and a count while a filter is set). It opens a menu, so it has no pressed state. The set filters are chips over the list, with "Clear filters" at the right end, as in `filter/bar`. No view switch.
 - **Empty:** "You're all caught up." (`empty/state`, no action).
 - **Keys:** `J` `K` and the arrows move, `Enter` opens the issue and marks it read, `U` toggles read and unread.
@@ -398,7 +410,7 @@ Below 768 px (#589) the header's breadcrumb drops "Cycles" (the sidebar has it),
 - **Cycle page header (`h1`):** "Team / Cycles / Cycle 5", the team and "Cycles" as links in `text/tertiary`, then the dates ("Dec 14 – Dec 27", `text-small`, `text/tertiary`; they, "Current" and the progress are hidden below `xl`, for screen readers only), "Current" in `accent/text` while the cycle runs and the progress "3/7" (`text-small`, `tabular-nums`) as on a project. A screen reader gets the sentence: "Cycle 5, Dec 14 – Dec 27, Current, 3 of 7 issues done". Right after it the List | Board switch, on the right Filter and Create issue, as a project's.
 - **Content:** the generic issue list or the board of a project, over the whole team: each row or card reads its own project's prefix for its ID. The filter bar and panel offer Status, Priority, Label, Assignee and Project. No "Save view": a saved view has no cycle scope.
 - **Empty:** "No issues in this cycle yet." with Create issue (`empty/state`).
-- **Cycles page (`/{workspace}/team/{teamId}/cycles`):** the header title "Team / Cycles", the team's velocity as a card with a large number, then up to three sections in the content card: Current, Upcoming (soonest first) and Past (newest first), each with a heading band (32 px, `surface/group-header`, name, count and the column names Dates, Progress, Capacity, Points; Past has no Capacity) over rows: the name (and "Cycle 5" after a name), the dates, a `progress` bar with "3 of 7 done" (or "No issues"), the share of capacity and the points (a dash where there is none). The running cycle is a card (`surface/raised`, `shadow/control`, `radius/12`). A phone row is two lines: name and dates, then progress, capacity and points. The row is one link to the cycle's page; its name is its text ("Cycle 5, Dec 14 – Dec 27, 3 of 7 issues done"). Empty: "This team has no cycles. An owner can turn them on in team settings."
+- **Cycles page (`/{workspace}/team/{teamId}/cycles`):** the header title "Team / Cycles", the team's velocity as a summary strip across the page, then up to three sections in the content card: Current, Upcoming (soonest first) and Past (newest first), each with a heading band (32 px, `surface/group-header`, name, count and the column names Dates, Progress, Capacity, Points; Past has no Capacity, and Points shows only when some cycle has points) over rows: the name (and "Cycle 5" after a name), the dates, a `progress` bar with "3 of 7 done" (or "No issues"), the share of capacity and the points (a dash where there is none). The running cycle is a card (`surface/raised`, `shadow/control`, `radius/12`). A phone row is two lines: name and dates, then progress, capacity and points. The row is one link to the cycle's page; its name is its text ("Cycle 5, Dec 14 – Dec 27, 3 of 7 issues done"). Empty: "This team has no cycles. An owner can turn them on in team settings."
 
 ### Issue view prototype (#20, approved)
 
@@ -430,7 +442,7 @@ Section "15 mobile" (`23:44027`) on the Components page.
 
 - `mobile/tab-bar` (`23:44096`, iPhone, D-N1): My issues, Projects, Search, Settings; `Selected` variant. A **floating solid capsule**: 64 px, `radius/full`, `surface/overlay`, `border/strong`, `shadow/overlay` (light mode: the light overlay shadow), 16 px from the sides and 24 px above the bottom edge. No blur, translucency or glass effect. Four 52 px targets (at least 44) with 24 px icons and a label. Selected: a capsule with `surface/selected`, the 1 px `accent/focus` outline, `accent/text` icon and label; the others `text/secondary` icon and `text/tertiary` label.
 - `mobile/header` (`23:44097`): 48 px, 44 px leading and trailing targets (menu or back; create), and an optional `Filter` property that adds `filter/toggle` before create. Leading is hidden on iPhone tab roots. Phone web also has a search button before them, which opens the command menu as a sheet (#447); the Figma component does not draw it yet.
-- Phone rows reuse `list/issue-row` at 44 px with labels, assignee and date hidden (**open**).
+- Phone rows reuse `list/issue-row` at 56 px, in two lines (see [Issue list](#issue-list-19)).
 - Phone web uses a drawer (85 %, max 320) behind the menu button, not a tab bar.
 - **Mobile modals and sheets** (quick create, pickers, the drawer) are floating cards: 8 px from the screen edges (and from the keyboard), `radius/12` on all four corners, on the scrim. Never edge to edge.
 - **Full-bleed** group headers and rows have no corner radius on phones; fields are inset from the edges.
@@ -490,7 +502,7 @@ The components added for #22 to #29 (`create-issue`, `mobile/tab-bar`, `mobile/h
 | `State` | default, hover (`surface/hover`), focus (2 px `accent/focus` inset ring) |
 | `Name`, `Badge` | text; boolean (the `badge/count` of active filters in the section, hidden at zero, visible when collapsed) |
 
-30 px, `radius/6`, `type/body-medium`. A button with `aria-expanded`: `Enter` or `Space` toggles.
+30 px, `radius/6`, `type/body-medium`. A button with `aria-expanded`: `Enter` or `Space` toggles. Each option row starts with its checkbox, drawn also while unticked, then the value's icon and name.
 
 `filter/toggle` (`32:71250`, section "18 filter toggle" `32:71213`): the toolbar button, 28 px, `icon/filter` + "Filter".
 
@@ -498,7 +510,7 @@ The components added for #22 to #29 (`create-issue`, `mobile/tab-bar`, `mobile/h
 | --- | --- |
 | `Active` | false (the secondary button look, `shadow/control`); true while filters are set (`surface/selected` + `accent/text` icon, no outline; without a badge, a 6 px `accent/focus` dot in the top right corner, as on a changed Display button). An open panel without filters only fills it with `surface/selected` |
 | `State` | default, hover, focus (2 px ring outside) |
-| `Badge` | boolean: the number of selected filter values, shown only when above zero |
+| `Badge` | boolean: how many filters are set (one per chip in the filter bar), shown only when above zero |
 
 `aria-pressed` follows the panel being open.
 

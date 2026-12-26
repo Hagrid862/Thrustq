@@ -111,7 +111,7 @@ Section 09 `menu` (frame `7:4519`): Dark card with the real sets, Light card wit
 - **Destructive items:** "Remove Ana" and "Sign out" are `picker/item` with `Tone=danger` (label and icon in `danger/text`, no color overrides), last behind a divider and never first. "Remove Ana" opens a confirm dialog that repeats the verb (#36). Glossary: "Remove" takes someone out of a scope.
 - The first row in each specimen is the keyboard-active item (`J` / `K` or `↑` / `↓`: `surface/overlay-hover` + 1 px `accent/focus` inner outline). Focus returns to the trigger on `Esc`.
 - Submenu: `→` or `Enter` opens it, `←` closes it. Keycaps show the action's own shortcut.
-- **Phone:** a context menu (right-click, long press) below 768 px on a touch screen is a sheet at the bottom of the screen over the scrim, submenus too.
+- **Phone:** below 768 px a dropdown menu (workspace, page, filter and row menus), and on a touch screen a context menu (right-click, long press), is a sheet at the bottom of the screen over the scrim. A submenu opens inside the same sheet, under a row that goes back.
 - **Short windows:** a menu, a picker and a popover are never taller than the room the window leaves beside their trigger. Rows keep their height; the menu, the picker's list or the popover's content scrolls.
 
 **Search page and Find in view** (#706; **no Figma frames**, built from this guide)
@@ -161,11 +161,11 @@ Section 10 `feedback` (frame `7:5398`): Dark card with the real sets, Light card
 
 ### Shared patterns of pages (code, no Figma frame)
 
-- **Pages of a thing** (a project's "Issues | Overview", an initiative, Insights, a kept list): quiet pill links, the current one on `surface/chip`.
+- **One selected style:** a switch between views and the tabs of a page ("Issues | Overview", an initiative, Insights, a kept list) look the same: a `surface/hover` track with the current item raised on it (`surface/segment-selected`, `shadow/control`; an outline in forced colors). Tabs stay links with `aria-current`; a switch stays a radio group.
 - **A choice that is one of a few** (chart, group by, dashboard): a chip button "Label: Value" that opens a menu with one checked item, not a select.
 - **A setting** is a row with its label (and hint) at the left and its control at the right edge; the control is a picker, a toggle or a text button.
 - **Row actions:** what is used often stays visible, the rest (and everything destructive) is in a "…" menu named "More for …".
-- **Phone header:** one row where the title keeps at least 72 px; a page's pages (tabs) get the second line.
+- **Phone header:** one row where the title keeps at least 72 px; a page's pages (tabs) get the second line. Its actions are ghost icons.
 
 ### Board card and column (#37, page "Components" `2:1604`)
 
@@ -242,7 +242,7 @@ No Figma frames; built from this text.
 
 - **Date field** (every date in the app; the browser's own date input is not used): a button that opens a `picker` with ready-made days ("Today · Dec 12") and takes a typed one ("fri", "dec 31", "in 2 weeks"; for past dates "yesterday", "2 weeks ago"). A date reads "Dec 12", and "Dec 12, 2027" in another year, everywhere. In a form it is drawn as a `field`; in a property list it is a row value; in a dialog's chip row it is a chip. The row "No date" (named for its field) is offered only where the date can be empty. A snooze is a date field and a time picker side by side.
 - **Property list** (the issue page, a project's overview, an initiative): quiet rows as in `issue/property`, each opening a picker, never a form of selects. Below 768 px the rows are a wrap of chips. Icon and color are one row, "Icon", that opens a grid of icons and a row of swatches.
-- **Sections of a page** (Initiatives, Milestones, Updates, Documents, Projects, Sub-initiatives): the title with the button that adds on its right; while there is nothing, a compact empty state holds the button instead. A form to add appears only after the button is pressed.
+- **Sections of a page** (Initiatives, Milestones, Updates, Documents, Projects, Sub-initiatives): the title with the button that adds on its right; while there is nothing, a compact [empty state](#empty-and-error-states-39-page-components-21604) holds the button instead. A form to add appears only after the button is pressed.
 - **List card:** the rows of a section on one `surface/raised` card (`shadow/card`, `radius/12`), each with the thing's icon and name, its health and progress bar, and a "…" button.
 - **"…" menu of a row or card:** edit and remove live there, the destructive item last in `danger/text`, and it asks before it acts. No bare red text in a row or a header.
 - **Project settings:** what can't be changed (the prefix) is plain text, not a field, and a setting's explanation comes before its control.
@@ -258,14 +258,15 @@ Section 13 `empty and error states` (frame `12:6982`): Dark card with the real s
 | `sync/indicator` | `12:7064` | 3 | `State` (offline, syncing, synced) | — |
 
 **`empty/state`**
-- A glyph on a 48 px `surface/chip` tile (`radius/12`, the 20 px icon of the page, decorative), one short sentence (`type/reading`, `text/secondary`, at most 400 wide) and at most one action. It fills the content card (under the filter bar, what is left of it) and centers on both axes; padding 48 top and bottom, 24 sides, gap 16. No illustration. The action is a secondary `button` (the page's header carries the primary one). The first run adds a second line in `text/tertiary` that says what to do next. Pages that write their own sentence (initiatives, projects, webhooks and so on) use the same layout. The glyph replaces the earlier text-only rule.
-- Triage: "Nothing to triage. New issues wait here until someone accepts them."
-- `project`: "No issues yet." + Create issue `C`. `my-issues`: "Nothing assigned to you." (no action, owner decision) `no-results`: "No issues match these filters." + Clear filters. `no-team`: "You're not in a team yet. Ask an owner to add you." (no dead-end form). Board columns keep their own one-line "No issues" (#37).
+- **One anatomy everywhere:** a glyph on a 48 px `surface/chip` tile (`radius/12`, the 20 px icon of the page, decorative), a short title without a period (`text-body-medium`, `text/primary`), one line of hint (`text/tertiary`) and, where there is an obvious next step, one primary button with a "+" whose label never collapses, on a phone either. It fills the content card (under the filter bar, what is left of it) and centers on both axes. No illustration.
+- **Inside a section of a page** it is one row, not the big block: a surface (`radius/12`, `surface/raised`, `shadow/card`, at least 48 high) with the icon, "title · hint" (the hint on its own line on a phone) and the action at the right.
+- **A fresh workspace** whose page would show a nearly empty table says what to do next in that row, under the table ("Only Triage projects so far", "One team so far", "It's only you so far", "No dates yet").
+- Triage: "Nothing to triage". `project`: "No issues yet" + Create issue `C`. `my-issues`: "Nothing assigned to you" (no action, owner decision). `no-results`: "No issues match these filters" + Clear filters. `no-team`: "You're not in a team yet", hint: ask an owner to add you (no dead-end form). Board columns keep their own one-line "No issues" (#37). The texts are in `empty-state.tsx`.
 
 **`error/page`**
-- Layout: up to 480 wide, padding 64 top and bottom and 24 sides, 12 px between title, body and action. Not found sits at the top of the content card (not centered vertically); `app-error` is centered in the window.
-- The shared "Not found" page: title "Not found" (`type/section`), body "This page doesn't exist, or you don't have access to it.", action Go to My issues. The same page for a missing page and for no access, so private projects don't leak; an address of a workspace the person isn't in (or that doesn't exist) shows it in place of the whole window, once the server has said so (offline and failed requests don't). Never "Access denied", "Forbidden" or "You don't have permission" (glossary).
-- `link-expired` (sign-in): "This link has expired, send a new one." + Send a new link. `invite-only`: "Thrustq is invite-only for now. Ask someone to invite you." (no action). `app-error` (`15:10790`): the generic app error page, title "Something went wrong", body "Reload the page to try again.", action Reload (secondary); queued changes stay in the local queue. Calm and plain: no "Oops", no exclamation marks, no error codes.
+- **One design for every dead end** (broken link, not found, invalid invite, app error): up to 408 wide, centred, the glyph tile, the title as the `h1` (`type/issue-title`), one body line, then the primary action as wide as the column (44 high below 1024 px), 24 px apart. Outside the app shell the wordmark stands top left.
+- The shared "Not found" page: title "Not found", body "This page doesn't exist, or you don't have access to it.", action Go to My issues. The same page for a missing page and for no access, so private projects don't leak; an address of a workspace the person isn't in (or that doesn't exist) shows it in place of the whole window, once the server has said so (offline and failed requests don't). Never "Access denied", "Forbidden" or "You don't have permission" (glossary).
+- `link-expired` (sign-in): "This link has expired, send a new one." + Send a new link. `invite-only`: "Thrustq is invite-only for now. Ask someone to invite you." (no action). `app-error` (`15:10790`): the generic app error page, title "Something went wrong", body "Reload the page to try again.", action Reload; queued changes stay in the local queue. Calm and plain: no "Oops", no exclamation marks, no error codes.
 - In code only, no Figma frame yet (#580), centered in the window like `app-error`, in place of a workspace's pages when there is no local copy to show: "Can't open your local copy" + Try again, "Local copy removed" + Reload, "Thrustq was updated" + Reload.
 
 **`sync/indicator`**
@@ -358,8 +359,8 @@ One look for every list that is not the issue list (no Figma frames):
 **No Figma frame exists for either.** They are built from the issue view's header row and from the settings pages (the `Toggle` and the page layout of API tokens), and the build is what to accept or redraw.
 
 - **Subscribe (issue view header, `⌘K`):** a secondary small button in the row above the title, left of "Copy prompt": "Subscribe" with `icon/subscribe` (`bell`) while you are not subscribed, "Unsubscribe" with `icon/unsubscribe` (`bell-off`) while you are. The label is the action and changes with the state, so the button has no pressed state of its own; it is the same element, so focus stays on it. The state is the same rule the server uses for who is told ([data model](../architecture/data-model.md#issue_subscription)): your manual choice if there is one, else you created the issue, it is assigned to you, or you wrote a comment that still exists. `⌘K` has "Subscribe" / "Unsubscribe" with the issue ID, found only from the start of the word. Both are offline-capable (the change queues). Unsubscribing does not stop `assigned` and `mentioned`: they are aimed at you.
-- **Workspace menu:** "Notifications" (`icon/notification-settings`, `bell-cog`) in the group of your own pages, above "API tokens".
-- **Workspace menu:** "Theme" (`icon/theme`, [theme](README.md#theme-web)) in the same group, below "API tokens": a dialog with System, Light and Dark.
+- **Workspace menu, as built:** "This workspace" (Members, Teams, Labels, Templates, Settings), then the submenus "Your account" (Profile, Notifications, Sessions, API tokens) and "Theme" and "Keyboard shortcuts", then Leave workspace and Sign out. "Notifications" has `icon/notification-settings` (`bell-cog`).
+- **Theme** (`icon/theme`, [theme](README.md#theme-web)) is a submenu with System, Light and Dark, the current one checked.
 - **Page `/{workspace}/settings/notifications`:** the header title "Notifications", then a short text (`text/secondary`, 560 px wide): what "In-app" and "Email" mean and that both off means you are not told, and a line in `text/tertiary` that the choices are yours and for this workspace only. Then one row per type in the order of P7 (assigned to you, mentions, new comments, status changes): the name (`text-body-medium`, `text/primary`) and a line of what it is (`text-small`, `text/tertiary`) on the left, two `Toggle`s "In-app" and "Email" on the right, no rule between rows. On a narrow screen the switches go under the text. Each row is a group named by its type, so "In-app" and "Email" are told apart.
 - **Behaviour:** a switch applies at once (`notification_preference.set`, only that switch is sent) and works offline. While sync is stopped the switches stay focusable (`aria-disabled`) and a line says why.
 
@@ -374,7 +375,7 @@ One look for every list that is not the issue list (no Figma frames):
 
 **No Figma frame exists.** It is built from the API tokens page (#404) and the settings pages: the header title, a short text in `text/secondary` (560 px wide), then the list; the build is what to accept or redraw.
 
-- **Workspace menu:** "Webhooks" (`icon/webhook`, `webhook`, [icons](icons.md)) for owners only, in the group of the workspace's pages, after "Settings". A member who opens `/{workspace}/settings/webhooks` gets Not found, as for any page that does not exist.
+- **Where it is:** "Webhooks" (`icon/webhook`, `webhook`, [icons](icons.md)) for owners only, in the settings pages' own list ([settings pages](layout.md#settings-pages)), after "Members". A member who opens `/{workspace}/settings/webhooks` gets Not found, as for any page that does not exist.
 - **Header:** "Create webhook" (primary), which also shows in the empty state, centred like the other empty states, next to a link to the guide.
 - **A webhook** is one list item, a card (`surface/raised`, `shadow/card`, `radius/12`), 12 px apart: its address as a `text-body-medium` `h2` (cut with an ellipsis, the full address on hover), a `text-small` `text/secondary` line "Whole workspace · Issue created, Comment edited" (or "Team Web · …"), a line "On · Made by you" (Off in `danger/text`, "Made by Ben", "Made by someone who left") and, when the server turned it off, its reason in `danger/text`. Then a row of small buttons: **Send test event**, **Deliveries** (a disclosure: `aria-expanded`, opens the log under the item), **Turn on** (when off), and a "More for …" menu with Edit, Turn off, Rotate secret, Take over (only for a webhook someone else made) and Delete (danger). Every button's accessible name ends with the address, so two items are never ambiguous.
 - **Create and edit** are a 400 px dialog like "Create token": URL, Events (a checkbox each, with a line of what it is), and Send ("Whole workspace" or "One team" in a segmented control, then the team in a native select). The title and the Cancel / Create webhook footer stay in place while the rest scrolls. Nothing is chosen at first: the dialog asks for at least one event. A refused address is shown under the field with the server's words.
@@ -499,7 +500,7 @@ The components added for #22 to #29 (`create-issue`, `mobile/tab-bar`, `mobile/h
 
 ### Shell C uses the new components
 
-The Shell C header (dark and light) uses `segmented/control` for List | Board, `button` secondary for Filter and `button` icon-only for More. The sidebar's Create issue button is `button` with `Type=icon-primary`.
+The Shell C header (dark and light) uses an icon-only `segmented/control` for List | Board, with the other actions on the right, `button` secondary for Filter and `button` icon-only for More. The sidebar's Create issue button is `button` with `Type=icon-primary`.
 
 ### Known limits
 

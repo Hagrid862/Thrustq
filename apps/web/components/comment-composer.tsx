@@ -280,56 +280,62 @@ export function CommentComposer({
   }, [writable, mutate, kind, issueId, parentId, owner, restore]);
 
   return (
-    <div className="flex flex-col gap-8">
-      <MarkdownEditor
-        ref={field}
-        aria-label={reply ? 'Reply' : 'Add a comment'}
-        placeholder={archived ? 'This project is archived.' : reply ? 'Reply…' : 'Add a comment…'}
-        value={text}
-        onChange={(value) => {
-          notReady.typed();
-          change(value);
-        }}
-        onSubmit={() => void post()}
-        readOnly={!writable}
-        onFocus={notReady.enter}
-        onBlur={notReady.leave}
-        onKeyDown={notReady.keyDown}
-        onPaste={notReady.paste}
-        mentionPeople={mentionPeople}
-        findIssues={findIssues}
-        preview={MentionMarkdown}
-        headingLevel={3}
-        attach={attach}
-        filesRef={files}
-        onUploadingChange={(next) => {
-          uploading.current = next;
-        }}
-      />
-      <div className="flex items-center justify-end gap-12">
-        {/* Two lines on a narrow screen: the negative margin keeps the row as tall as its button, so nothing moves. */}
-        <NotReadyLine message={notReady.message} className="-my-2 min-w-0 flex-1" />
-        {notice && !notReady.message && (
-          <p role="status" className="min-w-0 flex-1 text-small text-text-secondary">
-            {notice}
-          </p>
-        )}
-        {attach && writable && (
-          <IconButton icon={IconPaperclip} label="Attach a file" onClick={() => files.current?.choose()} />
-        )}
-        {onCancel && (
-          <Button variant="text" onClick={cancel}>
-            Cancel
+    <MarkdownEditor
+      ref={field}
+      aria-label={reply ? 'Reply' : 'Add a comment'}
+      placeholder={archived ? 'This project is archived.' : reply ? 'Reply…' : 'Add a comment…'}
+      value={text}
+      onChange={(value) => {
+        notReady.typed();
+        change(value);
+      }}
+      onSubmit={() => void post()}
+      readOnly={!writable}
+      onFocus={notReady.enter}
+      onBlur={notReady.leave}
+      onKeyDown={notReady.keyDown}
+      onPaste={notReady.paste}
+      mentionPeople={mentionPeople}
+      findIssues={findIssues}
+      preview={MentionMarkdown}
+      headingLevel={3}
+      attach={attach}
+      filesRef={files}
+      onUploadingChange={(next) => {
+        uploading.current = next;
+      }}
+      footer={
+        <>
+          {/* Two lines on a narrow screen: the negative margin keeps the row as tall as its button, so nothing moves. */}
+          <NotReadyLine message={notReady.message} className="-my-2 min-w-0 flex-1" />
+          {notice && !notReady.message && (
+            <p role="status" className="min-w-0 flex-1 text-small text-text-secondary">
+              {notice}
+            </p>
+          )}
+          {attach && writable && (
+            <IconButton
+              size="small"
+              icon={IconPaperclip}
+              label="Attach a file"
+              onClick={() => files.current?.choose()}
+            />
+          )}
+          {onCancel && (
+            <Button variant="text" size="small" onClick={cancel}>
+              Cancel
+            </Button>
+          )}
+          <Button
+            variant={reply ? 'secondary' : 'primary'}
+            size="small"
+            aria-disabled={!writable || empty}
+            onClick={() => void post()}
+          >
+            {reply ? 'Reply' : 'Comment'}
           </Button>
-        )}
-        <Button
-          variant={reply ? 'secondary' : 'primary'}
-          aria-disabled={!writable || empty}
-          onClick={() => void post()}
-        >
-          {reply ? 'Reply' : 'Comment'}
-        </Button>
-      </div>
-    </div>
+        </>
+      }
+    />
   );
 }

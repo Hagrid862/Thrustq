@@ -1,5 +1,6 @@
 'use client';
 
+import { IconMessage, IconPencil, IconTrash } from '@tabler/icons-react';
 import { MARKDOWN_MAX_LENGTH, type SyncRow } from '@thrustq/shared';
 import { useRef, useState } from 'react';
 import { useRelativeTime } from '../lib/issue/use-now';
@@ -15,6 +16,7 @@ import { ConfirmDialog } from './confirm-dialog';
 import { LazyMarkdown } from './lazy-markdown';
 import { MarkdownEditor } from './markdown-editor';
 import { ReactionRow } from './reactions';
+import { RowMenu } from './row-menu';
 
 type Rights = {
   /** The project is archived: comments and reactions are read, not changed. */
@@ -38,7 +40,6 @@ export function ProjectUpdateComments({
   const [writing, setWriting] = useState(false);
   return (
     <div className="flex flex-col gap-8">
-      <UpdateReactions updateId={updateId} commentId={null} readOnly={readOnly} />
       {comments.length > 0 && (
         <ul aria-label={`Comments on the update by ${authorName}`} className="flex flex-col gap-12 pt-8">
           {comments.map((id) => (
@@ -46,21 +47,21 @@ export function ProjectUpdateComments({
           ))}
         </ul>
       )}
-      {!readOnly &&
-        (writing ? (
-          <NewComment updateId={updateId} onDone={() => setWriting(false)} />
-        ) : (
+      {!readOnly && writing && <NewComment updateId={updateId} onDone={() => setWriting(false)} />}
+      <div className="flex flex-wrap items-center gap-8 empty:hidden">
+        <UpdateReactions updateId={updateId} commentId={null} readOnly={readOnly} />
+        {!readOnly && !writing && (
           <Button
             size="small"
-            variant="text"
-            className="-ml-6 self-start"
+            icon={IconMessage}
             aria-label={`Comment on the update by ${authorName}`}
             aria-disabled={unavailable ? true : undefined}
             onClick={() => !unavailable && setWriting(true)}
           >
             Comment
           </Button>
-        ))}
+        )}
+      </div>
     </div>
   );
 }
@@ -109,6 +110,8 @@ function CommentEntry({ comment, readOnly, manages }: Rights & { comment: SyncRo
   const author = useUser(comment.author_id);
   const ago = useRelativeTime(comment.created_at);
   const [editing, setEditing] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const actions = useRef<HTMLButtonElement>(null);
   const name = author ? personLabel(author) : 'Someone';
   const mine = comment.author_id === me;
 
@@ -133,31 +136,23 @@ function CommentEntry({ comment, readOnly, manages }: Rights & { comment: SyncRo
         </time>
         {comment.edited_at && <span className="text-small text-text-tertiary">(edited)</span>}
         <span className="flex-1" />
-        {!readOnly && mine && !editing && (
-          <Button
-            size="small"
-            variant="text"
-            aria-label={`Edit the comment by ${name}`}
-            onClick={() => setEditing(true)}
-          >
-            Edit
-          </Button>
-        )}
         {!readOnly && (mine || manages) && (
-          <ConfirmDialog
-            title="Delete this comment?"
-            confirmLabel="Delete comment"
-            tone="danger"
-            unavailable={unavailable ?? undefined}
-            onConfirm={remove}
-            trigger={
-              <Button size="small" variant="danger-text" aria-label={`Delete the comment by ${name}`}>
-                Delete
-              </Button>
-            }
-          >
-            It can’t be brought back.
-          </ConfirmDialog>
+          <RowMenu
+            ref={actions}
+            label={`Actions for the comment by ${name}`}
+            items={[
+              ...(mine && !editing
+                ? [{ id: 'edit', label: 'Edit comment', icon: IconPencil, onSelect: () => setEditing(true) }]
+                : []),
+              {
+                id: 'delete',
+                label: 'Delete comment',
+                icon: IconTrash,
+                tone: 'danger',
+                onSelect: () => setDeleting(true),
+              },
+            ]}
+          />
         )}
       </div>
       {editing ? (
@@ -178,6 +173,18 @@ function CommentEntry({ comment, readOnly, manages }: Rights & { comment: SyncRo
         <LazyMarkdown>{comment.body}</LazyMarkdown>
       )}
       <UpdateReactions updateId={comment.project_update_id} commentId={comment.id} readOnly={readOnly} />
+      <ConfirmDialog
+        title="Delete this comment?"
+        confirmLabel="Delete comment"
+        tone="danger"
+        unavailable={unavailable ?? undefined}
+        open={deleting}
+        onOpenChange={setDeleting}
+        returnFocus={actions}
+        onConfirm={remove}
+      >
+        It can’t be brought back.
+      </ConfirmDialog>
     </li>
   );
 }
@@ -235,25 +242,25 @@ function CommentForm({
   };
 
   return (
-    <div className="flex flex-col gap-8">
-      <MarkdownEditor
-        aria-label="Comment"
-        // The form opens from a button that leaves with it: the field takes the focus, as a reply to a comment does.
-        autoFocus
-        placeholder="Leave a comment"
-        value={body}
-        onChange={setBody}
-        onSubmit={() => void submit()}
-      />
-      <div className="flex items-center gap-8">
-        <Button size="small" aria-disabled={unavailable || empty ? true : undefined} onClick={() => void submit()}>
-          {submitLabel}
-        </Button>
-        <Button size="small" variant="text" onClick={onCancel}>
-          Cancel
-        </Button>
-        {unavailable && <p className="text-small text-text-tertiary">{unavailable}</p>}
-      </div>
-    </div>
+    <MarkdownEditor
+      aria-label="Comment"
+      // The form opens from a button that leaves with it: the field takes the focus, as a reply to a comment does.
+      autoFocus
+      placeholder="Leave a comment"
+      value={body}
+      onChange={setBody}
+      onSubmit={() => void submit()}
+      footer={
+        <>
+          {unavailable && <p className="mr-auto text-small text-text-tertiary">{unavailable}</p>}
+          <Button size="small" variant="text" onClick={onCancel}>
+            Cancel
+          </Button>
+          <Button size="small" aria-disabled={unavailable || empty ? true : undefined} onClick={() => void submit()}>
+            {submitLabel}
+          </Button>
+        </>
+      }
+    />
   );
 }

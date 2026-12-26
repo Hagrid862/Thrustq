@@ -14,10 +14,12 @@ type Props = {
   /** Where one can be made. With one place the button makes it there; with more it asks. */
   places: readonly PlaceOption[];
   variant?: 'primary' | 'secondary';
+  /** `small` beside a section's heading. */
+  size?: 'default' | 'small';
 };
 
 /** "New document" (#710): makes an untitled one and opens it. Works offline. */
-export function NewDocumentButton({ workspace, places, variant = 'primary' }: Props) {
+export function NewDocumentButton({ workspace, places, variant = 'primary', size }: Props) {
   const router = useRouter();
   const create = useCreateDocument();
   const { canEdit } = useConnectionGuard();
@@ -31,6 +33,7 @@ export function NewDocumentButton({ workspace, places, variant = 'primary' }: Pr
   const button = (onClick?: () => void) => (
     <Button
       variant={variant}
+      size={size}
       icon={IconPlus}
       // Icon only at the right edge of a phone's header: its 44 px touch target must not stick out of the window.
       className={variant === 'primary' ? 'max-md:mr-4' : undefined}

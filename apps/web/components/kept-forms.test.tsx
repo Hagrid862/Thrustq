@@ -13,6 +13,7 @@ import { Store } from '../lib/store/store';
 import { SyncEngineProvider, SyncIdentityProvider } from '../lib/sync/provider';
 import { askToKeepForms } from '../lib/sync/upgrade';
 import { CreateTeamDialog } from './create-team-dialog';
+import { pickCommentAction } from './issue-comment-testing';
 import { IssueComments } from './issue-comments';
 import { fakeEngine } from './issue-picker-testing';
 import { KeptDialogs } from './kept-dialogs';
@@ -64,7 +65,7 @@ describe('forms across a load the app makes', () => {
   async function editComment() {
     const user = userEvent.setup();
     render(tree(comments));
-    await user.click(screen.getByRole('button', { name: 'Edit' }));
+    await pickCommentAction(user, screen.getByRole('article', { name: 'Comment by Ana' }), 'Edit comment');
     await user.type(editField() as HTMLTextAreaElement, ' today');
     return user;
   }

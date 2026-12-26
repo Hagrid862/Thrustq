@@ -12,6 +12,7 @@ import {
   IconTemplate,
   IconTriangle,
   IconUser,
+  IconX,
 } from '@tabler/icons-react';
 import {
   cycleLabel,
@@ -97,6 +98,7 @@ import { levelThree, modalMotion, scrimClass } from './overlay';
 import { Picker } from './picker';
 import { PriorityIcon, priorityNames } from './priority-icon';
 import { priorityItems } from './priority-picker';
+import { ProjectGlyph } from './project-icon';
 import { projectSections } from './project-picker';
 import { RefusedChangeLine } from './refused-change';
 import { StatusIcon, statusNames } from './status-icon';
@@ -472,10 +474,10 @@ export function CreateIssueDialog({ open, onOpenChange, initial, restored, onOpe
     <Button
       ref={chipRef('project')}
       size="small"
-      icon={IconSquareRounded}
       aria-label={chipName('Project', project?.name ?? '')}
       className="min-w-0 max-w-200"
     >
+      {project ? <ProjectGlyph project={project} /> : <Icon as={IconSquareRounded} className="text-text-secondary" />}
       <span className="truncate">{project?.name ?? 'Project'}</span>
     </Button>
   );
@@ -514,7 +516,11 @@ export function CreateIssueDialog({ open, onOpenChange, initial, restored, onOpe
               'fixed top-[18%] left-1/2 z-50 flex w-640 max-w-[calc(100vw-var(--space-16))] -translate-x-1/2 flex-col gap-12 rounded-12 p-16 max-md:top-16',
             )}
           >
-            <Dialog.Title className="sr-only">Create issue</Dialog.Title>
+            <div className="flex items-center justify-between gap-8">
+              <Dialog.Title className="text-small-medium text-text-tertiary">Create issue</Dialog.Title>
+              {/* With something typed it asks first, as `Esc` does. */}
+              <Dialog.Close render={<IconButton plain size="small" icon={IconX} label="Close" />} />
+            </div>
             <div className="flex flex-col gap-8">
               <label htmlFor={titleId} className="sr-only">
                 Issue title
@@ -530,10 +536,12 @@ export function CreateIssueDialog({ open, onOpenChange, initial, restored, onOpe
                 autoFocus
                 placeholder="Issue title"
                 autoComplete="off"
-                className="h-20 w-full bg-transparent text-header-title text-text-primary outline-none placeholder:text-text-tertiary"
+                className="h-24 w-full bg-transparent text-section text-text-primary outline-none placeholder:text-text-tertiary"
               />
               {expanded && (
                 <MarkdownEditor
+                  // No box of its own, as the title above has none.
+                  bare
                   attach={attach}
                   filesRef={files}
                   onUploadingChange={(next) => {

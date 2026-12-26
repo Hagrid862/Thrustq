@@ -211,7 +211,7 @@ export function ReactionRow({
   );
 }
 
-/** The reactions on an issue's description, with the button to add one. */
+/** The reactions on an issue's description, with the button to add one: in the row under its text. */
 export function DescriptionReactions({ issueId }: { issueId: string }) {
-  return <Reactions issueId={issueId} commentId={null} open={!useIssueArchived(issueId)} offer className="mb-8 px-8" />;
+  return <Reactions issueId={issueId} commentId={null} open={!useIssueArchived(issueId)} offer />;
 }

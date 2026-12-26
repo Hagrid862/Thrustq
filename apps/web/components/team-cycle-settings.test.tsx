@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { SyncRow } from '@thrustq/shared';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -10,7 +10,7 @@ import type { Store } from '../lib/store/store';
 import type { MutationOutcome, SyncEngine } from '../lib/sync/engine';
 import { SyncEngineProvider, SyncIdentityProvider } from '../lib/sync/provider';
 import { SyncStatusTracker } from '../lib/sync/status';
-import { findPicker } from '../lib/testing/overlay';
+import { findPicker, pickDate } from '../lib/testing/overlay';
 import { setViewportWidth } from '../lib/testing/viewport';
 import { toast } from '../lib/toast';
 import { AppShell } from './app-shell';
@@ -207,20 +207,24 @@ describe('TeamCycleSettings', () => {
     const { user, mutate } = setup();
     await user.click(screen.getByRole('button', { name: 'Edit dates of Cycle 3' }));
     const form = screen.getByRole('form', { name: 'Dates of Cycle 3' });
-    const first = within(form).getByLabelText('First day');
-    const last = within(form).getByLabelText('Last day');
-    expect(document.activeElement).toBe(first);
+    const first = () => within(form).getByRole('button', { name: /^First day:/ });
+    const last = () => within(form).getByRole('button', { name: /^Last day:/ });
+    expect(document.activeElement).toBe(first());
 
-    fireEvent.change(last, { target: { value: '2027-03-01' } });
+    await pickDate(user, last(), 'Last day', '2027-03-01');
     await user.click(within(form).getByRole('button', { name: 'Save' }));
     expect(within(form).getByRole('alert').textContent).toBe('A cycle is at most 8 weeks.');
-    fireEvent.change(first, { target: { value: '2026-12-14' } });
-    await user.click(within(form).getByRole('button', { name: 'Save' }));
-    expect(within(form).getByRole('alert').textContent).toBe('The first day must be after today.');
+    // Today and the days before it are not offered as the first day.
+    await user.click(first());
+    const days = await findPicker('First day');
+    await user.keyboard('2026-12-14');
+    expect(within(days).queryAllByRole('option')).toEqual([]);
+    await user.keyboard('{Escape}');
+    expect(screen.getByRole('form', { name: 'Dates of Cycle 3' })).toBeTruthy();
     expect(mutate).not.toHaveBeenCalled();
 
-    fireEvent.change(first, { target: { value: '2027-01-04' } });
-    fireEvent.change(last, { target: { value: '2027-01-17' } });
+    await pickDate(user, first(), 'First day', '2027-01-04');
+    await pickDate(user, last(), 'Last day', '2027-01-17');
     await user.click(within(form).getByRole('button', { name: 'Save' }));
     expect(mutate).toHaveBeenCalledWith('cycle.set_dates', {
       cycle_id: NEXT_CYCLE,
@@ -237,10 +241,13 @@ describe('TeamCycleSettings', () => {
     const { user } = setup({ answer: rejected('invalid_cycle') });
     await user.click(screen.getByRole('button', { name: 'Edit dates of Cycle 3' }));
     const form = screen.getByRole('form', { name: 'Dates of Cycle 3' });
-    fireEvent.change(within(form).getByLabelText('First day'), { target: { value: '2026-12-21' } });
+    await pickDate(user, within(form).getByRole('button', { name: /^First day:/ }), 'First day', '2026-12-21');
     await user.click(within(form).getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(within(form).getByRole('alert').textContent).toContain('These dates can’t be used.'));
-    await user.type(within(form).getByLabelText('Last day'), '{Escape}');
+    within(form)
+      .getByRole('button', { name: /^Last day:/ })
+      .focus();
+    await user.keyboard('{Escape}');
     expect(screen.queryByRole('form', { name: 'Dates of Cycle 3' })).toBeNull();
   });
 

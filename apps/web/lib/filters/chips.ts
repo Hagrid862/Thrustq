@@ -8,6 +8,7 @@ import {
   parseIssueFilterDateRange,
   type SlaState,
 } from '@thrustq/shared';
+import { dueLabel } from '../board/format-due';
 import { conditionValues, type FilterField, type IssueFilters } from './model';
 
 /** The field names the chips and the panel's sections read: "Status: Todo". */
@@ -65,10 +66,9 @@ export const RELATION_NAMES: Record<IssueFilterRelationValue, string> = {
   has_sub_issues: 'Has sub-issues',
 };
 
-const day = new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeZone: 'UTC' });
-const dayName = (date: string) => day.format(new Date(`${date}T00:00:00.000Z`));
+const dayName = (date: string) => dueLabel(date);
 
-/** A custom range in words: "Jan 1, 2026 to Jan 31, 2026", "From Jan 1, 2026", "Until Jan 31, 2026". */
+/** A custom range in words: "Jan 1 to Jan 31", "From Jan 1", "Until Jan 31, 2027". */
 export function rangeName(value: string): string | undefined {
   const range = parseIssueFilterDateRange(value);
   if (!range) return undefined;

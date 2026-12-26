@@ -4,7 +4,7 @@ import { Combobox } from '@base-ui/react/combobox';
 import { Dialog } from '@base-ui/react/dialog';
 import { Popover } from '@base-ui/react/popover';
 import { IconCheck, IconPlus, IconSearch } from '@tabler/icons-react';
-import { type KeyboardEvent, type ReactElement, type ReactNode, useId, useRef, useState } from 'react';
+import { type KeyboardEvent, type ReactElement, type ReactNode, useCallback, useId, useRef, useState } from 'react';
 import { cx } from '../lib/cx';
 import { fold } from '../lib/fold';
 import type { ShortcutId } from '../lib/shortcuts/definitions';
@@ -203,6 +203,30 @@ function toSections(items: readonly PickerItem[] | readonly PickerSection[]): re
 }
 
 /**
+ * Whether there is more of a list below what shows. A list too long for its popover ends in a fade then, so that a row
+ * cut in the middle reads as "scroll on" and not as the end.
+ */
+function useMoreBelow() {
+  const [more, setMore] = useState(false);
+  const watch = useCallback((list: HTMLDivElement | null) => {
+    if (!list) return;
+    const measure = () => setMore(list.scrollHeight - list.scrollTop - list.clientHeight > 1);
+    measure();
+    list.addEventListener('scroll', measure, { passive: true });
+    const resized = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure);
+    resized?.observe(list);
+    const filtered = new MutationObserver(measure);
+    filtered.observe(list, { childList: true, subtree: true });
+    return () => {
+      list.removeEventListener('scroll', measure);
+      resized?.disconnect();
+      filtered.disconnect();
+    };
+  }, []);
+  return [more, watch] as const;
+}
+
+/**
  * `picker` (components.md, accessibility.md "Pickers"): a combobox in a level-3 popover, 240 wide,
  * 4 px padding. A 32 px filter row (`icon/search` and the query), a `border/default` divider, then
  * `picker/item` rows. Typing narrows the list and makes the first match active; `↑` / `↓` move,
@@ -220,6 +244,7 @@ export function Picker(props: PickerProps) {
   const triggerRef = useRef<HTMLButtonElement>(null);
   const popupRef = useRef<HTMLDivElement>(null);
   const phone = usePhone();
+  const [moreBelow, watchList] = useMoreBelow();
 
   const [query, setQuery] = useState('');
   const [openState, setOpenState] = useState(false);
@@ -255,7 +280,14 @@ export function Picker(props: PickerProps) {
     : [props.value !== undefined ? props.value : singleState];
 
   const list = (
-    <Combobox.List aria-label={label} className="max-h-320 min-h-0 scroll-py-4 overflow-y-auto empty:hidden">
+    <Combobox.List
+      ref={watchList}
+      aria-label={label}
+      className={cx(
+        'max-h-320 min-h-0 scroll-pt-4 scroll-pb-24 overflow-y-auto empty:hidden',
+        moreBelow && '[mask-image:linear-gradient(to_bottom,black_calc(100%-24px),transparent)]',
+      )}
+    >
       {sections.map((section, index) => (
         <Combobox.Group key={section.id} className="flex flex-col">
           {index > 0 && <Combobox.Separator className="-mx-4 my-4 h-px bg-border-default" />}

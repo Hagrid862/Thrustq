@@ -13,6 +13,7 @@ import { Store } from '../lib/store/store';
 import type { SyncEngine } from '../lib/sync';
 import { SyncEngineProvider, SyncIdentityProvider } from '../lib/sync/provider';
 import { clearToasts } from '../lib/toast';
+import { pickCommentAction } from './issue-comment-testing';
 import { IssueComments } from './issue-comments';
 import { fakeEngine } from './issue-picker-testing';
 
@@ -152,7 +153,7 @@ describe('a comment thread', () => {
       return () => {};
     });
     const { user } = setup(store, fake.engine);
-    await user.click(within(article('Reply by Ana')).getByRole('button', { name: 'Delete' }));
+    await pickCommentAction(user, article('Reply by Ana'), 'Delete comment');
     await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Delete comment' }));
     expect(pendingPosts(box)).toEqual([]);
   });
@@ -208,7 +209,7 @@ describe('a resolved thread', () => {
   it('stays open when someone else resolves it under a comment being edited', async () => {
     const store = makeStore([ROOT, REPLY]);
     const { user } = setup(store);
-    await user.click(within(article('Reply by Ana')).getByRole('button', { name: 'Edit' }));
+    await pickCommentAction(user, article('Reply by Ana'), 'Edit comment');
     await waitFor(() => expect(document.activeElement?.tagName).toBe('TEXTAREA'));
     act(() => {
       store.batch((tx) => tx.replaceConfirmed({ ...issueRows, comment: [{ ...ROOT, ...RESOLVED }, REPLY] }));

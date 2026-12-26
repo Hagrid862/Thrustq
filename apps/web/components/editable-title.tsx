@@ -11,9 +11,22 @@ type Props = {
   title: string;
   placeholder: string;
   canEdit: boolean;
-  notReady: ReturnType<typeof useNotReady>;
+  /** Why the field can't take text yet, where sync decides that. */
+  notReady?: ReturnType<typeof useNotReady>;
+  /** The field's name ("Title"). */
+  label?: string;
+  /** What the server takes, and what to say about a longer text. */
+  rule?: {
+    schema: { safeParse: (text: string) => { success: true; data: string } | { success: false } };
+    tooLong: string;
+  };
   /** `over`: the title the person had in the field when they began, which this one replaces. */
   save: (title: string, over: string) => void;
+};
+
+const titleRule = {
+  schema: titleSchema,
+  tooLong: `Title can’t be longer than ${ISSUE_TITLE_MAX_LENGTH} characters.`,
 };
 
 /**
@@ -27,7 +40,15 @@ type Props = {
  *
  * What others change while you type waits: the field shows the new title when you are not in it.
  */
-export function EditableTitle({ title, placeholder, canEdit, notReady, save: send }: Props) {
+export function EditableTitle({
+  title,
+  placeholder,
+  canEdit,
+  notReady,
+  label = 'Title',
+  rule = titleRule,
+  save: send,
+}: Props) {
   const [draft, setDraft] = useState(title);
   const [editing, setEditing] = useState(false);
   const field = useRef<HTMLTextAreaElement>(null);
@@ -55,7 +76,7 @@ export function EditableTitle({ title, placeholder, canEdit, notReady, save: sen
   handOver.current = () => {
     const { editing, draft, title } = live.current;
     if (!editing || draft.trim() === entered.current.trim()) return;
-    const parsed = titleSchema.safeParse(draft);
+    const parsed = rule.schema.safeParse(draft);
     if (!parsed.success) return;
     // Saved now: leaving the field must not send it again.
     const over = entered.current;
@@ -86,10 +107,9 @@ export function EditableTitle({ title, placeholder, canEdit, notReady, save: sen
       setDraft(title);
       return;
     }
-    const parsed = titleSchema.safeParse(draft);
+    const parsed = rule.schema.safeParse(draft);
     // An empty title just goes back; a too long one says why it did, so typed text never vanishes unexplained.
-    if (!parsed.success && draft.trim() !== '')
-      toast(`Title can’t be longer than ${ISSUE_TITLE_MAX_LENGTH} characters.`);
+    if (!parsed.success && draft.trim() !== '') toast(rule.tooLong);
     if (parsed.success && parsed.data !== title) send(parsed.data, entered.current);
     // The stored title comes back through `title`; an empty or too long one is dropped here.
     setDraft(parsed.success ? parsed.data : title);
@@ -110,29 +130,29 @@ export function EditableTitle({ title, placeholder, canEdit, notReady, save: sen
       >
         <textarea
           ref={field}
-          aria-label="Title"
+          aria-label={label}
           placeholder={placeholder}
           rows={1}
           value={draft}
           readOnly={!canEdit}
           tabIndex={resting ? -1 : undefined}
           onChange={(event) => {
-            notReady.typed();
+            notReady?.typed();
             setDraft(event.currentTarget.value.replace(/\n/g, ' '));
           }}
           onFocus={() => {
             setEditing(true);
-            notReady.enter();
+            notReady?.enter();
           }}
           onBlur={() => {
             setEditing(false);
-            notReady.leave();
+            notReady?.leave();
             save();
           }}
-          onPaste={notReady.paste}
+          onPaste={notReady?.paste}
           onKeyDown={(event) => {
             if (event.nativeEvent.isComposing) return;
-            notReady.keyDown(event);
+            notReady?.keyDown(event);
             if (event.key === 'Enter') {
               event.preventDefault();
               heading.current?.focus();
@@ -145,7 +165,7 @@ export function EditableTitle({ title, placeholder, canEdit, notReady, save: sen
           className="block w-full resize-none rounded-8 bg-transparent px-8 py-4 text-issue-title text-text-primary [field-sizing:content] placeholder:text-text-tertiary hover:bg-surface-hover focus-visible:bg-transparent"
         />
       </h1>
-      <NotReadyLine message={notReady.message} below className="mt-4" />
+      <NotReadyLine message={notReady?.message ?? null} below className="mt-4" />
     </div>
   );
 }

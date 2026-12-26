@@ -20,6 +20,7 @@ import { SyncEngineProvider, SyncIdentityProvider } from '../lib/sync/provider';
 import { fakePulls, fakeServer, hurriedClock } from '../lib/sync/testing';
 import { clearToasts } from '../lib/toast';
 import { CommentComposer } from './comment-composer';
+import { pickCommentAction } from './issue-comment-testing';
 import { IssueView } from './issue-view';
 
 vi.mock('../lib/report-error', () => ({ safeReportError: vi.fn() }));
@@ -156,14 +157,14 @@ describe('Comments on the sync engine', () => {
     server.failWith = new Error('Offline');
     await posted(user, 'First draft');
 
-    await user.click(within(mine()).getByRole('button', { name: 'Edit' }));
+    await pickCommentAction(user, mine(), 'Edit comment');
     const field = screen.getByRole('textbox', { name: 'Edit comment' });
     await user.type(field, ' and more');
     await user.click(screen.getByRole('button', { name: 'Save comment' }));
     expect(within(mine()).getByText('First draft and more')).toBeTruthy();
     expect(within(mine()).getByText('edited')).toBeTruthy();
 
-    await user.click(within(mine()).getByRole('button', { name: 'Delete' }));
+    await pickCommentAction(user, mine(), 'Delete comment');
     await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Delete comment' }));
     await waitFor(() => expect(screen.queryByRole('article')).toBeNull());
   });

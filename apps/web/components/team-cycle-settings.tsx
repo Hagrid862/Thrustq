@@ -33,6 +33,7 @@ import { toast } from '../lib/toast';
 import { nameProblem } from '../lib/workspace/rename-workspace';
 import { Button } from './button';
 import { ConfirmDialog } from './confirm-dialog';
+import { DateInput } from './date-picker';
 import { Picker } from './picker';
 import { TextInput } from './text-input';
 import { Toggle } from './toggle';
@@ -373,7 +374,7 @@ function CycleDatesForm({ cycle, today, onDone }: { cycle: SyncRow<'cycle'>; tod
   const [problem, setProblem] = useState<string>();
   const [pending, setPending] = useState(false);
   const sending = useRef(false);
-  const first = useRef<HTMLInputElement>(null);
+  const first = useRef<HTMLButtonElement>(null);
   const errorId = useId();
 
   useEffect(() => first.current?.focus(), []);
@@ -397,8 +398,9 @@ function CycleDatesForm({ cycle, today, onDone }: { cycle: SyncRow<'cycle'>; tod
     }
   };
 
-  const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
-    if (event.key !== 'Escape') return;
+  // A date picker's own `Esc` is in its popup, outside the form: only a key on the form's own controls closes it.
+  const onKeyDown = (event: KeyboardEvent<HTMLFormElement>) => {
+    if (event.key !== 'Escape' || !event.currentTarget.contains(event.target as Node)) return;
     event.preventDefault();
     event.stopPropagation();
     onDone();
@@ -406,29 +408,28 @@ function CycleDatesForm({ cycle, today, onDone }: { cycle: SyncRow<'cycle'>; tod
 
   const field = (
     name: string,
-    id: string,
     value: string,
     set: (value: string) => void,
     min: string,
-    ref?: Ref<HTMLInputElement>,
+    ref?: Ref<HTMLButtonElement>,
   ) => (
     <div className="flex items-center gap-6">
-      <label htmlFor={id} className="text-small text-text-secondary">
+      {/* The button's name says it with the date. */}
+      <span aria-hidden className="text-small text-text-secondary">
         {name}
-      </label>
-      <TextInput
-        id={id}
+      </span>
+      <DateInput
         ref={ref}
-        type="date"
+        label={name}
         min={min}
-        value={value}
-        readOnly={pending}
-        aria-describedby={problem ? errorId : undefined}
-        onChange={(event) => {
-          set(event.target.value);
+        value={value || null}
+        disabled={pending}
+        invalid={Boolean(problem)}
+        onChange={(next) => {
+          set(next ?? '');
           setProblem(undefined);
         }}
-        onKeyDown={onKeyDown}
+        className="w-120"
       />
     </div>
   );
@@ -439,10 +440,12 @@ function CycleDatesForm({ cycle, today, onDone }: { cycle: SyncRow<'cycle'>; tod
       onSubmit={submit}
       aria-label={`Dates of ${cycleLabel(cycle)}`}
       aria-busy={pending}
+      aria-describedby={problem ? errorId : undefined}
+      onKeyDown={onKeyDown}
       className="flex min-w-0 flex-1 flex-wrap items-center gap-8"
     >
-      {field('First day', `${errorId}-first`, startsOn, setStartsOn, addDays(today, 1), first)}
-      {field('Last day', `${errorId}-last`, endsOn, setEndsOn, startsOn)}
+      {field('First day', startsOn, setStartsOn, addDays(today, 1), first)}
+      {field('Last day', endsOn, setEndsOn, startsOn)}
       <Button type="submit" size="small" aria-disabled={pending || undefined}>
         {pending ? 'Saving…' : 'Save'}
       </Button>

@@ -1,17 +1,17 @@
 'use client';
 
+import { IconPlus, IconTarget, IconTrash } from '@tabler/icons-react';
 import {
   isWorkspaceAdmin,
-  labelColorSchema,
   nameSchema,
   type ParsedMutationArgs,
+  type ProjectHealth,
   type ProjectIcon,
-  projectIconSchema,
   type SyncRow,
 } from '@thrustq/shared';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { cx } from '../lib/cx';
 import { sendInitiativeMutation } from '../lib/initiative/initiative-mutations';
 import {
@@ -25,34 +25,50 @@ import {
   selectParentChoices,
   selectSubInitiatives,
 } from '../lib/initiative/select';
-import { INITIATIVE_STATUSES, initiativeStatusNames } from '../lib/initiative/status';
+import { INITIATIVE_STATUSES, initiativeStatusNames, initiativeStatusShapes } from '../lib/initiative/status';
 import { uuid7 } from '../lib/local-db/uuid7';
-import { progressSentence } from '../lib/project/format';
+import { progressSentence, progressText } from '../lib/project/format';
 import { routes } from '../lib/routes';
-import { useQuery, useRow, useStoreStatus, useWorkspaceRole } from '../lib/store';
+import { useQuery, useRow, useStoreStatus, useUser, useWorkspaceRole } from '../lib/store';
 import { useConnectionGuard, useSyncEngine, useSyncIdentity, useSyncStatus } from '../lib/sync/provider';
 import { toast } from '../lib/toast';
 import { Button } from './button';
 import { ConfirmDialog } from './confirm-dialog';
+import { EditableTitle } from './editable-title';
+import { EmptyBody } from './empty-state';
 import { FavoriteButton } from './favorite-button';
-import { Field } from './field';
-import { headerCrumb } from './header-link';
+import { headerCrumb, headerCrumbSlash } from './header-link';
 import { HealthBadge } from './health-badge';
+import { Icon } from './icon';
 import { InitiativeProjects } from './initiative-projects';
 import { LazyCreateInitiativeDialog } from './lazy-create-initiative-dialog';
-import { OwnerSelect } from './owner-select';
-import { ProjectGlyph, projectIcons } from './project-icon';
-import { DateField, DescriptionSection, useSent } from './property-fields';
-import { Select } from './select';
+import { listCardClass, listLinkClass, listMetaClass, listRowClass } from './list-card';
+import { useOwnerChoices } from './owner-choices';
+import { ProgressBar } from './progress-bar';
+import { ProjectGlyph } from './project-icon';
+import { DescriptionSection, useSent } from './property-fields';
+import {
+  detailColumnClass,
+  detailGridClass,
+  PropertyList,
+  PropertyRow,
+  propertyCardClass,
+  ValueText,
+} from './property-list';
+import { AppearanceRow, ChoiceRow, DateRow, PersonRow } from './property-rows';
+import { RowMenu } from './row-menu';
 import { ShellContent } from './shell-content';
 import { ShellHeader } from './shell-header';
 import { ShellNotFound } from './shell-not-found';
 import { ShellPlaceholder } from './shell-placeholder';
-import { TextInput } from './text-input';
+import { StatusIcon } from './status-icon';
 import { Timeline } from './timeline';
 import { Updates } from './updates';
 
 const TITLE = 'Initiative';
+
+/** The "Part of" row's choice for none. */
+const NO_PARENT = 'none';
 
 /**
  * An initiative (#709), `/{workspace}/initiative/{id}`: its properties, description, projects, their timeline and its
@@ -106,98 +122,126 @@ function Initiative({
   return (
     <>
       <ShellHeader
-        title={
-          <span className="flex min-w-0 items-baseline">
-            <Link href={routes.initiatives(workspace)} className={cx(headerCrumb, 'shrink-0')}>
-              Initiatives
-            </Link>
-            <span aria-hidden className="shrink-0 px-6 text-text-tertiary">
-              /
-            </span>
-            {parent && (
-              <>
-                <Link
-                  href={routes.initiative(workspace, parent.id)}
-                  className={cx(headerCrumb, 'max-w-200 max-md:hidden')}
-                >
-                  {parent.name}
+        breadcrumb={
+          <nav aria-label="Breadcrumb">
+            <ol className="flex min-w-0 items-baseline text-header-title">
+              <li className="flex min-w-0 shrink-0 items-baseline">
+                <Link href={routes.initiatives(workspace)} className={headerCrumb}>
+                  Initiatives
                 </Link>
-                <span aria-hidden className="shrink-0 px-6 text-text-tertiary max-md:hidden">
-                  /
-                </span>
-              </>
-            )}
-            <span className="min-w-0 truncate">{initiative.name}</span>
-          </span>
+              </li>
+              {parent && (
+                <li className="flex min-w-0 items-baseline">
+                  <span aria-hidden className={headerCrumbSlash}>
+                    /
+                  </span>
+                  <Link href={routes.initiative(workspace, parent.id)} className={headerCrumb}>
+                    {parent.name}
+                  </Link>
+                </li>
+              )}
+            </ol>
+          </nav>
         }
         actions={
           <>
             <FavoriteButton kind="initiative" targetId={id} />
             <FollowInitiative initiativeId={id} userId={userId} />
             {(manages || initiative.creator_id === userId) && (
-              <DeleteInitiative workspace={workspace} initiative={initiative} nested={children.length > 0} />
+              <InitiativeMenu workspace={workspace} initiative={initiative} nested={children.length > 0} />
             )}
           </>
         }
       />
       <ShellContent>
-        <div className="flex w-full max-w-760 flex-col gap-32 px-16 py-16">
-          <div className="flex flex-wrap items-center gap-16">
-            {health ? (
-              <HealthBadge health={health} />
-            ) : (
-              <span className="text-small text-text-tertiary">No updates</span>
-            )}
-            <span className="text-small text-text-tertiary">{progressSentence(progress)}</span>
-          </div>
-          <Properties initiative={initiative} set={set} />
-          <DescriptionSection
-            stored={initiative.description}
-            readOnly={false}
-            unavailable={unavailable}
-            save={(description) => set({ description })}
-            headingId="initiative-description-heading"
-            placeholder="What is this initiative for?"
-          />
-          <SubInitiatives workspace={workspace} initiativeId={id} rows={children} />
-          <InitiativeProjects workspace={workspace} initiativeId={id} userId={userId} />
-          {timeline.length > 0 && (
-            <div className="flex flex-col gap-8">
-              <h2 className="text-section text-text-primary">Timeline</h2>
-              <Timeline workspace={workspace} sections={[{ key: id, projects: timeline }]} />
+        <div className={detailGridClass}>
+          <div className={cx('lg:row-start-1', detailColumnClass)}>
+            {/* The field's own padding sits outside the column, so the name starts where the text under it does. */}
+            <div className="-mx-8">
+              <Name value={initiative.name} disabled={Boolean(unavailable)} save={(name) => set({ name })} />
             </div>
-          )}
-          <Updates
-            headingId="initiative-updates-heading"
-            listLabel="Initiative updates"
-            label="Initiative update"
-            placeholder="How is the initiative going?"
-            updates={updates}
-            unavailable={unavailable}
-            readOnly={false}
-            manages={manages}
-            onPost={(value, body) =>
-              sendInitiativeMutation(engine, 'initiative_update.create', {
-                id: uuid7(),
-                initiative_id: id,
-                health: value,
-                body,
-              })
-            }
-            onEdit={(updateId, value, body) =>
-              sendInitiativeMutation(engine, 'initiative_update.edit', {
-                initiative_update_id: updateId,
-                health: value,
-                body,
-              })
-            }
-            onDelete={(updateId) =>
-              sendInitiativeMutation(engine, 'initiative_update.delete', { initiative_update_id: updateId })
-            }
+          </div>
+          <Properties
+            initiative={initiative}
+            set={set}
+            health={health}
+            progress={progress}
+            className={cx(propertyCardClass, 'lg:row-span-2')}
           />
+          <div className={cx('flex min-w-0 flex-col gap-32 lg:row-start-2', detailColumnClass)}>
+            <DescriptionSection
+              stored={initiative.description}
+              readOnly={false}
+              unavailable={unavailable}
+              save={(description) => set({ description })}
+              headingId="initiative-description-heading"
+              placeholder="What is this initiative for?"
+            />
+            <SubInitiatives workspace={workspace} initiativeId={id} rows={children} />
+            <InitiativeProjects workspace={workspace} initiativeId={id} userId={userId} />
+            {timeline.length > 0 && (
+              <div className="flex flex-col gap-8">
+                <h2 className="text-section text-text-primary">Timeline</h2>
+                <Timeline workspace={workspace} sections={[{ key: id, projects: timeline }]} />
+              </div>
+            )}
+            <Updates
+              headingId="initiative-updates-heading"
+              listLabel="Initiative updates"
+              label="Initiative update"
+              placeholder="How is the initiative going?"
+              updates={updates}
+              unavailable={unavailable}
+              readOnly={false}
+              manages={manages}
+              onPost={(value, body) =>
+                sendInitiativeMutation(engine, 'initiative_update.create', {
+                  id: uuid7(),
+                  initiative_id: id,
+                  health: value,
+                  body,
+                })
+              }
+              onEdit={(updateId, value, body) =>
+                sendInitiativeMutation(engine, 'initiative_update.edit', {
+                  initiative_update_id: updateId,
+                  health: value,
+                  body,
+                })
+              }
+              onDelete={(updateId) =>
+                sendInitiativeMutation(engine, 'initiative_update.delete', { initiative_update_id: updateId })
+              }
+            />
+          </div>
         </div>
       </ShellContent>
     </>
+  );
+}
+
+const nameRule = { schema: nameSchema, tooLong: 'Enter a name of 80 characters or fewer.' };
+
+/** The name, edited in place: the page's `h1`. It shows what was sent until the pull brings it. */
+function Name({
+  value,
+  disabled,
+  save,
+}: {
+  value: string;
+  disabled: boolean;
+  save: (name: string) => Promise<boolean>;
+}) {
+  const [sent, send] = useSent(value, save);
+  return (
+    <EditableTitle
+      label="Name"
+      placeholder="Initiative name"
+      title={sent}
+      canEdit={!disabled}
+      rule={nameRule}
+      save={send}
+    />
   );
 }
 
@@ -235,44 +279,49 @@ function SubInitiatives({
   const { unavailable } = useConnectionGuard();
   const [creating, setCreating] = useState(false);
   const deepest = useQuery(`initiative-depth:${initiativeId}`, (query) => selectAtDeepest(query, initiativeId));
+  const add = !deepest && (
+    <Button
+      size="small"
+      icon={IconPlus}
+      aria-haspopup="dialog"
+      aria-disabled={unavailable ? true : undefined}
+      onClick={() => {
+        if (!unavailable) setCreating(true);
+      }}
+    >
+      New sub-initiative
+    </Button>
+  );
   return (
     <section aria-labelledby="sub-initiatives-heading" className="flex flex-col gap-8">
-      <div className="flex items-center justify-between gap-8">
+      <div className="flex min-h-button items-center justify-between gap-8">
         <h2 id="sub-initiatives-heading" className="text-section text-text-primary">
           Sub-initiatives
         </h2>
-        {!deepest && (
-          <Button
-            aria-haspopup="dialog"
-            aria-disabled={unavailable ? true : undefined}
-            onClick={() => {
-              if (!unavailable) setCreating(true);
-            }}
-          >
-            New sub-initiative
-          </Button>
-        )}
+        {rows.length > 0 && add}
       </div>
       {rows.length === 0 ? (
-        <p className="text-body text-text-tertiary">None yet.</p>
+        <EmptyBody compact icon={IconTarget} sentence="No sub-initiatives yet.">
+          {add}
+        </EmptyBody>
       ) : (
-        <ul className="m-0 flex list-none flex-col p-0">
+        <ul className={listCardClass}>
           {rows.map((row) => (
-            <li key={row.initiative.id} className="flex items-center gap-12 py-8 text-body">
+            <li key={row.initiative.id} className={listRowClass}>
               <span className="flex min-w-0 flex-1 items-center gap-8">
                 <ProjectGlyph project={row.initiative} />
-                <Link
-                  href={routes.initiative(workspace, row.initiative.id)}
-                  className="touch-target min-w-0 flex-1 rounded-4 text-text-primary outline-offset-2 hover:underline"
-                >
+                <Link href={routes.initiative(workspace, row.initiative.id)} className={listLinkClass}>
                   <span className="block truncate">{row.initiative.name}</span>
                 </Link>
               </span>
-              <span className="text-small text-text-secondary max-md:hidden">
-                {initiativeStatusNames[row.initiative.status]}
+              <span className={listMetaClass}>
+                <span className="text-small text-text-secondary max-md:hidden">
+                  {initiativeStatusNames[row.initiative.status]}
+                </span>
+                {row.health && <HealthBadge health={row.health} />}
+                <ProgressBar label={`Progress of ${row.initiative.name}`} done={row.done} total={row.total} />
+                <span className="min-w-88 text-small text-text-tertiary tabular-nums">{progressSentence(row)}</span>
               </span>
-              {row.health && <HealthBadge health={row.health} />}
-              <span className="text-small text-text-tertiary tabular-nums">{progressSentence(row)}</span>
             </li>
           ))}
         </ul>
@@ -287,7 +336,8 @@ function SubInitiatives({
   );
 }
 
-function DeleteInitiative({
+/** The header's "…": what else can be done with the initiative. */
+function InitiativeMenu({
   workspace,
   initiative,
   nested,
@@ -300,6 +350,8 @@ function DeleteInitiative({
   const engine = useSyncEngine();
   const router = useRouter();
   const { unavailable } = useConnectionGuard();
+  const [deleting, setDeleting] = useState(false);
+  const button = useRef<HTMLButtonElement>(null);
   const remove = async () => {
     const failure = await sendInitiativeMutation(engine, 'initiative.delete', { initiative_id: initiative.id });
     if (failure) {
@@ -309,143 +361,121 @@ function DeleteInitiative({
     router.replace(routes.initiatives(workspace));
   };
   return (
-    <ConfirmDialog
-      title={`Delete ${initiative.name}?`}
-      confirmLabel="Delete initiative"
-      tone="danger"
-      unavailable={unavailable ?? undefined}
-      onConfirm={remove}
-      trigger={<Button variant="danger-text">Delete</Button>}
-    >
-      Its updates are deleted with it. Its projects stay as they are.
-      {nested && ' Its sub-initiatives move up a level.'} It can’t be brought back.
-    </ConfirmDialog>
+    <>
+      <RowMenu
+        ref={button}
+        size="default"
+        label="Initiative actions"
+        items={[
+          {
+            id: 'delete',
+            label: 'Delete initiative',
+            icon: IconTrash,
+            tone: 'danger',
+            onSelect: () => setDeleting(true),
+          },
+        ]}
+      />
+      <ConfirmDialog
+        title={`Delete ${initiative.name}?`}
+        confirmLabel="Delete initiative"
+        tone="danger"
+        unavailable={unavailable ?? undefined}
+        open={deleting}
+        onOpenChange={setDeleting}
+        returnFocus={button}
+        onConfirm={remove}
+      >
+        Its updates are deleted with it. Its projects stay as they are.
+        {nested && ' Its sub-initiatives move up a level.'} It can’t be brought back.
+      </ConfirmDialog>
+    </>
   );
 }
 
+const statusChoices = INITIATIVE_STATUSES.map((value) => ({
+  value,
+  label: initiativeStatusNames[value],
+  leading: <StatusIcon status={initiativeStatusShapes[value]} />,
+}));
+
+/** How the initiative is doing, then what can be changed about it: the card beside the page's text. */
 function Properties({
   initiative,
   set,
+  health,
+  progress,
+  className,
 }: {
   initiative: SyncRow<'initiative'>;
   set: (change: Change) => Promise<boolean>;
+  health: ProjectHealth | null;
+  progress: { done: number; total: number };
+  className: string;
 }) {
   const { unavailable } = useConnectionGuard();
   const disabled = Boolean(unavailable);
   const [status, setStatus] = useSent(initiative.status, (value) => set({ status: value }));
   const [ownerId, setOwner] = useSent(initiative.owner_id, (value) => set({ owner_id: value }));
+  const [targetDate, setTargetDate] = useSent(initiative.target_date, (value) => set({ target_date: value }));
   const [icon, setIcon] = useSent(initiative.icon, (value) => set({ icon: value as ProjectIcon | null }));
   const [color, setColor] = useSent(initiative.color, (value) => set({ color: value }));
   const [parentId, setParent] = useSent(initiative.parent_id, (value) => set({ parent_id: value }));
   const parents = useQuery(`initiative-parents:${initiative.id}`, (query) => selectParentChoices(query, initiative.id));
+  const owner = useUser(ownerId);
+  const people = useOwnerChoices();
+  const parentChoices = [
+    { value: NO_PARENT, label: 'No parent initiative', muted: true, leading: <Icon as={IconTarget} /> },
+    ...parents.map((row) => ({ value: row.id, label: row.name, leading: <ProjectGlyph project={row} /> })),
+  ];
 
   return (
-    <section aria-labelledby="initiative-properties-heading" className="flex flex-col gap-8">
-      <h2 id="initiative-properties-heading" className="text-section text-text-primary">
+    <section aria-labelledby="initiative-properties-heading" className={cx('flex flex-col gap-8', className)}>
+      <h2 id="initiative-properties-heading" className="sr-only">
         Properties
       </h2>
-      {unavailable && <p className="text-small text-text-tertiary">{unavailable}</p>}
-      <div className="grid grid-cols-2 gap-12 max-md:grid-cols-1">
-        <NameField value={initiative.name} disabled={disabled} save={(name) => set({ name })} />
-        <Field label="Status">
-          <Select
-            value={status}
-            disabled={disabled}
-            onChange={(event) => setStatus(event.target.value as typeof status)}
-          >
-            {INITIATIVE_STATUSES.map((value) => (
-              <option key={value} value={value}>
-                {initiativeStatusNames[value]}
-              </option>
-            ))}
-          </Select>
-        </Field>
-        <Field label="Owner">
-          <OwnerSelect value={ownerId} disabled={disabled} onChange={setOwner} />
-        </Field>
-        <DateField
-          label="Target date"
-          value={initiative.target_date}
+      <PropertyList>
+        <PropertyRow name="Health">
+          <ValueText>
+            {health ? <HealthBadge health={health} /> : <span className="text-text-tertiary">No updates</span>}
+          </ValueText>
+        </PropertyRow>
+        <PropertyRow name="Progress">
+          <ValueText>
+            <ProgressBar label="Progress of the initiative" {...progress} className="w-40" />
+            <span className="truncate tabular-nums">{progressText(progress)}</span>
+          </ValueText>
+        </PropertyRow>
+        <ChoiceRow name="Status" value={status} choices={statusChoices} onChange={setStatus} disabled={disabled} />
+        <PersonRow
+          name="Owner"
+          person={owner}
+          people={people}
+          value={ownerId}
+          nobody="No owner"
+          onChange={setOwner}
           disabled={disabled}
-          save={(value) => set({ target_date: value })}
         />
-        <Field label="Part of">
-          <Select
-            value={parentId ?? ''}
-            disabled={disabled}
-            onChange={(event) => setParent(event.target.value || null)}
-          >
-            <option value="">No parent initiative</option>
-            {parents.map((row) => (
-              <option key={row.id} value={row.id}>
-                {row.name}
-              </option>
-            ))}
-          </Select>
-        </Field>
-        <Field label="Icon">
-          <Select value={icon ?? ''} disabled={disabled} onChange={(event) => setIcon(event.target.value || null)}>
-            <option value="">Default</option>
-            {projectIconSchema.options.map((value) => (
-              <option key={value} value={value}>
-                {projectIcons[value].name}
-              </option>
-            ))}
-          </Select>
-        </Field>
-        <Field label="Color">
-          <Select
-            value={color ?? ''}
-            disabled={disabled}
-            onChange={(event) => setColor((event.target.value || null) as typeof color)}
-          >
-            <option value="">Default</option>
-            {labelColorSchema.options.map((value) => (
-              <option key={value} value={value}>
-                {`${value.charAt(0).toUpperCase()}${value.slice(1)}`}
-              </option>
-            ))}
-          </Select>
-        </Field>
-      </div>
+        <DateRow name="Target date" short="Target" value={targetDate} onChange={setTargetDate} disabled={disabled} />
+        <ChoiceRow
+          name="Part of"
+          label="Change parent initiative"
+          value={parentId ?? NO_PARENT}
+          choices={parentChoices}
+          onChange={(value) => setParent(value === NO_PARENT ? null : value)}
+          disabled={disabled}
+        />
+        <AppearanceRow
+          icon={icon}
+          color={color}
+          onChange={(change) => {
+            if (change.icon !== undefined) setIcon(change.icon);
+            if (change.color !== undefined) setColor(change.color);
+          }}
+          disabled={disabled}
+        />
+      </PropertyList>
+      {unavailable && <p className="px-8 text-small text-text-tertiary max-md:px-0">{unavailable}</p>}
     </section>
-  );
-}
-
-/** The name, sent when the field is left or Enter is pressed. A name the server wouldn't take is put back. */
-function NameField({
-  value,
-  disabled,
-  save,
-}: {
-  value: string;
-  disabled: boolean;
-  save: (name: string) => Promise<boolean>;
-}) {
-  const [sent, send] = useSent(value, save);
-  const [typed, setTyped] = useState<string | null>(null);
-
-  const commit = () => {
-    if (typed === null || disabled) return;
-    setTyped(null);
-    const name = typed.trim();
-    if (nameSchema.safeParse(name).success) send(name);
-    else toast('Enter a name of 80 characters or fewer.');
-  };
-
-  return (
-    <Field label="Name">
-      <TextInput
-        autoComplete="off"
-        value={typed ?? sent}
-        disabled={disabled}
-        onChange={(event) => setTyped(event.target.value)}
-        onKeyDown={(event) => {
-          // Enter that accepts an input method's candidate is not the end of the name.
-          if (event.key === 'Enter' && !event.nativeEvent.isComposing) commit();
-        }}
-        onBlur={commit}
-      />
-    </Field>
   );
 }

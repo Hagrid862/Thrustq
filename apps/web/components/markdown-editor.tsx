@@ -5,6 +5,7 @@ import {
   type ComponentPropsWithRef,
   type ComponentType,
   type KeyboardEvent,
+  type ReactNode,
   type Ref,
   useCallback,
   useEffect,
@@ -42,6 +43,7 @@ import type { MarkdownHeadingLevel } from './markdown';
 import { SegmentedControl } from './segmented-control';
 import { StatusIcon } from './status-icon';
 import { type Suggestion, SuggestionList, suggestionOptionId } from './suggestion-list';
+import { textControlEdge } from './text-input';
 
 export type MarkdownEditorMode = 'write' | 'preview';
 
@@ -103,6 +105,13 @@ type Props = TextareaProps & {
   onUploadingChange?: (uploading: boolean) => void;
   /** For a host's own "Attach a file" button. */
   filesRef?: Ref<MarkdownEditorFiles>;
+  /**
+   * Makes the editor a composer (comments, updates): one field holding the text and, in a row along its bottom, the
+   * Write / Preview switch and these actions.
+   */
+  footer?: ReactNode;
+  /** The field with no box of its own, for a form whose title has none either (create issue). */
+  bare?: boolean;
   /** Layout only, on the box around the switch and the field. */
   className?: string;
 };
@@ -162,8 +171,9 @@ function insertText(element: HTMLTextAreaElement, edit: Edit) {
 
 /**
  * The multi-line Markdown editor of descriptions and comments (components.md, `issue/description` editing;
- * #186): a native `textarea` with plain Markdown in and out. `surface/raised`, `border/input`, `radius/6`,
- * the 2 px focus ring outside, `type/reading`; min height 120, grows with its text up to 480, then scrolls.
+ * #186): a native `textarea` with plain Markdown in and out. The edge of every field, the 2 px focus ring outside,
+ * `type/reading`; min height 120, grows with its text up to 480, then scrolls. With a `footer` it is a composer: one
+ * box, the text over a row of actions, from 64 px.
  *
  * Keys: `⌘B` bold, `⌘I` italic, `⌘E` code, `⌘]` / `⌘[` indent (the shortcut table, `editor` scope).
  * `Enter` continues a list, a task list or a quote, and ends it on an empty item. Pasting a URL over
@@ -192,6 +202,8 @@ export function MarkdownEditor({
   attach,
   onUploadingChange,
   filesRef,
+  footer,
+  bare = false,
   className,
   ref,
   onKeyDown,
@@ -323,7 +335,7 @@ export function MarkdownEditor({
     }
     const caret = caretCoordinates(element, triggerStart);
     const room = window.innerHeight - element.getBoundingClientRect().top - caret.top - caret.height;
-    const left = Math.max(0, Math.min(caret.left, element.offsetWidth - 280));
+    const left = Math.max(0, Math.min(caret.left, element.offsetWidth - 360));
     setAnchor(
       room < 280 && element.getBoundingClientRect().top + caret.top > room
         ? { bottom: element.offsetHeight - caret.top + 4, left }
@@ -676,17 +688,31 @@ export function MarkdownEditor({
     changed(next);
   };
 
+  const boxed = footer !== undefined;
+  const modeSwitch = Preview && (
+    <SegmentedControl
+      label="Editor mode"
+      options={modeOptions}
+      value={mode}
+      onValueChange={changeMode}
+      className="self-start"
+    />
+  );
+
   return (
-    <div className={cx('flex min-w-0 flex-col gap-8', className)}>
-      {Preview && (
-        <SegmentedControl
-          label="Editor mode"
-          options={modeOptions}
-          value={mode}
-          onValueChange={changeMode}
-          className="self-start"
-        />
+    <div
+      className={cx(
+        'flex min-w-0 flex-col',
+        boxed
+          ? cx(
+              textControlEdge,
+              'has-[textarea:focus-visible]:outline-2 has-[textarea:focus-visible]:outline-accent-focus has-[textarea:focus-visible]:outline-offset-2 has-[textarea:focus-visible]:outline-solid',
+            )
+          : 'gap-8',
+        className,
       )}
+    >
+      {!boxed && modeSwitch}
       <div className="relative">
         <textarea
           {...textarea}
@@ -746,11 +772,20 @@ export function MarkdownEditor({
             addFiles(Array.from(event.dataTransfer.files));
           }}
           className={cx(
-            'block max-h-480 min-h-120 w-full resize-none overflow-y-auto px-12 py-8 field-sizing-content',
-            'rounded-8 border border-transparent border-b-border-input bg-surface-field text-reading text-text-primary placeholder:text-text-tertiary',
-            'transition-colors duration-(--motion-hover-out) ease-(--motion-hover-easing) hover:duration-(--motion-hover-in)',
-            'enabled:not-aria-invalid:hover:border-b-text-tertiary aria-invalid:border-danger-text',
-            'disabled:border-b-border-default disabled:text-text-disabled disabled:placeholder:text-text-disabled',
+            'block max-h-480 w-full resize-none overflow-y-auto field-sizing-content',
+            boxed || bare
+              ? cx(
+                  'bg-transparent text-reading text-text-primary placeholder:text-text-tertiary disabled:text-text-disabled disabled:placeholder:text-text-disabled',
+                  // The box draws the ring; a bare field keeps the global one.
+                  boxed ? 'min-h-64 px-12 py-8 focus-visible:outline-hidden' : 'min-h-64 rounded-8 py-4',
+                )
+              : cx(
+                  'min-h-120 px-12 py-8',
+                  textControlEdge,
+                  'text-reading placeholder:text-text-tertiary',
+                  'enabled:not-aria-invalid:hover:border-b-text-tertiary aria-invalid:border-danger-text',
+                  'disabled:border-b-border-default disabled:text-text-disabled disabled:placeholder:text-text-disabled',
+                ),
           )}
         />
         {open && anchor && trigger && (
@@ -791,7 +826,7 @@ export function MarkdownEditor({
         />
       )}
       {waiting > 0 && (
-        <p role="status" className="text-small text-text-secondary">
+        <p role="status" className={cx('text-small text-text-secondary', boxed && 'px-12')}>
           {waiting === 1 ? 'Attaching a file…' : `Attaching ${waiting} files…`}
         </p>
       )}
@@ -800,7 +835,10 @@ export function MarkdownEditor({
         <section
           id={previewId}
           aria-label="Preview"
-          className="max-h-480 min-h-120 overflow-y-auto rounded-12 border border-transparent bg-surface-raised px-12 py-8 shadow-card"
+          className={cx(
+            'max-h-480 overflow-y-auto px-12 py-8',
+            boxed ? 'min-h-64' : 'min-h-120 rounded-12 border border-transparent bg-surface-raised shadow-card',
+          )}
         >
           {value.trim() ? (
             <Preview headingLevel={headingLevel} onToggleTask={editable ? toggleTask : undefined}>
@@ -810,6 +848,12 @@ export function MarkdownEditor({
             <p className="text-reading text-text-tertiary">Nothing to preview</p>
           )}
         </section>
+      )}
+      {boxed && (
+        <div className="flex flex-wrap items-center gap-8 p-8 pt-0">
+          {modeSwitch}
+          <div className="ml-auto flex min-w-0 flex-1 flex-wrap items-center justify-end gap-8">{footer}</div>
+        </div>
       )}
     </div>
   );

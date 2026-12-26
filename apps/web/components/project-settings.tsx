@@ -33,7 +33,6 @@ import { toast } from '../lib/toast';
 import { useFocusAfterRemoval } from '../lib/use-focus-after-removal';
 import { Button } from './button';
 import { ConfirmDialog } from './confirm-dialog';
-import { Field } from './field';
 import { MakePrivateDialog } from './make-private-dialog';
 import { RemoveProjectMemberDialog } from './remove-project-member-dialog';
 import { RenameForm } from './rename-form';
@@ -44,7 +43,6 @@ import { ShellContent } from './shell-content';
 import { ShellHeader } from './shell-header';
 import { ShellNotFound } from './shell-not-found';
 import { ShellPlaceholder } from './shell-placeholder';
-import { TextInput } from './text-input';
 import { Tooltip } from './tooltip';
 
 const TITLE = 'Project settings';
@@ -281,14 +279,14 @@ function ProjectSettingsPage({ workspaceId, project }: { workspaceId: string; pr
             message={renameProjectMessage}
             renamedToast="Project renamed"
           />
-          <div className="w-480 max-w-full px-16 pb-16">
-            <Field
-              label="Prefix"
-              hint={`Starts every issue ID, like ${project.prefix}-1. It can't be changed after the project is created.`}
-            >
-              <TextInput name="prefix" readOnly value={project.prefix} spellCheck={false} />
-            </Field>
-          </div>
+          {/* Fixed at creation (D15), so it is text and no field. */}
+          <dl className="flex w-480 max-w-full flex-col gap-6 px-16 pb-16">
+            <dt className="text-small-medium text-text-secondary">Prefix</dt>
+            <dd className="text-body text-text-primary">{project.prefix}</dd>
+            <dd className="text-small text-text-tertiary">
+              Starts every issue ID, like {project.prefix}-1. It can't be changed after the project is created.
+            </dd>
+          </dl>
 
           <section aria-labelledby="project-access-heading" className="flex flex-col gap-8 px-16 pb-16">
             <div className="flex items-center justify-between gap-12 pt-16">
@@ -302,6 +300,11 @@ function ProjectSettingsPage({ workspaceId, project }: { workspaceId: string; pr
               </p>
             ) : (
               <div className="flex flex-col gap-8">
+                <p className="text-body text-text-secondary">
+                  {isPrivate
+                    ? 'Only the people listed below and the owners can see this project.'
+                    : `Everyone in ${teamName} can see this project.`}
+                </p>
                 <div ref={accessGroup} className="flex items-center gap-12">
                   <fieldset disabled={unavailable !== null} className="min-w-0">
                     <SegmentedControl
@@ -319,11 +322,6 @@ function ProjectSettingsPage({ workspaceId, project }: { workspaceId: string; pr
                     </Tooltip>
                   )}
                 </div>
-                <p className="text-body text-text-secondary">
-                  {isPrivate
-                    ? 'Only the people listed below and the owners can see this project.'
-                    : `Everyone in ${teamName} can see this project.`}
-                </p>
               </div>
             )}
           </section>
@@ -406,6 +404,9 @@ function ProjectSettingsPage({ workspaceId, project }: { workspaceId: string; pr
               <p className="text-body text-text-secondary">The Triage project can’t be archived.</p>
             ) : (
               <div className="flex flex-col items-start gap-8">
+                <p className="text-body text-text-secondary">
+                  Hides the project from navigation and makes it read-only. Only an owner or admin can archive it.
+                </p>
                 <div className="flex items-center gap-12">
                   <Button
                     ref={archiveButton}
@@ -420,9 +421,6 @@ function ProjectSettingsPage({ workspaceId, project }: { workspaceId: string; pr
                     </Tooltip>
                   )}
                 </div>
-                <p className="text-body text-text-secondary">
-                  Hides the project from navigation and makes it read-only. Only an owner or admin can archive it.
-                </p>
               </div>
             )}
           </section>

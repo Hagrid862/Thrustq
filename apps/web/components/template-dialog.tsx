@@ -1,7 +1,16 @@
 'use client';
 
 import { Dialog } from '@base-ui/react/dialog';
-import { IconFlag, IconPlus, IconSquareRounded, IconTag, IconTriangle, IconUser, IconX } from '@tabler/icons-react';
+import {
+  IconFlag,
+  IconPlus,
+  IconSquareRounded,
+  IconTag,
+  IconTriangle,
+  IconUser,
+  IconUsers,
+  IconX,
+} from '@tabler/icons-react';
 import {
   type EstimateScale,
   ISSUE_TITLE_MAX_LENGTH,
@@ -48,20 +57,23 @@ import { useShowProblem } from '../lib/use-show-problem';
 import { assigneeOfValue, assigneeSections } from './assignee-picker';
 import { Avatar } from './avatar';
 import { Button } from './button';
+import { DateInput } from './date-picker';
+import { DueInDaysChip } from './due-in-days-chip';
 import { EstimateChoice } from './estimate-picker';
 import { Field } from './field';
 import { Icon } from './icon';
 import { IconButton } from './icon-button';
 import { labelItems } from './labels-picker';
+import { MarkdownEditor } from './markdown-editor';
 import { levelThree, modalMotion, scrimClass } from './overlay';
 import { Picker } from './picker';
 import { PriorityIcon, priorityNames } from './priority-icon';
 import { priorityItems } from './priority-picker';
-import { Select } from './select';
+import { ProjectGlyph } from './project-icon';
+import { SegmentedControl } from './segmented-control';
 import { StatusIcon, statusNames } from './status-icon';
 import { statusPicker } from './status-picker';
 import { TextInput } from './text-input';
-import { Textarea } from './textarea';
 import { Toggle } from './toggle';
 
 /** The row of a picker that presets nothing. */
@@ -69,6 +81,13 @@ const UNSET = 'unset';
 const NO_PROJECT = 'none';
 
 const UNITS: Record<RepeatUnit, string> = { day: 'days', week: 'weeks', month: 'months', year: 'years' };
+const unitOptions = repeatUnitSchema.options.map((value) => ({ value, label: UNITS[value] }));
+
+/** The value of "For" that means the whole workspace. */
+const WORKSPACE = 'workspace';
+
+/** One issue of the template: its fields and its chips. */
+const cardClass = 'flex flex-col gap-8 rounded-12 border border-transparent bg-surface-raised p-8 shadow-card';
 
 type Props = {
   /** The template to edit, or `null` for a new one. */
@@ -98,6 +117,7 @@ export function TemplateDialog({ template, places, onClose, returnFocus }: Props
   const sending = useRef(false);
   const nextKey = useRef(form.subIssues.length);
   const subHeadingId = useId();
+  const titleHintId = useId();
   const fields = useRef<HTMLDivElement>(null);
   const showProblem = useShowProblem(fields);
 
@@ -113,6 +133,7 @@ export function TemplateDialog({ template, places, onClose, returnFocus }: Props
   // An archived project can't be picked, but a template still names it until another is.
   const named = useRow('project', form.projectId);
   const projectName = project?.name ?? (named?.archived_at ? `${named.name} (archived)` : undefined);
+  const shownProject = project ?? (named?.archived_at ? named : undefined);
   // A workspace template has no team, so it offers the six categories.
   const teamStatuses = useTeamStatuses(form.teamId);
   // A workspace template's team is known only when it is used, so it presets no estimate here.
@@ -125,6 +146,22 @@ export function TemplateDialog({ template, places, onClose, returnFocus }: Props
   };
   const setSub = (key: number, change: Partial<PresetForm>) =>
     set({ subIssues: form.subIssues.map((sub) => (sub.key === key ? { ...sub, ...change } : sub)) });
+
+  const pickPlace = (value: string | null) => {
+    if (value === null) return;
+    const teamId = value === WORKSPACE ? null : value;
+    if (teamId === form.teamId) return;
+    // Another team may read the same number as another size.
+    set({
+      teamId,
+      projectId: null,
+      repeats: false,
+      estimate: null,
+      statusId: null,
+      subIssues: form.subIssues.map((sub) => ({ ...sub, estimate: null, statusId: null })),
+    });
+  };
+  const placeName = places.find((place) => place.teamId === form.teamId)?.name ?? 'none';
 
   const pickProject = (value: string | null) => {
     if (value === null) return;
@@ -180,9 +217,12 @@ export function TemplateDialog({ template, places, onClose, returnFocus }: Props
             'max-h-[calc(100dvh-var(--space-16))] overflow-y-auto wrap-anywhere',
           )}
         >
-          <Dialog.Title className="text-section text-text-primary">
-            {template ? 'Edit template' : 'New template'}
-          </Dialog.Title>
+          <div className="flex items-center justify-between gap-8">
+            <Dialog.Title className="text-section text-text-primary">
+              {template ? 'Edit template' : 'New template'}
+            </Dialog.Title>
+            <Dialog.Close render={<IconButton plain size="small" icon={IconX} label="Close" />} />
+          </div>
           <form noValidate onSubmit={submit} className="flex min-h-0 flex-col">
             {/* Only this part scrolls, so Cancel and the submit stay in sight. The padding keeps the focus rings whole. */}
             <div
@@ -198,88 +238,87 @@ export function TemplateDialog({ template, places, onClose, returnFocus }: Props
                 />
               </Field>
               {!template && (
-                <Field label="For">
-                  <Select
-                    value={form.teamId ?? ''}
-                    onChange={(event) =>
-                      // Another team may read the same number as another size.
-                      set({
-                        teamId: event.target.value || null,
-                        projectId: null,
-                        repeats: false,
-                        estimate: null,
-                        statusId: null,
-                        subIssues: form.subIssues.map((sub) => ({ ...sub, estimate: null, statusId: null })),
-                      })
+                <div>
+                  <Picker
+                    label="For"
+                    placeholder="Who it is for…"
+                    items={places.map((place) => ({ value: place.teamId ?? WORKSPACE, label: place.name }))}
+                    value={form.teamId ?? WORKSPACE}
+                    onValueChange={pickPlace}
+                    trigger={
+                      <Button size="small" icon={IconUsers} aria-label={`For: ${placeName}`} className="max-w-full">
+                        <span className="truncate">For: {placeName}</span>
+                      </Button>
                     }
-                  >
-                    {places.map((place) => (
-                      <option key={place.teamId ?? ''} value={place.teamId ?? ''}>
-                        {place.name}
-                      </option>
-                    ))}
-                  </Select>
-                </Field>
+                  />
+                </div>
               )}
-              <Field label="Issue title" hint="Optional. The template’s name is used by a repeat without one.">
-                <TextInput
+              {/* The issue as the "Create issue" dialog draws it: the title, the text, then its chips. */}
+              <div className={cardClass}>
+                <input
+                  aria-label="Issue title"
+                  aria-describedby={titleHintId}
+                  placeholder="Issue title"
                   autoComplete="off"
                   maxLength={ISSUE_TITLE_MAX_LENGTH}
                   value={form.title}
                   onChange={(event) => set({ title: event.target.value })}
+                  className="h-input w-full min-w-0 rounded-8 bg-transparent px-8 text-section text-text-primary placeholder:text-text-tertiary max-md:h-44"
                 />
-              </Field>
-              <Field label="Description" hint="Markdown">
-                <Textarea
+                <MarkdownEditor
+                  bare
+                  aria-label="Description"
+                  placeholder="Add a description…"
                   maxLength={MARKDOWN_MAX_LENGTH}
                   value={form.description}
-                  onChange={(event) => set({ description: event.target.value })}
+                  onChange={(description) => set({ description })}
+                  // `Esc` is the dialog's: it closes it.
+                  onEscape={() => {}}
+                  className="px-8"
                 />
-              </Field>
-              <div className="flex flex-wrap items-center gap-8">
-                {form.teamId !== null && (
-                  <Picker
-                    label="Project"
-                    placeholder="Find a project…"
-                    items={[
-                      { value: NO_PROJECT, label: 'No project' },
-                      ...projects.map((entry) => ({ value: entry.id, label: entry.name })),
-                    ]}
-                    value={form.projectId ?? NO_PROJECT}
-                    onValueChange={pickProject}
-                    trigger={
-                      <Button size="small" icon={IconSquareRounded} aria-label={`Project: ${projectName ?? 'none'}`}>
-                        <span className="max-w-200 truncate">{projectName ?? 'Project'}</span>
-                      </Button>
-                    }
-                  />
-                )}
-                <PresetChips name="" preset={form} onChange={set} {...chips} />
+                <p id={titleHintId} className="px-8 text-small text-text-tertiary">
+                  Optional. A repeat without a title uses the template’s name.
+                </p>
+                <div className="flex flex-wrap items-center gap-8">
+                  {form.teamId !== null && (
+                    <Picker
+                      label="Project"
+                      placeholder="Find a project…"
+                      items={[
+                        { value: NO_PROJECT, label: 'No project' },
+                        ...projects.map((entry) => ({
+                          value: entry.id,
+                          label: entry.name,
+                          leading: <ProjectGlyph project={entry} />,
+                        })),
+                      ]}
+                      value={form.projectId ?? NO_PROJECT}
+                      onValueChange={pickProject}
+                      trigger={
+                        <Button size="small" aria-label={`Project: ${projectName ?? 'none'}`}>
+                          {shownProject ? (
+                            <ProjectGlyph project={shownProject} />
+                          ) : (
+                            <Icon as={IconSquareRounded} className="text-text-secondary" />
+                          )}
+                          <span className="max-w-200 truncate">{projectName ?? 'Project'}</span>
+                        </Button>
+                      }
+                    />
+                  )}
+                  <PresetChips name="" preset={form} onChange={set} {...chips} />
+                  <DueInDaysChip value={form.dueInDays} onChange={(dueInDays) => set({ dueInDays })} />
+                </div>
               </div>
               {problems.project && <Problem>{problems.project}</Problem>}
-              <Field
-                label="Due in days"
-                hint="Optional. Counted from the day the issue is made."
-                error={problems.dueInDays}
-              >
-                <TextInput
-                  inputMode="numeric"
-                  autoComplete="off"
-                  value={form.dueInDays}
-                  onChange={(event) => set({ dueInDays: event.target.value })}
-                  className="max-w-120"
-                />
-              </Field>
+              {problems.dueInDays && <Problem>{problems.dueInDays}</Problem>}
 
               <section aria-labelledby={subHeadingId} className="flex flex-col gap-8">
                 <h3 id={subHeadingId} className="text-small-medium text-text-secondary">
                   Sub-issues
                 </h3>
                 {form.subIssues.map((sub, index) => (
-                  <div
-                    key={sub.key}
-                    className="flex flex-col gap-8 rounded-12 border border-transparent p-8 shadow-card"
-                  >
+                  <div key={sub.key} className={cardClass}>
                     <div className="flex items-center gap-8">
                       <TextInput
                         aria-label={`Sub-issue ${index + 1} title`}
@@ -346,24 +385,21 @@ export function TemplateDialog({ template, places, onClose, returnFocus }: Props
                           className="w-64"
                         />
                       </Field>
-                      <Field label="Unit">
-                        <Select
-                          value={form.unit}
-                          onChange={(event) => set({ unit: repeatUnitSchema.parse(event.target.value) })}
-                        >
-                          {repeatUnitSchema.options.map((unit) => (
-                            <option key={unit} value={unit}>
-                              {UNITS[unit]}
-                            </option>
-                          ))}
-                        </Select>
-                      </Field>
+                      <SegmentedControl
+                        label="Unit"
+                        options={unitOptions}
+                        value={form.unit}
+                        onValueChange={(unit) => set({ unit })}
+                        className="min-h-input max-md:min-h-44"
+                      />
                       <Field label="Starting">
-                        <TextInput
-                          type="date"
+                        <DateInput
+                          label="Starting"
+                          empty="Start date"
                           min={TEMPLATE_REPEAT_FROM_MIN}
-                          value={form.from}
-                          onChange={(event) => set({ from: event.target.value })}
+                          value={form.from || null}
+                          onChange={(from) => set({ from: from ?? '' })}
+                          className="w-160"
                         />
                       </Field>
                     </div>

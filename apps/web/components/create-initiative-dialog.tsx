@@ -1,23 +1,31 @@
 'use client';
 
 import { Dialog } from '@base-ui/react/dialog';
+import { IconCalendar, IconUser } from '@tabler/icons-react';
 import { type InitiativeStatus, nameSchema } from '@thrustq/shared';
 import { type FormEvent, type RefObject, useEffect, useRef, useState } from 'react';
+import { dueLabel } from '../lib/board/format-due';
 import { cx } from '../lib/cx';
 import { initiativeFailureText } from '../lib/initiative/initiative-mutations';
-import { INITIATIVE_STATUSES, initiativeStatusNames } from '../lib/initiative/status';
+import { INITIATIVE_STATUSES, initiativeStatusNames, initiativeStatusShapes } from '../lib/initiative/status';
 import { uuid7 } from '../lib/local-db/uuid7';
 import { mutationOutcome } from '../lib/project/overview';
+import { personLabel, useUser } from '../lib/store';
 import { useConnectionGuard, useSyncEngine, useSyncIdentity } from '../lib/sync/provider';
 import { useNeedsConnectionText } from '../lib/sync/use-needs-connection-text';
 import { toast } from '../lib/toast';
 import { useReturnFocus } from '../lib/use-return-focus';
 import { useShowProblem } from '../lib/use-show-problem';
+import { Avatar } from './avatar';
 import { Button } from './button';
+import { DateChoice } from './date-picker';
 import { Field } from './field';
+import { Icon } from './icon';
 import { levelThree, modalMotion, scrimClass } from './overlay';
-import { OwnerSelect } from './owner-select';
-import { Select } from './select';
+import { useOwnerChoices } from './owner-choices';
+import { Picker } from './picker';
+import { personOfValue, personSections, valueOfPerson } from './property-rows';
+import { StatusIcon } from './status-icon';
 import { TextInput } from './text-input';
 
 export type CreateInitiativeDialogProps = {
@@ -84,7 +92,10 @@ function Form({
   const [name, setName] = useState('');
   const [status, setStatus] = useState<InitiativeStatus>('planned');
   const [ownerId, setOwner] = useState(me);
-  const [targetDate, setTargetDate] = useState('');
+  const [targetDate, setTargetDate] = useState<string | null>(null);
+  const people = useOwnerChoices();
+  const owner = useUser(ownerId);
+  const ownerName = owner ? personLabel(owner) : 'No owner';
   const [error, setError] = useState<string>();
   const [pending, setPending] = useState(false);
   // The state updates after the render; the ref stops a second submit in the same tick.
@@ -119,11 +130,6 @@ function Form({
       showProblem();
       return;
     }
-    // A year still being typed reads as `0027`.
-    if (targetDate !== '' && Number(targetDate.slice(0, 4)) < 1000) {
-      toast('Enter a full year for the target date.');
-      return;
-    }
     sending.current = true;
     setPending(true);
     const id = uuid7();
@@ -132,7 +138,7 @@ function Form({
       name: name.trim(),
       status,
       owner_id: ownerId,
-      target_date: targetDate || null,
+      target_date: targetDate,
       ...(parentId && { parent_id: parentId }),
     });
     sending.current = false;
@@ -172,21 +178,57 @@ function Form({
               autoFocus
             />
           </Field>
-          <Field label="Status">
-            <Select value={status} onChange={(event) => setStatus(event.target.value as InitiativeStatus)}>
-              {INITIATIVE_STATUSES.map((value) => (
-                <option key={value} value={value}>
-                  {initiativeStatusNames[value]}
-                </option>
-              ))}
-            </Select>
-          </Field>
-          <Field label="Owner">
-            <OwnerSelect value={ownerId} onChange={setOwner} />
-          </Field>
-          <Field label="Target date">
-            <TextInput type="date" value={targetDate} onChange={(event) => setTargetDate(event.target.value)} />
-          </Field>
+          <div className="flex flex-wrap items-center gap-8">
+            <Picker
+              label="Status"
+              placeholder="Set status…"
+              items={INITIATIVE_STATUSES.map((value) => ({
+                value,
+                label: initiativeStatusNames[value],
+                leading: <StatusIcon status={initiativeStatusShapes[value]} />,
+              }))}
+              value={status}
+              onValueChange={(value) => value !== null && setStatus(value as InitiativeStatus)}
+              trigger={
+                <Button size="small" aria-label={`Status: ${initiativeStatusNames[status]}`}>
+                  <StatusIcon status={initiativeStatusShapes[status]} />
+                  {initiativeStatusNames[status]}
+                </Button>
+              }
+            />
+            <Picker
+              label="Owner"
+              placeholder="Set owner…"
+              items={personSections(people, 'No owner')}
+              value={valueOfPerson(ownerId)}
+              onValueChange={(value) => value !== null && setOwner(personOfValue(value))}
+              trigger={
+                <Button size="small" aria-label={`Owner: ${ownerName}`} className="min-w-0 max-w-200">
+                  {owner ? (
+                    <Avatar name={ownerName} userId={owner.id} size={16} aria-hidden />
+                  ) : (
+                    <Icon as={IconUser} className="text-text-secondary" />
+                  )}
+                  <span className="truncate">{ownerName}</span>
+                </Button>
+              }
+            />
+            <DateChoice
+              label="Target date"
+              value={targetDate}
+              onPick={setTargetDate}
+              clearLabel="No target date"
+              trigger={
+                <Button
+                  size="small"
+                  icon={IconCalendar}
+                  aria-label={`Target date: ${targetDate ? dueLabel(targetDate) : 'none'}`}
+                >
+                  {targetDate ? dueLabel(targetDate) : 'Target date'}
+                </Button>
+              }
+            />
+          </div>
         </div>
       </div>
       <div className="mt-12 flex shrink-0 items-center justify-end gap-8">

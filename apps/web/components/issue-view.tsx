@@ -27,7 +27,7 @@ import { IssueRelations } from './issue-relations';
 import { IssueSubIssues } from './issue-sub-issues';
 import { IssueTitle } from './issue-title';
 import { IssueTrailNav } from './issue-trail-nav';
-import { DescriptionReactions } from './reactions';
+import { detailColumnClass, detailGridClass, propertyCardClass } from './property-list';
 import { ShellContent } from './shell-content';
 import { ShellHeader } from './shell-header';
 import { ShellNotFound } from './shell-not-found';
@@ -58,15 +58,12 @@ export function IssueView({ workspace, issueRef }: Props) {
 }
 
 /**
- * The page layout (layout.md): the main column up to 760 and the 301 px properties column, one column below 1024. From
- * 1024 the properties card is docked to the right, as far from the content card's right edge as from its top (24), and
- * below 1536 the main column starts the same 24 from the left. Wider than that the main column is centred in its space.
+ * The page layout (layout.md): `property-list`'s grid, with rows so the card stands beside all the blocks. From 1024 the
+ * properties card is docked to the right, as far from the content card's right edge as from its top.
  */
-const grid =
-  'grid w-full grid-cols-1 gap-x-20 gap-y-16 p-16 max-md:gap-y-12 max-md:px-16 max-md:py-16 lg:grid-cols-[minmax(0,1fr)_301px] lg:grid-rows-[auto_auto_auto_1fr]';
+const grid = cx(detailGridClass, 'lg:grid-rows-[auto_auto_auto_1fr]');
 
-/** One block of the main column. */
-const mainColumn = 'lg:col-start-1 lg:w-full lg:max-w-760 2xl:justify-self-center';
+const mainColumn = detailColumnClass;
 
 function IssuePage({ workspace, issue }: { workspace: string; issue: SyncRow<'issue'> }) {
   const project = useRow('project', issue.project_id);
@@ -122,14 +119,9 @@ function IssuePage({ workspace, issue }: { workspace: string; issue: SyncRow<'is
             <IssueTitle issueId={issue.id} title={issue.title} />
             <TriageActions issueId={issue.id} />
           </div>
-          <IssueProperties
-            issue={issue}
-            workspace={workspace}
-            className="lg:col-start-2 lg:row-span-4 lg:row-start-1 lg:self-start lg:rounded-12 lg:border lg:border-transparent lg:bg-surface-raised lg:p-8 lg:shadow-card"
-          />
+          <IssueProperties issue={issue} className={cx(propertyCardClass, 'lg:row-span-4')} />
           <div className={mainColumn}>
             <IssueDescription issue={issue} />
-            <DescriptionReactions issueId={issue.id} />
           </div>
           <div className={cx('flex flex-col gap-16 empty:hidden', mainColumn)}>
             <IssueSubIssues issue={issue} workspace={workspace} />
@@ -158,10 +150,7 @@ function IssueSkeleton() {
               <SkeletonRow title="long" />
               <SkeletonRow title="medium" />
             </div>
-            <div
-              aria-hidden
-              className="flex flex-col lg:col-start-2 lg:self-start lg:rounded-12 lg:border lg:border-transparent lg:bg-surface-raised lg:p-8 lg:shadow-card"
-            >
+            <div aria-hidden className={cx('flex flex-col', propertyCardClass)}>
               <SkeletonRow title="short" />
               <SkeletonRow title="short" />
               <SkeletonRow title="short" />

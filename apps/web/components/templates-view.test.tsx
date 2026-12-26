@@ -107,8 +107,9 @@ describe('the templates page', () => {
     expect(screen.queryByRole('button', { name: 'Actions for Bug report' })).toBeNull();
     expect(screen.getByRole('button', { name: 'Actions for Release' })).toBeTruthy();
     const dialog = await openNew(user);
-    const places = within(dialog).getByRole('combobox', { name: 'For' });
-    expect([...places.querySelectorAll('option')].map((option) => option.textContent)).toEqual(['Web']);
+    await user.click(within(dialog).getByRole('button', { name: 'For: Web' }));
+    const places = within(await findPicker('For')).getAllByRole('option');
+    expect(places.map((option) => option.textContent)).toEqual(['Web']);
   });
 
   it('makes a team template with a preset, a sub-issue and a schedule', async () => {
@@ -118,7 +119,7 @@ describe('the templates page', () => {
     await pick(user, within(dialog).getByRole('button', { name: 'Priority: none' }), 'Set priority', /High/);
     await pick(user, within(dialog).getByRole('button', { name: 'Labels: none' }), 'Add labels', /Bug/);
     await user.keyboard('{Escape}');
-    await user.type(within(dialog).getByRole('textbox', { name: 'Due in days' }), '3');
+    await pick(user, within(dialog).getByRole('button', { name: 'Due in days: none' }), 'Due in days', /In 3 days/);
     await user.click(within(dialog).getByRole('button', { name: 'Add sub-issue' }));
     await user.type(within(dialog).getByRole('textbox', { name: 'Sub-issue 1 title' }), 'Hand over');
     await user.click(within(dialog).getByRole('switch', { name: 'Repeat' }));
@@ -148,10 +149,16 @@ describe('the templates page', () => {
     const dialog = await openNew(user);
     await user.click(within(dialog).getByRole('button', { name: 'Add sub-issue' }));
     expect(document.activeElement).toBe(within(dialog).getByRole('textbox', { name: 'Sub-issue 1 title' }));
-    await user.type(within(dialog).getByRole('textbox', { name: 'Due in days' }), '400');
+    // Only a number in range can be typed into the chip's picker.
+    await user.click(within(dialog).getByRole('button', { name: 'Due in days: none' }));
+    const days = await findPicker('Due in days');
+    await user.keyboard('400');
+    expect(within(days).queryAllByRole('option')).toEqual([]);
+    await user.keyboard('{Control>}a{/Control}45');
+    await user.click(within(days).getByRole('option', { name: 'In 45 days' }));
+    expect(within(dialog).getByRole('button', { name: 'Due in days: 45' })).toBeTruthy();
     await user.click(within(dialog).getByRole('button', { name: 'Create template' }));
     expect(within(dialog).getByText('Enter a name.')).toBeTruthy();
-    expect(within(dialog).getByText('Enter a number from 0 to 365.')).toBeTruthy();
     expect(within(dialog).getByText('Give every sub-issue a title.')).toBeTruthy();
     expect(mutate).not.toHaveBeenCalled();
   });

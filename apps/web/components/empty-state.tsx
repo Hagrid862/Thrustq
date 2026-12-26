@@ -113,6 +113,7 @@ export function EmptyBody({
   sentence,
   status,
   children,
+  compact,
   className,
 }: {
   icon: TablerIcon;
@@ -121,12 +122,15 @@ export function EmptyBody({
   status?: boolean;
   /** Buttons or links. */
   children?: ReactNode;
+  /** For one section of a page rather than the whole of it: less room around. */
+  compact?: boolean;
   className?: string;
 }) {
   return (
     <div
       className={cx(
-        'mx-auto flex w-full flex-col items-center justify-center gap-16 px-24 py-48 text-center',
+        'mx-auto flex w-full flex-col items-center justify-center text-center',
+        compact ? 'gap-8 px-16 py-24' : 'gap-16 px-24 py-48',
         className,
       )}
     >

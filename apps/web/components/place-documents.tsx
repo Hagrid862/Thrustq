@@ -1,10 +1,12 @@
 'use client';
 
+import { IconFileText } from '@tabler/icons-react';
 import { useId } from 'react';
 import { selectDocumentPlaces, selectPlaceDocuments } from '../lib/document/documents';
 import { useQuery } from '../lib/store';
 import { useSyncIdentity } from '../lib/sync/provider';
 import { DocumentRows } from './document-rows';
+import { EmptyBody } from './empty-state';
 import { NewDocumentButton } from './new-document-button';
 
 /** The documents of a project on its overview (#710), with the button that adds one. */
@@ -17,16 +19,19 @@ export function ProjectDocuments({ workspace, projectId }: { workspace: string; 
   const places = useQuery(`project-document-place:${userId}:${projectId}`, (query) =>
     selectDocumentPlaces(query, userId).filter((place) => place.projectId === projectId),
   );
+  const add = <NewDocumentButton workspace={workspace} places={places} variant="secondary" size="small" />;
   return (
     <section aria-labelledby={heading} className="flex flex-col gap-8">
-      <div className="flex items-center justify-between gap-8">
+      <div className="flex min-h-button items-center justify-between gap-8">
         <h2 id={heading} className="text-section text-text-primary">
           Documents
         </h2>
-        <NewDocumentButton workspace={workspace} places={places} variant="secondary" />
+        {nodes.length > 0 && add}
       </div>
       {nodes.length === 0 ? (
-        <p className="m-0 text-body text-text-tertiary">No documents yet.</p>
+        <EmptyBody compact icon={IconFileText} sentence="No documents yet.">
+          {add}
+        </EmptyBody>
       ) : (
         <div className="-mx-16">
           <DocumentRows workspace={workspace} nodes={nodes} label="Project documents" />

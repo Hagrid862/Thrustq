@@ -57,6 +57,8 @@ type Props = {
   /** The notice of a kept draft. */
   conflict: (draft: DescriptionDraft) => ReactNode;
   attach: AttachFile | undefined;
+  /** What else acts on the text (its reactions), in one row with "Attach a file" under it. */
+  toolbar?: ReactNode;
   mentionPeople: readonly MentionPerson[];
   /** The region's name ("Description"), the empty field's words and the button that opens it. */
   words: { name: string; placeholder: string; edit: string };
@@ -90,6 +92,7 @@ export function SavedMarkdown({
   unfinished,
   conflict,
   attach,
+  toolbar,
   mentionPeople,
   words,
 }: Props) {
@@ -369,27 +372,32 @@ export function SavedMarkdown({
           )}
         </div>
       )}
-      {attachable && (
-        <div className="mt-4 flex justify-end">
-          <input
-            ref={picker}
-            type="file"
-            multiple
-            hidden
-            onChange={(event) => {
-              const chosen = Array.from(event.currentTarget.files ?? []);
-              event.currentTarget.value = '';
-              addFiles(chosen);
-            }}
-          />
-          <IconButton
-            size="small"
-            icon={IconPaperclip}
-            label="Attach a file"
-            // An open field keeps the focus, so it doesn't close and save under the dialog.
-            onMouseDown={(event) => event.preventDefault()}
-            onClick={() => picker.current?.click()}
-          />
+      {(attachable || toolbar) && (
+        <div className="mt-4 flex flex-wrap items-center gap-4 px-8 empty:hidden">
+          {toolbar}
+          {attachable && (
+            <>
+              <input
+                ref={picker}
+                type="file"
+                multiple
+                hidden
+                onChange={(event) => {
+                  const chosen = Array.from(event.currentTarget.files ?? []);
+                  event.currentTarget.value = '';
+                  addFiles(chosen);
+                }}
+              />
+              <IconButton
+                size="small"
+                icon={IconPaperclip}
+                label="Attach a file"
+                // An open field keeps the focus, so it doesn't close and save under the dialog.
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => picker.current?.click()}
+              />
+            </>
+          )}
         </div>
       )}
       <NotReadyLine message={notReady.message} below />

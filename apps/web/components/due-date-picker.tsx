@@ -1,72 +1,56 @@
 'use client';
 
 /**
- * The due date as a list to pick from (#702): ready-made dates, "No due date" and whatever date is typed ("fri",
- * "dec 31", "in 2 weeks"). The same rows in a list row, the create form and the command menu. The issue view keeps the
- * browser's date input.
+ * The due date as a list to pick from (#702): the app's date picker (`date-picker`) with "No due date". The same rows in
+ * the issue's properties, a list row, the create form and the command menu.
  */
-import { IconCalendar, IconCalendarOff } from '@tabler/icons-react';
-import { type ReactElement, useCallback, useMemo } from 'react';
+import { IconCalendarOff } from '@tabler/icons-react';
+import type { ReactElement } from 'react';
 import { dueLabel } from '../lib/board/format-due';
 import type { Command, CommandRunContext, CommandStep } from '../lib/command-menu/commands';
-import { fold } from '../lib/fold';
-import { dueDateChangeText, dueDatePresets, localDay, parseDueDate } from '../lib/issue/due-date';
+import { dueDateChangeText } from '../lib/issue/due-date';
 import { useIssueEditing } from '../lib/issue/use-archived';
-import { useNow } from '../lib/issue/use-now';
 import { useIssue } from '../lib/store';
+import {
+  DATE_PLACEHOLDER,
+  DateChoice,
+  dateOfValue,
+  dateRows,
+  dateSections,
+  NO_DATE_VALUE,
+  searchDates,
+} from './date-picker';
 import { Icon } from './icon';
 import type { IssuePickerProps } from './issue-picker';
-import { Picker, type PickerItem, type PickerSection } from './picker';
+import type { PickerItem, PickerSection } from './picker';
+
+export { useToday } from './date-picker';
 
 /** The value of the "No due date" row. Every other value is a date. */
-export const NO_DUE_DATE_VALUE = 'none';
+export const NO_DUE_DATE_VALUE = NO_DATE_VALUE;
 
-export const DUE_DATE_PLACEHOLDER = 'Type a date: fri, dec 31, in 2 weeks…';
+export const DUE_DATE_PLACEHOLDER = DATE_PLACEHOLDER;
 
-/** The person's own day, redrawn as it turns. */
-export function useToday(): string {
-  return localDay(useNow());
-}
+const rules = { clearLabel: 'No due date' } as const;
 
-const row = (date: string, label: string): PickerItem => ({
-  value: date,
-  label,
-  keywords: [date, dueLabel(date)],
-  leading: <Icon as={IconCalendar} />,
-});
-
-const noDate: PickerItem = { value: NO_DUE_DATE_VALUE, label: 'No due date', leading: <Icon as={IconCalendarOff} /> };
-
-/** The ready-made rows. A date the issue has that is none of them leads, so it can be seen checked. */
-function presetRows(today: string, current: string | null | undefined): PickerItem[] {
-  const presets = dueDatePresets(today);
-  const rows = presets.map(({ date, label }) => row(date, `${label} · ${dueLabel(date)}`));
-  return current && !presets.some((preset) => preset.date === current)
-    ? [row(current, dueLabel(current)), ...rows]
-    : rows;
-}
+const noDate: PickerItem = {
+  value: NO_DUE_DATE_VALUE,
+  label: rules.clearLabel,
+  leading: <Icon as={IconCalendarOff} />,
+};
 
 /** "No due date", then the dates. */
 export function dueDateSections(today: string, current: string | null | undefined): PickerSection[] {
-  return [
-    { id: 'none', items: [noDate] },
-    { id: 'dates', items: presetRows(today, current) },
-  ];
+  return dateSections(today, current, rules);
 }
 
 /** The rows a typed query leaves: the date it names first, then the ready-made ones it matches. */
 export function searchDueDates(today: string, current: string | null | undefined, query: string): PickerItem[] {
-  const named = parseDueDate(query, today);
-  const needle = fold(query);
-  const matching = [noDate, ...presetRows(today, current)].filter(
-    (item) =>
-      item.value !== named && [item.label, ...(item.keywords ?? [])].some((text) => fold(text).includes(needle)),
-  );
-  return named ? [row(named, dueLabel(named)), ...matching] : matching;
+  return searchDates(today, current, query, rules);
 }
 
 /** The date a picked row means: `null` for none. */
-export const dueDateOfValue = (value: string) => (value === NO_DUE_DATE_VALUE ? null : value);
+export const dueDateOfValue = dateOfValue;
 
 type StepOptions = {
   /** Unique start of the commands' ids. */
@@ -99,7 +83,7 @@ export function dueDateStep({ id, today, current, pick }: StepOptions): CommandS
   return {
     title: 'Due date',
     placeholder: DUE_DATE_PLACEHOLDER,
-    commands: [noDate, ...presetRows(today, current)].map(command),
+    commands: [noDate, ...dateRows(today, current)].map(command),
     search: (query) => searchDueDates(today, current, query).map(command),
   };
 }
@@ -114,23 +98,8 @@ type ChoiceProps = {
 } & Pick<IssuePickerProps, 'open' | 'onOpenChange' | 'returnFocusTo'>;
 
 /** The picker itself, for an issue, several issues or a draft. */
-export function DueDateChoice({ label, value, onPick, ...rest }: ChoiceProps) {
-  const today = useToday();
-  const sections = useMemo(() => dueDateSections(today, value), [today, value]);
-  const search = useCallback((query: string) => searchDueDates(today, value, query), [today, value]);
-  return (
-    <Picker
-      label={label}
-      placeholder={DUE_DATE_PLACEHOLDER}
-      items={sections}
-      search={search}
-      value={value === undefined ? null : (value ?? NO_DUE_DATE_VALUE)}
-      onValueChange={(picked) => {
-        if (picked !== null) onPick(dueDateOfValue(picked));
-      }}
-      {...rest}
-    />
-  );
+export function DueDateChoice(props: ChoiceProps) {
+  return <DateChoice {...props} {...rules} />;
 }
 
 /** The due date of one issue: a pick is sent at once (`issue.set_due_date`, works offline). */

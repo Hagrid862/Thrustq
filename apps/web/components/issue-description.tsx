@@ -7,6 +7,7 @@ import { useIssueArchived, useIssueEditing } from '../lib/issue/use-archived';
 import { useNotReady } from '../lib/sync/use-not-ready';
 import { useIssueMentionPeople } from '../lib/use-mention-people';
 import { IssueDescriptionConflict } from './issue-description-conflict';
+import { DescriptionReactions } from './reactions';
 import { SavedMarkdown } from './saved-markdown';
 
 type Props = { issue: Pick<SyncRow<'issue'>, 'id' | 'description' | 'description_version'> };
@@ -46,6 +47,7 @@ export function IssueDescription({ issue }: Props) {
         />
       )}
       attach={attach}
+      toolbar={<DescriptionReactions issueId={issue.id} />}
       mentionPeople={mentionPeople}
       words={WORDS}
     />

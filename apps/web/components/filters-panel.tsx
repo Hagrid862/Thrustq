@@ -225,6 +225,7 @@ function PanelContent({
               isDateField(field) ? (
                 <DateRangeFields
                   name={FIELD_NAMES[field]}
+                  direction={field === 'due_date' ? 'future' : 'past'}
                   value={filterRange(state.filters, field)}
                   onChange={(range) => state.setRange(field, range, operatorOf(field))}
                 />

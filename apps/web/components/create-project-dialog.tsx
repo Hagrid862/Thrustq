@@ -1,6 +1,7 @@
 'use client';
 
 import { Dialog } from '@base-ui/react/dialog';
+import { IconUsers } from '@tabler/icons-react';
 import { type FormEvent, type ReactNode, type RefObject, useEffect, useId, useRef, useState } from 'react';
 import { cx } from '../lib/cx';
 import { type CreateProjectOutcome, createProject, type ProjectAccess } from '../lib/project/create-project';
@@ -15,8 +16,8 @@ import { Button } from './button';
 import { Checkbox } from './checkbox';
 import { Field } from './field';
 import { levelThree, modalMotion, scrimClass } from './overlay';
+import { Picker } from './picker';
 import { SegmentedControl } from './segmented-control';
-import { Select } from './select';
 import { TextInput } from './text-input';
 
 type Props = {
@@ -61,8 +62,8 @@ function formMessage(outcome: CreateProjectOutcome): string | undefined {
   return undefined;
 }
 
-/** The team the project goes to. */
-function TeamSelect({
+/** The team the project goes to, as a chip that opens a picker (as in "Create issue"). */
+function TeamChip({
   teams,
   value,
   onChange,
@@ -73,14 +74,24 @@ function TeamSelect({
   onChange: (id: string) => void;
   disabled: boolean;
 }) {
+  const name = teams.find((team) => team.id === value)?.name ?? 'none';
   return (
-    <Select value={value} disabled={disabled} onChange={(event) => onChange(event.target.value)}>
-      {teams.map((team) => (
-        <option key={team.id} value={team.id}>
-          {team.name}
-        </option>
-      ))}
-    </Select>
+    <div className="flex flex-col gap-6">
+      <span className="text-small-medium text-text-secondary">Team</span>
+      <Picker
+        label="Team"
+        placeholder="Find a team…"
+        items={teams.map((team) => ({ value: team.id, label: team.name }))}
+        value={value}
+        onValueChange={(id) => id !== null && onChange(id)}
+        disabled={disabled}
+        trigger={
+          <Button size="small" icon={IconUsers} aria-label={`Team: ${name}`} className="min-w-0 max-w-full self-start">
+            <span className="truncate">{name}</span>
+          </Button>
+        }
+      />
+    </div>
   );
 }
 
@@ -98,8 +109,8 @@ function TeamSelect({
  * - A public project has no member list (D20): the whole team is in.
  *
  * The prefix is proposed from the name until the person types their own, and is fixed after creation (D15); the hint
- * says so. Create is `aria-disabled` while the name is empty and while there is no connection, with "Needs a
- * connection" beside it (`project.create` is online only). Errors come when the form is sent, in their field, with focus
+ * says so. Create is `aria-disabled` while there is no connection, with "Needs a connection" beside it
+ * (`project.create` is online only). Errors come when the form is sent, in their field, with focus
  * moved there. While the mutation runs both buttons are inert and `Esc` waits; if the connection drops meanwhile the
  * person may close the dialog, and the queued mutation still runs when it is back.
  */
@@ -204,8 +215,7 @@ function CreateProjectForm({
 
   const lostConnection = pending && !canCreate;
   const unavailable = !canCreate && !pending;
-  const empty = name.trim() === '';
-  const inert = empty || pending || unavailable || teamId === '';
+  const inert = pending || unavailable || teamId === '';
   snapshot.current = () => {
     const touched = name !== '' || prefix !== '' || access !== 'public' || memberIds.size > 0;
     if (!touched || sending.current) return null;
@@ -321,19 +331,17 @@ function CreateProjectForm({
           A project holds issues. It belongs to one team.
         </Dialog.Description>
         <div className="mt-16 flex flex-col gap-16">
-          <Field label="Team" disabled={pending}>
-            <TeamSelect
-              teams={teams}
-              value={teamId}
-              onChange={(id) => {
-                setPickedTeam(id);
-                // The list belongs to the team: starting it empty again is what "a subset of the team" asks for.
-                setPicked({ teamId: id, ids: new Set() });
-                setErrors({});
-              }}
-              disabled={pending}
-            />
-          </Field>
+          <TeamChip
+            teams={teams}
+            value={teamId}
+            onChange={(id) => {
+              setPickedTeam(id);
+              // The list belongs to the team: starting it empty again is what "a subset of the team" asks for.
+              setPicked({ teamId: id, ids: new Set() });
+              setErrors({});
+            }}
+            disabled={pending}
+          />
           <Field label="Project name" error={errors.name}>
             <TextInput
               ref={nameInput}

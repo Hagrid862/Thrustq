@@ -195,6 +195,7 @@ function RowValues({
       {isDateField(row.field) && (
         <DateRangeFields
           name={fieldName}
+          direction={row.field === 'due_date' ? 'future' : 'past'}
           value={range === undefined ? undefined : (parseIssueFilterDateRange(range) ?? undefined)}
           onChange={(next) => {
             const kept = isSingleChoice(row.field) ? [] : row.values.filter((value) => !isRange(value));

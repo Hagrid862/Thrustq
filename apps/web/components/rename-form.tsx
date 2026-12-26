@@ -18,7 +18,7 @@ type Props = {
   name: string;
   /** Sends the rename and says how it ended. Never throws. */
   rename: (value: string) => Promise<RenameOutcome>;
-  /** The line under the field or the button for an outcome that keeps the person on the form. */
+  /** The line under the field or under the form for an outcome that keeps the person on the form. */
   message: (outcome: RenameOutcome) => string | undefined;
   /** The toast after the server applied it ("Workspace renamed"). */
   renamedToast: string;
@@ -26,9 +26,9 @@ type Props = {
 };
 
 /**
- * The name field and Save (the field-and-Save pattern; Not prototyped), shared by the workspace and team settings.
- * Renaming needs a connection (ADR 0002): offline, Save stays focusable but `aria-disabled`, with the reason in a
- * tooltip and beside the button, and `Enter` does nothing. The name is checked when the form is sent; a bad one goes
+ * The name field with Save beside it (the field-and-Save pattern; Not prototyped), shared by the workspace, team and
+ * project settings. Renaming needs a connection (ADR 0002): offline, Save stays focusable but `aria-disabled`, with the
+ * reason in a tooltip and under the field, and `Enter` does nothing. The name is checked when the form is sent; a bad one goes
  * under the field and focus returns there. Any other failure is announced under the button and keeps what was typed.
  * The new name shows elsewhere with the pull that follows the save.
  */
@@ -82,7 +82,13 @@ export function RenameForm({ label, hint, name, rename, message, renamedToast, a
   }
 
   const save = (
-    <Button type="submit" aria-disabled={inert} aria-describedby={offline ? noteId : undefined}>
+    <Button
+      type="submit"
+      aria-disabled={inert}
+      aria-describedby={offline ? noteId : undefined}
+      // As tall as the field it stands beside.
+      className="min-h-input shrink-0 max-md:h-44"
+    >
       {pending ? 'Saving…' : 'Save'}
     </Button>
   );
@@ -90,26 +96,27 @@ export function RenameForm({ label, hint, name, rename, message, renamedToast, a
   return (
     <form noValidate onSubmit={submit} aria-busy={pending} className="flex w-480 max-w-full flex-col gap-16 p-16">
       <Field label={label} error={fieldError} hint={hint}>
-        <TextInput
-          ref={input}
-          name="name"
-          autoComplete={autoComplete ?? 'off'}
-          value={value}
-          onChange={(event) => {
-            setDraft(event.target.value);
-            setFieldError(undefined);
-          }}
-          readOnly={pending}
-        />
+        <div className="flex items-center gap-8">
+          <TextInput
+            ref={input}
+            name="name"
+            autoComplete={autoComplete ?? 'off'}
+            value={value}
+            onChange={(event) => {
+              setDraft(event.target.value);
+              setFieldError(undefined);
+            }}
+            readOnly={pending}
+            className="min-w-0 flex-1"
+          />
+          {offline ? <Tooltip label={needsConnection}>{save}</Tooltip> : save}
+        </div>
       </Field>
-      <div className="flex items-center gap-12">
-        {offline ? <Tooltip label={needsConnection}>{save}</Tooltip> : save}
-        {offline && (
-          <p id={noteId} className="text-small text-text-tertiary">
-            {needsConnection}
-          </p>
-        )}
-      </div>
+      {offline && (
+        <p id={noteId} className="-mt-8 text-small text-text-tertiary">
+          {needsConnection}
+        </p>
+      )}
       {/* Always in the page, so a screen reader announces the message as it appears. */}
       <p role="alert" className="text-small text-danger-text empty:hidden">
         {formError}

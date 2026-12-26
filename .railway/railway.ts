@@ -1,14 +1,17 @@
 // The Railway project as code (ADR 0003). Preview with `railway config plan`, then `railway config apply`.
 // Nothing here is applied automatically. See docs/guides/setup.md.
-import { defineRailway, github, postgres, preserve, project, service } from 'railway/iac';
+// Two environments: `production` and `dev` (docs/guides/dev-environment.md). Name the one you mean:
+// `railway config plan --environment production` or `--environment dev`.
+import { defineRailway, github, image, postgres, preserve, project, service } from 'railway/iac';
 
-const source = github('Hagrid862/Thrustq', { branch: 'main' });
 const region = { 'europe-west4': 1 };
 
-export default defineRailway(() => {
+export default defineRailway((railway) => {
+  const dev = railway.isEnvironment('dev');
+  const source = github('Hagrid862/Thrustq', { branch: dev ? 'dev' : 'main' });
   const db = postgres('postgres');
 
-  // Private: no public domain. Only `web` reaches it.
+  // Private: no public domain. Only `web` reaches it (in `dev`, the tunnel too).
   const api = service('api', {
     source,
     healthcheck: '/api/health',
@@ -44,7 +47,8 @@ export default defineRailway(() => {
       S3_ACCESS_KEY_ID: preserve(),
       S3_SECRET_ACCESS_KEY: preserve(),
       // Railway's edge writes the client's address at the end of X-Forwarded-For and `web` passes the header on
-      // unchanged, so one entry is trusted (apps/api/src/common/client-ip.ts). The rate limits keep their defaults.
+      // unchanged, so one entry is trusted (apps/api/src/common/client-ip.ts). In `dev` Cloudflare's edge writes it
+      // and the tunnel passes it on, so the count is the same. The rate limits keep their defaults.
       TRUSTED_PROXY_HOPS: '1',
       // Seconds between SIGTERM and SIGKILL (Railway's deployment draining time). The job runner lets running jobs
       // finish for JOBS_STOP_TIMEOUT_SECONDS (25 by default) within it, then fails the rest for a retry. The cleanup
@@ -64,8 +68,29 @@ export default defineRailway(() => {
       API_URL: 'http://${{api.RAILWAY_PRIVATE_DOMAIN}}:3001',
       // Optional, read at build time too: the web app's own project in the error tracker.
       SENTRY_DSN: preserve(),
+      // In `dev` the tunnel calls `web` over the private network, so its port is fixed and it listens on IPv6 too.
+      ...(dev ? { PORT: '3000', HOSTNAME: '::' } : {}),
     },
   });
+
+  // `dev` has no public Railway domain. Its only way in is this Cloudflare tunnel, behind Cloudflare Access
+  // (docs/guides/dev-environment.md). The routes are set in Cloudflare, not here.
+  if (dev) {
+    const cloudflared = service('cloudflared', {
+      source: image('cloudflare/cloudflared:2026.12.2'),
+      start: 'cloudflared --no-autoupdate tunnel run',
+      healthcheck: '/ready',
+      replicas: region,
+      env: {
+        // The tunnel's token, from the Cloudflare dashboard. Set with `railway variable set --stdin`, never here.
+        TUNNEL_TOKEN: preserve(),
+        TUNNEL_METRICS: '0.0.0.0:2000',
+        PORT: '2000',
+      },
+    });
+
+    return project('thrustq', { resources: [db, api, web, cloudflared] });
+  }
 
   // Daily dump of the database to a Cloudflare R2 bucket (docs/guides/backups.md). A cron service: it starts at the
   // schedule, runs `scripts/db-backup/backup.sh` and exits. No public domain, no port. It reads the database over the

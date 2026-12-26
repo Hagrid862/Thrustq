@@ -562,6 +562,8 @@ Set both keys or neither: half a pair, or keys that do not belong together, stop
 
 ## Deploy to Railway (one-time, by the owner)
 
+There is also a [dev environment](dev-environment.md) of the `dev` branch, behind Cloudflare Access.
+
 Production is deployed: <https://thrustq.hagrido.com>, live since 2026-12-14 ([#141](https://github.com/Hagrid862/Thrustq/issues/141)), Railway project `successful-stillness`. Later releases follow [the release guide](release.md). The steps below are for a new environment; creating a project starts billing.
 
 1. Production builds from `main`, so what you want to run must be there.
@@ -569,7 +571,7 @@ Production is deployed: <https://thrustq.hagrido.com>, live since 2026-12-14 ([#
 3. In Railway, give the GitHub app access to `Hagrid862/Thrustq`.
 4. Install the Railway CLI, then in the repository run `railway login`.
 5. Create an empty project named `thrustq` and link it: `railway init --name thrustq`.
-6. Preview with `railway config plan`. Check that it lists `postgres`, `api`, `web` and `db-backup`, then run `railway config apply`. Set the `db-backup` variables ([backups](backups.md#variables-of-the-db-backup-service)) before its first 03:00 UTC run, or that run fails.
+6. Preview with `railway config plan --environment production`. Check that it lists `postgres`, `api`, `web` and `db-backup`, then run `railway config apply --environment production`. Set the `db-backup` variables ([backups](backups.md#variables-of-the-db-backup-service)) before its first 03:00 UTC run, or that run fails.
 7. Give `web` a domain (service, Settings, Networking, Generate Domain). Do **not** give `api` one.
 8. Open `https://<domain>/api/health`. It should answer `{"status":"ok","database":"ok","migrations":"current"}`.
 9. Back up `postgres` before real data goes in: the `db-backup` cron service dumps it to Cloudflare R2 every night (Hobby has no volume backups). Setup and the restore drill: [database backups](backups.md).

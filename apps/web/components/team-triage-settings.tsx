@@ -17,6 +17,7 @@ import { Picker } from './picker';
 import { priorityNames } from './priority-icon';
 import { SelectTrigger } from './select';
 import { SettingRow, settingValue } from './setting-row';
+import { settingsSection } from './settings-layout';
 import { Toggle } from './toggle';
 
 const PRIORITIES: readonly RuledPriority[] = ['urgent', 'high', 'medium', 'low'];
@@ -50,8 +51,8 @@ export function TeamTriageSettings({ teamId }: { teamId: string }) {
   };
 
   return (
-    <section aria-labelledby={headingId} className="flex flex-col gap-12 px-16 pb-16">
-      <div className="-mb-4 flex items-center pt-16">
+    <section aria-labelledby={headingId} className={settingsSection}>
+      <div className="-mb-4 flex items-center">
         <h2 id={headingId} className="text-section text-text-primary">
           Triage and SLA
         </h2>

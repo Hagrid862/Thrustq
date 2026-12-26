@@ -56,7 +56,12 @@ export function ProjectMilestones({ projectId, readOnly }: Props) {
       </div>
       {milestones.length === 0 ? (
         !adding && (
-          <EmptyBody compact icon={IconFlag} sentence="No milestones.">
+          <EmptyBody
+            compact
+            icon={IconFlag}
+            sentence="No milestones yet"
+            hint="Split the project into stages with dates."
+          >
             {add}
           </EmptyBody>
         )

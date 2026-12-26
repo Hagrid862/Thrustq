@@ -7,6 +7,7 @@ import { useQuery } from '../lib/store';
 import { useSyncIdentity } from '../lib/sync/provider';
 import { DocumentRows } from './document-rows';
 import { EmptyBody } from './empty-state';
+import { listCardClass } from './list-card';
 import { NewDocumentButton } from './new-document-button';
 
 /** The documents of a project on its overview (#710), with the button that adds one. */
@@ -29,11 +30,11 @@ export function ProjectDocuments({ workspace, projectId }: { workspace: string; 
         {nodes.length > 0 && add}
       </div>
       {nodes.length === 0 ? (
-        <EmptyBody compact icon={IconFileText} sentence="No documents yet.">
+        <EmptyBody compact icon={IconFileText} sentence="No documents yet" hint="Specs and notes of this project.">
           {add}
         </EmptyBody>
       ) : (
-        <div className="-mx-16">
+        <div className={listCardClass}>
           <DocumentRows workspace={workspace} nodes={nodes} label="Project documents" />
         </div>
       )}

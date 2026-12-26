@@ -3,6 +3,7 @@
 import { isWorkspaceAdmin } from '@thrustq/shared';
 import { useParams } from 'next/navigation';
 import { type RefObject, useEffect, useMemo, useRef, useState } from 'react';
+import { cx } from '../lib/cx';
 import { safeReportError } from '../lib/report-error';
 import { routes } from '../lib/routes';
 import {
@@ -21,6 +22,7 @@ import { useFocusAfterRemoval } from '../lib/use-focus-after-removal';
 import { RemoveTeamMemberDialog } from './remove-team-member-dialog';
 import { RenameForm } from './rename-form';
 import { SettingsBreadcrumb } from './settings-breadcrumb';
+import { SettingsLayout, settingsSection } from './settings-layout';
 import { AddMemberButton, SettingsMemberRow } from './settings-members';
 import { ShellContent } from './shell-content';
 import { ShellHeader } from './shell-header';
@@ -35,6 +37,19 @@ import { TeamStatusSettings } from './team-status-settings';
 import { TeamTriageSettings } from './team-triage-settings';
 
 const TITLE = 'Team settings';
+
+/** The page's sections, as its own navigation lists them. */
+const SECTIONS = [
+  { id: 'team-general', label: 'General' },
+  { id: 'team-members', label: 'Members' },
+  { id: 'team-access', label: 'Access' },
+  { id: 'team-statuses', label: 'Statuses' },
+  { id: 'team-triage', label: 'Triage' },
+  { id: 'team-cycles', label: 'Cycles' },
+  { id: 'team-estimates', label: 'Estimates' },
+  { id: 'team-old-issues', label: 'Old issues' },
+];
+const GIT_SECTION = { id: 'team-git', label: 'Git automation' };
 
 type Props = {
   /** The team in the address. */
@@ -197,18 +212,19 @@ function TeamSettingsPage({
         title={<SettingsBreadcrumb href={workspace ? routes.team(workspace, teamId) : null} name={name} page={TITLE} />}
       />
       <ShellContent>
-        {/* The column of every form and detail page. */}
-        <div className="max-w-760">
-          <RenameForm
-            label="Team name"
-            hint="Shown in the sidebar. The prefix of the Triage project stays the same."
-            name={name}
-            rename={(value) => (engine ? renameTeam(engine, teamId, value) : Promise.resolve({ kind: 'failed' }))}
-            message={renameTeamMessage}
-            renamedToast="Team renamed"
-          />
-          <section aria-labelledby="team-members-heading" className="flex flex-col gap-8 px-16 pb-16">
-            <div className="flex items-center justify-between gap-12 pt-16">
+        <SettingsLayout sections={owner ? [...SECTIONS, GIT_SECTION] : SECTIONS}>
+          <div id="team-general" className={settingsSection}>
+            <RenameForm
+              label="Team name"
+              hint="Shown in the sidebar. The prefix of the Triage project stays the same."
+              name={name}
+              rename={(value) => (engine ? renameTeam(engine, teamId, value) : Promise.resolve({ kind: 'failed' }))}
+              message={renameTeamMessage}
+              renamedToast="Team renamed"
+            />
+          </div>
+          <section id="team-members" aria-labelledby="team-members-heading" className={cx(settingsSection, 'gap-8')}>
+            <div className="flex items-center justify-between gap-12">
               <h2
                 ref={rows.headingRef}
                 tabIndex={-1}
@@ -226,12 +242,7 @@ function TeamSettingsPage({
             {members.length === 0 ? (
               <p className="text-body text-text-tertiary">No one is in this team yet.</p>
             ) : (
-              <ul
-                aria-label="Team members"
-                onFocus={rows.onFocus}
-                onBlur={rows.onBlur}
-                className="-mx-16 flex flex-col"
-              >
+              <ul aria-label="Team members" onFocus={rows.onFocus} onBlur={rows.onBlur} className="-mx-8 flex flex-col">
                 {members.map((person) => (
                   <SettingsMemberRow
                     key={person.user.id}
@@ -245,14 +256,30 @@ function TeamSettingsPage({
               </ul>
             )}
           </section>
-          <TeamAccessSettings teamId={teamId} />
-          <TeamStatusSettings teamId={teamId} />
-          <TeamTriageSettings teamId={teamId} />
-          <TeamCycleSettings teamId={teamId} />
-          <TeamEstimateSettings teamId={teamId} />
-          <TeamLifecycleSettings teamId={teamId} />
-          {owner && <TeamGitAutomation teamId={teamId} />}
-        </div>
+          <div id="team-access">
+            <TeamAccessSettings teamId={teamId} />
+          </div>
+          <div id="team-statuses">
+            <TeamStatusSettings teamId={teamId} />
+          </div>
+          <div id="team-triage">
+            <TeamTriageSettings teamId={teamId} />
+          </div>
+          <div id="team-cycles">
+            <TeamCycleSettings teamId={teamId} />
+          </div>
+          <div id="team-estimates">
+            <TeamEstimateSettings teamId={teamId} />
+          </div>
+          <div id="team-old-issues">
+            <TeamLifecycleSettings teamId={teamId} />
+          </div>
+          {owner && (
+            <div id="team-git">
+              <TeamGitAutomation teamId={teamId} />
+            </div>
+          )}
+        </SettingsLayout>
       </ShellContent>
       {removal && removing && (
         <RemoveTeamMemberDialog

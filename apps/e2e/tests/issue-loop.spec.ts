@@ -71,7 +71,7 @@ test('two people create, assign, comment, change status on list and board, and m
   });
 
   // F9, the board: the view switch, then a drag to the next column.
-  await ada.getByRole('radiogroup', { name: 'View' }).getByText('Board').click();
+  await ada.getByRole('radiogroup', { name: 'View' }).getByTitle('Board').click();
   await expect(ada.getByRole('radio', { name: 'Board' })).toBeChecked();
   const card = boardCard(ada, 'ACM-1');
   await expect(card).toBeVisible();

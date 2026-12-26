@@ -5,6 +5,7 @@ import { isWorkspaceAdmin } from '@thrustq/shared';
 import dynamic from 'next/dynamic';
 import { useParams } from 'next/navigation';
 import { useEffect, useId, useState } from 'react';
+import { cx } from '../lib/cx';
 import { useStoreStatus, useWorkspace, useWorkspaceRole } from '../lib/store';
 import { useConnectionGuard, useSyncEngine, useSyncIdentity, useSyncStatus } from '../lib/sync/provider';
 import { toast } from '../lib/toast';
@@ -13,6 +14,7 @@ import { renameMessage, renameWorkspace } from '../lib/workspace/rename-workspac
 import { Button } from './button';
 import { PictureField } from './picture-field';
 import { RenameForm } from './rename-form';
+import { SettingsLayout, settingsSection } from './settings-layout';
 import { ShellContent } from './shell-content';
 import { ShellHeader } from './shell-header';
 import { ShellNotFound } from './shell-not-found';
@@ -87,19 +89,23 @@ function WorkspaceSettingsPage({ owner, workspaceId, name, logoId, deleteAfter, 
     <>
       <ShellHeader title={TITLE} />
       <ShellContent>
-        <PictureField
-          label="Logo"
-          hint="Shown in the sidebar. The middle square of the file is used."
-          name={name}
-          // The swatch the sidebar picks, from the workspace's address.
-          colorKey={slug ?? workspaceId}
-          target={{ kind: 'logo', workspaceId }}
-          pictureId={logoId}
-        />
-        <WorkspaceRenameForm name={name} rename={rename} />
-        {owner && <ExportData workspaceId={workspaceId} exportData={exportData} />}
-        {owner && <Files workspaceId={workspaceId} />}
-        {owner && <DeleteWorkspace name={name} deleteAfter={deleteAfter} />}
+        <SettingsLayout page="general">
+          <div className={cx(settingsSection, 'gap-24')}>
+            <PictureField
+              label="Logo"
+              hint="Shown in the sidebar. The middle square of the file is used."
+              name={name}
+              // The swatch the sidebar picks, from the workspace's address.
+              colorKey={slug ?? workspaceId}
+              target={{ kind: 'logo', workspaceId }}
+              pictureId={logoId}
+            />
+            <WorkspaceRenameForm name={name} rename={rename} />
+          </div>
+          {owner && <ExportData workspaceId={workspaceId} exportData={exportData} />}
+          {owner && <Files workspaceId={workspaceId} />}
+          {owner && <DeleteWorkspace name={name} deleteAfter={deleteAfter} />}
+        </SettingsLayout>
       </ShellContent>
     </>
   );
@@ -131,7 +137,7 @@ function Files({ workspaceId }: { workspaceId: string }) {
   const [shown, setShown] = useState(false);
   const headingId = useId();
   return (
-    <section aria-labelledby={headingId} className="flex w-full max-w-760 flex-col gap-12 p-16">
+    <section aria-labelledby={headingId} className={settingsSection}>
       <div className="flex flex-col gap-8">
         <h2 id={headingId} className="m-0 text-section text-text-primary">
           Files
@@ -188,7 +194,7 @@ function ExportData({ workspaceId, exportData }: { workspaceId: string; exportDa
   );
 
   return (
-    <section aria-labelledby={headingId} className="flex w-full max-w-760 flex-col gap-12 p-16">
+    <section aria-labelledby={headingId} className={settingsSection}>
       <div className="flex flex-col gap-8">
         <h2 id={headingId} className="m-0 text-section text-text-primary">
           Export data

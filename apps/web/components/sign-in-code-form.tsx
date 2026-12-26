@@ -86,7 +86,8 @@ export function SignInCodeForm({
           autoFocus={autoFocus}
           onChange={() => setFieldError(undefined)}
           aria-describedby={describedBy}
-          className="h-48 max-md:h-48 [&_input]:text-issue-title [&_input]:tracking-[0.3em] [&_input]:tabular-nums"
+          // A wrong code stays selected, so typing replaces it: quietly, beside the field's own error edge.
+          className="h-48 max-md:h-48 [&_input]:text-issue-title [&_input]:tracking-[0.3em] [&_input]:tabular-nums [&_input]:selection:bg-surface-chip [&_input]:selection:text-text-primary"
         />
       </Field>
       <Button type="submit" variant="primary" aria-disabled={pending} className="min-h-input w-full max-lg:h-44">

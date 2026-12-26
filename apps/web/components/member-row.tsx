@@ -89,7 +89,7 @@ export function MemberRow(props: Props) {
   ];
 
   return (
-    <li data-row={person.user.id} className="flex h-44 items-center gap-12 rounded-8 px-16 hover:bg-surface-hover">
+    <li data-row={person.user.id} className="flex h-44 items-center gap-12 rounded-8 px-8 hover:bg-surface-hover">
       <Avatar name={name} userId={person.user.id} size={18} />
       {/* A phone has no room for both on one line: the address goes under the name. */}
       <div className="flex min-w-0 flex-1 items-baseline gap-12 max-md:flex-col max-md:gap-0">

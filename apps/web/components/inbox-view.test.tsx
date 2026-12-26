@@ -206,7 +206,7 @@ describe('InboxView', () => {
   describe('when there is nothing', () => {
     it('says "You\'re all caught up." and has no button', () => {
       open({ store: inboxStore({ notification: [] }) });
-      expect(screen.getByText("You're all caught up.")).toBeTruthy();
+      expect(screen.getByText("You're all caught up")).toBeTruthy();
       expect(within(screen.getByRole('main')).queryByRole('button')).toBeNull();
       expect(markAll()).toBeNull();
     });
@@ -219,18 +219,18 @@ describe('InboxView', () => {
           ),
         }),
       });
-      expect(screen.getByText("You're all caught up.")).toBeTruthy();
+      expect(screen.getByText("You're all caught up")).toBeTruthy();
     });
 
     it('shows the skeleton, not the empty state, before the first pull', () => {
       open({ store: inboxStore({ notification: [] }), status: { ...pulled, hasCopy: false } });
-      expect(screen.queryByText("You're all caught up.")).toBeNull();
+      expect(screen.queryByText("You're all caught up")).toBeNull();
       expect(screen.getByRole('main').querySelector('[aria-busy]')).not.toBeNull();
     });
 
     it('says it is offline when nothing is on the device and there is no connection', () => {
       open({ store: inboxStore({ notification: [] }), status: { ...pulled, hasCopy: false, state: 'offline' } });
-      expect(screen.getByText("You're offline. This opens when you're back online.")).toBeTruthy();
+      expect(screen.getByText("You're offline")).toBeTruthy();
     });
   });
 

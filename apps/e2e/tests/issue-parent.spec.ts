@@ -18,7 +18,7 @@ test('an existing issue is added as a sub-issue, a parent is set and removed, al
   const ada = owner.page;
   const ben = member.page;
   await ada.goto('/acme-rockets/project/ACM');
-  await expect(ada.getByText('No issues yet.')).toBeVisible();
+  await expect(ada.getByText('No issues yet')).toBeVisible();
   await guardAgainstMouse(ada);
 
   expect(await quickCreate(ada, 'Launch checklist')).toBe('ACM-1');

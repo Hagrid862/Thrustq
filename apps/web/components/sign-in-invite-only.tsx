@@ -1,5 +1,7 @@
 'use client';
 
+import { IconLock } from '@tabler/icons-react';
+import { AuthFailure, deadEndAction } from './auth-failure';
 import { AuthHeading } from './auth-heading';
 import { Button } from './button';
 
@@ -16,16 +18,16 @@ type Props = {
  */
 export function SignInInviteOnly({ email, onChangeEmail }: Props) {
   return (
-    <div className="flex flex-col gap-24">
+    <AuthFailure icon={IconLock}>
       <AuthHeading focusOnMount body="Ask someone to invite you, then sign in with the address they invited.">
         Thrustq is invite-only for now
       </AuthHeading>
       <p className="text-body text-text-secondary">
         You tried <span className="wrap-anywhere text-text-primary">{email}</span>.
       </p>
-      <Button onClick={onChangeEmail} className="min-h-input w-full max-lg:h-44">
+      <Button variant="primary" onClick={onChangeEmail} className={deadEndAction}>
         Use a different email
       </Button>
-    </div>
+    </AuthFailure>
   );
 }

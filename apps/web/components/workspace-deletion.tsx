@@ -2,6 +2,7 @@
 
 import { WORKSPACE_DELETION_GRACE_DAYS } from '@thrustq/shared';
 import { useId, useRef, useState } from 'react';
+import { cx } from '../lib/cx';
 import { useWorkspace, useWorkspaceRole } from '../lib/store';
 import { useConnectionGuard, useSyncEngine, useSyncIdentity } from '../lib/sync/provider';
 import { useNeedsConnectionText } from '../lib/sync/use-needs-connection-text';
@@ -15,6 +16,7 @@ import {
 import { Button } from './button';
 import { ConfirmDialog } from './confirm-dialog';
 import { Field } from './field';
+import { settingsSection } from './settings-layout';
 import { TextInput } from './text-input';
 
 /** The grace period in words, for what the person reads before they delete. */
@@ -107,11 +109,8 @@ export function DeleteWorkspace({ name, deleteAfter }: { name: string; deleteAft
   }
 
   return (
-    // Set apart under a line: nothing else on the page can't be taken back.
-    <section
-      aria-labelledby={headingId}
-      className="mx-16 mt-16 flex max-w-728 flex-col items-start gap-12 border-border-default border-t py-24"
-    >
+    // Last, on a surface of its own: nothing else on the page can't be taken back.
+    <section aria-labelledby={headingId} className={cx(settingsSection, 'items-start')}>
       <div className="flex flex-col gap-8">
         <h2 id={headingId} className="m-0 text-section text-text-primary">
           Delete workspace

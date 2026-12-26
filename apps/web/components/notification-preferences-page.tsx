@@ -3,9 +3,11 @@
 import type { NotificationType } from '@thrustq/shared';
 import dynamic from 'next/dynamic';
 import { useId } from 'react';
+import { cx } from '../lib/cx';
 import { useNotificationPreferences } from '../lib/notification/use-preferences';
 import { useStoreStatus, useWorkspace, useWorkspaceRole } from '../lib/store';
 import { useSyncIdentity, useSyncStatus } from '../lib/sync/provider';
+import { SettingsLayout, settingsCard } from './settings-layout';
 import { ShellContent } from './shell-content';
 import { ShellHeader } from './shell-header';
 import { ShellNotFound } from './shell-not-found';
@@ -71,7 +73,7 @@ function Preferences({ userId, workspaceId }: { userId: string; workspaceId: str
     <>
       <ShellHeader title={TITLE} />
       <ShellContent>
-        <div className="flex max-w-760 flex-col gap-16 p-16">
+        <SettingsLayout page="notifications">
           <div className="flex max-w-560 flex-col gap-8">
             <p className="m-0 text-reading text-text-secondary">
               Choose what reaches you{workspace ? ` in ${workspace.name}` : ''}. “In-app” puts it in your Inbox. “Email”
@@ -82,34 +84,36 @@ function Preferences({ userId, workspaceId }: { userId: string; workspaceId: str
               These are your own choices for this workspace. Another workspace has its own.
             </p>
           </div>
-          {/* The two columns are named once; a phone names each switch instead. */}
-          <div
-            aria-hidden
-            className="-mb-24 flex justify-end gap-24 text-small-medium text-text-tertiary max-md:hidden"
-          >
-            <span className="w-48 text-center">In-app</span>
-            <span className="w-48 text-center">Email</span>
+          <div className={cx(settingsCard, 'flex flex-col')}>
+            {/* The two columns are named once; a phone names each switch instead. */}
+            <div
+              aria-hidden
+              className="-mb-12 flex justify-end gap-24 text-small-medium text-text-tertiary max-md:hidden"
+            >
+              <span className="w-48 text-center">In-app</span>
+              <span className="w-48 text-center">Email</span>
+            </div>
+            <ul aria-label="Notification types" className="m-0 flex list-none flex-col p-0">
+              {preferences.map(({ type, in_app, email }) => (
+                <TypeRow
+                  key={type}
+                  type={type}
+                  inApp={in_app}
+                  email={email}
+                  inert={!canEdit}
+                  noteId={noteId}
+                  onChange={(switchName, on) => set(type, switchName, on)}
+                />
+              ))}
+            </ul>
           </div>
-          <ul aria-label="Notification types" className="m-0 flex list-none flex-col p-0">
-            {preferences.map(({ type, in_app, email }) => (
-              <TypeRow
-                key={type}
-                type={type}
-                inApp={in_app}
-                email={email}
-                inert={!canEdit}
-                noteId={noteId}
-                onChange={(switchName, on) => set(type, switchName, on)}
-              />
-            ))}
-          </ul>
           {!canEdit && (
             <p id={noteId} className="text-small text-text-tertiary">
               Sync stopped. Your choices can’t be saved until it runs again.
             </p>
           )}
           <PushSettings userId={userId} />
-        </div>
+        </SettingsLayout>
       </ShellContent>
     </>
   );
@@ -140,7 +144,7 @@ function TypeRow({ type, inApp, email, inert, noteId, onChange }: RowProps) {
         aria-labelledby={nameId}
         aria-describedby={descriptionId}
         data-notification-type={type}
-        className="m-0 flex min-w-0 flex-wrap items-center justify-between gap-x-24 gap-y-12 border-0 p-0 py-16"
+        className="m-0 -mx-8 flex min-w-0 flex-wrap items-center justify-between gap-x-24 gap-y-12 rounded-8 border-0 px-8 py-12 hover:bg-surface-hover"
       >
         <div className="flex min-w-0 flex-1 basis-[240px] flex-col gap-2">
           <h2 id={nameId} className="m-0 text-body-medium text-text-primary">

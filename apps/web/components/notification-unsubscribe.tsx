@@ -12,7 +12,7 @@ import {
   unsubscribeScopeOfToken,
   unsubscribeTokenFromHash,
 } from '../lib/notification/unsubscribe';
-import { AuthFailure } from './auth-failure';
+import { AuthFailure, deadEndAction } from './auth-failure';
 import { AuthHeading } from './auth-heading';
 import { Button, buttonBase, buttonTones } from './button';
 
@@ -45,10 +45,7 @@ const what = (scope: NotificationType | 'all') =>
 
 function HomeLink({ children }: { children: string }) {
   return (
-    <Link
-      href="/"
-      className={cx(buttonBase, 'h-button min-h-input w-full px-12 max-lg:h-44', buttonTones.primary.enabled)}
-    >
+    <Link href="/" className={cx(buttonBase, deadEndAction, buttonTones.primary.enabled)}>
       {children}
     </Link>
   );

@@ -17,7 +17,7 @@ test('relations are added and removed from the keyboard, and the second person s
   const ada = owner.page;
   const ben = member.page;
   await ada.goto('/acme-rockets/project/ACM');
-  await expect(ada.getByText('No issues yet.')).toBeVisible();
+  await expect(ada.getByText('No issues yet')).toBeVisible();
   await guardAgainstMouse(ada);
 
   expect(await quickCreate(ada, 'Fix the login page')).toBe('ACM-1');

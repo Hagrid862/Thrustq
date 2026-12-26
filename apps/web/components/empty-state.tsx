@@ -7,6 +7,7 @@ import {
   IconFilterOff,
   IconInbox,
   IconLayoutList,
+  IconPlus,
   IconRefresh,
   IconTag,
   IconTemplate,
@@ -20,6 +21,7 @@ import { announce } from '../lib/announce';
 import { cx } from '../lib/cx';
 import { Button } from './button';
 import { EmptyGlyph } from './empty-glyph';
+import { Icon } from './icon';
 
 /** Each Figma `empty/state` `Kind`, with the handler of its one action where it has one. */
 type Props = { className?: string } & (
@@ -58,30 +60,32 @@ type Props = { className?: string } & (
   | { kind: 'labels' | 'templates' | 'documents'; create?: ReactNode }
 );
 
-const sentences: Record<Props['kind'], string> = {
-  project: 'No issues yet.',
-  cycle: 'No issues in this cycle yet.',
-  cycles: 'This team has no cycles. An owner can turn them on in team settings.',
-  'first-run': 'No issues yet.',
-  'view-empty': 'No issues in this view.',
-  'my-issues': 'Nothing assigned to you.',
-  'my-created': 'You haven’t created an issue yet.',
-  'my-subscribed': 'You aren’t subscribed to any issue.',
-  'my-activity': 'Issues you change or comment on show here.',
-  inbox: "You're all caught up.",
-  archive: 'Nothing is archived.',
-  trash: 'The trash is empty.',
-  triage: 'Nothing to triage. New issues wait here until someone accepts them.',
-  labels: 'No labels yet.',
-  templates: 'No templates yet.',
-  documents: 'No documents yet.',
-  'no-results': 'No issues match these filters.',
-  'no-team': "You're not in a team yet. Ask an owner to add you.",
-  offline: "You're offline. This opens when you're back online.",
-  'load-error': "This couldn't be loaded.",
+/** What each kind says: a short title, then one line on why it is empty or what to do. */
+const texts: Record<Props['kind'], readonly [title: string, hint: string]> = {
+  project: ['No issues yet', 'Create the first issue of this list.'],
+  cycle: ['No issues in this cycle yet', 'Create one here, or add an issue to the cycle from its properties.'],
+  cycles: ['This team has no cycles', 'An owner can turn them on in team settings.'],
+  'first-run': [
+    'No issues yet',
+    'Create your first issue, or a project to group work. You can invite your team from the sidebar.',
+  ],
+  'view-empty': ['No issues in this view', 'Issues that match its filters show here.'],
+  'my-issues': ['Nothing assigned to you', 'Issues assigned to you show here.'],
+  'my-created': ['You haven’t created an issue yet', 'Issues you create show here.'],
+  'my-subscribed': ['You aren’t subscribed to any issue', 'Subscribe to an issue to follow it from here.'],
+  'my-activity': ['No activity yet', 'Issues you change or comment on show here.'],
+  inbox: ["You're all caught up", 'New notifications show here.'],
+  archive: ['Nothing is archived', 'Archived issues and projects show here.'],
+  trash: ['The trash is empty', 'Deleted issues wait here for 30 days.'],
+  triage: ['Nothing to triage', 'New issues wait here until someone accepts them.'],
+  labels: ['No labels yet', 'Labels sort issues across teams and projects.'],
+  templates: ['No templates yet', 'A template fills in a new issue for you.'],
+  documents: ['No documents yet', 'Write specs and notes next to the work.'],
+  'no-results': ['No issues match these filters', 'Change the filters, or clear them.'],
+  'no-team': ["You're not in a team yet", 'Ask an owner to add you.'],
+  offline: ["You're offline", "This opens when you're back online."],
+  'load-error': ["This couldn't be loaded", 'Try again in a moment.'],
 };
-
-const firstRunHint = 'Create your first issue, or a project to group work. You can invite your team from the sidebar.';
 
 const icons: Record<Props['kind'], TablerIcon> = {
   project: IconCircleDashed,
@@ -107,8 +111,9 @@ const icons: Record<Props['kind'], TablerIcon> = {
 };
 
 /**
- * What every empty page shows: a glyph on a chip-filled tile, one sentence and the actions, centred. Pages with
- * their own sentence use it too, so that they look alike.
+ * What every empty page shows: a glyph on a chip-filled tile, a short title, a line under it and the actions, centred.
+ * Pages with their own words use it too, so that they look alike. Inside a section of a page (`compact`) the same words
+ * are one row on a surface, so that a few empty sections don't push the rest of the page away.
  */
 export function EmptyBody({
   icon,
@@ -120,57 +125,84 @@ export function EmptyBody({
   className,
 }: {
   icon: TablerIcon;
+  /** The title. */
   sentence: ReactNode;
-  /** A second, quieter line. Only the first run has one. */
+  /** A second, quieter line. */
   hint?: string;
-  /** The sentence is a live region, for a page that becomes empty under the reader. */
+  /** The title is a live region, for a page that becomes empty under the reader. */
   status?: boolean;
   /** Buttons or links. */
   children?: ReactNode;
-  /** For one section of a page rather than the whole of it: less room around. */
+  /** For one section of a page rather than the whole of it. */
   compact?: boolean;
   className?: string;
 }) {
+  if (compact) {
+    return (
+      <div
+        className={cx(
+          'flex min-h-48 flex-wrap items-center gap-x-12 gap-y-8 rounded-12 border border-transparent bg-surface-raised px-16 py-8 shadow-card',
+          className,
+        )}
+      >
+        <Icon as={icon} className="shrink-0 text-text-tertiary" />
+        <p role={status ? 'status' : undefined} className="m-0 min-w-0 flex-1 text-body text-text-tertiary">
+          <span className="text-body-medium text-text-primary">{sentence}</span>
+          {hint && (
+            <>
+              {/* Beside the title where there is room, under it on a phone. */}
+              <span aria-hidden className="max-md:hidden">
+                {' · '}
+              </span>
+              <span className="max-md:block">{hint}</span>
+            </>
+          )}
+        </p>
+        {children && <div className="flex shrink-0 gap-8 empty:hidden max-md:[&>*]:min-h-36">{children}</div>}
+      </div>
+    );
+  }
   return (
     <div
       className={cx(
-        'mx-auto flex w-full flex-col items-center justify-center text-center',
-        compact ? 'gap-8 px-16 py-24' : 'gap-16 px-24 py-48',
+        'mx-auto flex w-full flex-col items-center justify-center gap-16 px-24 py-48 text-center',
         className,
       )}
     >
       <EmptyGlyph icon={icon} />
       <div className="flex max-w-400 flex-col gap-4 text-balance">
-        <p role={status ? 'status' : undefined} className="m-0 text-reading text-text-secondary">
+        <p role={status ? 'status' : undefined} className="m-0 text-body-medium text-text-primary">
           {sentence}
         </p>
         {hint && <p className="m-0 text-body text-text-tertiary">{hint}</p>}
       </div>
-      {children && <div className="flex flex-wrap justify-center gap-8 empty:hidden">{children}</div>}
+      {children && (
+        <div className="flex flex-wrap justify-center gap-8 empty:hidden max-md:[&>button]:min-h-36">{children}</div>
+      )}
     </div>
   );
 }
 
 /**
- * `empty/state` (components.md, #39): a glyph, one sentence and at most one action, centered. A board column has
- * its own "No issues" line instead. The first run (F1 step 7) is the one exception to "one action": it hints at
- * Create issue and Create project (prototypes.md, #29, point 3).
+ * `empty/state` (components.md, #39): a glyph, a title, a hint and at most one action, centered. A board column has
+ * its own "No issues" line instead. The first run (F1 step 7) is the one exception to "one action": it offers Create
+ * issue and Create project (prototypes.md, #29, point 3).
  */
 export function EmptyState(props: Props) {
   // A filter that matches nothing replaces the list: said once, as it appears (WCAG 4.1.3). A live region drawn along
   // with its text is not read, so it goes through the shell's.
-  const noResults = props.kind === 'no-results' ? (props.sentence ?? sentences['no-results']) : null;
+  const noResults = props.kind === 'no-results' ? (props.sentence ?? texts['no-results'][0]) : null;
   useEffect(() => {
     if (noResults) announce(noResults);
   }, [noResults]);
   const actions =
     props.kind === 'project' || props.kind === 'cycle' ? (
-      <Button shortcut="create-issue" onClick={props.onCreateIssue}>
+      <Button variant="primary" icon={IconPlus} shortcut="create-issue" onClick={props.onCreateIssue}>
         Create issue
       </Button>
     ) : props.kind === 'first-run' ? (
       <>
-        <Button shortcut="create-issue" onClick={props.onCreateIssue}>
+        <Button variant="primary" icon={IconPlus} shortcut="create-issue" onClick={props.onCreateIssue}>
           Create issue
         </Button>
         {props.onCreateProject && <Button onClick={props.onCreateProject}>Create project</Button>}
@@ -191,10 +223,9 @@ export function EmptyState(props: Props) {
     <EmptyBody
       icon={icons[props.kind]}
       sentence={
-        ((props.kind === 'load-error' || props.kind === 'no-results') && props.sentence) || sentences[props.kind]
+        ((props.kind === 'load-error' || props.kind === 'no-results') && props.sentence) || texts[props.kind][0]
       }
-      // The first run says what to do next; every other empty page has said enough.
-      hint={props.kind === 'first-run' ? firstRunHint : undefined}
+      hint={texts[props.kind][1]}
       className={cx(props.kind === 'no-results' ? 'flex-1' : 'min-h-full', props.className)}
     >
       {actions}

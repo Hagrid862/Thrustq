@@ -259,11 +259,11 @@ describe('the templates page', () => {
   it('says why an empty page changes nothing offline', () => {
     show({ issue_template: [], status: OFFLINE });
     expect(screen.getByText(/connection/i)).toBeTruthy();
-    expect(screen.getByText('No templates yet.')).toBeTruthy();
+    expect(screen.getByText('No templates yet')).toBeTruthy();
   });
 
   it('says there are none yet', () => {
     show({ issue_template: [] });
-    expect(screen.getByText('No templates yet.')).toBeTruthy();
+    expect(screen.getByText('No templates yet')).toBeTruthy();
   });
 });

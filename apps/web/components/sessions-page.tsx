@@ -14,6 +14,7 @@ import { dateText, lastUsedText } from '../lib/api-token/tokens';
 import { holdSignInRedirect, redirectToSignIn } from '../lib/auth/redirect';
 import { prepareSignOut, signOut } from '../lib/auth/sign-out';
 import { unsentElsewhere, unsentElsewhereText } from '../lib/auth/unsent-elsewhere';
+import { cx } from '../lib/cx';
 import { countUnsentDrafts } from '../lib/local-db';
 import { safeReportError } from '../lib/report-error';
 import {
@@ -32,6 +33,7 @@ import { ConfirmDialog } from './confirm-dialog';
 import { Icon } from './icon';
 import { IconButton } from './icon-button';
 import { DropdownMenu } from './menu';
+import { SettingsLayout, settingsSection } from './settings-layout';
 import { ShellContent } from './shell-content';
 import { ShellHeader } from './shell-header';
 
@@ -82,7 +84,7 @@ export function SessionsPage({
     <>
       <ShellHeader title={TITLE} />
       <ShellContent>
-        <div className="flex max-w-760 flex-col gap-16 p-16">
+        <SettingsLayout page="sessions">
           <p className="m-0 max-w-560 text-reading text-text-secondary">
             Where you’re signed in. A session you end stops working at once. API tokens are separate and keep working.
           </p>
@@ -96,7 +98,7 @@ export function SessionsPage({
             onEnded={removed}
           />
           <SignOutEverywhere unavailable={unavailable} prepare={prepare} countDrafts={countDrafts} perform={perform} />
-        </div>
+        </SettingsLayout>
       </ShellContent>
     </>
   );
@@ -130,7 +132,7 @@ function SessionList({
       aria-label="Your sessions"
       onFocus={rows.onFocus}
       onBlur={rows.onBlur}
-      className="rounded-12 border border-transparent bg-surface-raised shadow-control"
+      className="rounded-12 border border-transparent bg-surface-raised shadow-card"
     >
       {state.sessions.map((session) => (
         <SessionRow key={session.id} session={session} unavailable={unavailable} onEnded={() => onEnded(session.id)} />
@@ -300,7 +302,7 @@ function SignOutEverywhere({
   };
 
   return (
-    <section aria-labelledby={headingId} className="flex flex-col items-start gap-8 pt-16">
+    <section aria-labelledby={headingId} className={cx(settingsSection, 'items-start')}>
       <h2 id={headingId} className="m-0 text-section text-text-primary">
         Sign out everywhere
       </h2>

@@ -276,7 +276,8 @@ export function DashboardView({ workspace }: { workspace: string }) {
             {charts.length === 0 ? (
               <EmptyBody
                 icon={IconChartBar}
-                sentence={mine ? 'No charts here. Add one from Insights.' : 'No charts here.'}
+                sentence="No charts here"
+                hint={mine ? 'Add one from Insights.' : 'Its owner has not added any.'}
               >
                 {canChange && dashboard && <Button onClick={() => void restore()}>Add the usual charts</Button>}
               </EmptyBody>

@@ -5,6 +5,8 @@ import { useMemo } from 'react';
 import type { CommandSource } from '../lib/command-menu/commands';
 import { Button } from './button';
 import { useRegisterCommands } from './command-menu-provider';
+import { headerActionOnPhone } from './header-button';
+import { Icon } from './icon';
 
 /** Moves focus to the first row of the list, where it goes when the button that had it disappears. */
 function focusList() {
@@ -22,14 +24,15 @@ export function MarkAllReadButton({ visible, run }: { visible: boolean; run: () 
   return (
     <Button
       variant="text"
-      // No room beside the header's other buttons below 360 px: the Inbox actions menu has it there too.
-      className="max-[22.5rem]:hidden"
+      // On a phone its icon, like every header action; the words stay the button's name.
+      className={headerActionOnPhone}
       onClick={() => {
         void run();
         focusList();
       }}
     >
-      Mark all as read
+      <Icon as={IconChecks} className="md:hidden" />
+      <span className="max-md:sr-only">Mark all as read</span>
     </Button>
   );
 }

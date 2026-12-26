@@ -28,12 +28,14 @@ import {
 import { useConnectionGuard, useSyncEngine, useSyncIdentity, useSyncStatus } from '../lib/sync/provider';
 import { toast } from '../lib/toast';
 import { Button } from './button';
+import { tallButtonsOnPhone } from './header-button';
 import { HealthBadge } from './health-badge';
 import { Icon } from './icon';
 import { ProjectDocuments } from './place-documents';
 import { PriorityIcon, priorityNames } from './priority-icon';
 import { ProgressBar } from './progress-bar';
 import { ProjectActions, ProjectBreadcrumb, ProjectTabs } from './project-header';
+import { ProjectGlyph } from './project-icon';
 import { ProjectInitiatives } from './project-initiatives';
 import { ProjectMilestones } from './project-milestones';
 import { ProjectUpdates } from './project-updates';
@@ -105,9 +107,19 @@ function Overview({ workspace, project, userId }: { workspace: string; project: 
       />
       <ShellContent>
         <div className={detailGridClass}>
+          {/* The name over the page, as on an initiative's; the header's breadcrumb is the heading. */}
+          <p
+            className={cx(
+              'flex min-w-0 items-center gap-12 text-issue-title text-text-primary lg:row-start-1',
+              detailColumnClass,
+            )}
+          >
+            <ProjectGlyph project={project} />
+            <span className="min-w-0 wrap-anywhere">{project.name}</span>
+          </p>
           <Properties project={project} readOnly={archived} />
           {/* Under the properties in one column; beside them from 1024 px, where they are docked to the right. */}
-          <div className={cx('flex min-w-0 flex-col gap-32 lg:row-start-1', detailColumnClass)}>
+          <div className={cx('flex min-w-0 flex-col gap-32 lg:row-start-2', detailColumnClass, tallButtonsOnPhone)}>
             {archived && <ArchivedNotice projectId={project.id} manages={manages} />}
             <Description project={project} readOnly={archived} />
             <ProjectInitiatives workspace={workspace} projectId={project.id} readOnly={archived} />
@@ -181,7 +193,10 @@ function Properties({ project, readOnly }: { project: SyncRow<'project'>; readOn
   const [color, setColor] = useSent(project.color, (value) => set({ color: value }));
 
   return (
-    <section aria-labelledby="project-properties-heading" className={cx('flex flex-col gap-8', propertyCardClass)}>
+    <section
+      aria-labelledby="project-properties-heading"
+      className={cx('flex flex-col gap-8 lg:row-span-2', propertyCardClass)}
+    >
       <h2 id="project-properties-heading" className="sr-only">
         Properties
       </h2>

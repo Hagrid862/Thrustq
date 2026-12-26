@@ -26,7 +26,7 @@ export async function firstRun(page: Page, address: string, workspaceName: strin
   await signInWithCode(page, address);
   await page.getByLabel('Workspace name').fill(workspaceName);
   await page.getByRole('button', { name: 'Create workspace' }).click();
-  await expect(page.getByText('No issues yet.')).toBeVisible();
+  await expect(page.getByText('No issues yet')).toBeVisible();
 }
 
 /** Signs out from the workspace menu (F21). Ends on `[SIGNIN]`. */

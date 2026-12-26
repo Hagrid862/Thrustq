@@ -5,7 +5,6 @@ import {
   IconArrowsSplit,
   IconBell,
   IconBellCog,
-  IconBrandGithub,
   IconCalendarEvent,
   IconChartBar,
   IconChevronDown,
@@ -33,7 +32,6 @@ import {
   IconUserPlus,
   IconUsers,
   IconUsersGroup,
-  IconWebhook,
 } from '@tabler/icons-react';
 import { isWorkspaceAdmin, picturePath, type SyncRow, type WorkspaceRole } from '@thrustq/shared';
 import Link from 'next/link';
@@ -64,9 +62,11 @@ import { needsReload } from '../lib/sync/status';
 import { useNeedsConnectionText } from '../lib/sync/use-needs-connection-text';
 import { useRefusedChange } from '../lib/sync/use-refused-change';
 import { nestTeams } from '../lib/team/tree';
+import { setThemeChoice, themeChoices, themeNames } from '../lib/theme';
 import { isSnoozed } from '../lib/triage/model';
+import { moreBelowFade, useMoreBelow } from '../lib/use-more-below';
+import { useThemeChoice } from '../lib/use-theme';
 import { openWorkspacePage, useUnreadByWorkspace, useWorkspaces } from '../lib/workspace/use-workspaces';
-import { AppearanceDialog } from './appearance-dialog';
 import { Avatar } from './avatar';
 import { useOpenIssueSearch } from './command-menu-provider';
 import { CountBadge } from './count-badge';
@@ -82,6 +82,7 @@ import { ShortcutSheet } from './shortcut-sheet';
 import { SidebarItem, sidebarRow } from './sidebar-item';
 import { useSidebar } from './sidebar-provider';
 import { SyncIndicator } from './sync-indicator';
+import { themeIcons } from './theme-command';
 import { useLeaveWorkspace } from './use-leave-workspace';
 import { useSignOut } from './use-sign-out';
 
@@ -98,10 +99,10 @@ function isAt(pathname: string | null, href: string) {
 
 /**
  * The workspace menu (components.md, `menu` `workspace`): Members, Teams, Labels and Templates, Settings for an owner or
- * admin, Webhooks and Integrations for an owner, then Profile,
- * Notifications, Sessions, API tokens, Theme and Keyboard shortcuts (the person's own, #585, #442, #700, #404, #699 and
- * #590, in a group of their own), then Sign out last behind a divider, in the danger tone. "Invite people" is not repeated here: it is at the
- * bottom of the sidebar and in `⌘K`. Choosing an item that opens a page also closes the phone drawer, which a link
+ * admin (Webhooks and Integrations are reached from there, in the settings pages' own list), then the person's own: "Your
+ * account" (Profile, Notifications, Sessions, API tokens; #585, #442, #700, #404), Theme (#699) and Keyboard shortcuts
+ * (#590), then Leave workspace and Sign out behind dividers, in the danger tone. "Invite people" is not repeated here: it
+ * is at the bottom of the sidebar and in `⌘K`. Choosing an item that opens a page also closes the phone drawer, which a link
  * click does by itself (`SidebarDrawer`).
  */
 function WorkspaceMenu({
@@ -119,7 +120,7 @@ function WorkspaceMenu({
   const sidebar = useSidebar();
   const { start, dialog } = useSignOut();
   const [keyboardOpen, setKeyboardOpen] = useState(false);
-  const [themeOpen, setThemeOpen] = useState(false);
+  const theme = useThemeChoice();
   const trigger = useRef<HTMLButtonElement>(null);
   const leave = useLeaveWorkspace(trigger);
 
@@ -176,29 +177,41 @@ function WorkspaceMenu({
         ...(isWorkspaceAdmin(role)
           ? [{ id: 'settings', label: 'Settings', icon: IconSettings, onSelect: open(routes.settings(workspace)) }]
           : []),
-        ...(role === 'owner'
-          ? [
-              { id: 'webhooks', label: 'Webhooks', icon: IconWebhook, onSelect: open(routes.webhooks(workspace)) },
-              { id: 'github', label: 'Integrations', icon: IconBrandGithub, onSelect: open(routes.github(workspace)) },
-            ]
-          : []),
       ],
     },
     {
       // Personal, so for every member and apart from the workspace's own pages above (#404).
       id: 'personal',
-      label: 'Your account',
       items: [
-        { id: 'profile', label: 'Profile', icon: IconUserEdit, onSelect: open(routes.profile(workspace)) },
         {
-          id: 'notifications',
-          label: 'Notifications',
-          icon: IconBellCog,
-          onSelect: open(routes.notifications(workspace)),
+          id: 'account',
+          label: 'Your account',
+          icon: IconUserCircle,
+          submenu: [
+            { id: 'profile', label: 'Profile', icon: IconUserEdit, onSelect: open(routes.profile(workspace)) },
+            {
+              id: 'notifications',
+              label: 'Notifications',
+              icon: IconBellCog,
+              onSelect: open(routes.notifications(workspace)),
+            },
+            { id: 'sessions', label: 'Sessions', icon: IconDevices, onSelect: open(routes.sessions(workspace)) },
+            { id: 'tokens', label: 'API tokens', icon: IconKey, onSelect: open(routes.tokens(workspace)) },
+          ],
         },
-        { id: 'sessions', label: 'Sessions', icon: IconDevices, onSelect: open(routes.sessions(workspace)) },
-        { id: 'tokens', label: 'API tokens', icon: IconKey, onSelect: open(routes.tokens(workspace)) },
-        { id: 'theme', label: 'Theme', icon: IconSunMoon, onSelect: () => setThemeOpen(true) },
+        {
+          id: 'theme',
+          label: 'Theme',
+          icon: IconSunMoon,
+          submenu: themeChoices.map((choice) => ({
+            id: `theme-${choice}`,
+            label: themeNames[choice],
+            icon: themeIcons[choice],
+            checked: choice === theme,
+            exclusive: true,
+            onSelect: () => setThemeChoice(choice),
+          })),
+        },
         {
           id: 'keyboard',
           label: 'Keyboard shortcuts',
@@ -259,7 +272,6 @@ function WorkspaceMenu({
       {dialog}
       {leave.dialog}
       <ShortcutSheet open={keyboardOpen} onOpenChange={setKeyboardOpen} returnFocus={trigger} />
-      <AppearanceDialog open={themeOpen} onOpenChange={setThemeOpen} returnFocus={trigger} />
     </>
   );
 }
@@ -407,13 +419,22 @@ function ProjectRow({
         indent
         href={href}
         selected={open}
-        className={manages ? cx('pr-32', open && 'max-md:pr-44') : undefined}
+        // The lock stands where the counts of other rows do, and makes room only while the gear is there.
+        className={
+          manages
+            ? cx(
+                'md:group-focus-within/row:pr-32 md:group-hover/row:pr-32',
+                pathname === settingsHref && 'md:pr-32',
+                open && 'max-md:pr-44',
+              )
+            : undefined
+        }
         trailing={
           isPrivate ? (
-            <>
-              <Icon as={IconLock} className="shrink-0 text-text-tertiary" />
+            <span className="flex w-20 shrink-0 justify-center">
+              <Icon as={IconLock} className="text-text-tertiary" />
               <span className="sr-only">, private</span>
-            </>
+            </span>
           ) : undefined
         }
       />
@@ -518,9 +539,17 @@ function TeamSection({
   const href = routes.team(workspace, team.id);
   const settingsHref = routes.teamSettings(workspace, team.id);
   return (
-    <ul aria-label={sub ? `${team.name}, sub-team` : team.name} className={cx('flex flex-col gap-2', sub && 'pl-12')}>
+    <ul aria-label={sub ? `${team.name}, sub-team` : team.name} className={cx('flex flex-col gap-2', sub && 'pl-24')}>
       <li className="group/team relative flex flex-col">
         <SidebarItem
+          leading={
+            // Drawn by CSS, so the row's text stays the team's name.
+            <span
+              aria-hidden
+              data-initial={[...team.name][0]?.toUpperCase()}
+              className="grid size-16 shrink-0 place-items-center rounded-4 bg-surface-chip text-micro font-semibold text-text-secondary before:content-[attr(data-initial)] group-hover/sidebar-item:bg-surface-raised"
+            />
+          }
           label={team.name}
           href={href}
           selected={pathname === href}
@@ -555,7 +584,7 @@ function TeamSection({
         </li>
       ))}
       {projects.length === 0 && (
-        <li className="flex h-sidebar-item items-center pl-24 text-small text-text-tertiary max-md:h-44">
+        <li className="flex h-sidebar-item items-center pl-56 text-small text-text-tertiary max-md:h-44">
           No projects you can see
         </li>
       )}
@@ -673,6 +702,8 @@ export function Sidebar({ workspace, className }: Props) {
   const sidebar = useSidebar();
   const createIssue = useCreateIssue();
   const openSearch = useOpenIssueSearch();
+  const viewsBox = useMoreBelow<HTMLDivElement>();
+  const teamsBox = useMoreBelow<HTMLElement>();
 
   return (
     // The bar itself scrolls only in a window too short for its fixed parts (400% zoom).
@@ -762,15 +793,29 @@ export function Sidebar({ workspace, className }: Props) {
         The scroll boxes and the bar are `relative`: an `sr-only` text is absolute, and would leave an unpositioned box
         and stretch the whole document.
       */}
-      <div className="relative -mx-4 -mb-4 flex max-h-[max(96px,30%)] shrink-0 flex-col gap-16 overflow-y-auto px-4 pb-4 empty:hidden max-md:max-h-none max-md:overflow-visible">
+      <div
+        ref={viewsBox.ref}
+        onScroll={viewsBox.onScroll}
+        data-more={viewsBox.more || undefined}
+        className={cx(
+          moreBelowFade,
+          'relative -mx-4 -mb-4 flex max-h-[max(96px,30%)] shrink-0 flex-col gap-16 overflow-y-auto px-4 pb-4 empty:hidden max-md:max-h-none max-md:overflow-visible',
+        )}
+      >
         {userId && <FavoritesSection workspace={workspace} />}
         {userId && <SavedViewsSection workspace={workspace} userId={userId} />}
         {userId && <TeamViewsSection workspace={workspace} userId={userId} />}
       </div>
 
       <section
+        ref={teamsBox.ref}
+        onScroll={teamsBox.onScroll}
+        data-more={teamsBox.more || undefined}
         aria-labelledby={teamsHeading}
-        className="relative -mx-4 -mb-4 flex min-h-160 flex-1 flex-col gap-2 overflow-y-auto px-4 pb-4 max-md:min-h-0 max-md:flex-[1_0_auto] max-md:overflow-visible"
+        className={cx(
+          moreBelowFade,
+          'relative -mx-4 -mb-4 flex min-h-160 flex-1 flex-col gap-2 overflow-y-auto px-4 pb-4 max-md:min-h-0 max-md:flex-[1_0_auto] max-md:overflow-visible',
+        )}
       >
         <div className="flex h-sidebar-item shrink-0 items-center justify-between pr-2 max-md:h-44 max-md:pr-0">
           <h2 id={teamsHeading} className="px-8 text-small-medium text-text-tertiary">

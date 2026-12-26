@@ -8,6 +8,7 @@ import { cx } from '../lib/cx';
 import { copyText } from '../lib/invitation/invite';
 import { useTeams } from '../lib/store';
 import { toast } from '../lib/toast';
+import { moreBelowFade, useMoreBelow } from '../lib/use-more-below';
 import { useShowProblem } from '../lib/use-show-problem';
 import {
   CHAT_URL_HINTS,
@@ -70,7 +71,7 @@ export function WebhookDialog({ state, onClose, onChanged, returnFocus }: Props)
         <Dialog.Backdrop className={scrimClass} />
         <DialogPopup
           finalFocus={returnFocus}
-          className="flex max-h-[min(680px,calc(100dvh-var(--space-48)))] w-400 flex-col overflow-y-auto p-16"
+          className="flex max-h-[calc(100dvh-var(--space-48))] w-560 flex-col overflow-y-auto p-16"
         >
           {state && (
             <Steps state={state} revealing={revealing} pending={pending} onClose={onClose} onChanged={onChanged} />
@@ -165,7 +166,7 @@ function WebhookForm({
   const [note, setNote] = useState<string | undefined>();
   const [busy, setBusy] = useState(false);
   const urlField = useRef<HTMLInputElement>(null);
-  const fields = useRef<HTMLDivElement>(null);
+  const { ref: fields, more, onScroll } = useMoreBelow<HTMLDivElement>();
   const showProblem = useShowProblem(fields);
   const teamField = useRef<HTMLDivElement>(null);
   // Set when the person picks "One team": the select appears under the fold, with a team already chosen.
@@ -249,10 +250,15 @@ function WebhookForm({
         {editing ? 'Edit webhook' : 'Create webhook'}
       </Dialog.Title>
       {/* Only this part scrolls, so Cancel and the submit stay in sight. The side padding keeps the focus rings whole,
-          and the fade at the foot says there is more. */}
+          and the fade at the foot says there is more, while there is. */}
       <div
         ref={fields}
-        className="relative -mx-16 mt-8 flex min-h-0 scroll-pt-4 scroll-pb-24 flex-col gap-16 overflow-y-auto px-16 pb-24 [mask-image:linear-gradient(to_bottom,black_calc(100%-24px),transparent)]"
+        onScroll={onScroll}
+        data-more={more || undefined}
+        className={cx(
+          'relative -mx-16 mt-8 flex min-h-0 scroll-pt-4 scroll-pb-24 flex-col gap-16 overflow-y-auto px-16 pb-8',
+          moreBelowFade,
+        )}
       >
         <Dialog.Description className="m-0 text-reading text-text-secondary">
           {chat
@@ -300,17 +306,20 @@ function WebhookForm({
         <fieldset className="m-0 flex min-w-0 flex-col gap-8 border-0 p-0 max-md:gap-32">
           <legend className="mb-6 p-0 text-small-medium text-text-secondary">Events</legend>
           {EVENT_GROUPS.map((group) => (
-            <fieldset key={group} className="m-0 flex min-w-0 flex-col gap-8 border-0 p-0 max-md:gap-24">
+            <fieldset key={group} className="m-0 min-w-0 border-0 p-0">
               <legend className="mb-6 p-0 text-small text-text-tertiary">{group}</legend>
-              {EVENT_CHOICES.filter((choice) => choice.group === group).map((choice) => (
-                <Checkbox
-                  key={choice.value}
-                  label={choice.label}
-                  description={choice.hint}
-                  checked={events.includes(choice.value)}
-                  onChange={(event) => toggle(choice.value, event.target.checked)}
-                />
-              ))}
+              {/* Two columns where there is room, so every event is in sight without scrolling. */}
+              <div className="grid gap-8 max-md:gap-24 md:grid-cols-2 md:gap-x-16">
+                {EVENT_CHOICES.filter((choice) => choice.group === group).map((choice) => (
+                  <Checkbox
+                    key={choice.value}
+                    label={choice.label}
+                    description={choice.hint}
+                    checked={events.includes(choice.value)}
+                    onChange={(event) => toggle(choice.value, event.target.checked)}
+                  />
+                ))}
+              </div>
             </fieldset>
           ))}
           {eventsError && (

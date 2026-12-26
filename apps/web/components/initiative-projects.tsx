@@ -71,7 +71,7 @@ export function InitiativeProjects({ workspace, initiativeId, userId }: Props) {
         {rows.length > 0 && addProject}
       </div>
       {rows.length === 0 ? (
-        <EmptyBody compact icon={IconFolder} sentence="No projects.">
+        <EmptyBody compact icon={IconFolder} sentence="No projects yet" hint="Add the projects that work toward it.">
           {addProject}
         </EmptyBody>
       ) : (

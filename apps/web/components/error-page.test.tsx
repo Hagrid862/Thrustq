@@ -25,22 +25,22 @@ describe('ErrorPage', () => {
   it('offers a new link when the old one expired', async () => {
     const onSendNewLink = vi.fn();
     render(<ErrorPage kind="link-expired" onSendNewLink={onSendNewLink} />);
-    expect(screen.getByText('This link has expired, send a new one.')).toBeDefined();
+    expect(screen.getByRole('heading', { name: 'This link has expired' })).toBeDefined();
     await userEvent.setup().click(screen.getByRole('button', { name: 'Send a new link' }));
     expect(onSendNewLink).toHaveBeenCalledTimes(1);
   });
 
   it('has no action on invite-only', () => {
     render(<ErrorPage kind="invite-only" />);
-    expect(screen.getByText('Thrustq is invite-only for now. Ask someone to invite you.')).toBeDefined();
+    expect(screen.getByRole('heading', { name: 'Thrustq is invite-only for now' })).toBeDefined();
     expect(screen.queryByRole('button')).toBeNull();
     expect(screen.queryByRole('link')).toBeNull();
   });
 
-  it('is a block up to 480 wide, padded 48 and 24 like the empty states, so the not-found sentence fits one line', () => {
+  it('is a column of 360 padded 48 and 24, as the auth dead ends are', () => {
     const { container } = render(<ErrorPage kind="not-found" />);
     const root = container.firstChild as HTMLElement;
-    expect(root.className).toContain('max-w-480');
+    expect(root.className).toContain('max-w-408');
     expect(root.className).toContain('py-48');
     expect(root.className).toContain('px-24');
   });

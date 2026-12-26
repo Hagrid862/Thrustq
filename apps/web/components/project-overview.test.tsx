@@ -228,7 +228,7 @@ describe('ProjectOverview', () => {
 
   it('edits the description behind Edit, and keeps the saved text until the pull brings it', async () => {
     const { user, mutate } = setup();
-    expect(screen.getByText('No description.')).toBeDefined();
+    expect(screen.getByText('No description yet')).toBeDefined();
     await user.click(screen.getByRole('button', { name: 'Edit description' }));
     await user.type(screen.getByRole('textbox', { name: 'Description' }), 'The public site');
     await user.click(screen.getByRole('button', { name: 'Save description' }));
@@ -379,7 +379,7 @@ describe('ProjectOverview', () => {
         tx.replaceConfirmed({ ...sidebarRows, project_update: [update(BENS_UPDATE, ANA, 'Fine', at)] }),
       );
     });
-    expect(screen.getByText('No milestones.')).toBeDefined();
+    expect(screen.getByText('No milestones yet')).toBeDefined();
     expect(screen.getAllByText('On track').length).toBeGreaterThan(0);
   });
 });

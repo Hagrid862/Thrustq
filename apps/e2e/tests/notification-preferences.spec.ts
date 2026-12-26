@@ -47,14 +47,16 @@ test('subscribing and the notification switches decide who is told, from the key
   const ada = owner.page;
   const ben = member.page;
   await ada.goto('/acme-rockets/project/ACM');
-  await expect(ada.getByText('No issues yet.')).toBeVisible();
+  await expect(ada.getByText('No issues yet')).toBeVisible();
   await guardAgainstMouse(ada);
   expect(await quickCreate(ada, 'Fix the login page')).toBe('ACM-1');
   const inbox = ada.getByRole('link', { name: /^Inbox/ });
 
-  // The page, from the workspace menu: the trigger, then "Notifications" (no mouse).
+  // The page, from the workspace menu: the trigger, "Your account", then "Notifications" (no mouse).
   await ada.getByRole('button', { name: 'Acme Rockets', exact: true }).focus();
   await ada.keyboard.press('Enter');
+  await ada.getByRole('menuitem', { name: 'Your account' }).focus();
+  await ada.keyboard.press('ArrowRight');
   await ada.getByRole('menuitem', { name: 'Notifications' }).focus();
   await ada.keyboard.press('Enter');
   await expect(ada).toHaveURL(/\/acme-rockets\/settings\/notifications$/);

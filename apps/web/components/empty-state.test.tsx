@@ -11,7 +11,7 @@ describe('EmptyState', () => {
   it('offers Create issue in an empty project', async () => {
     const onCreateIssue = vi.fn();
     render(<EmptyState kind="project" onCreateIssue={onCreateIssue} />);
-    expect(screen.getByText('No issues yet.')).toBeDefined();
+    expect(screen.getByText('No issues yet')).toBeDefined();
     const button = screen.getByRole('button', { name: 'Create issue' });
     expect(button.getAttribute('aria-keyshortcuts')).toBe('C');
     await userEvent.setup().click(button);
@@ -22,7 +22,7 @@ describe('EmptyState', () => {
     const onCreateIssue = vi.fn();
     const onCreateProject = vi.fn();
     render(<EmptyState kind="first-run" onCreateIssue={onCreateIssue} onCreateProject={onCreateProject} />);
-    expect(screen.getByText('No issues yet.')).toBeDefined();
+    expect(screen.getByText('No issues yet')).toBeDefined();
     const user = userEvent.setup();
     const issue = screen.getByRole('button', { name: 'Create issue' });
     expect(issue.getAttribute('aria-keyshortcuts')).toBe('C');
@@ -35,7 +35,7 @@ describe('EmptyState', () => {
   it('says that nothing matches, which the list leaving the page does not', () => {
     resetAnnouncements();
     render(<EmptyState kind="no-results" onClearFilters={vi.fn()} />);
-    expect(getAnnouncements().map((entry) => entry.text)).toEqual(['No issues match these filters.']);
+    expect(getAnnouncements().map((entry) => entry.text)).toEqual(['No issues match these filters']);
     cleanup();
     resetAnnouncements();
     render(<EmptyState kind="project" onCreateIssue={vi.fn()} />);
@@ -45,29 +45,29 @@ describe('EmptyState', () => {
   it('offers Clear filters when nothing matches', async () => {
     const onClearFilters = vi.fn();
     render(<EmptyState kind="no-results" onClearFilters={onClearFilters} />);
-    expect(screen.getByText('No issues match these filters.')).toBeDefined();
+    expect(screen.getByText('No issues match these filters')).toBeDefined();
     await userEvent.setup().click(screen.getByRole('button', { name: 'Clear filters' }));
     expect(onClearFilters).toHaveBeenCalledTimes(1);
   });
 
   it('says a page is offline, with no action', () => {
     render(<EmptyState kind="offline" />);
-    expect(screen.getByText("You're offline. This opens when you're back online.")).toBeDefined();
+    expect(screen.getByText("You're offline")).toBeDefined();
     expect(screen.queryByRole('button')).toBeNull();
   });
 
   it('offers Reload when a page could not be loaded', async () => {
     const onReload = vi.fn();
     render(<EmptyState kind="load-error" onReload={onReload} />);
-    expect(screen.getByText("This couldn't be loaded.")).toBeDefined();
+    expect(screen.getByText("This couldn't be loaded")).toBeDefined();
     await userEvent.setup().click(screen.getByRole('button', { name: 'Reload' }));
     expect(onReload).toHaveBeenCalledTimes(1);
   });
 
   it.each([
-    ['view-empty', 'No issues in this view.'],
-    ['my-issues', 'Nothing assigned to you.'],
-    ['no-team', "You're not in a team yet. Ask an owner to add you."],
+    ['view-empty', 'No issues in this view'],
+    ['my-issues', 'Nothing assigned to you'],
+    ['no-team', "You're not in a team yet"],
   ] as const)('is a glyph and a sentence for %s', (kind, sentence) => {
     const { container } = render(<EmptyState kind={kind} />);
     expect(screen.getByText(sentence)).toBeDefined();

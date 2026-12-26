@@ -138,14 +138,17 @@ export function SignInSent({
       <div className="flex flex-col gap-8">
         {/* Pulled out by the text buttons' padding, so their labels line up with the column. */}
         <div className="-ml-8 flex flex-wrap items-center gap-x-8 gap-y-4">
-          <Button variant="text" onClick={resend} aria-disabled={waiting || resending} className="max-lg:h-44">
+          <Button
+            variant="text"
+            onClick={resend}
+            aria-disabled={waiting || resending}
+            // The wait is information, so the one control keeps a readable colour while it cannot be pressed.
+            className={cx('max-lg:h-44', waiting && 'text-text-tertiary!')}
+          >
             {resending ? (
               'Sending…'
             ) : waiting ? (
-              <>
-                {/* The wait is information, so it keeps a readable colour while the control looks disabled. */}
-                Resend link <span className="text-text-secondary tabular-nums">in {clock(wait)}</span>
-              </>
+              <span className="tabular-nums">Resend link in {clock(wait)}</span>
             ) : (
               'Resend link'
             )}

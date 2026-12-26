@@ -28,7 +28,7 @@ test('every Must issue action works from the keyboard, and the second person see
   // The admin screens may need the mouse (criterion 5): the second project is made before the guard starts.
   await createProject(ada, { team: 'Acme Rockets', name: 'Website', prefix: 'WEB' });
   await ada.goto('/acme-rockets/project/ACM');
-  await expect(ada.getByText('No issues yet.')).toBeVisible();
+  await expect(ada.getByText('No issues yet')).toBeVisible();
   await guardAgainstMouse(ada);
 
   // F7, quick create: `C`, a title, `Enter`. The issue is in the list at once, with its ID in a toast.

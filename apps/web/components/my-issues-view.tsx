@@ -81,9 +81,7 @@ export function MyIssuesView({ workspace }: { workspace: string }) {
   const phone = usePhone();
   // The tabs are in the header where it has room for them beside the rest, else in a row over the list.
   const inHeader = useMediaQuery('(min-width: 1280px)', true);
-  const tabs = (
-    <SegmentedControl label="Which issues" options={MY_ISSUES_TABS} value={tab} onValueChange={setTab} tabs />
-  );
+  const tabs = <SegmentedControl label="Which issues" options={MY_ISSUES_TABS} value={tab} onValueChange={setTab} />;
   const display = useDisplayOptions(
     tab === 'activity' ? 'my-issues:activity' : 'my-issues',
     tab === 'activity' ? ACTIVITY_DISPLAY : null,
@@ -130,7 +128,7 @@ export function MyIssuesView({ workspace }: { workspace: string }) {
             />
           </ListActions>
         }
-        views={<ProjectViews layout={layout} onLayoutChange={setLayout} />}
+        layoutSwitch={<ProjectViews layout={layout} onLayoutChange={setLayout} />}
       />
       <MarkAllSeenAnnouncement markAll={markAll} />
       <ShellContent className={layout === 'board' ? 'flex flex-col' : undefined}>

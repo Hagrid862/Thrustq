@@ -65,9 +65,9 @@ describe('the tabs of My issues (#704)', () => {
     // Ben made nothing, and here has nothing assigned either.
     const user = open(BEN, listStore({ issue: listRows.issue.map((issue) => ({ ...issue, assignee_id: null })) }));
     await user.click(tab('Created'));
-    expect(screen.getByText('You haven’t created an issue yet.')).toBeTruthy();
+    expect(screen.getByText('You haven’t created an issue yet')).toBeTruthy();
     await user.click(tab('Subscribed'));
-    expect(screen.getByText('You aren’t subscribed to any issue.')).toBeTruthy();
+    expect(screen.getByText('You aren’t subscribed to any issue')).toBeTruthy();
     await user.click(tab('Activity'));
     expect(screen.getByText('Issues you change or comment on show here.')).toBeTruthy();
   });

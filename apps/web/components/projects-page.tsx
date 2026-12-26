@@ -29,6 +29,7 @@ import { usePhone } from '../lib/use-phone';
 import { Avatar } from './avatar';
 import { Button } from './button';
 import { EmptyBody } from './empty-state';
+import { HeaderButton } from './header-button';
 import { HealthBadge } from './health-badge';
 import { Icon } from './icon';
 import { LazyCreateProjectDialog } from './lazy-create-dialogs';
@@ -74,7 +75,7 @@ export function ProjectsPage({ workspace }: { workspace: string }) {
   const view = changed && changed.workspaceId === workspaceId ? changed.view : stored;
   const phone = usePhone();
   const router = useRouter();
-  const teamCount = useTeams().length;
+  const allTeams = useTeams();
   const { online } = useConnectionGuard();
   const [creating, setCreating] = useState(false);
   const newProject = useRef<HTMLButtonElement>(null);
@@ -107,20 +108,22 @@ export function ProjectsPage({ workspace }: { workspace: string }) {
     teams: [...teams].map(([id, name]) => ({ id, name })).sort(byName),
     leads: [...leads].map(([id, name]) => ({ id, name: name ?? 'Someone' })).sort(byName),
   };
-  const canCreate = manages && teamCount > 0;
-  const createButton = (variant: 'primary' | 'secondary', label: 'header' | 'empty') => (
-    <Button
-      ref={label === 'header' ? newProject : undefined}
-      variant={variant}
-      icon={IconPlus}
-      aria-haspopup="dialog"
-      aria-disabled={online ? undefined : true}
-      onClick={() => setCreating(true)}
-    >
-      {/* A phone header has room for the icon only; the name stays. */}
-      <span className={label === 'header' ? 'max-md:sr-only' : undefined}>New project</span>
-    </Button>
-  );
+  const canCreate = manages && allTeams.length > 0;
+  const createButton = (place: 'header' | 'empty') => {
+    const Create = place === 'header' ? HeaderButton : Button;
+    return (
+      <Create
+        ref={place === 'header' ? newProject : undefined}
+        variant="primary"
+        icon={IconPlus}
+        aria-haspopup="dialog"
+        aria-disabled={online ? undefined : true}
+        onClick={() => setCreating(true)}
+      >
+        New project
+      </Create>
+    );
+  };
 
   return (
     <>
@@ -136,7 +139,7 @@ export function ProjectsPage({ workspace }: { workspace: string }) {
                 sorting={phone ? { sort, columns, onSort: sortBy } : undefined}
               />
             )}
-            {canCreate && createButton('primary', 'header')}
+            {canCreate && createButton('header')}
           </>
         }
       />
@@ -148,14 +151,20 @@ export function ProjectsPage({ workspace }: { workspace: string }) {
               <EmptyBody
                 icon={IconStack2}
                 status
-                sentence="No projects yet. A project holds a team's issues for one goal."
+                sentence="No projects yet"
+                hint="A project holds a team's issues for one goal."
               >
-                {canCreate && createButton('secondary', 'empty')}
+                {canCreate && createButton('empty')}
               </EmptyBody>
             </div>
           ) : shown.length === 0 ? (
             <div className="flex flex-1 items-center justify-center py-48">
-              <EmptyBody icon={IconFilter2} status sentence="No projects match these filters.">
+              <EmptyBody
+                icon={IconFilter2}
+                status
+                sentence="No projects match these filters"
+                hint="Change the filters, or clear them."
+              >
                 <Button onClick={() => remember({ sort, filters: NO_FILTERS })}>Clear all filters</Button>
               </EmptyBody>
             </div>
@@ -201,6 +210,20 @@ export function ProjectsPage({ workspace }: { workspace: string }) {
               </table>
             </div>
           )}
+          {/* A new workspace: its teams' Triage projects are the whole table, which says nothing about what to do. */}
+          {canCreate &&
+            shown.length > 0 &&
+            rows.every((row) => allTeams.some((team) => team.default_project_id === row.project.id)) && (
+              <EmptyBody
+                compact
+                icon={IconStack2}
+                sentence="Only Triage projects so far"
+                hint="A project holds a team's issues for one goal."
+                className="mt-12"
+              >
+                {createButton('empty')}
+              </EmptyBody>
+            )}
         </div>
       </ShellContent>
       <LazyCreateProjectDialog

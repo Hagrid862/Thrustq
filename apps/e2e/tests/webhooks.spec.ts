@@ -16,7 +16,12 @@ const URL_ONE = 'https://hooks.example.test/thrustq';
 const URL_TWO = 'https://hooks.example.test/other';
 
 /** Focus the control and press it, the way a person does with `Tab` and `Enter`, without a mouse event. */
-async function press(page: Page, name: string | RegExp, role: 'button' | 'menuitem' = 'button', exact = false) {
+async function press(
+  page: Page,
+  name: string | RegExp,
+  role: 'button' | 'link' | 'menuitem' = 'button',
+  exact = false,
+) {
   const control = page.getByRole(role, { name, exact });
   await control.focus();
   await page.keyboard.press('Enter');
@@ -37,12 +42,13 @@ test('an owner makes a webhook, copies its secret, sends a test event and reads 
   await expect(page.getByRole('button', { name: 'Acme Rockets' }).first()).toBeVisible();
   await guardAgainstMouse(page);
 
-  // The page, from the workspace menu (owners only).
+  // The page, from Settings in the workspace menu, then the list of settings pages (owners only).
   await press(page, 'Acme Rockets', 'button', true);
-  await press(page, 'Webhooks', 'menuitem');
+  await press(page, 'Settings', 'menuitem', true);
+  await press(page, 'Webhooks', 'link', true);
   await expect(page).toHaveURL(/\/acme-rockets\/settings\/webhooks$/);
   await expect(page.getByRole('heading', { level: 1, name: 'Webhooks' })).toBeVisible();
-  await expect(page.getByText(/No webhooks yet\./)).toBeVisible();
+  await expect(page.getByText('No webhooks yet')).toBeVisible();
   await expectNoSeriousAxeViolations(page, 'Webhooks: empty');
 
   // Create: the address has focus, then one event, then the button.
@@ -129,22 +135,21 @@ test('an owner makes a webhook, copies its secret, sends a test event and reads 
   await expectNoSeriousAxeViolations(page, 'Webhooks: delete confirmation');
   await confirm.getByRole('button', { name: 'Delete webhook' }).focus();
   await page.keyboard.press('Enter');
-  await expect(page.getByText(/No webhooks yet\./)).toBeVisible();
+  await expect(page.getByText('No webhooks yet')).toBeVisible();
 
   expect(await mouseEvents(page)).toEqual([]);
 });
 
-test('a member does not see Webhooks in the workspace menu, and the address is Not found for them', async ({
+test('a member does not see Webhooks among the settings pages, and the address is Not found for them', async ({
   page,
   browser,
 }) => {
   test.setTimeout(120_000);
   const { member } = await twoPeople(page, browser);
-  await member.page.goto('/acme-rockets/project/ACM');
-  await member.page.getByRole('button', { name: 'Acme Rockets', exact: true }).click();
-  await expect(member.page.getByRole('menuitem', { name: 'Members' })).toBeVisible();
-  await expect(member.page.getByRole('menuitem', { name: 'Webhooks' })).toHaveCount(0);
-  await member.page.keyboard.press('Escape');
+  await member.page.goto('/acme-rockets/settings/members');
+  const pages = member.page.getByRole('navigation', { name: 'Settings pages' });
+  await expect(pages.getByRole('link', { name: 'Members' })).toBeVisible();
+  await expect(pages.getByRole('link', { name: 'Webhooks' })).toHaveCount(0);
   await member.page.goto('/acme-rockets/settings/webhooks');
   await expect(member.page.getByRole('main')).toContainText('Not found');
   await expect(member.page.getByRole('button', { name: 'Create webhook' })).toHaveCount(0);

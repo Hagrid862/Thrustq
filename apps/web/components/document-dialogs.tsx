@@ -301,7 +301,7 @@ export function DocumentTrashDialog({ onClose }: { onClose: () => void }) {
       </p>
       <Waiting result={trash} />
       {trash?.ok && items.length === 0 && (
-        <EmptyBody icon={IconTrash} sentence="Nothing was deleted." className="py-24" />
+        <EmptyBody icon={IconTrash} sentence="Nothing was deleted" className="py-24" />
       )}
       {items.length > 0 && (
         <ul aria-label="Deleted documents" className="m-0 flex list-none flex-col gap-4 p-0">

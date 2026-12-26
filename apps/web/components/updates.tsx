@@ -110,7 +110,7 @@ export function Updates({
       )}
       {updates.length === 0 ? (
         !composing && (
-          <EmptyBody compact icon={IconMessage2} sentence="No updates yet.">
+          <EmptyBody compact icon={IconMessage2} sentence="No updates yet" hint="Say how it is going, now and then.">
             {newUpdate}
           </EmptyBody>
         )

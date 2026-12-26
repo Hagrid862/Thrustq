@@ -36,10 +36,10 @@ export function AuthLayout({ panel, heroHeadline, footer, children }: Props) {
           <BrandLockup />
         </div>
         <div className="flex flex-1 flex-col group-has-data-auth-failure/auth:justify-center lg:justify-center lg:pb-48">
-          <main className="flex justify-center px-8 py-32 group-has-data-auth-failure/auth:pb-24 lg:px-40 lg:pt-0 lg:pb-24">
+          <main className="flex justify-center px-8 pt-32 pb-24 lg:px-40 lg:pt-0 lg:pb-24">
             <div className="w-360 max-w-full">{children}</div>
           </main>
-          <footer className="mx-auto mt-auto w-376 max-w-full px-8 pb-16 text-center text-small text-text-tertiary group-has-data-auth-failure/auth:mt-0 lg:mt-0 lg:pb-0 lg:text-left lg:group-has-data-auth-failure/auth:text-center">
+          <footer className="mx-auto w-376 max-w-full px-8 pb-16 text-center text-small text-text-tertiary lg:pb-0 lg:text-left lg:group-has-data-auth-failure/auth:text-center">
             {footer}
           </footer>
         </div>

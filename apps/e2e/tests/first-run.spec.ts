@@ -30,7 +30,7 @@ test('the first person to sign in creates the workspace and lands on the empty T
 
   // The Triage project of the first team, empty, with the two hints (steps 6 and 7).
   await expect(page).toHaveURL(/\/acme-rockets\/project\/[A-Z]+\?first-run/);
-  await expect(page.getByText('No issues yet.')).toBeVisible();
+  await expect(page.getByText('No issues yet')).toBeVisible();
   const main = page.getByRole('main');
   await expect(main.getByRole('button', { name: /^Create issue/ })).toBeVisible();
   await expect(main.getByRole('button', { name: 'Create project' })).toBeVisible();
@@ -42,7 +42,7 @@ test('the first person to sign in creates the workspace and lands on the empty T
 
   // The session survives a reload: still signed in, same page.
   await page.reload();
-  await expect(page.getByText('No issues yet.')).toBeVisible();
+  await expect(page.getByText('No issues yet')).toBeVisible();
 });
 
 test('the link in the email signs in only when the button is pressed', async ({ page }) => {

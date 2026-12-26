@@ -1,11 +1,13 @@
 'use client';
 
+import { IconLinkOff, IconLock } from '@tabler/icons-react';
 import { SIGN_IN_EXPIRES_IN_MINUTES } from '@thrustq/shared';
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import { signInRoute } from '../lib/auth/return-to';
 import { confirmWithToken, signInConfirmMessage, tokenFromHash } from '../lib/auth/sign-in-confirm';
 import { cx } from '../lib/cx';
+import { AuthFailure, deadEndAction } from './auth-failure';
 import { AuthHeading } from './auth-heading';
 import { Button, buttonBase, buttonTones } from './button';
 
@@ -29,10 +31,7 @@ const replace = (path: string) => window.location.replace(path);
 /** Back to `[SIGNIN]`: it navigates, so it is a link that looks like the primary button, 44 px on phones. */
 function SignInLink({ children }: { children: string }) {
   return (
-    <Link
-      href={signInRoute}
-      className={cx(buttonBase, 'h-button min-h-input w-full px-12 max-lg:h-44', buttonTones.primary.enabled)}
-    >
+    <Link href={signInRoute} className={cx(buttonBase, deadEndAction, buttonTones.primary.enabled)}>
       {children}
     </Link>
   );
@@ -88,7 +87,7 @@ export function SignInConfirm({ confirm = confirmWithToken, navigate = replace }
   switch (state.kind) {
     case 'expired':
       return (
-        <div className="flex flex-col gap-24">
+        <AuthFailure icon={IconLinkOff}>
           <AuthHeading
             focusOnMount
             body={`Send a new one to sign in. A sign-in link works once, for ${SIGN_IN_EXPIRES_IN_MINUTES} minutes.`}
@@ -96,11 +95,11 @@ export function SignInConfirm({ confirm = confirmWithToken, navigate = replace }
             This link has expired
           </AuthHeading>
           <SignInLink>Send a new link</SignInLink>
-        </div>
+        </AuthFailure>
       );
     case 'invalid-link':
       return (
-        <div className="flex flex-col gap-24">
+        <AuthFailure icon={IconLinkOff}>
           <AuthHeading
             focusOnMount
             body="Open the link from the email again, or send a new one. If you copied it, copy all of it."
@@ -108,16 +107,16 @@ export function SignInConfirm({ confirm = confirmWithToken, navigate = replace }
             This link doesn't work
           </AuthHeading>
           <SignInLink>Send a new link</SignInLink>
-        </div>
+        </AuthFailure>
       );
     case 'invite-only':
       return (
-        <div className="flex flex-col gap-24">
+        <AuthFailure icon={IconLock}>
           <AuthHeading focusOnMount body="Ask someone to invite you, then sign in with the address they invited.">
             Thrustq is invite-only for now
           </AuthHeading>
           <SignInLink>Use a different email</SignInLink>
-        </div>
+        </AuthFailure>
       );
     default: {
       const pending = state.kind === 'reading' || state.pending;

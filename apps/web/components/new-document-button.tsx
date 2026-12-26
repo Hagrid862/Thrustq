@@ -8,6 +8,7 @@ import { routes } from '../lib/routes';
 import { useQuery } from '../lib/store';
 import { useConnectionGuard } from '../lib/sync/provider';
 import { Button } from './button';
+import { HeaderButton } from './header-button';
 import { DropdownMenu, type MenuItem, type MenuItems } from './menu';
 import { ProjectGlyph } from './project-icon';
 
@@ -18,6 +19,8 @@ type Props = {
   variant?: 'primary' | 'secondary';
   /** `small` beside a section's heading. */
   size?: 'default' | 'small';
+  /** In a page's header: on a phone it is its icon there, like every header action. */
+  header?: boolean;
 };
 
 function PlaceGlyph({ projectId }: { projectId: string }) {
@@ -26,7 +29,7 @@ function PlaceGlyph({ projectId }: { projectId: string }) {
 }
 
 /** "New document" (#710): makes an untitled one and opens it. Works offline. */
-export function NewDocumentButton({ workspace, places, variant = 'primary', size }: Props) {
+export function NewDocumentButton({ workspace, places, variant = 'primary', size, header }: Props) {
   const router = useRouter();
   const create = useCreateDocument();
   const { canEdit } = useConnectionGuard();
@@ -37,20 +40,22 @@ export function NewDocumentButton({ workspace, places, variant = 'primary', size
     const id = await create({ teamId, projectId });
     if (id) router.push(routes.document(workspace, id));
   };
-  const button = (onClick?: () => void) => (
-    <Button
-      variant={variant}
-      size={size}
-      icon={IconPlus}
-      // Icon only at the right edge of a phone's header: its 44 px touch target must not stick out of the window.
-      className={variant === 'primary' ? 'max-md:mr-4' : undefined}
-      aria-disabled={canEdit ? undefined : true}
-      onClick={onClick}
-    >
-      {/* In the page's header (the primary one) a phone has room for the icon only; the name stays. */}
-      <span className={variant === 'primary' ? 'max-md:sr-only' : undefined}>New document</span>
-    </Button>
-  );
+  const button = (onClick?: () => void) =>
+    header ? (
+      <HeaderButton icon={IconPlus} aria-disabled={canEdit ? undefined : true} onClick={onClick}>
+        New document
+      </HeaderButton>
+    ) : (
+      <Button
+        variant={variant}
+        size={size}
+        icon={IconPlus}
+        aria-disabled={canEdit ? undefined : true}
+        onClick={onClick}
+      >
+        New document
+      </Button>
+    );
   const [only] = open;
   if (open.length === 1 && only) return button(() => canEdit && void make(only));
 

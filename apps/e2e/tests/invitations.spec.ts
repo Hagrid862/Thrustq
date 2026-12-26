@@ -52,7 +52,7 @@ test('an owner invites someone who never used Thrustq to a project, and they see
 
   // They see the project they were invited to, and the time is up.
   await expect(them).toHaveURL(/\/acme-rockets\/project\/MAP$/);
-  await expect(them.getByRole('main').getByText('No issues yet.')).toBeVisible();
+  await expect(them.getByRole('main').getByText('No issues yet')).toBeVisible();
   const elapsedSeconds = Math.round(steps.elapsedMs / 1000);
   test.info().annotations.push({ type: 'invitation path', description: `${steps.count} steps, ${elapsedSeconds} s` });
   expect(steps.count, steps.names.join('\n')).toBeLessThanOrEqual(10);
@@ -141,7 +141,7 @@ test('an invitation link works once, for whoever signs in with it', async ({ pag
   await signInToAccept(first.page, address);
   await first.page.getByRole('button', { name: 'Accept invitation' }).click();
   await expect(first.page).toHaveURL(/\/acme-rockets\/project\/SITE$/);
-  await expect(first.page.getByRole('main').getByText('No issues yet.')).toBeVisible();
+  await expect(first.page.getByRole('main').getByText('No issues yet')).toBeVisible();
 
   // The next one finds it used up: not even an invitation to sign in for.
   const second = await newPerson(browser);

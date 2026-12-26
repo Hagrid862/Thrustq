@@ -47,10 +47,11 @@ export const scrimClass =
  * `picker/item` (components.md): the 32 px row of every list on `surface/overlay` (pickers and
  * menus), `radius/4`, `space/8` padding and gap, `type/body`. Hover `surface/overlay-hover`, pressed
  * `surface/overlay-pressed`; the active (keyboard-highlighted) row adds a 1 px `accent/focus` inner
- * outline to the hover fill, so it never depends on the tint alone. Disabled is `text/disabled`.
+ * outline to the hover fill, so it never depends on the tint alone. Disabled is `text/disabled`. A row never shrinks:
+ * in a short window the list scrolls.
  */
 export const overlayItemClass = cx(
-  'group/item flex h-menu-item max-md:h-44 cursor-default select-none items-center gap-8 rounded-8 px-8 text-body text-text-primary outline-none',
+  'group/item flex h-menu-item max-md:h-44 shrink-0 cursor-default select-none items-center gap-8 rounded-8 px-8 text-body text-text-primary outline-none',
   'not-data-disabled:hover:bg-surface-overlay-hover not-data-disabled:active:bg-surface-overlay-pressed',
   'data-highlighted:bg-surface-overlay-hover data-highlighted:outline-1 data-highlighted:outline-accent-focus data-highlighted:-outline-offset-1 data-highlighted:outline-solid',
   'data-disabled:text-text-disabled',

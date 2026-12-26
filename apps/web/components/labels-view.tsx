@@ -46,8 +46,9 @@ export function LabelsView() {
   const opener = useRef<HTMLElement | null>(null);
   const close = () => setOpen(null);
 
-  const show = (next: Open) => {
-    opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  // `from` is a row's "⋯": the menu item that had focus is gone with its menu.
+  const show = (next: Open, from?: HTMLElement | null) => {
+    opener.current = from ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null);
     setOpen(next);
   };
   const unavailable = online ? undefined : needsConnection;
@@ -152,7 +153,7 @@ type RowProps = {
   /** Anyone but a guest: makes and edits. */
   edits: boolean;
   unavailable: string | undefined;
-  show: (open: Open) => void;
+  show: (open: Open, from?: HTMLElement | null) => void;
 };
 
 function Groups({ list, ...props }: RowProps & { list: LabelList }) {
@@ -191,6 +192,7 @@ function LabelRow({ label, ...props }: RowProps & { label: SyncRow<'label'> }) {
 }
 
 function RowMenu({ label, manages, edits, unavailable, show }: RowProps & { label: SyncRow<'label'> }) {
+  const button = useRef<HTMLButtonElement>(null);
   if (!edits) return null;
   const disabled = { disabled: unavailable !== undefined, disabledReason: unavailable };
   const items: MenuItems = [
@@ -199,7 +201,7 @@ function RowMenu({ label, manages, edits, unavailable, show }: RowProps & { labe
       label: 'Edit…',
       icon: IconPencil,
       ...disabled,
-      onSelect: () => show({ dialog: 'form', target: { kind: 'edit', label } }),
+      onSelect: () => show({ dialog: 'form', target: { kind: 'edit', label } }, button.current),
     },
     ...(manages && !label.is_group
       ? [
@@ -208,7 +210,7 @@ function RowMenu({ label, manages, edits, unavailable, show }: RowProps & { labe
             label: 'Merge into…',
             icon: IconArrowMerge,
             ...disabled,
-            onSelect: () => show({ dialog: 'merge', label }),
+            onSelect: () => show({ dialog: 'merge', label }, button.current),
           },
         ]
       : []),
@@ -220,7 +222,7 @@ function RowMenu({ label, manages, edits, unavailable, show }: RowProps & { labe
             icon: IconTrash,
             tone: 'danger' as const,
             ...disabled,
-            onSelect: () => show({ dialog: 'delete', label }),
+            onSelect: () => show({ dialog: 'delete', label }, button.current),
           },
         ]
       : []),
@@ -231,7 +233,7 @@ function RowMenu({ label, manages, edits, unavailable, show }: RowProps & { labe
       label={name}
       align="end"
       items={items}
-      trigger={<IconButton icon={IconDots} label={name} aria-haspopup="menu" className="max-md:size-44" />}
+      trigger={<IconButton ref={button} icon={IconDots} label={name} aria-haspopup="menu" className="max-md:size-44" />}
     />
   );
 }

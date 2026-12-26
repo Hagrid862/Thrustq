@@ -217,11 +217,11 @@ export function InsightsView({ workspace }: { workspace: string }) {
           <section aria-label={title} className="flex flex-col gap-16 px-16 py-12">
             <div className="flex flex-wrap items-center justify-between gap-8">
               <h2 className="m-0 text-body-medium text-text-primary">{title}</h2>
-              <div className="flex flex-wrap gap-8 max-md:-ml-6">
-                <Button variant="text" size="small" onClick={() => void save('csv')}>
+              <div className="flex flex-wrap gap-8 max-md:-ml-8">
+                <Button variant="text" onClick={() => void save('csv')}>
                   Export CSV
                 </Button>
-                <Button variant="text" size="small" onClick={() => void save('png')}>
+                <Button variant="text" onClick={() => void save('png')}>
                   Export image
                 </Button>
                 {dashboards.length > 1 ? (
@@ -234,7 +234,7 @@ export function InsightsView({ workspace }: { workspace: string }) {
                       onSelect: () => addTo(dashboard),
                     }))}
                     trigger={
-                      <Button variant="secondary" size="small" aria-disabled={!canEdit || undefined}>
+                      <Button variant="secondary" aria-disabled={!canEdit || undefined}>
                         Add to dashboard
                       </Button>
                     }
@@ -243,7 +243,6 @@ export function InsightsView({ workspace }: { workspace: string }) {
                 ) : (
                   <Button
                     variant="secondary"
-                    size="small"
                     aria-disabled={!canEdit || undefined}
                     onClick={() => canEdit && addTo(dashboards[0] ?? null)}
                   >

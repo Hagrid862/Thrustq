@@ -163,7 +163,7 @@ export function TrashView({ workspace }: { workspace: string }) {
           <EmptyState kind="trash" />
         ) : (
           <div className="flex flex-col gap-8">
-            <div className="flex min-h-row flex-wrap items-center gap-8 px-16">
+            <div className="flex min-h-row flex-wrap items-center gap-8 px-16 max-md:gap-y-20">
               <Checkbox
                 className="mr-auto"
                 label={chosen.length === 0 ? 'Select all' : `${chosen.length} selected`}
@@ -183,12 +183,12 @@ export function TrashView({ workspace }: { workspace: string }) {
                 </Button>
               )}
               {isOwner && chosen.length > 0 && (
-                <Button variant="secondary" size="small" {...inert} onClick={() => setPurging({ ids: chosen })}>
+                <Button variant="danger-text" size="small" {...inert} onClick={() => setPurging({ ids: chosen })}>
                   Delete for good
                 </Button>
               )}
               {isOwner && (
-                <Button variant="secondary" size="small" {...inert} onClick={() => setPurging('all')}>
+                <Button variant="danger-text" size="small" {...inert} onClick={() => setPurging('all')}>
                   Empty trash
                 </Button>
               )}

@@ -7,7 +7,14 @@ export const tabTrack = 'inline-flex h-button shrink-0 gap-2 rounded-8 border bo
 export const tabItem =
   'touch-target relative inline-flex select-none items-center justify-center gap-6 rounded-6 text-body-medium transition-colors duration-(--motion-hover-out) ease-(--motion-hover-easing) hover:duration-(--motion-hover-in)';
 
-export const tabSelected = 'bg-surface-segment-selected text-text-primary shadow-control';
+/**
+ * Forced colors drops the fill and the shadow, so the chosen item has an outline there; it gives way to the 2 px focus
+ * ring, on a link and on a segment's label.
+ */
+export const forcedColorsSelected =
+  'forced-colors:not-focus-visible:not-has-focus-visible:outline-1 forced-colors:not-focus-visible:not-has-focus-visible:-outline-offset-1 forced-colors:not-focus-visible:not-has-focus-visible:outline-solid';
+
+export const tabSelected = `bg-surface-segment-selected text-text-primary shadow-control ${forcedColorsSelected}`;
 
 export const tabIdle = 'text-text-tertiary hover:bg-surface-chip hover:text-text-primary';
 

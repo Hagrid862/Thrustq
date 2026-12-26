@@ -197,7 +197,7 @@ export function ReactionRow({
                 mine
                   ? 'border-accent-focus bg-surface-selected text-text-primary'
                   : 'border-transparent bg-surface-chip text-text-secondary',
-                writable && !mine && 'hover:bg-surface-chip-hover',
+                writable && 'hover:bg-surface-chip-button-hover',
               )}
             >
               <span aria-hidden>{emoji}</span>

@@ -53,7 +53,10 @@ export function SegmentedControl<Value extends string>({
               tabItem,
               'has-focus-visible:outline-2 has-focus-visible:outline-accent-focus has-focus-visible:-outline-offset-2 has-focus-visible:outline-solid',
               // Icon-only segments touch: the 44 px hit area keeps its height but not its width, or it covers the neighbour.
-              iconOnly ? 'aspect-square before:max-w-full' : 'px-8',
+              iconOnly
+                ? 'aspect-square before:max-w-full'
+                : // A compact header (`ShellHeader`) shows the icons only below `xl`.
+                  'px-8 max-xl:in-data-compact:aspect-square max-xl:in-data-compact:px-0 max-xl:in-data-compact:before:max-w-full',
               option.disabled
                 ? 'text-text-disabled'
                 : checked
@@ -72,7 +75,7 @@ export function SegmentedControl<Value extends string>({
               className="sr-only"
             />
             {option.icon && <Icon as={option.icon} />}
-            {!iconOnly && option.label}
+            {!iconOnly && <span className="max-xl:in-data-compact:sr-only">{option.label}</span>}
           </label>
         );
       })}

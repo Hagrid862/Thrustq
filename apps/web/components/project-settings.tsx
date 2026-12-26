@@ -269,159 +269,164 @@ function ProjectSettingsPage({ workspaceId, project }: { workspaceId: string; pr
         }
       />
       <ShellContent>
-        <RenameForm
-          label="Project name"
-          hint="Shown in the sidebar and in lists."
-          name={project.name}
-          rename={(value) => (engine ? renameProject(engine, project.id, value) : Promise.resolve({ kind: 'failed' }))}
-          message={renameProjectMessage}
-          renamedToast="Project renamed"
-        />
-        <div className="w-480 max-w-full px-16 pb-16">
-          <Field
-            label="Prefix"
-            hint={`Starts every issue ID, like ${project.prefix}-1. It can't be changed after the project is created.`}
-          >
-            <TextInput name="prefix" readOnly value={project.prefix} spellCheck={false} />
-          </Field>
-        </div>
-
-        <section aria-labelledby="project-access-heading" className="flex flex-col gap-8 px-16 pb-16">
-          <div className="flex h-44 items-center justify-between gap-12 pt-16">
-            <h2 id="project-access-heading" className="text-section text-text-primary">
-              Access
-            </h2>
+        {/* The column of every form and detail page. */}
+        <div className="max-w-760">
+          <RenameForm
+            label="Project name"
+            hint="Shown in the sidebar and in lists."
+            name={project.name}
+            rename={(value) =>
+              engine ? renameProject(engine, project.id, value) : Promise.resolve({ kind: 'failed' })
+            }
+            message={renameProjectMessage}
+            renamedToast="Project renamed"
+          />
+          <div className="w-480 max-w-full px-16 pb-16">
+            <Field
+              label="Prefix"
+              hint={`Starts every issue ID, like ${project.prefix}-1. It can't be changed after the project is created.`}
+            >
+              <TextInput name="prefix" readOnly value={project.prefix} spellCheck={false} />
+            </Field>
           </div>
-          {triage ? (
-            <p className="text-body text-text-secondary">
-              The Triage project is always public. Everyone in {teamName} can see it.
-            </p>
-          ) : (
-            <div className="flex flex-col gap-8">
-              <div ref={accessGroup} className="flex items-center gap-12">
-                <fieldset disabled={unavailable !== null} className="min-w-0">
-                  <SegmentedControl
-                    label="Access"
-                    options={ACCESS_OPTIONS}
-                    value={project.access}
-                    onValueChange={(next) => {
-                      if (next !== project.access) setFlow({ kind: next });
-                    }}
-                  />
-                </fieldset>
-                {unavailable && (
-                  <Tooltip label={unavailable}>
-                    <p className="text-small text-text-tertiary">{unavailable}</p>
-                  </Tooltip>
-                )}
-              </div>
-              <p className="text-small text-text-tertiary">
-                {isPrivate
-                  ? 'Only the people listed below and the owners can see this project.'
-                  : `Everyone in ${teamName} can see this project.`}
-              </p>
-            </div>
-          )}
-        </section>
 
-        {isPrivate && !triage && (
-          <section aria-labelledby="project-members-heading" className="flex flex-col gap-8 px-16 pb-16">
-            <div className="flex h-44 items-center justify-between gap-12 pt-16">
-              <h2
-                ref={rows.headingRef}
-                tabIndex={-1}
-                id="project-members-heading"
-                className="text-section text-text-primary"
-              >
-                Members
+          <section aria-labelledby="project-access-heading" className="flex flex-col gap-8 px-16 pb-16">
+            <div className="flex items-center justify-between gap-12 pt-16">
+              <h2 id="project-access-heading" className="text-section text-text-primary">
+                Access
               </h2>
-              <AddMemberButton people={addable} unavailable={unavailable} onAdd={(userId) => void add(userId)} />
             </div>
-            <p className="text-small text-text-tertiary">Owners see every project without being listed.</p>
-            {members.length === 0 ? (
-              <p className="text-body text-text-tertiary">No one is listed. Only owners see this project.</p>
+            {triage ? (
+              <p className="text-body text-text-secondary">
+                The Triage project is always public. Everyone in {teamName} can see it.
+              </p>
             ) : (
-              <ul
-                aria-label="Project members"
-                onFocus={rows.onFocus}
-                onBlur={rows.onBlur}
-                className="-mx-16 flex flex-col"
-              >
-                {members.map((user) => (
-                  <SettingsMemberRow
-                    key={user.id}
-                    user={user}
-                    role={roleOf(user.id)}
-                    isYou={user.id === identity?.userId}
-                    unavailable={unavailable}
-                    onRemove={(returnFocus) =>
-                      // Counted when the dialog opens, in the local copy: what it says offline. Online, the server counts.
-                      setFlow({
-                        kind: 'remove',
-                        userId: user.id,
-                        assignedIssues: countAssigned(project.id, user.id),
-                        returnFocus,
-                      })
-                    }
-                  />
-                ))}
-              </ul>
+              <div className="flex flex-col gap-8">
+                <div ref={accessGroup} className="flex items-center gap-12">
+                  <fieldset disabled={unavailable !== null} className="min-w-0">
+                    <SegmentedControl
+                      label="Access"
+                      options={ACCESS_OPTIONS}
+                      value={project.access}
+                      onValueChange={(next) => {
+                        if (next !== project.access) setFlow({ kind: next });
+                      }}
+                    />
+                  </fieldset>
+                  {unavailable && (
+                    <Tooltip label={unavailable}>
+                      <p className="text-small text-text-tertiary">{unavailable}</p>
+                    </Tooltip>
+                  )}
+                </div>
+                <p className="text-body text-text-secondary">
+                  {isPrivate
+                    ? 'Only the people listed below and the owners can see this project.'
+                    : `Everyone in ${teamName} can see this project.`}
+                </p>
+              </div>
             )}
           </section>
-        )}
-        {!isPrivate && !triage && (
-          <p className="px-16 pb-16 text-small text-text-tertiary">
-            A public project has no member list. To take someone off it, remove them from the team or make the project
-            private.
-          </p>
-        )}
 
-        <section aria-labelledby="project-archive-heading" className="flex flex-col gap-8 px-16 pb-16">
-          <div className="flex h-44 items-center justify-between gap-12 pt-16">
-            <h2 id="project-archive-heading" className="text-section text-text-primary">
-              Archive
-            </h2>
-          </div>
-          {archived ? (
-            <div className="flex flex-col items-start gap-8">
-              <p className="text-body text-text-secondary">
-                This project is archived. It is hidden from navigation and read-only. Its issues keep their status.
-              </p>
-              <div className="flex items-center gap-12">
-                <Button aria-disabled={unavailable !== null ? true : undefined} onClick={() => void unarchive()}>
-                  Unarchive project
-                </Button>
-                {unavailable && (
-                  <Tooltip label={unavailable}>
-                    <p className="text-small text-text-tertiary">{unavailable}</p>
-                  </Tooltip>
-                )}
-              </div>
-            </div>
-          ) : triage ? (
-            <p className="text-body text-text-secondary">The Triage project can’t be archived.</p>
-          ) : (
-            <div className="flex flex-col items-start gap-8">
-              <div className="flex items-center gap-12">
-                <Button
-                  ref={archiveButton}
-                  aria-disabled={unavailable !== null ? true : undefined}
-                  onClick={() => setFlow({ kind: 'archive' })}
+          {isPrivate && !triage && (
+            <section aria-labelledby="project-members-heading" className="flex flex-col gap-8 px-16 pb-16">
+              <div className="flex items-center justify-between gap-12 pt-16">
+                <h2
+                  ref={rows.headingRef}
+                  tabIndex={-1}
+                  id="project-members-heading"
+                  className="text-section text-text-primary"
                 >
-                  Archive project
-                </Button>
-                {unavailable && (
-                  <Tooltip label={unavailable}>
-                    <p className="text-small text-text-tertiary">{unavailable}</p>
-                  </Tooltip>
-                )}
+                  Members
+                </h2>
+                <AddMemberButton people={addable} unavailable={unavailable} onAdd={(userId) => void add(userId)} />
               </div>
-              <p className="text-small text-text-tertiary">
-                Hides the project from navigation and makes it read-only. Only an owner or admin can archive it.
-              </p>
-            </div>
+              <p className="text-body text-text-secondary">Owners see every project without being listed.</p>
+              {members.length === 0 ? (
+                <p className="text-body text-text-tertiary">No one is listed. Only owners see this project.</p>
+              ) : (
+                <ul
+                  aria-label="Project members"
+                  onFocus={rows.onFocus}
+                  onBlur={rows.onBlur}
+                  className="-mx-16 flex flex-col"
+                >
+                  {members.map((user) => (
+                    <SettingsMemberRow
+                      key={user.id}
+                      user={user}
+                      role={roleOf(user.id)}
+                      isYou={user.id === identity?.userId}
+                      unavailable={unavailable}
+                      onRemove={(returnFocus) =>
+                        // Counted when the dialog opens, in the local copy: what it says offline. Online, the server counts.
+                        setFlow({
+                          kind: 'remove',
+                          userId: user.id,
+                          assignedIssues: countAssigned(project.id, user.id),
+                          returnFocus,
+                        })
+                      }
+                    />
+                  ))}
+                </ul>
+              )}
+            </section>
           )}
-        </section>
+          {!isPrivate && !triage && (
+            <p className="px-16 pb-16 text-body text-text-secondary">
+              A public project has no member list. To take someone off it, remove them from the team or make the project
+              private.
+            </p>
+          )}
+
+          <section aria-labelledby="project-archive-heading" className="flex flex-col gap-8 px-16 pb-16">
+            <div className="flex items-center justify-between gap-12 pt-16">
+              <h2 id="project-archive-heading" className="text-section text-text-primary">
+                Archive
+              </h2>
+            </div>
+            {archived ? (
+              <div className="flex flex-col items-start gap-8">
+                <p className="text-body text-text-secondary">
+                  This project is archived. It is hidden from navigation and read-only. Its issues keep their status.
+                </p>
+                <div className="flex items-center gap-12">
+                  <Button aria-disabled={unavailable !== null ? true : undefined} onClick={() => void unarchive()}>
+                    Unarchive project
+                  </Button>
+                  {unavailable && (
+                    <Tooltip label={unavailable}>
+                      <p className="text-small text-text-tertiary">{unavailable}</p>
+                    </Tooltip>
+                  )}
+                </div>
+              </div>
+            ) : triage ? (
+              <p className="text-body text-text-secondary">The Triage project can’t be archived.</p>
+            ) : (
+              <div className="flex flex-col items-start gap-8">
+                <div className="flex items-center gap-12">
+                  <Button
+                    ref={archiveButton}
+                    aria-disabled={unavailable !== null ? true : undefined}
+                    onClick={() => setFlow({ kind: 'archive' })}
+                  >
+                    Archive project
+                  </Button>
+                  {unavailable && (
+                    <Tooltip label={unavailable}>
+                      <p className="text-small text-text-tertiary">{unavailable}</p>
+                    </Tooltip>
+                  )}
+                </div>
+                <p className="text-body text-text-secondary">
+                  Hides the project from navigation and makes it read-only. Only an owner or admin can archive it.
+                </p>
+              </div>
+            )}
+          </section>
+        </div>
       </ShellContent>
 
       {flow?.kind === 'private' && (

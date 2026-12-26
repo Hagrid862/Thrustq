@@ -67,6 +67,7 @@
   --color-status-todo: var(--status-todo);
   --color-surface-bg: var(--surface-bg);
   --color-surface-chip: var(--surface-chip);
+  --color-surface-chip-button-hover: var(--surface-chip-button-hover);
   --color-surface-chip-hover: var(--surface-chip-hover);
   --color-surface-control: var(--surface-control);
   --color-surface-control-hover: var(--surface-control-hover);

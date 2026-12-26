@@ -58,7 +58,7 @@ export function SuggestionList({ id, label, items, active, onActiveChange, onPic
           ref={index === active ? (element) => element?.scrollIntoView?.({ block: 'nearest' }) : undefined}
           onMouseMove={() => index !== active && onActiveChange(index)}
           onClick={() => onPick(index)}
-          className={cx(overlayItemClass, 'shrink-0')}
+          className={overlayItemClass}
         >
           {item.leading && (
             <span aria-hidden className="grid size-16 shrink-0 place-items-center">

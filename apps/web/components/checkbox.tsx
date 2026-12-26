@@ -76,6 +76,9 @@ export function Checkbox({ label, description, className, id, 'aria-describedby'
       descriptionId={descriptionId}
       controlId={controlId}
       className={className}
+      // On a phone the 20 px line takes a 44 px hit area. A stack of boxes keeps its lines 44 px apart (`max-md:gap-24`),
+      // so the areas don't overlap.
+      labelClassName="touch-target"
       control={
         <>
           <input

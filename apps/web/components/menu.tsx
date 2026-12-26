@@ -291,7 +291,7 @@ function MenuGroup({ section, divider }: { section: MenuSection; divider: boolea
       {divider && <BaseMenu.Separator className="-mx-4 my-4 h-px shrink-0 bg-border-default" />}
       {section.label ? (
         <BaseMenu.Group className="flex flex-col">
-          <BaseMenu.GroupLabel className="flex h-28 items-center px-8 text-small-medium text-text-tertiary">
+          <BaseMenu.GroupLabel className="flex h-28 shrink-0 items-center px-8 text-small-medium text-text-tertiary">
             {section.label}
           </BaseMenu.GroupLabel>
           {rows}

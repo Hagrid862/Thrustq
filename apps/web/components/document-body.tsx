@@ -47,6 +47,7 @@ import { DocumentIconPicker } from './document-icon-picker';
 import { DocumentRows } from './document-rows';
 import { EditableTitle } from './editable-title';
 import { FavoriteButton } from './favorite-button';
+import { headerCrumb, headerCrumbSlash } from './header-link';
 import { IconButton } from './icon-button';
 import { TextConflict } from './issue-description-conflict';
 import { DropdownMenu, type MenuItems } from './menu';
@@ -185,20 +186,21 @@ export function DocumentBody({ workspace, document }: { workspace: string; docum
     <>
       <ShellHeader
         breadcrumb={
-          <nav
-            aria-label="Breadcrumb"
-            className="flex min-w-0 items-center gap-8 text-header-title text-text-secondary"
-          >
-            <Link href={routes.documents(workspace)} className="shrink-0 hover:text-text-primary">
+          <nav aria-label="Breadcrumb" className="flex min-w-0 items-baseline text-header-title">
+            <Link href={routes.documents(workspace)} className={cx(headerCrumb, 'shrink-0')}>
               Documents
             </Link>
-            <span aria-hidden>/</span>
+            <span aria-hidden className={headerCrumbSlash}>
+              /
+            </span>
             {ancestors.map((above) => (
-              <span key={above.id} className="flex min-w-0 items-center gap-8 max-md:hidden">
-                <Link href={routes.document(workspace, above.id)} className="truncate hover:text-text-primary">
+              <span key={above.id} className="flex min-w-0 items-baseline max-md:hidden">
+                <Link href={routes.document(workspace, above.id)} className={headerCrumb}>
                   {above.title}
                 </Link>
-                <span aria-hidden>/</span>
+                <span aria-hidden className={headerCrumbSlash}>
+                  /
+                </span>
               </span>
             ))}
             <span aria-current="page" className="min-w-0 truncate text-text-primary md:max-w-[50%] md:shrink-0">

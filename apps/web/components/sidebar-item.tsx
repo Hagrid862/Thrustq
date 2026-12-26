@@ -6,6 +6,7 @@ import type { ShortcutId } from '../lib/shortcuts/definitions';
 import { useAriaKeyShortcuts } from '../lib/shortcuts/hooks';
 import { Icon } from './icon';
 import { ShortcutKeys } from './shortcut-keys';
+import { forcedColorsSelected } from './tabs';
 import { Tooltip } from './tooltip';
 
 type Common = {
@@ -88,7 +89,10 @@ export function SidebarItem({
   const classes = cx(
     sidebarRow,
     selected
-      ? 'bg-surface-raised font-medium text-text-primary shadow-control focus-visible:outline-2 focus-visible:-outline-offset-2'
+      ? cx(
+          'bg-surface-raised font-medium text-text-primary shadow-control focus-visible:outline-2 focus-visible:-outline-offset-2',
+          forcedColorsSelected,
+        )
       : 'group/sidebar-item text-text-secondary hover:bg-surface-chip',
     indent && 'ml-16',
     className,

@@ -37,7 +37,7 @@ export function AddMemberButton({
   if (unavailable) {
     return (
       <Tooltip label={unavailable}>
-        <Button size="small" icon={IconPlus} aria-disabled aria-haspopup="listbox">
+        <Button icon={IconPlus} aria-disabled aria-haspopup="listbox">
           Add member
         </Button>
       </Tooltip>
@@ -52,11 +52,7 @@ export function AddMemberButton({
       onValueChange={(value) => {
         if (value) onAdd(value);
       }}
-      trigger={
-        <Button size="small" icon={IconPlus}>
-          Add member
-        </Button>
-      }
+      trigger={<Button icon={IconPlus}>Add member</Button>}
     />
   );
 }

@@ -114,7 +114,7 @@ function Properties({ display, kind, layout }: Props) {
               'focus-visible:outline-2 focus-visible:outline-accent-focus focus-visible:outline-solid',
               // On is the chip with a check, off has no fill: never the fill alone.
               visible[property]
-                ? 'bg-surface-chip text-text-primary'
+                ? 'bg-surface-chip text-text-primary hover:bg-surface-chip-button-hover'
                 : 'text-text-tertiary hover:bg-surface-chip-hover',
             )}
           >
@@ -245,7 +245,7 @@ export function DisplayButton({ display, kind, layout, onLayoutChange }: Props) 
           )}
         >
           {/* Narrow headers have the icon only, as the Filter button does (#447). */}
-          <span className="max-md:sr-only">Display</span>
+          <span className="max-md:sr-only max-xl:in-data-compact:sr-only">Display</span>
         </Button>
       }
     >

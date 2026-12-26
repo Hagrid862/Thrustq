@@ -208,7 +208,7 @@ function TeamSettingsPage({
             renamedToast="Team renamed"
           />
           <section aria-labelledby="team-members-heading" className="flex flex-col gap-8 px-16 pb-16">
-            <div className="flex h-44 items-center justify-between gap-12 pt-16">
+            <div className="flex items-center justify-between gap-12 pt-16">
               <h2
                 ref={rows.headingRef}
                 tabIndex={-1}

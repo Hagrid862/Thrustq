@@ -19,7 +19,7 @@
 
 **Rule:** `border/input` is **never used on `surface/selected` or `surface/hover`** (2.84 and 2.98 in light mode). Inputs don't sit inside selected or hovered rows.
 
-Borders and shadow rings on cards, chips and buttons are below 3:1 and aren't failures: the text carries the meaning, not the edge. In forced-colors mode shadows are dropped and the transparent 1 px border of a card or control draws the edge.
+Borders and shadow rings on cards, chips and buttons are below 3:1 and aren't failures: the text carries the meaning, not the edge. In forced-colors mode shadows are dropped and the transparent 1 px border of a card or control draws the edge. Forced colors also drops fills and shadows, so the current sidebar row, tab and segment get a 1 px outline there (the 2 px focus ring takes its place on focus), and a switch gets a border and a system-colored knob (`Highlight` when on).
 
 **Filters panel (#24):** a labelled `complementary` region, "Filters". The toggle has `aria-pressed` and its badge is part of its name ("Filter, 3 active"). Section headers are buttons with `aria-expanded` (`Enter` / `Space`); options are checkboxes (`Space`). `Tab` moves through headers and open options; `Esc` closes the panel and returns focus to the toggle. Contrast checked by script in both modes: no failures.
 
@@ -77,7 +77,7 @@ WCAG 2.1.4 (Character Key Shortcuts): the workspace menu has **Keyboard shortcut
 ## Feedback
 
 - **Toast:** `role="status"` in a polite live region, the same text as shown. Both regions carry `aria-live` as well, so a modal dialog does not hide them. Only a rollback that needs action uses `role="alert"`. Timer pauses on hover and focus; the action button is reachable with `Tab` while the toast shows. A rollback names the issue (WEB-42) and the reason.
-- **Dialog:** `role="alertdialog"` for the destructive confirm, `role="dialog"` otherwise, `aria-modal="true"`, labelled by the title and described by the body. The `overlay/scrim` behind it is decorative and inert; a click on it does not confirm anything. Focus is trapped, starts on the least destructive button (Cancel) in the destructive dialog, and returns to the trigger on close. `Esc` cancels.
+- **Dialog:** `role="alertdialog"` for the destructive confirm, `role="dialog"` otherwise, `aria-modal="true"`, labelled by the title and described by the body. The `overlay/scrim` behind it is decorative and inert; a click on it does not confirm anything. Focus is trapped, starts on the least destructive button (Cancel) in the destructive dialog, and returns to the trigger on close (a dialog opened from a row's menu returns it to the row's "⋯"). `Esc` cancels. In a form dialog a refused submit scrolls the first problem into view.
 - **Tooltip:** `role="tooltip"` linked with `aria-describedby`; the shortcut is also exposed with `aria-keyshortcuts` on the control. It appears on keyboard focus, is dismissible with `Esc` and stays while hovered (WCAG 1.4.13).
 - **Skeleton:** the list has `aria-busy="true"`, the bars are `aria-hidden`; nothing is announced. With reduced motion there is no shimmer: the bars are static.
 - **Toast position:** bottom-right, so it never covers the sidebar footer and the sync indicator.
@@ -162,7 +162,7 @@ With `prefers-reduced-motion` (web) or Reduce Motion (native): every animation b
 | Phone web | Rows 44 high (layout rule); buttons get a 44 px hit area. |
 | Desktop web, macOS | Dense sizes from the tokens (28 px controls, 36 px rows); keyboard is the primary input. |
 
-In code, phone web gets the 44 px hit area from the `touch-target` utility (`apps/web/app/globals.css`, below 768 px only): a transparent box centered on the control, so its visual size does not change. `Button` and `IconButton` have it; other small controls (row cells, filter chips, the breadcrumb's team link) add it or pad their own box. An ancestor with `overflow` shorter than 44 px clips the box. Check it in a browser at 390 px (the phone-width item of the checklist below): measure each control and its `::before`.
+In code, phone web gets the 44 px hit area from the `touch-target` utility (`apps/web/app/globals.css`, below 768 px only): a transparent box centered on the control, so its visual size does not change. `Button` and `IconButton` have it; other small controls (row cells, filter chips, the breadcrumb's team link) add it or pad their own box. An ancestor with `overflow` shorter than 44 px clips the box. Check it in a browser at 390 px (the phone-width item of the checklist below): measure each control and its `::before`. A checkbox row has it too; a stack of them keeps its lines 44 px apart.
 
 ## Screen readers
 

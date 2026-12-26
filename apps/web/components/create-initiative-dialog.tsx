@@ -11,6 +11,8 @@ import { mutationOutcome } from '../lib/project/overview';
 import { useConnectionGuard, useSyncEngine, useSyncIdentity } from '../lib/sync/provider';
 import { useNeedsConnectionText } from '../lib/sync/use-needs-connection-text';
 import { toast } from '../lib/toast';
+import { useReturnFocus } from '../lib/use-return-focus';
+import { useShowProblem } from '../lib/use-show-problem';
 import { Button } from './button';
 import { Field } from './field';
 import { levelThree, modalMotion, scrimClass } from './overlay';
@@ -35,6 +37,7 @@ export type CreateInitiativeDialogProps = {
 export function CreateInitiativeDialog({ open, onOpenChange, onCreated, parentId }: CreateInitiativeDialogProps) {
   // Set by the form while a running mutation holds the dialog open.
   const locked = useRef(false);
+  const returnFocus = useReturnFocus(open);
   return (
     <Dialog.Root
       open={open}
@@ -48,6 +51,7 @@ export function CreateInitiativeDialog({ open, onOpenChange, onCreated, parentId
         <Dialog.Backdrop className={scrimClass} />
         <Dialog.Popup
           aria-modal="true"
+          finalFocus={returnFocus}
           className={cx(
             levelThree,
             modalMotion,
@@ -85,6 +89,8 @@ function Form({
   const [pending, setPending] = useState(false);
   // The state updates after the render; the ref stops a second submit in the same tick.
   const sending = useRef(false);
+  const fields = useRef<HTMLDivElement>(null);
+  const showProblem = useShowProblem(fields);
 
   const lostConnection = pending && !online;
   const unavailable = !online && !pending;
@@ -110,6 +116,7 @@ function Form({
     if (sending.current || unavailable) return;
     if (!nameSchema.safeParse(name).success) {
       setError(name.trim() === '' ? 'Enter a name.' : 'Use 80 characters or fewer.');
+      showProblem();
       return;
     }
     // A year still being typed reads as `0027`.
@@ -147,7 +154,7 @@ function Form({
         {parentId ? 'New sub-initiative' : 'New initiative'}
       </Dialog.Title>
       {/* Only this part scrolls, so Cancel and the submit stay in sight. The side padding keeps the focus rings whole. */}
-      <div className="relative -mx-16 mt-8 min-h-0 overflow-y-auto px-16 pb-4">
+      <div ref={fields} className="relative -mx-16 mt-8 min-h-0 scroll-py-4 overflow-y-auto px-16 pb-4">
         <Dialog.Description className="m-0 text-reading text-text-secondary">
           A goal that groups projects. Every member of the workspace sees it.
         </Dialog.Description>

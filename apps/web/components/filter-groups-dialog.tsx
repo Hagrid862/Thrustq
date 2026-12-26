@@ -145,7 +145,7 @@ function RowValues({
         addContent(text);
       }}
       label={`${fieldName} values`}
-      className="relative flex max-h-[min(320px,60dvh)] w-240 flex-col overflow-y-auto p-4"
+      className="flex max-h-[min(320px,60dvh,var(--available-height))]! w-240 flex-col p-4"
       trigger={
         <button
           type="button"
@@ -398,7 +398,8 @@ export function FilterGroupsDialog({ open, ...props }: Props) {
   return (
     <Dialog.Root open={open} onOpenChange={props.onOpenChange} disablePointerDismissal>
       <Dialog.Portal>
-        <Dialog.Backdrop className={scrimClass} />
+        {/* `forceRender`: opened over a drawer or another dialog, it still dims what is under it. */}
+        <Dialog.Backdrop forceRender className={scrimClass} />
         <Dialog.Popup
           aria-modal="true"
           className={cx(

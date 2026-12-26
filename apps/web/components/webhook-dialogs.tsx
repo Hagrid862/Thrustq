@@ -8,6 +8,7 @@ import { cx } from '../lib/cx';
 import { copyText } from '../lib/invitation/invite';
 import { useTeams } from '../lib/store';
 import { toast } from '../lib/toast';
+import { useShowProblem } from '../lib/use-show-problem';
 import {
   CHAT_URL_HINTS,
   createWebhook,
@@ -209,6 +210,16 @@ function WebhookForm({
   const [note, setNote] = useState<string | undefined>();
   const [busy, setBusy] = useState(false);
   const urlField = useRef<HTMLInputElement>(null);
+  const fields = useRef<HTMLDivElement>(null);
+  const showProblem = useShowProblem(fields);
+  const teamField = useRef<HTMLDivElement>(null);
+  // Set when the person picks "One team": the select appears under the fold, with a team already chosen.
+  const showTeam = useRef(false);
+  useEffect(() => {
+    if (scope !== 'team' || !showTeam.current) return;
+    showTeam.current = false;
+    teamField.current?.scrollIntoView?.({ block: 'nearest' });
+  }, [scope]);
   const running = useRef(false);
 
   const chosenTeam = teams.find((team) => team.id === teamId)?.id ?? teams[0]?.id ?? teamId;
@@ -228,10 +239,12 @@ function WebhookForm({
     if (!trimmed && !keepUrl) {
       setUrlError('Enter the address that should receive the requests.');
       urlField.current?.focus();
+      showProblem();
       return;
     }
     if (events.length === 0) {
       setEventsError('Choose at least one event.');
+      showProblem();
       return;
     }
     if (scope === 'team' && !chosenTeam) {
@@ -260,6 +273,7 @@ function WebhookForm({
       if (answer.trouble.kind === 'invalid-url') {
         setUrlError(answer.trouble.message);
         urlField.current?.focus();
+        showProblem();
         return;
       }
       setNote(troubleText(answer.trouble, editing ? 'save the webhook' : 'make the webhook'));
@@ -280,7 +294,10 @@ function WebhookForm({
         {editing ? 'Edit webhook' : 'Create webhook'}
       </Dialog.Title>
       {/* Only this part scrolls, so Cancel and the submit stay in sight. The side padding keeps the focus rings whole. */}
-      <div className="relative -mx-16 mt-8 flex min-h-0 flex-col gap-16 overflow-y-auto px-16 pb-4">
+      <div
+        ref={fields}
+        className="relative -mx-16 mt-8 flex min-h-0 scroll-py-4 flex-col gap-16 overflow-y-auto px-16 pb-4"
+      >
         <Dialog.Description className="m-0 text-reading text-text-secondary">
           {chat
             ? 'Thrustq posts a short message to the channel when something happens. Everyone in the channel reads it.'
@@ -327,7 +344,7 @@ function WebhookForm({
         <fieldset className="m-0 flex min-w-0 flex-col gap-8 border-0 p-0">
           <legend className="mb-6 p-0 text-small-medium text-text-secondary">Events</legend>
           {EVENT_GROUPS.map((group) => (
-            <fieldset key={group} className="m-0 flex min-w-0 flex-col gap-8 border-0 p-0">
+            <fieldset key={group} className="m-0 flex min-w-0 flex-col gap-8 border-0 p-0 max-md:gap-24">
               <legend className="mb-6 p-0 text-small text-text-tertiary">{group}</legend>
               {EVENT_CHOICES.filter((choice) => choice.group === group).map((choice) => (
                 <Checkbox
@@ -352,13 +369,18 @@ function WebhookForm({
             label="Send"
             options={SCOPE_OPTIONS}
             value={scope}
-            onValueChange={setScope}
+            onValueChange={(next) => {
+              showTeam.current = next === 'team';
+              setScope(next);
+            }}
             className="self-start"
           />
           {scope === 'team' && (
-            <Field label="Team">
-              <TeamSelect teams={teams} value={chosenTeam} onChange={setTeamId} disabled={busy} />
-            </Field>
+            <div ref={teamField}>
+              <Field label="Team">
+                <TeamSelect teams={teams} value={chosenTeam} onChange={setTeamId} disabled={busy} />
+              </Field>
+            </div>
           )}
         </div>
         {chat && (

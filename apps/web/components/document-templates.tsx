@@ -194,7 +194,7 @@ export function DocumentTemplatesDialog({ onClose }: { onClose: () => void }) {
             </Button>
             <Button
               size="small"
-              variant="text"
+              variant="danger-text"
               aria-label={`Delete ${template.name}`}
               aria-disabled={online ? undefined : true}
               onClick={() => online && setDeleting(template.id)}

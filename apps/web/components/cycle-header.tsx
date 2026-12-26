@@ -43,14 +43,14 @@ type Props = {
 /**
  * "Team / Cycles / Cycle 5" with the cycle's dates ("Dec 14 – Dec 27", "Current" while it runs) and its progress after
  * it (#427, layout.md, header contents). It is the page's `h1`: the team links to its list, "Cycles" to the cycles
- * page, the cycle is the page itself. One flex row, like a project's breadcrumb, so on a narrow header the names shorten
- * and the dates and the progress keep their place; the dates leave below `md`, where the header is 48 px of buttons.
+ * page, the cycle is the page itself. One flex row, like a project's breadcrumb, so on a narrow header the names shorten.
+ * Below `xl` the dates, "Current" and the progress are for screen readers only, so the names have the header's room.
  */
 export function CycleBreadcrumb({ workspace, team, cycle }: Props) {
   const today = todayOf(useNow());
   const current = cycleStage(cycle, today) === 'current';
   const link =
-    '-mx-4 min-w-0 truncate rounded-4 px-4 text-text-tertiary -outline-offset-2 hover:text-text-secondary max-md:-mx-6 max-md:-my-12 max-md:px-6 max-md:py-12';
+    '-mx-4 -my-2 min-w-0 truncate rounded-4 px-4 py-2 text-text-tertiary -outline-offset-2 hover:text-text-secondary max-md:-mx-6 max-md:-my-12 max-md:px-6 max-md:py-12';
   const divider = 'shrink-0 px-6 text-text-tertiary';
   // With cycles turned off the sidebar has no "Cycles", so this link is the only way to the past ones and stays at
   // every width; the cycle's name goes under it when they don't fit on one line.
@@ -89,11 +89,11 @@ export function CycleBreadcrumb({ workspace, team, cycle }: Props) {
         {cycleLabel(cycle)}
       </span>
       <span className="sr-only">, </span>
-      <span className="ml-8 shrink-0 text-small text-text-tertiary max-md:hidden">{cycleRange(cycle, today)}</span>
-      <span className="sr-only md:hidden">{cycleRange(cycle, today)}</span>
+      <span className="ml-8 shrink-0 text-small text-text-tertiary max-xl:hidden">{cycleRange(cycle, today)}</span>
+      <span className="sr-only xl:hidden">{cycleRange(cycle, today)}</span>
       {current && (
         <>
-          <span aria-hidden className="ml-8 shrink-0 text-small text-accent-text max-md:hidden">
+          <span aria-hidden className="ml-8 shrink-0 text-small text-accent-text max-xl:hidden">
             Current
           </span>
           <span className="sr-only">, Current</span>
@@ -101,10 +101,7 @@ export function CycleBreadcrumb({ workspace, team, cycle }: Props) {
       )}
       <CycleProgress
         cycleId={cycle.id}
-        className={cx(
-          'ml-8 shrink-0 text-small text-text-tertiary tabular-nums max-[22.5rem]:hidden',
-          off && 'max-md:hidden',
-        )}
+        className="ml-8 shrink-0 text-small text-text-tertiary tabular-nums max-xl:hidden"
       />
     </span>
   );

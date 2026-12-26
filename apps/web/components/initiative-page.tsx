@@ -119,7 +119,7 @@ function Initiative({
               <>
                 <Link
                   href={routes.initiative(workspace, parent.id)}
-                  className="-mx-4 min-w-0 max-w-200 truncate rounded-4 px-4 text-text-tertiary -outline-offset-2 hover:text-text-secondary max-md:hidden"
+                  className="-mx-4 -my-2 min-w-0 max-w-200 truncate rounded-4 px-4 py-2 text-text-tertiary -outline-offset-2 hover:text-text-secondary max-md:hidden"
                 >
                   {parent.name}
                 </Link>
@@ -244,7 +244,6 @@ function SubInitiatives({
         </h2>
         {!deepest && (
           <Button
-            size="small"
             aria-haspopup="dialog"
             aria-disabled={unavailable ? true : undefined}
             onClick={() => {

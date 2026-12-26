@@ -31,8 +31,6 @@ export function NewDocumentButton({ workspace, places, variant = 'primary' }: Pr
   const button = (onClick?: () => void) => (
     <Button
       variant={variant}
-      // The primary one is in the page's header, the other inline in a section.
-      size={variant === 'primary' ? 'default' : 'small'}
       icon={IconPlus}
       // Icon only at the right edge of a phone's header: its 44 px touch target must not stick out of the window.
       className={variant === 'primary' ? 'max-md:mr-4' : undefined}

@@ -187,8 +187,15 @@ export function IssueHeaderRow({ issueId, issueKey, workspace }: Props) {
           {subscription.subscribed ? 'Unsubscribe' : 'Subscribe'}
         </Button>
       )}
-      <Button variant="secondary" size="small" icon={IconSparkles} onClick={() => copy?.copyPrompt()}>
-        Copy prompt
+      {/* Below 384 px it is its icon, or "More" wraps to a line of its own. */}
+      <Button
+        variant="secondary"
+        size="small"
+        icon={IconSparkles}
+        className="max-[24rem]:w-24 max-[24rem]:gap-0 max-[24rem]:px-0"
+        onClick={() => copy?.copyPrompt()}
+      >
+        <span className="max-[24rem]:sr-only">Copy prompt</span>
       </Button>
       <DropdownMenu
         label="Issue actions"

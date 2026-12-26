@@ -39,6 +39,7 @@ type BreadcrumbProps = {
  *
  * One flex row inside the `h1`, so on a narrow header the names shorten (each with an ellipsis, the team's first: the
  * project is the page) and the lock and the progress keep their place: the `h1`'s own `truncate` would cut the end of the line, which is the progress.
+ * Below `xl` the progress is for screen readers only, so the names have the header's room.
  *
  * Below `md` the team's link is positioned, so what follows it can't cover part of its touch target when the header has
  * squeezed it to its narrowest (WCAG 2.5.8).
@@ -50,7 +51,7 @@ export function ProjectBreadcrumb({ workspace, team, project }: BreadcrumbProps)
         <>
           <Link
             href={routes.team(workspace, team.id)}
-            className="-mx-4 min-w-40 shrink-9999 truncate rounded-4 px-4 text-text-tertiary -outline-offset-2 hover:text-text-secondary max-md:relative max-md:-mx-6 max-md:-my-12 max-md:px-6 max-md:py-12"
+            className="-mx-4 -my-2 min-w-40 shrink-9999 truncate rounded-4 px-4 py-2 text-text-tertiary -outline-offset-2 hover:text-text-secondary max-md:relative max-md:-mx-6 max-md:-my-12 max-md:px-6 max-md:py-12"
           >
             {team.name}
           </Link>
@@ -81,7 +82,7 @@ function ProjectProgress({ projectId }: { projectId: string }) {
   if (progress.total === 0) return null;
   return (
     <>
-      <span aria-hidden className="ml-8 shrink-0 text-small text-text-tertiary tabular-nums">
+      <span aria-hidden className="ml-8 shrink-0 text-small text-text-tertiary tabular-nums max-xl:hidden">
         {projectProgressText(progress)}
       </span>
       <span className="sr-only">, {projectProgressLabel(progress)}</span>

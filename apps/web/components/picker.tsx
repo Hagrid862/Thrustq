@@ -255,7 +255,7 @@ export function Picker(props: PickerProps) {
     : [props.value !== undefined ? props.value : singleState];
 
   const list = (
-    <Combobox.List aria-label={label} className="max-h-320 scroll-py-4 overflow-y-auto empty:hidden">
+    <Combobox.List aria-label={label} className="max-h-320 min-h-0 scroll-py-4 overflow-y-auto empty:hidden">
       {sections.map((section, index) => (
         <Combobox.Group key={section.id} className="flex flex-col">
           {index > 0 && <Combobox.Separator className="-mx-4 my-4 h-px bg-border-default" />}
@@ -403,7 +403,8 @@ export function Picker(props: PickerProps) {
             aria-label={label}
             initialFocus={inputRef}
             finalFocus={finalFocus}
-            className={cx(overlaySurface, overlayMotion, 'flex w-240 flex-col p-4')}
+            // No taller than the room beside the trigger: the list gives up height and scrolls.
+            className={cx(overlaySurface, overlayMotion, 'flex max-h-(--available-height) w-240 flex-col p-4')}
           >
             {combobox}
           </Popover.Popup>

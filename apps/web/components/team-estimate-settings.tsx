@@ -68,7 +68,7 @@ export function TeamEstimateSettings({ teamId }: { teamId: string }) {
 
   return (
     <section aria-labelledby={headingId} className="flex flex-col gap-12 px-16 pb-16">
-      <div className="flex h-44 items-center pt-16">
+      <div className="-mb-4 flex items-center pt-16">
         <h2 id={headingId} className="text-section text-text-primary">
           Estimates
         </h2>

@@ -149,7 +149,8 @@ function RefusedChangeDialog({ change, focusAfter, onClose }: DialogProps) {
       disablePointerDismissal
     >
       <Dialog.Portal>
-        <Dialog.Backdrop className={scrimClass} />
+        {/* `forceRender`: opened over a drawer or another dialog, it still dims what is under it. */}
+        <Dialog.Backdrop forceRender className={scrimClass} />
         <Dialog.Popup
           aria-modal="true"
           initialFocus={closeRef}
@@ -161,7 +162,7 @@ function RefusedChangeDialog({ change, focusAfter, onClose }: DialogProps) {
             aria-label="Changes"
             // biome-ignore lint/a11y/noNoninteractiveTabindex: a scrolling region needs the keyboard
             tabIndex={0}
-            className="flex min-h-0 flex-col gap-16 overflow-y-auto px-16 py-8"
+            className="flex min-h-0 scroll-py-4 flex-col gap-16 overflow-y-auto px-16 py-8"
           >
             <Dialog.Description className="text-reading text-text-secondary">
               The server won’t accept this change, so nothing after it has been sent. Copy any text you want to keep,

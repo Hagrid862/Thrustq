@@ -84,6 +84,31 @@ function setup({
 const dialog = () => screen.queryByRole('dialog', { name: 'Create issue' });
 const chipName = () => screen.getByRole('button', { name: /^Project:/ }).getAttribute('aria-label');
 
+describe('focus on close', () => {
+  const opener = () => screen.getByRole('button', { name: 'Create issue button' });
+  afterEach(() => {
+    cleanup();
+    window.sessionStorage.clear();
+    vi.clearAllMocks();
+  });
+
+  it('goes back to what opened the form, on Esc', async () => {
+    const { user } = setup();
+    await user.click(opener());
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(document.activeElement).toBe(opener()));
+  });
+
+  it('goes back there after the discard question too', async () => {
+    const { user } = setup();
+    await user.click(opener());
+    await user.keyboard('Half an idea{Escape}');
+    await user.click(await screen.findByRole('button', { name: 'Discard issue' }));
+    await waitFor(() => expect(dialog()).toBeNull());
+    await waitFor(() => expect(document.activeElement).toBe(opener()));
+  });
+});
+
 describe('openProjectPrefix', () => {
   it('reads the project from a project page or an issue address', () => {
     expect(openProjectPrefix('/acme/project/WEB', 'acme')).toBe('WEB');

@@ -149,7 +149,7 @@ export function ProjectsPage({ workspace }: { workspace: string }) {
               label="Show archived"
               checked={filters.archived}
               onChange={(event) => set({ archived: event.target.checked })}
-              className="pb-6"
+              className="pb-6 max-md:w-full max-md:pt-6"
             />
           </div>
 

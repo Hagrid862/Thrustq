@@ -197,9 +197,6 @@ function Description({ cycle, unsaved }: { cycle: SyncRow<'cycle'>; unsaved: Ref
         {manages && draft === null && (
           <Button
             ref={editButton}
-            size="small"
-            variant="text"
-            className="-mr-8"
             aria-label="Edit description"
             onClick={() => {
               setBase(shown);
@@ -223,10 +220,10 @@ function Description({ cycle, unsaved }: { cycle: SyncRow<'cycle'>; unsaved: Ref
             onSubmit={() => void save()}
           />
           <div className="flex flex-wrap items-center gap-8">
-            <Button size="small" aria-disabled={saving || unavailable ? true : undefined} onClick={() => void save()}>
+            <Button aria-disabled={saving || unavailable ? true : undefined} onClick={() => void save()}>
               Save description
             </Button>
-            <Button size="small" variant="text" onClick={close}>
+            <Button variant="text" onClick={close}>
               Cancel
             </Button>
             {unavailable && <p className="text-small text-text-tertiary">{unavailable}</p>}

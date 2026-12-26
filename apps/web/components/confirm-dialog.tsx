@@ -133,7 +133,8 @@ export function ConfirmDialog({
     >
       {trigger && <Parts.Trigger render={trigger} />}
       <Parts.Portal>
-        <Parts.Backdrop className={scrimClass} />
+        {/* `forceRender`: opened over a drawer or another dialog, it still dims what is under it. */}
+        <Parts.Backdrop forceRender className={scrimClass} />
         <Parts.Popup
           // Base UI makes the rest of the page inert but leaves `aria-modal` out; accessibility.md asks for it.
           aria-modal="true"

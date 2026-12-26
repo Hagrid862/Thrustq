@@ -129,12 +129,12 @@ function Files({ workspaceId }: { workspaceId: string }) {
   const [shown, setShown] = useState(false);
   const headingId = useId();
   return (
-    <section aria-labelledby={headingId} className="flex w-480 max-w-full flex-col gap-12 p-16 pt-8">
-      <div className="flex flex-col gap-4">
+    <section aria-labelledby={headingId} className="flex w-480 max-w-full flex-col gap-12 p-16">
+      <div className="flex flex-col gap-8">
         <h2 id={headingId} className="m-0 text-section text-text-primary">
           Files
         </h2>
-        <p className="m-0 text-small text-text-secondary">
+        <p className="m-0 text-body text-text-secondary">
           Everything attached to issues and documents, with the ones no text links to any more.
         </p>
       </div>
@@ -186,12 +186,12 @@ function ExportData({ workspaceId, exportData }: { workspaceId: string; exportDa
   );
 
   return (
-    <section aria-labelledby={headingId} className="flex w-480 max-w-full flex-col gap-12 p-16 pt-8">
-      <div className="flex flex-col gap-4">
+    <section aria-labelledby={headingId} className="flex w-480 max-w-full flex-col gap-12 p-16">
+      <div className="flex flex-col gap-8">
         <h2 id={headingId} className="m-0 text-section text-text-primary">
           Export data
         </h2>
-        <p className="m-0 text-small text-text-secondary">
+        <p className="m-0 text-body text-text-secondary">
           Download everything in the workspace as one JSON file: people, teams, projects, labels, templates, every issue
           with its comments and Activity, and the attached files.
         </p>

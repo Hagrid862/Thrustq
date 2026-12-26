@@ -78,6 +78,7 @@ import {
 import { toast } from '../lib/toast';
 import { useKeptForm } from '../lib/use-kept-form';
 import { mentionPeopleOf } from '../lib/use-mention-people';
+import { useReturnFocus } from '../lib/use-return-focus';
 import { assigneeOfValue, assigneeSections } from './assignee-picker';
 import { Avatar } from './avatar';
 import { Button } from './button';
@@ -162,6 +163,7 @@ export function CreateIssueDialog({ open, onOpenChange, initial, restored, onOpe
   /** A project was picked, not `Esc`: the collapsed form's focus goes back to the title, where `Enter` creates. */
   const projectPicked = useRef(false);
   const titleId = useId();
+  const returnFocus = useReturnFocus(open);
 
   const project = useRow('project', draft.projectId);
   const assignee = useUser(draft.assigneeId);
@@ -502,6 +504,7 @@ export function CreateIssueDialog({ open, onOpenChange, initial, restored, onOpe
         <Dialog.Portal>
           <Dialog.Backdrop className={scrimClass} />
           <Dialog.Popup
+            finalFocus={returnFocus}
             // Base UI makes the rest of the page inert but leaves `aria-modal` out; accessibility.md asks for it.
             aria-modal="true"
             initialFocus={titleRef}
@@ -789,21 +792,15 @@ export function CreateIssueDialog({ open, onOpenChange, initial, restored, onOpe
                   />
                 )}
                 {!expanded && (
-                  <Button variant="text" size="small" shortcut="add-details" onClick={expand}>
+                  <Button variant="text" shortcut="add-details" onClick={expand}>
                     Add details
                   </Button>
                 )}
                 {expanded && attach && canEdit && (
-                  <IconButton
-                    size="small"
-                    icon={IconPaperclip}
-                    label="Attach a file"
-                    onClick={() => files.current?.choose()}
-                  />
+                  <IconButton icon={IconPaperclip} label="Attach a file" onClick={() => files.current?.choose()} />
                 )}
                 <Button
                   variant="primary"
-                  size="small"
                   shortcut={expanded ? 'submit' : 'create-from-title'}
                   aria-disabled={inert ? true : undefined}
                   aria-describedby={canEdit ? undefined : cannotEditId}

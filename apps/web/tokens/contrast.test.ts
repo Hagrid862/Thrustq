@@ -50,6 +50,7 @@ const groups: Group[] = [
   ['hovered chip and group header', text, bodyText, ['surface/chip-hover']],
   ['hovered chip, header and card icons', nonText, [...icons, 'accent/focus'], ['surface/chip-hover']],
   ['selected segment label', text, ['text/primary'], ['surface/segment-selected']],
+  ['badge and keycap in a hovered sidebar row', text, ['text/secondary', 'accent/text'], ['surface/segment-selected']],
   ['inset ring on a segment', nonText, ['accent/focus'], ['surface/segment-selected']],
   ['primary button', text, ['accent/on-button'], names('accent', 'button button-hover button-pressed')],
   ['danger button', text, ['danger/on-button'], names('danger', 'button button-hover button-pressed')],
@@ -96,6 +97,20 @@ describe.each(Object.keys(modes) as Mode[])('%s text on the see-through chip', (
     const chip = over(mode, 'surface/chip', surface);
     modes[mode].set('composite', chip);
     for (const foreground of ['text/primary', 'text/secondary', 'accent/text']) {
+      expect({ foreground, ratio: contrast(mode, foreground, 'composite') >= text }).toEqual({
+        foreground,
+        ratio: true,
+      });
+    }
+  });
+});
+
+describe.each(Object.keys(modes) as Mode[])('%s text on a hovered chip button', (mode) => {
+  // Filter chips and reactions lie on a page's surfaces, display chips in a popover or a sheet.
+  it.each(names('surface', 'bg panel raised overlay'))('over %s: at least 4.5:1', (surface) => {
+    modes[mode].set('composite', over(mode, 'surface/chip-button-hover', surface));
+    // What a chip button writes: no accent text, and the filter's operator goes secondary on hover.
+    for (const foreground of ['text/primary', 'text/secondary']) {
       expect({ foreground, ratio: contrast(mode, foreground, 'composite') >= text }).toEqual({
         foreground,
         ratio: true,

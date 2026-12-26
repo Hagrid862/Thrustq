@@ -56,6 +56,10 @@
       "$value": "#252929",
       "$type": "color"
     },
+    "chip-button-hover": {
+      "$value": "rgb(236 239 238 / 12%)",
+      "$type": "color"
+    },
     "skeleton": {
       "$value": "#313636",
       "$type": "color"

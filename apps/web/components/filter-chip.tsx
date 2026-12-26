@@ -6,9 +6,9 @@ import { Icon } from './icon';
 /** Figma `filter/chip` `Kind`. */
 export type FilterChipKind = 'filter' | 'add' | 'overflow';
 
-// 24 px (the filter bar's chips; `chip/label` is the 20 px one), a `surface/chip` pill with no edge; hover fills with `surface/chip-hover`.
+// 24 px (the filter bar's chips; `chip/label` is the 20 px one), a `surface/chip` pill with no edge; hover fills with `surface/chip-button-hover`.
 const chip =
-  'inline-flex h-24 shrink-0 select-none items-center whitespace-nowrap rounded-full border border-transparent bg-surface-chip text-small-medium transition-colors duration-(--motion-hover-out) ease-(--motion-hover-easing) hover:bg-surface-chip-hover hover:duration-(--motion-hover-in)';
+  'inline-flex h-24 shrink-0 select-none items-center whitespace-nowrap rounded-full border border-transparent bg-surface-chip text-small-medium transition-colors duration-(--motion-hover-out) ease-(--motion-hover-easing) hover:bg-surface-chip-button-hover hover:duration-(--motion-hover-in)';
 
 type ButtonProps = Omit<ComponentPropsWithRef<'button'>, 'children' | 'value'>;
 
@@ -49,7 +49,11 @@ export function FilterChip(props: Props) {
     return (
       <button
         type={type}
-        className={cx(chip, 'touch-target gap-4 pr-10 pl-6 text-text-secondary active:bg-surface-selected', className)}
+        className={cx(
+          chip,
+          'touch-target gap-4 pr-10 pl-6 text-text-secondary active:bg-surface-chip-button-hover',
+          className,
+        )}
         {...rest}
       >
         <Icon as={IconPlus} size={14} />
@@ -65,7 +69,7 @@ export function FilterChip(props: Props) {
         type={type}
         // The name starts with the visible text, "+2" (WCAG 2.5.3).
         aria-label={`+${count} more ${count === 1 ? 'filter' : 'filters'}`}
-        className={cx(chip, 'touch-target px-10 text-text-secondary active:bg-surface-selected', className)}
+        className={cx(chip, 'touch-target px-10 text-text-secondary active:bg-surface-chip-button-hover', className)}
         {...rest}
       >
         +{count}
@@ -79,7 +83,7 @@ export function FilterChip(props: Props) {
     <span
       className={cx(
         chip,
-        'max-w-full',
+        'group/chip max-w-full',
         'has-[>[data-chip-body]:active]:bg-surface-selected',
         'has-[>[data-chip-body]:focus-visible]:outline-2 has-[>[data-chip-body]:focus-visible]:outline-accent-focus has-[>[data-chip-body]:focus-visible]:outline-offset-2 has-[>[data-chip-body]:focus-visible]:outline-solid',
         className,
@@ -96,7 +100,8 @@ export function FilterChip(props: Props) {
           <span className="font-normal text-text-secondary">{field}</span>
           {/* ":" hugs the field; a word needs the spaces, or the name reads "Labelis notBug". */}
           {operator !== ':' && ' '}
-          <span className="font-normal text-text-tertiary">{operator}</span>{' '}
+          {/* Tertiary text would drop under 4.5:1 on the hover fill. */}
+          <span className="font-normal text-text-tertiary group-hover/chip:text-text-secondary">{operator}</span>{' '}
           <span className="text-text-primary">{value}</span>
         </span>
       </button>

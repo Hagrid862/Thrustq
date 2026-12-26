@@ -44,8 +44,9 @@ export function TemplatesView() {
     ...teams.map((team) => ({ teamId: team.id, name: team.name })),
   ];
 
-  const show = (next: Open) => {
-    opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  // `from` is a row's "⋯": the menu item that had focus is gone with its menu.
+  const show = (next: Open, from?: HTMLElement | null) => {
+    opener.current = from ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null);
     setOpen(next);
   };
 
@@ -135,20 +136,21 @@ function TemplateRow({
   template: SyncRow<'issue_template'>;
   editable: boolean;
   unavailable: string | undefined;
-  show: (open: Open) => void;
+  show: (open: Open, from?: HTMLElement | null) => void;
 }) {
   const summary = useQuery(`template-summary:${template.id}`, (query) => {
     const row = query.row('issue_template', template.id);
     return row ? templateSummary(query, row) : '';
   });
   const disabled = { disabled: unavailable !== undefined, disabledReason: unavailable };
+  const button = useRef<HTMLButtonElement>(null);
   const items: MenuItems = [
     {
       id: 'edit',
       label: 'Edit…',
       icon: IconPencil,
       ...disabled,
-      onSelect: () => show({ dialog: 'form', template }),
+      onSelect: () => show({ dialog: 'form', template }, button.current),
     },
     {
       id: 'delete',
@@ -156,7 +158,7 @@ function TemplateRow({
       icon: IconTrash,
       tone: 'danger',
       ...disabled,
-      onSelect: () => show({ dialog: 'delete', template }),
+      onSelect: () => show({ dialog: 'delete', template }, button.current),
     },
   ];
   const actions = `Actions for ${template.name}`;
@@ -172,7 +174,9 @@ function TemplateRow({
           label={actions}
           align="end"
           items={items}
-          trigger={<IconButton icon={IconDots} label={actions} aria-haspopup="menu" className="max-md:size-44" />}
+          trigger={
+            <IconButton ref={button} icon={IconDots} label={actions} aria-haspopup="menu" className="max-md:size-44" />
+          }
         />
       )}
     </li>

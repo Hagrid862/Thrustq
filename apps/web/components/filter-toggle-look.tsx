@@ -16,7 +16,7 @@ export function FilterToggleLabel({ count }: { count: number }) {
   return (
     <>
       {/* The narrowest phones have the icon only: the header also holds the menu, Search and Create (#447). */}
-      <span className="max-[400px]:sr-only">Filter</span>
+      <span className="max-[400px]:sr-only max-xl:in-data-compact:sr-only">Filter</span>
       {count > 0 && (
         <>
           <span

@@ -249,7 +249,7 @@ function SignOutEverywhere({
       <h2 id={headingId} className="m-0 text-section text-text-primary">
         Sign out everywhere
       </h2>
-      <p className="m-0 max-w-480 text-small text-text-secondary">
+      <p className="m-0 max-w-480 text-body text-text-secondary">
         Ends every session, this one too. Use it when a device is lost or someone else may be signed in as you. What
         another device has already downloaded stays on it, and API tokens keep working.
       </p>

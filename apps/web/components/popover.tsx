@@ -91,7 +91,13 @@ export function Popover({
           <BasePopover.Popup
             aria-label={label}
             initialFocus={initialFocus}
-            className={cx(overlaySurface, overlayMotion, className)}
+            // No taller than the room beside the trigger; the rest scrolls. A caller's lower cap takes a `!`.
+            className={cx(
+              overlaySurface,
+              overlayMotion,
+              'relative max-h-(--available-height) scroll-py-4 overflow-y-auto',
+              className,
+            )}
           >
             {children}
             {/*

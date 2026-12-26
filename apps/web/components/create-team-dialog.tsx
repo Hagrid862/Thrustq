@@ -18,6 +18,7 @@ import {
   suggestPrefix,
 } from '../lib/team/create-team';
 import { useKeptForm } from '../lib/use-kept-form';
+import { useShowProblem } from '../lib/use-show-problem';
 import { Button } from './button';
 import { Field } from './field';
 import { Icon } from './icon';
@@ -96,7 +97,8 @@ export function CreateTeamDialog({ open, onOpenChange, onCreated, returnFocus, r
       disablePointerDismissal
     >
       <Dialog.Portal>
-        <Dialog.Backdrop className={scrimClass} />
+        {/* `forceRender`: opened over a drawer or another dialog, it still dims what is under it. */}
+        <Dialog.Backdrop forceRender className={scrimClass} />
         <Dialog.Popup
           // Base UI makes the rest of the page inert but leaves `aria-modal` out; accessibility.md asks for it.
           aria-modal="true"
@@ -162,6 +164,8 @@ function CreateTeamForm({
   const sending = useRef(false);
   const nameInput = useRef<HTMLInputElement>(null);
   const prefixInput = useRef<HTMLInputElement>(null);
+  const fields = useRef<HTMLDivElement>(null);
+  const showProblem = useShowProblem(fields);
 
   const lostConnection = pending && !canCreate;
   const unavailable = !canCreate && !pending;
@@ -214,6 +218,7 @@ function CreateTeamForm({
     if (problems.name || problems.prefix) {
       setErrors(problems);
       (problems.name ? nameInput : prefixInput).current?.focus();
+      showProblem();
       return;
     }
     sending.current = true;
@@ -236,15 +241,18 @@ function CreateTeamForm({
       case 'invalid-name':
         setErrors({ name: nameMessage(name) });
         nameInput.current?.focus();
+        showProblem();
         return;
       case 'invalid-prefix':
         setErrors({ prefix: prefixMessage(prefix) });
         prefixInput.current?.focus();
+        showProblem();
         return;
       case 'prefix-taken': {
         const suggestion = suggestPrefix(name, holder);
         setErrors({ prefix: outcome.message, suggestion });
         prefixInput.current?.focus();
+        showProblem();
         return;
       }
       default:
@@ -258,7 +266,7 @@ function CreateTeamForm({
     <form noValidate onSubmit={submit} aria-busy={pending} className="flex min-h-0 flex-col">
       <Dialog.Title className="text-section text-text-primary">Create team</Dialog.Title>
       {/* Only this part scrolls, so Cancel and the submit stay in sight. The side padding keeps the focus rings whole. */}
-      <div className="relative -mx-16 mt-8 min-h-0 overflow-y-auto px-16 pb-4">
+      <div ref={fields} className="relative -mx-16 mt-8 min-h-0 scroll-py-4 overflow-y-auto px-16 pb-4">
         <Dialog.Description className="m-0 text-reading text-text-secondary">
           A team groups projects and people. It starts with a Triage project.
         </Dialog.Description>

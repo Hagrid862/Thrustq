@@ -19,7 +19,12 @@ export function ShortcutHint({ shortcut, className }: Props) {
     <span
       aria-hidden
       data-shortcut-hint={text}
-      className={cx('after:content-[attr(data-shortcut-hint)_/_""] max-md:hidden pointer-coarse:hidden', className)}
+      className={cx(
+        'after:content-[attr(data-shortcut-hint)_/_""] max-md:hidden pointer-coarse:hidden',
+        // A compact header (`ShellHeader`) shows its buttons as icons below `xl`.
+        'max-xl:in-data-compact:hidden',
+        className,
+      )}
     />
   );
 }

@@ -15,6 +15,7 @@ import { useSyncIdentity } from '../lib/sync/provider';
 import { ArchivedIssueBanner } from './archived-issue-banner';
 import { Delayed } from './delayed';
 import { FavoriteButton } from './favorite-button';
+import { headerCrumb, headerCrumbSlash } from './header-link';
 import { IssueCommands } from './issue-commands';
 import { IssueComments } from './issue-comments';
 import { IssueDescription } from './issue-description';
@@ -90,24 +91,20 @@ function IssuePage({ workspace, issue }: { workspace: string; issue: SyncRow<'is
         }
         breadcrumb={
           <nav aria-label="Breadcrumb">
-            <ol className="flex min-w-0 items-center gap-4 text-header-title text-text-secondary">
+            <ol className="flex min-w-0 items-baseline text-header-title">
               {team && (
-                <li className="flex min-w-0 items-center gap-4">
-                  <Link
-                    href={routes.team(workspace, team.id)}
-                    className="truncate rounded-4 px-4 hover:bg-surface-hover max-md:-mx-4 max-md:-my-14 max-md:px-8 max-md:py-14"
-                  >
+                <li className="flex min-w-0 items-baseline">
+                  <Link href={routes.team(workspace, team.id)} className={headerCrumb}>
                     {team.name}
                   </Link>
-                  <span aria-hidden>/</span>
+                  <span aria-hidden className={headerCrumbSlash}>
+                    /
+                  </span>
                 </li>
               )}
               {project && (
-                <li className="min-w-0">
-                  <Link
-                    href={routes.project(workspace, project.prefix)}
-                    className="block truncate rounded-4 px-4 hover:bg-surface-hover max-md:-mx-4 max-md:-my-14 max-md:px-8 max-md:py-14"
-                  >
+                <li className="flex min-w-0 items-baseline">
+                  <Link href={routes.project(workspace, project.prefix)} className={headerCrumb}>
                     {project.name}
                   </Link>
                 </li>

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ReactElement } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -161,6 +161,16 @@ describe('InitiativesPage', () => {
     });
     const created = mutate.mock.calls[0]?.[1].id;
     expect(navigation.push).toHaveBeenCalledWith(`/acme/initiative/${String(created)}`);
+  });
+
+  it.each(['{Escape}', 'Cancel'])('gives focus back to "New initiative" after %s', async (how) => {
+    const { user } = setup(list);
+    const opener = screen.getByRole('button', { name: 'New initiative' });
+    await user.click(opener);
+    const dialog = await screen.findByRole('dialog', { name: 'New initiative' });
+    if (how === 'Cancel') await user.click(within(dialog).getByRole('button', { name: how }));
+    else await user.keyboard(how);
+    await waitFor(() => expect(document.activeElement).toBe(opener));
   });
 
   it('holds the dialog while the initiative is being created', async () => {

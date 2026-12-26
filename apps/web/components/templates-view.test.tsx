@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /** The Templates page of #703: the list, who may change what, and the editor. */
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { SyncRow } from '@thrustq/shared';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -187,6 +187,32 @@ describe('the templates page', () => {
     await user.click(await screen.findByRole('menuitem', { name: 'Delete…' }));
     await user.click(await screen.findByRole('button', { name: 'Delete template' }));
     expect(mutate).toHaveBeenCalledExactlyOnceWith('issue_template.delete', { template_id: WORKSPACE_TEMPLATE });
+  });
+
+  it.each(['Edit…', 'Delete…'])('gives focus back to the row’s "⋯" after Cancel on %s', async (item) => {
+    const { user } = show();
+    await user.click(screen.getByRole('button', { name: 'Actions for Release' }));
+    await user.click(await screen.findByRole('menuitem', { name: item }));
+    const dialog = await screen.findByRole(item === 'Delete…' ? 'alertdialog' : 'dialog');
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Actions for Release' })),
+    );
+  });
+
+  it('scrolls the first problem into view when the form is refused', async () => {
+    const seen: (string | null)[] = [];
+    Element.prototype.scrollIntoView = function scrollIntoView(this: Element) {
+      seen.push(this.textContent);
+    };
+    const { user } = show();
+    const dialog = await openNew(user);
+    await user.click(within(dialog).getByRole('button', { name: 'Create template' }));
+    expect(seen).toEqual([expect.stringContaining('Enter a name.')]);
+    // Every refused submit, not only the first.
+    await user.click(within(dialog).getByRole('button', { name: 'Create template' }));
+    expect(seen).toHaveLength(2);
+    Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
   });
 
   it('changes nothing offline, and says so', async () => {

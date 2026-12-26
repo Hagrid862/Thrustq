@@ -44,6 +44,7 @@ import {
   type TemplateProblems,
 } from '../lib/template/form';
 import { sendTemplateChange } from '../lib/template/templates';
+import { useShowProblem } from '../lib/use-show-problem';
 import { assigneeOfValue, assigneeSections } from './assignee-picker';
 import { Avatar } from './avatar';
 import { Button } from './button';
@@ -97,6 +98,8 @@ export function TemplateDialog({ template, places, onClose, returnFocus }: Props
   const sending = useRef(false);
   const nextKey = useRef(form.subIssues.length);
   const subHeadingId = useId();
+  const fields = useRef<HTMLDivElement>(null);
+  const showProblem = useShowProblem(fields);
 
   const viewers = useProjectViewers(form.projectId ?? '');
   const members = useWorkspaceMembers(identity?.workspaceId ?? '');
@@ -142,6 +145,7 @@ export function TemplateDialog({ template, places, onClose, returnFocus }: Props
     const result = fieldsOf(onlyKnownStatuses(onlyAssignable(form, people), teamStatuses));
     if ('problems' in result) {
       setProblems(result.problems);
+      showProblem();
       return;
     }
     sending.current = true;
@@ -181,7 +185,10 @@ export function TemplateDialog({ template, places, onClose, returnFocus }: Props
           </Dialog.Title>
           <form noValidate onSubmit={submit} className="flex min-h-0 flex-col">
             {/* Only this part scrolls, so Cancel and the submit stay in sight. The padding keeps the focus rings whole. */}
-            <div className="relative -mx-16 mt-12 flex min-h-0 flex-col gap-16 overflow-y-auto px-16 py-4">
+            <div
+              ref={fields}
+              className="relative -mx-16 mt-12 flex min-h-0 scroll-py-4 flex-col gap-16 overflow-y-auto px-16 py-4"
+            >
               <Field label="Template name" error={problems.name}>
                 <TextInput
                   autoComplete="off"

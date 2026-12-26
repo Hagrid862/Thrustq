@@ -131,6 +131,7 @@ export function CycleView({ workspace, teamId, number }: Props) {
       }
     >
       <ShellHeader
+        compact
         title={shown ? <CycleBreadcrumb workspace={workspace} team={team} cycle={shown} /> : 'Cycle'}
         views={shown && <ProjectViews layout={layout} onLayoutChange={setLayout} />}
         actions={

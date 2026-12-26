@@ -24,6 +24,11 @@ type Props = {
   views?: ReactNode;
   /** The page's toolbar on the right: Filter, Create issue. */
   actions?: ReactNode;
+  /**
+   * For a header whose breadcrumb must be read whole (a project's, a cycle's): below `xl` the toolbar's "List | Board",
+   * Filter and Display are their icons (they look for `data-compact`), so the names keep the room.
+   */
+  compact?: boolean;
   className?: string;
 };
 
@@ -43,13 +48,14 @@ export const shellCard =
  * A `header` outside `main`, so it is the page's banner landmark. With neither title nor actions (Not found)
  * it is drawn as a plain card, so screen readers don't meet an empty banner.
  */
-export function ShellHeader({ title, breadcrumb, pages, views, actions, className }: Props) {
+export function ShellHeader({ title, breadcrumb, pages, views, actions, compact, className }: Props) {
   const Root = title || breadcrumb || actions ? 'header' : 'div';
   // Phones: actions that don't fit beside the whole title go to a second line, so the title isn't cut short.
   const wraps = !pages && Boolean(title) && Boolean(actions);
   const search = Root === 'header' && <HeaderSearchButton className={wraps ? 'max-md:ml-auto' : undefined} />;
   const header = (
     <Root
+      data-compact={compact || undefined}
       className={cx(
         shellCard,
         'flex h-header shrink-0 items-center gap-12 pr-12 pl-16 max-md:gap-4 max-md:border-b max-md:px-4 max-md:py-2',
@@ -73,7 +79,7 @@ export function ShellHeader({ title, breadcrumb, pages, views, actions, classNam
           {/* The padding (offset by the margin) keeps the ring of a link inside, which sits 4 px wider than its text, and on
               phones gives the breadcrumb's team room for a 44 px hit area. */}
           {title && (
-            <h1 className="-mx-4 truncate px-4 text-header-title text-text-primary max-md:-my-14 max-md:py-14">
+            <h1 className="-mx-4 -my-2 truncate px-4 py-2 text-header-title text-text-primary max-md:-my-14 max-md:py-14">
               {title}
             </h1>
           )}

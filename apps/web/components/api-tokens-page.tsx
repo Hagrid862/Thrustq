@@ -311,7 +311,7 @@ function CreateForm({
     >
       <Dialog.Title className="text-section text-text-primary">Create token</Dialog.Title>
       {/* Only this part scrolls, so Cancel and the submit stay in sight. The side padding keeps the focus rings whole. */}
-      <div className="relative -mx-16 mt-8 min-h-0 overflow-y-auto px-16 pb-4">
+      <div className="relative -mx-16 mt-8 min-h-0 scroll-py-4 overflow-y-auto px-16 pb-4">
         <Dialog.Description className="m-0 text-reading text-text-secondary">
           A token lets a script or an AI agent use Thrustq as you, in this workspace.
         </Dialog.Description>
@@ -489,11 +489,11 @@ function TokenList({
         <thead>
           <tr className="text-small-medium text-text-tertiary">
             {['Name', 'Workspace', 'Access', 'Created', 'Last used', 'Expires'].map((heading) => (
-              <th key={heading} scope="col" className="px-12 pb-4 font-normal">
+              <th key={heading} scope="col" className="px-12 py-6">
                 {heading}
               </th>
             ))}
-            <th scope="col" className={cx('px-12 pb-4', stickyActions)}>
+            <th scope="col" className={cx('px-12 py-6', stickyActions)}>
               <span className="sr-only">Actions</span>
             </th>
           </tr>

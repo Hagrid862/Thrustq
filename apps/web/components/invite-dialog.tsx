@@ -30,6 +30,7 @@ import { useWorkspace, useWorkspaceMembers, useWorkspaceRole } from '../lib/stor
 import { useConnectionGuard, useSyncEngine, useSyncIdentity } from '../lib/sync/provider';
 import { useNeedsConnectionText } from '../lib/sync/use-needs-connection-text';
 import { toast } from '../lib/toast';
+import { useShowProblem } from '../lib/use-show-problem';
 import { Button } from './button';
 import { Field } from './field';
 import { levelThree, modalMotion, scrimClass } from './overlay';
@@ -72,14 +73,15 @@ export function InviteDialog({ open, onOpenChange, scope, returnFocus }: Props) 
       disablePointerDismissal
     >
       <Dialog.Portal>
-        <Dialog.Backdrop className={scrimClass} />
+        {/* `forceRender`: opened over a drawer or another dialog, it still dims what is under it. */}
+        <Dialog.Backdrop forceRender className={scrimClass} />
         <Dialog.Popup
           aria-modal="true"
           finalFocus={returnFocus}
           className={cx(
             levelThree,
             modalMotion,
-            'fixed top-1/2 left-1/2 z-50 max-h-[calc(100dvh-var(--space-16))] w-400 max-w-[calc(100vw-var(--space-16))] -translate-1/2 overflow-y-auto rounded-12 p-16',
+            'fixed top-1/2 left-1/2 z-50 flex max-h-[calc(100dvh-var(--space-16))] w-400 max-w-[calc(100vw-var(--space-16))] -translate-1/2 flex-col overflow-y-auto rounded-12 p-16',
           )}
         >
           <InviteForm scope={scope} locked={locked} onClose={() => onOpenChange(false)} />
@@ -127,6 +129,8 @@ function InviteForm({
   const running = useRef(false);
   const field = useRef<HTMLTextAreaElement>(null);
   const linkField = useRef<HTMLInputElement>(null);
+  const fields = useRef<HTMLDivElement>(null);
+  const showProblem = useShowProblem(fields);
 
   const workspaceName = workspace?.name ?? 'the workspace';
   const emails = parseEmails(text);
@@ -143,7 +147,9 @@ function InviteForm({
 
   // A link that could not be copied is selected, so one keystroke copies it.
   useEffect(() => {
-    if (manualLink) linkField.current?.select();
+    if (!manualLink) return;
+    linkField.current?.select();
+    linkField.current?.scrollIntoView?.({ block: 'nearest' });
   }, [manualLink]);
 
   const change = (value: string) => {
@@ -174,11 +180,13 @@ function InviteForm({
     if (emails.length === 0) {
       setForm('Enter an email address.');
       field.current?.focus();
+      showProblem();
       return;
     }
     if (emails.length > INVITATION_MAX_EMAILS) {
       setForm(TOO_MANY_EMAILS_TEXT);
       field.current?.focus();
+      showProblem();
       return;
     }
     running.current = true;
@@ -191,6 +199,7 @@ function InviteForm({
       running.current = false;
       setSending(false);
       setForm(troubleText(answer.trouble, 'send the invitations'));
+      showProblem();
       return;
     }
 
@@ -222,6 +231,7 @@ function InviteForm({
     setProblems(left);
     setNotes(hints);
     field.current?.focus();
+    showProblem();
   }
 
   async function copyLink() {
@@ -242,6 +252,7 @@ function InviteForm({
     setCopying(false);
     if (!answer.ok) {
       setForm(troubleText(answer.trouble, 'create the link'));
+      showProblem();
       return;
     }
     notifyInvitationsChanged();
@@ -255,103 +266,106 @@ function InviteForm({
   const count = emails.length;
 
   return (
-    <form noValidate onSubmit={submit} aria-busy={busy || undefined} className="flex flex-col">
+    <form noValidate onSubmit={submit} aria-busy={busy || undefined} className="flex min-h-0 flex-col">
       <Dialog.Title className="text-section text-text-primary">{inviteTitle(scope, workspaceName)}</Dialog.Title>
-      <Dialog.Description className="mt-8 text-reading text-text-secondary">
-        {scopeExplanation(scope, workspaceName, role)} {EXPIRY_TEXT}
-      </Dialog.Description>
-      <div className="mt-16 flex flex-col gap-16">
-        <Field
-          label="Email addresses"
-          hint="Separate addresses with commas, spaces or new lines."
-          error={
-            problems.length > 0 || form ? (
-              <>
-                {problems.map((line) => (
-                  <span key={line.key} className="block">
-                    {line.text}
-                  </span>
-                ))}
-                {form && <span className="block">{form}</span>}
-              </>
-            ) : undefined
-          }
-        >
-          <Textarea
-            ref={field}
-            name="emails"
-            autoComplete="off"
-            autoCapitalize="off"
-            spellCheck={false}
-            placeholder="ana@example.com, ben@example.com"
-            value={text}
-            onChange={(event) => change(event.target.value)}
-            readOnly={sending}
-            autoFocus
-          />
-        </Field>
-        <div className="flex flex-col gap-6">
-          <span className="text-small-medium text-text-secondary">Workspace role</span>
-          <SegmentedControl
-            label="Workspace role"
-            options={[
-              { value: 'member', label: 'Member' },
-              { value: 'admin', label: 'Admin' },
-              { value: 'guest', label: 'Guest' },
-              // Only an owner makes owners.
-              ...(viewerRole === 'owner' ? [{ value: 'owner' as const, label: 'Owner' }] : []),
-            ]}
-            value={role}
-            onValueChange={setRole}
-            className="self-start"
-          />
-          <p className="m-0 text-small text-text-tertiary">{ROLE_EXPLANATION[role]}</p>
-          {noTeam && <p className="m-0 text-small text-text-secondary">{GUEST_NEEDS_TEAM_TEXT}</p>}
-        </div>
-        {notes.length > 0 && (
-          <p role="status" className="text-small text-text-secondary">
-            {notes.map((line) => (
-              <span key={line.key} className="block">
-                {line.text}
-              </span>
-            ))}
-          </p>
-        )}
-        <div className="flex flex-col gap-8 pt-8">
-          <div className="flex items-center justify-between gap-12">
-            <p className="min-w-0 text-small text-text-secondary">No address yet? Share a link instead.</p>
-            <Button
-              icon={IconLink}
-              aria-disabled={busy || unavailable || linkOff ? true : undefined}
-              aria-busy={copying || undefined}
-              aria-describedby={linkOff ? linkNoteId : unavailable ? noteId : undefined}
-              onClick={() => void copyLink()}
-            >
-              Copy invitation link
-            </Button>
+      {/* Only this part scrolls, so Cancel and the submit stay in sight. The side padding keeps the focus rings whole. */}
+      <div ref={fields} className="relative -mx-16 mt-8 min-h-0 scroll-py-4 overflow-y-auto px-16 pb-4">
+        <Dialog.Description className="m-0 text-reading text-text-secondary">
+          {scopeExplanation(scope, workspaceName, role)} {EXPIRY_TEXT}
+        </Dialog.Description>
+        <div className="mt-16 flex flex-col gap-16">
+          <Field
+            label="Email addresses"
+            hint="Separate addresses with commas, spaces or new lines."
+            error={
+              problems.length > 0 || form ? (
+                <>
+                  {problems.map((line) => (
+                    <span key={line.key} className="block">
+                      {line.text}
+                    </span>
+                  ))}
+                  {form && <span className="block">{form}</span>}
+                </>
+              ) : undefined
+            }
+          >
+            <Textarea
+              ref={field}
+              name="emails"
+              autoComplete="off"
+              autoCapitalize="off"
+              spellCheck={false}
+              placeholder="ana@example.com, ben@example.com"
+              value={text}
+              onChange={(event) => change(event.target.value)}
+              readOnly={sending}
+              autoFocus
+            />
+          </Field>
+          <div className="flex flex-col gap-6">
+            <span className="text-small-medium text-text-secondary">Workspace role</span>
+            <SegmentedControl
+              label="Workspace role"
+              options={[
+                { value: 'member', label: 'Member' },
+                { value: 'admin', label: 'Admin' },
+                { value: 'guest', label: 'Guest' },
+                // Only an owner makes owners.
+                ...(viewerRole === 'owner' ? [{ value: 'owner' as const, label: 'Owner' }] : []),
+              ]}
+              value={role}
+              onValueChange={setRole}
+              className="self-start"
+            />
+            <p className="m-0 text-small text-text-tertiary">{ROLE_EXPLANATION[role]}</p>
+            {noTeam && <p className="m-0 text-small text-text-secondary">{GUEST_NEEDS_TEAM_TEXT}</p>}
           </div>
-          {linkOff && (
-            <p id={linkNoteId} className="m-0 text-small text-text-tertiary">
-              {LINK_IS_MEMBER_TEXT}
+          {notes.length > 0 && (
+            <p role="status" className="text-small text-text-secondary">
+              {notes.map((line) => (
+                <span key={line.key} className="block">
+                  {line.text}
+                </span>
+              ))}
             </p>
           )}
-          {manualLink && (
-            <Field
-              label="Invitation link"
-              hint="Your browser blocked copying. Copy this link now: it works once and is shown only here."
-            >
-              <TextInput
-                ref={linkField}
-                readOnly
-                value={manualLink}
-                onFocus={(event) => event.currentTarget.select()}
-                spellCheck={false}
-              />
-            </Field>
-          )}
+          <div className="flex flex-col gap-8 pt-8">
+            <div className="flex items-center justify-between gap-12">
+              <p className="min-w-0 text-small text-text-secondary">No address yet? Share a link instead.</p>
+              <Button
+                icon={IconLink}
+                aria-disabled={busy || unavailable || linkOff ? true : undefined}
+                aria-busy={copying || undefined}
+                aria-describedby={linkOff ? linkNoteId : unavailable ? noteId : undefined}
+                onClick={() => void copyLink()}
+              >
+                Copy invitation link
+              </Button>
+            </div>
+            {linkOff && (
+              <p id={linkNoteId} className="m-0 text-small text-text-tertiary">
+                {LINK_IS_MEMBER_TEXT}
+              </p>
+            )}
+            {manualLink && (
+              <Field
+                label="Invitation link"
+                hint="Your browser blocked copying. Copy this link now: it works once and is shown only here."
+              >
+                <TextInput
+                  ref={linkField}
+                  readOnly
+                  value={manualLink}
+                  onFocus={(event) => event.currentTarget.select()}
+                  spellCheck={false}
+                />
+              </Field>
+            )}
+          </div>
         </div>
       </div>
-      <div className="mt-16 flex items-center justify-end gap-8">
+      <div className="mt-12 flex shrink-0 items-center justify-end gap-8">
         {note && (
           <p id={noteId} role={lostConnection ? 'status' : undefined} className="mr-auto text-small text-text-tertiary">
             {note}

@@ -206,6 +206,38 @@ describe('WebhooksPage', () => {
     vi.useRealTimers();
   });
 
+  describe('what needs attention is in view', () => {
+    let seen: (string | null)[];
+    beforeEach(() => {
+      seen = [];
+      Element.prototype.scrollIntoView = function scrollIntoView(this: Element) {
+        seen.push(this.textContent);
+      };
+    });
+    afterEach(() => {
+      Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
+    });
+
+    it('scrolls to the team select when the person picks "One team"', async () => {
+      setup();
+      const user = userEvent.setup();
+      const box = await openCreate(user);
+      expect(seen).toEqual([]);
+      await user.click(within(box).getByRole('radio', { name: 'One team' }));
+      expect(seen).toEqual([expect.stringContaining('Team')]);
+      expect(within(box).getByRole('combobox', { name: 'Team' })).toBeDefined();
+    });
+
+    it('scrolls to the message when no event is chosen', async () => {
+      setup();
+      const user = userEvent.setup();
+      const box = await openCreate(user);
+      await user.type(within(box).getByRole('textbox', { name: 'URL' }), URL_A);
+      await user.click(within(box).getByRole('button', { name: 'Create webhook' }));
+      expect(seen).toEqual(['Choose at least one event.']);
+    });
+  });
+
   describe('who sees it', () => {
     it('shows an owner the page, under the title Webhooks', async () => {
       setup();

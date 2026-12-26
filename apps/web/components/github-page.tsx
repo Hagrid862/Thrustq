@@ -161,7 +161,7 @@ function Connection() {
   const { integration } = state;
   const made = shown && shown.integrationId === integration?.id ? shown : null;
   const intro = (
-    <p className="m-0 max-w-560 text-reading text-text-secondary">
+    <p className="m-0 max-w-560 text-body text-text-secondary">
       Pull requests and commits that name an issue ID link to the issue and move its status. It uses a repository
       webhook.{' '}
       <a href={GUIDE_URL} target="_blank" rel="noopener noreferrer" className={link}>
@@ -183,7 +183,7 @@ function Connection() {
     // GitHub, GitLab and what holds for both, 32 px apart like the page's other sections.
     <section aria-label="Connection" className="flex flex-col gap-32">
       <div className="flex flex-col gap-16">
-        <h2 className="m-0 text-section text-text-primary">GitHub</h2>
+        <h2 className="m-0 -mb-8 text-section text-text-primary">GitHub</h2>
         {intro}
         {integration.paused && (
           <p role="alert" className="m-0 max-w-560 text-small text-danger-text">
@@ -205,8 +205,8 @@ function Connection() {
         </ol>
       </div>
       <div className="flex flex-col gap-16">
-        <h2 className="m-0 text-section text-text-primary">GitLab</h2>
-        <p className="m-0 max-w-560 text-small text-text-secondary">
+        <h2 className="m-0 -mb-8 text-section text-text-primary">GitLab</h2>
+        <p className="m-0 max-w-560 text-body text-text-secondary">
           For merge requests, add a webhook in the GitLab project or group with this URL and the secret token, for push
           events and merge request events.{' '}
           {made === null && 'The token was shown with the secret; rotate the secret to see a new one.'}

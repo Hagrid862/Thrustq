@@ -26,6 +26,7 @@ import { Query, selectLabels, selectProjectViewers, selectWorkspaceRole, useStor
 import { useConnectionGuard, useSyncEngine, useSyncIdentity } from '../lib/sync/provider';
 import { claimRollbackNotices } from '../lib/sync/rollbacks';
 import { toast } from '../lib/toast';
+import { useShowProblem } from '../lib/use-show-problem';
 import { Button } from './button';
 import { Checkbox } from './checkbox';
 import { Field, useFieldControl } from './field';
@@ -120,6 +121,8 @@ function ImportForm({ project, onClose }: { project: ImportCsvDialogProps['proje
   const [choices, setChoices] = useState<Record<string, IssueStatus>>({});
   const [includeDuplicates, setIncludeDuplicates] = useState(false);
   const [busy, setBusy] = useState(false);
+  const fields = useRef<HTMLDivElement>(null);
+  const showProblem = useShowProblem(fields);
 
   const userId = useSyncIdentity()?.userId;
   const contextNow = () => {
@@ -179,6 +182,7 @@ function ImportForm({ project, onClose }: { project: ImportCsvDialogProps['proje
     const now = new Query(store).row('project', project.id);
     if (!now || now.archived_at) {
       setProblem('This project takes no new issues now.');
+      showProblem();
       return;
     }
     setBusy(true);
@@ -208,6 +212,7 @@ function ImportForm({ project, onClose }: { project: ImportCsvDialogProps['proje
         if (refused > 0) {
           setBusy(false);
           setProblem('A new label couldn’t be made, so no issues were. Press Import to try again.');
+          showProblem();
           return;
         }
       }
@@ -223,6 +228,7 @@ function ImportForm({ project, onClose }: { project: ImportCsvDialogProps['proje
       safeReportError(error);
       setBusy(false);
       setProblem('Couldn’t save the issues. Try again.');
+      showProblem();
     }
   };
 
@@ -241,7 +247,10 @@ function ImportForm({ project, onClose }: { project: ImportCsvDialogProps['proje
       }}
     >
       {/* Only this part scrolls, so Cancel and the submit stay in sight. The side padding keeps the focus rings whole. */}
-      <div className="relative -mx-16 mt-8 flex min-h-0 flex-col gap-16 overflow-y-auto px-16 pb-4">
+      <div
+        ref={fields}
+        className="relative -mx-16 mt-8 flex min-h-0 scroll-py-4 flex-col gap-16 overflow-y-auto px-16 pb-4"
+      >
         <Dialog.Description className="m-0 text-reading text-text-secondary">
           Makes issues in {project.name} from a CSV file, such as an export of Thrustq, Asana or Trello, with at most{' '}
           {IMPORT_MAX_ROWS} rows. Assignees and mentioned people are notified. Rows that are issues of the project

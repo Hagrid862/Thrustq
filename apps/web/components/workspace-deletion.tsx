@@ -107,12 +107,12 @@ export function DeleteWorkspace({ name, deleteAfter }: { name: string; deleteAft
   }
 
   return (
-    <section aria-labelledby={headingId} className="flex w-480 max-w-full flex-col items-start gap-12 p-16 pt-8">
-      <div className="flex flex-col gap-4">
+    <section aria-labelledby={headingId} className="flex w-480 max-w-full flex-col items-start gap-12 p-16">
+      <div className="flex flex-col gap-8">
         <h2 id={headingId} className="m-0 text-section text-text-primary">
           Delete workspace
         </h2>
-        <p className="m-0 text-small text-text-secondary">
+        <p className="m-0 text-body text-text-secondary">
           {deleteAfter
             ? `Scheduled for ${deletionDateText(deleteAfter)}.`
             : `Removes the workspace and everything in it after ${GRACE}. Until then any owner can keep it.`}

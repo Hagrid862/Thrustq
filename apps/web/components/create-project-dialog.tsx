@@ -10,6 +10,7 @@ import { useConnectionGuard, useSyncEngine } from '../lib/sync/provider';
 import { useNeedsConnectionText } from '../lib/sync/use-needs-connection-text';
 import { nameMessage, prefixMessage, proposePrefix, suggestPrefix } from '../lib/team/create-team';
 import { useKeptForm } from '../lib/use-kept-form';
+import { useShowProblem } from '../lib/use-show-problem';
 import { Button } from './button';
 import { Checkbox } from './checkbox';
 import { Field } from './field';
@@ -124,7 +125,8 @@ export function CreateProjectDialog({ open, onOpenChange, teamId, onCreated, ret
       disablePointerDismissal
     >
       <Dialog.Portal>
-        <Dialog.Backdrop className={scrimClass} />
+        {/* `forceRender`: opened over a drawer or another dialog, it still dims what is under it. */}
+        <Dialog.Backdrop forceRender className={scrimClass} />
         <Dialog.Popup
           // Base UI makes the rest of the page inert but leaves `aria-modal` out; accessibility.md asks for it.
           aria-modal="true"
@@ -193,6 +195,8 @@ function CreateProjectForm({
   const sending = useRef(false);
   const nameInput = useRef<HTMLInputElement>(null);
   const prefixInput = useRef<HTMLInputElement>(null);
+  const fields = useRef<HTMLDivElement>(null);
+  const showProblem = useShowProblem(fields);
 
   const teamMembers = useTeamMembers(teamId);
   const memberIds = picked.teamId === teamId ? picked.ids : new Set<string>();
@@ -260,6 +264,7 @@ function CreateProjectForm({
     if (problems.name || problems.prefix) {
       setErrors(problems);
       (problems.name ? nameInput : prefixInput).current?.focus();
+      showProblem();
       return;
     }
     sending.current = true;
@@ -284,15 +289,18 @@ function CreateProjectForm({
       case 'invalid-name':
         setErrors({ name: nameMessage(name) });
         nameInput.current?.focus();
+        showProblem();
         return;
       case 'invalid-prefix':
         setErrors({ prefix: prefixMessage(prefix) });
         prefixInput.current?.focus();
+        showProblem();
         return;
       case 'prefix-taken': {
         const suggestion = suggestPrefix(name, holder);
         setErrors({ prefix: outcome.message, suggestion });
         prefixInput.current?.focus();
+        showProblem();
         return;
       }
       default:
@@ -308,7 +316,7 @@ function CreateProjectForm({
     <form noValidate onSubmit={submit} aria-busy={pending} className="flex min-h-0 flex-col">
       <Dialog.Title className="text-section text-text-primary">Create project</Dialog.Title>
       {/* The title and the actions stay put; on a short screen only this part scrolls. */}
-      <div className="relative -mx-16 mt-8 min-h-0 overflow-y-auto px-16 pb-4">
+      <div ref={fields} className="relative -mx-16 mt-8 min-h-0 scroll-py-4 overflow-y-auto px-16 pb-4">
         <Dialog.Description className="text-reading text-text-secondary">
           A project holds issues. It belongs to one team.
         </Dialog.Description>
@@ -408,7 +416,7 @@ function CreateProjectForm({
           )}
         </div>
       </div>
-      <div className="mt-16 flex items-center justify-end gap-8">
+      <div className="mt-12 flex shrink-0 items-center justify-end gap-8">
         {note && (
           <p id={noteId} role={lostConnection ? 'status' : undefined} className="mr-auto text-small text-text-tertiary">
             {note}
@@ -471,7 +479,7 @@ function MembersField({
     <fieldset disabled={disabled} aria-describedby={describedBy} className="flex min-w-0 flex-col gap-6">
       <legend className="mb-6 text-small-medium text-text-secondary">Members</legend>
       {members.length > 0 && (
-        <ul className="flex max-h-160 flex-col gap-8 overflow-y-auto rounded-12 border border-transparent p-8 shadow-card">
+        <ul className="flex max-h-160 flex-col gap-8 overflow-y-auto rounded-12 border border-transparent p-8 shadow-card max-md:gap-24 max-md:py-12">
           {members.map((user) => (
             <li key={user.id}>
               <Checkbox

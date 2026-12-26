@@ -137,7 +137,7 @@ export function WorkspaceFiles({ workspaceId, workspace }: { workspaceId: string
                   </span>
                 </div>
                 <Button
-                  variant="secondary"
+                  variant="danger-text"
                   size="small"
                   aria-label={`Delete ${file.name}`}
                   onClick={() => setDeleting(file)}

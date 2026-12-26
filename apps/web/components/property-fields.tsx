@@ -176,10 +176,10 @@ export function DescriptionSection({
           </p>
         )}
         <div className="flex items-center gap-8">
-          <Button size="small" aria-disabled={saving || unavailable ? true : undefined} onClick={() => void save()}>
+          <Button aria-disabled={saving || unavailable ? true : undefined} onClick={() => void save()}>
             Save description
           </Button>
-          <Button size="small" variant="text" onClick={close}>
+          <Button variant="text" onClick={close}>
             Cancel
           </Button>
           {unavailable && <p className="text-small text-text-tertiary">{unavailable}</p>}
@@ -201,7 +201,6 @@ export function DescriptionSection({
         {!readOnly && draft === null && (
           <Button
             ref={editButton}
-            size="small"
             aria-label="Edit description"
             onClick={() => {
               setBase({ text: shown, stored });

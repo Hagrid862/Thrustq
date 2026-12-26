@@ -55,6 +55,11 @@ export function Toggle({ label, description, className, id, 'aria-describedby': 
               // The knob: a 12 px circle that slides 16 px; the slide becomes instant under reduced motion.
               'after:size-12 after:rounded-full after:bg-text-tertiary after:transition-[translate] after:duration-(--motion-optimistic) after:ease-(--motion-optimistic-easing)',
               'peer-checked:after:translate-x-16 peer-checked:after:bg-accent-on-button peer-disabled:after:bg-text-disabled',
+              // Forced colors drops the ring and the fills: a border and a system-colored knob. 1 px less padding, so the
+              // knob travels as before.
+              'forced-colors:border forced-colors:border-[CanvasText] forced-colors:p-px forced-colors:after:bg-[CanvasText]',
+              'forced-colors:peer-checked:border-[Highlight] forced-colors:peer-checked:bg-[Highlight] forced-colors:peer-checked:after:bg-[HighlightText]',
+              'forced-colors:peer-disabled:border-[GrayText] forced-colors:peer-disabled:after:bg-[GrayText]',
             )}
           />
         </>

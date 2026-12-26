@@ -13,7 +13,6 @@ import { createWorkspacePath, routes } from '../lib/routes';
 import { lastWorkspaceId } from '../lib/sync/identity-hint';
 import type { createWorkspace } from '../lib/workspace/create-workspace';
 import { AuthHeading } from './auth-heading';
-import { authLink } from './auth-link';
 import { Button, buttonBase, buttonTones } from './button';
 import { Delayed } from './delayed';
 import { FirstRunLayout } from './first-run-layout';
@@ -113,7 +112,7 @@ export function StartScreen({
   switch (state.kind) {
     case 'create':
       return (
-        <FirstRunLayout email={state.email}>
+        <FirstRunLayout email={state.email} onChangeEmail={state.another ? undefined : changeEmail}>
           <div className="flex flex-col gap-24">
             <AuthHeading
               body={
@@ -132,19 +131,14 @@ export function StartScreen({
               }
             />
             <div className="flex flex-col gap-8">
-              {state.another ? (
+              {state.another && (
                 <Link
                   href="/"
-                  // Looks like the text button that takes this place on first run.
+                  // A text button's look: it only leads back.
                   className={cx(buttonBase, buttonTones.text.enabled, '-ml-8 h-button self-start px-8 max-lg:h-44')}
                 >
                   Cancel
                 </Link>
-              ) : (
-                // Pulled out by the text button's padding, so its label lines up with the column.
-                <Button variant="text" onClick={changeEmail} className={cx(authLink, '-ml-8 self-start')}>
-                  Use a different email
-                </Button>
               )}
               {lost}
             </div>

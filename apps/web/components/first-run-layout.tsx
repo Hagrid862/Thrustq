@@ -1,23 +1,36 @@
 import type { ReactNode } from 'react';
+import { cx } from '../lib/cx';
 import { AuthBrandPanel } from './auth-brand-panel';
 import { AuthLayout } from './auth-layout';
+import { authLink } from './auth-link';
 import { AuthProductPreview } from './auth-product-preview';
+import { Button } from './button';
 import { signInHeadline } from './sign-in-layout';
 
 type Props = {
   /** The signed-in address, so a person on the wrong one notices before creating anything. */
   email: string;
+  /** Signs out to sign in with another address: offered in the line that names this one. */
+  onChangeEmail?: () => void;
   children: ReactNode;
 };
 
 /** The frame of `[WS-CREATE]`: the auth split layout, continuing from the sign-in screens. */
-export function FirstRunLayout({ email, children }: Props) {
+export function FirstRunLayout({ email, onChangeEmail, children }: Props) {
   return (
     <AuthLayout
       heroHeadline={signInHeadline}
       footer={
         <>
           Signed in as <span className="wrap-anywhere">{email}</span>.
+          {onChangeEmail && (
+            <>
+              {' '}
+              <Button variant="text" onClick={onChangeEmail} className={cx(authLink, 'text-small')}>
+                Use a different email
+              </Button>
+            </>
+          )}
         </>
       }
       panel={

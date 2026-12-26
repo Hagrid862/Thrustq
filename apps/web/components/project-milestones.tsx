@@ -2,7 +2,7 @@
 
 import { IconFlag, IconPencil, IconPlus, IconTrash } from '@tabler/icons-react';
 import { MARKDOWN_MAX_LENGTH, nameSchema, type SyncRow } from '@thrustq/shared';
-import { type FormEvent, useRef, useState } from 'react';
+import { type FormEvent, useId, useRef, useState } from 'react';
 import { uuid7 } from '../lib/local-db/uuid7';
 import { dayLabel, progressSentence } from '../lib/project/format';
 import { sendOverviewMutation } from '../lib/project/overview';
@@ -80,7 +80,8 @@ export function ProjectMilestones({ projectId, readOnly }: Props) {
 
 /** A name the server takes, else what to say. */
 function nameProblem(name: string): string | null {
-  return nameSchema.safeParse(name).success ? null : 'Enter a name of 80 characters or fewer.';
+  if (nameSchema.safeParse(name).success) return null;
+  return name.trim() === '' ? 'Enter a name.' : 'Use 80 characters or fewer.';
 }
 
 function MilestoneRow({ milestone, readOnly }: { milestone: SyncRow<'milestone'>; readOnly: boolean }) {
@@ -130,13 +131,22 @@ function MilestoneRow({ milestone, readOnly }: { milestone: SyncRow<'milestone'>
     );
   }
   return (
-    <li className="flex flex-wrap items-center gap-x-12 gap-y-4 px-8 py-6">
+    <li className="flex flex-wrap items-center gap-x-12 gap-y-4 border-border-default px-8 py-6 not-first:border-t">
       <span className="min-w-0 flex-1 truncate text-body-medium text-text-primary">{milestone.name}</span>
-      {/* On a phone the date and the progress take a line of their own, under the name and its menu. */}
+      {/* On a phone the date and the progress take a line of their own, under the name and its menu. Beside the name
+          each has its own width, so they stand in columns from row to row, a milestone with no issues too. */}
       <span className="flex items-center gap-12 max-md:order-last max-md:basis-full">
-        <span className="text-small text-text-tertiary">{dayLabel(milestone.target_date) ?? 'No date'}</span>
-        {progress.total > 0 && <ProgressBar label={`Progress of ${milestone.name}`} {...progress} />}
-        <span className="min-w-88 text-small text-text-tertiary tabular-nums">{progressSentence(progress)}</span>
+        <span className="text-small text-text-tertiary tabular-nums md:min-w-88 md:text-right">
+          {dayLabel(milestone.target_date) ?? 'No date'}
+        </span>
+        {progress.total > 0 ? (
+          <ProgressBar label={`Progress of ${milestone.name}`} {...progress} />
+        ) : (
+          <span aria-hidden className="w-88 shrink-0 max-md:hidden" />
+        )}
+        <span className="min-w-88 text-small text-text-tertiary tabular-nums md:min-w-128">
+          {progressSentence(progress)}
+        </span>
       </span>
       {!readOnly && (
         <RowMenu
@@ -226,6 +236,8 @@ function MilestoneForm({
   const [date, setDate] = useState(initial.date);
   const [description, setDescription] = useState(initial.description ?? '');
   const [error, setError] = useState<string | null>(null);
+  const errorId = useId();
+  const nameField = useRef<HTMLInputElement>(null);
   // The state updates after the render; the ref stops a second submit in the same tick.
   const sending = useRef(false);
 
@@ -235,7 +247,10 @@ function MilestoneForm({
     const problem =
       nameProblem(name) ?? (description.length > MARKDOWN_MAX_LENGTH ? 'This description is too long.' : null);
     setError(problem);
-    if (problem) return;
+    if (problem) {
+      if (nameProblem(name)) nameField.current?.focus();
+      return;
+    }
     sending.current = true;
     try {
       const failure = await onSubmit(name.trim(), date || null, description);
@@ -249,7 +264,10 @@ function MilestoneForm({
     <form onSubmit={submit} className="flex flex-col gap-8">
       <div className="flex flex-wrap items-center gap-8">
         <TextInput
+          ref={nameField}
           aria-label="Milestone name"
+          aria-invalid={error && nameProblem(name) ? true : undefined}
+          aria-describedby={error ? errorId : undefined}
           placeholder="Milestone name"
           // It opens from a button or a menu item that leaves with it: the field takes the focus.
           autoFocus
@@ -277,7 +295,7 @@ function MilestoneForm({
         />
       )}
       {error && (
-        <p role="alert" className="text-small text-danger-text">
+        <p id={errorId} role="alert" className="text-small text-danger-text">
           {error}
         </p>
       )}

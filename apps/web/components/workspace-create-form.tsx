@@ -84,6 +84,12 @@ export function WorkspaceCreateForm({ onCreated, onInviteOnly, create = createWo
           className="max-lg:h-44"
         />
       </Field>
+      {/* The error takes the hint's place, and what can't be changed later still has to be read before the next try. */}
+      {fieldError && (
+        <p className="-mt-8 text-small text-text-tertiary">
+          The name sets your address and issue IDs, which can't be changed later.
+        </p>
+      )}
       <Button type="submit" variant="primary" aria-disabled={pending} className="min-h-input w-full max-lg:h-44">
         {pending ? 'Creating…' : 'Create workspace'}
       </Button>

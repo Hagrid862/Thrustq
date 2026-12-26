@@ -166,7 +166,7 @@ function WebhookForm({
   const [note, setNote] = useState<string | undefined>();
   const [busy, setBusy] = useState(false);
   const urlField = useRef<HTMLInputElement>(null);
-  const { ref: fields, more, onScroll } = useMoreBelow<HTMLDivElement>();
+  const { ref: fields, more, scrolled, onScroll } = useMoreBelow<HTMLDivElement>();
   const showProblem = useShowProblem(fields);
   const teamField = useRef<HTMLDivElement>(null);
   // Set when the person picks "One team": the select appears under the fold, with a team already chosen.
@@ -256,12 +256,14 @@ function WebhookForm({
         {editing ? 'Edit webhook' : 'Create webhook'}
       </Dialog.Title>
       {/* Only this part scrolls, so Cancel and the submit stay in sight. The side padding keeps the focus rings whole,
-          and a line at the foot says there is more, while there is: no row is washed out as if it were off. */}
+          and a line at the head or the foot says there is more that way, while there is: no row is washed out as if it
+          were off. */}
       <div
         ref={fields}
         onScroll={onScroll}
         data-more={more || undefined}
-        className="relative -mx-16 mt-8 flex min-h-0 scroll-py-4 flex-col gap-16 overflow-y-auto border-b border-transparent px-16 pb-8 data-more:border-border-default"
+        data-scrolled={scrolled || undefined}
+        className="relative -mx-16 mt-8 flex min-h-0 scroll-py-4 flex-col gap-16 overflow-y-auto border-y border-transparent px-16 pb-8 data-more:border-b-border-default data-scrolled:border-t-border-default"
       >
         <Dialog.Description className="m-0 text-reading text-text-secondary">
           {chat

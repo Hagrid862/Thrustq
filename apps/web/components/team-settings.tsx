@@ -45,12 +45,12 @@ const SECTIONS = [
   { id: 'team-members', label: 'Members' },
   { id: 'team-access', label: 'Access' },
   { id: 'team-statuses', label: 'Statuses' },
-  { id: 'team-triage', label: 'Triage' },
+  { id: 'team-triage', label: 'Triage and SLA' },
   { id: 'team-cycles', label: 'Cycles' },
   { id: 'team-estimates', label: 'Estimates' },
   { id: 'team-old-issues', label: 'Old issues' },
 ];
-const GIT_SECTION = { id: 'team-git', label: 'Git automation' };
+const GIT_SECTION = { id: 'team-git', label: 'Pull request automations' };
 
 type Props = {
   /** The team in the address. */

@@ -180,13 +180,13 @@ function Form({
               items={INITIATIVE_STATUSES.map((value) => ({
                 value,
                 label: initiativeStatusNames[value],
-                leading: <StatusIcon status={initiativeStatusShapes[value]} />,
+                leading: <StatusIcon status={initiativeStatusShapes[value]} aria-hidden />,
               }))}
               value={status}
               onValueChange={(value) => value !== null && setStatus(value as InitiativeStatus)}
               trigger={
                 <Button size="small" aria-label={`Status: ${initiativeStatusNames[status]}`}>
-                  <StatusIcon status={initiativeStatusShapes[status]} />
+                  <StatusIcon status={initiativeStatusShapes[status]} aria-hidden />
                   {initiativeStatusNames[status]}
                 </Button>
               }

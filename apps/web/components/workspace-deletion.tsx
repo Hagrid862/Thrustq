@@ -137,7 +137,7 @@ export function DeleteWorkspace({ name, deleteAfter }: { name: string; deleteAft
             setOpen(true);
           }}
         >
-          Delete workspace…
+          Delete workspace
         </Button>
       )}
       <ConfirmDialog

@@ -2,6 +2,8 @@
 
 import {
   IconAlertTriangle,
+  IconChevronDown,
+  IconChevronRight,
   IconDots,
   IconKey,
   IconPencil,
@@ -178,7 +180,7 @@ function WebhookList({
   const rows = useFocusAfterRemoval(state.status === 'ready' ? state.webhooks.map((webhook) => webhook.id) : null);
   return (
     <div className={settingsSurface}>
-      <div className="flex flex-col gap-8 px-16 pt-16">
+      <div className="flex flex-col gap-8 px-16 pt-16 pb-16">
         <h2 className={sectionHeading}>Webhooks</h2>
         <p className="m-0 max-w-480 text-body text-text-secondary">
           A webhook sends a signed request to an address of yours, or a message to a Slack, Discord or Teams channel,
@@ -369,7 +371,7 @@ function WebhookItem({
     },
   ];
   return (
-    <li data-row={webhook.id} className="flex flex-col gap-8 border-border-default p-16 not-first:border-t">
+    <li data-row={webhook.id} className="flex flex-col gap-8 border-t border-border-default p-16">
       <div className="flex min-w-0 flex-col gap-2">
         <h3 className="m-0 truncate text-body-medium text-text-primary" title={webhook.url}>
           {webhook.url}
@@ -404,6 +406,7 @@ function WebhookItem({
           type="button"
           variant="text"
           size="small"
+          icon={expanded ? IconChevronDown : IconChevronRight}
           aria-expanded={expanded}
           aria-controls={log}
           aria-label={`Deliveries of ${webhook.url}`}

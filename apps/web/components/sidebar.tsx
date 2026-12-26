@@ -92,6 +92,9 @@ type Props = {
   className?: string;
 };
 
+/** A line at the head of a scrolled box: without it its rows read as more of the list above. */
+const scrolledEdge = 'border-t border-transparent data-scrolled:border-border-default';
+
 /** The current page, or a page under it (a project's settings keep the project selected). */
 function isAt(pathname: string | null, href: string) {
   return pathname === href || Boolean(pathname?.startsWith(`${href}/`));
@@ -800,8 +803,10 @@ export function Sidebar({ workspace, className }: Props) {
         ref={viewsBox.ref}
         onScroll={viewsBox.onScroll}
         data-more={viewsBox.more || undefined}
+        data-scrolled={viewsBox.scrolled || undefined}
         className={cx(
           moreBelowFade,
+          scrolledEdge,
           'relative -mx-4 -mb-4 flex max-h-[max(96px,30%)] shrink-0 flex-col gap-16 overflow-y-auto px-4 pb-4 empty:hidden max-md:max-h-none max-md:overflow-visible',
         )}
       >
@@ -814,9 +819,11 @@ export function Sidebar({ workspace, className }: Props) {
         ref={teamsBox.ref}
         onScroll={teamsBox.onScroll}
         data-more={teamsBox.more || undefined}
+        data-scrolled={teamsBox.scrolled || undefined}
         aria-labelledby={teamsHeading}
         className={cx(
           moreBelowFade,
+          scrolledEdge,
           'relative -mx-4 -mb-4 flex min-h-160 flex-1 flex-col gap-2 overflow-y-auto px-4 pb-4 max-md:min-h-0 max-md:flex-[1_0_auto] max-md:overflow-visible',
         )}
       >

@@ -340,14 +340,14 @@ describe('ProjectSettings', () => {
     it('asks first, then sends project.archive, says so and goes to the team list', async () => {
       const { user, mutate } = setup();
       await user.click(archiveButton());
-      const dialog = await screen.findByRole('dialog', { name: 'Archive Website?' });
+      const dialog = await screen.findByRole('alertdialog', { name: 'Archive Website?' });
       expect(dialog.textContent).toContain(
         'It’s hidden from navigation and becomes read-only. Issues keep their status. An owner or admin can unarchive it.',
       );
       expect(mutate).not.toHaveBeenCalled();
       await user.click(within(dialog).getByRole('button', { name: 'Archive project' }));
       expect(mutate).toHaveBeenCalledExactlyOnceWith('project.archive', { project_id: WEBSITE });
-      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
       expect(toast).toHaveBeenCalledWith('Website was archived.');
       expect(push).toHaveBeenCalledExactlyOnceWith(`/acme/team/${TEAM}`);
     });
@@ -355,9 +355,9 @@ describe('ProjectSettings', () => {
     it('changes nothing when Cancel is pressed', async () => {
       const { user, mutate } = setup();
       await user.click(archiveButton());
-      const dialog = await screen.findByRole('dialog', { name: 'Archive Website?' });
+      const dialog = await screen.findByRole('alertdialog', { name: 'Archive Website?' });
       await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
-      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
       expect(mutate).not.toHaveBeenCalled();
       expect(push).not.toHaveBeenCalled();
     });
@@ -365,10 +365,10 @@ describe('ProjectSettings', () => {
     it('stays on the page with a notice when the server refuses', async () => {
       const { user } = setup({ answer: rejected('forbidden') });
       await user.click(archiveButton());
-      const dialog = await screen.findByRole('dialog', { name: 'Archive Website?' });
+      const dialog = await screen.findByRole('alertdialog', { name: 'Archive Website?' });
       await user.click(within(dialog).getByRole('button', { name: 'Archive project' }));
       await waitFor(() => expect(toast).toHaveBeenCalledWith('Only owners and admins can change a project.'));
-      expect(screen.getByRole('dialog', { name: 'Archive Website?' })).toBeTruthy();
+      expect(screen.getByRole('alertdialog', { name: 'Archive Website?' })).toBeTruthy();
       expect(push).not.toHaveBeenCalled();
     });
 
@@ -376,7 +376,7 @@ describe('ProjectSettings', () => {
       const { user, mutate } = setup({ online: false });
       expect(archiveButton().getAttribute('aria-disabled')).toBe('true');
       await user.click(archiveButton());
-      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(screen.queryByRole('alertdialog')).toBeNull();
       expect(mutate).not.toHaveBeenCalled();
     });
 

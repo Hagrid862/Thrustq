@@ -153,6 +153,7 @@ describe('the search button of the phone header', () => {
     await user.click(button());
     const sheet = await menu();
     expect(sheet.className).toContain('max-md:bottom-8');
+    expect(sheet.className).toContain('max-md:h-[calc(100dvh-16px)]');
     // The first level, with the actions, not the issue search step.
     expect(within(sheet).getByRole('combobox', { name: 'Type a command or search…' })).toBeDefined();
     await user.click(within(sheet).getByRole('option', { name: 'Filter…' }));

@@ -202,7 +202,7 @@ describe('ApiTokensPage', () => {
       const field = within(box).getByRole('textbox', { name: 'Token' }) as HTMLInputElement;
       expect(field.value).toBe(SECRET);
       expect(field.readOnly).toBe(true);
-      expect(within(box).getByText('Copy it now. You won’t be able to see it again.')).toBeDefined();
+      expect(within(box).getByText('You won’t be able to see it again.')).toBeDefined();
       expect(within(box).queryByRole('button', { name: 'Cancel' })).toBeNull();
     });
 

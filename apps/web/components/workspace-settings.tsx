@@ -148,13 +148,10 @@ function Files({ workspaceId }: { workspaceId: string }) {
           Everything attached to issues and documents, with the ones no text links to any more.
         </p>
       </div>
-      {shown ? (
-        <WorkspaceFiles workspaceId={workspaceId} workspace={workspace} />
-      ) : (
-        <Button variant="secondary" className="self-start" onClick={() => setShown(true)}>
-          Show files
-        </Button>
-      )}
+      <Button variant="secondary" className="self-start" aria-expanded={shown} onClick={() => setShown(!shown)}>
+        {shown ? 'Hide files' : 'Show files'}
+      </Button>
+      {shown && <WorkspaceFiles workspaceId={workspaceId} workspace={workspace} />}
     </section>
   );
 }

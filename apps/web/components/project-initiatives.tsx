@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { useRef } from 'react';
 import { sendInitiativeMutation } from '../lib/initiative/initiative-mutations';
 import { selectProjectInitiatives } from '../lib/initiative/select';
-import { initiativeStatusNames } from '../lib/initiative/status';
+import { initiativeStatusNames, initiativeStatusShapes } from '../lib/initiative/status';
 import { routes } from '../lib/routes';
 import { useQuery } from '../lib/store';
 import { useConnectionGuard, useSyncEngine } from '../lib/sync/provider';
@@ -16,6 +16,7 @@ import { listCardClass, listLinkClass, listRowClass } from './list-card';
 import { ProjectGlyph } from './project-icon';
 import { RowMenu } from './row-menu';
 import { sectionHeading } from './section-heading';
+import { StatusIcon } from './status-icon';
 
 /**
  * The initiatives a project is in (#709), on its overview: whoever sees the project adds it to one and takes it out,
@@ -86,7 +87,10 @@ export function ProjectInitiatives({
                   <span className="block truncate">{initiative.name}</span>
                 </Link>
               </span>
-              <span className="text-small text-text-tertiary">{initiativeStatusNames[initiative.status]}</span>
+              <span className="flex items-center gap-6 text-small text-text-tertiary">
+                <StatusIcon status={initiativeStatusShapes[initiative.status]} aria-hidden />
+                {initiativeStatusNames[initiative.status]}
+              </span>
               {!readOnly && (
                 <RowMenu
                   label={`Actions for ${initiative.name}`}

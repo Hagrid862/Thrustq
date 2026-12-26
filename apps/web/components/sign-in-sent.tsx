@@ -144,7 +144,7 @@ export function SignInSent({
             onClick={resend}
             aria-disabled={waiting || resending}
             // The wait is information, so the one control keeps a readable colour while it cannot be pressed.
-            className={cx(authLink, waiting && 'text-text-tertiary! no-underline')}
+            className={cx(authLink, waiting && 'text-text-tertiary! no-underline!')}
           >
             {resending ? (
               'Sending…'

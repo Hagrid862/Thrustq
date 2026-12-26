@@ -26,7 +26,7 @@ import {
   rememberInvitationToken,
 } from '../lib/invitation/pending';
 import { AuthBrandPanel } from './auth-brand-panel';
-import { AuthFailure } from './auth-failure';
+import { AuthFailure, deadEndAction } from './auth-failure';
 import { AuthHeading } from './auth-heading';
 import { AuthLayout } from './auth-layout';
 import { Button, buttonBase, buttonTones } from './button';
@@ -75,10 +75,7 @@ const replace = (path: string) => window.location.replace(path);
 /** Opens another page: it navigates, so it is a link that looks like a button, 44 px on phones. */
 function ButtonLink({ href, variant, children }: { href: string; variant: 'primary' | 'secondary'; children: string }) {
   return (
-    <Link
-      href={href}
-      className={cx(buttonBase, 'h-button min-h-input w-full px-12 max-lg:h-44', buttonTones[variant].enabled)}
-    >
+    <Link href={href} className={cx(buttonBase, deadEndAction, buttonTones[variant].enabled)}>
       {children}
     </Link>
   );

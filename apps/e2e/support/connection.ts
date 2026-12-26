@@ -27,7 +27,9 @@ export async function blockSync(context: BrowserContext): Promise<() => Promise<
 }
 
 /** The sync line of the sidebar (`data-sync-state`: `idle`, `syncing`, `offline` or `error`). */
-export const syncState = (page: Page) => page.getByRole('navigation', { name: 'Sidebar' }).locator('[data-sync-state]');
+export const syncState = (page: Page) =>
+  // The app's sidebar, or the one a page of Settings has in its place: both show the line.
+  page.getByRole('navigation', { name: /^(Sidebar|Settings pages)$/ }).locator('[data-sync-state]');
 
 /**
  * Waits until a page that has just loaded takes changes: until the session is confirmed it shows the copy kept on the

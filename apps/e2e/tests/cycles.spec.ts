@@ -122,6 +122,8 @@ test('the cycle pages show a cycle’s issues with their progress, and pass axe'
   await page.getByRole('link', { name: 'Settings of Acme Rockets' }).click();
   const settings = page.getByRole('region', { name: 'Cycles' });
   await settings.getByText('Use cycles', { exact: true }).click();
+  // Settings has a sidebar of its own: the teams are in the app's.
+  await page.getByRole('link', { name: 'Back to app' }).click();
   await expectAfterPull(page, async () => {
     await expect(sidebar.getByRole('link', { name: 'Current cycle' })).toBeVisible({ timeout: 1000 });
   });

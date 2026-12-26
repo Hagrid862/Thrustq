@@ -181,8 +181,9 @@ export function TrashView({ workspace }: { workspace: string }) {
         ) : trash.items.length === 0 ? (
           <EmptyState kind="trash" />
         ) : (
-          <div className="flex flex-col gap-8">
-            <div className="flex min-h-row flex-wrap items-center gap-8 rounded-8 bg-surface-group-header pr-8 pl-16 max-md:min-h-44 md:pl-8">
+          <div className="flex flex-col gap-2">
+            {/* As high as the Archive's band and as close to the rows, so the other tab's list does not jump. */}
+            <div className="flex min-h-32 flex-wrap items-center gap-8 rounded-8 bg-surface-group-header pr-8 pl-16 max-md:min-h-44 md:pl-8">
               <Checkbox
                 // Some but not all marked: neither box nor empty, a dash.
                 ref={(input) => {

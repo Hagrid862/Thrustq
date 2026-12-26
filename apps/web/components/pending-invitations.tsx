@@ -27,7 +27,7 @@ import { listHeadClass } from './list-head';
 import { memberColumns } from './member-columns';
 import { DropdownMenu, type MenuItems } from './menu';
 import { sectionHeading } from './section-heading';
-import { settingsCard } from './settings-layout';
+import { settingsSurface } from './settings-layout';
 
 type Props = {
   /** An owner or admin. Invitations are theirs to see (the API refuses others): for anyone else nothing renders. */
@@ -191,7 +191,7 @@ export function PendingInvitations({ manages }: Props) {
 
   const unavailable = online ? null : needsConnection;
   return (
-    <section aria-labelledby={headingId} className={cx(settingsCard, 'flex flex-col p-8')}>
+    <section aria-labelledby={headingId} className={cx(settingsSurface, 'flex flex-col p-8')}>
       <h2 ref={rows.headingRef} tabIndex={-1} id={headingId} className={cx(sectionHeading, 'px-8 pt-8 pb-8')}>
         Pending invitations
       </h2>

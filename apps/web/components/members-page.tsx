@@ -23,7 +23,7 @@ import { MemberSearch } from './member-search';
 import { PendingInvitations } from './pending-invitations';
 import { RemoveMemberDialog } from './remove-member-dialog';
 import { sectionHeading } from './section-heading';
-import { SettingsLayout, settingsCard } from './settings-layout';
+import { SettingsLayout, settingsSurface } from './settings-layout';
 import { ShellContent } from './shell-content';
 import { ShellHeader } from './shell-header';
 import { SkeletonList } from './skeleton-list';
@@ -183,7 +183,7 @@ export function MembersPage() {
             <SkeletonList />
           ) : (
             <>
-              <div className={cx(settingsCard, 'flex flex-col gap-4 p-8')}>
+              <div className={cx(settingsSurface, 'flex flex-col gap-4 p-8')}>
                 <h2 className={cx(sectionHeading, 'px-8 pt-8 pb-4')}>Members</h2>
                 <MemberSearch query={query} onQueryChange={setQuery} found={shown.length} />
                 {/* Seen only: every row says these words itself. */}

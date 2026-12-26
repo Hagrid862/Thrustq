@@ -26,6 +26,8 @@ type Props = {
 export function PhoneRowMeta({ issue, properties, project, assignee }: Props) {
   return (
     <span className="flex h-20 min-w-0 flex-1 flex-wrap items-center gap-x-8 overflow-hidden text-small whitespace-nowrap text-text-tertiary">
+      {/* Keeps the first line 20 px high when the rest wraps: under a line of text alone the next one would show. */}
+      <span aria-hidden="true" className="-mr-8 h-20" />
       {properties.assignee && assignee && (
         <span className="flex h-20 shrink-0 items-center">
           <Avatar name={personLabel(assignee)} userId={assignee.id} size={14} aria-hidden />

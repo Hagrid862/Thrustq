@@ -1,3 +1,4 @@
+import { cx } from '../lib/cx';
 import { contentId } from './app-shell';
 import { Button } from './button';
 import { FilterChip } from './filter-chip';
@@ -14,7 +15,16 @@ export type RowChip = {
  * The set filters of a list whose "Filter" is a menu (the Inbox, Projects): a chip each with its ×, and "Clear filters"
  * at the right end, as on the issue lists' filter bar. Nothing while there is none.
  */
-export function FilterChipRow({ chips, onClear }: { chips: readonly RowChip[]; onClear: () => void }) {
+export function FilterChipRow({
+  chips,
+  onClear,
+  inset = false,
+}: {
+  chips: readonly RowChip[];
+  onClear: () => void;
+  /** Over rows with a 32 px gutter from 768 px (the Inbox): the chips start where the rows do, as on the filter bar. */
+  inset?: boolean;
+}) {
   if (chips.length === 0) return null;
   // Focus goes to the next chip's ×, or the one before, then to the page.
   const remove = (button: EventTarget, change: () => void) => {
@@ -28,7 +38,7 @@ export function FilterChipRow({ chips, onClear }: { chips: readonly RowChip[]; o
     });
   };
   return (
-    <div data-filter-chips className="flex flex-wrap items-center gap-6 px-16 py-6">
+    <div data-filter-chips className={cx('flex flex-wrap items-center gap-6 px-16 py-6', inset && 'md:pl-32')}>
       {chips.map((chip) => (
         <FilterChip
           key={chip.key}

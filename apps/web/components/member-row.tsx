@@ -9,7 +9,7 @@ import { type Person, personLabel } from '../lib/store';
 import { Avatar } from './avatar';
 import { IconButton } from './icon-button';
 import { memberColumns } from './member-columns';
-import { DropdownMenu, type MenuItem, type MenuItems, type MenuSection } from './menu';
+import { DropdownMenu, type MenuItem, type MenuSection } from './menu';
 import { SelectTrigger } from './select';
 
 type Props = {
@@ -77,17 +77,17 @@ export function MemberRow(props: Props) {
   const roles: MenuSection[] = [
     { id: 'roles', items: roleItems(props), footnote: soleOwner ? LAST_OWNER_TEXT : undefined },
   ];
-  const menu: MenuItems = [
-    {
-      id: 'remove',
-      label: `Remove ${name}`,
-      icon: IconUserMinus,
-      tone: 'danger',
-      disabled: removeReason !== undefined,
-      disabledReason: removeReason,
-      onSelect: () => onRemove(moreRef),
-    },
-  ];
+  const remove: MenuItem = {
+    id: 'remove',
+    label: `Remove ${name}`,
+    icon: IconUserMinus,
+    tone: 'danger',
+    disabled: removeReason !== undefined,
+    disabledReason: removeReason,
+    onSelect: () => onRemove(moreRef),
+  };
+  // A disabled Remove says why in the menu itself: a tooltip never opens on touch.
+  const menu: MenuSection[] = [{ id: 'remove', items: [remove], footnote: removeReason }];
 
   return (
     <li data-row={person.user.id} className={cx('h-44 rounded-8 px-8 hover:bg-surface-hover', memberColumns.row)}>

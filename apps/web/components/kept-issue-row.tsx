@@ -82,7 +82,9 @@ export function KeptIssueRow({ issueKey, title, issue, note, href, action, selec
           <span className="flex min-w-0 items-center gap-8">
             <span aria-hidden className="w-16 shrink-0" />
             <span aria-hidden className="w-14 shrink-0" />
-            <span className={id}>{issueKey}</span>
+            <span className={id} translate="no">
+              {issueKey}
+            </span>
             <span className="min-w-0 truncate text-small text-text-tertiary">{note}</span>
           </span>
         </span>
@@ -91,12 +93,15 @@ export function KeptIssueRow({ issueKey, title, issue, note, href, action, selec
           <span className="flex w-16 shrink-0 justify-center">
             <PriorityIcon priority={issue.priority} />
           </span>
-          <span className={id}>{issueKey}</span>
+          <span className={id} translate="no">
+            {issueKey}
+          </span>
           <span className="flex w-14 shrink-0 justify-center">
             <IssueStatusIcon issue={issue} />
           </span>
           <span className="min-w-0 flex-1 truncate text-body text-text-primary">{name}</span>
-          <span className="shrink-0 truncate text-small text-text-tertiary">{note}</span>
+          {/* Bounded, so that a long name in the note leaves the title its room. */}
+          <span className="max-w-2/5 shrink-0 truncate text-small text-text-tertiary">{note}</span>
         </>
       )}
       {phone ? (

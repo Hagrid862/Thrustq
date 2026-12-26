@@ -23,7 +23,7 @@ export function MemberSearch({ query, onQueryChange, found }: Props) {
       <TextInput
         type="search"
         aria-label="Search members"
-        placeholder="Search by name or email"
+        placeholder="Search by name or email…"
         autoComplete="off"
         spellCheck={false}
         value={query}

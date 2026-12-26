@@ -149,5 +149,5 @@ export function InboxFilterBar({ filters, options, onChange }: Props) {
       onRemove: () => onChange({ ...filters, showSnoozed: false }),
     });
   }
-  return <FilterChipRow chips={chips} onClear={() => onChange(NO_INBOX_FILTERS)} />;
+  return <FilterChipRow chips={chips} onClear={() => onChange(NO_INBOX_FILTERS)} inset />;
 }

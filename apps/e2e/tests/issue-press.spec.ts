@@ -59,14 +59,10 @@ test('going back with the caret in the title keeps what was typed', async ({ pag
   await expect(page.getByRole('main').getByRole('link', { name: /Fix the sign-in page/ })).toBeVisible();
 });
 
-test('at an address of another workspace, C says there is no access', async ({ page }) => {
+test('an address of a workspace that is not yours, or does not exist, says Not found', async ({ page }) => {
   await firstRun(page, newAddress('ada'), 'Acme Rockets');
   await page.goto('/somewhere-else/my-issues');
-  const refusal = page.getByText('This workspace doesn’t exist, or you don’t have access to it.');
-  // Until the session answers, `C` says it is still checking.
-  await expect(async () => {
-    await page.keyboard.press('c');
-    await expect(refusal.first()).toBeVisible({ timeout: 500 });
-  }).toPass({ timeout: 10_000 });
-  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Not found' })).toBeVisible();
+  await page.getByRole('link', { name: 'Go to My issues' }).click();
+  await expect(page).toHaveURL(/\/acme-rockets\/my-issues/);
 });

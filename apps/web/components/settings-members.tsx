@@ -101,7 +101,8 @@ export function SettingsMemberRow({
         )}
         <span className="text-small text-text-secondary md:hidden">{roleLabel[role]}</span>
       </div>
-      <span className="shrink-0 text-small text-text-secondary max-md:hidden">{roleLabel[role]}</span>
+      {/* One width, so the two columns before it line up whatever the role is. */}
+      <span className="w-56 shrink-0 text-small text-text-secondary max-md:hidden">{roleLabel[role]}</span>
       <DropdownMenu
         label={`Actions for ${name}`}
         align="end"

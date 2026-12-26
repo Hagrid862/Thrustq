@@ -50,7 +50,8 @@ test('subscribing and the notification switches decide who is told, from the key
   await expect(ada.getByText('No issues yet.')).toBeVisible();
   await guardAgainstMouse(ada);
   expect(await quickCreate(ada, 'Fix the login page')).toBe('ACM-1');
-  const inbox = ada.getByRole('link', { name: /^Inbox/ });
+  // The sidebar's link: an issue opened from a notification has an "Inbox" crumb too.
+  const inbox = ada.getByRole('navigation', { name: 'Sidebar' }).getByRole('link', { name: /^Inbox/ });
 
   // The page, from the workspace menu: the trigger, then "Notifications" (no mouse).
   await ada.getByRole('button', { name: 'Acme Rockets', exact: true }).focus();

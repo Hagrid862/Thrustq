@@ -40,7 +40,8 @@ test('the Inbox lists what others did, marks it read from the keyboard and passe
   }
 
   // The sidebar counts them after a pull, and "Go to Inbox" in `⌘K` opens the page.
-  const inbox = ada.getByRole('link', { name: /^Inbox/ });
+  // The sidebar's link: an issue opened from a notification has an "Inbox" crumb too.
+  const inbox = ada.getByRole('navigation', { name: 'Sidebar' }).getByRole('link', { name: /^Inbox/ });
   await expectAfterPull(ada, async () => {
     await expect(inbox).toHaveAccessibleName(/^Inbox\s*, 2 unread$/, { timeout: 1000 });
   });

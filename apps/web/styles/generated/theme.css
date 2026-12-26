@@ -74,6 +74,7 @@
   --color-surface-field: var(--surface-field);
   --color-surface-group-header: var(--surface-group-header);
   --color-surface-hover: var(--surface-hover);
+  --color-surface-marked: var(--surface-marked);
   --color-surface-overlay: var(--surface-overlay);
   --color-surface-overlay-hover: var(--surface-overlay-hover);
   --color-surface-overlay-pressed: var(--surface-overlay-pressed);

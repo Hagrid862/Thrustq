@@ -25,6 +25,7 @@ type Props = Omit<ComponentPropsWithRef<'button'>, 'children' | 'aria-pressed'> 
 export function FilterToggle({ active = false, pressed = active, count = 0, className, ...rest }: Props) {
   return (
     <Button
+      title="Filter"
       icon={IconFilter2}
       // A trigger that opens a menu (the Inbox) is not a toggle.
       aria-pressed={rest['aria-haspopup'] === 'menu' ? undefined : pressed}

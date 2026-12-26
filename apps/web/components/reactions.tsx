@@ -195,7 +195,7 @@ export function ReactionRow({
               className={cx(
                 'touch-target flex h-24 items-center gap-4 rounded-full border px-8 text-small tabular-nums',
                 mine
-                  ? 'border-accent-focus bg-surface-selected text-text-primary'
+                  ? 'border-accent-focus bg-surface-selected text-text-primary forced-colors:border-2 forced-colors:border-[Highlight]'
                   : 'border-transparent bg-surface-chip text-text-secondary',
                 writable && 'hover:bg-surface-chip-button-hover',
               )}

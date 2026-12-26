@@ -48,12 +48,15 @@ export function CycleDetailsDialog({ cycle, open, onOpenChange }: Props) {
           className={cx(
             levelThree,
             modalMotion,
-            'fixed top-1/2 left-1/2 z-50 w-640 max-w-[calc(100vw-var(--space-16))] -translate-1/2 rounded-12 p-16',
+            'fixed top-1/2 left-1/2 z-50 flex w-640 flex-col max-w-[calc(100vw-var(--space-16))] -translate-1/2 rounded-12 p-16',
             'max-h-[calc(100dvh-var(--space-16))] overflow-y-auto wrap-anywhere',
           )}
         >
-          <Details cycle={cycle} unsaved={unsaved} />
-          <div className="mt-16 flex justify-end">
+          {/* Only the details scroll, so Close stays in sight on a short screen. */}
+          <div className="relative -m-4 min-h-0 overflow-y-auto p-4">
+            <Details cycle={cycle} unsaved={unsaved} />
+          </div>
+          <div className="mt-16 flex shrink-0 justify-end">
             <Button onClick={() => onOpenChange(false)}>Close</Button>
           </div>
         </Dialog.Popup>

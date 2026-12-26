@@ -76,7 +76,7 @@ function Actions({
   onCancel: () => void;
 }) {
   return (
-    <div className="mt-16 flex flex-wrap items-center justify-end gap-8">
+    <div className="flex flex-wrap items-center justify-end gap-8">
       {note && <p className="mr-auto text-small text-text-tertiary">{note}</p>}
       <Button variant="secondary" onClick={onCancel}>
         Cancel

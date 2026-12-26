@@ -168,12 +168,12 @@ export const BoardCard = memo(function BoardCard({
         drag === 'ghost' && 'border-dashed border-border-strong',
         drag === 'dragging' && 'border-transparent bg-surface-overlay shadow-overlay',
         drag === 'lifted' &&
-          'border-transparent bg-surface-overlay shadow-raised outline-1 -outline-offset-1 outline-accent-focus',
+          'border-transparent bg-surface-overlay shadow-raised outline-1 -outline-offset-1 outline-accent-focus forced-colors:outline-2 forced-colors:-outline-offset-3 forced-colors:outline-[Highlight]',
         !drag &&
           'transition-[color,background-color,box-shadow] duration-(--motion-hover-out) ease-(--motion-hover-easing) hover:duration-(--motion-hover-in)',
         !drag &&
           (selected
-            ? 'border-transparent bg-surface-selected shadow-control outline-1 -outline-offset-1 outline-accent-focus'
+            ? 'border-transparent bg-surface-selected shadow-control outline-1 -outline-offset-1 outline-accent-focus forced-colors:outline-2 forced-colors:-outline-offset-3 forced-colors:outline-[Highlight]'
             : marked
               ? 'border-transparent bg-surface-selected shadow-control'
               : cx(
@@ -187,7 +187,7 @@ export const BoardCard = memo(function BoardCard({
         <span
           aria-hidden
           data-marked-bar=""
-          className="pointer-events-none absolute inset-y-8 left-4 w-2 rounded-full bg-accent-focus"
+          className="pointer-events-none absolute inset-y-8 left-4 w-2 rounded-full bg-accent-focus forced-colors:bg-[Highlight]"
         />
       )}
       {/* The ghost keeps the card's size and nothing else: hidden, it is not read and not focusable either. */}

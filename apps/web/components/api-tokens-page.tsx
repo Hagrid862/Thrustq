@@ -489,11 +489,11 @@ function TokenList({
         <thead>
           <tr className="text-small-medium text-text-tertiary">
             {['Name', 'Workspace', 'Access', 'Created', 'Last used', 'Expires'].map((heading) => (
-              <th key={heading} scope="col" className="px-12 py-6">
+              <th key={heading} scope="col" className="px-12 py-6 font-medium">
                 {heading}
               </th>
             ))}
-            <th scope="col" className={cx('px-12 py-6', stickyActions)}>
+            <th scope="col" className={cx('px-12 py-6 font-medium', stickyActions)}>
               <span className="sr-only">Actions</span>
             </th>
           </tr>

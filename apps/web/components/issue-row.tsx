@@ -129,7 +129,7 @@ export const IssueRow = memo(function IssueRow({
         <span
           aria-hidden
           data-marked-bar=""
-          className="pointer-events-none absolute inset-y-6 left-4 w-2 rounded-full bg-accent-focus"
+          className="pointer-events-none absolute inset-y-6 left-4 w-2 rounded-full bg-accent-focus forced-colors:bg-[Highlight]"
         />
       )}
       {isNew && (
@@ -137,7 +137,7 @@ export const IssueRow = memo(function IssueRow({
         <span
           aria-hidden
           data-new-assignment=""
-          className="pointer-events-none absolute top-1/2 left-5 size-6 -translate-y-1/2 rounded-full bg-accent-text"
+          className="pointer-events-none absolute top-1/2 left-5 size-6 -translate-y-1/2 rounded-full bg-accent-text forced-colors:bg-[CanvasText]"
         />
       )}
       {properties.priority && (

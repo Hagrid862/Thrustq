@@ -194,7 +194,11 @@ export function issueCommands({
       id: `issue-actions:${id}:${item.value}`,
       title: item.label,
       group,
-      leading: <span aria-hidden>{item.leading}</span>,
+      leading: (
+        <span aria-hidden className="flex">
+          {item.leading}
+        </span>
+      ),
       keywords: item.keywords,
       shortcut: item.shortcut,
       description: current(item) ? 'Current' : undefined,
@@ -353,7 +357,11 @@ export function issueCommands({
             id: `issue-actions:label:${item.value}`,
             title: item.label,
             group: 'labels' as const,
-            leading: <span aria-hidden>{item.leading}</span>,
+            leading: (
+              <span aria-hidden className="flex">
+                {item.leading}
+              </span>
+            ),
             description: onIssue.has(item.value) ? 'On this issue' : undefined,
             checked: onIssue.has(item.value),
             run: (menu: CommandRunContext) => {

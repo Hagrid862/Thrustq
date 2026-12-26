@@ -14,7 +14,7 @@ import { SyncIndicator } from './sync-indicator';
  * renders the right one from the remembered collapse, and nothing changes on hydration.
  *
  * Calm, like the sidebar line: nothing when everything is synced, the same texts otherwise, no live region
- * (`SyncAnnouncer` speaks once, wherever the sidebar is). Below 768 px it is the icon alone, the words kept for screen
+ * (`SyncAnnouncer` speaks once, wherever the sidebar is). Below `xl` it is the icon alone, the words kept for screen
  * readers. A stopped or refused sync is not drawn here: its words have no room in a header (`ShellSyncNotice`). Renders nothing
  * outside `SidebarProvider`, like `SidebarToggle`.
  */

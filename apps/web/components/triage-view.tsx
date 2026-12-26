@@ -133,7 +133,7 @@ export function TriageView({ workspace, teamId }: Props) {
             <span className="flex min-w-0 items-baseline">
               <Link
                 href={routes.team(workspace, team.id)}
-                className="-mx-4 -my-2 min-w-32 shrink-9999 truncate rounded-4 px-4 py-2 text-text-tertiary -outline-offset-2 hover:text-text-secondary"
+                className="-mx-4 -my-2 min-w-32 shrink-9999 truncate rounded-4 px-4 py-2 text-text-tertiary -outline-offset-2 hover:text-text-secondary max-md:-mx-6 max-md:-my-12 max-md:px-6 max-md:py-12"
               >
                 {team.name}
               </Link>

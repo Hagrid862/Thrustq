@@ -64,6 +64,8 @@ export function TextInput({ type = 'text', icon, shortcut, className, placeholde
         className={cx(
           'peer h-full min-w-0 flex-1 bg-transparent placeholder:text-text-tertiary focus-visible:outline-none disabled:placeholder:text-text-disabled',
           '[&::-webkit-search-cancel-button]:appearance-none',
+          // The date field's own calendar button: the app's ring, not the browser's.
+          '[&::-webkit-calendar-picker-indicator:focus-visible]:outline-2 [&::-webkit-calendar-picker-indicator:focus-visible]:outline-accent-focus [&::-webkit-calendar-picker-indicator:focus-visible]:outline-solid',
         )}
         {...input}
       />

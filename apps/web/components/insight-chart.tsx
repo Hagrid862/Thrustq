@@ -35,7 +35,7 @@ function Legend({ series }: { series: readonly Series[] }) {
     >
       {series.map((each) => (
         <li key={each.key} className="flex items-center gap-6">
-          <span aria-hidden className={cx('size-8 shrink-0 rounded-full', each.color)} />
+          <span aria-hidden className={cx('size-8 shrink-0 rounded-full forced-color-adjust-none', each.color)} />
           {each.name}
         </li>
       ))}
@@ -77,7 +77,7 @@ function Bar({ name, parts, top, value, onShow }: BarProps) {
           <span
             key={part.key}
             data-part={part.key}
-            className={cx('h-full min-w-0 cursor-pointer last:rounded-r-4', part.color)}
+            className={cx('h-full min-w-0 cursor-pointer forced-color-adjust-none last:rounded-r-4', part.color)}
             style={{ width: share(part.size, top) }}
             title={`${name}, ${part.name}: ${part.value}`}
             onClick={() => onShow(part)}
@@ -182,7 +182,10 @@ function Columns({ result, onShow }: { result: BarsResult; onShow: Show }) {
                   key={part.key}
                   aria-hidden
                   data-part={part.key}
-                  className={cx('relative w-full shrink-0 cursor-pointer last:rounded-t-4', part.color)}
+                  className={cx(
+                    'relative w-full shrink-0 cursor-pointer forced-color-adjust-none last:rounded-t-4',
+                    part.color,
+                  )}
                   style={{ height: share(part.size, top) }}
                   onClick={() =>
                     onShow({

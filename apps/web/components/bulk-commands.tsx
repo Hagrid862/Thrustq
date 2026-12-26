@@ -205,7 +205,11 @@ function useMarkedCommandSource(issueIds: readonly string[], skipped: number) {
         id: `bulk-actions:${id}:${item.value}`,
         title: item.label,
         group,
-        leading: <span aria-hidden>{item.leading}</span>,
+        leading: (
+          <span aria-hidden className="flex">
+            {item.leading}
+          </span>
+        ),
         keywords: item.keywords,
         shortcut: item.shortcut,
         description: current(item) ? 'Current' : undefined,
@@ -346,7 +350,11 @@ function useMarkedCommandSource(issueIds: readonly string[], skipped: number) {
                 id: `bulk-actions:label:${item.value}`,
                 title: item.label,
                 group: 'labels' as const,
-                leading: <span aria-hidden>{item.leading}</span>,
+                leading: (
+                  <span aria-hidden className="flex">
+                    {item.leading}
+                  </span>
+                ),
                 description: onAll ? 'On every issue' : undefined,
                 checked: onAll,
                 run: (menu: CommandRunContext) => {

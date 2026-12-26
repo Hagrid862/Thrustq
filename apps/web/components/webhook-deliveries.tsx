@@ -137,7 +137,7 @@ function Body({
         <thead>
           <tr className="text-small-medium text-text-tertiary">
             {['Event', 'Result', 'Duration', 'Time'].map((heading) => (
-              <th key={heading} scope="col" className="px-12 pb-4 font-normal">
+              <th key={heading} scope="col" className="px-12 pb-4 font-medium">
                 {heading}
               </th>
             ))}

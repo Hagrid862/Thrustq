@@ -235,6 +235,7 @@ export function DisplayButton({ display, kind, layout, onLayoutChange }: Props) 
       sheet
       trigger={
         <Button
+          title="Display"
           icon={IconAdjustmentsHorizontal}
           shortcut="view.display"
           className={cx(

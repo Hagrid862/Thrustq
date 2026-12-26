@@ -105,7 +105,7 @@ export const InboxRow = memo(function InboxRow({ notificationId, workspace, now,
         <span
           aria-hidden
           data-unread-dot=""
-          className="pointer-events-none absolute top-1/2 left-5 size-6 -translate-y-1/2 rounded-full bg-accent-text"
+          className="pointer-events-none absolute top-1/2 left-5 size-6 -translate-y-1/2 rounded-full bg-accent-text forced-colors:bg-[CanvasText]"
         />
       )}
       <span className="flex max-w-[45%] shrink-0 items-center gap-8 text-body max-md:col-start-1 max-md:row-start-1 max-md:min-w-0 max-md:max-w-none">

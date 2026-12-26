@@ -341,7 +341,7 @@ function WebhookForm({
             }}
           />
         </Field>
-        <fieldset className="m-0 flex min-w-0 flex-col gap-8 border-0 p-0">
+        <fieldset className="m-0 flex min-w-0 flex-col gap-8 border-0 p-0 max-md:gap-32">
           <legend className="mb-6 p-0 text-small-medium text-text-secondary">Events</legend>
           {EVENT_GROUPS.map((group) => (
             <fieldset key={group} className="m-0 flex min-w-0 flex-col gap-8 border-0 p-0 max-md:gap-24">

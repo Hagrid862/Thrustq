@@ -12,6 +12,7 @@ import {
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
+import { cx } from '../lib/cx';
 import { sendInitiativeMutation } from '../lib/initiative/initiative-mutations';
 import {
   type InitiativeListRow,
@@ -35,6 +36,7 @@ import { Button } from './button';
 import { ConfirmDialog } from './confirm-dialog';
 import { FavoriteButton } from './favorite-button';
 import { Field } from './field';
+import { headerCrumb } from './header-link';
 import { HealthBadge } from './health-badge';
 import { InitiativeProjects } from './initiative-projects';
 import { LazyCreateInitiativeDialog } from './lazy-create-initiative-dialog';
@@ -106,10 +108,7 @@ function Initiative({
       <ShellHeader
         title={
           <span className="flex min-w-0 items-baseline">
-            <Link
-              href={routes.initiatives(workspace)}
-              className="-mx-4 shrink-0 rounded-4 px-4 text-text-tertiary -outline-offset-2 hover:text-text-secondary"
-            >
+            <Link href={routes.initiatives(workspace)} className={cx(headerCrumb, 'shrink-0')}>
               Initiatives
             </Link>
             <span aria-hidden className="shrink-0 px-6 text-text-tertiary">
@@ -119,7 +118,7 @@ function Initiative({
               <>
                 <Link
                   href={routes.initiative(workspace, parent.id)}
-                  className="-mx-4 -my-2 min-w-0 max-w-200 truncate rounded-4 px-4 py-2 text-text-tertiary -outline-offset-2 hover:text-text-secondary max-md:hidden"
+                  className={cx(headerCrumb, 'max-w-200 max-md:hidden')}
                 >
                   {parent.name}
                 </Link>

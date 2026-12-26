@@ -70,7 +70,7 @@ export function TeamAccessSettings({ teamId }: { teamId: string }) {
           onValueChange={(next) => next !== team.access && setAsked(next)}
           className="self-start"
         />
-        <p className="text-small text-text-tertiary">
+        <p className="text-body text-text-secondary">
           {TEAM_ACCESS_HINT[team.access]}
           {privateParent && ' A sub-team of a private team is private.'}
         </p>

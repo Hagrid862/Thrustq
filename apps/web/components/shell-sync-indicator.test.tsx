@@ -76,10 +76,10 @@ describe('ShellSyncIndicator', () => {
     expect(screen.getByRole('banner').querySelector('[data-sync-state]')?.textContent).toBe(OFFLINE_TEXT);
   });
 
-  it('keeps the words for a screen reader and the title below 768 px, where the phone header shows the icon alone', () => {
+  it('keeps the words for a screen reader and the title below xl, where the header shows the icon alone', () => {
     open(true, 'offline');
     const text = screen.getByText(OFFLINE_TEXT);
-    expect(text.className).toContain('max-md:sr-only');
+    expect(text.className).toContain('max-xl:sr-only');
     expect(text.parentElement?.getAttribute('title')).toBe(OFFLINE_TEXT);
   });
 

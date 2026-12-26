@@ -165,33 +165,34 @@ export function TrashView({ workspace }: { workspace: string }) {
           <div className="flex flex-col gap-8">
             <div className="flex min-h-row flex-wrap items-center gap-8 px-16 max-md:gap-y-20">
               <Checkbox
-                className="mr-auto"
                 label={chosen.length === 0 ? 'Select all' : `${chosen.length} selected`}
                 checked={chosen.length === items.length}
                 onChange={(event) => setMarked(new Set(event.target.checked ? items.map((item) => item.id) : []))}
               />
-              {chosen.length > 0 && (
-                <Button
-                  variant="secondary"
-                  size="small"
-                  {...inert}
-                  onClick={() => {
-                    if (!unavailable) void restoreChosen();
-                  }}
-                >
-                  Restore selected
-                </Button>
-              )}
-              {isOwner && chosen.length > 0 && (
-                <Button variant="danger-text" size="small" {...inert} onClick={() => setPurging({ ids: chosen })}>
-                  Delete for good
-                </Button>
-              )}
-              {isOwner && (
-                <Button variant="danger-text" size="small" {...inert} onClick={() => setPurging('all')}>
-                  Empty trash
-                </Button>
-              )}
+              <div className="ml-auto flex flex-wrap justify-end gap-8 max-md:gap-y-20">
+                {chosen.length > 0 && (
+                  <Button
+                    variant="secondary"
+                    size="small"
+                    {...inert}
+                    onClick={() => {
+                      if (!unavailable) void restoreChosen();
+                    }}
+                  >
+                    Restore selected
+                  </Button>
+                )}
+                {isOwner && chosen.length > 0 && (
+                  <Button variant="danger-text" size="small" {...inert} onClick={() => setPurging({ ids: chosen })}>
+                    Delete for good
+                  </Button>
+                )}
+                {isOwner && (
+                  <Button variant="danger-text" size="small" {...inert} onClick={() => setPurging('all')}>
+                    Empty trash
+                  </Button>
+                )}
+              </div>
             </div>
             <ul aria-label="Deleted issues" className="flex flex-col">
               {trash.items.map((issue) => (

@@ -23,6 +23,7 @@ import { useQuery, useRow } from '../lib/store';
 import { useConnectionGuard, useSyncEngine } from '../lib/sync/provider';
 import { useNeedsConnectionText } from '../lib/sync/use-needs-connection-text';
 import { toast } from '../lib/toast';
+import { useReturnFocus } from '../lib/use-return-focus';
 import { Button } from './button';
 import { ConfirmDialog } from './confirm-dialog';
 import { Field } from './field';
@@ -182,6 +183,7 @@ export function TeamStatusSettings({ teamId }: { teamId: string }) {
 
 /** A new status of one category, or the name and color of one there is. It stays open with the reason when refused. */
 function StatusFormDialog({ teamId, target, onClose }: { teamId: string; target: Editing; onClose: () => void }) {
+  const returnFocus = useReturnFocus(true);
   const engine = useSyncEngine();
   const { online } = useConnectionGuard();
   const needsConnection = useNeedsConnectionText();
@@ -241,6 +243,7 @@ function StatusFormDialog({ teamId, target, onClose }: { teamId: string; target:
         <Dialog.Backdrop className={scrimClass} />
         <Dialog.Popup
           aria-modal="true"
+          finalFocus={returnFocus}
           className={cx(
             levelThree,
             modalMotion,

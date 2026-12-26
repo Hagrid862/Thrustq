@@ -84,7 +84,7 @@ export function FilterChip(props: Props) {
       className={cx(
         chip,
         'group/chip max-w-full',
-        'has-[>[data-chip-body]:active]:bg-surface-selected',
+        'has-[>[data-chip-body]:active]:bg-surface-chip-button-hover',
         'has-[>[data-chip-body]:focus-visible]:outline-2 has-[>[data-chip-body]:focus-visible]:outline-accent-focus has-[>[data-chip-body]:focus-visible]:outline-offset-2 has-[>[data-chip-body]:focus-visible]:outline-solid',
         className,
       )}

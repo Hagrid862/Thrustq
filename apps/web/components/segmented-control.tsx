@@ -49,6 +49,8 @@ export function SegmentedControl<Value extends string>({
         return (
           <label
             key={option.value}
+            // The icon alone in a narrow or compact header: the words come on hover.
+            title={option.icon ? option.label : undefined}
             className={cx(
               tabItem,
               'has-focus-visible:outline-2 has-focus-visible:outline-accent-focus has-focus-visible:-outline-offset-2 has-focus-visible:outline-solid',

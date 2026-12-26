@@ -487,12 +487,12 @@ function TokenList({
   }
   if (state.tokens.length === 0) {
     return (
-      // Centred on both axes in what the intro leaves, like the other empty states.
+      // One row, so that the MCP server's address below stays in sight.
       <EmptyBody
         icon={IconKey}
         sentence="No API tokens yet"
         hint="Create one to let a script or an AI agent use Thrustq as you."
-        className="flex-1"
+        compact
       >
         <div className="flex items-center gap-12">
           <Button type="button" variant="primary" icon={IconPlus} onClick={onCreate}>

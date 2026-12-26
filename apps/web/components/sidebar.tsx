@@ -34,6 +34,7 @@ import { useInviteScope } from '../lib/invitation/scope';
 import { useNow } from '../lib/issue/use-now';
 import { createWorkspacePath, routes } from '../lib/routes';
 import { isSettingsPath, settingsHome } from '../lib/settings/pages';
+import { askSettingsFocus } from '../lib/settings/return';
 import {
   selectSidebarTeams,
   selectTriageIssues,
@@ -150,7 +151,10 @@ function WorkspaceMenu({
           label: 'Settings',
           icon: IconSettings,
           shortcut: 'go.settings',
-          onSelect: () => router.push(settingsHome(workspace, role)),
+          onSelect: () => {
+            askSettingsFocus();
+            router.push(settingsHome(workspace, role));
+          },
         },
       ],
     },

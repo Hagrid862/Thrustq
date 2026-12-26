@@ -4,11 +4,11 @@ import { IconArrowLeft } from '@tabler/icons-react';
 import { isWorkspaceAdmin } from '@thrustq/shared';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { type ReactNode, useId } from 'react';
+import { type ReactNode, useEffect, useId, useRef } from 'react';
 import { cx } from '../lib/cx';
 import { routes } from '../lib/routes';
 import { settingsGroups } from '../lib/settings/pages';
-import { lastAppPage } from '../lib/settings/return';
+import { forgetSettingsFocus, lastAppPage, settingsFocusAsked } from '../lib/settings/return';
 import { selectVisibleTeams, useQuery, useWorkspaceRole } from '../lib/store';
 import { useSyncIdentity, useSyncStatus } from '../lib/sync/provider';
 import { needsReload } from '../lib/sync/status';
@@ -47,9 +47,18 @@ export function SettingsSidebar({ workspace, className }: { workspace: string; c
   const sync = useSyncStatus();
   const refused = useRefusedChange();
   const teams = useQuery(`settings-teams:${userId}`, (query) => (userId ? selectVisibleTeams(query, userId) : []));
+  const nav = useRef<HTMLElement>(null);
+
+  useEffect(() => {
+    if (!settingsFocusAsked()) return;
+    // Below 1024 px the dock's copy is hidden and can't take focus, the drawer's can: both try, in the same commit.
+    nav.current?.querySelector<HTMLElement>('[aria-current="page"]')?.focus();
+    setTimeout(forgetSettingsFocus, 0);
+  }, []);
 
   return (
     <nav
+      ref={nav}
       aria-label="Settings pages"
       className={cx(
         'relative flex min-w-0 flex-1 flex-col gap-16 overflow-y-auto px-12 [--surface-hover:var(--surface-chip)]',

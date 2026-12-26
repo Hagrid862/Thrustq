@@ -5,7 +5,7 @@ import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { notification, preference } from '../lib/inbox/inbox-fixture';
 import { id, rows } from '../lib/local-db/testing';
-import { forgetAppPages, rememberAppPage } from '../lib/settings/return';
+import { askSettingsFocus, forgetAppPages, rememberAppPage } from '../lib/settings/return';
 import { cyclePagesRows, cyclePagesStore, NOW } from '../lib/store/cycle-pages-fixture';
 import { StoreProvider } from '../lib/store/hooks';
 import { LOGIN, listStore, OPS_TASK } from '../lib/store/list-fixture';
@@ -1078,6 +1078,23 @@ describe('Sidebar in Settings', () => {
     const nav = renderAt(`/acme/team/${TEAM}/settings`, ANA);
     expect(within(nav).getByRole('link', { name: 'Web' }).getAttribute('aria-current')).toBe('page');
     expect(within(nav).getByRole('link', { name: 'Apps' }).getAttribute('aria-current')).toBeNull();
+  });
+
+  it('takes focus on the current page when the workspace menu sent the person here, and only then', async () => {
+    // A test of the menu above may have asked already.
+    forgetAppPages();
+    const link = () => screen.getByRole('link', { name: 'Profile' });
+    renderAt('/acme/settings/profile', BEN);
+    expect(document.activeElement).toBe(document.body);
+    cleanup();
+    askSettingsFocus();
+    renderAt('/acme/settings/profile', BEN);
+    expect(document.activeElement).toBe(link());
+    cleanup();
+    // Asked once: the next arrival leaves focus alone.
+    await act(() => new Promise<void>((done) => setTimeout(done, 0)));
+    renderAt('/acme/settings/profile', BEN);
+    expect(document.activeElement).toBe(document.body);
   });
 
   it('goes back to the page the person came from, else to My issues', () => {

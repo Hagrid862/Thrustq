@@ -15,7 +15,26 @@ export function lastAppPage(workspace: string): string {
   return pages.get(workspace) ?? routes.myIssues(workspace);
 }
 
+let focusAsked = false;
+
+/**
+ * Choosing Settings in the workspace menu takes the menu's button off the page with the app's sidebar, so focus would
+ * fall to the document. The menu asks here, and the settings sidebar takes focus when it arrives.
+ */
+export function askSettingsFocus() {
+  focusAsked = true;
+}
+
+export function settingsFocusAsked(): boolean {
+  return focusAsked;
+}
+
+export function forgetSettingsFocus() {
+  focusAsked = false;
+}
+
 /** For tests. */
 export function forgetAppPages() {
   pages.clear();
+  focusAsked = false;
 }

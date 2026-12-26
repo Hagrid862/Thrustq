@@ -517,6 +517,8 @@ Every variable a deployment reads. Set the ones marked **you** in the Railway da
 | `db-backup` | `BACKUP_AGE_RECIPIENT`, `BACKUP_ALLOW_UNENCRYPTED` | **you** | Encrypt the dump, or say plain text is fine. One of them is required. |
 | `db-backup` | `BACKUP_MONITOR_URL` | **you** | Optional: the check-in URL of the cron monitor in Sentry ([Monitoring](monitoring.md#backup-monitor)). Without it a failed or missing backup sends nothing. |
 | `db-backup` | `R2_ENDPOINT`, `BACKUP_PREFIX` | nobody | Optional. The endpoint is made from `R2_ACCOUNT_ID`; the prefix of the dump names is `daily`. |
+| `cloudflared` | `TUNNEL_TOKEN` | **you** | The `dev` environment only: the token of its Cloudflare Tunnel ([dev environment](dev-environment.md)). |
+| `cloudflared` | `TUNNEL_METRICS` | `railway.ts` | The `dev` environment only: where `cloudflared` answers the health check. |
 
 The pre-deploy step (`node dist/database/migrate.js`) reads `DATABASE_URL` of `api` and nothing else.
 

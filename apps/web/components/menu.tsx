@@ -103,8 +103,8 @@ function jkToArrows(event: BaseUIEvent<KeyboardEvent<HTMLDivElement>>) {
 }
 
 /**
- * A context menu on phone web (a long press) is a bottom sheet like the pickers, not a menu under the finger that runs
- * off the screen: the positioner is pinned to the bottom edge, its submenus too, over their parent.
+ * A menu on phone web is a bottom sheet like the pickers, not a popup that runs off the screen: the positioner is pinned
+ * to the bottom edge, its submenus too, over their parent. So for a button's menu and for a long press alike.
  */
 const InSheet = createContext(false);
 const sheetPositioner =
@@ -370,8 +370,18 @@ export function DropdownMenu({
     <BaseMenu.Root open={open} onOpenChange={(next) => onOpenChange?.(next)} disabled={disabled}>
       <BaseMenu.Trigger render={trigger} />
       <BaseMenu.Portal>
-        <BaseMenu.Positioner side={side} align={align} sideOffset={4} collisionPadding={8} className="z-50">
-          <Popup label={label} items={items} finalFocus={finalFocus} />
+        {/* Only a sheet dims the page, as the phone pickers do. */}
+        <BaseMenu.Backdrop className={cx(scrimClass, 'hidden max-md:pointer-coarse:block')} />
+        <BaseMenu.Positioner
+          side={side}
+          align={align}
+          sideOffset={4}
+          collisionPadding={8}
+          className={cx('z-50', sheetPositioner)}
+        >
+          <InSheet value>
+            <Popup label={label} items={items} finalFocus={finalFocus} />
+          </InSheet>
         </BaseMenu.Positioner>
       </BaseMenu.Portal>
     </BaseMenu.Root>

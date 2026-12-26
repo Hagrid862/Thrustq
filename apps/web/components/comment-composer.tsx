@@ -304,6 +304,7 @@ export function CommentComposer({
       onUploadingChange={(next) => {
         uploading.current = next;
       }}
+      hideModeSwitch={notReady.message !== null}
       footer={
         <>
           {/* Two lines on a narrow screen: the negative margin keeps the row as tall as its button, so nothing moves. */}

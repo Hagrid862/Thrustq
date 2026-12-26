@@ -110,6 +110,11 @@ type Props = TextareaProps & {
    * Write / Preview switch and these actions.
    */
   footer?: ReactNode;
+  /**
+   * A composer's footer needs the whole row, as for a line about why the field takes no text on a narrow screen: the
+   * Write / Preview switch steps aside, so the row stays as tall as it was.
+   */
+  hideModeSwitch?: boolean;
   /** The field with no box of its own, for a form whose title has none either (create issue). */
   bare?: boolean;
   /** Layout only, on the box around the switch and the field. */
@@ -203,6 +208,7 @@ export function MarkdownEditor({
   onUploadingChange,
   filesRef,
   footer,
+  hideModeSwitch = false,
   bare = false,
   className,
   ref,
@@ -851,8 +857,11 @@ export function MarkdownEditor({
       )}
       {boxed && (
         <div className="flex flex-wrap items-center gap-8 p-8 pt-0">
-          {modeSwitch}
-          <div className="ml-auto flex min-w-0 flex-1 flex-wrap items-center justify-end gap-8">{footer}</div>
+          {!hideModeSwitch && modeSwitch}
+          {/* As tall as the switch beside it, so the row is the same with or without it. */}
+          <div className="ml-auto flex min-h-button min-w-0 flex-1 flex-wrap items-center justify-end gap-8">
+            {footer}
+          </div>
         </div>
       )}
     </div>

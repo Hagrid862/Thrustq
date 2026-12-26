@@ -282,7 +282,7 @@ function SavedViewBody({
             {view.name}
           </>
         }
-        views={<ProjectViews layout={layout} onLayoutChange={setLayout} />}
+        layoutSwitch={<ProjectViews layout={layout} onLayoutChange={setLayout} />}
         actions={toolbar}
       />
       <ShellContent className={layout === 'board' ? 'flex flex-col' : undefined}>

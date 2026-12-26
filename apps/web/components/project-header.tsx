@@ -11,7 +11,7 @@ import type { ProjectLayout } from '../lib/project/layout-preference';
 import { projectProgressLabel, projectProgressText } from '../lib/project/progress';
 import { routes } from '../lib/routes';
 import { useProjectProgress } from '../lib/store';
-import { isNoBoard, useNoBoard, usePhone } from '../lib/use-phone';
+import { isNoBoard, useNoBoard } from '../lib/use-phone';
 import { useRegisterCommands } from './command-menu-provider';
 import { useCreateIssue } from './create-issue-provider';
 import { FilterToggle } from './filter-toggle';
@@ -20,7 +20,7 @@ import { IconButton } from './icon-button';
 import { keepLoadingIssueBoard } from './lazy-issue-board';
 import { ProgressRing } from './progress-ring';
 import { SegmentedControl, type SegmentedOption } from './segmented-control';
-import { linkTrack, tabLink } from './tabs';
+import { tabLink, tabTrack } from './tabs';
 
 export const layoutOptions: readonly SegmentedOption<ProjectLayout>[] = [
   { value: 'list', label: 'List', icon: IconList },
@@ -100,11 +100,11 @@ function ProjectProgress({ projectId }: { projectId: string }) {
 const NO_BOARD_VARIANT = '[@media(max-width:767px)_and_(pointer:coarse)]:hidden';
 
 /**
- * The List | Board switch of a project's header (layout.md, "Header contents"), drawn right after the breadcrumb. Hidden on
- * phones: the `mobile/header` there holds Filter and create only (components.md, Mobile navigation), and phone web has no
- * board. A narrow window with a mouse, which is what a laptop at 200% or 400% zoom is (WCAG 1.4.4, 1.4.10), keeps the
- * switch, icons only below `md` so it fits the 48 px header, with the 44 px hit area every control gets there; below
- * 480 px it is "Layout" in the Display panel, so the title keeps its room. `⌘K` offers
+ * The List | Board switch of a list's header (layout.md, "Header contents"), icons only, the first of the toolbar. Hidden
+ * on phones: the `mobile/header` there holds Filter and create only (components.md, Mobile navigation), and phone web has
+ * no board. A narrow window with a mouse, which is what a laptop at 200% or 400% zoom is (WCAG 1.4.4, 1.4.10), keeps the
+ * switch, with the 44 px hit area every control gets there; below 480 px it is "Layout" in the Display panel, so the title
+ * keeps its room. `⌘K` offers
  * the other layout as "Switch to board" or "Switch to list" (F9 step 4), so the switch needs no mouse; phone web has
  * no board, so it offers nothing there.
  */
@@ -116,7 +116,6 @@ export function ProjectViews({
   layout?: ProjectLayout;
   onLayoutChange?: (layout: ProjectLayout) => void;
 }) {
-  const narrow = usePhone();
   const noBoard = useNoBoard();
   // The board's code is fetched as soon as there is a way to it, so it opens at once, also offline (#609). Phone web has
   // no board, so it fetches none; asked here too, because `noBoard` is still `false` in the pass that hydrates. A failure
@@ -154,7 +153,7 @@ export function ProjectViews({
       options={layoutOptions}
       value={layout}
       onValueChange={onLayoutChange}
-      iconOnly={narrow}
+      iconOnly
       // Below 480 px it would leave the page's title no room: the Display panel has it there (#694).
       className={cx(NO_BOARD_VARIANT, 'max-[480px]:hidden')}
     />
@@ -178,7 +177,7 @@ export function ProjectTabs({
     { id: 'overview', label: 'Overview', href: routes.projectOverview(workspace, prefix) },
   ] as const;
   return (
-    <nav aria-label="Project pages" className={linkTrack}>
+    <nav aria-label="Project pages" className={tabTrack}>
       {tabs.map((tab) => (
         <Link
           key={tab.id}

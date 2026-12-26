@@ -67,7 +67,7 @@ afterEach(cleanup);
 describe('the Archive', () => {
   it('says when nothing is archived', () => {
     show(<ArchiveView workspace="acme" />);
-    expect(screen.getByText('Nothing is archived.')).toBeTruthy();
+    expect(screen.getByText('Nothing is archived')).toBeTruthy();
   });
 
   it('lists an archived issue with its address and unarchives it', async () => {
@@ -88,7 +88,7 @@ describe('the Trash', () => {
     expect(list.textContent).toContain('Deleted by Ana');
     await user.click(within(list).getByRole('button', { name: 'Restore WEB-42' }));
     expect(mutate).toHaveBeenCalledWith('issue.restore', { issue_id: ISSUE });
-    await waitFor(() => expect(screen.getByText('The trash is empty.')).toBeTruthy());
+    await waitFor(() => expect(screen.getByText('The trash is empty')).toBeTruthy());
   });
 
   it('restores the marked issues together', async () => {
@@ -101,7 +101,7 @@ describe('the Trash', () => {
     const user = show(<TrashView workspace="acme" />, { engine: Object.assign(engine, { mutateMany }) });
     await user.click(await screen.findByRole('checkbox', { name: 'Select all' }));
     await user.click(screen.getByRole('button', { name: 'Restore selected' }));
-    await waitFor(() => expect(screen.getByText('The trash is empty.')).toBeTruthy());
+    await waitFor(() => expect(screen.getByText('The trash is empty')).toBeTruthy());
     expect(mutate.mock.calls).toEqual([
       ['issue.restore', { issue_id: ISSUE }],
       ['issue.restore', { issue_id: id('d9') }],
@@ -119,7 +119,7 @@ describe('the Trash', () => {
     expect(purgeTrash).not.toHaveBeenCalled();
     fetchTrash.mockResolvedValue({ ok: true, page: { items: [], next_cursor: null } });
     await user.click(within(dialog).getByRole('button', { name: 'Empty trash' }));
-    await waitFor(() => expect(screen.getByText('The trash is empty.')).toBeTruthy());
+    await waitFor(() => expect(screen.getByText('The trash is empty')).toBeTruthy());
     expect(purgeTrash.mock.calls).toEqual([
       [id('1'), undefined],
       [id('1'), undefined],

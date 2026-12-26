@@ -100,7 +100,7 @@ export function TeamView({ workspace, teamId }: Props) {
     >
       <ShellHeader
         title={team?.name ?? 'Team'}
-        views={<ProjectViews layout={layout} onLayoutChange={setLayout} />}
+        layoutSwitch={<ProjectViews layout={layout} onLayoutChange={setLayout} />}
         actions={
           <>
             {/* The team's and its projects' documents (#710). Phones reach them from the sidebar. */}

@@ -111,7 +111,7 @@ describe('TeamView', () => {
   it('says there are no issues, and offers Create issue, for a team with none', async () => {
     const user = open(OTHER_TEAM, { userId: ANA, store: listStore({ issue: [] }) });
     const main = within(screen.getByRole('main'));
-    expect(main.getByText('No issues yet.')).toBeTruthy();
+    expect(main.getByText('No issues yet')).toBeTruthy();
     await user.click(main.getByRole('button', { name: 'Create issue' }));
     expect(createIssue.open).toHaveBeenLastCalledWith({ projectId: sidebarRows.team[1]?.default_project_id });
   });
@@ -154,7 +154,7 @@ describe('TeamView filters', () => {
   it('says no issues match, and clears the filters', async () => {
     at('status=done');
     const user = open(TEAM);
-    expect(screen.getByText('No issues match these filters.')).toBeTruthy();
+    expect(screen.getByText('No issues match these filters')).toBeTruthy();
     await user.click(
       within(screen.getByRole('main')).getAllByRole('button', { name: 'Clear filters' })[0] as HTMLElement,
     );

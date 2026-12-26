@@ -152,7 +152,7 @@ export function ProjectView({ workspace, prefix, firstRun = false }: Props) {
         compact
         title={project ? <ProjectBreadcrumb workspace={workspace} team={team} project={project} /> : prefix}
         pages={project && <ProjectTabs workspace={workspace} prefix={project.prefix} current="issues" />}
-        views={project && <ProjectViews layout={layout} onLayoutChange={setLayout} />}
+        layoutSwitch={project && <ProjectViews layout={layout} onLayoutChange={setLayout} />}
         actions={
           project && (
             <ProjectActions

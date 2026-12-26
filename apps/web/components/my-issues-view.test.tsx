@@ -127,26 +127,26 @@ describe('MyIssuesView', () => {
           team_member: [...sidebarRows.team_member, { ...rows.teamMember(id('b9')), user_id: CAL }],
         }),
       });
-      expect(screen.getByText('Nothing assigned to you.')).toBeTruthy();
+      expect(screen.getByText('Nothing assigned to you')).toBeTruthy();
       expect(within(screen.getByRole('main')).queryByRole('button')).toBeNull();
     });
 
     it('says the person is in no team, when they are in none', () => {
       open({ userId: CAL });
-      expect(screen.getByText("You're not in a team yet. Ask an owner to add you.")).toBeTruthy();
+      expect(screen.getByText("You're not in a team yet")).toBeTruthy();
     });
   });
 
   describe('before the first pull', () => {
     it('shows the skeleton, not the empty state', () => {
       open({ userId: CAL, status: { ...pulled, hasCopy: false } });
-      expect(screen.queryByText('Nothing assigned to you.')).toBeNull();
+      expect(screen.queryByText('Nothing assigned to you')).toBeNull();
       expect(screen.getByRole('main').querySelector('[aria-busy]')).not.toBeNull();
     });
 
     it('says it is offline when nothing is on the device and there is no connection', () => {
       open({ userId: CAL, status: { ...pulled, hasCopy: false, state: 'offline' } });
-      expect(screen.getByText("You're offline. This opens when you're back online.")).toBeTruthy();
+      expect(screen.getByText("You're offline")).toBeTruthy();
     });
   });
 
@@ -189,7 +189,7 @@ describe('MyIssuesView filters', () => {
   it('says no issues match, and brings the list back with Clear filters', async () => {
     at('status=done');
     const user = open();
-    expect(screen.getByText('No issues match these filters.')).toBeTruthy();
+    expect(screen.getByText('No issues match these filters')).toBeTruthy();
     await user.click(
       within(screen.getByRole('main')).getAllByRole('button', { name: 'Clear filters' })[0] as HTMLElement,
     );
@@ -199,8 +199,8 @@ describe('MyIssuesView filters', () => {
   it('says "Nothing assigned to you" rather than no results when nothing is assigned', () => {
     at('status=done');
     open({ store: listStore({ issue: [] }) });
-    expect(screen.getByText('Nothing assigned to you.')).toBeTruthy();
-    expect(screen.queryByText('No issues match these filters.')).toBeNull();
+    expect(screen.getByText('Nothing assigned to you')).toBeTruthy();
+    expect(screen.queryByText('No issues match these filters')).toBeNull();
   });
 });
 

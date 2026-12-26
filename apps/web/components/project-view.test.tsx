@@ -183,7 +183,7 @@ describe('ProjectView', () => {
       open('WEB');
       const main = screen.getByRole('main');
       expect(main.querySelector('[aria-busy]')).toBeNull();
-      expect(screen.queryByText('No issues yet.')).toBeNull();
+      expect(screen.queryByText('No issues yet')).toBeNull();
     });
   });
 
@@ -242,16 +242,18 @@ describe('ProjectView', () => {
       expect(screen.getByRole('button', { name: 'Todo 1 issue' })).toBeTruthy();
     });
 
-    it('draws the labelled switch again at desktop width', () => {
+    it('draws the switch as icons at desktop width too, among the header’s actions', () => {
       setViewportWidth(1440);
       open('WEB');
-      expect(screen.getByRole('radiogroup', { name: 'View' }).textContent).toBe('ListBoard');
+      const group = screen.getByRole('radiogroup', { name: 'View' });
+      expect(group.textContent).toBe('');
+      expect(within(group).getByRole('radio', { name: 'Board' })).toBeTruthy();
     });
 
     it('shows the empty state of an empty project instead of six empty columns', () => {
       window.localStorage.setItem(`thrustq:project-layout:${WEBSITE}`, 'board');
       open('SITE');
-      expect(screen.getByText('No issues yet.')).toBeTruthy();
+      expect(screen.getByText('No issues yet')).toBeTruthy();
       expect(board()).toHaveLength(0);
     });
 
@@ -295,13 +297,13 @@ describe('ProjectView', () => {
       window.history.replaceState(null, '', '/acme/project/WEB?status=done');
       const user = open('WEB');
       const main = within(screen.getByRole('main'));
-      expect(main.getByText('No issues match these filters.')).toBeTruthy();
+      expect(main.getByText('No issues match these filters')).toBeTruthy();
       expect(main.getByRole('button', { name: 'Status: Done' })).toBeTruthy();
 
       // The empty state's button and the bar's both clear; the empty state's is the one the flow names.
       await user.click(main.getAllByRole('button', { name: 'Clear filters' })[0] as HTMLElement);
       expect(window.location.search).toBe('');
-      expect(main.queryByText('No issues match these filters.')).toBeNull();
+      expect(main.queryByText('No issues match these filters')).toBeNull();
       expect(screen.getByRole('button', { name: 'Todo 1 issue' })).toBeTruthy();
       expect(filterBar()).toBeNull();
     });
@@ -309,18 +311,18 @@ describe('ProjectView', () => {
     it('removes one chip at a time, with its ×', async () => {
       window.history.replaceState(null, '', '/acme/project/WEB?status=done&priority=medium');
       const user = open('WEB');
-      expect(screen.getByText('No issues match these filters.')).toBeTruthy();
+      expect(screen.getByText('No issues match these filters')).toBeTruthy();
       await user.click(screen.getByRole('button', { name: 'Remove Status filter' }));
       expect(window.location.search).toBe('?priority=medium');
-      expect(screen.queryByText('No issues match these filters.')).toBeNull();
+      expect(screen.queryByText('No issues match these filters')).toBeNull();
       expect(screen.getByRole('link', { name: /Fix the login/ })).toBeTruthy();
     });
 
     it('shows the empty project’s own state, not no results, when the project has no issues', () => {
       window.history.replaceState(null, '', '/acme/project/SITE?status=done');
       open('SITE');
-      expect(screen.getByText('No issues yet.')).toBeTruthy();
-      expect(screen.queryByText('No issues match these filters.')).toBeNull();
+      expect(screen.getByText('No issues yet')).toBeTruthy();
+      expect(screen.queryByText('No issues match these filters')).toBeNull();
     });
 
     it('keeps every column of a filtered board and says "No issues" in the empty ones', async () => {
@@ -341,7 +343,7 @@ describe('ProjectView', () => {
       const user = open('WEB');
       expect(board()).toHaveLength(6);
       expect(screen.getAllByText('No issues')).toHaveLength(6);
-      expect(screen.queryByText('No issues match these filters.')).toBeNull();
+      expect(screen.queryByText('No issues match these filters')).toBeNull();
       await user.click(screen.getByRole('button', { name: 'Clear filters' }));
       expect(screen.getAllByText('No issues')).toHaveLength(5);
       expect(screen.getByRole('link', { name: /Fix the login/ })).toBeTruthy();
@@ -380,14 +382,14 @@ describe('ProjectView', () => {
     it('says so and offers Create issue, with this project chosen', async () => {
       const user = open('SITE');
       const main = within(screen.getByRole('main'));
-      expect(main.getByText('No issues yet.')).toBeTruthy();
+      expect(main.getByText('No issues yet')).toBeTruthy();
       await user.click(main.getByRole('button', { name: 'Create issue' }));
       expect(createIssue.open).toHaveBeenCalledWith({ projectId: WEBSITE });
     });
 
     it('shows the empty state of an empty project while offline', () => {
       open('SITE', { status: { ...pulled, state: 'offline' } });
-      expect(screen.getByText('No issues yet.')).toBeTruthy();
+      expect(screen.getByText('No issues yet')).toBeTruthy();
     });
   });
 
@@ -395,7 +397,7 @@ describe('ProjectView', () => {
     it('shows both hints for the empty Triage project', () => {
       open('SITE', { firstRun: true, userId: ANA });
       expect(screen.getByRole('button', { name: 'Create project' })).toBeTruthy();
-      expect(screen.getByText('No issues yet.')).toBeTruthy();
+      expect(screen.getByText('No issues yet')).toBeTruthy();
     });
 
     it('shows both hints before the project row has arrived', () => {
@@ -416,13 +418,13 @@ describe('ProjectView', () => {
 
     it('has no Create project button for someone who is not an owner', () => {
       open('SITE', { firstRun: true });
-      expect(screen.getByText('No issues yet.')).toBeTruthy();
+      expect(screen.getByText('No issues yet')).toBeTruthy();
       expect(screen.queryByRole('button', { name: 'Create project' })).toBeNull();
     });
 
     it('lets the data decide: a project with issues is its list', () => {
       open('WEB', { firstRun: true });
-      expect(screen.queryByText('No issues yet.')).toBeNull();
+      expect(screen.queryByText('No issues yet')).toBeNull();
       expect(screen.queryByRole('button', { name: 'Create project' })).toBeNull();
     });
   });
@@ -471,13 +473,13 @@ describe('ProjectView', () => {
   describe('a project that cannot be loaded', () => {
     it('says it is offline when the copy has not arrived and there is no connection', () => {
       open('ZZZ', { status: { ...pulled, state: 'offline', hasCopy: false } });
-      expect(screen.getByText("You're offline. This opens when you're back online.")).toBeTruthy();
+      expect(screen.getByText("You're offline")).toBeTruthy();
       expect(screen.queryByRole('button', { name: 'Reload' })).toBeNull();
     });
 
     it('offers Reload when sync failed before the project arrived', () => {
       open('ZZZ', { status: { ...pulled, state: 'error', hasCopy: false } });
-      expect(screen.getByText("This couldn't be loaded.")).toBeTruthy();
+      expect(screen.getByText("This couldn't be loaded")).toBeTruthy();
       expect(screen.getByRole('button', { name: 'Reload' })).toBeTruthy();
     });
   });
@@ -489,7 +491,7 @@ describe('ProjectBody', () => {
   it('shows no results with Clear filters', async () => {
     const onClearFilters = vi.fn();
     render(<ProjectBody state="no-results" projectId={WEB} workspace="acme" onClearFilters={onClearFilters} />);
-    expect(screen.getByText('No issues match these filters.')).toBeTruthy();
+    expect(screen.getByText('No issues match these filters')).toBeTruthy();
     await userEvent.setup().click(screen.getByRole('button', { name: 'Clear filters' }));
     expect(onClearFilters).toHaveBeenCalledTimes(1);
   });

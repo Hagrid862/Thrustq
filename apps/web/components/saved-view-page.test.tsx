@@ -165,7 +165,7 @@ describe('SavedViewPage', () => {
       view: savedView({ scope: 'project', team_id: null, project_id: id('c9'), filters: {} }),
     });
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Todo in Web');
-    expect(screen.getByText('No issues in this view.')).toBeTruthy();
+    expect(screen.getByText('No issues in this view')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'View menu' })).toBeTruthy();
   });
 

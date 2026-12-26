@@ -20,8 +20,13 @@ type Props = {
    * for them, so there they get a second line, with the actions at its end, and the title keeps the first.
    */
   pages?: ReactNode;
-  /** The List | Board switch, right after the title (the prototypes draw it there, not with the actions). */
+  /** What stands right after the title: a list's page tabs or its count. */
   views?: ReactNode;
+  /**
+   * The List | Board switch: first of the toolbar on the right, before Filter and Display, so it never reads as one row
+   * of choices with the page tabs beside the title.
+   */
+  layoutSwitch?: ReactNode;
   /** The page's toolbar on the right: Filter, Create issue. */
   actions?: ReactNode;
   /**
@@ -57,6 +62,7 @@ export function ShellHeader({
   breadcrumb,
   pages,
   views,
+  layoutSwitch,
   actions,
   compact,
   search: searchable = true,
@@ -120,7 +126,7 @@ export function ShellHeader({
       </div>
       <ShellSyncIndicator />
       {!pages && search}
-      {actions && (
+      {(layoutSwitch || actions) && (
         <div
           className={cx(
             'flex shrink-0 items-center gap-12 max-md:gap-0 max-md:[&_.size-button]:w-40',
@@ -132,6 +138,7 @@ export function ShellHeader({
             wraps && 'max-md:min-h-44',
           )}
         >
+          {layoutSwitch}
           {actions}
         </div>
       )}

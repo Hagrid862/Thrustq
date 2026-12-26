@@ -114,6 +114,7 @@ export function InboxActionsMenu(props: Props) {
               id: 'delete-read',
               label: 'Delete all read',
               icon: IconTrash,
+              tone: 'danger',
               disabled: !anyRead,
               onSelect: () => removeAll(true),
             },

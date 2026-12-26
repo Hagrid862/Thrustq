@@ -340,7 +340,8 @@ function Editor({ state, scope, onOpenChange }: Omit<Props, 'open'>) {
 
   return (
     <>
-      <div className="-m-4 flex min-h-0 flex-1 flex-col gap-12 overflow-y-auto p-4">
+      {/* Out to the dialog's edges, so that the groups' shadows are not cut at the sides. */}
+      <div className="-mx-16 -my-4 flex min-h-0 flex-1 flex-col gap-12 overflow-y-auto px-16 py-4">
         {drafts.map((draft, index) => (
           <GroupEditor
             key={draft.id}

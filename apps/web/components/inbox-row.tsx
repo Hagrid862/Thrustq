@@ -80,6 +80,8 @@ export const InboxRow = memo(function InboxRow(props: Props) {
   }
   if (!subject) return null;
   const { key, title } = subject;
+  // An issue's ID stays as written under a browser's translation; the words for the other two are translated.
+  const translate = issue && project ? 'no' : undefined;
   const system = isSystemNotification(notification.type);
   // A reminder and a due date have no one behind them: their `actor_id` is the person reading.
   const actor = system ? undefined : author;
@@ -177,7 +179,9 @@ export const InboxRow = memo(function InboxRow(props: Props) {
           </span>
           <span className="flex min-w-0 items-center gap-8 text-small text-text-tertiary">
             <span aria-hidden className="w-18 shrink-0" />
-            <span className="shrink-0 whitespace-nowrap tabular-nums">{key}</span>
+            <span className="shrink-0 whitespace-nowrap tabular-nums" translate={translate}>
+              {key}
+            </span>
             <span className="min-w-0 flex-1 truncate">{what}</span>
             {snoozedMark}
             {time}
@@ -186,7 +190,9 @@ export const InboxRow = memo(function InboxRow(props: Props) {
       ) : (
         <>
           {face}
-          <span className="w-72 shrink-0 truncate text-small text-text-tertiary tabular-nums">{key}</span>
+          <span className="w-72 shrink-0 truncate text-small text-text-tertiary tabular-nums" translate={translate}>
+            {key}
+          </span>
           {link}
           {/* The actions end before this text does, so it stays whole under the pointer. */}
           <span className="w-240 shrink-0 truncate text-right text-small text-text-tertiary max-lg:w-160">{what}</span>

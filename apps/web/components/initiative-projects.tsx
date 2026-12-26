@@ -3,6 +3,7 @@
 import { IconFolder, IconX } from '@tabler/icons-react';
 import Link from 'next/link';
 import { useRef } from 'react';
+import { cx } from '../lib/cx';
 import { sendInitiativeMutation } from '../lib/initiative/initiative-mutations';
 import { type InitiativeProjectRow, selectAddableProjects, selectInitiativeProjects } from '../lib/initiative/select';
 import { dayLabel, progressSentence } from '../lib/project/format';
@@ -76,7 +77,7 @@ export function InitiativeProjects({ workspace, initiativeId, userId }: Props) {
           {addProject}
         </EmptyBody>
       ) : (
-        <ul aria-label="Projects of the initiative" className={listCardClass}>
+        <ul aria-label="Projects of the initiative" className={cx('@container', listCardClass)}>
           {rows.map((row) => (
             <ProjectRow key={row.project.id} workspace={workspace} initiativeId={initiativeId} row={row} />
           ))}
@@ -116,13 +117,18 @@ function ProjectRow({
         </Link>
         {project.archived_at !== null && <span className="text-small text-text-tertiary">Archived</span>}
       </span>
+      {/* In a wide list each value has its own width, so they stand in columns from row to row. */}
       <span className={listMetaClass}>
-        {health ? <HealthBadge health={health} /> : <span className="text-small text-text-tertiary">No updates</span>}
+        <span className="flex @min-[640px]:w-80">
+          {health ? <HealthBadge health={health} /> : <span className="text-small text-text-tertiary">No updates</span>}
+        </span>
         <ProgressBar label={`Progress of ${label}`} done={row.done} total={row.total} />
-        <span className="min-w-88 text-small text-text-tertiary tabular-nums">{progressSentence(row)}</span>
-        {project.target_date && (
-          <span className="text-small text-text-tertiary">Target {dayLabel(project.target_date)}</span>
-        )}
+        <span className="min-w-88 text-small text-text-tertiary tabular-nums @min-[640px]:min-w-128">
+          {progressSentence(row)}
+        </span>
+        <span className="text-small text-text-tertiary tabular-nums empty:hidden @min-[640px]:w-128 @min-[640px]:empty:block">
+          {project.target_date && `Target ${dayLabel(project.target_date)}`}
+        </span>
       </span>
       <RowMenu
         label={`Actions for ${label}`}

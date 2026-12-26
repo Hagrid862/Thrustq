@@ -168,8 +168,12 @@ function Initiative({
         <div className={detailGridClass}>
           <div className={cx('lg:row-start-1', detailColumnClass)}>
             {/* The field's own padding sits outside the column, so the name starts where the text under it does. */}
-            <div className="-mx-8">
-              <Name value={initiative.name} disabled={Boolean(unavailable)} save={(name) => set({ name })} />
+            <div className="-mx-8 flex items-center gap-4">
+              {/* The icon stands before the name, as on a project's overview. */}
+              <ProjectGlyph project={initiative} className="ml-8" />
+              <div className="min-w-0 flex-1">
+                <Name value={initiative.name} disabled={Boolean(unavailable)} save={(name) => set({ name })} />
+              </div>
             </div>
           </div>
           <Properties
@@ -324,7 +328,7 @@ function SubInitiatives({
           {add}
         </EmptyBody>
       ) : (
-        <ul className={listCardClass}>
+        <ul className={cx('@container', listCardClass)}>
           {rows.map((row) => (
             <li key={row.initiative.id} className={listRowClass}>
               <span className="flex min-w-0 flex-1 items-center gap-8">
@@ -334,12 +338,17 @@ function SubInitiatives({
                 </Link>
               </span>
               <span className={listMetaClass}>
-                <span className="text-small text-text-secondary max-md:hidden">
+                <span className="flex items-center gap-6 text-small text-text-secondary max-md:hidden @min-[640px]:w-96">
+                  <StatusIcon status={initiativeStatusShapes[row.initiative.status]} aria-hidden />
                   {initiativeStatusNames[row.initiative.status]}
                 </span>
-                {row.health && <HealthBadge health={row.health} />}
+                <span className="flex empty:hidden @min-[640px]:w-80 @min-[640px]:empty:block">
+                  {row.health && <HealthBadge health={row.health} />}
+                </span>
                 <ProgressBar label={`Progress of ${row.initiative.name}`} done={row.done} total={row.total} />
-                <span className="min-w-88 text-small text-text-tertiary tabular-nums">{progressSentence(row)}</span>
+                <span className="min-w-88 text-small text-text-tertiary tabular-nums @min-[640px]:min-w-128">
+                  {progressSentence(row)}
+                </span>
               </span>
             </li>
           ))}
@@ -415,7 +424,7 @@ function InitiativeMenu({
 const statusChoices = INITIATIVE_STATUSES.map((value) => ({
   value,
   label: initiativeStatusNames[value],
-  leading: <StatusIcon status={initiativeStatusShapes[value]} />,
+  leading: <StatusIcon status={initiativeStatusShapes[value]} aria-hidden />,
 }));
 
 /** How the initiative is doing, then what can be changed about it: the card beside the page's text. */

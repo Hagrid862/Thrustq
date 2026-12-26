@@ -482,6 +482,7 @@ function ProjectSettingsPage({ workspaceId, project }: { workspaceId: string; pr
       {flow?.kind === 'archive' && (
         <ConfirmDialog
           open
+          tone="danger"
           title={`Archive ${project.name}?`}
           confirmLabel="Archive project"
           unavailable={unavailable ?? undefined}

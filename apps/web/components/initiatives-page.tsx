@@ -135,7 +135,7 @@ function Name({ workspace, row }: { workspace: string; row: InitiativeListRow })
       <ProjectGlyph project={initiative} />
       <Link
         href={routes.initiative(workspace, initiative.id)}
-        className="touch-target min-w-0 max-w-240 rounded-4 text-text-primary outline-offset-2 hover:underline"
+        className="touch-target min-w-0 max-w-240 rounded-4 text-text-primary outline-offset-2"
       >
         <span className="block truncate">{initiative.name}</span>
       </Link>
@@ -146,7 +146,7 @@ function Name({ workspace, row }: { workspace: string; row: InitiativeListRow })
 function Status({ status }: { status: InitiativeListRow['initiative']['status'] }) {
   return (
     <span className="flex items-center gap-6">
-      <StatusIcon status={initiativeStatusShapes[status]} />
+      <StatusIcon status={initiativeStatusShapes[status]} aria-hidden />
       {initiativeStatusNames[status]}
     </span>
   );

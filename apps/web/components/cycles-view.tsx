@@ -104,6 +104,8 @@ function CycleRow({
       href={routes.cycle(workspace, cycle.team_id, cycle.number)}
       className={cx(
         columnsOf(shown),
+        // A phone's name and dates, of two sizes, stand on one line.
+        'max-md:items-baseline',
         'gap-y-4 border border-transparent px-16 text-body -outline-offset-2 transition-[color,background-color,box-shadow] duration-(--motion-hover-out) ease-(--motion-hover-easing) hover:duration-(--motion-hover-in)',
         current ? currentCard : plainRow,
       )}

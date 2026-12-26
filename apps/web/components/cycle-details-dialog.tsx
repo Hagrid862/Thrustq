@@ -104,7 +104,9 @@ function Details({ cycle, unsaved }: { cycle: SyncRow<'cycle'>; unsaved: RefObje
         </Dialog.Description>
       </div>
       {loading ? (
-        <p className="text-body text-text-tertiary">Loading…</p>
+        <p role="status" className="text-body text-text-tertiary">
+          Loading…
+        </p>
       ) : (
         <>
           <dl className="m-0 flex flex-wrap gap-x-32 gap-y-12">

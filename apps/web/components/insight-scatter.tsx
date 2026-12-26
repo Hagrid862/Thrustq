@@ -166,9 +166,12 @@ export function InsightScatter({ result, workspace }: { result: ScatterResult; w
           <span className="flex min-w-0 flex-wrap items-center gap-x-8 gap-y-2">
             <Link
               href={routes.issue(workspace, issue.address)}
-              className="min-w-0 truncate rounded-4 text-text-primary underline underline-offset-2 max-md:min-h-44"
+              // The words are centred in a phone's 44 px, on one line with the figures beside them.
+              className="inline-flex min-w-0 items-center rounded-4 text-text-primary underline underline-offset-2 max-md:min-h-44"
             >
-              {issue.key} {issue.title}
+              <span className="truncate">
+                <span translate="no">{issue.key}</span> {issue.title}
+              </span>
             </Link>
             <span className="text-text-secondary tabular-nums">
               {formatDays(point.value)} · {shortDate(point.date, today)}

@@ -206,22 +206,22 @@ export function InsightsView({ workspace }: { workspace: string }) {
               result.kind !== 'loading' && result.issues > 0 && 'max-w-960',
             )}
           >
-            <div className="flex flex-wrap items-center justify-between gap-8">
-              <h2 className="m-0 text-body-medium text-text-primary">{title}</h2>
-              <div className="flex flex-wrap items-center gap-8">
-                <DropdownMenu
-                  label="Export"
-                  align="end"
-                  items={[
-                    { id: 'csv', label: 'Export CSV', icon: IconFileTypeCsv, onSelect: () => void save('csv') },
-                    { id: 'png', label: 'Export image', icon: IconPhoto, onSelect: () => void save('png') },
-                  ]}
-                  trigger={<IconButton icon={IconDownload} label="Export" className="touch-target" />}
-                />
-                {/* Nothing to keep while the chart counts nothing. */}
-                {result.kind !== 'loading' &&
-                  result.issues > 0 &&
-                  (dashboards.length > 1 ? (
+            {/* A long title wraps beside its actions, which keep their place at the right on a phone too. */}
+            <div className="flex items-center gap-8">
+              <h2 className="m-0 min-w-0 flex-1 text-balance text-body-medium text-text-primary">{title}</h2>
+              {/* Nothing to export or keep while the chart counts nothing. */}
+              {result.kind !== 'loading' && result.issues > 0 && (
+                <div className="flex shrink-0 items-center gap-8">
+                  <DropdownMenu
+                    label="Export"
+                    align="end"
+                    items={[
+                      { id: 'csv', label: 'Export CSV', icon: IconFileTypeCsv, onSelect: () => void save('csv') },
+                      { id: 'png', label: 'Export image', icon: IconPhoto, onSelect: () => void save('png') },
+                    ]}
+                    trigger={<IconButton icon={IconDownload} label="Export" className="touch-target" />}
+                  />
+                  {dashboards.length > 1 ? (
                     <DropdownMenu
                       label="Add to dashboard"
                       align="end"
@@ -245,8 +245,9 @@ export function InsightsView({ workspace }: { workspace: string }) {
                     >
                       Add to dashboard
                     </Button>
-                  ))}
-              </div>
+                  )}
+                </div>
+              )}
             </div>
             <InsightChart result={result} workspace={workspace} slice={sliceName} title={title} />
           </section>

@@ -1,9 +1,10 @@
 'use client';
 
-import { IconChartBar, IconDots, IconTrash } from '@tabler/icons-react';
+import { IconChartBar, IconDots, IconPlus, IconTrash } from '@tabler/icons-react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useEffect, useMemo } from 'react';
+import { cx } from '../lib/cx';
 import { filterCount, parseFilters } from '../lib/filters/model';
 import { restoreLostFocus } from '../lib/focus';
 import {
@@ -244,7 +245,8 @@ export function DashboardView({ workspace }: { workspace: string }) {
           )
         }
       />
-      <ShellContent>
+      {/* A column, so a dashboard without charts centres its empty state in the card. */}
+      <ShellContent className="flex flex-col">
         {!ready || !identity ? (
           <SkeletonList />
         ) : (
@@ -277,9 +279,14 @@ export function DashboardView({ workspace }: { workspace: string }) {
               <EmptyBody
                 icon={IconChartBar}
                 sentence="No charts here"
-                hint={mine ? 'Add one from Insights.' : 'Its owner has not added any.'}
+                hint={mine ? 'Add one from the Chart tab.' : 'Its owner has not added any.'}
+                className="flex-1"
               >
-                {canChange && dashboard && <Button onClick={() => void restore()}>Add the usual charts</Button>}
+                {canChange && dashboard && (
+                  <Button variant="primary" icon={IconPlus} onClick={() => void restore()}>
+                    Add the usual charts
+                  </Button>
+                )}
               </EmptyBody>
             ) : (
               <div className="grid gap-16 p-16 lg:grid-cols-2">
@@ -294,7 +301,9 @@ export function DashboardView({ workspace }: { workspace: string }) {
                 ))}
               </div>
             )}
-            <p className="m-0 px-16 pb-16 text-small text-text-tertiary">{note}</p>
+            <p className={cx('m-0 px-16 pb-16 text-small text-text-tertiary', charts.length === 0 && 'text-center')}>
+              {note}
+            </p>
           </>
         )}
       </ShellContent>

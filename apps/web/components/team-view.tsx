@@ -1,5 +1,6 @@
 'use client';
 
+import { IconFileText } from '@tabler/icons-react';
 import Link from 'next/link';
 import { useMemo } from 'react';
 import { useDisplayOptions } from '../lib/display/use-display-options';
@@ -18,6 +19,7 @@ import { EmptyState } from './empty-state';
 import { FilterBar } from './filter-bar';
 import { FiltersLayout, FiltersPanel } from './filters-panel';
 import { headerLink } from './header-link';
+import { Icon } from './icon';
 import { IssueList } from './issue-list';
 import { LazyIssueBoard } from './lazy-issue-board';
 import { ListActions } from './list-actions';
@@ -104,7 +106,11 @@ export function TeamView({ workspace, teamId }: Props) {
         actions={
           <>
             {/* The team's and its projects' documents (#710). Phones reach them from the sidebar. */}
-            <Link href={`${routes.documents(workspace)}?team=${teamId}`} className={`${headerLink} max-md:hidden`}>
+            <Link
+              href={`${routes.documents(workspace)}?team=${teamId}`}
+              className={`${headerLink} gap-6 max-md:hidden`}
+            >
+              <Icon as={IconFileText} />
               Documents
             </Link>
             <ListActions

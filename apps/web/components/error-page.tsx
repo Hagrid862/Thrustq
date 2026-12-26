@@ -71,7 +71,7 @@ export function ErrorPage(props: Props) {
       <EmptyGlyph icon={icons[props.kind]} />
       <div className="flex flex-col gap-8">
         <h1 className="text-issue-title text-text-primary">{title}</h1>
-        <p className="text-reading text-text-secondary">{body}</p>
+        <p className="text-balance text-reading text-text-secondary">{body}</p>
       </div>
       {props.kind === 'not-found' && (
         // It navigates, so it is a link that looks like the primary button.

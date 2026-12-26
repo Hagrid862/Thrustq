@@ -3,7 +3,7 @@
 import { ContextMenu as BaseContextMenu } from '@base-ui/react/context-menu';
 import { Menu as BaseMenu } from '@base-ui/react/menu';
 import type { BaseUIEvent } from '@base-ui/react/types';
-import { IconCheck, IconChevronRight, type Icon as TablerIcon } from '@tabler/icons-react';
+import { IconCheck, IconChevronLeft, IconChevronRight, type Icon as TablerIcon } from '@tabler/icons-react';
 import {
   createContext,
   type KeyboardEvent,
@@ -11,14 +11,17 @@ import {
   type ReactNode,
   type Ref,
   useContext,
+  useEffect,
   useRef,
+  useState,
 } from 'react';
 import { cx } from '../lib/cx';
 import type { ShortcutId } from '../lib/shortcuts/definitions';
 import { useShortcutHint } from '../lib/shortcuts/hooks';
 import { singleKeyShortcutsEnabled } from '../lib/shortcuts/preference';
+import { useNoBoard, usePhone } from '../lib/use-phone';
 import { Icon } from './icon';
-import { overlayItemClass, overlayMotion, overlaySurface, scrimClass } from './overlay';
+import { overlayItemClass, overlayMotion, overlaySurface, scrimClass, sheetMotion } from './overlay';
 import { ShortcutKeys } from './shortcut-keys';
 import { Tooltip } from './tooltip';
 
@@ -103,14 +106,13 @@ function jkToArrows(event: BaseUIEvent<KeyboardEvent<HTMLDivElement>>) {
 }
 
 /**
- * A context menu on phone web (a long press) is a bottom sheet like the pickers, not a menu under the finger that runs
- * off the screen: the positioner is pinned to the bottom edge, its submenus too, over their parent.
+ * On phones a menu is a bottom sheet like the pickers, not a floating list that runs off the screen, and a submenu
+ * takes its parent's place in that one sheet, under a row that leads back, never a second card over the first. This is
+ * the way into a submenu there; `null` where menus float.
  */
-const InSheet = createContext(false);
-const sheetPositioner =
-  'max-md:pointer-coarse:fixed! max-md:pointer-coarse:inset-x-8! max-md:pointer-coarse:top-auto! max-md:pointer-coarse:bottom-8! max-md:pointer-coarse:transform-none!';
-const sheetPopup =
-  'max-md:pointer-coarse:w-full max-md:pointer-coarse:max-h-[70dvh] max-md:pointer-coarse:origin-bottom';
+const InSheet = createContext<((id: string) => void) | null>(null);
+const sheetPositioner = 'fixed! inset-x-8! top-auto! bottom-8! transform-none!';
+const sheetPopup = `w-full max-h-[70dvh] rounded-12 ${sheetMotion}`;
 
 /** The inside of a row: leading icon, label, keycap, submenu chevron. */
 function ItemContent({ item, submenu = false }: { item: MenuItem; submenu?: boolean }) {
@@ -187,8 +189,25 @@ function DisabledItem({ item, submenu }: { item: MenuItem; submenu: boolean }) {
 function Row({ item }: { item: MenuItem }) {
   const submenu = item.submenu !== undefined;
   const { aria } = useShortcutHint(item.shortcut);
-  const sheet = useContext(InSheet);
+  const enter = useContext(InSheet);
   if (item.disabled) return <DisabledItem item={item} submenu={submenu} />;
+  if (item.submenu && enter) {
+    return (
+      <BaseMenu.Item
+        label={item.label}
+        aria-keyshortcuts={aria}
+        aria-haspopup="menu"
+        closeOnClick={false}
+        onClick={() => enter(item.id)}
+        onKeyDown={(event) => {
+          if (event.key === 'ArrowRight') enter(item.id);
+        }}
+        className={itemClass(item)}
+      >
+        <ItemContent item={item} submenu />
+      </BaseMenu.Item>
+    );
+  }
   if (item.submenu) {
     return (
       <BaseMenu.SubmenuRoot>
@@ -207,7 +226,7 @@ function Row({ item }: { item: MenuItem }) {
             alignOffset={-5}
             sideOffset={4}
             collisionPadding={8}
-            className={cx('z-50', sheet && sheetPositioner)}
+            className="z-50"
           >
             <Popup label={item.label} items={item.submenu} />
           </BaseMenu.Positioner>
@@ -255,36 +274,97 @@ function Row({ item }: { item: MenuItem }) {
   );
 }
 
+/** The submenu a sheet has been led into: the rows along `path`, as far as they still exist. */
+function submenuAt(items: MenuItems, path: readonly string[]) {
+  let current = items;
+  let title: string | undefined;
+  let depth = 0;
+  for (const id of path) {
+    const next = toSections(current)
+      .flatMap((section) => section.items)
+      .find((item) => item.id === id);
+    if (!next?.submenu) break;
+    current = next.submenu;
+    title = next.label;
+    depth += 1;
+  }
+  return { items: current, title, depth };
+}
+
 /** `menu` (components.md): level 3, 240 wide, `space/4` padding, `picker/item` rows, `border/default` dividers. */
 function Popup({
   label,
   items,
+  sheet,
   ref,
   finalFocus,
 }: {
   label?: string;
   items: MenuItems;
+  /** Phones: the bottom sheet, with its submenus inside it. */
+  sheet?: boolean;
   ref?: Ref<HTMLDivElement>;
   finalFocus?: () => HTMLElement | boolean;
 }) {
-  const sheet = useContext(InSheet);
+  const [path, setPath] = useState<readonly string[]>([]);
+  const shown = submenuAt(items, path);
+  const own = useRef<HTMLDivElement>(null);
+  const moved = useRef(false);
+  // The row that had focus is gone with its list: the menu takes it, so the arrows go on from the top.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the depth is what moves.
+  useEffect(() => {
+    if (moved.current) own.current?.focus();
+  }, [shown.depth]);
+  const enter = (id: string) => {
+    moved.current = true;
+    setPath([...path, id]);
+  };
+  const back = () => {
+    moved.current = true;
+    setPath(path.slice(0, -1));
+  };
   return (
     <BaseMenu.Popup
-      ref={ref}
+      ref={(element) => {
+        own.current = element;
+        if (typeof ref === 'function') ref(element);
+        else if (ref) ref.current = element;
+      }}
       finalFocus={finalFocus}
-      aria-label={label}
-      onKeyDown={jkToArrows}
+      aria-label={shown.title ?? label}
+      onKeyDown={(event) => {
+        jkToArrows(event);
+        if (shown.depth > 0 && event.key === 'ArrowLeft') back();
+      }}
       // A long list (labels, people, projects) scrolls inside the space the window leaves.
       className={cx(
         overlaySurface,
-        overlayMotion,
-        'flex max-h-(--available-height) w-240 flex-col overflow-y-auto p-4',
-        sheet && sheetPopup,
+        'flex w-240 flex-col overflow-y-auto p-4',
+        sheet ? sheetPopup : cx(overlayMotion, 'max-h-(--available-height)'),
       )}
     >
-      {toSections(items).map((section, index) => (
-        <MenuGroup key={section.id} section={section} divider={index > 0} />
-      ))}
+      {shown.depth > 0 && (
+        <>
+          <BaseMenu.Item
+            label="Back"
+            closeOnClick={false}
+            onClick={back}
+            className={cx(overlayItemClass, 'text-text-secondary')}
+          >
+            <Icon as={IconChevronLeft} className="shrink-0" />
+            <span className="min-w-0 flex-1 truncate">
+              <span className="sr-only">Back from </span>
+              {shown.title}
+            </span>
+          </BaseMenu.Item>
+          <BaseMenu.Separator className="-mx-4 my-4 h-px shrink-0 bg-border-default" />
+        </>
+      )}
+      <InSheet value={sheet ? enter : null}>
+        {toSections(shown.items).map((section, index) => (
+          <MenuGroup key={`${path.join('/')}/${section.id}`} section={section} divider={index > 0} />
+        ))}
+      </InSheet>
     </BaseMenu.Popup>
   );
 }
@@ -366,12 +446,20 @@ export function DropdownMenu({
   align = 'start',
   finalFocus,
 }: DropdownMenuProps) {
+  const sheet = usePhone();
   return (
     <BaseMenu.Root open={open} onOpenChange={(next) => onOpenChange?.(next)} disabled={disabled}>
       <BaseMenu.Trigger render={trigger} />
       <BaseMenu.Portal>
-        <BaseMenu.Positioner side={side} align={align} sideOffset={4} collisionPadding={8} className="z-50">
-          <Popup label={label} items={items} finalFocus={finalFocus} />
+        {sheet && <BaseMenu.Backdrop className={scrimClass} />}
+        <BaseMenu.Positioner
+          side={side}
+          align={align}
+          sideOffset={4}
+          collisionPadding={8}
+          className={cx('z-50', sheet && sheetPositioner)}
+        >
+          <Popup label={label} items={items} sheet={sheet} finalFocus={finalFocus} />
         </BaseMenu.Positioner>
       </BaseMenu.Portal>
     </BaseMenu.Root>
@@ -411,14 +499,14 @@ export function ContextMenuPopup({
   finalFocus?: () => HTMLElement | boolean;
 }) {
   const ref = useContext(ContextPopupRef);
+  // A narrow window with a mouse keeps the menu at the pointer: the sheet is for the long press.
+  const sheet = useNoBoard();
   return (
     <BaseContextMenu.Portal>
       {/* Only a sheet dims the page, as the phone pickers do. */}
-      <BaseContextMenu.Backdrop className={cx(scrimClass, 'hidden max-md:pointer-coarse:block')} />
-      <BaseContextMenu.Positioner collisionPadding={8} className={cx('z-50', sheetPositioner)}>
-        <InSheet value>
-          <Popup ref={ref} label={label} items={items} finalFocus={finalFocus} />
-        </InSheet>
+      {sheet && <BaseContextMenu.Backdrop className={scrimClass} />}
+      <BaseContextMenu.Positioner collisionPadding={8} className={cx('z-50', sheet && sheetPositioner)}>
+        <Popup ref={ref} label={label} items={items} sheet={sheet} finalFocus={finalFocus} />
       </BaseContextMenu.Positioner>
     </BaseContextMenu.Portal>
   );

@@ -1,16 +1,7 @@
 'use client';
 
 import { Dialog } from '@base-ui/react/dialog';
-import {
-  IconFlag,
-  IconPlus,
-  IconSquareRounded,
-  IconTag,
-  IconTriangle,
-  IconUser,
-  IconUsers,
-  IconX,
-} from '@tabler/icons-react';
+import { IconFlag, IconPlus, IconSquareRounded, IconTag, IconTriangle, IconUser, IconX } from '@tabler/icons-react';
 import {
   type EstimateScale,
   ISSUE_TITLE_MAX_LENGTH,
@@ -71,6 +62,7 @@ import { PriorityIcon, priorityNames } from './priority-icon';
 import { priorityItems } from './priority-picker';
 import { ProjectGlyph } from './project-icon';
 import { SegmentedControl } from './segmented-control';
+import { SelectTrigger } from './select';
 import { StatusIcon, statusNames } from './status-icon';
 import { statusPicker } from './status-picker';
 import { TextInput } from './text-input';
@@ -237,9 +229,14 @@ export function TemplateDialog({ template, places, onClose, returnFocus }: Props
                     value={form.teamId ?? WORKSPACE}
                     onValueChange={pickPlace}
                     trigger={
-                      <Button size="small" icon={IconUsers} aria-label={`For: ${placeName}`} className="max-w-full">
-                        <span className="truncate">For: {placeName}</span>
-                      </Button>
+                      <SelectTrigger
+                        size="compact"
+                        caption="For"
+                        aria-label={`For: ${placeName}`}
+                        className="max-w-full"
+                      >
+                        {placeName}
+                      </SelectTrigger>
                     }
                   />
                 </div>
@@ -256,6 +253,10 @@ export function TemplateDialog({ template, places, onClose, returnFocus }: Props
                   onChange={(event) => set({ title: event.target.value })}
                   className="h-input w-full min-w-0 rounded-8 bg-transparent px-8 text-section text-text-primary placeholder:text-text-tertiary max-md:h-44"
                 />
+                {/* Right under the title, the field it is about. */}
+                <p id={titleHintId} className="-mt-4 px-8 text-small text-text-tertiary">
+                  Optional. A repeat without a title uses the template’s name.
+                </p>
                 <MarkdownEditor
                   bare
                   aria-label="Description"
@@ -266,9 +267,6 @@ export function TemplateDialog({ template, places, onClose, returnFocus }: Props
                   // `Esc` is the dialog's: it closes it.
                   onEscape={() => {}}
                 />
-                <p id={titleHintId} className="px-8 text-small text-text-tertiary">
-                  Optional. A repeat without a title uses the template’s name.
-                </p>
                 <div className="flex flex-wrap items-center gap-8">
                   {form.teamId !== null && (
                     <Picker

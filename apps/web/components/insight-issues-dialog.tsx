@@ -108,14 +108,18 @@ function Rows({
   return (
     <ul aria-label="Issues" className="-mx-8 my-0 flex min-h-0 list-none flex-col overflow-y-auto p-0 text-small">
       {rows.map((row) => (
-        <li key={row.id} className="">
+        <li key={row.id}>
           <Link
             href={routes.issue(workspace, row.address)}
             onClick={onOpen}
-            className="flex min-h-32 items-center gap-8 rounded-8 px-8 py-4 hover:bg-surface-hover max-md:min-h-44"
+            // The ring is inset: the scrolling list would cut one drawn outside.
+            className="flex min-h-32 items-center gap-8 rounded-8 px-8 py-4 -outline-offset-2 hover:bg-surface-hover max-md:min-h-44"
           >
             <StatusIcon status={row.status} />
-            <span className="shrink-0 text-text-tertiary tabular-nums">{row.key}</span>
+            {/* The ID column of the issue rows, so the titles start on one line. */}
+            <span translate="no" className="min-w-col-id shrink-0 whitespace-nowrap text-text-tertiary tabular-nums">
+              {row.key}
+            </span>
             <span className="min-w-0 flex-1 truncate text-text-primary">{row.title}</span>
             {unit !== 'issues' && (
               <span className="shrink-0 text-text-secondary tabular-nums">{formatValue(row.value, unit)}</span>

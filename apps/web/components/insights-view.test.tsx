@@ -123,7 +123,7 @@ describe('the Insights page', () => {
     expect(screen.getByText('75th percentile')).toBeTruthy();
 
     await choose(user, 'Measure', 'Cycle time');
-    expect(screen.getByText('No issues to show.')).toBeTruthy();
+    expect(screen.getByText('No issues to show')).toBeTruthy();
     expect(screen.getByText('1 finished issue was never started and left out.')).toBeTruthy();
   });
 

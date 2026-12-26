@@ -58,15 +58,15 @@ type BarProps = {
 function Bar({ name, parts, top, value, onShow }: BarProps) {
   return (
     <>
-      {/* 4 px wider than the name on each side, so the button's inset ring clears the letters and isn't cut. */}
-      <span className="-mx-4 w-168 shrink-0 truncate px-4 text-text-secondary max-md:w-104" title={name}>
+      {/*
+        4 px wider than the name on each side, so the button's inset ring clears the letters. The button cuts a long
+        name itself: a box that clipped it would cut the ring of the 44 px target, which reaches past a phone's row.
+      */}
+      <span className="-mx-4 flex w-168 shrink-0 px-4 text-text-secondary max-md:w-104" title={name}>
         <button
           type="button"
           aria-label={`Show the issues of ${name}`}
-          className={cx(
-            openable,
-            '-mx-4 max-w-[calc(100%+var(--space-8))] truncate px-4 -outline-offset-2 max-md:-my-2 max-md:min-h-44',
-          )}
+          className={cx(openable, '-mx-4 min-w-0 truncate px-4 -outline-offset-2 max-md:-my-2 max-md:min-h-44')}
           onClick={() => onShow()}
         >
           {name}
@@ -310,7 +310,8 @@ function Figures({ result }: { result: Pick<BarsResult, 'stats' | 'unit' | 'issu
       : [['Issues', String(issues)]];
   // Plain figures over the chart, no tiles: a box round one number was a card with nothing beside it.
   return (
-    <dl className="m-0 flex flex-wrap gap-x-32 gap-y-8">
+    // Closer on a phone, where four figures of days then keep to one line.
+    <dl className="m-0 flex flex-wrap gap-x-32 gap-y-8 max-md:gap-x-20">
       {figures.map(([label, figure]) => (
         <div key={label} className={figures.length > 1 ? 'flex flex-col gap-2' : 'flex items-baseline gap-6'}>
           <dt className="text-small text-text-tertiary">{label}</dt>
@@ -337,13 +338,13 @@ function Notes({ notes }: { notes: readonly string[] }) {
 }
 
 /** A chart that counts nothing: in the middle of the room it has. */
-function NoIssues() {
+function NoIssues({ className = 'flex-1' }: { className?: string }) {
   return (
     <EmptyBody
       icon={IconChartBar}
-      sentence="No issues to show."
+      sentence="No issues to show"
       hint="Change what the chart counts, or create an issue."
-      className="flex-1 py-24"
+      className={cx('py-24', className)}
     />
   );
 }
@@ -380,9 +381,9 @@ export function InsightChart({ result, workspace, slice, title }: Props) {
   }
   if (result.issues === 0) {
     return (
-      // What was left out is said under the empty state, on its centre line.
-      <div className="flex flex-1 flex-col gap-4 text-center">
-        <NoIssues />
+      // What was left out is said right under the empty state, on its centre line, not at the foot of the page.
+      <div className="flex flex-1 flex-col justify-center gap-4 text-center">
+        <NoIssues className="" />
         <Notes notes={result.notes} />
       </div>
     );

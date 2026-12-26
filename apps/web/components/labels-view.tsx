@@ -214,7 +214,9 @@ function Groups({ list, ...props }: RowProps & { list: LabelList }) {
       <div className="flex min-h-row items-center gap-8 rounded-8 bg-surface-group-header pr-8 pl-16 max-md:min-h-44">
         <LabelDot color={group.color} />
         <h2 className="truncate text-body-medium text-text-primary">{group.name}</h2>
-        <p className="min-w-0 flex-1 truncate text-small text-text-tertiary">{group.description}</p>
+        <p title={group.description || undefined} className="min-w-0 flex-1 truncate text-small text-text-tertiary">
+          {group.description}
+        </p>
         <RowMenu label={group} {...props} />
       </div>
       {labels.length === 0 ? (
@@ -249,9 +251,12 @@ function LabelRow({ label, grouped = false, ...props }: RowProps & { label: Sync
           label.description && 'max-md:row-span-2',
         )}
       >
-        {count === 1 ? '1 issue' : `${count} issues`}
+        {count}
+        {/* The column's heading says it from `md`; a screen reader, which hears no heading, gets the word. */}
+        <span className="md:sr-only">{count === 1 ? ' issue' : ' issues'}</span>
       </span>
       <span
+        title={label.description || undefined}
         className={cx(
           'min-w-0 truncate text-small text-text-tertiary max-md:row-start-2 max-md:pl-16',
           grouped && 'max-md:pl-32',

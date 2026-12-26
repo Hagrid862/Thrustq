@@ -42,8 +42,12 @@ export function ChipChoice<T extends string>({ label, value, onChange, options, 
       align="start"
       items={items}
       trigger={
-        <SelectTrigger size="compact" caption={label} aria-label={`${label}: ${current}`} className="max-w-full">
-          {current}
+        <SelectTrigger size="compact" aria-label={`${label}: ${current}`} className="max-w-full max-md:h-44">
+          {/* A phone's two columns are too narrow for both on one line: the name stands over its value there. */}
+          <span className="flex min-w-0 gap-6 max-md:flex-col max-md:gap-0">
+            <span className="shrink-0 text-text-tertiary max-md:truncate max-md:text-small">{label}</span>
+            <span className="min-w-0 truncate">{current}</span>
+          </span>
         </SelectTrigger>
       }
     />

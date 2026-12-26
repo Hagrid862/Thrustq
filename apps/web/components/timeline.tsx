@@ -67,9 +67,10 @@ export function Timeline({ workspace, sections }: { workspace: string; sections:
   );
   const range = timelineRange(dates, today);
   const axis: Axis = { range, ticks: timelineTicks(range), today: dayNumber(today) };
-  // Under group bands the names start 16 px in, as their labels do; else only the focus ring needs its 4 px.
+  // Under group bands the names start 16 px in, as their labels do. Else the timeline is in a card with its own
+  // padding, and 8 px put the names where the rows of the card over it start.
   const grouped = sections.some((section) => section.heading);
-  const inset = grouped ? 'md:pl-16 max-md:pl-16' : 'pl-4 max-md:pl-16';
+  const inset = grouped ? 'pl-16' : 'pl-8 max-md:pl-16';
   // A phone's axis is as wide as the screen: only as many month names as have room, the year on the first and each
   // January while there are few.
   const nameEvery = Math.ceil(axis.ticks.length / 12);
@@ -223,7 +224,9 @@ function Row({
             className="touch-target -mx-4 flex min-w-0 flex-1 items-center gap-8 rounded-4 px-4 text-body text-text-primary -outline-offset-2"
           >
             <ProjectGlyph project={project} />
-            <span className="truncate">{label}</span>
+            <span className="truncate" title={label}>
+              {label}
+            </span>
           </Link>
           {/* Where the dates are set: an empty lane says nothing about that by itself. */}
           {!from && (

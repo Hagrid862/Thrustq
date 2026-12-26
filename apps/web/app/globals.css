@@ -49,6 +49,21 @@
     @apply bg-surface-bg text-body text-text-secondary;
   }
 
+  /* A touch is answered at once, with the app's own tint. */
+  html {
+    -webkit-tap-highlight-color: color-mix(in srgb, var(--text-primary) 8%, transparent);
+  }
+
+  :where(a, button, input, select, textarea, label, summary, [role="button"]) {
+    touch-action: manipulation;
+  }
+
+  /* An overlay keeps its scrolling: at its end, what is behind stays put. */
+  :where([role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"]),
+  :where([role="dialog"], [role="alertdialog"]) * {
+    overscroll-behavior: contain;
+  }
+
   /*
    * One scrollbar everywhere (tokens.md, "Scrollbars"): thin, a thumb that keeps 3:1 and no track. The standard
    * properties, so the person's choice between overlay and always shown bars stays theirs.
@@ -119,6 +134,16 @@
       height: max(100%, 44px);
       translate: -50% -50%;
     }
+  }
+}
+
+/*
+ * Phone web (accessibility.md, "Phone web"): iOS zooms the page into a focused field whose text is under 16 px. Titles
+ * are larger already. Unlayered, so it wins over the field's own text style.
+ */
+@media (width < 48rem) and (pointer: coarse) {
+  :is(input, textarea, select):not([class*="text-issue-title"], [class*="text-section"], [class*="text-heading"]) {
+    font-size: 16px;
   }
 }
 
@@ -235,6 +260,8 @@
  */
 main:has([data-board-code]) {
   container: board / inline-size;
+  /* A swipe past the first column does not turn into the browser's "back". */
+  overscroll-behavior-x: contain;
 }
 
 @utility board-column-width {

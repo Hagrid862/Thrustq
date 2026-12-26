@@ -69,6 +69,10 @@ export function TextInput({ type = 'text', icon, shortcut, className, placeholde
       {leading && <Icon as={leading} className="shrink-0 text-text-secondary group-has-disabled:text-text-disabled" />}
       <input
         type={type}
+        // No browser suggestions or password manager over a field that is not asking for the person's own details; the
+        // caller names the kind where it is one (`email`, `name`).
+        autoComplete={type === 'password' ? undefined : 'off'}
+        spellCheck={type === 'email' || type === 'url' ? false : undefined}
         placeholder={search ? (placeholder ?? 'Search issues…') : placeholder}
         aria-keyshortcuts={aria}
         className={cx(

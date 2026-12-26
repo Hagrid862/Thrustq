@@ -56,6 +56,8 @@ WCAG 2.1.4 (Character Key Shortcuts): the workspace menu has **Keyboard shortcut
 - Error: `aria-invalid="true"` and `aria-describedby` pointing at the message under the input. The message says what to do ("Use 2–5 letters"); the red edge alone never signals an error. Validate on blur or submit, not on every keystroke.
 - Focus: the 2 px `focus-ring` on the field's edge (offset −1 px). Hover only strengthens the edge (`text/tertiary`); the fill never changes, because `surface/hover` under `border/input` drops below 3:1.
 - Disabled uses `disabled` and leaves the tab order. `/` opens the search step of the command menu from outside a text field; `Esc` closes it, or goes back one step when the step was opened from the menu.
+- A field asks the browser for no suggestions (`autocomplete="off"`) unless it asks for the person's own details (`email`, `name`, `organization`, `one-time-code`); email and address fields are not spell-checked.
+- Phone web: text in a field is at least 16 px (titles are larger already), so iOS does not zoom the page when the field takes focus.
 
 ## Pickers
 
@@ -164,6 +166,8 @@ With `prefers-reduced-motion` (web) or Reduce Motion (native): every animation b
 | Desktop web, macOS | Dense sizes from the tokens (28 px controls, 36 px rows); keyboard is the primary input. |
 
 In code, phone web gets the 44 px hit area from the `touch-target` utility (`apps/web/app/globals.css`, below 768 px only): a transparent box centered on the control, so its visual size does not change. `Button` and `IconButton` have it; other small controls (row cells, filter chips, the breadcrumb's team link) add it or pad their own box. An ancestor with `overflow` shorter than 44 px clips the box. Check it in a browser at 390 px (the phone-width item of the checklist below): measure each control and its `::before`. A checkbox row has it too; a stack of them keeps its lines 44 px apart.
+
+A tap on a control is answered at once (`touch-action: manipulation`) with the app's own tint. Dialogs, sheets and menus keep their scrolling to themselves (`overscroll-behavior: contain`), and a sideways swipe on the board does not go back a page. All of it is in `globals.css`.
 
 ## Screen readers
 

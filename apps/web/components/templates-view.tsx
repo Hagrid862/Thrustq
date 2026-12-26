@@ -178,7 +178,8 @@ type Column = {
 /** The facts of a template a table can have, in the order `filled` counts them. */
 const COLUMNS: readonly Column[] = [
   { heading: 'Repeats', text: (facts) => facts.repeats, none: 'Doesn’t repeat' },
-  { heading: 'Next', text: (facts) => facts.next, none: '–' },
+  // Its heading says "Next"; a phone's line, with none, keeps the word.
+  { heading: 'Next', text: (facts) => facts.next?.replace(/^next /, '') ?? null, none: '–' },
   { heading: 'Project', text: (facts) => facts.project, none: 'No project' },
   { heading: 'Sub-issues', text: (facts) => (facts.subIssues > 0 ? String(facts.subIssues) : null), none: '–' },
 ];

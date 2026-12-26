@@ -71,16 +71,10 @@ function Actions({
   return (
     <div className="flex flex-wrap items-center justify-end gap-8">
       {note && <p className="mr-auto text-small text-text-tertiary">{note}</p>}
-      <Button variant="secondary" className="max-md:h-44" onClick={onCancel}>
+      <Button variant="secondary" onClick={onCancel}>
         Cancel
       </Button>
-      <Button
-        type="submit"
-        variant="primary"
-        className="max-md:h-44"
-        aria-disabled={pending || note ? true : undefined}
-        aria-busy={pending}
-      >
+      <Button type="submit" variant="primary" aria-disabled={pending || note ? true : undefined} aria-busy={pending}>
         {verb}
       </Button>
     </div>
@@ -114,6 +108,7 @@ export function LabelFormDialog({
   const [pending, setPending] = useState(false);
   const sending = useRef(false);
   const groups = labels.filter((label) => label.is_group);
+  const groupName = groups.find((entry) => entry.id === parentId)?.name ?? 'No group';
   const noun = group ? 'group' : 'label';
   const title = existing ? `Edit ${noun}` : `New ${noun}`;
 
@@ -198,8 +193,8 @@ export function LabelFormDialog({
               value={parentId ?? NO_GROUP}
               onValueChange={(value) => setParentId(value === NO_GROUP ? null : value)}
               trigger={
-                <SelectTrigger className="w-full">
-                  Group: {groups.find((entry) => entry.id === parentId)?.name ?? 'none'}
+                <SelectTrigger caption="Group" aria-label={`Group: ${groupName}`} className="w-full">
+                  {groupName}
                 </SelectTrigger>
               }
             />
@@ -282,7 +277,11 @@ export function MergeLabelDialog({
             setTargetId(value);
             setError(undefined);
           }}
-          trigger={<SelectTrigger className="w-full">Into: {target?.name ?? 'choose a label'}</SelectTrigger>}
+          trigger={
+            <SelectTrigger caption="Into" aria-label={`Into: ${target?.name ?? 'choose a label'}`} className="w-full">
+              {target?.name ?? 'Choose a label'}
+            </SelectTrigger>
+          }
         />
         {error && (
           <p role="alert" className="text-small text-danger-text">

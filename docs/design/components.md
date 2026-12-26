@@ -107,15 +107,16 @@ Section 09 `menu` (frame `7:4519`): Dark card with the real sets, Light card wit
 
 **`menu`** (dropdown and context menu)
 - Level 3: `surface/overlay`, `radius/8`, `shadow/overlay`, 240 wide, `space/4` padding. Every row is a `picker/item` (32 px, `size/menu-item`) with its hover, pressed, active and disabled states from #34; dividers are the same `border/default` line as in pickers.
-- `workspace`: Members (`icon/users`, opens `[WS-MEMBERS]`), divider, Sign out. "Invite people" is not repeated here: it is at the bottom of the sidebar and in `⌘K` (owners). Create team and Create project are not here: they live under "+" in the sidebar and in `⌘K`. `issue` (designed for right-click or `Shift+F10` on a row and the issue view's "⋯"; the build's row and card menu is described under [Context menu of rows and cards](#context-menu-of-rows-and-cards-694), and the issue view's "⋯" holds Move to project, the relation and parent items and the three copy items): Set status `S`, Set priority `P`, Assign to… `A`, Assign to me `I` (disabled in the specimen: already yours), Add labels `L`, divider, Move to project with the `Submenu` chevron, divider, Copy issue ID (`icon/copy`), Copy link (`icon/link`), Copy prompt (`icon/sparkles`). `member` (people lists): Change role (submenu), divider, Remove Ana.
+- `workspace`: Members (`icon/users`, opens `[WS-MEMBERS]`), divider, Sign out. "Invite people" is not repeated here: it is at the bottom of the sidebar and in `⌘K` (owners). Create team and Create project are not here: they live under "+" in the sidebar and in `⌘K`. `issue` (designed for right-click or `Shift+F10` on a row and the issue view's "⋯"; the build's row and card menu is described under [Context menu of rows and cards](#context-menu-of-rows-and-cards-694), and the issue view's "⋯" holds Move to project, the relation and parent items and the three copy items): Set status `S`, Set priority `P`, Assign to… `A`, Assign to me `I` (disabled in the specimen: already yours), Add labels `L`, divider, Move to project with the `Submenu` chevron, divider, Copy issue ID (`icon/copy`), Copy link (`icon/link`), Copy prompt (`icon/sparkles`). `member` (people lists): Remove Ana. A role is changed with the role button on the row, so the menu does not repeat it.
 - **Destructive items:** "Remove Ana" and "Sign out" are `picker/item` with `Tone=danger` (label and icon in `danger/text`, no color overrides), last behind a divider and never first. "Remove Ana" opens a confirm dialog that repeats the verb (#36). Glossary: "Remove" takes someone out of a scope.
 - The first row in each specimen is the keyboard-active item (`J` / `K` or `↑` / `↓`: `surface/overlay-hover` + 1 px `accent/focus` inner outline). Focus returns to the trigger on `Esc`.
 - Submenu: `→` or `Enter` opens it, `←` closes it. Keycaps show the action's own shortcut.
+- **Phone:** a context menu (right-click, long press) below 768 px on a touch screen is a sheet at the bottom of the screen over the scrim, submenus too.
 - **Short windows:** a menu, a picker and a popover are never taller than the room the window leaves beside their trigger. Rows keep their height; the menu, the picker's list or the popover's content scrolls.
 
 **Search page and Find in view** (#706; **no Figma frames**, built from this guide)
 
-- **Search page** (`/{workspace}/search`): the header with "Search" and `filter/toggle`, then in the content card a search `input` that has focus, the filter bar, a "Projects" group (the project's glyph, its name with the matched words marked, its team or "Archived") and an "Issues" group (status icon, ID, title, the snippet under it as in the `/` search, the project name from 768 px), rows of `size/row` (44 on phones), 50 at first with a secondary "Show more". With nothing typed and no filter: "Recent searches", each with a remove button, and "Clear"; without any, one line that says what can be searched.
+- **Search page** (`/{workspace}/search`): the header with "Search" and `filter/toggle`, then in the content card a search `input` that has focus, the filter bar, a "Projects" group (the project's glyph, its name with the matched words marked, its team or "Archived") and an "Issues" group (status icon, ID, title, the snippet under it as in the `/` search, the project name from 768 px), the count beside each group's title, rows 48 high with the same columns in every group (glyph, ID or prefix, title and snippet, place), 5 projects and 50 issues at first with a secondary "Show more". With nothing typed and no filter: "Recent searches", each with a remove button, and "Clear"; without any, one line that says what can be searched.
 - **Find in view** (`⌘F`): a level-3 bar 320 wide at the top right of the page's column, over the content: the search `input`, "3 matches" or "No matches" (`type/small`, announced) and a close `button`. `Esc` closes it and focus goes back. While the peek panel is open the bar stands left of it. Group headers are held open and say `aria-disabled`.
 
 **`command menu`** (`⌘K`)
@@ -239,6 +240,7 @@ Section 13 `empty and error states` (frame `12:6982`): Dark card with the real s
 
 **`empty/state`**
 - A glyph on a 48 px `surface/chip` tile (`radius/12`, the 20 px icon of the page, decorative), one short sentence (`type/reading`, `text/secondary`, at most 400 wide) and at most one action. It fills the content card (under the filter bar, what is left of it) and centers on both axes; padding 48 top and bottom, 24 sides, gap 16. No illustration. The action is a secondary `button` (the page's header carries the primary one). Pages that write their own sentence (initiatives, projects, webhooks and so on) use the same layout. The glyph replaces the earlier text-only rule.
+- Triage: "Nothing to triage. New issues wait here until someone accepts them."
 - `project`: "No issues yet." + Create issue `C`. `my-issues`: "Nothing assigned to you." (no action, owner decision) `no-results`: "No issues match these filters." + Clear filters. `no-team`: "You're not in a team yet. Ask an owner to add you." (no dead-end form). Board columns keep their own one-line "No issues" (#37).
 
 **`error/page`**
@@ -266,6 +268,8 @@ The screens and flow ("Issue list") built from the components above. Owner decis
 
 **`list/group-header`**
 - Counts live on the group headers; the view header has **no** total ("12 / 40" was removed).
+- A list whose groups with issues are all closed by default (only Done and Canceled have any) opens them while nothing is remembered, so it does not look empty.
+- A header has 1 px of clear space above and below inside its 32 px, so the bands of closed groups stay apart.
 - Every header has a chevron after the count: `icon/chevron-down` when expanded, `icon/chevron-right` when collapsed. Motion: one chevron rotates 90° in 120 ms, `cubic-bezier(.16, 1, .3, 1)`; with reduced motion it swaps without rotating, and rows appear or disappear without sliding.
 - `State=default`: `surface/group-header`. `State=hover`: `surface/chip-hover` (`surface/hover` is almost the same as the band). A click anywhere on the header except "+" toggles the group.
 
@@ -276,7 +280,7 @@ The screens and flow ("Issue list") built from the components above. Owner decis
 - **Rolled-back change:** the row simply shows the old value again. The rollback toast alone explains it; no highlight on the row.
 
 **My issues**
-- Rows turn **`Project` on** (a quiet text column, 72 px, `type/small`, `text/tertiary`) and **`Assignee` off**: the assignee is always you.
+- Rows turn **`Project` on** (a quiet text column, 112 px, 72 below 1280, `type/small`, `text/tertiary`) and **`Assignee` off**: the assignee is always you.
 - **Header action "Mark all as seen":** a `button` with `Type=text` (28 px, like every header control), no icon, left of Filter. Shown **only while there are unseen assignments**; the command stays in `⌘K`. It clears the dots and the sidebar count, then disappears (screens 14 → 14b; default, hover, pressed and focus are drawn in Dark and Light next to screen 14).
 
 **Filters:** the `filter/bar` sits inside the list card, above the first group (not as a band between the two cards).
@@ -304,14 +308,28 @@ The screens and flow ("Issue list") built from the components above. Owner decis
 - **Marked rows:** on one of them the menu acts on all marked issues ("Actions for 3 issues"), without Open, the cycle items, subscribe and copy, like the command menu.
 - Focus goes back to the row or card.
 
+### Lists and tables
+
+One look for every list that is not the issue list (no Figma frames):
+
+- **Heading band:** 32 px, `surface/group-header`, `radius/8`, `type/small-medium`, `text/tertiary`, naming the columns (projects, initiatives, teams, cycles, labels, members). The rows under it share its columns. A phone has no band: its rows stack.
+- **`progress` bar:** 6 px, full radius, `surface/chip` track, `status/done` fill, with the numbers in words beside it (projects, initiatives, cycles).
+- **Health** is a chip (`surface/chip`), everywhere it is shown.
+- **Filtering** is the `filter/toggle` with a menu or panel, and chips over the list with "Clear filters". The projects page has a submenu each for Status, Health, Team and Lead, "Show archived", and on a phone "Sort by".
+- **Row actions:** Archive and Trash show Unarchive or Restore on the row under the pointer, with the focus or marked (always on a touch screen). Destructive ones ("Delete for good", "Empty trash", "Sign out") are in a "⋯" menu.
+- **Triage rows:** at least 44 px; Accept (secondary), Decline, Duplicate and Snooze (text) take the creator's place on hover and focus. Phone rows are soft cards (`surface/raised`, `shadow/control`, `radius/12`) with the actions under them.
+- **Cycle page:** above the list, the stage ("Current", "Upcoming", "Past"), the dates, the progress and the points on every width, with "Details" at the end.
+- **Sessions:** a `surface/raised` card, a rule between rows, a device icon, "This device" as a chip.
+
 ### Inbox (#436)
 
 **No Figma frame exists for the Inbox.** It is built from the issue list row above, and the build is what to accept or redraw.
 
 - **Sidebar:** "Inbox" (`icon/bell`) above My issues, with the `badge/count` of unread notifications ("Inbox, 3 unread" for a screen reader). In the phone drawer like the other items.
-- **Row (`inbox/row`):** the `list/issue-row` frame, 36 px (44 on phones), without the priority, status, labels and assignee cells: avatar 18 and the name of who did it (`text/primary` while unread, `text/secondary` after), what they did (`text/secondary`: "commented", "assigned you", "mentioned you", "Status: In Review"), the issue ID (`text/tertiary`, hidden on phones), the title (the row's link, `text/primary` while unread and `text/tertiary` after) and the time on the right (`type/small`, `text/tertiary`: "now", "5m", "3h", "2d", then "Dec 6"; the full date on hover).
-- **Below 768 px (#589):** two lines in the 44 px row: avatar, name, what they did and the time, then the title under them.
-- **Unread:** the 6 px `accent/text` dot in the left padding, as for a new assignment ("New" marker). Its accessible name is part of the row's: "Ada commented, WEB-42: Fix the login, unread, Dec 10, 2026, 9:00 AM".
+- **Date groups:** rows are under "Today", "Yesterday", "Last 7 days", "Last 30 days" and "Older", each an `h2` with the look of a group header (32 px, no chevron).
+- **Row (`inbox/row`):** the `list/issue-row` frame, 36 px (56 on phones), with fixed columns for who did what (240 px, 200 below 1024) and the ID (72 px), without the priority, status, labels and assignee cells: avatar 18 and the name of who did it (`text/primary` while unread, `text/secondary` after), what they did (`text/secondary`: "commented", "assigned you", "mentioned you", "set status to In Review"), the issue ID (`text/tertiary`, hidden on phones), the title (the row's link, `text/primary` while unread and `text/tertiary` after) and the time on the right (`type/small`, `text/tertiary`: "now", "5m", "3h", "2d", then "Dec 6"; the full date on hover).
+- **Below 768 px (#589):** two lines in the 56 px row, with a rule under it: avatar, name, what they did and the time, then the title under them.
+- **Unread:** the 6 px `accent/text` dot in the left padding, as for a new assignment ("New" marker), and the name and title in medium weight. Its accessible name is part of the row's: "Ada commented, WEB-42: Fix the login, unread, Dec 10, 2026, 9:00 AM".
 - **Header:** the title "Inbox"; only while something is unread, the text button "Mark all as read" (as "Mark all as seen" in My issues); and "Filter", the `filter/toggle` of the other toolbars (icon only on phones; selected fill and a count while a filter is set). It opens a menu, so it has no pressed state. The set filters are chips over the list, with "Clear filters" at the right end, as in `filter/bar`. No view switch.
 - **Empty:** "You're all caught up." (`empty/state`, no action).
 - **Keys:** `J` `K` and the arrows move, `Enter` opens the issue and marks it read, `U` toggles read and unread.
@@ -356,7 +374,7 @@ Below 768 px (#589) the header's breadcrumb drops "Cycles" (the sidebar has it),
 - **Cycle page header (`h1`):** "Team / Cycles / Cycle 5", the team and "Cycles" as links in `text/tertiary`, then the dates ("Dec 14 – Dec 27", `text-small`, `text/tertiary`; they, "Current" and the progress are hidden below `xl`, for screen readers only), "Current" in `accent/text` while the cycle runs and the progress "3/7" (`text-small`, `tabular-nums`) as on a project. A screen reader gets the sentence: "Cycle 5, Dec 14 – Dec 27, Current, 3 of 7 issues done". Right after it the List | Board switch, on the right Filter and Create issue, as a project's.
 - **Content:** the generic issue list or the board of a project, over the whole team: each row or card reads its own project's prefix for its ID. The filter bar and panel offer Status, Priority, Label, Assignee and Project. No "Save view": a saved view has no cycle scope.
 - **Empty:** "No issues in this cycle yet." with Create issue (`empty/state`).
-- **Cycles page (`/{workspace}/team/{teamId}/cycles`):** the header title "Team / Cycles", then up to three sections in the content card: Current, Upcoming (soonest first) and Past (newest first), each a `list/group-header` (32 px, `surface/group-header`, count) over rows 36 px high (44 on phones): the name (and "Cycle 5" after a name), `icon/refresh` after them for the running one (no icon slot before the name, so names line up with the group header's label), the dates and the progress right-aligned. The row is one link to the cycle's page; its name is its text ("Cycle 5, Dec 14 – Dec 27, 3 of 7 issues done"). Empty: "This team has no cycles. An owner can turn them on in team settings."
+- **Cycles page (`/{workspace}/team/{teamId}/cycles`):** the header title "Team / Cycles", the team's velocity as a card with a large number, then up to three sections in the content card: Current, Upcoming (soonest first) and Past (newest first), each with a heading band (32 px, `surface/group-header`, name, count and the column names Dates, Progress, Capacity, Points; Past has no Capacity) over rows: the name (and "Cycle 5" after a name), the dates, a `progress` bar with "3 of 7 done" (or "No issues"), the share of capacity and the points (a dash where there is none). The running cycle is a card (`surface/raised`, `shadow/control`, `radius/12`). A phone row is two lines: name and dates, then progress, capacity and points. The row is one link to the cycle's page; its name is its text ("Cycle 5, Dec 14 – Dec 27, 3 of 7 issues done"). Empty: "This team has no cycles. An owner can turn them on in team settings."
 
 ### Issue view prototype (#20, approved)
 
@@ -421,7 +439,7 @@ Section "15 mobile" (`23:44027`) on the Components page.
 
 ### Onboarding, members and settings (#29)
 
-- `member/row` (`23:62147`, section "16 member row" `23:64622` on the Components page): 44 px, `avatar`, name (`type/body`), email or expiry (`type/small`, `text/tertiary`), a small secondary `button` for the role ("Owner", "Member", with `icon/chevron-down`; its menu checks the current role, and picking that one changes nothing; "Resend" on a pending invitation) and "⋯" (a danger text "Revoke" on a pending invitation).
+- `member/row` (`23:62147`, section "16 member row" `23:64622` on the Components page): 44 px, `avatar`, name (`type/body`) and email or expiry (`type/small`, `text/tertiary`) in columns under "Name", "Email" and "Role" (on a phone the email goes under the name), a small secondary `button` for the role ("Owner", "Member", with `icon/chevron-down`; its menu checks the current role, and picking that one changes nothing; "Resend" on a pending invitation) and "⋯" (a danger text "Revoke" on a pending invitation).
 - Sign-in and invitation screens (auth redesign, approved): split layout. Form side on the left (`brand/lockup` top left, the 360 px column centred, one `type/small` `text/tertiary` footer line), `auth/brand-panel` on the right (720 px). Phones stack `auth/brand-hero` above the form; inputs and buttons are 44 px there. From there up, every full-width button of the column is 32 px, like the fields. Titles use `type/issue-title`.
 - **Sign-in words come from the app, not from Figma** (Nikodem, 2026-12-22, #373). The `[SIGNIN]` frames draw other words (among them a "Send sign-in link ↵" button); do not copy them into the build, and do not report the difference again. Layout, type and colour still follow Figma. The form and the footer of the first screen read: title "Sign in to Thrustq"; description "Enter your email address. We'll send you a link and a code to sign in."; button "Continue" ("Sending…" while the request runs); footer "No password needed. The link and code work for N minutes." (N is `SIGN_IN_EXPIRES_IN_MINUTES`).
 
@@ -454,7 +472,7 @@ The components added for #22 to #29 (`create-issue`, `mobile/tab-bar`, `mobile/h
 
 | Property | Values |
 | --- | --- |
-| `Active` | false (the secondary button look, `shadow/control`); true while the panel is open or filters are set (`surface/selected` + `accent/text` icon, no outline; without a badge, a 6 px `accent/focus` dot in the top right corner, as on a changed Display button) |
+| `Active` | false (the secondary button look, `shadow/control`); true while filters are set (`surface/selected` + `accent/text` icon, no outline; without a badge, a 6 px `accent/focus` dot in the top right corner, as on a changed Display button). An open panel without filters only fills it with `surface/selected` |
 | `State` | default, hover, focus (2 px ring outside) |
 | `Badge` | boolean: the number of selected filter values, shown only when above zero |
 

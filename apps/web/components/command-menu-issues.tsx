@@ -80,7 +80,7 @@ function useRecentCommands(workspace: string): Command[] {
  *   title), and `Enter` opens the issue.
  * - `/` (or "Search issues" in the menu) opens the menu inside a search step: the input is "Search issues…" and only
  *   issues are listed, results as you type; when there are more than the menu lists, "See all results" (the search
- *   page) comes last. Before typing it lists the recent searches. `Esc` closes it.
+ *   page) comes last. Before typing it lists the issues opened last and the recent searches. `Esc` closes it.
  * - An old ID (the issue moved to another project, D4) finds the issue too, shown as `WEB-9`, the title and
  *   "moved to API-7"; `Enter` opens it by its current ID.
  * - Words that only the description or a comment has find the issue too, below the title and ID matches, with the
@@ -131,7 +131,9 @@ export function IssueJumpCommands({ workspace }: { workspace: string }) {
       );
   }, [store, userId, workspaceId, workspace, router, partial]);
 
-  // The `/` step: the recent searches while nothing is typed, then the issues, and the way to the search page (#706)
+  const recent = useRecentCommands(workspace);
+
+  // The `/` step: the issues opened last and the recent searches while nothing is typed, then the issues, and the way to the search page (#706)
   // when there are more than the menu lists.
   const owner = useMemo(() => (userId && workspaceId ? { userId, workspaceId } : null), [userId, workspaceId]);
   const searches = useRecentSearches(owner);
@@ -151,7 +153,7 @@ export function IssueJumpCommands({ workspace }: { workspace: string }) {
     return {
       title: 'Search issues',
       placeholder: 'Search issues…',
-      commands: searches.map((text) => openPage(`recent-search:${text}`, text, 'searches', text)),
+      commands: [...recent, ...searches.map((text) => openPage(`recent-search:${text}`, text, 'searches', text))],
       search: (text) => {
         let total = 0;
         const hits = find(text, (count) => {
@@ -161,9 +163,7 @@ export function IssueJumpCommands({ workspace }: { workspace: string }) {
         return [...hits, openPage('search-page', `See all ${total} results`, 'issues', text)];
       },
     };
-  }, [find, searches, owner, router, workspace]);
-
-  const recent = useRecentCommands(workspace);
+  }, [find, searches, recent, owner, router, workspace]);
 
   const source = useMemo<CommandSource | null>(() => {
     if (!find || !searchStep) return null;

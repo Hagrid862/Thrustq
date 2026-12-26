@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { SyncRow } from '@thrustq/shared';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -85,14 +85,13 @@ describe('IssueProperties: Milestone row', () => {
 describe('IssueProperties: due date from the keyboard (#775)', () => {
   afterEach(cleanup);
 
-  it('goes to the field with ⇧D, and Escape leaves it so that the keys work again', async () => {
+  it('opens the date picker with ⇧D, and Escape closes it so that the keys work again', async () => {
     const { user } = setup({ milestones: false });
-    const field = screen.getByLabelText('Due date', { selector: 'input' });
     await user.keyboard('{Shift>}D{/Shift}');
-    expect(document.activeElement).toBe(field);
+    expect(await screen.findByRole('listbox', { name: 'Set due date' })).toBeDefined();
     await user.keyboard('{Escape}');
-    expect(document.activeElement).not.toBe(field);
+    await waitFor(() => expect(screen.queryByRole('listbox')).toBeNull());
     await user.keyboard('{Shift>}D{/Shift}');
-    expect(document.activeElement).toBe(field);
+    expect(await screen.findByRole('listbox', { name: 'Set due date' })).toBeDefined();
   });
 });

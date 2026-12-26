@@ -20,7 +20,10 @@ describe('IconButton', () => {
   it('has the primary variant and the small size', () => {
     render(<IconButton icon={IconPlus} label="Create issue" variant="primary" size="small" aria-keyshortcuts="C" />);
     const button = screen.getByRole('button', { name: 'Create issue' });
-    expect(button.classList.contains('bg-accent-button')).toBe(true);
+    // The accent is on the icon of a raised neutral button, not on its fill.
+    expect(button.classList.contains('text-accent-text')).toBe(true);
+    expect(button.classList.contains('shadow-control')).toBe(true);
+    expect(button.classList.contains('bg-accent-button')).toBe(false);
     expect(button.classList.contains('size-button-sm')).toBe(true);
     expect(button.getAttribute('aria-keyshortcuts')).toBe('C');
   });

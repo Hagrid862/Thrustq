@@ -124,7 +124,7 @@ describe('InboxView', () => {
     expect(within(row(N2)).getByText('Ana')).toBeTruthy();
     expect(within(row(N2)).getByText('assigned you')).toBeTruthy();
     expect(within(row(N2)).getByText('SEC-1')).toBeTruthy();
-    expect(within(row(N3)).getByText('Status: In Review')).toBeTruthy();
+    expect(within(row(N3)).getByText('set status to In Review')).toBeTruthy();
   });
 
   it('links a comment on a document to that comment', () => {
@@ -154,7 +154,7 @@ describe('InboxView', () => {
     expect(row(N1).querySelector('[data-unread-dot]')).not.toBeNull();
     expect(row(N1).getAttribute('aria-label')).toMatch(/^Ana commented, WEB-1: Fix the login, unread, /);
     expect(row(N3).querySelector('[data-unread-dot]')).toBeNull();
-    expect(row(N3).getAttribute('aria-label')).toMatch(/^Ana, Status: In Review, WEB-1: Fix the login, read, /);
+    expect(row(N3).getAttribute('aria-label')).toMatch(/^Ana set status to In Review, WEB-1: Fix the login, read, /);
     // The dot is decoration: the name carries "unread".
     expect(row(N1).querySelector('[data-unread-dot]')?.getAttribute('aria-hidden')).toBe('true');
   });
@@ -428,11 +428,11 @@ describe('a long Inbox', () => {
 });
 
 describe('phone width', () => {
-  it('keeps the rows and the button, and the rows are 44 px', () => {
+  it('keeps the rows and the button, and the rows are 56 px', () => {
     setViewportWidth(390);
     open();
     expect(rows()).toHaveLength(3);
-    expect(row(N1).className).toContain('max-md:h-44');
+    expect(row(N1).className).toContain('max-md:h-56');
     expect(screen.getByRole('button', { name: 'Mark all as read' })).toBeTruthy();
   });
 });

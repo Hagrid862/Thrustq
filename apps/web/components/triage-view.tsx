@@ -20,6 +20,7 @@ import {
 import { useSyncIdentity, useSyncStatus } from '../lib/sync/provider';
 import { isSnoozed } from '../lib/triage/model';
 import { useFocusAfterRemoval } from '../lib/use-focus-after-removal';
+import { Avatar } from './avatar';
 import { EmptyState } from './empty-state';
 import { PriorityIcon } from './priority-icon';
 import { ShellContent } from './shell-content';
@@ -65,12 +66,13 @@ function TriageRow({ workspace, issue, now }: RowProps) {
     <li
       data-row={issue.id}
       onKeyDown={onRowKeys}
-      className="flex flex-wrap items-center gap-x-12 gap-y-4 rounded-6 px-16 py-6 focus-within:bg-surface-selected hover:bg-surface-hover"
+      // A phone draws each issue as its own card, so its buttons are plainly its own.
+      className="group/triage flex flex-wrap items-center gap-x-12 gap-y-8 rounded-8 px-8 focus-within:bg-surface-selected hover:bg-surface-hover max-md:rounded-12 max-md:border max-md:border-transparent max-md:bg-surface-raised max-md:p-12 max-md:shadow-control md:min-h-44"
     >
       <PriorityIcon priority={issue.priority} />
       <Link
         href={routes.issue(workspace, hasIssueNumber(issue) ? key : issue.id)}
-        className="flex min-w-0 flex-1 basis-240 items-baseline gap-8 rounded-4 -outline-offset-2"
+        className="touch-target flex min-w-0 flex-1 basis-240 items-baseline gap-8 rounded-4 -outline-offset-2 max-md:basis-0"
       >
         <span className="shrink-0 text-small text-text-tertiary tabular-nums">{key}</span>
         <span className="min-w-0 truncate text-body text-text-primary">{issue.title}</span>
@@ -81,8 +83,19 @@ function TriageRow({ workspace, issue, now }: RowProps) {
           Until {timeLabel(new Date(issue.snoozed_until), new Date(now))}
         </span>
       )}
-      {creator && <span className="shrink-0 text-small text-text-tertiary max-md:hidden">{personLabel(creator)}</span>}
-      <TriageActions issueId={issue.id} />
+      {/* From `md` with a mouse the actions take the creator's place while the row is pointed at or has focus. */}
+      <span className="flex shrink-0 items-center justify-end gap-12 max-md:w-full max-md:justify-start max-md:pl-24 md:pointer-fine:grid md:pointer-fine:justify-items-end md:pointer-fine:*:[grid-area:1/1]">
+        {creator && (
+          <span className="flex items-center gap-6 text-small text-text-tertiary max-md:hidden md:pointer-fine:group-focus-within/triage:invisible md:pointer-fine:group-hover/triage:invisible">
+            <Avatar name={personLabel(creator)} userId={creator.id} size={16} aria-hidden />
+            {personLabel(creator)}
+          </span>
+        )}
+        <TriageActions
+          issueId={issue.id}
+          className="md:pointer-fine:opacity-0 md:pointer-fine:group-focus-within/triage:opacity-100 md:pointer-fine:group-hover/triage:opacity-100"
+        />
+      </span>
     </li>
   );
 }
@@ -133,7 +146,7 @@ export function TriageView({ workspace, teamId }: Props) {
             <span className="flex min-w-0 items-baseline">
               <Link
                 href={routes.team(workspace, team.id)}
-                className="min-w-0 truncate rounded-4 text-text-tertiary outline-offset-2 hover:text-text-secondary"
+                className="-mx-4 -my-2 min-w-32 shrink-9999 truncate rounded-4 px-4 py-2 text-text-tertiary -outline-offset-2 hover:text-text-secondary max-md:-mx-6 max-md:-my-12 max-md:px-6 max-md:py-12"
               >
                 {team.name}
               </Link>
@@ -146,19 +159,29 @@ export function TriageView({ workspace, teamId }: Props) {
             'Triage queue'
           )
         }
+        views={
+          kind === 'list' && (
+            <span className="shrink-0 text-small text-text-tertiary tabular-nums max-md:hidden">
+              {issues.length} {issues.length === 1 ? 'issue' : 'issues'}
+            </span>
+          )
+        }
         actions={
           (snoozed > 0 || showSnoozed) && (
-            <Toggle
-              label={`Show snoozed (${snoozed})`}
-              checked={showSnoozed}
-              onChange={(event) => setShowSnoozed(event.target.checked)}
-            />
+            // A toggle gets no inset from the header, unlike a filled text button.
+            <div className="max-md:pr-12">
+              <Toggle
+                label={`Show snoozed (${snoozed})`}
+                checked={showSnoozed}
+                onChange={(event) => setShowSnoozed(event.target.checked)}
+              />
+            </div>
           )
         }
       />
       <ShellContent>
         {kind === 'list' ? (
-          <ul aria-label="Issues in triage" onFocus={rows.onFocus} className="flex flex-col gap-2 py-8">
+          <ul aria-label="Issues in triage" onFocus={rows.onFocus} className="flex flex-col gap-2 p-8 max-md:gap-8">
             {issues.map((issue) => (
               <TriageRow key={issue.id} workspace={workspace} issue={issue} now={now} />
             ))}

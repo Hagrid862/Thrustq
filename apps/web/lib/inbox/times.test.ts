@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { timeChoices, timeLabel, toLocalInput } from './times';
+import { timeChoices, timeLabel } from './times';
 
 // Built from local parts, so the expectations hold in any time zone.
 const at = (month: number, day: number, hour = 12, minute = 0) => new Date(2026, month - 1, day, hour, minute);
@@ -31,9 +31,5 @@ describe('the times offered for a snooze or a reminder (#704)', () => {
     expect(timeLabel(at(12, 25, 9), now)).toBe('Tomorrow, 09:00');
     expect(timeLabel(at(12, 30, 9), now)).toBe('Dec 30, 09:00');
     expect(timeLabel(new Date(2027, 0, 4, 9), now)).toBe('Jan 4, 2027, 09:00');
-  });
-
-  it('writes a moment as the value of a date and time field', () => {
-    expect(toLocalInput(at(1, 5, 7, 3))).toBe('2026-01-05T07:03');
   });
 });

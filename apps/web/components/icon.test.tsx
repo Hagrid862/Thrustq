@@ -10,6 +10,7 @@ describe('Icon', () => {
   afterEach(cleanup);
 
   it.each<[IconSize, number]>([
+    [12, 3],
     [14, 36 / 14],
     [16, 2.25],
     [20, 1.8],

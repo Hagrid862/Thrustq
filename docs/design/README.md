@@ -26,12 +26,12 @@ From the Design system page, section 01.
 | **Dense** | 36 px rows, 13 px body text, 28 px controls. Whitespace comes from rhythm, not big paddings. |
 | **Keyboard-first** | Every action has a shortcut and a visible focus. The selected row is always obvious (1 px accent outline). |
 | **Dark-first, light equal** | Designed in dark, shipped with an equal light theme. Same tokens, two modes, following the system. |
-| **One accent: teal** | Teal is the only brand color: selection, focus, primary action. Statuses never use it. |
+| **One accent: teal** | Teal is the only brand color: selection, focus, primary action. Statuses never use it, and it is never the fill of an area. |
 | **Never color alone** | Statuses have shapes, priorities have bars, labels show names. Color only reinforces. |
 
 ## Chosen shell: Shell C
 
-**Bare 240 px sidebar on the canvas, a 44 px header card, and a content card below it.** 8 px margins and gap; cards use radius 12, a 1 px `border/default` and `surface/panel`. Details in [layout.md](layout.md).
+**Bare 240 px sidebar on the canvas, a 44 px header card, and a content card below it.** 8 px margins and gap; cards use radius 12, `surface/panel` and `shadow/card` (no visible border). Details in [layout.md](layout.md). The Figma file has not been updated for the lighter redesign of 2026-12-25 (softer borders, shadows for depth, neutral selection): [tokens.md](tokens.md) has the current values.
 
 Why: the sidebar stays quiet on the canvas (it's navigation, not content). The header reads as a toolbar for the page. The content card is the loudest surface. It costs no width compared with a single panel.
 
@@ -60,7 +60,7 @@ Figma names are lowercase slash names, for tokens (`surface/bg`) and components 
 
 | Figma | Rule | Example |
 | --- | --- | --- |
-| Token or style name | `/` → `-` (kebab-case CSS variable) | `surface/bg` → `--surface-bg`, `shadow/card-light` → `--shadow-card-light` |
+| Token or style name | `/` → `-` (kebab-case CSS variable) | `surface/bg` → `--surface-bg`, `shadow/card` → `--shadow-card` |
 | Component name | Parts joined: **PascalCase** for the component (React and SwiftUI), **kebab-case** for the file | `button` → `Button` (`button.tsx`); `filter/chip` → `FilterChip` (`filter-chip.tsx`); `segmented/control` → `SegmentedControl`; `list/issue-row` → `ListIssueRow`; `sidebar/item` → `SidebarItem` |
 | Component property | camelCase prop; variant values stay as written | `Leading icon` → `leadingIcon`; `Type=icon-primary` → `type="icon-primary"` |
 
@@ -78,8 +78,8 @@ The token values live in one generated file per platform; nobody types hex value
 
 - **Modes:** web follows the system (`prefers-color-scheme`) unless the person chose Light or Dark ([Theme](#theme-web)). Swift uses the asset catalog's Any / Dark appearances.
 - **Generation:** export the variables from Figma (or a JSON copy kept in the repo) and generate the CSS, Tailwind theme and asset catalog from it with [Style Dictionary](https://styledictionary.com/), set up with the first styled screen ([setup guide](../guides/setup.md#conventions)).
-- **Effect styles:** `shadow/card-light` (light mode only, verified in Figma) becomes `--shadow-card-light`; in dark mode the variable is `none`.
-- **Not tokens yet:** the level-3 shadow, motion durations and easing exist in the spec ([tokens.md](tokens.md)) but not as Figma variables or styles. They are added in code under the same naming rule (`--shadow-overlay`, `--motion-menu-in`).
+- **Shadows:** `shadow/card`, `shadow/raised`, `shadow/control` and `shadow/overlay` become `--shadow-*`, with a value in each mode. They are set in the token JSON; Figma still has the older effect styles.
+- **Not in Figma:** motion durations and easing exist in the spec ([tokens.md](tokens.md)) but not as Figma variables or styles. They are added in code under the same naming rule (`--motion-menu-in`).
 
 ## Theme (web)
 

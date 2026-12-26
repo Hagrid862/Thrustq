@@ -1,7 +1,7 @@
 import type { IconProps, Icon as TablerIcon } from '@tabler/icons-react';
 
-/** 16 is the default, 14 is for chips and status in rows, 20 for large buttons and empty states. */
-export type IconSize = 14 | 16 | 20;
+/** 16 is the default, 14 is for chips and status in rows, 20 for large buttons and empty states, 12 for a chip's check. */
+export type IconSize = 12 | 14 | 16 | 20;
 
 // Size, stroke and color are the rules this component exists for, so callers can't set them.
 type Props = Omit<IconProps, 'size' | 'stroke' | 'strokeWidth' | 'color' | 'ref'> & {

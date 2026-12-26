@@ -50,7 +50,7 @@ describe('workspace routes', () => {
   it('renders Not found inside the shell', async () => {
     await renderLayout('acme', <WorkspaceNotFound />);
     expect(screen.getByRole('navigation', { name: 'Sidebar' })).toBeDefined();
-    expect(screen.queryByRole('banner')).toBeNull();
+    expect(screen.getByRole('banner').textContent).toContain('Page not found');
     expect(screen.getByRole('main').textContent).toContain('Not found');
     expect(screen.getByRole('link', { name: 'Go to My issues' }).getAttribute('href')).toBe('/acme/my-issues');
   });

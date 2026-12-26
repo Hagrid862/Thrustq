@@ -26,6 +26,9 @@ import { TextInput } from './text-input';
 /** What the dialog makes or changes. */
 export type LabelFormTarget = { kind: 'new-label' } | { kind: 'new-group' } | { kind: 'edit'; label: SyncRow<'label'> };
 
+/** A picker's button as wide as the fields of its form, as tall as a touch target on a phone. */
+const fieldButton = 'h-32 w-full max-md:h-44';
+
 /** The choice of the group picker that leaves the label in no group. */
 const NO_GROUP = 'none';
 
@@ -51,7 +54,7 @@ function LabelDialog({ onClose, returnFocus, title, children }: DialogProps) {
           className={cx(
             levelThree,
             modalMotion,
-            'fixed top-1/2 left-1/2 z-50 w-400 max-w-[calc(100vw-var(--space-16))] -translate-1/2 rounded-12 p-24',
+            'fixed top-1/2 left-1/2 z-50 w-400 max-w-[calc(100vw-var(--space-16))] -translate-1/2 rounded-12 p-16',
             'max-h-[calc(100dvh-var(--space-16))] overflow-y-auto wrap-anywhere',
           )}
         >
@@ -76,12 +79,18 @@ function Actions({
   onCancel: () => void;
 }) {
   return (
-    <div className="mt-24 flex flex-wrap items-center justify-end gap-8">
+    <div className="flex flex-wrap items-center justify-end gap-8">
       {note && <p className="mr-auto text-small text-text-tertiary">{note}</p>}
-      <Button variant="secondary" onClick={onCancel}>
+      <Button variant="secondary" className="max-md:h-44" onClick={onCancel}>
         Cancel
       </Button>
-      <Button type="submit" variant="primary" aria-disabled={pending || note ? true : undefined} aria-busy={pending}>
+      <Button
+        type="submit"
+        variant="primary"
+        className="max-md:h-44"
+        aria-disabled={pending || note ? true : undefined}
+        aria-busy={pending}
+      >
         {verb}
       </Button>
     </div>
@@ -175,7 +184,7 @@ export function LabelFormDialog({
             }}
           />
         </Field>
-        <Field label="Description" hint="Optional">
+        <Field label="Description (optional)">
           <TextInput
             autoComplete="off"
             maxLength={LABEL_DESCRIPTION_MAX_LENGTH}
@@ -183,7 +192,7 @@ export function LabelFormDialog({
             onChange={(event) => setDescription(event.target.value)}
           />
         </Field>
-        <div className="flex flex-wrap gap-8">
+        <div className="flex flex-col gap-8">
           <Picker
             label="Color"
             items={labelColorSchema.options.map((value) => ({
@@ -194,9 +203,9 @@ export function LabelFormDialog({
             value={color}
             onValueChange={(value) => value && setColor(labelColorSchema.parse(value))}
             trigger={
-              <Button variant="secondary" aria-label={`Color: ${colorName(color)}`}>
+              <Button variant="secondary" aria-label={`Color: ${colorName(color)}`} className={fieldButton}>
                 <LabelDot color={color} />
-                {colorName(color)}
+                <span className="flex-1 text-left">{colorName(color)}</span>
                 <IconChevronDown size={16} aria-hidden />
               </Button>
             }
@@ -211,8 +220,10 @@ export function LabelFormDialog({
               value={parentId ?? NO_GROUP}
               onValueChange={(value) => setParentId(value === NO_GROUP ? null : value)}
               trigger={
-                <Button variant="secondary">
-                  Group: {groups.find((entry) => entry.id === parentId)?.name ?? 'none'}
+                <Button variant="secondary" className={fieldButton}>
+                  <span className="flex-1 text-left">
+                    Group: {groups.find((entry) => entry.id === parentId)?.name ?? 'none'}
+                  </span>
                   <IconChevronDown size={16} aria-hidden />
                 </Button>
               }
@@ -297,8 +308,8 @@ export function MergeLabelDialog({
             setError(undefined);
           }}
           trigger={
-            <Button variant="secondary" className="self-start">
-              Into: {target?.name ?? 'choose a label'}
+            <Button variant="secondary" className={fieldButton}>
+              <span className="flex-1 text-left">Into: {target?.name ?? 'choose a label'}</span>
               <IconChevronDown size={16} aria-hidden />
             </Button>
           }

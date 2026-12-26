@@ -12,6 +12,7 @@ import { Store } from '../lib/store/store';
 import type { SyncEngine } from '../lib/sync';
 import { SyncEngineProvider, SyncIdentityProvider } from '../lib/sync/provider';
 import { clearToasts, getToasts } from '../lib/toast';
+import { openCommentMenu, pickCommentAction } from './issue-comment-testing';
 import { IssueComments } from './issue-comments';
 import { fakeEngine, OFFLINE } from './issue-picker-testing';
 
@@ -224,42 +225,51 @@ describe('IssueComments', () => {
   });
 
   describe('Edit and Delete', () => {
-    it('are on the person’s own comments only, also for an owner', () => {
-      setup(); // Ana is the workspace owner
-      expect(within(thread('Comment by Ana')).getByRole('button', { name: 'Edit' })).toBeTruthy();
-      expect(within(thread('Comment by Ana')).getByRole('button', { name: 'Delete' })).toBeTruthy();
-      expect(within(thread('Comment by Ben')).queryByRole('button', { name: 'Edit' })).toBeNull();
-      expect(within(thread('Comment by Ben')).queryByRole('button', { name: 'Delete' })).toBeNull();
-      expect(within(thread('Comment by Dee')).queryByRole('button', { name: 'Edit' })).toBeNull();
+    it('are on the person’s own comments only, also for an owner', async () => {
+      const { user } = setup(); // Ana is the workspace owner
+      await openCommentMenu(user, thread('Comment by Ana'));
+      expect(await screen.findByRole('menuitem', { name: 'Edit comment' })).toBeTruthy();
+      expect(screen.getByRole('menuitem', { name: 'Delete comment' })).toBeTruthy();
+      await user.keyboard('{Escape}');
+      for (const name of ['Comment by Ben', 'Comment by Dee']) {
+        await openCommentMenu(user, thread(name));
+        expect(await screen.findByRole('menuitem', { name: 'Copy link' })).toBeTruthy();
+        expect(screen.queryByRole('menuitem', { name: 'Edit comment' })).toBeNull();
+        expect(screen.queryByRole('menuitem', { name: 'Delete comment' })).toBeNull();
+        await user.keyboard('{Escape}');
+      }
     });
 
     it('are reachable by keyboard and shown while focus is inside the comment', async () => {
       const { user } = setup();
       const own = thread('Comment by Ana');
+      const menu = within(own).getByRole('button', { name: 'Comment actions' });
       // Hidden by opacity until hover or focus-within, but never removed from the tab order.
-      const actions = within(own).getByRole('button', { name: 'Edit' }).parentElement as HTMLElement;
+      const actions = menu.parentElement as HTMLElement;
       expect(actions.className).toContain('opacity-0');
       expect(actions.className).toContain('group-focus-within/comment:opacity-100');
       expect(actions.className).toContain('group-hover/comment:opacity-100');
       // Ben's comment comes first: its three actions, then Ana's.
-      for (let step = 0; step < 4; step++) await user.tab();
-      expect(document.activeElement).toBe(within(own).getByRole('button', { name: 'Edit' }));
+      for (let step = 0; step < 6; step++) await user.tab();
+      expect(document.activeElement).toBe(menu);
     });
 
-    it('are not offered while the project is archived or sync has stopped', () => {
-      cleanup();
-      setup({ store: makeStore(undefined, { archived_at: at(100) }) });
-      expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull();
-      cleanup();
-      setup({ engine: null });
-      expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull();
+    it('are not offered while the project is archived or sync has stopped', async () => {
+      for (const options of [{ store: makeStore(undefined, { archived_at: at(100) }) }, { engine: null }]) {
+        cleanup();
+        const { user } = setup(options);
+        await openCommentMenu(user, thread('Comment by Ana'));
+        expect(await screen.findByRole('menuitem', { name: 'Copy link' })).toBeTruthy();
+        expect(screen.queryByRole('menuitem', { name: 'Edit comment' })).toBeNull();
+        expect(screen.queryByRole('menuitem', { name: 'Delete comment' })).toBeNull();
+      }
     });
   });
 
   describe('editing', () => {
     it('opens the field with the text, saves with Save comment and sends comment.edit', async () => {
       const { user, mutate } = setup();
-      await user.click(within(thread('Comment by Ana')).getByRole('button', { name: 'Edit' }));
+      await pickCommentAction(user, thread('Comment by Ana'), 'Edit comment');
       const field = screen.getByRole('textbox', { name: 'Edit comment' }) as HTMLTextAreaElement;
       expect(field.value).toBe('I will fix it');
       await waitFor(() => expect(document.activeElement).toBe(field));
@@ -267,20 +277,20 @@ describe('IssueComments', () => {
       await user.click(screen.getByRole('button', { name: 'Save comment' }));
       expect(mutate).toHaveBeenCalledWith('comment.edit', { comment_id: ANA_COMMENT.id, body: 'I will fix it soon' });
       expect(screen.queryByRole('textbox', { name: 'Edit comment' })).toBeNull();
-      // Focus goes back to the Edit button.
-      await waitFor(() => expect(document.activeElement?.textContent).toBe('Edit'));
+      // Focus goes back to the menu that holds "Edit comment".
+      await waitFor(() => expect(document.activeElement?.getAttribute('aria-label')).toBe('Comment actions'));
     });
 
     it('saves with ⌘Enter', async () => {
       const { user, mutate } = setup();
-      await user.click(within(thread('Comment by Ana')).getByRole('button', { name: 'Edit' }));
+      await pickCommentAction(user, thread('Comment by Ana'), 'Edit comment');
       await user.type(screen.getByRole('textbox', { name: 'Edit comment' }), '!{Control>}{Enter}{/Control}');
       expect(mutate).toHaveBeenCalledWith('comment.edit', { comment_id: ANA_COMMENT.id, body: 'I will fix it!' });
     });
 
     it('Cancel throws the change away and sends nothing', async () => {
       const { user, mutate } = setup();
-      await user.click(within(thread('Comment by Ana')).getByRole('button', { name: 'Edit' }));
+      await pickCommentAction(user, thread('Comment by Ana'), 'Edit comment');
       await user.type(screen.getByRole('textbox', { name: 'Edit comment' }), ' more');
       await user.click(screen.getByRole('button', { name: 'Cancel' }));
       expect(mutate).not.toHaveBeenCalled();
@@ -289,12 +299,12 @@ describe('IssueComments', () => {
 
     it('sends nothing for an unchanged text, and refuses an empty one', async () => {
       const { user, mutate } = setup();
-      await user.click(within(thread('Comment by Ana')).getByRole('button', { name: 'Edit' }));
+      await pickCommentAction(user, thread('Comment by Ana'), 'Edit comment');
       await user.click(screen.getByRole('button', { name: 'Save comment' }));
       expect(mutate).not.toHaveBeenCalled();
       expect(screen.queryByRole('textbox', { name: 'Edit comment' })).toBeNull();
 
-      await user.click(within(thread('Comment by Ana')).getByRole('button', { name: 'Edit' }));
+      await pickCommentAction(user, thread('Comment by Ana'), 'Edit comment');
       await user.clear(screen.getByRole('textbox', { name: 'Edit comment' }));
       const save = screen.getByRole('button', { name: 'Save comment' });
       expect(save.getAttribute('aria-disabled')).toBe('true');
@@ -307,12 +317,12 @@ describe('IssueComments', () => {
   describe('deleting', () => {
     it('asks first, names the verb and sends comment.delete only on confirm', async () => {
       const { user, mutate } = setup();
-      await user.click(within(thread('Comment by Ana')).getByRole('button', { name: 'Delete' }));
+      await pickCommentAction(user, thread('Comment by Ana'), 'Delete comment');
       const dialog = await screen.findByRole('alertdialog', { name: 'Delete this comment?' });
       await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
       expect(mutate).not.toHaveBeenCalled();
 
-      await user.click(within(thread('Comment by Ana')).getByRole('button', { name: 'Delete' }));
+      await pickCommentAction(user, thread('Comment by Ana'), 'Delete comment');
       await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Delete comment' }));
       expect(mutate).toHaveBeenCalledWith('comment.delete', { comment_id: ANA_COMMENT.id });
     });
@@ -492,7 +502,7 @@ describe('IssueComments', () => {
     it('is forgotten when the person deletes that comment', async () => {
       addPendingPost(owner, ANA_COMMENT.id, 'I will fix it');
       const { user } = setup({ store: makeStore([ANA_COMMENT]) });
-      await user.click(within(thread('Comment by Ana')).getByRole('button', { name: 'Delete' }));
+      await pickCommentAction(user, thread('Comment by Ana'), 'Delete comment');
       await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Delete comment' }));
       expect(pendingPosts(owner)).toEqual([]);
     });
@@ -576,7 +586,7 @@ describe('IssueComments attachments (#701)', () => {
   it('attaches while a comment is edited, and says why a file was not attached', async () => {
     upload.mockResolvedValue({ kind: 'failed', message: 'Couldn’t attach “shot.png”. Try again.' });
     const { user } = setup();
-    await user.click(within(thread('Comment by Ana')).getByRole('button', { name: 'Edit' }));
+    await pickCommentAction(user, thread('Comment by Ana'), 'Edit comment');
     const field = screen.getByRole('textbox', { name: 'Edit comment' }) as HTMLTextAreaElement;
     await user.upload(picker(field), SHOT);
     await waitFor(() =>

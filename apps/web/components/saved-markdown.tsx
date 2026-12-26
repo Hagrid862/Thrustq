@@ -57,9 +57,13 @@ type Props = {
   /** The notice of a kept draft. */
   conflict: (draft: DescriptionDraft) => ReactNode;
   attach: AttachFile | undefined;
+  /** What else acts on the text (its reactions), in one row with "Attach a file" under it. */
+  toolbar?: ReactNode;
   mentionPeople: readonly MentionPerson[];
   /** The region's name ("Description"), the empty field's words and the button that opens it. */
   words: { name: string; placeholder: string; edit: string };
+  /** A document's page: the text is edited in place, with no box around the field. */
+  plain?: boolean;
 };
 
 /**
@@ -90,8 +94,10 @@ export function SavedMarkdown({
   unfinished,
   conflict,
   attach,
+  toolbar,
   mentionPeople,
   words,
+  plain,
 }: Props) {
   const engine = useSyncEngine();
   const draft = useDescriptionDraft(id);
@@ -287,6 +293,7 @@ export function SavedMarkdown({
       {editing ? (
         <MarkdownEditor
           ref={field}
+          plain={plain}
           aria-label={words.name}
           placeholder={words.placeholder}
           value={text}
@@ -324,7 +331,7 @@ export function SavedMarkdown({
             ref={opener}
             type="button"
             onClick={start}
-            className="block w-full rounded-6 px-8 py-8 text-left text-reading text-text-tertiary hover:bg-surface-hover max-md:min-h-44"
+            className="block w-full rounded-8 px-8 py-8 text-left text-reading text-text-tertiary hover:bg-surface-hover max-md:min-h-44"
           >
             {words.placeholder}
           </button>
@@ -362,34 +369,39 @@ export function SavedMarkdown({
               ref={opener}
               type="button"
               onClick={start}
-              className="sr-only focus-visible:not-sr-only focus-visible:absolute focus-visible:top-full focus-visible:left-8 focus-visible:z-10 focus-visible:rounded-6 focus-visible:px-8 focus-visible:py-2 focus-visible:text-body focus-visible:text-text-secondary"
+              className="sr-only focus-visible:not-sr-only focus-visible:absolute focus-visible:top-full focus-visible:left-8 focus-visible:z-10 focus-visible:rounded-8 focus-visible:px-8 focus-visible:py-2 focus-visible:text-body focus-visible:text-text-secondary"
             >
               {words.edit}
             </button>
           )}
         </div>
       )}
-      {attachable && (
-        <div className="flex justify-end">
-          <input
-            ref={picker}
-            type="file"
-            multiple
-            hidden
-            onChange={(event) => {
-              const chosen = Array.from(event.currentTarget.files ?? []);
-              event.currentTarget.value = '';
-              addFiles(chosen);
-            }}
-          />
-          <IconButton
-            size="small"
-            icon={IconPaperclip}
-            label="Attach a file"
-            // An open field keeps the focus, so it doesn't close and save under the dialog.
-            onMouseDown={(event) => event.preventDefault()}
-            onClick={() => picker.current?.click()}
-          />
+      {(attachable || toolbar) && (
+        <div className="mt-4 flex flex-wrap items-center gap-4 px-8 empty:hidden">
+          {toolbar}
+          {attachable && (
+            <>
+              <input
+                ref={picker}
+                type="file"
+                multiple
+                hidden
+                onChange={(event) => {
+                  const chosen = Array.from(event.currentTarget.files ?? []);
+                  event.currentTarget.value = '';
+                  addFiles(chosen);
+                }}
+              />
+              <IconButton
+                size="small"
+                icon={IconPaperclip}
+                label="Attach a file"
+                // An open field keeps the focus, so it doesn't close and save under the dialog.
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => picker.current?.click()}
+              />
+            </>
+          )}
         </div>
       )}
       <NotReadyLine message={notReady.message} below />

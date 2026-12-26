@@ -69,7 +69,8 @@ export function Field({ label, hint, error, disabled = false, id, children, clas
   const messageId = message != null && message !== false && message !== '' ? `${controlId}-message` : undefined;
 
   return (
-    <div className={cx('flex flex-col gap-6', className)}>
+    // `data-invalid` marks the whole field for `useShowProblem`: label, control and message.
+    <div data-invalid={invalid || undefined} className={cx('flex flex-col gap-6', className)}>
       <label
         htmlFor={controlId}
         className={cx('self-start text-small-medium', disabled ? 'text-text-disabled' : 'text-text-secondary')}

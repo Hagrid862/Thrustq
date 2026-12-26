@@ -6,8 +6,10 @@ import {
   IconDots,
   IconLink,
   IconPaperclip,
+  IconPencil,
   IconQuote,
   IconRotateClockwise,
+  IconTrash,
 } from '@tabler/icons-react';
 import { bodySchema, MARKDOWN_MAX_LENGTH } from '@thrustq/shared';
 import { type ComponentProps, useEffect, useRef, useState } from 'react';
@@ -33,7 +35,7 @@ import { IconButton } from './icon-button';
 import { useParseAhead } from './markdown';
 import { MarkdownEditor, type MarkdownEditorFiles } from './markdown-editor';
 import { MentionMarkdown } from './mention-markdown';
-import { DropdownMenu, type MenuItem } from './menu';
+import { DropdownMenu, type MenuItem, type MenuSection } from './menu';
 import { OnFirstPress } from './on-first-press';
 import { DocumentReactionPicker, DocumentReactions, ReactionPicker, Reactions } from './reactions';
 
@@ -63,7 +65,7 @@ function CommentEditor({
   ...props
 }: { subject: CommentSubject } & Pick<
   ComponentProps<typeof MarkdownEditor>,
-  'ref' | 'value' | 'onChange' | 'onSubmit' | 'filesRef' | 'onUploadingChange'
+  'ref' | 'value' | 'onChange' | 'onSubmit' | 'filesRef' | 'onUploadingChange' | 'footer'
 >) {
   const { attach, mentionPeople } = useCommentEditing(subject);
   const findIssues = useFindIssues();
@@ -82,14 +84,14 @@ function CommentEditor({
 
 /**
  * One comment (components.md `issue/comment`, F13): avatar, name, relative time, "edited" and the Markdown body.
- * The author's own comments have Edit and Delete, shown on hover and on keyboard focus within the comment (never
- * hover-only). Editing swaps the body for the editor with Save comment and Cancel; `⌘Enter` saves. Delete asks first.
- * Both work offline: they queue as `comment.edit` and `comment.delete`.
+ * Its actions show on hover and on keyboard focus within the comment (never hover-only). "Comment actions" holds
+ * Edit and Delete for the author's own. Editing swaps the body for the composer with Save comment and Cancel; `⌘Enter`
+ * saves. Delete asks first. Both work offline: they queue as `comment.edit` and `comment.delete`.
  *
  * A comment by someone who has left the workspace stays, with "(former member)" after the name (D9).
  *
- * With threads (#695) it also has "Add reaction", "Reply in thread" and a menu with Quote reply, Copy link and, on the
- * first comment of a thread, Resolve thread.
+ * With threads (#695) it also has "Add reaction", "Reply in thread" and, in the menu, Quote reply, Copy link and, on
+ * the first comment of a thread, Resolve thread.
  */
 export function IssueComment({ comment, myId, open, onReply, onResolve, replies = 0, highlighted = false }: Props) {
   const author = useCommentAuthor(comment.author_id);
@@ -101,7 +103,8 @@ export function IssueComment({ comment, myId, open, onReply, onResolve, replies 
   const [draft, setDraft] = useState('');
   useParseAhead(editing ? draft : null);
   const [deleting, setDeleting] = useState(false);
-  const editButton = useRef<HTMLButtonElement>(null);
+  /** The "Comment actions" button: focus goes back to it after an edit or a delete that was called off. */
+  const actionsButton = useRef<HTMLButtonElement | null>(null);
   const field = useRef<HTMLTextAreaElement>(null);
   const files = useRef<MarkdownEditorFiles>(null);
   /** A comment saved now would leave the file that is on its way behind. */
@@ -133,6 +136,9 @@ export function IssueComment({ comment, myId, open, onReply, onResolve, replies 
     if (editing && !actions) setEditing(false);
   }, [editing, actions]);
 
+  const findActionsButton = () =>
+    article.current?.querySelector<HTMLButtonElement>('header button[aria-label="Comment actions"]') ?? null;
+
   const startEditing = () => {
     setDraft(comment.body);
     setEditing(true);
@@ -149,8 +155,8 @@ export function IssueComment({ comment, myId, open, onReply, onResolve, replies 
   const stopEditing = () => {
     forgetKept();
     setEditing(false);
-    // Back to where the person was: the Edit button of this comment.
-    queueMicrotask(() => editButton.current?.focus());
+    // Back to where the person was: the menu that holds "Edit comment".
+    queueMicrotask(() => findActionsButton()?.focus());
   };
 
   useEffect(() => {
@@ -168,7 +174,7 @@ export function IssueComment({ comment, myId, open, onReply, onResolve, replies 
         : '';
   };
 
-  const menu: MenuItem[] = [
+  const items: MenuItem[] = [
     ...(writable && onReply
       ? [
           {
@@ -209,6 +215,41 @@ export function IssueComment({ comment, myId, open, onReply, onResolve, replies 
           },
         ]
       : []),
+    ...(actions
+      ? [
+          {
+            id: 'edit',
+            label: 'Edit comment',
+            icon: IconPencil,
+            onSelect: () => {
+              focusNext.current = () => field.current;
+              startEditing();
+            },
+          },
+        ]
+      : []),
+  ];
+  const menu: MenuSection[] = [
+    { id: 'comment', items },
+    ...(actions
+      ? [
+          {
+            id: 'delete',
+            items: [
+              {
+                id: 'delete',
+                label: 'Delete comment',
+                icon: IconTrash,
+                tone: 'danger' as const,
+                onSelect: () => {
+                  actionsButton.current = findActionsButton();
+                  setDeleting(true);
+                },
+              },
+            ],
+          },
+        ]
+      : []),
   ];
 
   const unchanged = draft === comment.body;
@@ -239,7 +280,7 @@ export function IssueComment({ comment, myId, open, onReply, onResolve, replies 
       aria-label={`${comment.parent_id === null ? 'Comment' : 'Reply'} by ${name}`}
       data-highlighted={highlighted || undefined}
       className={cx(
-        'group/comment flex items-start gap-12 rounded-6 p-8 [contain:layout_style]',
+        'group/comment flex items-start gap-12 rounded-8 p-8 [contain:layout_style]',
         highlighted && 'bg-surface-selected',
         editing && 'relative z-10 focus-within:z-20',
       )}
@@ -248,7 +289,7 @@ export function IssueComment({ comment, myId, open, onReply, onResolve, replies 
         {author && <Avatar name={author.name} userId={comment.author_id} size={18} />}
       </span>
       <div className="flex min-w-0 flex-1 flex-col gap-4">
-        <header className="flex min-h-20 items-center gap-8">
+        <header className="flex min-h-20 flex-wrap items-center gap-8">
           <span className="min-w-0 truncate text-body-medium text-text-primary">
             {name}
             {author?.former && <span className="text-text-tertiary"> (former member)</span>}
@@ -271,16 +312,6 @@ export function IssueComment({ comment, myId, open, onReply, onResolve, replies 
               onPointerDownCapture={noteSelection}
               className="ml-auto flex shrink-0 items-center gap-4 opacity-0 transition-opacity group-focus-within/comment:opacity-100 group-hover/comment:opacity-100 has-[[aria-expanded=true]]:opacity-100 pointer-coarse:opacity-100"
             >
-              {actions && (
-                <>
-                  <Button ref={editButton} variant="text" size="small" onClick={startEditing}>
-                    Edit
-                  </Button>
-                  <Button variant="danger-text" size="small" onClick={() => setDeleting(true)}>
-                    Delete
-                  </Button>
-                </>
-              )}
               {writable &&
                 ('document_id' in comment ? (
                   <DocumentReactionPicker commentId={comment.id} />
@@ -315,7 +346,7 @@ export function IssueComment({ comment, myId, open, onReply, onResolve, replies 
           )}
         </header>
         {editing ? (
-          <div className="flex flex-col gap-8">
+          <div className="pb-4">
             <CommentEditor
               ref={field}
               subject={subjectOf(comment)}
@@ -326,22 +357,23 @@ export function IssueComment({ comment, myId, open, onReply, onResolve, replies 
               onUploadingChange={(next) => {
                 uploading.current = next;
               }}
+              footer={
+                <>
+                  <IconButton
+                    size="small"
+                    icon={IconPaperclip}
+                    label="Attach a file"
+                    onClick={() => files.current?.choose()}
+                  />
+                  <Button variant="text" size="small" onClick={stopEditing}>
+                    Cancel
+                  </Button>
+                  <Button size="small" aria-disabled={!unchanged && draft.trim() === ''} onClick={save}>
+                    Save comment
+                  </Button>
+                </>
+              }
             />
-            <div className="flex items-center gap-8">
-              <Button variant="primary" size="small" aria-disabled={!unchanged && draft.trim() === ''} onClick={save}>
-                Save comment
-              </Button>
-              <Button variant="text" size="small" onClick={stopEditing}>
-                Cancel
-              </Button>
-              <IconButton
-                size="small"
-                icon={IconPaperclip}
-                label="Attach a file"
-                className="ml-auto"
-                onClick={() => files.current?.choose()}
-              />
-            </div>
           </div>
         ) : (
           <div ref={body}>
@@ -368,6 +400,7 @@ export function IssueComment({ comment, myId, open, onReply, onResolve, replies 
           onOpenChange={setDeleting}
           title="Delete this comment?"
           confirmLabel="Delete comment"
+          returnFocus={actionsButton}
           onConfirm={async () => {
             // A deleted comment that was still waiting for the server must not come back as a refused post.
             if (identity) {

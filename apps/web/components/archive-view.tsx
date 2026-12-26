@@ -33,7 +33,7 @@ export function ArchiveView({ workspace }: { workspace: string }) {
         ) : ids.length === 0 ? (
           <EmptyState kind="archive" />
         ) : (
-          <div className="flex flex-col gap-8 p-8">
+          <div className="flex flex-col gap-8">
             <ul aria-label="Archived issues" className="flex flex-col">
               {ids.slice(0, shown).map((id) => (
                 <ArchivedRow key={id} issueId={id} workspace={workspace} />

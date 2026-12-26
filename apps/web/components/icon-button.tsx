@@ -10,6 +10,14 @@ import { Tooltip } from './tooltip';
 /** Figma `button` `Type=icon-only` (`default`) or `Type=icon-primary` (`primary`, the sidebar Create issue). */
 export type IconButtonVariant = 'default' | 'primary';
 
+/** The accent is on the icon, not the fill: a raised neutral button that reads as the chrome's main action. */
+const raisedTone = {
+  // The hover tint is laid over the raised fill, not put in its place, so it shows on the canvas too.
+  enabled:
+    'border border-transparent bg-surface-raised text-accent-text shadow-control hover:bg-linear-to-r hover:from-surface-control-hover hover:to-surface-control-hover active:bg-surface-overlay-pressed active:bg-none',
+  disabled: buttonTones.primary.disabled,
+};
+
 type Props = Omit<ComponentPropsWithRef<'button'>, 'children' | 'aria-label'> & {
   icon: TablerIcon;
   /** The accessible name and the tooltip, the action ("More", "Create issue"). Required: the button has no visible text. */
@@ -47,7 +55,7 @@ export function IconButton({
   ...rest
 }: Props) {
   const { inert, props } = inertProps({ disabled, type, onClick, 'aria-disabled': ariaDisabled });
-  const tone = buttonTones[variant === 'primary' ? 'primary' : 'text'];
+  const tone = variant === 'primary' ? raisedTone : buttonTones.text;
   // With a shortcut, the button that leaves it out of `aria-keyshortcuts` when single keys are off.
   const Trigger = (shortcut ? ShortcutButton : 'button') as 'button';
 

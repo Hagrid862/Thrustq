@@ -32,6 +32,7 @@ import { levelThree, modalMotion, scrimClass } from './overlay';
 import { Popover } from './popover';
 import { SegmentedControl } from './segmented-control';
 import { Select } from './select';
+import { textControlEdge } from './text-input';
 
 /** A condition being edited: the values as the web writes them, maybe none yet. */
 type Row = { id: number; field: FilterField; op: IssueFilterOperator; values: readonly string[] };
@@ -145,12 +146,15 @@ function RowValues({
         addContent(text);
       }}
       label={`${fieldName} values`}
-      className="flex max-h-[min(320px,60dvh)] w-240 flex-col overflow-y-auto p-4"
+      className="flex max-h-[min(320px,60dvh,var(--available-height))]! w-240 flex-col p-4"
       trigger={
         <button
           type="button"
           aria-label={`${fieldName} values: ${chosen || 'none chosen'}`}
-          className="flex h-input min-w-0 flex-1 cursor-pointer items-center gap-8 rounded-6 border border-border-strong pr-8 pl-8 text-left text-body outline-offset-2 hover:border-text-tertiary focus-visible:outline-2 focus-visible:outline-accent-focus max-md:h-44"
+          className={cx(
+            'flex h-input min-w-0 flex-1 cursor-pointer items-center gap-8 pr-8 pl-8 text-left outline-offset-2 hover:border-b-text-tertiary focus-visible:outline-2 focus-visible:outline-accent-focus max-md:h-44',
+            textControlEdge,
+          )}
         >
           <span className={cx('min-w-0 flex-1 truncate', chosen ? 'text-text-primary' : 'text-text-tertiary')}>
             {chosen || 'Choose…'}
@@ -164,7 +168,7 @@ function RowValues({
         return (
           <label
             key={option.value}
-            className="flex h-30 shrink-0 cursor-default select-none items-center gap-8 rounded-4 px-8 text-body text-text-primary hover:bg-surface-overlay-hover has-focus-visible:outline-2 has-focus-visible:-outline-offset-2 has-focus-visible:outline-accent-focus max-md:h-44"
+            className="relative flex h-30 shrink-0 cursor-default select-none items-center gap-8 rounded-8 px-8 text-body text-text-primary hover:bg-surface-overlay-hover has-focus-visible:outline-2 has-focus-visible:-outline-offset-2 has-focus-visible:outline-accent-focus max-md:h-44"
           >
             <input type="checkbox" checked={checked} onChange={() => toggle(option.value)} className="sr-only" />
             {option.leading && (
@@ -191,6 +195,7 @@ function RowValues({
       {isDateField(row.field) && (
         <DateRangeFields
           name={fieldName}
+          direction={row.field === 'due_date' ? 'future' : 'past'}
           value={range === undefined ? undefined : (parseIssueFilterDateRange(range) ?? undefined)}
           onChange={(next) => {
             const kept = isSingleChoice(row.field) ? [] : row.values.filter((value) => !isRange(value));
@@ -221,7 +226,7 @@ function GroupEditor({ draft, name, nested, fields, options, canAddRow, canAddGr
   const setRow = (id: number, next: Partial<Row>) =>
     onChange({ ...draft, rows: draft.rows.map((row) => (row.id === id ? { ...row, ...next } : row)) });
   return (
-    <fieldset className="m-0 flex min-w-0 flex-col gap-8 rounded-8 border border-border-default p-8">
+    <fieldset className="m-0 flex min-w-0 flex-col gap-8 rounded-12 border border-transparent p-8 shadow-card">
       <legend className="sr-only">{name}</legend>
       <div className="flex items-center gap-8">
         <SegmentedControl
@@ -346,7 +351,7 @@ function Editor({ state, scope, onOpenChange }: Omit<Props, 'open'>) {
 
   return (
     <>
-      <div className="flex min-h-0 flex-1 flex-col gap-12 overflow-y-auto">
+      <div className="-m-4 flex min-h-0 flex-1 flex-col gap-12 overflow-y-auto p-4">
         {drafts.map((draft, index) => (
           <GroupEditor
             key={draft.id}
@@ -398,17 +403,18 @@ export function FilterGroupsDialog({ open, ...props }: Props) {
   return (
     <Dialog.Root open={open} onOpenChange={props.onOpenChange} disablePointerDismissal>
       <Dialog.Portal>
-        <Dialog.Backdrop className={scrimClass} />
+        {/* `forceRender`: opened over a drawer or another dialog, it still dims what is under it. */}
+        <Dialog.Backdrop forceRender className={scrimClass} />
         <Dialog.Popup
           aria-modal="true"
           className={cx(
             levelThree,
             modalMotion,
-            'fixed top-1/2 left-1/2 z-50 flex max-h-[calc(100dvh-var(--space-16))] w-640 max-w-[calc(100vw-var(--space-16))] -translate-1/2 flex-col rounded-12 p-24',
+            'fixed top-1/2 left-1/2 z-50 flex max-h-[calc(100dvh-var(--space-16))] w-640 max-w-[calc(100vw-var(--space-16))] -translate-1/2 flex-col rounded-12 p-16',
           )}
         >
           <Dialog.Title className="m-0 text-section text-text-primary">Filter groups</Dialog.Title>
-          <Dialog.Description className="mt-8 mb-16 text-body text-text-secondary">
+          <Dialog.Description className="mt-8 mb-16 text-reading text-text-secondary">
             Each group counts as one condition beside the others of this page’s filters.
           </Dialog.Description>
           <Editor {...props} />

@@ -1,7 +1,7 @@
 'use client';
 
 import type { ReactNode } from 'react';
-import { useLocalCopyProblem } from '../lib/sync/provider';
+import { useLocalCopyProblem, useNoWorkspaceAccess } from '../lib/sync/provider';
 import { useDocumentTitle } from '../lib/use-document-title';
 import { ErrorPage } from './error-page';
 
@@ -27,11 +27,25 @@ function Notice({ problem, onRetry }: { problem: keyof typeof titles; onRetry: (
   );
 }
 
+/** Not found in place of the whole workspace: there is no sidebar to draw for one the person can't open. */
+function NoWorkspace() {
+  useDocumentTitle('Not found');
+  return (
+    <main className="flex min-h-dvh items-center justify-center bg-surface-bg">
+      <ErrorPage kind="not-found" />
+    </main>
+  );
+}
+
 /**
- * The pages of a workspace, or in their place why there is no local copy for them to show (#580): without it they
- * would draw loading skeletons for ever. Replaces the whole window, as the app error does.
+ * The pages of a workspace, or in their place why there is nothing for them to show: without it they would draw loading
+ * skeletons for ever. Either there is no local copy (#580), or `/api/auth/me` answered that the person is not in the
+ * workspace of the address, which reads the same as one that doesn't exist. A request that failed or an offline tab is
+ * neither. Replaces the whole window, as the app error does.
  */
 export function LocalCopyGate({ children }: { children: ReactNode }) {
   const { problem, retry } = useLocalCopyProblem();
-  return problem ? <Notice problem={problem} onRetry={retry} /> : children;
+  const noAccess = useNoWorkspaceAccess();
+  if (problem) return <Notice problem={problem} onRetry={retry} />;
+  return noAccess ? <NoWorkspace /> : children;
 }

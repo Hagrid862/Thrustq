@@ -23,7 +23,12 @@ function addDays(day: string, days: number): string {
   return format(date);
 }
 
-/** The same day of a later month, or the last day of a month that is shorter. */
+export type DueDatePreset = { label: string; date: string };
+
+/** Which way a date without a year, a weekday or a bare "2 weeks" is meant. */
+export type DateDirection = 'future' | 'past';
+
+/** The same day of another month, or the last day of a month that is shorter. */
 function addMonths(day: string, months: number): string {
   const from = parse(day);
   const date = new Date(Date.UTC(from.getUTCFullYear(), from.getUTCMonth() + months, 1));
@@ -32,13 +37,23 @@ function addMonths(day: string, months: number): string {
   return format(date);
 }
 
+/** The ready-made dates of a field that asks about the past ("Created from"), without two names for one day. */
+export function pastDatePresets(today: string): DueDatePreset[] {
+  const presets: DueDatePreset[] = [
+    { label: 'Today', date: today },
+    { label: 'Yesterday', date: addDays(today, -1) },
+    { label: 'One week ago', date: addDays(today, -7) },
+    { label: 'One month ago', date: addMonths(today, -1) },
+    { label: 'Three months ago', date: addMonths(today, -3) },
+  ];
+  return presets.filter((preset, index) => presets.findIndex((other) => other.date === preset.date) === index);
+}
+
 /** The next `weekday` (0 is Sunday) strictly after `day`. */
 function nextWeekday(day: string, weekday: number): string {
   const ahead = (weekday - parse(day).getUTCDay() + 7) % 7;
   return addDays(day, ahead === 0 ? 7 : ahead);
 }
-
-export type DueDatePreset = { label: string; date: string };
 
 /** The ready-made dates, without two names for one day. */
 export function dueDatePresets(today: string): DueDatePreset[] {
@@ -80,46 +95,57 @@ function calendarDay(year: number, month: number, date: number): string | null {
   return year >= 1000 && year <= 9999 && dateSchema.safeParse(day).success ? day : null;
 }
 
-/** A month and a day without a year: the first one from `today` on. */
-function monthDay(today: string, month: number, date: number, year?: number): string | null {
+/** A month and a day without a year: the first one from `today` on, or back for the past. */
+function monthDay(today: string, month: number, date: number, direction: DateDirection, year?: number): string | null {
   if (year !== undefined) return calendarDay(year, month, date);
   const from = parse(today).getUTCFullYear();
-  // Up to four years on for 29 February.
-  for (let next = from; next <= from + 4; next += 1) {
-    const day = calendarDay(next, month, date);
-    if (day !== null && day >= today) return day;
+  const step = direction === 'past' ? -1 : 1;
+  // Up to four years away for 29 February.
+  for (let offset = 0; offset <= 4; offset += 1) {
+    const day = calendarDay(from + offset * step, month, date);
+    if (day !== null && (direction === 'past' ? day <= today : day >= today)) return day;
   }
   return null;
 }
 
 /**
- * The day a typed text names, or `null`: `2026-12-31`, `today`, `tomorrow`, a weekday (`fri`, `next friday`), a month
- * and a day (`dec 31`, `31 december 2027`), `in 3 days`, `2 weeks`, `1 month`.
+ * The day a typed text names, or `null`: `2026-12-31`, `today`, `tomorrow`, `yesterday`, a weekday (`fri`,
+ * `next friday`), a month and a day (`dec 31`, `31 december 2027`), `in 3 days`, `2 weeks`, `1 month ago`. For a field
+ * about the past, a weekday, a day without a year and a bare "2 weeks" are read backwards.
  */
-export function parseDueDate(text: string, today: string): string | null {
+export function parseDueDate(text: string, today: string, direction: DateDirection = 'future'): string | null {
   const query = text.trim().toLowerCase().replace(/[,.]/g, ' ').replace(/\s+/g, ' ').trim();
   if (query === 'today') return today;
   if (query === 'tomorrow') return addDays(today, 1);
+  if (query === 'yesterday') return addDays(today, -1);
 
   const iso = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(text.trim());
   if (iso) return calendarDay(Number(iso[1]), Number(iso[2]), Number(iso[3]));
 
-  const later = /^(?:in )?(\d{1,3}) ?(d|days?|w|weeks?|m|months?)$/.exec(query);
+  const later = /^(in )?(\d{1,3}) ?(d|days?|w|weeks?|m|months?)( ago)?$/.exec(query);
   if (later) {
-    const amount = Number(later[1]);
-    const unit = later[2]?.[0];
+    const [, ahead, count, name, ago] = later;
+    if (ahead && ago) return null;
+    const back = Boolean(ago) || (!ahead && direction === 'past');
+    const amount = back ? -Number(count) : Number(count);
+    const unit = name?.[0];
     if (unit === 'm') return addMonths(today, amount);
     return addDays(today, unit === 'w' ? amount * 7 : amount);
   }
 
-  const weekday = named(WEEKDAYS, query.replace(/^next /, ''));
-  if (weekday >= 0) return nextWeekday(today, weekday);
+  const last = query.startsWith('last ');
+  const weekday = named(WEEKDAYS, query.replace(/^(next|last) /, ''));
+  if (weekday >= 0) {
+    const next = nextWeekday(today, weekday);
+    return last || (direction === 'past' && !query.startsWith('next ')) ? addDays(next, -7) : next;
+  }
 
   const words = /^(?:([a-z]+) (\d{1,2})|(\d{1,2}) ([a-z]+))(?: (\d{4}))?$/.exec(query);
   if (words) {
     const month = named(MONTHS, words[1] ?? words[4] ?? '');
     if (month < 0) return null;
-    return monthDay(today, month + 1, Number(words[2] ?? words[3]), words[5] ? Number(words[5]) : undefined);
+    const year = words[5] ? Number(words[5]) : undefined;
+    return monthDay(today, month + 1, Number(words[2] ?? words[3]), direction, year);
   }
   return null;
 }

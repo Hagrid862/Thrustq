@@ -44,9 +44,12 @@ export function IssueGroupHeader({ name, icon, count, expanded, onToggle, locked
           aria-disabled={locked || undefined}
           aria-label={groupLabel(name, count)}
           onClick={onToggle}
-          className="flex h-32 max-md:h-44 w-full items-center gap-8 rounded-6 bg-surface-group-header pr-12 pl-16 text-left -outline-offset-2 transition-colors duration-(--motion-hover-out) ease-(--motion-hover-easing) hover:bg-surface-chip-hover hover:duration-(--motion-hover-in)"
+          // 32 px on a phone too, with a 44 px hit area (`touch-target`). The clear 1 px above and below keeps the bands of
+          // collapsed groups apart.
+          className="touch-target relative flex h-32 w-full items-center gap-8 rounded-8 border-y border-transparent bg-surface-group-header bg-clip-padding pr-12 pl-16 text-left -outline-offset-2 transition-colors duration-(--motion-hover-out) ease-(--motion-hover-easing) hover:bg-surface-chip-hover hover:duration-(--motion-hover-in)"
         >
-          {icon}
+          {/* One box for every mark (an 8 px dot to a 16 px avatar), so names start at the same x in each grouping. */}
+          <span className="flex size-16 shrink-0 items-center justify-center">{icon}</span>
           <span className="min-w-0 truncate text-body-medium text-text-primary">{name}</span>
           {/* A space between the flex items is not drawn, but it is in the text content, which is "In Progress 0" (Label in Name). */}{' '}
           <span className="text-small text-text-tertiary tabular-nums">{count}</span>
@@ -56,6 +59,8 @@ export function IssueGroupHeader({ name, icon, count, expanded, onToggle, locked
             className={cx(
               'shrink-0 text-text-tertiary transition-transform duration-(--motion-chevron) ease-(--motion-chevron-easing)',
               !expanded && '-rotate-90',
+              // Nothing to open: no chevron.
+              count === 0 && 'invisible',
             )}
           />
         </button>
@@ -65,7 +70,7 @@ export function IssueGroupHeader({ name, icon, count, expanded, onToggle, locked
           icon={IconPlus}
           label={createLabel ?? `Create ${name} issue`}
           onClick={onCreate}
-          className="absolute top-2 right-12 max-md:hidden"
+          className="absolute top-2 right-8 max-md:hidden"
         />
       )}
     </div>

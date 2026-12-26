@@ -7,17 +7,18 @@ import { cx } from '../lib/cx';
  */
 
 /**
- * Level 3 without a radius (tokens.md "Elevation"): `surface/overlay`, 1 px `border/strong`,
- * `shadow/overlay` (the token switches to the light shadow in light mode). Tooltips add `radius/6`,
- * dialogs `radius/12`.
+ * Level 3 without a radius (tokens.md "Elevation"): `surface/overlay` and `shadow/overlay`; no border is drawn
+ * (the transparent one keeps an edge in forced colors). Inside it `border/default` is `border/overlay`, so
+ * dividers still show on the lighter surface in dark. Tooltips add `radius/6`, dialogs `radius/12`.
  */
-export const levelThree = 'border border-border-strong bg-surface-overlay shadow-overlay outline-none';
+export const levelThree =
+  'border border-transparent bg-surface-overlay shadow-overlay outline-none [--border-default:var(--border-overlay)] [--surface-hover:var(--surface-overlay-hover)]';
 
 /**
  * The level-3 surface every popover, menu and picker shares (components.md): level 3 with
  * `radius/8`. Width and padding are the component's own.
  */
-export const overlaySurface = `rounded-8 ${levelThree}`;
+export const overlaySurface = `rounded-12 ${levelThree}`;
 
 /**
  * Enter and exit of menus, pickers and popovers (tokens.md, Motion): opacity and scale .98 → 1,
@@ -46,10 +47,11 @@ export const scrimClass =
  * `picker/item` (components.md): the 32 px row of every list on `surface/overlay` (pickers and
  * menus), `radius/4`, `space/8` padding and gap, `type/body`. Hover `surface/overlay-hover`, pressed
  * `surface/overlay-pressed`; the active (keyboard-highlighted) row adds a 1 px `accent/focus` inner
- * outline to the hover fill, so it never depends on the tint alone. Disabled is `text/disabled`.
+ * outline to the hover fill, so it never depends on the tint alone. Disabled is `text/disabled`. A row never shrinks:
+ * in a short window the list scrolls.
  */
 export const overlayItemClass = cx(
-  'group/item flex h-menu-item max-md:h-44 cursor-default select-none items-center gap-8 rounded-4 px-8 text-body text-text-primary outline-none',
+  'group/item flex h-menu-item max-md:h-44 shrink-0 cursor-default select-none items-center gap-8 rounded-8 px-8 text-body text-text-primary outline-none',
   'not-data-disabled:hover:bg-surface-overlay-hover not-data-disabled:active:bg-surface-overlay-pressed',
   'data-highlighted:bg-surface-overlay-hover data-highlighted:outline-1 data-highlighted:outline-accent-focus data-highlighted:-outline-offset-1 data-highlighted:outline-solid',
   'data-disabled:text-text-disabled',

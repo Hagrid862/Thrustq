@@ -3,7 +3,7 @@ import { IconFilter } from '@tabler/icons-react';
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Button } from './button';
 import { IconButton } from './icon-button';
 import { Popover } from './popover';
@@ -111,5 +111,30 @@ describe('Popover', () => {
     expect(screen.getByText('closed')).toBeTruthy();
     expect(document.activeElement).toBe(trigger);
     expect(trigger.getAttribute('aria-keyshortcuts')).toBe('/');
+  });
+
+  it('is a bottom sheet on phone web when asked, and still closes on Esc with focus back', async () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: query === '(max-width: 767px)',
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }));
+    const user = userEvent.setup();
+    render(
+      <Popover trigger={<Button>Display</Button>} label="Display options" className="w-320 p-16" sheet>
+        <Panel />
+      </Popover>,
+    );
+    const trigger = screen.getByRole('button', { name: 'Display' });
+    await user.click(trigger);
+    const sheet = screen.getByRole('dialog', { name: 'Display options' });
+    expect(sheet.getAttribute('aria-modal')).toBe('true');
+    expect(sheet.className).toContain('bottom-8');
+    expect(sheet.className).not.toContain('w-320');
+
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(document.activeElement).toBe(trigger);
+    vi.unstubAllGlobals();
   });
 });

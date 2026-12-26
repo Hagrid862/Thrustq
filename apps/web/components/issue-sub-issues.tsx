@@ -99,7 +99,7 @@ export function IssueSubIssues({ issue, workspace }: Props) {
     >
       <div className="flex flex-wrap items-center gap-x-8 gap-y-20">
         {!empty && (
-          <h2 id={headingId} className="text-header-title text-text-primary">
+          <h2 id={headingId} className="pl-8 text-header-title text-text-primary">
             Sub-issues
           </h2>
         )}
@@ -112,7 +112,12 @@ export function IssueSubIssues({ issue, workspace }: Props) {
           </>
         )}
         {mayAdd && !adding && (
-          <span className={cx('flex flex-wrap items-center gap-x-8 gap-y-20', !empty && 'ml-auto justify-end')}>
+          <span
+            className={cx(
+              'flex flex-wrap items-center gap-x-8 gap-y-20',
+              !empty && 'ml-auto justify-end max-md:ml-0 max-md:w-full max-md:justify-start',
+            )}
+          >
             {add}
           </span>
         )}
@@ -153,7 +158,7 @@ function SubIssueRow({ issueId, workspace }: { issueId: string; workspace: strin
     <Link
       href={routes.issue(workspace, hasIssueNumber(issue) ? key : issue.id)}
       className={cx(
-        'flex h-menu-item items-center gap-8 rounded-6 px-8 text-body max-md:h-44',
+        'flex h-menu-item items-center gap-8 rounded-8 px-8 text-body max-md:h-44',
         'outline-none -outline-offset-2 transition-colors duration-(--motion-hover-out) ease-(--motion-hover-easing) hover:bg-surface-hover hover:duration-(--motion-hover-in)',
         'focus-visible:outline-2 focus-visible:outline-accent-focus',
       )}
@@ -217,7 +222,7 @@ function AddSubIssue({
   };
 
   return (
-    <div className="flex h-menu-item items-center gap-8 rounded-6 px-8 max-md:h-44 focus-within:outline-2 focus-within:-outline-offset-2 focus-within:outline-accent-focus">
+    <div className="flex h-menu-item items-center gap-8 rounded-8 px-8 max-md:h-44 focus-within:outline-2 focus-within:-outline-offset-2 focus-within:outline-accent-focus">
       <input
         // biome-ignore lint/a11y/noAutofocus: the person pressed "Add sub-issue" to type here.
         autoFocus

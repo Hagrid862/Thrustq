@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /** The labels page of #697: groups, counts, and who may make, edit, merge and delete. */
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { SyncRow } from '@thrustq/shared';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -152,6 +152,14 @@ describe('the labels page', () => {
     expect(mutate).not.toHaveBeenCalled();
     await user.click(within(dialog).getByRole('button', { name: 'Delete label' }));
     expect(mutate).toHaveBeenCalledWith('label.delete', { label_id: DOCS });
+  });
+
+  it.each(['Edit…', 'Delete…'])('gives focus back to the row’s "⋯" after Cancel on %s', async (item) => {
+    const { user } = show();
+    await user.click(within(await menuOf(user, 'Docs')).getByRole('menuitem', { name: item }));
+    const dialog = await screen.findByRole(item === 'Delete…' ? 'alertdialog' : 'dialog');
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Actions for Docs' })));
   });
 
   it('changes nothing without a connection', async () => {

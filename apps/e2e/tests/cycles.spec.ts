@@ -71,11 +71,13 @@ test('an owner turns cycles on, a member sees no settings, and the issue joins a
   await expect(ada.getByRole('heading', { level: 1 })).toBeVisible();
   const row = ada.getByRole('button', { name: 'Cycle: No cycle' });
   await expect(row).toBeVisible();
+  await expectNoSeriousAxeViolations(ada, 'Issue view: with the cycle row');
   await guardAgainstMouse(ada);
   const picker = ada.getByRole('dialog', { name: 'Set cycle' });
   await openPickerFromRow(ada, row, picker);
   await expect(picker.getByRole('option')).toHaveCount(4);
-  await expectNoSeriousAxeViolations(ada, 'Issue view: cycle picker');
+  // The picker alone: it covers part of the row below it, which axe would report as a target too small to hit.
+  await expectNoSeriousAxeViolations(ada, 'Issue view: cycle picker', { include: '[role="dialog"]' });
   await ada.keyboard.type('launch');
   await ada.keyboard.press('Enter');
   await expect(picker).toBeHidden();

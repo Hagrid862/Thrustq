@@ -1,65 +1,89 @@
 {
   "surface": {
     "bg": {
-      "$value": "#0B0D0D",
+      "$value": "#0A0B0B",
       "$type": "color"
     },
     "panel": {
-      "$value": "#121515",
+      "$value": "#131515",
       "$type": "color"
     },
     "raised": {
-      "$value": "#191D1D",
+      "$value": "#1A1D1D",
       "$type": "color"
     },
     "overlay": {
-      "$value": "#1F2424",
+      "$value": "#202323",
       "$type": "color"
     },
     "hover": {
-      "$value": "#1A1F1F",
+      "$value": "#1C1F1F",
       "$type": "color"
     },
     "selected": {
-      "$value": "#1E2826",
+      "$value": "#232727",
       "$type": "color"
     },
     "group-header": {
-      "$value": "#171B1B",
+      "$value": "#171A1A",
       "$type": "color"
     },
     "segment-selected": {
-      "$value": "#2A3130",
+      "$value": "#2E3232",
       "$type": "color"
     },
     "overlay-hover": {
-      "$value": "#252C2B",
+      "$value": "#262A2A",
       "$type": "color"
     },
     "overlay-pressed": {
-      "$value": "#2A3130",
+      "$value": "#2A2E2E",
+      "$type": "color"
+    },
+    "control": {
+      "$value": "rgb(255 255 255 / 7%)",
+      "$type": "color"
+    },
+    "control-hover": {
+      "$value": "rgb(255 255 255 / 11%)",
+      "$type": "color"
+    },
+    "field": {
+      "$value": "rgb(236 239 238 / 3%)",
+      "$type": "color"
+    },
+    "chip": {
+      "$value": "rgb(236 239 238 / 7%)",
       "$type": "color"
     },
     "chip-hover": {
-      "$value": "#232A29",
+      "$value": "#252929",
+      "$type": "color"
+    },
+    "chip-button-hover": {
+      "$value": "rgb(236 239 238 / 12%)",
       "$type": "color"
     },
     "skeleton": {
-      "$value": "#303837",
+      "$value": "#313636",
       "$type": "color"
     }
   },
   "border": {
     "default": {
-      "$value": "#252B2B",
+      "$value": "#1F2222",
+      "$type": "color"
+    },
+    "overlay": {
+      "$value": "#2C3131",
       "$type": "color"
     },
     "strong": {
-      "$value": "#323939",
+      "$value": "#2A2E2E",
       "$type": "color"
     },
     "input": {
-      "$value": "#6B7573",
+      "$value": "#666E6C",
       "$type": "color"
     }
   },
@@ -304,12 +328,20 @@
     }
   },
   "shadow": {
-    "card-light": {
-      "$value": "none",
+    "card": {
+      "$value": "0 1px 3px rgb(0 0 0 / 50%), 0 4px 12px rgb(0 0 0 / 35%)",
+      "$type": "shadow"
+    },
+    "raised": {
+      "$value": "0 2px 6px rgb(0 0 0 / 50%), 0 10px 24px rgb(0 0 0 / 55%)",
+      "$type": "shadow"
+    },
+    "control": {
+      "$value": "0 1px 3px rgb(0 0 0 / 55%)",
       "$type": "shadow"
     },
     "overlay": {
-      "$value": "0 8px 24px rgb(0 0 0 / 50%)",
+      "$value": "0 4px 12px rgb(0 0 0 / 40%), 0 16px 40px rgb(0 0 0 / 60%)",
       "$type": "shadow"
     }
   }

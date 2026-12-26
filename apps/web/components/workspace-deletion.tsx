@@ -72,10 +72,7 @@ export function DeletionNotice() {
   const role = useWorkspaceRole(identity?.userId);
   if (!workspace?.delete_after) return null;
   return (
-    <div
-      role="status"
-      className="flex shrink-0 flex-wrap items-center gap-12 border-b border-border-default px-16 py-8"
-    >
+    <div role="status" className="flex shrink-0 flex-wrap items-center gap-12 px-16 py-8">
       <p className="m-0 min-w-0 flex-1 text-small text-danger-text">
         This workspace will be deleted on {deletionDateText(workspace.delete_after)}, with its teams, projects and
         issues.
@@ -110,34 +107,38 @@ export function DeleteWorkspace({ name, deleteAfter }: { name: string; deleteAft
   }
 
   return (
-    <section aria-labelledby={headingId} className="flex w-480 max-w-full flex-col items-start gap-8 p-24 pt-8">
-      <h2 id={headingId} className="m-0 text-small-medium text-text-secondary">
-        Delete workspace
-      </h2>
+    // Set apart under a line: nothing else on the page can't be taken back.
+    <section
+      aria-labelledby={headingId}
+      className="mx-16 mt-16 flex max-w-728 flex-col items-start gap-12 border-border-default border-t py-24"
+    >
+      <div className="flex flex-col gap-8">
+        <h2 id={headingId} className="m-0 text-section text-text-primary">
+          Delete workspace
+        </h2>
+        <p className="m-0 text-body text-text-secondary">
+          {deleteAfter
+            ? `Scheduled for ${deletionDateText(deleteAfter)}.`
+            : `Removes the workspace and everything in it after ${GRACE}. Until then any owner can keep it.`}
+        </p>
+      </div>
       {deleteAfter ? (
-        <>
-          <p className="m-0 text-small text-text-tertiary">Scheduled for {deletionDateText(deleteAfter)}.</p>
-          <div className="flex flex-wrap items-center gap-8">
-            <KeepWorkspaceButton />
-          </div>
-        </>
+        <div className="flex flex-wrap items-center gap-8">
+          <KeepWorkspaceButton />
+        </div>
       ) : (
-        <>
-          <p className="m-0 text-small text-text-tertiary">
-            Removes the workspace and everything in it after {GRACE}. Until then any owner can keep it.
-          </p>
-          <Button
-            ref={button}
-            variant="secondary"
-            aria-haspopup="dialog"
-            onClick={() => {
-              setTyped('');
-              setOpen(true);
-            }}
-          >
-            Delete workspace…
-          </Button>
-        </>
+        <Button
+          ref={button}
+          variant="secondary"
+          className="text-danger-text!"
+          aria-haspopup="dialog"
+          onClick={() => {
+            setTyped('');
+            setOpen(true);
+          }}
+        >
+          Delete workspace…
+        </Button>
       )}
       <ConfirmDialog
         open={open}
@@ -149,7 +150,7 @@ export function DeleteWorkspace({ name, deleteAfter }: { name: string; deleteAft
         onConfirm={confirm}
         returnFocus={button}
       >
-        <p className="mt-0">
+        <p className="mt-0 mb-16">
           In {GRACE} its teams, projects, issues and comments are removed for good, for everyone in it. Export the data
           first if you want to keep it.
         </p>

@@ -1,25 +1,23 @@
 'use client';
 
 import { IconCalendar, IconFlag, IconRefresh, IconTriangle, IconUser } from '@tabler/icons-react';
-import { cycleLabel, dateSchema, type SyncRow } from '@thrustq/shared';
-import Link from 'next/link';
-import { Fragment, type ReactNode, useEffect, useRef, useState } from 'react';
+import { cycleLabel, type SyncRow } from '@thrustq/shared';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import { madeRecentChange } from '../lib/announce';
-import { cx } from '../lib/cx';
+import { dueLabel } from '../lib/board/format-due';
 import { cycleRange } from '../lib/cycle/cycles';
 import { assigneeChangeText } from '../lib/issue/change-announcement';
 import { estimateName } from '../lib/issue/estimate';
 import { useIssueEditing } from '../lib/issue/use-archived';
 import { useEstimateScale } from '../lib/issue/use-estimate-scale';
-import { routes } from '../lib/routes';
-import type { ShortcutId } from '../lib/shortcuts/definitions';
-import { useAriaKeyShortcuts, useShortcut } from '../lib/shortcuts/hooks';
+import { useShortcut } from '../lib/shortcuts/hooks';
 import { useIssueStatus } from '../lib/status/use-statuses';
 import { personLabel, useIssueLabels, useMilestonesOf, useProjectViewers, useRow, useUser } from '../lib/store';
 import { useSyncIdentity } from '../lib/sync/provider';
 import { AssigneePicker } from './assignee-picker';
 import { Avatar } from './avatar';
 import { CyclePicker, useCycleChoices } from './cycle-picker';
+import { DueDatePicker } from './due-date-picker';
 import { EstimatePicker } from './estimate-picker';
 import { Icon } from './icon';
 import type { IssuePickerProps } from './issue-picker';
@@ -29,28 +27,37 @@ import { LabelsPicker } from './labels-picker';
 import { MilestonePicker } from './milestone-picker';
 import { PriorityIcon, priorityNames } from './priority-icon';
 import { PriorityPicker } from './priority-picker';
+import { ProjectGlyph } from './project-icon';
+import { ProjectPicker } from './project-picker';
+import { PhonePrefix, PropertyList, PropertyRow, ValueButton, ValueText } from './property-list';
 import { SlaBadge } from './sla-badge';
 import { StatusPicker } from './status-picker';
 
-type PickerName = 'status' | 'priority' | 'assignee' | 'labels' | 'estimate' | 'cycle' | 'milestone';
+type PickerName =
+  | 'status'
+  | 'priority'
+  | 'assignee'
+  | 'labels'
+  | 'estimate'
+  | 'project'
+  | 'cycle'
+  | 'milestone'
+  | 'due';
 
 type Props = {
   issue: SyncRow<'issue'>;
-  workspace: string;
   className?: string;
 };
 
 /**
- * The properties of the issue view (components.md, `issue/properties`): a description list of 32 px rows. Status,
- * Priority, Assignee and Labels are buttons that open their picker under the row, by mouse and by `S`, `P`, `A`, `L`
- * (and `I`, which assigns to you at once); Created by is plain text; Project shows where the issue is (moving it is in the
- * command menu and the "⋯" menu, #116); Cycle is a button with its picker (#426), there while the team has cycles on or the
- * issue is in one (no key: the command menu has "Add to cycle…"); Due date is the browser's date input (the date picker isn't drawn, components.md).
+ * The properties of the issue view (components.md, `issue/properties` on `property-list`). Status, Priority, Assignee,
+ * Labels, Estimate, Project, Cycle, Milestone and Due date are buttons that open their picker under the row, by mouse
+ * and by `S`, `P`, `A`, `L`, `⇧D` (and `I`, which assigns to you at once); Created by is plain text.
  *
- * Below 1024 px the list sits under the title in one column (the page's grid); on a phone the rows are 44 px for touch
- * (layout.md). A change to any value is announced politely, by you or by a pull (accessibility.md).
+ * Below 1024 px the list sits under the title in one column (the page's grid); on a phone it is a wrap of chips. A
+ * change to any value is announced politely, by you or by a pull (accessibility.md).
  */
-export function IssueProperties({ issue, workspace, className }: Props) {
+export function IssueProperties({ issue, className }: Props) {
   const status = useIssueStatus(issue);
   const [open, setOpen] = useState<PickerName | null>(null);
   const { canEdit, mutate } = useIssueEditing(issue.id);
@@ -64,6 +71,9 @@ export function IssueProperties({ issue, workspace, className }: Props) {
   useShortcut('issue.add-labels', toggle('labels'), { enabled: canEdit });
   const estimates = useEstimateScale(issue.project_id) !== 'none';
   useShortcut('issue.set-estimate', toggle('estimate'), { enabled: canEdit && estimates });
+  // `⇧D` opens the date picker (#775).
+  useShortcut('issue.set-due-date', toggle('due'), { enabled: canEdit });
+  const hasLabels = useIssueLabels(issue.id).length > 0;
   // `I` assigns to you without a picker. It declines the key when it would do nothing, like the picker's own row.
   const canAssignMe = canEdit && !!myId && issue.assignee_id !== myId && viewers.some((user) => user.id === myId);
   useShortcut(
@@ -90,8 +100,8 @@ export function IssueProperties({ issue, workspace, className }: Props) {
       <h2 id="issue-properties-heading" className="sr-only">
         Properties
       </h2>
-      <dl className="flex flex-col gap-2">
-        <Row name="Status">
+      <PropertyList>
+        <PropertyRow name="Status">
           <StatusPicker
             issueId={issue.id}
             {...picker('status')}
@@ -102,8 +112,8 @@ export function IssueProperties({ issue, workspace, className }: Props) {
               </ValueButton>
             }
           />
-        </Row>
-        <Row name="Priority">
+        </PropertyRow>
+        <PropertyRow name="Priority">
           <PriorityPicker
             issueId={issue.id}
             {...picker('priority')}
@@ -119,78 +129,33 @@ export function IssueProperties({ issue, workspace, className }: Props) {
               </ValueButton>
             }
           />
-        </Row>
+        </PropertyRow>
         <CreatedBy creatorId={issue.creator_id} />
-        <Row name="Assignee">
+        <PropertyRow name="Assignee">
           <AssigneePicker
             issueId={issue.id}
             {...picker('assignee')}
             trigger={<AssigneeButton assigneeId={issue.assignee_id} />}
           />
-        </Row>
-        <Row name="Labels">
+        </PropertyRow>
+        <PropertyRow name="Labels" bare={hasLabels}>
           <LabelsPicker issueId={issue.id} {...picker('labels')} trigger={<LabelsButton issueId={issue.id} />} />
-        </Row>
+        </PropertyRow>
         <EstimateRow issue={issue} {...picker('estimate')} />
-        <ProjectRow projectId={issue.project_id} workspace={workspace} />
+        <ProjectRow issue={issue} {...picker('project')} />
         <CycleRow issue={issue} {...picker('cycle')} />
         <MilestoneRow issue={issue} {...picker('milestone')} />
-        <DueDate issueId={issue.id} value={issue.due_date} />
+        <DueDate issueId={issue.id} value={issue.due_date} {...picker('due')} />
         {issue.sla_breaches_at && (
-          <Row name="SLA">
-            <span className="flex h-menu-item items-center px-8 max-md:h-44">
+          <PropertyRow name="SLA">
+            <ValueText>
               <SlaBadge times={issue} />
-            </span>
-          </Row>
+            </ValueText>
+          </PropertyRow>
         )}
-      </dl>
+      </PropertyList>
       <ChangeAnnouncer issue={issue} />
     </section>
-  );
-}
-
-const rowClass = 'flex min-h-menu-item items-center gap-8 max-md:min-h-44';
-const nameClass = 'w-88 shrink-0 pl-8 text-small-medium text-text-tertiary';
-
-function Row({ name, children }: { name: string; children: ReactNode }) {
-  return (
-    <div className={rowClass}>
-      <dt className={nameClass}>{name}</dt>
-      <dd className="min-w-0 flex-1">{children}</dd>
-    </div>
-  );
-}
-
-const valueClass =
-  'flex h-menu-item w-full min-w-0 items-center gap-8 rounded-6 max-md:h-44 px-8 text-left text-body -outline-offset-2 transition-colors duration-(--motion-hover-out) ease-(--motion-hover-easing) hover:bg-surface-hover hover:duration-(--motion-hover-in) aria-expanded:bg-surface-selected disabled:text-text-disabled';
-
-type ValueButtonProps = {
-  name: string;
-  /** What the value says, for the button's name: "Status: In Progress". */
-  text: string;
-  muted?: boolean;
-  /** The key that opens the picker, when it has one. */
-  shortcut?: ShortcutId;
-  children: ReactNode;
-};
-
-/**
- * The value of an editable row, a button that opens its picker. The picker adds `aria-expanded` and the ref; the name
- * carries the property too, because the visible text is only the value.
- */
-function ValueButton({ name, text, muted, shortcut, children, ...rest }: ValueButtonProps) {
-  const keyShortcuts = useAriaKeyShortcuts(shortcut);
-  return (
-    <button
-      type="button"
-      aria-label={`${name}: ${text}`}
-      aria-haspopup="dialog"
-      aria-keyshortcuts={keyShortcuts}
-      className={cx(valueClass, muted ? 'text-text-tertiary' : 'text-text-primary')}
-      {...rest}
-    >
-      {children}
-    </button>
   );
 }
 
@@ -237,7 +202,7 @@ function CycleRow({ issue, ...picker }: { issue: SyncRow<'issue'> } & Pick<Issue
   if (!enabled && !issue.cycle_id) return null;
   const text = cycle ? cycleLabel(cycle) : 'No cycle';
   return (
-    <Row name="Cycle">
+    <PropertyRow name="Cycle">
       <CyclePicker
         issueId={issue.id}
         {...picker}
@@ -248,7 +213,7 @@ function CycleRow({ issue, ...picker }: { issue: SyncRow<'issue'> } & Pick<Issue
           </ValueButton>
         }
       />
-    </Row>
+    </PropertyRow>
   );
 }
 
@@ -261,7 +226,7 @@ function EstimateRow({
   if (scale === 'none') return null;
   const text = issue.estimate === null ? 'No estimate' : estimateName(scale, issue.estimate);
   return (
-    <Row name="Estimate">
+    <PropertyRow name="Estimate">
       <EstimatePicker
         issueId={issue.id}
         {...picker}
@@ -272,7 +237,7 @@ function EstimateRow({
           </ValueButton>
         }
       />
-    </Row>
+    </PropertyRow>
   );
 }
 
@@ -288,7 +253,7 @@ function MilestoneRow({
   if (milestones.length === 0) return null;
   const text = milestone?.name ?? 'No milestone';
   return (
-    <Row name="Milestone">
+    <PropertyRow name="Milestone">
       <MilestonePicker
         issueId={issue.id}
         {...picker}
@@ -299,7 +264,7 @@ function MilestoneRow({
           </ValueButton>
         }
       />
-    </Row>
+    </PropertyRow>
   );
 }
 
@@ -308,101 +273,72 @@ function CreatedBy({ creatorId }: { creatorId: string }) {
   const user = useUser(creatorId);
   const name = user ? personLabel(user) : 'Someone';
   return (
-    <div className={rowClass}>
-      <dt className={nameClass}>Created by</dt>
-      <dd className="flex min-w-0 flex-1 items-center gap-8 px-8 text-body text-text-secondary">
+    <PropertyRow name="Created by">
+      <ValueText className="text-text-secondary">
+        <PhonePrefix>By</PhonePrefix>
         <Avatar name={name} userId={creatorId} size={14} />
         <span className="truncate">{name}</span>
-      </dd>
-    </div>
-  );
-}
-
-/** Where the issue is. Moving it is in the command menu and the "⋯" menu (#116); this row is a link to the project, not a picker. */
-function ProjectRow({ projectId, workspace }: { projectId: string; workspace: string }) {
-  const project = useRow('project', projectId);
-  return (
-    <Row name="Project">
-      {project ? (
-        <Link href={routes.project(workspace, project.prefix)} className={cx(valueClass, 'text-text-primary')}>
-          <span className="truncate">{project.name}</span>
-        </Link>
-      ) : null}
-    </Row>
+      </ValueText>
+    </PropertyRow>
   );
 }
 
 /**
- * The due date, the browser's date input: the picker isn't drawn (components.md, "Issue view gaps"). A date is sent at
- * once (`issue.set_due_date`, works offline); clearing the field sends `null`. A browser fires a change for each digit
- * typed into the year (`0002`, `0020`, `0202`, `2027`), so the field keeps what is typed and sends only a date whose
- * year has four digits (the date schema decides; a fifth digit is not sent either).
+ * Where the issue is, and the picker that moves it (#116): picking a project opens the confirmation. In an archived
+ * project the issue can't be moved, so the row is only the name.
  */
-function DueDate({ issueId, value }: { issueId: string; value: string | null }) {
-  const { canEdit, mutate } = useIssueEditing(issueId);
-  const [draft, setDraft] = useState(value ?? '');
-  const [editing, setEditing] = useState(false);
-  const input = useRef<HTMLInputElement>(null);
-  // Where the focus came from: `Esc` gives it back, as closing a picker does, so the issue's keys work again.
-  const cameFrom = useRef<EventTarget | null>(null);
-  const dueKeys = useAriaKeyShortcuts('issue.set-due-date');
-  // `⇧D` goes to the field and opens the browser's calendar (#775).
-  useShortcut(
-    'issue.set-due-date',
-    () => {
-      input.current?.focus();
-      try {
-        input.current?.showPicker();
-      } catch {
-        // Not every browser opens it from a key: the field has the focus, to type in.
-      }
-    },
-    { enabled: canEdit },
+function ProjectRow({
+  issue,
+  ...picker
+}: { issue: SyncRow<'issue'> } & Pick<IssuePickerProps, 'open' | 'onOpenChange'>) {
+  const project = useRow('project', issue.project_id);
+  if (!project) return <PropertyRow name="Project">{null}</PropertyRow>;
+  const content = (
+    <>
+      <ProjectGlyph project={project} />
+      <span className="truncate">{project.name}</span>
+    </>
   );
-
-  // Not typing: follow the stored date (a pull, a rollback).
-  useEffect(() => {
-    if (!editing) setDraft(value ?? '');
-  }, [value, editing]);
-
-  const change = (next: string) => {
-    setDraft(next);
-    if (next !== '' && !(Number(next.slice(0, 4)) >= 1000 && dateSchema.safeParse(next).success)) return;
-    if ((next || null) === value) return;
-    void mutate('issue.set_due_date', { issue_id: issueId, due_date: next || null });
-  };
-
   return (
-    <Row name="Due date">
-      <span className="flex items-center gap-8 px-8">
-        <Icon as={IconCalendar} className="shrink-0 text-text-secondary" />
-        <input
-          ref={input}
-          type="date"
-          aria-label="Due date"
-          aria-keyshortcuts={dueKeys}
-          value={draft}
-          disabled={!canEdit}
-          onFocus={(event) => {
-            cameFrom.current = event.relatedTarget;
-            setEditing(true);
-          }}
-          onBlur={() => setEditing(false)}
-          onKeyDown={(event) => {
-            if (event.key !== 'Escape') return;
-            event.preventDefault();
-            event.stopPropagation();
-            event.currentTarget.blur();
-            if (cameFrom.current instanceof HTMLElement) cameFrom.current.focus();
-          }}
-          onChange={(event) => change(event.currentTarget.value)}
-          className={cx(
-            'h-menu-item min-w-0 flex-1 rounded-6 bg-transparent max-md:h-44 text-body -outline-offset-2 hover:bg-surface-hover disabled:text-text-disabled',
-            draft ? 'text-text-primary' : 'text-text-tertiary',
-          )}
+    <PropertyRow name="Project">
+      {project.archived_at ? (
+        <ValueText>{content}</ValueText>
+      ) : (
+        <ProjectPicker
+          issueId={issue.id}
+          {...picker}
+          trigger={
+            <ValueButton name="Project" text={project.name}>
+              {content}
+            </ValueButton>
+          }
         />
-      </span>
-    </Row>
+      )}
+    </PropertyRow>
+  );
+}
+
+/** The due date: a button with the app's date picker, sent at once (`issue.set_due_date`, works offline). */
+function DueDate({
+  issueId,
+  value,
+  ...picker
+}: { issueId: string; value: string | null } & Pick<IssuePickerProps, 'open' | 'onOpenChange'>) {
+  const text = value ? dueLabel(value) : 'No due date';
+  return (
+    <PropertyRow name="Due date">
+      <DueDatePicker
+        issueId={issueId}
+        {...picker}
+        trigger={
+          <ValueButton name="Due date" text={text} muted={!value} shortcut="issue.set-due-date">
+            <Icon as={IconCalendar} className="shrink-0 text-text-secondary" />
+            {value && <PhonePrefix>Due</PhonePrefix>}
+            <span className="truncate">{text}</span>
+          </ValueButton>
+        }
+      />
+    </PropertyRow>
   );
 }
 
@@ -423,7 +359,7 @@ function ChangeAnnouncer({ issue }: { issue: SyncRow<'issue'> }) {
     Priority: priorityNames[issue.priority],
     Assignee: assignee ? personLabel(assignee) : 'Unassigned',
     Labels: labels.length === 0 ? 'No labels' : labels.map((label) => label.name).join(', '),
-    'Due date': issue.due_date ?? 'No due date',
+    'Due date': issue.due_date ? dueLabel(issue.due_date) : 'No due date',
     Estimate: issue.estimate === null ? 'No estimate' : estimateName(scale, issue.estimate),
     Cycle: cycle ? cycleLabel(cycle) : 'No cycle',
     Milestone: milestone?.name ?? 'No milestone',

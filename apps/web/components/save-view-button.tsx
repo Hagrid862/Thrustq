@@ -39,7 +39,7 @@ export function SaveViewButton({ workspace, target, filters, layout, display }: 
       open={open}
       onOpenChange={setOpen}
       align="end"
-      className="w-280 p-12"
+      className="w-280 p-16"
       trigger={
         <Button variant="text" size="small" aria-haspopup="dialog">
           Save view

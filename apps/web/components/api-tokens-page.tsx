@@ -1,7 +1,8 @@
+// biome-ignore-all lint/a11y/noRedundantRoles: the table stacks on a phone, and some browsers then drop its roles
 'use client';
 
 import { Dialog } from '@base-ui/react/dialog';
-import { IconCheck, IconCopy } from '@tabler/icons-react';
+import { IconAlertTriangle, IconCheck, IconCopy, IconDots, IconKey, IconPlus, IconTrash } from '@tabler/icons-react';
 import type { ApiToken, ApiTokenScope } from '@thrustq/shared';
 import { type FormEvent, type RefObject, useEffect, useRef, useState } from 'react';
 import {
@@ -24,12 +25,15 @@ import { toast } from '../lib/toast';
 import { useFocusAfterRemoval } from '../lib/use-focus-after-removal';
 import { Button } from './button';
 import { ConfirmDialog } from './confirm-dialog';
+import { EmptyBody } from './empty-state';
 import { Field } from './field';
+import { IconButton } from './icon-button';
+import { DropdownMenu } from './menu';
 import { levelThree, modalMotion, scrimClass } from './overlay';
 import { SegmentedControl } from './segmented-control';
 import { ShellContent } from './shell-content';
 import { ShellHeader } from './shell-header';
-import { TextInput } from './text-input';
+import { TextInput, textControlEdge } from './text-input';
 
 type State = { status: 'loading' } | { status: 'failed' } | { status: 'ready'; tokens: ApiToken[] };
 
@@ -99,13 +103,19 @@ export function ApiTokensPage() {
       <ShellHeader
         title={TITLE}
         actions={
-          <Button type="button" onClick={open}>
+          <Button type="button" variant="primary" icon={IconPlus} onClick={open}>
             Create token
           </Button>
         }
       />
       <ShellContent>
-        <div className="flex max-w-760 flex-col gap-16 p-24 pt-16">
+        <div
+          className={cx(
+            'flex flex-col gap-16 p-16',
+            // With no token the empty state takes the card, and centres in it.
+            state.status === 'ready' && state.tokens.length === 0 ? 'min-h-full' : 'max-w-760',
+          )}
+        >
           <p className="m-0 max-w-560 text-reading text-text-secondary">
             A token acts as you, in the workspace you make it in. Treat tokens like passwords.
           </p>
@@ -164,7 +174,7 @@ function CreateTokenDialog({ open, onOpenChange, onCreated, onUnknown, returnFoc
           className={cx(
             levelThree,
             modalMotion,
-            'fixed top-1/2 left-1/2 z-50 w-400 max-w-[calc(100vw-var(--space-16))] -translate-1/2 rounded-12 p-24',
+            'fixed top-1/2 left-1/2 z-50 flex w-400 max-w-[calc(100vw-var(--space-16))] -translate-1/2 flex-col rounded-12 p-16',
             'max-h-[calc(100dvh-var(--space-16))] overflow-y-auto',
           )}
         >
@@ -297,46 +307,54 @@ function CreateForm({
 
   const hint = SCOPE_CHOICES.find((choice) => choice.value === scope)?.hint;
   return (
-    <form noValidate onSubmit={(event) => void submit(event)} aria-busy={busy || undefined} className="flex flex-col">
+    <form
+      noValidate
+      onSubmit={(event) => void submit(event)}
+      aria-busy={busy || undefined}
+      className="flex min-h-0 flex-col"
+    >
       <Dialog.Title className="text-section text-text-primary">Create token</Dialog.Title>
-      <Dialog.Description className="mt-8 text-reading text-text-secondary">
-        A token lets a script or an AI agent use Thrustq as you, in this workspace.
-      </Dialog.Description>
-      <div className="mt-16 flex flex-col gap-16">
-        <Field label="Name" error={error} hint="What it is for, for example “Claude on my laptop”.">
-          <TextInput
-            ref={nameField}
-            value={name}
-            maxLength={80}
-            autoComplete="off"
-            autoFocus
-            readOnly={busy}
-            onChange={(event) => {
-              setName(event.target.value);
-              setError(undefined);
-            }}
-          />
-        </Field>
-        <div className="flex flex-col gap-6">
-          <span className="text-small-medium text-text-secondary">Access</span>
-          <SegmentedControl
-            label="Access"
-            options={SCOPE_CHOICES.map(({ value, label }) => ({ value, label }))}
-            value={scope}
-            onValueChange={setScope}
-            className="self-start"
-          />
-          <p className="m-0 text-small text-text-tertiary">{hint}</p>
-        </div>
-        <div className="flex flex-col gap-6">
-          <span className="text-small-medium text-text-secondary">Expires in</span>
-          <SegmentedControl
-            label="Expires in"
-            options={EXPIRY_CHOICES.map(({ value, label }) => ({ value, label }))}
-            value={expiry}
-            onValueChange={setExpiry}
-            className="self-start"
-          />
+      {/* Only this part scrolls, so Cancel and the submit stay in sight. The side padding keeps the focus rings whole. */}
+      <div className="relative -mx-16 mt-8 min-h-0 scroll-py-4 overflow-y-auto px-16 pb-4">
+        <Dialog.Description className="m-0 text-reading text-text-secondary">
+          A token lets a script or an AI agent use Thrustq as you, in this workspace.
+        </Dialog.Description>
+        <div className="mt-16 flex flex-col gap-16">
+          <Field label="Name" error={error} hint="What it is for, for example “Claude on my laptop”.">
+            <TextInput
+              ref={nameField}
+              value={name}
+              maxLength={80}
+              autoComplete="off"
+              autoFocus
+              readOnly={busy}
+              onChange={(event) => {
+                setName(event.target.value);
+                setError(undefined);
+              }}
+            />
+          </Field>
+          <div className="flex flex-col gap-6">
+            <span className="text-small-medium text-text-secondary">Access</span>
+            <SegmentedControl
+              label="Access"
+              options={SCOPE_CHOICES.map(({ value, label }) => ({ value, label }))}
+              value={scope}
+              onValueChange={setScope}
+              className="self-start"
+            />
+            <p className="m-0 text-small text-text-tertiary">{hint}</p>
+          </div>
+          <div className="flex flex-col gap-6">
+            <span className="text-small-medium text-text-secondary">Expires in</span>
+            <SegmentedControl
+              label="Expires in"
+              options={EXPIRY_CHOICES.map(({ value, label }) => ({ value, label }))}
+              value={expiry}
+              onValueChange={setExpiry}
+              className="self-start"
+            />
+          </div>
         </div>
       </div>
       {note && (
@@ -344,11 +362,11 @@ function CreateForm({
           {note}
         </p>
       )}
-      <div className="mt-24 flex items-center justify-end gap-8">
+      <div className="mt-12 flex shrink-0 items-center justify-end gap-8">
         <Button type="button" variant="secondary" onClick={onCancel} aria-disabled={busy && !stalled}>
           Cancel
         </Button>
-        <Button type="submit" aria-disabled={busy} aria-busy={busy || undefined}>
+        <Button type="submit" variant="primary" aria-disabled={busy} aria-busy={busy || undefined}>
           Create token
         </Button>
       </div>
@@ -390,9 +408,15 @@ function Reveal({ fresh, onDone }: { fresh: Fresh; onDone: () => void }) {
           spellCheck={false}
           autoComplete="off"
           onFocus={(event) => event.currentTarget.select()}
-          className="h-input min-w-0 flex-1 rounded-6 border border-border-input bg-surface-raised px-8 font-mono text-small text-text-primary"
+          className={cx('h-input max-md:h-44 min-w-0 flex-1 px-8 font-mono', textControlEdge, 'text-small')}
         />
-        <Button type="button" variant="secondary" icon={copied ? IconCheck : IconCopy} onClick={() => void copy()}>
+        <Button
+          type="button"
+          variant="secondary"
+          icon={copied ? IconCheck : IconCopy}
+          className="min-h-input max-md:h-44"
+          onClick={() => void copy()}
+        >
           {copied ? 'Copied' : 'Copy'}
         </Button>
       </div>
@@ -401,7 +425,7 @@ function Reveal({ fresh, onDone }: { fresh: Fresh; onDone: () => void }) {
           Your browser blocked copying. Copy the token above by hand.
         </p>
       )}
-      <div className="mt-24 flex justify-end">
+      <div className="mt-16 flex justify-end">
         <Button type="button" onClick={onDone}>
           Done
         </Button>
@@ -410,8 +434,13 @@ function Reveal({ fresh, onDone }: { fresh: Fresh; onDone: () => void }) {
   );
 }
 
-/** On a phone the last column stays at the right edge, so "Revoke" is in sight while the rest scrolls under it. */
-const stickyActions = 'max-md:sticky max-md:right-0 max-md:bg-surface-panel';
+/**
+ * A phone has no room for seven columns: each token stacks, its name and "Revoke" on the first line and every value on
+ * its own, named by its column. The roles keep it a table for a screen reader, which some browsers drop with the
+ * table's own display.
+ */
+const stackedCell =
+  'px-12 py-8 text-text-secondary max-md:col-start-1 max-md:whitespace-normal max-md:p-0 max-md:text-small max-md:before:text-text-tertiary max-md:before:content-[attr(data-label)]';
 
 function TokenList({
   state,
@@ -428,20 +457,19 @@ function TokenList({
   if (state.status === 'loading') return <p className="m-0 py-8 text-small text-text-tertiary">Loading…</p>;
   if (state.status === 'failed') {
     return (
-      <p className="m-0 py-8 text-small text-text-secondary">
-        Couldn’t load your tokens.{' '}
-        <Button variant="text" size="small" onClick={onRetry}>
-          Try again
-        </Button>
-      </p>
+      <EmptyBody icon={IconAlertTriangle} sentence="Couldn’t load your tokens.">
+        <Button onClick={onRetry}>Try again</Button>
+      </EmptyBody>
     );
   }
   if (state.tokens.length === 0) {
     return (
-      <div className="flex flex-col items-start gap-12 py-8">
-        <p className="m-0 max-w-480 text-reading text-text-secondary">
-          No API tokens yet. Create one to let a script or an AI agent use Thrustq as you.
-        </p>
+      // Centred on both axes in what the intro leaves, like the other empty states.
+      <EmptyBody
+        icon={IconKey}
+        sentence="No API tokens yet. Create one to let a script or an AI agent use Thrustq as you."
+        className="flex-1"
+      >
         <div className="flex items-center gap-12">
           <Button type="button" onClick={onCreate}>
             Create token
@@ -455,26 +483,30 @@ function TokenList({
             How tokens work
           </a>
         </div>
-      </div>
+      </EmptyBody>
     );
   }
   return (
     // `relative`: the `sr-only` "Actions" heading is absolute, and would widen the page from outside this box.
-    <div className="relative overflow-x-auto">
-      <table aria-label="Your tokens" className="w-full border-collapse text-left">
-        <thead>
-          <tr className="text-small-medium text-text-tertiary">
+    <div className="relative -mx-16 overflow-x-auto">
+      <table
+        role="table"
+        aria-label="Your tokens"
+        className="w-full border-collapse max-md:block whitespace-nowrap text-left md:[&_tr>*:first-child]:pl-16 md:[&_tr>*:last-child]:pr-16"
+      >
+        <thead role="rowgroup" className="max-md:sr-only">
+          <tr role="row" className="text-small-medium text-text-tertiary">
             {['Name', 'Workspace', 'Access', 'Created', 'Last used', 'Expires'].map((heading) => (
-              <th key={heading} scope="col" className="px-12 pb-4 font-normal">
+              <th key={heading} role="columnheader" scope="col" className="px-12 py-6 font-medium">
                 {heading}
               </th>
             ))}
-            <th scope="col" className={cx('px-12 pb-4', stickyActions)}>
+            <th role="columnheader" scope="col" className="px-12 py-6 font-medium">
               <span className="sr-only">Actions</span>
             </th>
           </tr>
         </thead>
-        <tbody onFocus={rows.onFocus}>
+        <tbody role="rowgroup" onFocus={rows.onFocus} className="max-md:block">
           {state.tokens.map((token) => (
             <TokenRow key={token.id} token={token} onRevoked={() => onRevoked(token.id)} />
           ))}
@@ -486,6 +518,8 @@ function TokenList({
 
 function TokenRow({ token, onRevoked }: { token: ApiToken; onRevoked: () => void }) {
   const expired = isExpired(token);
+  const [revoking, setRevoking] = useState(false);
+  const more = useRef<HTMLButtonElement>(null);
 
   const revoke = async () => {
     const answer = await revokeToken(token.id);
@@ -498,30 +532,63 @@ function TokenRow({ token, onRevoked }: { token: ApiToken; onRevoked: () => void
   };
 
   return (
-    <tr data-row={token.id} className="text-body text-text-primary hover:bg-surface-hover">
-      <th scope="row" className="max-w-240 truncate rounded-l-6 px-12 py-8 font-normal max-md:max-w-160">
+    <tr
+      role="row"
+      data-row={token.id}
+      className="text-body text-text-primary hover:bg-surface-hover max-md:grid max-md:grid-cols-[minmax(0,1fr)_auto] max-md:gap-x-8 max-md:border-border-default max-md:border-b max-md:px-16 max-md:py-12"
+    >
+      <th
+        role="rowheader"
+        scope="row"
+        className="max-w-160 truncate rounded-l-8 px-12 py-8 font-normal max-md:col-start-1 max-md:row-start-1 max-md:max-w-none max-md:self-center max-md:p-0"
+      >
         {token.name}
       </th>
-      <td className="max-w-160 truncate px-12 py-8 text-text-secondary">
+      <td role="cell" data-label="Workspace " className={cx(stackedCell, 'max-w-160 truncate max-md:max-w-none')}>
         {token.workspace?.name ?? 'No longer a member'}
       </td>
-      <td className="px-12 py-8 text-text-secondary">{scopeLabel(token.scope)}</td>
-      <td className="px-12 py-8 text-text-secondary">{dateText(token.createdAt)}</td>
-      <td className="px-12 py-8 text-text-secondary">{lastUsedText(token.lastUsedAt)}</td>
-      <td className={cx('px-12 py-8', expired ? 'text-text-tertiary' : 'text-text-secondary')}>
+      <td role="cell" data-label="Access " className={stackedCell}>
+        {scopeLabel(token.scope)}
+      </td>
+      <td role="cell" data-label="Created " className={stackedCell}>
+        {dateText(token.createdAt)}
+      </td>
+      <td role="cell" data-label="Last used " className={stackedCell}>
+        {lastUsedText(token.lastUsedAt)}
+      </td>
+      <td role="cell" data-label="Expires " className={cx(stackedCell, expired && 'text-text-tertiary!')}>
         {expiresText(token.expiresAt)}
       </td>
-      <td className={cx('rounded-r-6 px-8 py-4 text-right', stickyActions)}>
+      <td role="cell" className="rounded-r-8 px-8 py-4 text-right max-md:col-start-2 max-md:row-start-1 max-md:p-0">
+        <DropdownMenu
+          label={`Actions for ${token.name}`}
+          align="end"
+          items={[
+            {
+              id: 'actions',
+              items: [
+                { id: 'revoke', label: 'Revoke…', icon: IconTrash, tone: 'danger', onSelect: () => setRevoking(true) },
+              ],
+            },
+          ]}
+          trigger={
+            <IconButton
+              ref={more}
+              icon={IconDots}
+              label={`More for ${token.name}`}
+              size="small"
+              className="touch-target"
+            />
+          }
+        />
         <ConfirmDialog
+          open={revoking}
+          onOpenChange={setRevoking}
+          returnFocus={more}
           tone="danger"
           title={`Revoke “${token.name}”?`}
           confirmLabel={`Revoke ${token.name}`}
           onConfirm={revoke}
-          trigger={
-            <Button variant="danger-text" size="small" aria-label={`Revoke ${token.name}`}>
-              Revoke
-            </Button>
-          }
         >
           Anything using it stops working right away. This can’t be undone.
         </ConfirmDialog>

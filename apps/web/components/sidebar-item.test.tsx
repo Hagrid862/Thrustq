@@ -13,7 +13,8 @@ describe('SidebarItem', () => {
     const link = screen.getByRole('link', { name: 'My issues' });
     expect(link.getAttribute('href')).toBe('/acme/my-issues');
     expect(link.getAttribute('aria-current')).toBe('page');
-    expect(link.className).toContain('bg-surface-selected');
+    expect(link.className).toContain('shadow-control');
+    expect(link.className).toContain('font-medium');
   });
 
   it('is not current when not selected', () => {
@@ -47,11 +48,10 @@ describe('SidebarItem', () => {
     expect(screen.getByRole('link').className).toContain('ml-16');
   });
 
-  it('outlines the selected item 1 px inside and keeps the 2 px inset ring for focus', () => {
+  it('has no outline of its own when selected and keeps the 2 px inset ring for focus', () => {
     render(<SidebarItem label="Web" href="/acme/project/WEB" selected />);
     const className = screen.getByRole('link').className;
-    expect(className).toContain('-outline-offset-1');
-    expect(className).not.toMatch(/(^|\s)-outline-offset-2/);
+    expect(className).not.toMatch(/(^|\s)outline-(1|accent-focus|solid)(\s|$)/);
     expect(className).toContain('focus-visible:-outline-offset-2');
   });
 });

@@ -46,10 +46,11 @@ const groups: Group[] = [
   ['icons, dots and focus ring', nonText, [...icons, 'accent/focus'], names('surface', 'panel selected bg')],
   ['input edge', nonText, ['border/input'], names('surface', 'panel raised overlay bg')],
   // Buttons, filter chips, segmented control.
-  ['pressed button text', text, ['text/secondary'], ['border/default']],
+  ['pressed button text', text, ['text/primary', 'text/secondary'], ['surface/overlay-pressed']],
   ['hovered chip and group header', text, bodyText, ['surface/chip-hover']],
   ['hovered chip, header and card icons', nonText, [...icons, 'accent/focus'], ['surface/chip-hover']],
   ['selected segment label', text, ['text/primary'], ['surface/segment-selected']],
+  ['badge and keycap in a hovered sidebar row', text, ['text/secondary', 'accent/text'], ['surface/segment-selected']],
   ['inset ring on a segment', nonText, ['accent/focus'], ['surface/segment-selected']],
   ['primary button', text, ['accent/on-button'], names('accent', 'button button-hover button-pressed')],
   ['danger button', text, ['danger/on-button'], names('danger', 'button button-hover button-pressed')],
@@ -77,6 +78,60 @@ const groups: Group[] = [
   ['avatar initials', text, ['avatar/text'], avatars],
 ];
 
+/** A translucent token laid over an opaque surface, as the browser paints it. */
+function over(mode: Mode, tint: string, surface: string): string {
+  const [r = 0, g = 0, b = 0, alpha = 0] = (modes[mode].get(tint)?.match(/[\d.]+/g) ?? []).map(Number);
+  const under = modes[mode].get(surface) ?? '';
+  return `#${[r, g, b]
+    .map((channel, index) => {
+      const base = Number.parseInt(under.slice(1 + index * 2, 3 + index * 2), 16);
+      return Math.round(base + (channel - base) * (alpha / 100))
+        .toString(16)
+        .padStart(2, '0');
+    })
+    .join('')}`;
+}
+
+describe.each(Object.keys(modes) as Mode[])('%s text on the see-through chip', (mode) => {
+  it.each(names('surface', 'bg panel raised overlay selected overlay-hover'))('over %s: at least 4.5:1', (surface) => {
+    const chip = over(mode, 'surface/chip', surface);
+    modes[mode].set('composite', chip);
+    for (const foreground of ['text/primary', 'text/secondary', 'accent/text']) {
+      expect({ foreground, ratio: contrast(mode, foreground, 'composite') >= text }).toEqual({
+        foreground,
+        ratio: true,
+      });
+    }
+  });
+});
+
+describe.each(Object.keys(modes) as Mode[])('%s text in a field', (mode) => {
+  // Fields lie on a page's surfaces, in dialogs and in popovers. The hint inside is `text/tertiary`.
+  it.each(names('surface', 'bg panel raised overlay'))('over %s: at least 4.5:1', (surface) => {
+    modes[mode].set('composite', over(mode, 'surface/field', surface));
+    for (const foreground of ['text/primary', 'text/secondary', 'text/tertiary', 'danger/text']) {
+      expect({ foreground, ratio: contrast(mode, foreground, 'composite') >= text }).toEqual({
+        foreground,
+        ratio: true,
+      });
+    }
+  });
+});
+
+describe.each(Object.keys(modes) as Mode[])('%s text on a hovered chip button', (mode) => {
+  // Filter chips and reactions lie on a page's surfaces, display chips in a popover or a sheet.
+  it.each(names('surface', 'bg panel raised overlay'))('over %s: at least 4.5:1', (surface) => {
+    modes[mode].set('composite', over(mode, 'surface/chip-button-hover', surface));
+    // What a chip button writes: no accent text, and the filter's operator goes secondary on hover.
+    for (const foreground of ['text/primary', 'text/secondary']) {
+      expect({ foreground, ratio: contrast(mode, foreground, 'composite') >= text }).toEqual({
+        foreground,
+        ratio: true,
+      });
+    }
+  });
+});
+
 describe.each(Object.keys(modes) as Mode[])('%s contrast', (mode) => {
   it.each(groups)('%s: at least %s:1', (_, minimum, foregrounds, backgrounds) => {
     const failures = foregrounds.flatMap((foreground) =>
@@ -92,16 +147,16 @@ describe.each(Object.keys(modes) as Mode[])('%s contrast', (mode) => {
 describe('documented ratios', () => {
   it.each<[Mode, string, string, number]>([
     ['dark', 'text/tertiary', 'surface/selected', 4.85],
-    ['light', 'text/tertiary', 'surface/selected', 4.6],
-    ['light', 'accent/text', 'surface/selected', 4.84],
-    ['light', 'label/green', 'surface/selected', 3.14],
-    ['light', 'status/in-progress', 'surface/selected', 3.25],
-    ['light', 'accent/focus', 'surface/selected', 3.31],
-    ['light', 'border/input', 'surface/bg', 3.05],
-    ['dark', 'danger/text', 'surface/overlay-pressed', 4.5],
-    ['light', 'danger/text', 'surface/overlay-pressed', 4.65],
-    ['dark', 'status/canceled', 'surface/overlay-pressed', 3.0],
-    ['light', 'label/green', 'surface/overlay-pressed', 3.01],
+    ['light', 'text/tertiary', 'surface/selected', 4.53],
+    ['light', 'accent/text', 'surface/selected', 5.23],
+    ['light', 'label/green', 'surface/selected', 3.08],
+    ['light', 'status/in-progress', 'surface/selected', 3.2],
+    ['light', 'accent/focus', 'surface/selected', 3.26],
+    ['light', 'border/input', 'surface/bg', 3.03],
+    ['dark', 'danger/text', 'surface/overlay-pressed', 4.65],
+    ['light', 'danger/text', 'surface/overlay-pressed', 4.63],
+    ['dark', 'status/canceled', 'surface/overlay-pressed', 3.1],
+    ['light', 'label/green', 'surface/overlay-pressed', 3.0],
   ])('%s %s on %s is %s', (mode, foreground, background, ratio) => {
     expect(contrast(mode, foreground, background)).toBeCloseTo(ratio, 1);
   });

@@ -10,7 +10,7 @@ describe('Kbd', () => {
     render(<Kbd>C</Kbd>);
     const key = screen.getByText('C');
     expect(key.tagName).toBe('KBD');
-    for (const name of ['h-18', 'text-micro', 'border-border-strong', 'rounded-4']) {
+    for (const name of ['h-18', 'text-micro', 'bg-surface-chip', 'rounded-4']) {
       expect(key.classList.contains(name)).toBe(true);
     }
   });

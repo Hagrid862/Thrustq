@@ -7,6 +7,7 @@ import { useNeedsConnectionText } from '../lib/sync/use-needs-connection-text';
 import type { IssuePickerProps } from './issue-picker';
 import { useMoveIssue } from './move-issue-dialog';
 import { Picker, type PickerSection } from './picker';
+import { ProjectGlyph } from './project-icon';
 
 /**
  * The projects as picker sections, one per team. Every team has a Triage project, so a bare name can name two rows:
@@ -19,6 +20,7 @@ export function projectSections(targets: readonly MoveTargets[], online: boolean
     items: projects.map((p) => ({
       value: p.id,
       label: projectLabel(p, shared, team.name),
+      leading: <ProjectGlyph project={p} />,
       keywords: [p.prefix, team.name],
       disabled: !online,
     })),

@@ -1,5 +1,6 @@
 'use client';
 
+import { IconFlag, IconPencil, IconPlus, IconTrash } from '@tabler/icons-react';
 import { MARKDOWN_MAX_LENGTH, nameSchema, type SyncRow } from '@thrustq/shared';
 import { type FormEvent, useRef, useState } from 'react';
 import { uuid7 } from '../lib/local-db/uuid7';
@@ -8,10 +9,16 @@ import { sendOverviewMutation } from '../lib/project/overview';
 import { useMilestoneProgress, useMilestonesOf } from '../lib/store';
 import { useConnectionGuard, useSyncEngine } from '../lib/sync/provider';
 import { toast } from '../lib/toast';
+import { useFocusOnceDrawn } from '../lib/use-focus-once-drawn';
 import { Button } from './button';
 import { ConfirmDialog } from './confirm-dialog';
+import { DateInput } from './date-picker';
+import { EmptyBody } from './empty-state';
 import { LazyMarkdown } from './lazy-markdown';
+import { listCardClass } from './list-card';
 import { MarkdownEditor } from './markdown-editor';
+import { ProgressBar } from './progress-bar';
+import { RowMenu } from './row-menu';
 import { TextInput } from './text-input';
 
 type Props = {
@@ -22,26 +29,45 @@ type Props = {
 
 /**
  * The milestones of a project (#696): each with its target date and progress, the earliest first. Anyone who sees the
- * project adds, renames, describes and deletes them, with a connection (`milestone.*` are online). Deleting one keeps
- * its issues.
+ * project adds, renames, describes and deletes them, with a connection (`milestone.*` are online). "Add milestone" opens
+ * the form; Edit and Delete are in a milestone's "…" menu. Deleting one keeps its issues.
  */
 export function ProjectMilestones({ projectId, readOnly }: Props) {
   const milestones = useMilestonesOf(projectId);
+  const [adding, setAdding] = useState(false);
+  const opener = useRef<HTMLButtonElement>(null);
+  const focusOpener = useFocusOnceDrawn(opener);
+  const close = () => {
+    setAdding(false);
+    focusOpener();
+  };
+  const add = !readOnly && !adding && (
+    <Button ref={opener} size="small" icon={IconPlus} onClick={() => setAdding(true)}>
+      Add milestone
+    </Button>
+  );
   return (
     <section aria-labelledby="project-milestones-heading" className="flex flex-col gap-8">
-      <h2 id="project-milestones-heading" className="text-section text-text-primary">
-        Milestones
-      </h2>
+      <div className="flex min-h-button items-center justify-between gap-8">
+        <h2 id="project-milestones-heading" className="text-section text-text-primary">
+          Milestones
+        </h2>
+        {milestones.length > 0 && add}
+      </div>
       {milestones.length === 0 ? (
-        <p className="text-body text-text-tertiary">No milestones.</p>
+        !adding && (
+          <EmptyBody compact icon={IconFlag} sentence="No milestones.">
+            {add}
+          </EmptyBody>
+        )
       ) : (
-        <ul aria-label="Milestones" className="flex flex-col gap-2">
+        <ul aria-label="Milestones" className={listCardClass}>
           {milestones.map((milestone) => (
             <MilestoneRow key={milestone.id} milestone={milestone} readOnly={readOnly} />
           ))}
         </ul>
       )}
-      {!readOnly && <AddMilestone projectId={projectId} />}
+      {!readOnly && adding && <AddMilestone projectId={projectId} onDone={close} />}
     </section>
   );
 }
@@ -57,7 +83,13 @@ function MilestoneRow({ milestone, readOnly }: { milestone: SyncRow<'milestone'>
   const progress = useMilestoneProgress(milestone.id);
   // The values the edit form opened with; `null` while the row is not being edited.
   const [editing, setEditing] = useState<{ name: string; date: string; description: string } | null>(null);
-  const percent = progress.total === 0 ? 0 : Math.round((progress.done / progress.total) * 100);
+  const [deleting, setDeleting] = useState(false);
+  const actions = useRef<HTMLButtonElement>(null);
+  const focusActions = useFocusOnceDrawn(actions);
+  const stopEditing = () => {
+    setEditing(null);
+    focusActions();
+  };
 
   const remove = async () => {
     const failure = await sendOverviewMutation(engine, 'milestone.delete', { milestone_id: milestone.id });
@@ -68,11 +100,11 @@ function MilestoneRow({ milestone, readOnly }: { milestone: SyncRow<'milestone'>
 
   if (editing) {
     return (
-      <li className="py-6">
+      <li className="p-8">
         <MilestoneForm
           initial={editing}
           submitLabel="Save milestone"
-          onCancel={() => setEditing(null)}
+          onCancel={stopEditing}
           onSubmit={async (name, date, description) => {
             // Only what was changed here, so a change someone else made to another field stays.
             const change = {
@@ -84,7 +116,7 @@ function MilestoneRow({ milestone, readOnly }: { milestone: SyncRow<'milestone'>
               Object.keys(change).length === 0
                 ? null
                 : await sendOverviewMutation(engine, 'milestone.update', { milestone_id: milestone.id, ...change });
-            if (!failure) setEditing(null);
+            if (!failure) stopEditing();
             return failure;
           }}
         />
@@ -92,77 +124,81 @@ function MilestoneRow({ milestone, readOnly }: { milestone: SyncRow<'milestone'>
     );
   }
   return (
-    <li className="flex flex-wrap items-center gap-12 rounded-6 py-6">
-      <span className="min-w-0 flex-1 truncate text-body text-text-primary">{milestone.name}</span>
-      <span className="text-small text-text-tertiary">{dayLabel(milestone.target_date) ?? 'No date'}</span>
-      <progress
-        aria-label={`Progress of ${milestone.name}`}
-        aria-valuetext={progressSentence(progress)}
-        max={100}
-        value={percent}
-        className="h-6 w-88 overflow-hidden rounded-full accent-accent-button"
-      />
-      <span className="min-w-88 text-small text-text-tertiary tabular-nums">{progressSentence(progress)}</span>
+    <li className="flex flex-wrap items-center gap-x-12 gap-y-4 px-8 py-6">
+      <span className="min-w-0 flex-1 truncate text-body-medium text-text-primary">{milestone.name}</span>
+      {/* On a phone the date and the progress take a line of their own, under the name and its menu. */}
+      <span className="flex items-center gap-12 max-md:order-last max-md:basis-full">
+        <span className="text-small text-text-tertiary">{dayLabel(milestone.target_date) ?? 'No date'}</span>
+        <ProgressBar label={`Progress of ${milestone.name}`} {...progress} />
+        <span className="min-w-88 text-small text-text-tertiary tabular-nums">{progressSentence(progress)}</span>
+      </span>
       {!readOnly && (
-        <span className="flex items-center gap-8">
-          <Button
-            size="small"
-            aria-label={`Edit ${milestone.name}`}
-            onClick={() =>
-              setEditing({
-                name: milestone.name,
-                date: milestone.target_date ?? '',
-                description: milestone.description ?? '',
-              })
-            }
-          >
-            Edit
-          </Button>
-          <ConfirmDialog
-            title={`Delete ${milestone.name}?`}
-            confirmLabel="Delete milestone"
-            tone="danger"
-            unavailable={unavailable ?? undefined}
-            onConfirm={remove}
-            trigger={
-              <Button size="small" variant="danger-text" aria-label={`Delete ${milestone.name}`}>
-                Delete
-              </Button>
-            }
-          >
-            Its issues stay in the project, without a milestone.
-          </ConfirmDialog>
-        </span>
+        <RowMenu
+          ref={actions}
+          label={`Actions for ${milestone.name}`}
+          items={[
+            {
+              id: 'edit',
+              label: 'Edit milestone',
+              icon: IconPencil,
+              onSelect: () =>
+                setEditing({
+                  name: milestone.name,
+                  date: milestone.target_date ?? '',
+                  description: milestone.description ?? '',
+                }),
+            },
+            {
+              id: 'delete',
+              label: 'Delete milestone',
+              icon: IconTrash,
+              tone: 'danger',
+              onSelect: () => setDeleting(true),
+            },
+          ]}
+        />
       )}
       {milestone.description?.trim() && (
-        <div className="w-full">
+        <div className="order-last w-full">
           <LazyMarkdown>{milestone.description}</LazyMarkdown>
         </div>
       )}
+      <ConfirmDialog
+        title={`Delete ${milestone.name}?`}
+        confirmLabel="Delete milestone"
+        tone="danger"
+        unavailable={unavailable ?? undefined}
+        open={deleting}
+        onOpenChange={setDeleting}
+        returnFocus={actions}
+        onConfirm={remove}
+      >
+        Its issues stay in the project, without a milestone.
+      </ConfirmDialog>
     </li>
   );
 }
 
-function AddMilestone({ projectId }: { projectId: string }) {
+function AddMilestone({ projectId, onDone }: { projectId: string; onDone: () => void }) {
   const engine = useSyncEngine();
-  // A new key empties the form after each milestone added.
-  const [added, setAdded] = useState(0);
   return (
-    <MilestoneForm
-      key={added}
-      initial={{ name: '', date: '' }}
-      submitLabel="Add milestone"
-      onSubmit={async (name, date) => {
-        const failure = await sendOverviewMutation(engine, 'milestone.create', {
-          id: uuid7(),
-          project_id: projectId,
-          name,
-          target_date: date,
-        });
-        if (!failure) setAdded((count) => count + 1);
-        return failure;
-      }}
-    />
+    <div className="rounded-12 border border-transparent bg-surface-raised p-8 shadow-card">
+      <MilestoneForm
+        initial={{ name: '', date: '' }}
+        submitLabel="Add milestone"
+        onCancel={onDone}
+        onSubmit={async (name, date) => {
+          const failure = await sendOverviewMutation(engine, 'milestone.create', {
+            id: uuid7(),
+            project_id: projectId,
+            name,
+            target_date: date,
+          });
+          if (!failure) onDone();
+          return failure;
+        }}
+      />
+    </div>
   );
 }
 
@@ -177,7 +213,7 @@ function MilestoneForm({
   submitLabel: string;
   /** Answers what went wrong, or `null`. */
   onSubmit: (name: string, date: string | null, description: string) => Promise<string | null>;
-  onCancel?: () => void;
+  onCancel: () => void;
 }) {
   const { unavailable } = useConnectionGuard();
   const [name, setName] = useState(initial.name);
@@ -204,31 +240,26 @@ function MilestoneForm({
   };
 
   return (
-    <form onSubmit={submit} className="flex flex-col gap-4">
+    <form onSubmit={submit} className="flex flex-col gap-8">
       <div className="flex flex-wrap items-center gap-8">
         <TextInput
           aria-label="Milestone name"
           placeholder="Milestone name"
+          // It opens from a button or a menu item that leaves with it: the field takes the focus.
+          autoFocus
           autoComplete="off"
           value={name}
           onChange={(event) => setName(event.target.value)}
           className="min-w-160 flex-1"
         />
-        <TextInput
-          type="date"
-          aria-label="Milestone target date"
-          value={date}
-          onChange={(event) => setDate(event.target.value)}
-          className="w-160"
+        <DateInput
+          label="Milestone target date"
+          empty="Target date"
+          clearLabel="No target date"
+          value={date || null}
+          onChange={(next) => setDate(next ?? '')}
+          className="w-160 max-md:w-full"
         />
-        <Button type="submit" size="small" aria-disabled={unavailable ? true : undefined}>
-          {submitLabel}
-        </Button>
-        {onCancel && (
-          <Button size="small" variant="text" onClick={onCancel}>
-            Cancel
-          </Button>
-        )}
       </div>
       {initial.description !== undefined && (
         <MarkdownEditor
@@ -244,6 +275,15 @@ function MilestoneForm({
           {error}
         </p>
       )}
+      <div className="flex items-center justify-end gap-8">
+        {unavailable && <p className="mr-auto text-small text-text-tertiary">{unavailable}</p>}
+        <Button size="small" variant="text" onClick={onCancel}>
+          Cancel
+        </Button>
+        <Button size="small" variant="primary" type="submit" aria-disabled={unavailable ? true : undefined}>
+          {submitLabel}
+        </Button>
+      </div>
     </form>
   );
 }

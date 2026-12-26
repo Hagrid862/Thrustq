@@ -8,6 +8,7 @@ import { cx } from '../lib/cx';
 import { copyText } from '../lib/invitation/invite';
 import { useTeams } from '../lib/store';
 import { toast } from '../lib/toast';
+import { useShowProblem } from '../lib/use-show-problem';
 import {
   CHAT_URL_HINTS,
   createWebhook,
@@ -73,7 +74,7 @@ export function WebhookDialog({ state, onClose, onChanged, returnFocus }: Props)
           className={cx(
             levelThree,
             modalMotion,
-            'fixed top-1/2 left-1/2 z-50 max-h-[calc(100dvh-var(--space-16))] w-400 max-w-[calc(100vw-var(--space-16))] -translate-1/2 overflow-y-auto rounded-12 p-24',
+            'fixed top-1/2 left-1/2 z-50 flex max-h-[min(680px,calc(100dvh-var(--space-48)))] w-400 max-w-[calc(100vw-var(--space-16))] -translate-1/2 flex-col overflow-y-auto rounded-12 p-16',
           )}
         >
           {state && (
@@ -162,9 +163,9 @@ function TeamSelect({
         value={value}
         onChange={(event) => onChange(event.target.value)}
         className={cx(
-          'h-input w-full min-w-0 cursor-pointer appearance-none pr-32 pl-8',
+          'h-input w-full min-w-0 select-menu cursor-pointer pr-32 pl-8 max-md:h-44',
           textControlEdge,
-          'hover:border-text-tertiary disabled:cursor-default disabled:border-border-default disabled:text-text-disabled',
+          'hover:border-b-text-tertiary disabled:cursor-default disabled:border-b-border-default disabled:text-text-disabled',
           'focus-visible:outline-2 focus-visible:outline-accent-focus focus-visible:outline-offset-2 focus-visible:outline-solid',
         )}
       >
@@ -209,6 +210,16 @@ function WebhookForm({
   const [note, setNote] = useState<string | undefined>();
   const [busy, setBusy] = useState(false);
   const urlField = useRef<HTMLInputElement>(null);
+  const fields = useRef<HTMLDivElement>(null);
+  const showProblem = useShowProblem(fields);
+  const teamField = useRef<HTMLDivElement>(null);
+  // Set when the person picks "One team": the select appears under the fold, with a team already chosen.
+  const showTeam = useRef(false);
+  useEffect(() => {
+    if (scope !== 'team' || !showTeam.current) return;
+    showTeam.current = false;
+    teamField.current?.scrollIntoView?.({ block: 'nearest' });
+  }, [scope]);
   const running = useRef(false);
 
   const chosenTeam = teams.find((team) => team.id === teamId)?.id ?? teams[0]?.id ?? teamId;
@@ -228,10 +239,12 @@ function WebhookForm({
     if (!trimmed && !keepUrl) {
       setUrlError('Enter the address that should receive the requests.');
       urlField.current?.focus();
+      showProblem();
       return;
     }
     if (events.length === 0) {
       setEventsError('Choose at least one event.');
+      showProblem();
       return;
     }
     if (scope === 'team' && !chosenTeam) {
@@ -260,6 +273,7 @@ function WebhookForm({
       if (answer.trouble.kind === 'invalid-url') {
         setUrlError(answer.trouble.message);
         urlField.current?.focus();
+        showProblem();
         return;
       }
       setNote(troubleText(answer.trouble, editing ? 'save the webhook' : 'make the webhook'));
@@ -270,16 +284,26 @@ function WebhookForm({
   };
 
   return (
-    <form noValidate onSubmit={(event) => void submit(event)} aria-busy={busy || undefined} className="flex flex-col">
+    <form
+      noValidate
+      onSubmit={(event) => void submit(event)}
+      aria-busy={busy || undefined}
+      className="flex min-h-0 flex-col"
+    >
       <Dialog.Title className="text-section text-text-primary">
         {editing ? 'Edit webhook' : 'Create webhook'}
       </Dialog.Title>
-      <Dialog.Description className="mt-8 text-reading text-text-secondary">
-        {chat
-          ? 'Thrustq posts a short message to the channel when something happens. Everyone in the channel reads it.'
-          : 'Thrustq sends a signed request to this address when something happens. It acts with the visibility of the owner who made it.'}
-      </Dialog.Description>
-      <div className="mt-16 flex flex-col gap-16">
+      {/* Only this part scrolls, so Cancel and the submit stay in sight. The side padding keeps the focus rings whole,
+          and the fade at the foot says there is more. */}
+      <div
+        ref={fields}
+        className="relative -mx-16 mt-8 flex min-h-0 scroll-pt-4 scroll-pb-24 flex-col gap-16 overflow-y-auto px-16 pb-24 [mask-image:linear-gradient(to_bottom,black_calc(100%-24px),transparent)]"
+      >
+        <Dialog.Description className="m-0 text-reading text-text-secondary">
+          {chat
+            ? 'Thrustq posts a short message to the channel when something happens. Everyone in the channel reads it.'
+            : 'Thrustq sends a signed request to this address when something happens. It acts with the visibility of the owner who made it.'}
+        </Dialog.Description>
         {!editing && (
           <div className="flex flex-col gap-6">
             <span className="text-small-medium text-text-secondary">Format</span>
@@ -318,10 +342,10 @@ function WebhookForm({
             }}
           />
         </Field>
-        <fieldset className="m-0 flex min-w-0 flex-col gap-8 border-0 p-0">
+        <fieldset className="m-0 flex min-w-0 flex-col gap-8 border-0 p-0 max-md:gap-32">
           <legend className="mb-6 p-0 text-small-medium text-text-secondary">Events</legend>
           {EVENT_GROUPS.map((group) => (
-            <fieldset key={group} className="m-0 flex min-w-0 flex-col gap-8 border-0 p-0">
+            <fieldset key={group} className="m-0 flex min-w-0 flex-col gap-8 border-0 p-0 max-md:gap-24">
               <legend className="mb-6 p-0 text-small text-text-tertiary">{group}</legend>
               {EVENT_CHOICES.filter((choice) => choice.group === group).map((choice) => (
                 <Checkbox
@@ -346,13 +370,18 @@ function WebhookForm({
             label="Send"
             options={SCOPE_OPTIONS}
             value={scope}
-            onValueChange={setScope}
+            onValueChange={(next) => {
+              showTeam.current = next === 'team';
+              setScope(next);
+            }}
             className="self-start"
           />
           {scope === 'team' && (
-            <Field label="Team">
-              <TeamSelect teams={teams} value={chosenTeam} onChange={setTeamId} disabled={busy} />
-            </Field>
+            <div ref={teamField}>
+              <Field label="Team">
+                <TeamSelect teams={teams} value={chosenTeam} onChange={setTeamId} disabled={busy} />
+              </Field>
+            </div>
           )}
         </div>
         {chat && (
@@ -369,11 +398,11 @@ function WebhookForm({
           {note}
         </p>
       )}
-      <div className="mt-24 flex items-center justify-end gap-8">
+      <div className="mt-12 flex shrink-0 items-center justify-end gap-8">
         <Button type="button" variant="secondary" onClick={onCancel} aria-disabled={busy}>
           Cancel
         </Button>
-        <Button type="submit" aria-disabled={busy} aria-busy={busy || undefined}>
+        <Button type="submit" variant="primary" aria-disabled={busy} aria-busy={busy || undefined}>
           {editing ? 'Save' : 'Create webhook'}
         </Button>
       </div>
@@ -427,11 +456,17 @@ function RotateStep({
           {note}
         </p>
       )}
-      <div className="mt-24 flex items-center justify-end gap-8">
+      <div className="mt-16 flex items-center justify-end gap-8">
         <Button type="button" variant="secondary" onClick={onCancel} aria-disabled={busy} autoFocus>
           Cancel
         </Button>
-        <Button type="button" onClick={() => void rotate()} aria-disabled={busy} aria-busy={busy || undefined}>
+        <Button
+          type="button"
+          variant="primary"
+          onClick={() => void rotate()}
+          aria-disabled={busy}
+          aria-busy={busy || undefined}
+        >
           Rotate secret
         </Button>
       </div>
@@ -474,9 +509,15 @@ function Reveal({ fresh, rotated, onDone }: { fresh: WebhookWithSecret; rotated:
           spellCheck={false}
           autoComplete="off"
           onFocus={(event) => event.currentTarget.select()}
-          className="h-input min-w-0 flex-1 rounded-6 border border-border-input bg-surface-raised px-8 font-mono text-small text-text-primary"
+          className={cx('h-input min-w-0 flex-1 px-8 font-mono max-md:h-44', textControlEdge, 'text-small')}
         />
-        <Button type="button" variant="secondary" icon={copied ? IconCheck : IconCopy} onClick={() => void copy()}>
+        <Button
+          type="button"
+          variant="secondary"
+          icon={copied ? IconCheck : IconCopy}
+          className="min-h-input max-md:h-44"
+          onClick={() => void copy()}
+        >
           {copied ? 'Copied' : 'Copy'}
         </Button>
       </div>
@@ -485,7 +526,7 @@ function Reveal({ fresh, rotated, onDone }: { fresh: WebhookWithSecret; rotated:
           Your browser blocked copying. Copy the secret above by hand.
         </p>
       )}
-      <div className="mt-24 flex justify-end">
+      <div className="mt-16 flex justify-end">
         <Button type="button" onClick={onDone}>
           Done
         </Button>

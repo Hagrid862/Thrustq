@@ -1,9 +1,9 @@
 'use client';
 
-import { IconRefresh } from '@tabler/icons-react';
 import { cycleLabel, type SyncRow } from '@thrustq/shared';
 import Link from 'next/link';
 import { useId } from 'react';
+import { cx } from '../lib/cx';
 import { type CycleGroups, cycleRange, groupCycles, todayOf } from '../lib/cycle/cycles';
 import { capacityUsed, type Velocity } from '../lib/cycle/history';
 import { useNow } from '../lib/issue/use-now';
@@ -14,7 +14,8 @@ import { useCyclePoints, useCyclesOf, useStoreStatus, useTeamOfPerson, useTeamVe
 import { useSyncIdentity, useSyncStatus } from '../lib/sync/provider';
 import { useViewerCycleProgress } from './cycle-header';
 import { EmptyState } from './empty-state';
-import { Icon } from './icon';
+import { listHeadClass } from './list-head';
+import { ProgressBar } from './progress-bar';
 import { ShellContent } from './shell-content';
 import { ShellHeader } from './shell-header';
 import { ShellNotFound } from './shell-not-found';
@@ -25,6 +26,17 @@ const SECTIONS: readonly { key: keyof CycleGroups; title: string }[] = [
   { key: 'upcoming', title: 'Upcoming' },
   { key: 'past', title: 'Past' },
 ];
+
+/**
+ * The columns from `md`: cycle, dates, progress, capacity, points. A group's heading and its rows share them; a phone
+ * row is the name and the dates, then the rest on a second line.
+ */
+const columns =
+  'grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-12 md:grid-cols-[minmax(0,1fr)_160px_200px_128px_80px]';
+
+/** The running cycle stands out as a card, like a card of the board; the others are rows. */
+const currentCard = 'rounded-12 bg-surface-raised py-16 shadow-control hover:bg-surface-chip-hover hover:shadow-raised';
+const plainRow = 'min-h-40 rounded-8 py-4 hover:bg-surface-hover max-md:py-8';
 
 /**
  * One cycle of the list: a link to its page with the name, the dates and the progress, done out of total, of the issues
@@ -65,38 +77,44 @@ function CycleRow({
   return (
     <Link
       href={routes.cycle(workspace, cycle.team_id, cycle.number)}
-      className="flex h-row max-md:h-44 items-center gap-12 rounded-6 pr-12 pl-16 text-body -outline-offset-2 transition-colors duration-(--motion-hover-out) ease-(--motion-hover-easing) hover:bg-surface-hover hover:duration-(--motion-hover-in)"
-    >
-      <span className="flex w-16 shrink-0 justify-center text-text-tertiary">
-        {current && <Icon as={IconRefresh} aria-hidden />}
-      </span>
-      <span className="sr-only">{name}</span>
-      <span aria-hidden className="min-w-0 truncate text-text-primary">
-        {label}
-      </span>
-      {number !== null && (
-        <span aria-hidden className="shrink-0 text-small text-text-tertiary">
-          {number}
-        </span>
+      className={cx(
+        columns,
+        'gap-y-4 border border-transparent px-16 text-body -outline-offset-2 transition-[color,background-color,box-shadow] duration-(--motion-hover-out) ease-(--motion-hover-easing) hover:duration-(--motion-hover-in)',
+        current ? currentCard : plainRow,
       )}
-      <span aria-hidden className="ml-auto shrink-0 text-small text-text-tertiary tabular-nums">
+    >
+      <span className="sr-only">{name}</span>
+      <span className="flex min-w-0 items-baseline gap-8">
+        <span aria-hidden className={cx('min-w-0 truncate text-text-primary', current && 'text-body-medium')}>
+          {label}
+        </span>
+        {number !== null && (
+          <span aria-hidden className="shrink-0 text-small text-text-tertiary">
+            {number}
+          </span>
+        )}
+      </span>
+      <span aria-hidden className="text-small text-text-secondary tabular-nums max-md:text-text-tertiary">
         {range}
       </span>
-      {capacity !== null && (
-        <span aria-hidden className="shrink-0 text-small text-text-tertiary tabular-nums max-md:hidden">
-          {capacity}
+      <span className="col-span-2 flex flex-wrap items-center gap-x-12 gap-y-4 md:contents">
+        <span className="flex items-center gap-8">
+          <ProgressBar done={progress.done} total={progress.total} className="w-64" />
+          <span aria-hidden className="text-small text-text-secondary tabular-nums">
+            {counted ? `${progress.done} of ${progress.total} done` : 'No issues'}
+          </span>
         </span>
-      )}
-      {counted && (
-        <span aria-hidden className="w-40 shrink-0 text-right text-small text-text-tertiary tabular-nums">
-          {projectProgressText(progress)}
+        <span aria-hidden className={cx('text-small text-text-tertiary tabular-nums', !capacity && 'max-md:hidden')}>
+          {/* A cycle that is over takes no capacity: its column stays clear. */}
+          {capacity ?? (over ? null : '–')}
         </span>
-      )}
-      {points && (
-        <span aria-hidden className="w-64 shrink-0 text-right text-small text-text-tertiary tabular-nums max-md:hidden">
-          {over ? points.done : projectProgressText(points)} pts
+        <span
+          aria-hidden
+          className={cx('text-small text-text-tertiary tabular-nums md:text-right', !points && 'max-md:hidden')}
+        >
+          {points ? `${over ? points.done : projectProgressText(points)} pts` : '–'}
         </span>
-      )}
+      </span>
     </Link>
   );
 }
@@ -117,15 +135,30 @@ type SectionsProps = {
 function CycleSections({ workspace, groups, today, velocity }: SectionsProps) {
   const headings = useId();
   return (
-    <div className="flex flex-col gap-16 py-8">
-      {velocity && <p className="m-0 pl-16 text-small text-text-secondary">{velocityText(velocity)}</p>}
+    <div className="flex flex-col gap-16 p-8">
+      {velocity && <VelocityTile velocity={velocity} />}
       {SECTIONS.map(({ key, title }) =>
         groups[key].length === 0 ? null : (
           <section key={key} aria-labelledby={`${headings}-${key}`} className="flex flex-col gap-2">
-            <h2 className="flex h-32 items-center gap-8 rounded-6 bg-surface-group-header pl-16 text-body-medium text-text-primary">
-              <span id={`${headings}-${key}`}>{title}</span>
-              <span className="text-small text-text-tertiary tabular-nums">{groups[key].length}</span>
-            </h2>
+            <div className={cx(listHeadClass, columns, 'rounded-8 border border-transparent px-16')}>
+              <h2 className="flex items-center gap-8 text-body-medium text-text-primary">
+                <span id={`${headings}-${key}`}>{title}</span>
+                <span className="text-small text-text-tertiary tabular-nums">{groups[key].length}</span>
+              </h2>
+              {/* Seen only: each row says these words itself. */}
+              <span aria-hidden className="max-md:hidden">
+                Dates
+              </span>
+              <span aria-hidden className="max-md:hidden">
+                Progress
+              </span>
+              <span aria-hidden className="max-md:hidden">
+                {key !== 'past' && 'Capacity'}
+              </span>
+              <span aria-hidden className="text-right max-md:hidden">
+                Points
+              </span>
+            </div>
             <ul className="m-0 flex list-none flex-col gap-2 p-0">
               {groups[key].map((cycle) => (
                 <li key={cycle.id}>
@@ -142,6 +175,26 @@ function CycleSections({ workspace, groups, today, velocity }: SectionsProps) {
           </section>
         ),
       )}
+    </div>
+  );
+}
+
+/** The team's velocity as a number with its words; a screen reader hears the one sentence. */
+function VelocityTile({ velocity }: { velocity: Velocity }) {
+  const { issues, cycles } = velocity;
+  return (
+    <div className="flex w-fit flex-col gap-2 rounded-12 border border-transparent bg-surface-raised px-16 py-12 shadow-control max-md:w-full">
+      <p className="sr-only">{velocityText(velocity)}</p>
+      <span aria-hidden className="text-small text-text-tertiary">
+        Velocity
+      </span>
+      <span aria-hidden className="flex flex-wrap items-baseline gap-x-6">
+        <span className="text-section text-text-primary tabular-nums">{issues}</span>
+        <span className="text-small text-text-secondary">
+          {issues === 1 ? 'issue' : 'issues'} per cycle, from{' '}
+          {cycles === 1 ? 'the last cycle' : `the last ${cycles} cycles`}
+        </span>
+      </span>
     </div>
   );
 }
@@ -185,7 +238,7 @@ export function CyclesView({ workspace, teamId }: Props) {
             <span className="flex min-w-0 items-baseline">
               <Link
                 href={routes.team(workspace, team.id)}
-                className="min-w-0 truncate rounded-4 text-text-tertiary outline-offset-2 hover:text-text-secondary max-md:-mx-6 max-md:-my-12 max-md:px-6 max-md:py-12"
+                className="-mx-4 -my-2 min-w-32 shrink-9999 truncate rounded-4 px-4 py-2 text-text-tertiary -outline-offset-2 hover:text-text-secondary max-md:-mx-6 max-md:-my-12 max-md:px-6 max-md:py-12"
               >
                 {team.name}
               </Link>

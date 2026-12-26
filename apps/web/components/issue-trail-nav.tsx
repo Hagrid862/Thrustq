@@ -63,7 +63,6 @@ export function IssueTrailNav({ workspace, issueId }: { workspace: string; issue
         icon={IconChevronUp}
         label="Previous issue"
         shortcut="issue.previous"
-        size="small"
         // 44 px on phones, so the hit area stays inside the screen.
         className="max-md:size-44"
         aria-disabled={previous ? undefined : true}
@@ -73,7 +72,6 @@ export function IssueTrailNav({ workspace, issueId }: { workspace: string; issue
         icon={IconChevronDown}
         label="Next issue"
         shortcut="issue.next"
-        size="small"
         className="max-md:size-44"
         aria-disabled={next ? undefined : true}
         onClick={() => press('Next issue', next)}

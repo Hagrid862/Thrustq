@@ -33,13 +33,15 @@ y 0  ┌──────────┬─────────────
 | Header card | 44 high (`size/header`), y 8–52 |
 | Gap | 8 |
 | Content card | y 60–974 (914 high) |
-| Both cards | radius 12, 1 px `border/default`, `surface/panel`; in light mode also `shadow/card-light` ([tokens](tokens.md#elevation)) |
+| Both cards | radius 12, `surface/panel`, `shadow/card`, whose 1 px ring is the edge (no visible border; [tokens](tokens.md#elevation)). The Figma frames still show the earlier border and light-only shadow |
 | Content card padding | 4 on all sides |
 | Group headers and rows | 32 and 36 high, radius 6, clipped; inset 4 from the card edge (1254 wide here) |
 
 **Sidebar contents, top to bottom:** workspace menu and the Create issue button (top row); "Search issues…" with a `/` keycap; Inbox with the unread count; My issues with the "new" marker count; Saved views; Team views; "Teams" with "+" for owners, each team with "Current cycle" and "Cycles" (when cycles are on), its Triage project and projects (lock icon for private); footer with "Invite people" for owners and the sync indicator, which shows only "Offline, changes will sync" or "Syncing…" and **nothing when everything is synced**. While the sidebar is out of sight (collapsed, or below 1024 px) the same indicator sits in the header card, right before the actions (#441); see [Sync indicator](#sync-indicator-441).
 
-**Header contents (project list view):** breadcrumb team / project, lock icon if private, progress (Should: "3/7" in `text/tertiary`, issues in Done out of all issues except the Canceled ones, which are neither done nor left to do; nothing while that total is 0; read as "3 of 7 issues done"); the List | Board switch right after the breadcrumb (12 px gap, left-aligned); a spacer; Filter (`filter/toggle`), [Display](components.md#display-options-694) and the more menu on the right (the build has Create issue there). No issue total: counts are on the status group headers. **My issues** adds a small "Mark all as seen" text button left of Filter, only while there are unseen assignments. The **Inbox** (`/{workspace}/inbox`, #436) has the title, a small "Mark all as read" text button on the right while something is unread, and one flat list of rows in the content card ([components](components.md#inbox-436)). When filters are set, a filter chip row (36) appears at the top of the content card, above the first group. A project's Issues | Overview links follow the breadcrumb; below 768 px the header has no room for them, so they get a second line with the header's actions at its end, and the breadcrumb and search keep the first. On a page without such links, the actions go to a second line below 768 px when they don't fit beside the whole title, so the title is not cut short; "New initiative" and "New document" are their icons there.
+**Header controls** are 28 px (`size/button`) on every page; 24 px is for controls inline in rows and cards. A page with a create action shows it as a primary button with a "+". Switches between pages ("Issues | Overview", "List | Timeline", "Archived | Trash", "Insights | Dashboard") are pill tabs right after the title (the current one filled with `surface/chip`), and the title is the same on both tabs ("Insights", "Initiatives"), so the tabs don't move. Team settings and project settings have a breadcrumb: "Team / Team settings", "Team / Project / Project settings" (the team leaves below 768 px). Buttons on a page or a section heading ("Add member", "New document", "New sub-initiative", the description's "Edit", "Save" and "Cancel", the Insights export and dashboard buttons) are 28 px too; the issue's header row and the toolbar row of the Trash stay 24. Settings pages have 32 px above a section heading and 8 px under it, the sentence under it is `type/body` in `text/secondary`, and the column is at most 760 (project settings as team settings).
+
+**Header contents (project list view):** breadcrumb team / project, lock icon if private, progress (Should: "3/7" in `text/tertiary`, issues in Done out of all issues except the Canceled ones, which are neither done nor left to do; nothing while that total is 0; read as "3 of 7 issues done"); the List | Board switch right after the breadcrumb (12 px gap, left-aligned); a spacer; Filter (`filter/toggle`), [Display](components.md#display-options-694) and the more menu on the right (the build has Create issue there). No issue total: counts are on the status group headers. **My issues** adds a small "Mark all as seen" text button left of Filter, only while there are unseen assignments. The **Inbox** (`/{workspace}/inbox`, #436) has the title, a small "Mark all as read" text button on the right while something is unread, and one flat list of rows in the content card ([components](components.md#inbox-436)). When filters are set, a filter chip row (36) appears at the top of the content card, above the first group. A project's Issues | Overview links follow the breadcrumb; below 768 px the header has no room for them, so they get a second line with the header's actions at its end, and the breadcrumb and search keep the first. On a page without such links, the actions go to a second line below 768 px when they don't fit beside the whole title, so the title is not cut short; "New initiative" and "New document" are their icons there. **Below 1280 px** the names win the room on a project's and a cycle's header: the progress (and a cycle's dates and "Current") are for screen readers only, and List | Board, Filter and Display are their icons (the accessible names and the filter count stay). No second header line.
 
 ## Sync indicator (#441)
 
@@ -49,7 +51,7 @@ One indicator, two places, never both. From 1024 px with the sidebar open it is 
 | --- | --- |
 | Texts | "Offline, changes will sync" (`icon/cloud-off`) and "Syncing…" (`icon/sync`, spins only without reduced motion). Nothing when synced. An error shows the offline line. Sync stopped until a reload: "Sync stopped. Reload the page." A change the server keeps refusing: see "A change that couldn't be sent" below. |
 | Look | `type/small`, `text/secondary`, 28 high (`size/sidebar-item`), 8 px side padding: the sidebar line moved, not a new component. |
-| Below 768 px | The icon alone (the 48 px phone header has no room for the words); the words stay in the DOM for a screen reader and as the `title`. "Sync stopped. Reload the page." is not drawn in the header: at every width where the sidebar is out of sight it is a line of its own under the header card. |
+| Below `xl` (header) | The icon alone (a narrower header keeps its room for the title and the actions); the words stay in the DOM for a screen reader and as the `title`. "Sync stopped. Reload the page." is not drawn in the header: at every width where the sidebar is out of sight it is a line of its own under the header card. |
 | Peek and overlay | While the collapsed sidebar peeks, or the overlay or drawer is open, both lines may be on the screen. |
 | First sync waiting | On a new device that is told to wait for its first sync, the content card says so over the loading state, at every width: "The server is busy. Your workspace will load here when it is your turn." (`icon/sync`, not spinning, `type/small`, `text/secondary`). It goes when the answer starts to arrive (#629). The indicator still says "Syncing…". |
 | A change that couldn't be sent | In place of the other texts: "Sync stopped. A change couldn’t be sent." (`icon/cloud-off`) and a small "Review change" button, in the sidebar footer and, where the sidebar is out of sight, as a line of its own under the header card (#678). |
@@ -95,8 +97,8 @@ The sidebar lists the person's favorite issues, projects, saved views and cycles
 | **≥ 1920** | Nothing scales up. Issue view text column max 760 + properties 280. Board columns fixed at 300 and scroll sideways. |
 | **≥ 1280** | Shell C as above. Sidebar 240, resizable 200–320. Header card 44, content card, 8 px margins and gap. |
 | **1024–1279** | Same layout, sidebar 220 by default. |
-| **768–1023** | Sidebar hidden by default; opens as an overlay at **level 3**: `surface/overlay`, `border/strong` and the level-3 shadow. Cards get 8 px margins on all sides. |
-| **< 768 (phone)** | Full-bleed: no card radius or border, no margins. Header 48 with a menu button; the sidebar is a drawer (85 % wide, max 320) floating 8 px from the edges with `radius/12`. Rows 44 for touch. **List only, no board** on a touch screen (`pointer: coarse`). A narrow window with a mouse or trackpad (`pointer: fine`), which is a laptop at 200 % or 400 % browser zoom (640 and 320 CSS px), is not a phone: it keeps the board and the List / Board switch, icons only (44 px hit area, like every control below 768). Below 480 the switch leaves the header for "Layout" in the [Display panel](components.md#display-options-694), and below 768 "Mark all as seen" is its icon (`icon/mark-all`), so the page title keeps its room. Light edits only: status and comments (D-N3). |
+| **768–1023** | Sidebar hidden by default; opens as an overlay at **level 3**: `surface/overlay` and `shadow/overlay`. Cards get 8 px margins on all sides. |
+| **< 768 (phone)** | Full-bleed: no card radius or shadow, no margins. Header 48 with a menu button; the sidebar is a drawer (85 % wide, max 320) floating 8 px from the edges with `radius/12`. Rows at least 44 for touch (issue and inbox rows 56, on two lines). **List only, no board** on a touch screen (`pointer: coarse`). A narrow window with a mouse or trackpad (`pointer: fine`), which is a laptop at 200 % or 400 % browser zoom (640 and 320 CSS px), is not a phone: it keeps the board and the List / Board switch, icons only (44 px hit area, like every control below 768). Below 480 the switch leaves the header for "Layout" in the [Display panel](components.md#display-options-694), and below 768 "Mark all as seen" is its icon (`icon/mark-all`), so the page title keeps its room. Light edits only: status and comments (D-N3). |
 | **Collapsed sidebar** (any width ≥ 768) | Width 0, peek on hover of the left 8 px, `⌘\` to toggle. |
 
 ## Navigation per platform
@@ -122,20 +124,27 @@ Consistent with [platform differences](../product/platform-differences.md).
 | Status | 14 | Icon |
 | Title | fills | `type/body`, truncates with an ellipsis |
 | Labels | up to 2 chips + overflow chip (`+n`) | Hidden first when space runs out |
-| Project | 72 | My issues only: `type/small`, `text/tertiary` |
+| Project | 112 (72 below 1280) | My issues only: `type/small`, `text/tertiary` |
 | Assignee | 18 | Avatar. Hidden in My issues (always you) |
 | Date | 64 (`size/col-date`), right-aligned | `type/small`, `text/tertiary` |
 
 Selected: `surface/selected` + 1 px `accent/focus` inner outline following the radius. Hover: `surface/hover`. A new assignment (My issues) has a 6 px dot in the left padding, before the priority.
 
+Below 768 px a row is 56 high with two lines: priority, ID, status and title, then assignee, project, due date, estimate, cycle, labels and dates, as far as they are shown and fit.
+
 Groups are listed active work first (In Progress, In Review, Todo, Backlog, Done, Canceled); Done and Canceled start collapsed.
+
+## Content inset
+
+Inside the content card (4 px padding) every list row, group band and bar above a list has 16 px inside, so content starts 21 px from the card's edge (20 on phones) and a row's hover box 5. Surfaces (dashboard cards) start at 21 too and have 16 px inside. Documents, templates, search results and the timeline group their rows under the issue list's group band.
 
 ## Max widths
 
 | Element | Width |
 | --- | --- |
-| Issue view text column (title, description, comments, Activity) | max 760 |
-| Issue view properties column | 280, split off by a 1 px divider (not another card), with 20 px on each side of the divider |
-| Board column | 300, fixed; columns are plain lanes, only issue cards are raised |
+| Issue view text column (title, description, comments, Activity) | max 760; 24 from the left edge of the content card, centred in the space beside the properties from 1536 px |
+| Issue view properties column | 280; from 1024 px a card (`surface/raised`, `shadow/card`, `radius/8`, 8 px padding), not split off by a divider, docked 24 from the top and the right edge of the content card |
+| Team settings, project overview, initiative page | max 760, from the left |
+| Board column | 300, fixed; columns are plain lanes, only issue cards are raised (`shadow/card`) |
 | Command menu | 640, top at 18 % of the window |
 | Toast | 360, bottom right, 16 from the card edge |

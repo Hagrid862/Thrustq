@@ -134,6 +134,6 @@ describe('the triage queue (#708)', () => {
 
   it('says so when nothing waits', () => {
     setup([]);
-    expect(screen.getByText('Nothing to triage.')).toBeDefined();
+    expect(screen.getByText(/^Nothing to triage\./)).toBeDefined();
   });
 });

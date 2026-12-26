@@ -11,6 +11,7 @@ import { useNow } from '../lib/issue/use-now';
 import { uuid7 } from '../lib/local-db/uuid7';
 import { useIssue, useRow } from '../lib/store';
 import { isSnoozed } from '../lib/triage/model';
+import { useReturnFocus } from '../lib/use-return-focus';
 import { Button } from './button';
 import { useOpenCommandStep } from './command-menu-provider';
 import { Field } from './field';
@@ -46,7 +47,8 @@ export function TriageActions({ issueId, className }: { issueId: string; classNa
       { issue_id: issueId, until: until?.toISOString() ?? null },
       until === null ? `${name} is back in triage` : `Snoozed ${name}`,
     );
-  const button = 'shrink-0';
+  // A phone has room for the four words and no icons.
+  const button = 'shrink-0 max-md:px-8 max-md:[&>svg]:hidden';
 
   return (
     // biome-ignore lint/a11y/useSemanticElements: a named group of buttons, not a form control group (a `fieldset`).
@@ -64,6 +66,7 @@ export function TriageActions({ issueId, className }: { issueId: string; classNa
       </Button>
       <Button
         size="small"
+        variant="text"
         className={button}
         data-triage="duplicate"
         aria-keyshortcuts="2"
@@ -75,6 +78,7 @@ export function TriageActions({ issueId, className }: { issueId: string; classNa
       </Button>
       <Button
         size="small"
+        variant="text"
         className={button}
         data-triage="decline"
         aria-keyshortcuts="3"
@@ -86,7 +90,9 @@ export function TriageActions({ issueId, className }: { issueId: string; classNa
       </Button>
       <Button
         size="small"
-        className={button}
+        variant="text"
+        // As wide as "Snoozed", so a snoozed row's buttons stay in line with the others.
+        className={cx(button, 'md:min-w-92')}
         data-triage="snooze"
         aria-keyshortcuts="H"
         disabled={!canEdit}
@@ -134,6 +140,7 @@ function DeclineDialog({
   onClose: () => void;
   onDecline: (reason: string) => Promise<boolean>;
 }) {
+  const returnFocus = useReturnFocus(true);
   const [reason, setReason] = useState('');
   const [pending, setPending] = useState(false);
   const submit = async (event?: FormEvent) => {
@@ -150,10 +157,11 @@ function DeclineDialog({
         <Dialog.Backdrop className={scrimClass} />
         <Dialog.Popup
           aria-modal="true"
+          finalFocus={returnFocus}
           className={cx(
             levelThree,
             modalMotion,
-            'fixed top-1/2 left-1/2 z-50 w-400 max-w-[calc(100vw-var(--space-16))] -translate-1/2 rounded-12 p-24',
+            'fixed top-1/2 left-1/2 z-50 w-400 max-w-[calc(100vw-var(--space-16))] -translate-1/2 rounded-12 p-16',
             'max-h-[calc(100dvh-var(--space-16))] overflow-y-auto wrap-anywhere',
           )}
         >
@@ -173,7 +181,7 @@ function DeclineDialog({
               <Button variant="secondary" onClick={onClose}>
                 Cancel
               </Button>
-              <Button type="submit" variant="primary" aria-disabled={pending || undefined} aria-busy={pending}>
+              <Button type="submit" variant="danger" aria-disabled={pending || undefined} aria-busy={pending}>
                 Decline
               </Button>
             </div>

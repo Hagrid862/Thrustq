@@ -46,9 +46,3 @@ export function timeLabel(at: Date, now: Date = new Date()): string {
         : (at.getFullYear() === now.getFullYear() ? day : dayWithYear).format(at);
   return `${date}, ${clock.format(at)}`;
 }
-
-/** The value of an `<input type="datetime-local">` for a moment, and back. */
-export function toLocalInput(at: Date): string {
-  const two = (value: number) => String(value).padStart(2, '0');
-  return `${at.getFullYear()}-${two(at.getMonth() + 1)}-${two(at.getDate())}T${two(at.getHours())}:${two(at.getMinutes())}`;
-}

@@ -13,7 +13,7 @@ export type ButtonSize = 'default' | 'small';
 
 /** Shared by `Button` and `IconButton`: shape, hover motion (0 ms in, 120 ms out) and disabled handling. */
 export const buttonBase =
-  'inline-flex shrink-0 select-none items-center justify-center whitespace-nowrap rounded-6 text-body-medium transition-colors duration-(--motion-hover-out) ease-(--motion-hover-easing) hover:duration-(--motion-hover-in)';
+  'inline-flex shrink-0 select-none items-center justify-center whitespace-nowrap rounded-8 text-body-medium transition-colors duration-(--motion-hover-out) ease-(--motion-hover-easing) hover:duration-(--motion-hover-in)';
 
 /** Fills and label colors per variant, enabled and disabled. */
 export const buttonTones = {
@@ -22,11 +22,12 @@ export const buttonTones = {
     disabled: 'bg-surface-hover text-text-disabled',
   },
   secondary: {
-    enabled: 'border border-border-strong text-text-primary hover:bg-surface-hover active:bg-border-default',
-    disabled: 'border border-border-default text-text-disabled',
+    enabled:
+      'border border-transparent bg-surface-control text-text-primary shadow-control hover:bg-surface-control-hover active:bg-surface-control-hover active:shadow-none',
+    disabled: 'border border-transparent bg-surface-chip text-text-disabled',
   },
   text: {
-    enabled: 'text-text-secondary hover:bg-surface-hover active:bg-border-default',
+    enabled: 'text-text-secondary hover:bg-surface-hover active:bg-surface-overlay-pressed',
     disabled: 'text-text-disabled',
   },
   danger: {
@@ -34,7 +35,7 @@ export const buttonTones = {
     disabled: 'bg-surface-hover text-text-disabled',
   },
   'danger-text': {
-    enabled: 'text-danger-text hover:bg-surface-overlay-hover active:bg-surface-overlay-pressed',
+    enabled: 'text-danger-text hover:bg-surface-hover active:bg-surface-overlay-pressed',
     disabled: 'text-text-disabled',
   },
 } as const satisfies Record<ButtonVariant, { enabled: string; disabled: string }>;

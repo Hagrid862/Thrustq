@@ -17,6 +17,7 @@ import { IssueStatusIcon } from './issue-status-icon';
 import { LabelChip } from './label-chip';
 import { MoreChip } from './more-chip';
 import { PriorityIcon } from './priority-icon';
+import { PRIORITY_TINT } from './priority-wash';
 import { CommentsDetail, CycleDetail, DateDetail, DueDateDetail, EstimateDetail, SubIssuesDetail } from './row-details';
 import { SlaBadge } from './sla-badge';
 
@@ -28,7 +29,10 @@ type Props = {
   properties?: VisibleProperties;
   /** The workspace slug of the address: the card's link. The ID's prefix is the issue's own project's. */
   workspace: string;
-  /** Keyboard selection (#191): `surface/selected` and the inner `accent/focus` outline, and the card's pickers. */
+  /**
+   * Keyboard selection (#191): the inner `accent/focus` outline and the card's pickers. A card keeps its priority wash;
+   * without one it takes `surface/selected`.
+   */
   selected?: boolean;
   /** Bulk edit (#453): one of the marked cards, `surface/selected` and a bar on its left edge. */
   marked?: boolean;
@@ -55,7 +59,7 @@ function CardLabels({ issueId }: { issueId: string }) {
   const hidden = labels.length - SHOWN_LABELS;
   return (
     // One line that clips: what doesn't fit is not shown.
-    <div className="flex h-20 items-center gap-6 overflow-hidden">
+    <div className="flex h-20 items-center gap-6 overflow-hidden *:border-transparent! *:bg-text-primary/7">
       {labels.slice(0, SHOWN_LABELS).map((label) => (
         <LabelChip key={label.id} color={label.color}>
           {label.name}
@@ -131,8 +135,8 @@ const BOARD_PROPERTIES = visibleProperties(DEFAULT_DISPLAY_OPTIONS, {
 });
 
 /**
- * `board/card` (components.md, #111): priority, ID and assignee, the title and at most two rows under it, the due
- * date, sub-issue and comment counts, then up to two labels. 284 px wide, `surface/raised` with a `border/default` edge.
+ * `board/card` (components.md, #111): the title first, then at most two rows under it, the due date, sub-issue and
+ * comment counts and up to two labels, and at the bottom priority, ID and assignee. 284 px wide, `surface/raised` with `shadow/card` and no visible border.
  * The title is the card's link, stretched over the whole card (to the issue's UUID until the server has numbered it, like
  * the list row), so drag (#192) and keyboard selection (#191) can take the card as one target. It reads its own issue,
  * so a change to one issue re-renders one card.
@@ -163,19 +167,29 @@ export const BoardCard = memo(function BoardCard({
       ref={card}
       data-issue-id={issueId}
       className={cx(
-        'group/card relative flex w-full flex-col gap-8 rounded-8 border p-12',
+        'group/card relative flex w-full flex-col gap-8 rounded-12 border bg-origin-border p-16',
         drag === 'ghost' && 'border-dashed border-border-strong',
-        drag === 'dragging' && 'border-border-strong bg-surface-overlay shadow-overlay',
+        drag === 'dragging' && 'border-transparent bg-surface-overlay shadow-overlay',
         drag === 'lifted' &&
-          'border-border-strong bg-surface-overlay shadow-overlay outline-1 -outline-offset-1 outline-accent-focus',
+          'border-transparent bg-surface-overlay shadow-raised outline-1 -outline-offset-1 outline-accent-focus forced-colors:outline-2 forced-colors:-outline-offset-3 forced-colors:outline-[Highlight]',
         !drag &&
-          'transition-colors duration-(--motion-hover-out) ease-(--motion-hover-easing) hover:duration-(--motion-hover-in)',
+          'transition-[color,background-color,box-shadow] duration-(--motion-hover-out) ease-(--motion-hover-easing) hover:duration-(--motion-hover-in)',
         !drag &&
           (selected
-            ? 'border-border-default bg-surface-selected outline-1 -outline-offset-1 outline-accent-focus'
+            ? cx(
+                'border-transparent shadow-control outline-1 -outline-offset-1 outline-accent-focus forced-colors:outline-2 forced-colors:-outline-offset-3 forced-colors:outline-[Highlight]',
+                // A priority's wash stays, over the card's own surface: over the selected fill the small grey text would
+                // be under 4.5:1. A card without one, and a marked card, take the fill.
+                marked || issue.priority === 'none'
+                  ? 'bg-surface-selected'
+                  : cx('bg-surface-raised', PRIORITY_TINT[issue.priority]),
+              )
             : marked
-              ? 'border-border-default bg-surface-selected'
-              : 'border-border-default bg-surface-raised hover:border-border-strong hover:bg-surface-chip-hover'),
+              ? 'border-transparent bg-surface-selected shadow-control'
+              : cx(
+                  'border-transparent bg-surface-raised shadow-control hover:bg-surface-chip-hover hover:shadow-raised',
+                  PRIORITY_TINT[issue.priority],
+                )),
       )}
     >
       {marked && !drag && (
@@ -183,12 +197,24 @@ export const BoardCard = memo(function BoardCard({
         <span
           aria-hidden
           data-marked-bar=""
-          className="pointer-events-none absolute inset-y-8 left-4 w-2 rounded-full bg-accent-focus"
+          className="pointer-events-none absolute inset-y-8 left-4 w-2 rounded-full bg-accent-focus forced-colors:bg-[Highlight]"
         />
       )}
       {/* The ghost keeps the card's size and nothing else: hidden, it is not read and not focusable either. */}
       <div className={cx('flex flex-col gap-8', drag === 'ghost' && 'invisible')}>
-        <div className="flex h-18 items-center gap-8">
+        <Link
+          // The browser's own link drag would take the gesture from the board's drag (#192).
+          draggable={false}
+          // The card is the board's one tab stop (`useSelection`), and `Enter` on it opens the link.
+          tabIndex={-1}
+          href={routes.issue(workspace, hasIssueNumber(issue) ? key : issue.id)}
+          className="line-clamp-2 break-words text-body-medium text-text-primary outline-none after:absolute after:inset-0 after:content-['']"
+        >
+          {issue.title}
+        </Link>
+        <CardDetails issue={issue} properties={properties} />
+        {properties.labels && <CardLabels issueId={issueId} />}
+        <div className="mt-4 flex h-18 items-center gap-8">
           {properties.priority && <PriorityIcon priority={issue.priority} className="shrink-0" />}
           {properties.status && <IssueStatusIcon issue={issue} />}
           <span className="min-w-0 flex-1 truncate text-small text-text-tertiary tabular-nums">
@@ -197,18 +223,6 @@ export const BoardCard = memo(function BoardCard({
           {blocked && <BlockedMark />}
           {properties.assignee && assignee && <Avatar name={personLabel(assignee)} userId={assignee.id} size={18} />}
         </div>
-        <Link
-          // The browser's own link drag would take the gesture from the board's drag (#192).
-          draggable={false}
-          // The card is the board's one tab stop (`useSelection`), and `Enter` on it opens the link.
-          tabIndex={-1}
-          href={routes.issue(workspace, hasIssueNumber(issue) ? key : issue.id)}
-          className="line-clamp-2 break-words text-body text-text-primary outline-none after:absolute after:inset-0 after:content-['']"
-        >
-          {issue.title}
-        </Link>
-        <CardDetails issue={issue} properties={properties} />
-        {properties.labels && <CardLabels issueId={issueId} />}
       </div>
       {selected && onPicker && (
         <CardPickers

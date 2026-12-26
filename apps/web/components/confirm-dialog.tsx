@@ -133,7 +133,8 @@ export function ConfirmDialog({
     >
       {trigger && <Parts.Trigger render={trigger} />}
       <Parts.Portal>
-        <Parts.Backdrop className={scrimClass} />
+        {/* `forceRender`: opened over a drawer or another dialog, it still dims what is under it. */}
+        <Parts.Backdrop forceRender className={scrimClass} />
         <Parts.Popup
           // Base UI makes the rest of the page inert but leaves `aria-modal` out; accessibility.md asks for it.
           aria-modal="true"
@@ -142,7 +143,7 @@ export function ConfirmDialog({
           className={cx(
             levelThree,
             modalMotion,
-            'fixed top-1/2 left-1/2 z-50 w-400 max-w-[calc(100vw-var(--space-16))] -translate-1/2 rounded-12 p-24',
+            'fixed top-1/2 left-1/2 z-50 w-400 max-w-[calc(100vw-var(--space-16))] -translate-1/2 rounded-12 p-16',
             // A long name wraps, and what is taller than the window scrolls, so both buttons stay reachable.
             'max-h-[calc(100dvh-var(--space-16))] overflow-y-auto wrap-anywhere',
           )}
@@ -151,27 +152,30 @@ export function ConfirmDialog({
           <Parts.Description render={<div />} className="mt-8 text-reading text-text-secondary">
             {children}
           </Parts.Description>
-          <div className="mt-24 flex flex-wrap items-center justify-end gap-x-8 gap-y-20">
-            {unavailable && (
-              <p id={noteId} className="mr-auto text-small text-text-tertiary">
-                {unavailable}
-              </p>
-            )}
-            <Button ref={cancelRef} variant="secondary" aria-disabled={pending || undefined} onClick={cancel}>
-              Cancel
-            </Button>
-            <Button
-              ref={confirmRef}
-              className="max-w-full"
-              variant={danger ? 'danger' : 'primary'}
-              aria-disabled={pending || unavailable ? true : undefined}
-              aria-busy={pending || undefined}
-              aria-describedby={unavailable ? noteId : undefined}
-              onClick={confirm}
-            >
-              {/* A verb with a long name in it is cut short; the title above says it in full. */}
-              <span className="min-w-0 truncate">{confirmLabel}</span>
-            </Button>
+          {/* Why the action is off, on a line of its own: beside the buttons it would be squeezed. */}
+          {unavailable && (
+            <p id={noteId} className="mt-12 text-small text-text-tertiary">
+              {unavailable}
+            </p>
+          )}
+          <div className="mt-16 flex justify-end">
+            <div className="flex max-w-full flex-wrap items-center justify-end gap-x-8 gap-y-20">
+              <Button ref={cancelRef} variant="secondary" aria-disabled={pending || undefined} onClick={cancel}>
+                Cancel
+              </Button>
+              <Button
+                ref={confirmRef}
+                className="max-w-full"
+                variant={danger ? 'danger' : 'primary'}
+                aria-disabled={pending || unavailable ? true : undefined}
+                aria-busy={pending || undefined}
+                aria-describedby={unavailable ? noteId : undefined}
+                onClick={confirm}
+              >
+                {/* A verb with a long name in it is cut short; the title above says it in full. */}
+                <span className="min-w-0 truncate">{confirmLabel}</span>
+              </Button>
+            </div>
           </div>
         </Parts.Popup>
       </Parts.Portal>

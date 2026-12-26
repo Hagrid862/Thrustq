@@ -6,6 +6,7 @@ import { ISSUE, SECURITY_ISSUE } from '../lib/store/issue-fixture';
 import { ANA, BEN } from '../lib/store/sidebar-fixture';
 import { CommentComposer } from './comment-composer';
 import { IssueComment } from './issue-comment';
+import { pickCommentAction } from './issue-comment-testing';
 import { IssueDescription } from './issue-description';
 import { renderPicker } from './issue-picker-testing';
 
@@ -88,7 +89,7 @@ describe('the @ picker on an issue', () => {
       ),
       { issueId: SECURITY_ISSUE },
     );
-    await comment.user.click(screen.getByRole('button', { name: /edit/i }));
+    await pickCommentAction(comment.user, screen.getByRole('article'), 'Edit comment');
     await comment.user.type(await screen.findByRole('textbox', { name: 'Edit comment' }), ' @');
     expect(names()).toEqual(['Ana', 'Ben']);
   });

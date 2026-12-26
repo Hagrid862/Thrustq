@@ -10,6 +10,7 @@ import {
   selectUnreadInboxCount,
 } from '../store/inbox';
 import type { InboxFilters } from './filters';
+import { type InboxSection, inboxSection } from './sections';
 
 /** The longest delay a timer takes; a longer snooze is waited for in several steps. */
 const MAX_DELAY = 2 ** 31 - 1;
@@ -45,6 +46,23 @@ export function useInboxIds(userId: string | null | undefined, filters?: InboxFi
   const now = useInboxClock(userId);
   const key = `inbox:${userId}:${now}:${filters ? JSON.stringify(filters) : ''}`;
   return useQuery(key, (query) => (userId ? selectInboxIds(query, userId, now, filters) : []));
+}
+
+/** The date group of each of `useInboxIds`'s rows, in the same order. */
+export function useInboxSections(userId: string | null | undefined, filters?: InboxFilters): InboxSection[] {
+  const now = useInboxClock(userId);
+  // A new day moves "Today" to "Yesterday", also while nothing else changes.
+  const today = new Date().toDateString();
+  const key = `inbox-sections:${userId}:${now}:${today}:${filters ? JSON.stringify(filters) : ''}`;
+  return useQuery(key, (query) => {
+    if (!userId) return [];
+    const at = new Date();
+    return selectInboxIds(query, userId, now, filters).map((id) => {
+      const row = query.peek('notification', id);
+      const until = row?.snoozed_until;
+      return inboxSection(until && until <= now ? until : (row?.created_at ?? now), at);
+    });
+  });
 }
 
 const NO_OPTIONS: InboxFilterOptions = { from: [], team: [], project: [] };

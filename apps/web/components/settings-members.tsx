@@ -37,7 +37,7 @@ export function AddMemberButton({
   if (unavailable) {
     return (
       <Tooltip label={unavailable}>
-        <Button size="small" icon={IconPlus} aria-disabled aria-haspopup="listbox">
+        <Button icon={IconPlus} aria-disabled aria-haspopup="listbox">
           Add member
         </Button>
       </Tooltip>
@@ -52,11 +52,7 @@ export function AddMemberButton({
       onValueChange={(value) => {
         if (value) onAdd(value);
       }}
-      trigger={
-        <Button size="small" icon={IconPlus}>
-          Add member
-        </Button>
-      }
+      trigger={<Button icon={IconPlus}>Add member</Button>}
     />
   );
 }
@@ -84,7 +80,7 @@ export function SettingsMemberRow({
   const named = Boolean(user.name?.trim());
 
   return (
-    <li data-row={user.id} className="flex h-44 items-center gap-12 rounded-6 pr-8 pl-12 hover:bg-surface-hover">
+    <li data-row={user.id} className="flex h-44 items-center gap-12 rounded-8 px-16 hover:bg-surface-hover">
       <Avatar name={name} userId={user.id} size={18} />
       {/* A phone has no room for both on one line: the address goes under the name. */}
       <div className="flex min-w-0 flex-1 items-baseline gap-8 max-md:flex-wrap max-md:gap-y-0">

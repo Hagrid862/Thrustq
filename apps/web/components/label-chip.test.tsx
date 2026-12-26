@@ -15,7 +15,7 @@ describe('LabelChip', () => {
     );
     const chip = screen.getByTestId('chip');
     expect(chip.textContent).toBe('Bug');
-    expect(chip.classList.contains('border-border-strong')).toBe(true);
+    expect(chip.classList.contains('bg-surface-chip')).toBe(true);
     const dot = chip.querySelector('[aria-hidden]');
     expect(dot?.classList.contains(`bg-label-${color}`)).toBe(true);
   });

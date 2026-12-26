@@ -1,7 +1,9 @@
 'use client';
 
+import { IconBug, IconChevronDown } from '@tabler/icons-react';
 import type { SentryIntegration } from '@thrustq/shared';
 import { type FormEvent, useEffect, useState } from 'react';
+import { cx } from '../lib/cx';
 import { githubTrouble } from '../lib/git/github';
 import { disconnectSentry, readSentry, saveSentry } from '../lib/git/sentry';
 import { copyWithToast } from '../lib/issue/copy';
@@ -11,8 +13,11 @@ import { toast } from '../lib/toast';
 import { whenText } from '../lib/webhook/webhooks';
 import { Button } from './button';
 import { ConfirmDialog } from './confirm-dialog';
-import { Field, useFieldControl } from './field';
-import { TextInput, textControlEdge } from './text-input';
+import { Field } from './field';
+import { IntegrationHeading, integrationCard } from './integration-card';
+import { Picker } from './picker';
+import { SettingRow } from './setting-row';
+import { TextInput } from './text-input';
 
 const GUIDE_URL = 'https://github.com/Hagrid862/Thrustq/blob/dev/docs/guides/sentry.md';
 
@@ -38,9 +43,16 @@ export function SentryConnection() {
   }, [attempt]);
 
   return (
-    <section aria-label="Sentry" className="flex flex-col items-start gap-12">
-      <h2 className="m-0 text-small-medium text-text-secondary">Sentry</h2>
-      <p className="m-0 max-w-560 text-reading text-text-secondary">
+    <section aria-label="Sentry" className={cx(integrationCard, 'flex flex-col items-start gap-12')}>
+      <IntegrationHeading
+        icon={IconBug}
+        name="Sentry"
+        status={
+          state.status === 'ready' &&
+          (state.integration ? (state.integration.paused ? 'Paused' : 'Connected') : 'Not connected')
+        }
+      />
+      <p className="m-0 max-w-560 text-body text-text-secondary">
         A Sentry alert makes an issue, once for each Sentry issue.{' '}
         <a
           href={GUIDE_URL}
@@ -126,7 +138,7 @@ function SentryForm({
   };
 
   return (
-    <form noValidate onSubmit={submit} className="flex w-full flex-col items-start gap-12">
+    <form noValidate onSubmit={submit} className="flex w-full flex-col items-stretch gap-12">
       {integration?.paused && (
         <p role="alert" className="m-0 max-w-560 text-small text-danger-text">
           Deliveries from Sentry are refused: the owner who entered the client secret is no longer an owner. Enter a new
@@ -142,6 +154,7 @@ function SentryForm({
             type="button"
             variant="secondary"
             aria-label="Copy Sentry webhook URL"
+            className="min-h-input max-md:h-44"
             onClick={() => void copyWithToast(integration.webhookUrl, 'Webhook URL copied')}
           >
             Copy
@@ -153,8 +166,8 @@ function SentryForm({
           The project chosen for Sentry is archived or gone, so no issues are made. Choose another one.
         </p>
       )}
-      <Field label="Make issues in" className="w-full max-w-480">
-        <ProjectSelect
+      <SettingRow label="Make issues in">
+        <ProjectPicker
           options={projects.map((project) => ({
             id: project.id,
             name: `${teams.find((team) => team.id === project.team_id)?.name ?? ''} · ${project.name}`,
@@ -162,7 +175,7 @@ function SentryForm({
           value={projectId}
           onChange={setChosen}
         />
-      </Field>
+      </SettingRow>
       <Field
         label="Client secret"
         hint={
@@ -171,7 +184,7 @@ function SentryForm({
             : 'From the internal integration in Sentry. Nothing is accepted without it.'
         }
         error={problem}
-        className="w-full max-w-480"
+        className="w-full"
       >
         <TextInput
           type="password"
@@ -192,7 +205,7 @@ function SentryForm({
         </p>
       )}
       <div className="flex flex-wrap items-center gap-8">
-        <Button type="submit" variant="secondary" size="small" aria-disabled={busy || undefined}>
+        <Button type="submit" variant="secondary" aria-disabled={busy || undefined}>
           {integration ? 'Save Sentry settings' : 'Connect Sentry'}
         </Button>
         {integration && (
@@ -201,11 +214,7 @@ function SentryForm({
             title="Disconnect Sentry?"
             confirmLabel="Disconnect"
             onConfirm={disconnect}
-            trigger={
-              <Button variant="danger-text" size="small">
-                Disconnect Sentry
-              </Button>
-            }
+            trigger={<Button variant="danger-text">Disconnect Sentry</Button>}
           >
             Alerts are refused from now on. Issues already made stay.
           </ConfirmDialog>
@@ -215,7 +224,7 @@ function SentryForm({
   );
 }
 
-function ProjectSelect({
+function ProjectPicker({
   options,
   value,
   onChange,
@@ -224,24 +233,22 @@ function ProjectSelect({
   value: string;
   onChange: (id: string) => void;
 }) {
-  const control = useFieldControl({});
+  const chosen = options.find((option) => option.id === value)?.name ?? 'Choose a project';
   return (
-    <select
-      {...control}
+    <Picker
+      label="Make issues in"
+      placeholder="Find a project…"
+      items={options.map((option) => ({ value: option.id, label: option.name }))}
       value={value}
-      onChange={(event) => onChange(event.target.value)}
-      className={`h-input w-full min-w-0 cursor-pointer px-8 ${textControlEdge}`}
-    >
-      {value === '' && (
-        <option value="" disabled>
-          Choose a project
-        </option>
-      )}
-      {options.map((option) => (
-        <option key={option.id} value={option.id}>
-          {option.name}
-        </option>
-      ))}
-    </select>
+      onValueChange={(next) => {
+        if (next !== null) onChange(next);
+      }}
+      trigger={
+        <Button variant="text" aria-label={`Make issues in: ${chosen}`} className="-mr-8 min-w-0">
+          <span className="truncate">{chosen}</span>
+          <IconChevronDown aria-hidden size={14} />
+        </Button>
+      }
+    />
   );
 }

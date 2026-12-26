@@ -1,8 +1,10 @@
 'use client';
 
+import { IconX } from '@tabler/icons-react';
 import type { ReactNode } from 'react';
 import { cx } from '../lib/cx';
 import { Button } from './button';
+import { levelThree } from './overlay';
 
 type Props = {
   /** How many issues are selected (bulk edit, #453). The bar is not drawn for none. */
@@ -29,13 +31,14 @@ export function BulkBar({ count, onClear, actions, className }: Props) {
     <div
       data-bulk-bar
       className={cx(
-        'fixed bottom-16 left-1/2 z-20 flex -translate-x-1/2 items-center gap-12 rounded-8 border border-border-strong bg-surface-overlay py-6 pr-6 pl-12 text-body text-text-primary shadow-overlay',
+        levelThree,
+        'fixed bottom-16 left-1/2 z-20 flex -translate-x-1/2 items-center gap-12 rounded-12 py-6 pr-6 pl-12 text-body text-text-primary',
         className,
       )}
     >
       <span className="whitespace-nowrap tabular-nums">{count} selected</span>
       {actions}
-      <Button variant="text" size="small" shortcut="close" onClick={onClear}>
+      <Button variant="text" size="small" icon={IconX} shortcut="close" onClick={onClear}>
         Clear selection
       </Button>
     </div>

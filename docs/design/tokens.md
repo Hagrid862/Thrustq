@@ -2,11 +2,13 @@
 
 > Issue: [#14 Design tokens](https://github.com/Hagrid862/Thrustq/issues/14) · Figma: [Thrustq](https://www.figma.com/design/bCBodUacDyUvydVExG1ekZ/Thrustq), page "Design system", sections 02–05 and 07
 >
-> **Figma is the visual source; this doc is the written spec.** Names match the Figma variables (`Thrustq / colors`, `Thrustq / dimensions`) and text styles exactly. Contrast ratios are WCAG 2.x, computed by script on 2026-12-06 (new tokens on 2026-12-07).
+> **Figma is the visual source; this doc is the written spec.** Names match the Figma variables (`Thrustq / colors`, `Thrustq / dimensions`) and text styles exactly. Contrast ratios are WCAG 2.x, computed by script from `apps/web/tokens/{light,dark}.json` (recomputed 2026-12-25).
+>
+> **The Figma file has not been updated** for the lighter redesign of 2026-12-25 (surface and border values, the four shadows, the neutral selection). Until it is, this doc and the token JSON are right where they differ from Figma.
 
 ## Colors
 
-All colors are opaque except `overlay/scrim`, the one translucent color. Neutrals are slightly green-tinted so the teal feels at home.
+All colors are opaque except `overlay/scrim`, the one translucent color (shadows are not color tokens, see [Elevation](#elevation)). Neutrals are close to pure grey, with a trace of green. Surface, hover and selected fills carry no teal.
 
 ### Surfaces and borders
 
@@ -14,27 +16,33 @@ Ratio column: against `surface/panel` (for borders: on panel / bg / raised).
 
 | Token | Dark | Light | Usage |
 | --- | --- | --- | --- |
-| `surface/bg` | `#0B0D0D` (1.06) | `#F4F6F5` (1.09) | Canvas and the bare sidebar (level 0) |
-| `surface/panel` | `#121515` | `#FFFFFF` | Header card and content card (level 1) |
-| `surface/raised` | `#191D1D` (1.08) | `#FFFFFF` (1.00) | Board cards, inputs (level 2) |
-| `surface/overlay` | `#1F2424` (1.17) | `#FFFFFF` (1.00) | Menus, pickers, command menu, toasts, dialogs (level 3) |
-| `surface/hover` | `#1A1F1F` (1.10) | `#EEF1F0` (1.14) | Row and item hover |
-| `surface/selected` | `#1E2826` (1.21) | `#E3F3EF` (1.15) | Keyboard-selected row, active sidebar item |
-| `surface/group-header` | `#171B1B` (1.06) | `#F7F9F8` (1.06) | Status group header band in lists |
-| `surface/segment-selected` | `#2A3130` (1.38) | `#E4E9E7` (1.23) | Selected segment fill in a segmented control. `text/primary` on it 11.48 / 14.59; inset focus ring on it 6.61 / 3.09 |
-| `surface/overlay-hover` | `#252C2B` (1.10 vs overlay) | `#EEF1F0` (1.14) | Hover and keyboard-active item inside a level-3 surface (picker, menu, command menu). `surface/hover` is only 1.06:1 on the dark overlay, `surface/selected` 1.04:1. `text/tertiary` on it 4.56 / 4.64 |
-| `surface/overlay-pressed` | `#2A3130` (1.18 vs overlay) | `#E8ECEA` (1.19) | Pressed item on a level-3 surface. Text on it is `text/secondary` (5.71 / 5.48), not tertiary (4.26 / 4.42). Light is one step lighter than `surface/segment-selected` so `label/green` keeps 3.01 |
-| `surface/chip-hover` | `#232A29` | `#ECEFEE` | Filter chip hover fill (with a `border/strong` edge); also the list group header hover and the editable-cell outline. 1.16 against the chip default (`surface/raised`) in both modes; `text/tertiary` on it 4.69 / 4.55 |
-| `surface/skeleton` | `#303837` (1.53) | `#D0D5D3` (1.49) | Skeleton bars on the panel (`skeleton/row`). Decorative placeholders, about 1.5:1 so they read as "loading" without a border token |
-| `border/default` | `#252B2B` (1.28 / 1.35 / 1.18) | `#D9DEDC` (1.36 / 1.25 / 1.36) | Card edges, dividers |
-| `border/strong` | `#323939` (1.56 / 1.65 / 1.44) | `#CDD3D1` (1.52 / 1.40 / 1.52) | Overlay edges, keycaps, label chip borders |
-| `border/input` | `#6B7573` (3.86 / 4.10 / 3.58) | `#878F8D` (3.31 / 3.05 / 3.31) | Input edges (needs 3:1). **Not on `surface/selected` or `surface/hover`** (drops to 2.89–3.19). |
+| `surface/bg` | `#0A0B0B` (1.08) | `#F4F5F5` (1.09) | Canvas and the bare sidebar (level 0) |
+| `surface/panel` | `#131515` | `#FFFFFF` | Header card and content card (level 1) |
+| `surface/raised` | `#1A1D1D` (1.08) | `#FFFFFF` (1.00) | Board cards, boxed sections, inputs, chips (level 2) |
+| `surface/overlay` | `#202323` (1.16) | `#FFFFFF` (1.00) | Menus, pickers, command menu, toasts, dialogs (level 3) |
+| `surface/hover` | `#1C1F1F` (1.10) | `#F2F3F3` (1.11) | Row and item hover, the segmented control's track |
+| `surface/selected` | `#232727` (1.21) | `#ECEEEE` (1.16) | Keyboard-selected and marked rows and cards, on or open controls, mention chip. Neutral |
+| `surface/group-header` | `#171A1A` (1.05) | `#F8F9F9` (1.05) | Status group header band in lists |
+| `surface/segment-selected` | `#2E3232` (1.41) | `#FFFFFF` (1.00) | The raised selected segment on the `surface/hover` track (with `shadow/control`). `text/primary` on it 11.21 / 17.91; inset focus ring on it 6.46 / 3.80 |
+| `surface/overlay-hover` | `#262A2A` (1.09 vs overlay) | `#F0F1F1` (1.13) | Hover and keyboard-active item inside a level-3 surface (picker, menu, command menu). `surface/hover` and `surface/selected` are only 1.05:1 on the dark overlay. `text/tertiary` on it 4.65 / 4.66 |
+| `surface/overlay-pressed` | `#2A2E2E` (1.15 vs overlay) | `#E9EBEB` (1.20) | Pressed fill: items on a level-3 surface, secondary and text buttons. Text on it is `text/secondary` (5.90 / 5.45), not tertiary (4.40 / 4.40). `label/green` on it 3.00 in light |
+| `surface/control` | `rgb(255 255 255 / 7%)` | `#FFFFFF` | Resting fill of secondary buttons and other controls with `shadow/control` |
+| `surface/control-hover` | `rgb(255 255 255 / 11%)` | `rgb(20 24 23 / 6%)` | Their hover (and a secondary button's pressed fill, without the shadow): translucent, so it lightens in dark and darkens in light on any surface |
+| `surface/field` | `text/primary` at 3 % | `text/primary` at 3 % | The fill of text fields and selects, over any surface; the field's edge is its `border/input` bottom line |
+| `surface/chip` | `text/primary` at 7 % | `text/primary` at 7 % | The one chip fill: label, filter, count and reaction chips, keycaps, disabled secondary buttons. No border and no shadow |
+| `surface/chip-button-hover` | `text/primary` at 12 % | `text/primary` at 12 % | Hover fill of chips that are buttons: filter, "+n", "+ Filter", reaction and Display property chips. Stronger than the resting `surface/chip`; `text/primary` and `text/secondary` on it stay at 4.5:1 |
+| `surface/chip-hover` | `#252929` | `#EEEFEF` | Hover fill of list group headers, editable cells and issue properties. 1.15 against `surface/raised` in both modes; `text/tertiary` on it 4.71 / 4.57 |
+| `surface/skeleton` | `#313636` (1.49) | `#D5D8D8` (1.43) | Skeleton bars on the panel (`skeleton/row`). Decorative placeholders, about 1.5:1 so they read as "loading" without a border token |
+| `border/default` | `#1F2222` (1.14 / 1.23 / 1.06) | `#E8EAEA` (1.21 / 1.11 / 1.21) | Dividers and chip-label edges. Very faint on purpose; card edges come from the shadows |
+| `border/overlay` | `#2C3131` | `#E8EAEA` | `border/default` inside level 3 (menus, sheets, dialogs), where the dark surface is lighter |
+| `border/strong` | `#2A2E2E` (1.33 / 1.43 / 1.24) | `#DCDFDF` (1.34 / 1.23 / 1.34) | Keycaps, dashed slots and "+ Filter", quote bar. Faint, decorative |
+| `border/input` | `#666E6C` (3.50 / 3.76 / 3.24) | `#878F8D` (3.31 / 3.03 / 3.31) | Input and checkbox edges (needs 3:1). **Not on `surface/selected` or `surface/hover`** (2.84 and 2.98 in light). |
 
 ### Overlay
 
 | Token | Dark | Light | Usage |
 | --- | --- | --- | --- |
-| `overlay/scrim` | `#000000` at 50 % | `#101816` at 32 % | **The one non-opaque color.** The scrim behind the command menu and dialogs, over the whole window. It turns the dark panel into `#090A0A` and the light panel into `#B3B5B4`; the level-3 surface stands 1.26 / 2.06 above it (decorative, the `border/strong` edge and shadow still separate it). Clicking it closes the command menu; a dialog stays open (Cancel or `Esc`) |
+| `overlay/scrim` | `#000000` at 50 % | `#101816` at 32 % | **The one non-opaque color.** The scrim behind the command menu and dialogs, over the whole window. It turns the dark panel into `#0A0A0A` and the light panel into `#B3B5B4`; the level-3 surface stands 1.25 / 2.06 above it (decorative, the shadow separates it). Clicking it closes the command menu; a dialog stays open (Cancel or `Esc`) |
 
 ### Text
 
@@ -42,25 +50,25 @@ Ratios: lowest over all 7 surfaces; on panel; on selected.
 
 | Token | Dark | Light | Usage |
 | --- | --- | --- | --- |
-| `text/primary` | `#ECEFEE` (13.09; 15.87; 13.09) | `#141817` (15.63; 17.91; 15.63) | Titles, selected items, main content |
-| `text/secondary` | `#A2ACAA` (6.50; 7.88; 6.50) | `#55605D` (5.70; 6.53; 5.70) | Default UI text, icons |
-| `text/tertiary` | `#8A9491` (4.85; 5.88; 4.85) | `#646E6B` (4.60; 5.27; 4.60) | Metadata: issue IDs, dates, counts, "No priority" |
-| `text/disabled` | `#525A58` (2.14; 2.59; 2.14) | `#B4BCB9` (1.69; 1.94; 1.69) | Disabled controls and empty priority bars only (exempt from contrast rules) |
+| `text/primary` | `#ECEFEE` (13.05; 15.84; 13.05) | `#141817` (15.37; 17.91; 15.37) | Titles, selected items, main content |
+| `text/secondary` | `#A2ACAA` (6.48; 7.87; 6.48) | `#55605D` (5.60; 6.53; 5.60) | Default UI text, icons |
+| `text/tertiary` | `#8A9491` (4.84; 5.87; 4.84) | `#646E6B` (4.53; 5.27; 4.53) | Metadata: issue IDs, dates, counts, "No priority" |
+| `text/disabled` | `#525A58` (2.13; 2.59; 2.13) | `#B4BCB9` (1.66; 1.94; 1.66) | Disabled controls and empty priority bars only (exempt from contrast rules) |
 | `avatar/text` | `#FFFFFF` | `#FFFFFF` | Initials on `avatar/*` (5.51 / 5.63 / 8.51) |
 
 ### Accent
 
 | Token | Dark | Light | Usage |
 | --- | --- | --- | --- |
-| `danger/text` | `#F26D5B` (raised 5.76, panel 6.22, overlay 5.32, overlay hover 4.83, pressed 4.50) | `#C2331F` (5.55 on raised, panel and overlay; overlay hover 4.88, pressed 4.65) | The one semantic danger color for text and icons: input error edge and text (#34), destructive menu rows (`picker/item` `Tone=danger`), `button` `Type=danger-text`, the rollback toast icon. The filled `Type=danger` button uses `danger/button` instead. Dark keeps the hue of `priority/urgent`; light is darker (`#C2331F`) so text passes 4.5:1 on hover and pressed fills. Always with a message or a verb, never red alone |
+| `danger/text` | `#F26D5B` (raised 5.75, panel 6.21, overlay 5.36, overlay hover 4.92, pressed 4.65) | `#C2331F` (5.55 on raised, panel and overlay; overlay hover 4.90, pressed 4.63) | The one semantic danger color for text and icons: input error edge and text (#34), destructive menu rows (`picker/item` `Tone=danger`), `button` `Type=danger-text`, the rollback toast icon. The filled `Type=danger` button uses `danger/button` instead. Dark keeps the hue of `priority/urgent`; light is darker (`#C2331F`) so text passes 4.5:1 on hover and pressed fills. Always with a message or a verb, never red alone |
 | `danger/button` | `#C2331F` (white 5.55) | `#C2331F` (white 5.55) | Fill of the filled red `button` `Type=danger` (the destructive confirm in a dialog) |
 | `danger/button-hover` | `#D03A28` (white 4.86) | `#A82A18` (white 6.98) | Danger button hover. Lighter in dark and darker in light, like the primary button |
 | `danger/button-pressed` | `#A82A18` (white 6.98) | `#8E2213` (white 8.79) | Danger button pressed |
 | `danger/on-button` | `#FFFFFF` | `#FFFFFF` | Label and icon on the danger button |
-| `accent/text` | `#52DFC2` (lowest 9.15; panel 11.10) | `#0B7663` (lowest 4.84; panel 5.55) | Accent text and icons (active project, links) |
-| `accent/button` | `#2CCDAE` (panel 9.14) | `#0B7663` (panel 5.55) | Primary button fill |
+| `accent/text` | `#52DFC2` (lowest 9.13; panel 11.08) | `#0A6F5D` (lowest 5.23; panel 6.10) | Accent text and icons (selected sidebar item's icon, on toggles, links) |
+| `accent/button` | `#2CCDAE` (panel 9.12) | `#0B7663` (panel 5.55) | Primary button fill |
 | `accent/on-button` | `#04120F` (9.51 on button) | `#FFFFFF` (5.55 on button) | Text and icons on the primary button |
-| `accent/focus` | `#2CCDAE` (panel 9.14, selected 7.54, bg 9.70) | `#0E9479` (panel 3.80, selected 3.31, bg 3.50) | Focus ring, selected outline |
+| `accent/focus` | `#2CCDAE` (panel 9.12, selected 7.51, bg 9.81) | `#0E9479` (panel 3.80, selected 3.26, bg 3.48) | Focus ring, keyboard selection outline, unread dots and insertion lines |
 | `accent/button-hover` | `#52DFC2` (`accent/on-button` on it 11.55) | `#0B5D4F` (white on it 7.80) | Primary button hover |
 | `accent/button-pressed` | `#16B394` (`accent/on-button` on it 7.20) | `#0A3F37` (white on it 11.80) | Primary button pressed |
 
@@ -69,14 +77,18 @@ Ratios: lowest over all 7 surfaces; on panel; on selected.
 | 50 | 100 | 200 | 300 | 400 | 500 | 600 | 700 | 800 | 900 | 950 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | `#E6FBF6` | `#C2F5EA` | `#8EECD8` | `#52DFC2` | `#2CCDAE` | `#16B394` | `#0E9479` | `#0B7663` | `#0B5D4F` | `#0A3F37` | `#06231F` |
-| 17.04 / 1.08 | 15.34 / 1.20 | 13.24 / 1.39 | 11.10 / 1.65 | 9.14 / 2.01 | 6.92 / 2.65 | 4.84 / 3.80 | 3.31 / 5.55 | 2.35 / 7.80 | 1.56 / 11.80 | 1.11 / 16.56 |
+| 17.01 / 1.08 | 15.31 / 1.20 | 13.21 / 1.39 | 11.08 / 1.65 | 9.12 / 2.01 | 6.90 / 2.65 | 4.83 / 3.80 | 3.30 / 5.55 | 2.35 / 7.80 | 1.55 / 11.80 | 1.11 / 16.56 |
 
 **Rules**
+- One spacing inside surfaces: 16 px (dialogs, boxed sections, page content).
+- One set of tabs: link tabs and `segmented/control` share a `surface/hover` track with the chosen item raised on it (`components/tabs.ts`).
+- Lists and tables have no row dividers; the hover fill and spacing separate the rows. Dividers stay between menu sections and in charts and written content.
 - Use the semantic tokens (`accent/text`, `accent/button`, `accent/on-button`, `accent/focus`) in components, not ramp steps.
 - Dark: accent text 300, primary button 400 with dark text, focus 400.
 - Light: accent text 700, primary button 700 with white text, focus 600.
 - **Never white text on 400–600** (2.0–3.8:1).
 - Teal means selection, focus or primary action. **Never** for statuses, priorities or labels.
+- Teal is **never the fill of an area** and never a glow or a decorative border ([Elevation](#elevation)).
 
 ### Status, priority, label, avatar
 
@@ -84,20 +96,20 @@ Ratios on panel / selected / bg.
 
 | Token | Dark | Light | Shape (see [icons.md](icons.md)) |
 | --- | --- | --- | --- |
-| `status/backlog` | `#78827F` (4.63 / 3.82 / 4.92) | `#7A8481` (3.86 / 3.37 / 3.55) | Dashed circle |
-| `status/todo` | `#A2ACAA` (7.88 / 6.50 / 8.37) | `#55605D` (6.53 / 5.70 / 6.01) | Empty circle |
-| `status/in-progress` | `#F0B544` (9.96 / 8.22 / 10.58) | `#B07A08` (3.73 / 3.25 / 3.43) | Half-filled circle |
-| `status/in-review` | `#6C9EFF` (6.97 / 5.75 / 7.40) | `#336BDB` (4.92 / 4.30 / 4.53) | Three-quarter circle |
-| `status/done` | `#9B87F5` (6.28 / 5.18 / 6.66) | `#7357E0` (5.04 / 4.40 / 4.64) | Filled circle with check |
-| `status/canceled` | `#707A78` (4.15 / 3.42 / 4.40) | `#7A8481` (3.86 / 3.37 / 3.55) | Filled circle with × |
-| `priority/urgent` | `#F26D5B` (6.22 / 5.13 / 6.60) | `#D03A28` (4.86 / 4.25 / 4.48) | Filled square with "!" |
+| `status/backlog` | `#78827F` (4.62 / 3.81 / 4.97) | `#7A8481` (3.86 / 3.31 / 3.53) | Dashed circle |
+| `status/todo` | `#A2ACAA` (7.87 / 6.48 / 8.46) | `#55605D` (6.53 / 5.60 / 5.98) | Empty circle |
+| `status/in-progress` | `#F0B544` (9.95 / 8.19 / 10.70) | `#B07A08` (3.73 / 3.20 / 3.41) | Half-filled circle |
+| `status/in-review` | `#6C9EFF` (6.96 / 5.73 / 7.48) | `#336BDB` (4.92 / 4.23 / 4.51) | Three-quarter circle |
+| `status/done` | `#9B87F5` (6.26 / 5.16 / 6.74) | `#7357E0` (5.04 / 4.33 / 4.61) | Filled circle with check |
+| `status/canceled` | `#707A78` (4.14 / 3.41 / 4.45) | `#7A8481` (3.86 / 3.31 / 3.53) | Filled circle with × |
+| `priority/urgent` | `#F26D5B` (6.21 / 5.11 / 6.68) | `#D03A28` (4.86 / 4.18 / 4.45) | Filled square with "!" |
 | High, Medium, Low | `text/secondary` (filled bars), `text/disabled` (empty bars) | same | 3, 2, 1 filled bars of 3 |
 | No priority | `text/tertiary` | same | Three short dashes |
-| `label/red` | `#F26D5B` (6.22 / 5.13 / 6.60) | `#D03A28` (4.86 / 4.25 / 4.48) | Dot + label name |
-| `label/blue` | `#6C9EFF` (6.97 / 5.75 / 7.40) | `#336BDB` (4.92 / 4.30 / 4.53) | Dot + label name |
-| `label/purple` | `#B48CF2` (6.97 / 5.75 / 7.40) | `#8A4FD8` (5.01 / 4.37 / 4.62) | Dot + label name |
-| `label/orange` | `#F59E4B` (8.63 / 7.12 / 9.16) | `#C46A12` (3.88 / 3.38 / 3.57) | Dot + label name |
-| `label/green` | `#5CCB7A` (8.99 / 7.41 / 9.54) | `#2E9A4D` (3.59 / 3.14 / 3.31) | Dot + label name |
+| `label/red` | `#F26D5B` (6.21 / 5.11 / 6.68) | `#D03A28` (4.86 / 4.18 / 4.45) | Dot + label name |
+| `label/blue` | `#6C9EFF` (6.96 / 5.73 / 7.48) | `#336BDB` (4.92 / 4.23 / 4.51) | Dot + label name |
+| `label/purple` | `#B48CF2` (6.96 / 5.73 / 7.48) | `#8A4FD8` (5.01 / 4.30 / 4.59) | Dot + label name |
+| `label/orange` | `#F59E4B` (8.62 / 7.10 / 9.27) | `#C46A12` (3.88 / 3.33 / 3.55) | Dot + label name |
+| `label/green` | `#5CCB7A` (8.97 / 7.39 / 9.65) | `#2E9A4D` (3.59 / 3.08 / 3.29) | Dot + label name |
 | `avatar/01` … `avatar/16` | see [Avatar palette](#avatar-palette) | same | Circle with initials |
 
 - **Never color alone.** Every status has a shape, every priority has bars or a square, every label shows its name. Color only reinforces.
@@ -148,15 +160,15 @@ Ratios on panel / selected / bg.
 
 ## Radii
 
-**Concentric rule:** inner radius = outer radius − padding (a 12 px card with 6 px padding holds 6 px controls). No corner smoothing on the web.
+**Concentric rule:** inner radius = outer radius − padding (a 12 px menu with 4 px padding holds 8 px items). No corner smoothing on the web.
 
 | Token | Value | Use |
 | --- | --- | --- |
-| `radius/4` | 4 | Keycap |
-| `radius/6` | 6 | Button, input, row highlight, group header, chip |
-| `radius/8` | 8 | Menu, popover, board card |
-| `radius/12` | 12 | Header card, content card, dialog, command menu |
-| `radius/full` | 999 | Avatar, badge, pill |
+| `radius/4` | 4 | Keycap, checkbox, the focus ring of a link in text |
+| `radius/6` | 6 | A segment inside a tab track |
+| `radius/8` | 8 | Controls and rows: button, input, select, tab track, menu item, list row, group header, sidebar item, tooltip |
+| `radius/12` | 12 | Surfaces: header and content cards, board card, boxed section, menu, popover, picker, toast, dialog, command menu |
+| `radius/full` | 999 | Chips, avatar, badge |
 
 ## Sizes
 
@@ -184,19 +196,34 @@ Sizes marked "—" have no Figma variable yet. Add one before a second component
 
 ## Elevation
 
-Four opaque levels. **Level 3 casts the strong shadow**; the command menu and dialogs also dim the window with `overlay/scrim`. In light mode, level-1 cards also get a very soft shadow so they separate from the canvas (panel vs bg is only 1.09:1). Dark mode has no card shadow.
+Four opaque levels, told apart by **shadows** more than by borders. In dark they are drop shadows only, with no light ring or inset highlight, so a surface stands out by its fill. No shadow has a 1 px ring, in either mode.
 
-| Level | Surface | Edge | Used for |
+| Level | Surface | Shadow | Used for |
 | --- | --- | --- | --- |
 | 0 | `surface/bg` | — | Canvas, bare sidebar |
-| 1 | `surface/panel` | `border/default`; light mode also `shadow/card-light` | Header card, content card |
-| 2 | `surface/raised` | `border/default` in both modes (inputs: `border/input`) | Board cards, inputs |
-| 3 | `surface/overlay` | `border/strong` + level-3 shadow | Menus, pickers, command menu, toasts, dialogs, the overlay sidebar (768–1023 and peek) |
+| 1 | `surface/panel` | `shadow/card` | Header card, content card, filters panel, `auth/brand-panel` |
+| 2 | `surface/raised` | `shadow/card` (board cards: `shadow/control`, which has no ring in either mode); `shadow/raised` while a clickable card is hovered. Board cards add a faint wash of their priority color from the top left | Board cards, boxed sections (inputs keep their `border/input` line) |
+| 3 | `surface/overlay` | `shadow/overlay` | Menus, pickers, command menu, toasts, dialogs, floating bars, the overlay sidebar (768–1023 and peek) |
 
-| Shadow | Dark | Light | Figma |
-| --- | --- | --- | --- |
-| `shadow/card-light` (level 1) | none | `0 1px 2px rgba(16, 24, 22, 0.06)` | Effect style `shadow/card-light`: drop shadow y 1, blur radius 2.35, 6 % `#101816`. **Verified in Figma** on Shell C light (header card `1:2103`, content card `1:2119`). |
-| Level 3 | `0 8px 24px rgba(0, 0, 0, .5)` | `0 8px 24px rgba(16, 24, 22, .12)` | Effect styles `shadow/overlay` (dark) and `shadow/overlay-light`. Figma effect styles don't follow variable modes, so Light instances override the style (blur radius 28.24 = CSS 24 px) |
+`shadow/control` is for small controls that sit on any level: secondary buttons, filter chips, the selected segment, the selected sidebar item. The command menu and dialogs also dim the window with `overlay/scrim`. Below 768 px the header and content cards are full bleed, with no radius or shadow. It is a soft shadow with no 1 px ring: a ring laid over a grey track or fill mixed into a muddy edge.
+
+| Shadow | Dark | Light |
+| --- | --- | --- |
+| `shadow/card` | `0 1px 3px rgb(0 0 0 / 50%), 0 4px 12px rgb(0 0 0 / 35%)` | `0 0 2px rgb(16 24 22 / 12%), 0 1px 3px rgb(16 24 22 / 8%), 0 4px 12px rgb(16 24 22 / 5%)` |
+| `shadow/raised` | `0 2px 6px rgb(0 0 0 / 50%), 0 10px 24px rgb(0 0 0 / 55%)` | `0 0 3px rgb(16 24 22 / 14%), 0 2px 4px rgb(16 24 22 / 6%), 0 8px 20px rgb(16 24 22 / 9%)` |
+| `shadow/control` | `0 1px 3px rgb(0 0 0 / 55%)` | `0 0 2px rgb(16 24 22 / 14%), 0 1px 3px rgb(16 24 22 / 10%)` |
+| `shadow/overlay` | `0 4px 12px rgb(0 0 0 / 40%), 0 16px 40px rgb(0 0 0 / 60%)` | `0 0 3px rgb(16 24 22 / 14%), 0 4px 12px rgb(16 24 22 / 8%), 0 16px 40px rgb(16 24 22 / 16%)` |
+
+Figma has not been updated: it still has the effect styles `shadow/card-light`, `shadow/overlay` and `shadow/overlay-light` with the old values, and no `shadow/card`, `shadow/raised` or `shadow/control`.
+
+**Rules**
+- A container (card, boxed section, tile, panel) has `shadow/card` and a **transparent** 1 px border, not a visible one. The border keeps the size the same and gives forced-colors mode an edge.
+- Borders that carry meaning stay: the input line and checkbox edges (`border/input`), error edges, focus rings, the keyboard selection outline, drop indicators, dashed "+ Filter" and drop slots.
+- Dividers use `border/default`, which is faint. Keep one only where spacing or a card edge does not already separate.
+- A border token is too faint for a pressed fill: use `surface/overlay-pressed`.
+- Teal is for actions and text: the primary button, a checked checkbox or toggle, accent text and icons, focus rings, the keyboard selection outline, thin insertion bars and unread dots, the brand mark. Never a filled or tinted area, a glow or a decorative border.
+- A shadow is cut off by a parent with `overflow: hidden` or `auto` and no padding: give it room.
+- Colors and shadows come only from tokens.
 
 ## Motion
 
@@ -222,7 +249,9 @@ Short and functional: things appear fast, nothing bounces, optimistic changes ne
 | State | Treatment |
 | --- | --- |
 | Focus (`:focus-visible`) | 2 px `accent/focus` outline. Offset 2 px on controls, −2 px (inset) on rows and segments so the parent doesn't clip it. In Figma: a `focus-ring` layer with a 2 px `accent/focus` stroke. |
-| Selected or active (rows, board cards, picker, menu and command items, sidebar items) | `surface/selected` (menu items: `surface/overlay-hover`) + a **1 px `accent/focus` inner outline** that is the element's own border, so it follows its radius. No straight side bars, except the 2 px bar on rows and cards marked for bulk edit. Thinner than the focus ring. |
+| Selected or active (rows, board cards, picker, menu and command items) | `surface/selected` (menu items: `surface/overlay-hover`) + a **1 px `accent/focus` inner outline** that is the element's own border, so it follows its radius. No straight side bars, except the 2 px bar on rows and cards marked for bulk edit. Thinner than the focus ring. |
+| Current page (sidebar item) | A raised `surface/panel` pill with `shadow/control`, `type/body-medium` `text/primary` label and `accent/text` icon; no outline. In a sidebar shown at level 3 the fill is `surface/overlay-hover`. |
+| On (filter toggle, Display button) | `surface/selected` fill and `accent/text` icon; the Display button also gets a 6 px accent dot. |
 | Hover | `surface/hover`. |
 
 ## Changelog
@@ -256,3 +285,8 @@ Short and functional: things appear fast, nothing bounces, optimistic changes ne
 | 2026-12-07 | Elevation table: level 2 keeps the `border/default` edge in both modes | Owner decision: the faint edge on dark board cards stays; the table said "none (dark)" |
 | 2026-12-07 | `picker/item`: `Destructive` (false, true) renamed to `Tone` (default, danger); `Destructive icon` renamed to `Danger icon` | A named variant instead of a boolean-looking flag. See [components.md](components.md) |
 | 2026-12-07 | `avatar/1`–`avatar/3` renamed to `avatar/01`–`avatar/03`; new `avatar/04`–`avatar/16`; `avatar` became a set with a `Color` variant | Owner decision (#19): 16 colors assigned per user id. With three, Dan Ruiz and Ana had the same color |
+| 2026-12-25 | Lighter redesign: `surface/*`, `border/*` and `border/input` values changed (tables above); `surface/selected` and all hover fills are neutral; light `surface/segment-selected` is white on a tinted track | Fewer borders, less green: teal only highlights actions and text. Owner decision. Figma not updated |
+| 2026-12-25 | New `shadow/card`, `shadow/raised`, `shadow/control`; `shadow/overlay` changed; `shadow/card-light` removed; the level edges (`border/default`, `border/strong`) are replaced by the ring in each shadow | Hierarchy from shadows instead of outlines, in both modes. Figma not updated |
+| 2026-12-25 | New `border/overlay`, used as `border/default` on level 3 | The faint dark divider could not be seen on `surface/overlay`. Figma not updated |
+| 2026-12-25 | `shadow/control` lost its 1 px ring and became a soft shadow; new `surface/control` | Owner: tabs and header buttons should be edged by a shadow, not a border that mixes with the fill. Figma not updated |
+| 2026-12-25 | Dark shadows (`card`, `raised`, `control`, `overlay`) are drop shadows only: no inset highlight and no light ring. Light `shadow/raised` lost its ring; board cards use `shadow/control` | Owner: the lighter edge on the top and sides of dark cards. Surfaces differ by their fill. Figma not updated |

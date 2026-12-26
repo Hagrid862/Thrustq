@@ -1,5 +1,6 @@
 'use client';
 
+import { IconBrandGithub, IconBrandGitlab, IconGitBranch } from '@tabler/icons-react';
 import {
   DEFAULT_GIT_BRANCH_FORMAT,
   type GithubIntegration,
@@ -8,6 +9,7 @@ import {
   gitBranchName,
 } from '@thrustq/shared';
 import { type FormEvent, useEffect, useState } from 'react';
+import { cx } from '../lib/cx';
 import { selectBranchFormat } from '../lib/git/branch';
 import {
   connectGithub,
@@ -26,6 +28,7 @@ import { whenText } from '../lib/webhook/webhooks';
 import { Button } from './button';
 import { ConfirmDialog } from './confirm-dialog';
 import { Field } from './field';
+import { IntegrationHeading, integrationCard } from './integration-card';
 import { SentryConnection } from './sentry-connection';
 import { ShellContent } from './shell-content';
 import { ShellHeader } from './shell-header';
@@ -58,7 +61,7 @@ export function GithubPage() {
       <>
         <ShellHeader title={TITLE} />
         <ShellContent>
-          <div className="flex max-w-760 flex-col gap-32 p-24 pt-16">
+          <div className="flex max-w-760 flex-col gap-16 p-16">
             <Connection />
             <BranchFormat />
             <SentryConnection />
@@ -161,7 +164,7 @@ function Connection() {
   const { integration } = state;
   const made = shown && shown.integrationId === integration?.id ? shown : null;
   const intro = (
-    <p className="m-0 max-w-560 text-reading text-text-secondary">
+    <p className="m-0 max-w-560 text-body text-text-secondary">
       Pull requests and commits that name an issue ID link to the issue and move its status. It uses a repository
       webhook.{' '}
       <a href={GUIDE_URL} target="_blank" rel="noopener noreferrer" className={link}>
@@ -171,7 +174,8 @@ function Connection() {
   );
   if (!integration) {
     return (
-      <section aria-label="Connection" className="flex flex-col items-start gap-12">
+      <section aria-label="Connection" className={cx(integrationCard, 'flex flex-col items-start gap-12')}>
+        <IntegrationHeading icon={IconBrandGithub} name="GitHub and GitLab" status="Not connected" />
         {intro}
         <Button type="button" aria-disabled={busy || undefined} onClick={() => void connect()}>
           Connect GitHub
@@ -180,82 +184,81 @@ function Connection() {
     );
   }
   return (
+    // GitHub, GitLab and what holds for both, each on its card like the page's other integrations.
     <section aria-label="Connection" className="flex flex-col gap-16">
-      <h2 className="m-0 text-small-medium text-text-secondary">GitHub</h2>
-      {intro}
-      {integration.paused && (
-        <p role="alert" className="m-0 max-w-560 text-small text-danger-text">
-          Deliveries are refused: the owner who made this secret is no longer an owner. Rotate the secret and give
-          GitHub or GitLab the new one.
+      <div className={cx(integrationCard, 'flex flex-col gap-16')}>
+        <IntegrationHeading icon={IconBrandGithub} name="GitHub" status={integration.paused ? 'Paused' : 'Connected'} />
+        {intro}
+        {integration.paused && (
+          <p role="alert" className="m-0 max-w-560 text-small text-danger-text">
+            Deliveries are refused: the owner who made this secret is no longer an owner. Rotate the secret and give
+            GitHub or GitLab the new one.
+          </p>
+        )}
+        <CopyRow label="Payload URL" value={integration.webhookUrl} copied="Payload URL copied" />
+        {made !== null && (
+          <div className="flex flex-col gap-6">
+            <CopyRow label="Secret" value={made.secret} copied="Secret copied" />
+            <p className="m-0 text-small text-text-secondary">Copy it now. It is not shown again.</p>
+          </div>
+        )}
+        <ol className="m-0 flex max-w-560 list-decimal flex-col gap-4 pl-20 text-body text-text-secondary">
+          <li>In the repository on GitHub, open Settings, then Webhooks, then Add webhook.</li>
+          <li>Paste the payload URL and the secret, and set the content type to application/json.</li>
+          <li>Choose “Let me select individual events”: Pull requests, Pull request reviews and Pushes.</li>
+        </ol>
+      </div>
+      <div className={cx(integrationCard, 'flex flex-col gap-16')}>
+        <IntegrationHeading icon={IconBrandGitlab} name="GitLab" />
+        <p className="m-0 max-w-560 text-body text-text-secondary">
+          For merge requests, add a webhook in the GitLab project or group with this URL and the secret token, for push
+          events and merge request events.{' '}
+          {made === null && 'The token was shown with the secret; rotate the secret to see a new one.'}
         </p>
-      )}
-      <CopyRow label="Payload URL" value={integration.webhookUrl} copied="Payload URL copied" />
-      {made !== null && (
-        <div className="flex flex-col gap-6">
-          <CopyRow label="Secret" value={made.secret} copied="Secret copied" />
-          <p className="m-0 text-small text-text-secondary">Copy it now. It is not shown again.</p>
+        <CopyRow label="GitLab URL" value={integration.gitlabWebhookUrl} copied="GitLab URL copied" />
+        {made !== null && (
+          <div className="flex flex-col gap-6">
+            <CopyRow label="GitLab secret token" value={made.gitlabToken} copied="GitLab secret token copied" />
+            <p className="m-0 text-small text-text-secondary">Copy it now. It is not shown again.</p>
+          </div>
+        )}
+      </div>
+      <div className={cx(integrationCard, 'flex flex-col gap-16')}>
+        <p className="m-0 flex flex-wrap items-center gap-8 text-small text-text-secondary">
+          {integration.lastDeliveryAt
+            ? `Last delivery: ${whenText(integration.lastDeliveryAt)}`
+            : 'Nothing received yet.'}
+          <Button variant="text" onClick={readAgain}>
+            Check again
+          </Button>
+        </p>
+        <Toggle
+          label="Link commits"
+          description="A pushed commit with a magic word and an issue ID, such as “fixes WEB-42”, links to the issue."
+          checked={integration.linkCommits}
+          aria-disabled={busy || undefined}
+          onChange={(event) => void toggleCommits(event.currentTarget.checked)}
+        />
+        <div className="flex flex-wrap items-center gap-8">
+          <ConfirmDialog
+            title="Make a new secret?"
+            confirmLabel="Make new secret"
+            onConfirm={rotate}
+            trigger={<Button variant="secondary">Rotate secret</Button>}
+          >
+            The old secret and GitLab token stop working at once. Deliveries fail until you give GitHub or GitLab the
+            new one.
+          </ConfirmDialog>
+          <ConfirmDialog
+            tone="danger"
+            title="Disconnect GitHub?"
+            confirmLabel="Disconnect"
+            onConfirm={disconnect}
+            trigger={<Button variant="danger-text">Disconnect</Button>}
+          >
+            Deliveries from GitHub and GitLab are refused from now on. Links already on issues stay.
+          </ConfirmDialog>
         </div>
-      )}
-      <ol className="m-0 flex max-w-560 flex-col gap-4 pl-20 text-body text-text-secondary">
-        <li>In the repository on GitHub, open Settings, then Webhooks, then Add webhook.</li>
-        <li>Paste the payload URL and the secret, and set the content type to application/json.</li>
-        <li>Choose “Let me select individual events”: Pull requests, Pull request reviews and Pushes.</li>
-      </ol>
-      <h2 className="m-0 text-small-medium text-text-secondary">GitLab</h2>
-      <p className="m-0 max-w-560 text-small text-text-secondary">
-        For merge requests, add a webhook in the GitLab project or group with this URL and the secret token, for push
-        events and merge request events.{' '}
-        {made === null && 'The token was shown with the secret; rotate the secret to see a new one.'}
-      </p>
-      <CopyRow label="GitLab URL" value={integration.gitlabWebhookUrl} copied="GitLab URL copied" />
-      {made !== null && (
-        <div className="flex flex-col gap-6">
-          <CopyRow label="GitLab secret token" value={made.gitlabToken} copied="GitLab secret token copied" />
-          <p className="m-0 text-small text-text-secondary">Copy it now. It is not shown again.</p>
-        </div>
-      )}
-      <p className="m-0 text-small text-text-secondary">
-        {integration.lastDeliveryAt
-          ? `Last delivery: ${whenText(integration.lastDeliveryAt)}`
-          : 'Nothing received yet.'}{' '}
-        <Button variant="text" size="small" onClick={readAgain}>
-          Check again
-        </Button>
-      </p>
-      <Toggle
-        label="Link commits"
-        description="A pushed commit with a magic word and an issue ID, such as “fixes WEB-42”, links to the issue."
-        checked={integration.linkCommits}
-        aria-disabled={busy || undefined}
-        onChange={(event) => void toggleCommits(event.currentTarget.checked)}
-      />
-      <div className="flex flex-wrap items-center gap-8">
-        <ConfirmDialog
-          title="Make a new secret?"
-          confirmLabel="Make new secret"
-          onConfirm={rotate}
-          trigger={
-            <Button variant="secondary" size="small">
-              Rotate secret
-            </Button>
-          }
-        >
-          The old secret and GitLab token stop working at once. Deliveries fail until you give GitHub or GitLab the new
-          one.
-        </ConfirmDialog>
-        <ConfirmDialog
-          tone="danger"
-          title="Disconnect GitHub?"
-          confirmLabel="Disconnect"
-          onConfirm={disconnect}
-          trigger={
-            <Button variant="danger-text" size="small">
-              Disconnect
-            </Button>
-          }
-        >
-          Deliveries from GitHub and GitLab are refused from now on. Links already on issues stay.
-        </ConfirmDialog>
       </div>
     </section>
   );
@@ -271,6 +274,7 @@ function CopyRow({ label, value, copied }: { label: string; value: string; copie
         type="button"
         variant="secondary"
         aria-label={`Copy ${label.toLowerCase()}`}
+        className="min-h-input max-md:h-44"
         onClick={() => void copyWithToast(value, copied)}
       >
         Copy
@@ -314,12 +318,18 @@ function BranchFormat() {
   };
 
   return (
-    <form noValidate onSubmit={submit} aria-label="Branch name format" className="flex flex-col items-start gap-12">
+    <form
+      noValidate
+      onSubmit={submit}
+      aria-label="Branch name format"
+      className={cx(integrationCard, 'flex flex-col items-start gap-12')}
+    >
+      <IntegrationHeading icon={IconGitBranch} name="Branch names" />
       <Field
         label="Branch name format"
         hint={`Used by “Copy git branch name”. {username}, {key} and {title}; the default is ${DEFAULT_GIT_BRANCH_FORMAT}.`}
         error={problem}
-        className="w-full max-w-480"
+        className="w-full"
       >
         <TextInput
           value={value}
@@ -336,7 +346,7 @@ function BranchFormat() {
           Example: <code className="font-mono">{gitBranchName(parsed.data, SAMPLE)}</code>
         </p>
       )}
-      <Button type="submit" variant="secondary" size="small" aria-disabled={pending || !online || undefined}>
+      <Button type="submit" variant="secondary" aria-disabled={pending || !online || undefined}>
         {pending ? 'Saving…' : 'Save'}
       </Button>
     </form>

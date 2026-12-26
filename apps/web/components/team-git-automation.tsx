@@ -1,6 +1,6 @@
 'use client';
 
-import { IconChevronDown } from '@tabler/icons-react';
+import { IconChevronDown, IconPlus } from '@tabler/icons-react';
 import {
   GIT_BRANCH_RULES_MAX,
   type GitAutomation,
@@ -17,6 +17,7 @@ import { useNeedsConnectionText } from '../lib/sync/use-needs-connection-text';
 import { toast } from '../lib/toast';
 import { Button } from './button';
 import { Picker } from './picker';
+import { SettingRow } from './setting-row';
 import { statusNames } from './status-icon';
 import { TextInput } from './text-input';
 
@@ -105,13 +106,13 @@ export function TeamGitAutomation({ teamId }: { teamId: string }) {
   };
 
   return (
-    <section aria-labelledby={headingId} className="flex flex-col gap-12 px-24 pb-24">
-      <div className="flex h-44 items-center border-border-default border-t pt-16">
+    <section aria-labelledby={headingId} className="flex flex-col gap-12 px-16 pb-16">
+      <div className="-mb-4 flex items-center pt-16">
         <h2 id={headingId} className="text-section text-text-primary">
           Pull request automations
         </h2>
       </div>
-      <p className="m-0 max-w-560 text-small text-text-secondary">
+      <p className="m-0 max-w-560 text-body text-text-secondary">
         The status an issue gets when its GitHub pull request reaches a step. With several pull requests it moves when
         the last one gets there.
       </p>
@@ -140,8 +141,13 @@ export function TeamGitAutomation({ teamId }: { teamId: string }) {
             ))}
           </div>
           {branches.map((rule, index) => (
-            <fieldset key={rule.key} className="m-0 flex flex-col gap-8 rounded-6 border border-border-default p-12">
-              <legend className="px-4 text-small-medium text-text-secondary">Branch rule {index + 1}</legend>
+            <fieldset
+              key={rule.key}
+              className="m-0 flex flex-col gap-8 rounded-12 border border-transparent bg-surface-raised p-12 shadow-card"
+            >
+              <legend className="float-left w-full text-small-medium text-text-secondary">
+                Branch rule {index + 1}
+              </legend>
               <div className="flex items-center gap-8">
                 <TextInput
                   aria-label={`Branch of rule ${index + 1}`}
@@ -174,12 +180,14 @@ export function TeamGitAutomation({ teamId }: { teamId: string }) {
               ))}
             </fieldset>
           ))}
-          <div className="flex flex-wrap items-center gap-8">
+          {/* Adding a rule belongs to the list above; saving closes the section, at the other edge. */}
+          <div className="flex flex-wrap items-center justify-between gap-8">
             {branches.length < GIT_BRANCH_RULES_MAX && (
               <Button
                 type="button"
                 variant="text"
-                size="small"
+                icon={IconPlus}
+                className="-ml-8"
                 onClick={() =>
                   setBranches((current) => [
                     ...current,
@@ -192,7 +200,7 @@ export function TeamGitAutomation({ teamId }: { teamId: string }) {
             )}
             <Button
               type="button"
-              size="small"
+              className="ml-auto"
               aria-disabled={pending || !online || undefined}
               onClick={() => {
                 if (online) void save();
@@ -228,8 +236,7 @@ function RulePicker({
 }) {
   const chosen = items.find((item) => item.value === value)?.label ?? value;
   return (
-    <div className="flex items-center gap-8">
-      <span className="w-160 text-body text-text-secondary">{label}</span>
+    <SettingRow label={label}>
       <Picker
         label={name}
         placeholder="Find a status…"
@@ -239,12 +246,12 @@ function RulePicker({
           if (next !== null) onChange(next);
         }}
         trigger={
-          <Button variant="secondary" size="small" aria-label={`${name}: ${chosen}`}>
+          <Button variant="text" aria-label={`${name}: ${chosen}`} className="-mr-8">
             {chosen}
             <IconChevronDown aria-hidden size={14} />
           </Button>
         }
       />
-    </div>
+    </SettingRow>
   );
 }

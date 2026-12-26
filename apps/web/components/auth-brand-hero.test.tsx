@@ -6,11 +6,11 @@ import { AuthBrandHero } from './auth-brand-hero';
 describe('AuthBrandHero', () => {
   afterEach(cleanup);
 
-  it('is the 176 px card with the lockup and the headline, without a preview', () => {
+  it('is the slim card with the lockup and the headline, without a grid or a preview', () => {
     render(<AuthBrandHero headline="Fast issues" />);
     const hero = screen.getByRole('region', { name: 'About Thrustq' });
-    expect(hero.className).toContain('h-176');
+    expect(hero.querySelector('.auth-grid')).toBeNull();
     expect(within(hero).getByText('Thrustq')).toBeTruthy();
-    expect(within(hero).getByText('Fast issues').className).toContain('text-section');
+    expect(within(hero).getByText('Fast issues').className).toContain('text-text-secondary');
   });
 });

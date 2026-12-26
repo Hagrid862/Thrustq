@@ -53,10 +53,10 @@ type Props = {
   create?: Omit<CreateIssueOptions, 'status'>;
 };
 
-/** The header is `h-32`, a row `h-row` (`size/row`, 36) and `max-md:h-44` on phones (layout.md): the CSS and these must agree. */
+/** The header is `h-32`, a row `h-row` (`size/row`, 36) and `max-md:h-56` on phones, two lines: the CSS and these must agree. */
 const HEADER_HEIGHT = 32;
 const ROW_HEIGHT = 36;
-const PHONE_ROW_HEIGHT = 44;
+const PHONE_ROW_HEIGHT = 56;
 
 /** The selection is remembered per list, so `Esc` from an issue brings its list back with the same row (F9). */
 function selectionKey(scope: IssueScope): string {
@@ -185,6 +185,19 @@ export function IssueList({ scope, workspace, filters, options = DEFAULT_DISPLAY
     [account.collapsed, groups],
   );
   const collapsed: ReadonlySet<string> = groupState.collapsed ?? (byStatus ? accountCollapsed : NONE_COLLAPSED);
+  // A list with nothing remembered whose every issue is in a closed group (a view of Done issues, say) would read as
+  // empty: it opens those groups, and keeps them open while it is on screen.
+  const filled = groups.filter((group) => group.issueIds.length > 0);
+  if (
+    byStatus &&
+    groupState.collapsed === null &&
+    filled.length > 0 &&
+    filled.every((group) => collapsed.has(group.value as string))
+  ) {
+    const open = new Set(collapsed);
+    for (const group of filled) open.delete(group.value as string);
+    setGroupState({ key: memoryKey, collapsed: open });
+  }
   const collapsedKeys = useMemo(
     () => (byStatus ? new Set([...collapsed].map((status) => groupKey('status', status))) : collapsed),
     [byStatus, collapsed],

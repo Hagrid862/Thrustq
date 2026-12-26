@@ -1,10 +1,11 @@
 'use client';
 
+import { Dialog } from '@base-ui/react/dialog';
 /**
  * The dialogs of documents (#710): move, version history and the deleted ones. Loaded when first opened, so no page
  * carries them.
  */
-import { Dialog } from '@base-ui/react/dialog';
+import { IconTrash } from '@tabler/icons-react';
 import {
   DOCUMENT_MAX_DEPTH,
   type DocumentTrash,
@@ -32,6 +33,7 @@ import { useConnectionGuard, useSyncIdentity } from '../lib/sync/provider';
 import { useNeedsConnectionText } from '../lib/sync/use-needs-connection-text';
 import { toast } from '../lib/toast';
 import { Button } from './button';
+import { EmptyBody } from './empty-state';
 import { Field } from './field';
 import { MentionMarkdown } from './mention-markdown';
 import { levelThree, modalMotion, scrimClass } from './overlay';
@@ -47,7 +49,7 @@ export function Frame({ title, onClose, children }: { title: string; onClose: ()
           className={cx(
             levelThree,
             modalMotion,
-            'fixed top-1/2 left-1/2 z-50 flex w-560 max-w-[calc(100vw-var(--space-16))] -translate-1/2 flex-col gap-16 rounded-12 p-24',
+            'fixed top-1/2 left-1/2 z-50 flex w-560 max-w-[calc(100vw-var(--space-16))] -translate-1/2 flex-col gap-16 rounded-12 p-16',
             'max-h-[calc(100dvh-var(--space-16))] overflow-y-auto wrap-anywhere',
           )}
         >
@@ -227,7 +229,7 @@ export function DocumentVersionsDialog({
                 type="button"
                 aria-expanded={selected === version.id}
                 onClick={() => setSelected(selected === version.id ? null : version.id)}
-                className="flex min-h-row items-center justify-between gap-8 rounded-6 px-8 text-left text-body text-text-primary hover:bg-surface-overlay-hover max-md:min-h-44"
+                className="-mx-8 flex min-h-row items-center justify-between gap-8 rounded-8 px-8 text-left text-body text-text-primary hover:bg-surface-overlay-hover max-md:min-h-44"
               >
                 <span className="min-w-0 truncate">{fullDate(version.updatedAt)}</span>
                 <span className="shrink-0 text-small text-text-tertiary">{nameOf(users, version.authorId)}</span>
@@ -264,7 +266,7 @@ function VersionText({
   const version = useLoaded<DocumentVersionContent>(() => fetchVersion(documentId, versionId), versionId);
   if (!version?.ok) return <Waiting result={version} />;
   return (
-    <div className="mb-8 flex flex-col gap-8 rounded-6 border border-border-default p-12">
+    <div className="mb-8 flex flex-col gap-8 rounded-12 border border-transparent p-12 shadow-card">
       <p className="m-0 text-body-medium text-text-primary">{version.data.title}</p>
       <div className="max-h-320 overflow-y-auto">
         <MentionMarkdown headingLevel={3} className="text-body text-text-primary">
@@ -306,29 +308,33 @@ export function DocumentTrashDialog({ onClose }: { onClose: () => void }) {
         {online ? 'They can be restored for 30 days.' : needsConnection}
       </p>
       <Waiting result={trash} />
-      {trash?.ok && items.length === 0 && <p className="m-0 text-body text-text-secondary">Nothing was deleted.</p>}
-      <ul aria-label="Deleted documents" className="m-0 flex list-none flex-col gap-4 p-0">
-        {items.map((item) => (
-          <li key={item.id} className="flex min-h-44 items-center gap-8">
-            <div className="flex min-w-0 flex-1 flex-col">
-              <span className="truncate text-body text-text-primary">{item.title}</span>
-              <span className="truncate text-small text-text-tertiary">
-                {`Deleted by ${nameOf(users, item.deletedById)}, ${fullDate(item.deletedAt)}`}
-                {item.children > 0 && ` · with ${item.children} under it`}
-              </span>
-            </div>
-            <Button
-              variant="secondary"
-              size="small"
-              aria-label={`Restore ${item.title}`}
-              aria-disabled={!online || undefined}
-              onClick={() => online && void restore(item.id, item.title)}
-            >
-              Restore
-            </Button>
-          </li>
-        ))}
-      </ul>
+      {trash?.ok && items.length === 0 && (
+        <EmptyBody icon={IconTrash} sentence="Nothing was deleted." className="py-24" />
+      )}
+      {items.length > 0 && (
+        <ul aria-label="Deleted documents" className="m-0 flex list-none flex-col gap-4 p-0">
+          {items.map((item) => (
+            <li key={item.id} className="flex min-h-44 items-center gap-8">
+              <div className="flex min-w-0 flex-1 flex-col">
+                <span className="truncate text-body text-text-primary">{item.title}</span>
+                <span className="text-small text-text-tertiary">
+                  {`Deleted by ${nameOf(users, item.deletedById)}, ${fullDate(item.deletedAt)}`}
+                  {item.children > 0 && ` · with ${item.children} under it`}
+                </span>
+              </div>
+              <Button
+                variant="secondary"
+                size="small"
+                aria-label={`Restore ${item.title}`}
+                aria-disabled={!online || undefined}
+                onClick={() => online && void restore(item.id, item.title)}
+              >
+                Restore
+              </Button>
+            </li>
+          ))}
+        </ul>
+      )}
       <div className="flex justify-end">
         <Button variant="secondary" onClick={onClose}>
           Close

@@ -224,7 +224,8 @@ describe('following a document and document templates (#810)', () => {
 
   it('changes and deletes templates, the workspace’s only for an admin', async () => {
     const { user, mutate } = show(<DocumentsView workspace="acme" />, BEN, withTemplates);
-    await user.click(screen.getByRole('button', { name: 'Templates' }));
+    await user.click(screen.getByRole('button', { name: 'More for documents' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Templates…' }));
     await user.click(await screen.findByRole('button', { name: 'Edit Meeting' }));
     const name = screen.getByRole('textbox', { name: 'Name' });
     await user.clear(name);

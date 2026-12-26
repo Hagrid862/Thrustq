@@ -6,7 +6,7 @@ import type { Token, TokenKind } from '../lib/markdown/highlight';
 /** The longest block that is colored. A longer one is read as plain code anyway, and would cost the page elements. */
 export const HIGHLIGHT_MAX_LENGTH = 50_000;
 
-// Text tokens that pass 4.5:1 on `surface/raised` in both themes (tokens/contrast.test.ts).
+// Text tokens that pass 4.5:1 on the content panel and its tint in both themes (tokens/contrast.test.ts).
 const colors: Record<TokenKind, string> = {
   comment: 'text-text-tertiary italic',
   string: 'text-danger-text',
@@ -49,7 +49,7 @@ export function CodeBlock({ code, language, children }: { code: string; language
     <pre
       // biome-ignore lint/a11y/noNoninteractiveTabindex: a scrollable region must be reachable by keyboard.
       tabIndex={0}
-      className="overflow-x-auto rounded-6 border border-border-default bg-surface-raised px-12 py-8 font-mono text-small [&>code]:border-0 [&>code]:bg-transparent [&>code]:p-0"
+      className="overflow-x-auto rounded-8 border border-transparent bg-surface-field px-12 py-8 font-mono text-small [&>code]:border-0 [&>code]:bg-transparent [&>code]:p-0"
     >
       {tokens ? (
         <code className={/^[\w+-]+$/.test(language ?? '') ? `font-mono text-small language-${language}` : undefined}>

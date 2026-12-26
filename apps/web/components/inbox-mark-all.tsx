@@ -12,7 +12,7 @@ function focusList() {
 }
 
 /**
- * The "Mark all as read" text button of the Inbox header (P10, #436): small, no icon, like "Mark all as seen" of My
+ * The "Mark all as read" text button of the Inbox header (P10, #436): no icon, like "Mark all as seen" of My
  * issues, there only while something is unread. Running it clears the dots and the sidebar count, so the button goes;
  * focus moves to the list so it isn't lost with it (accessibility.md, issue list). The words "Marked all as read" are
  * said by the shell's polite region (`announce`, from the mutation).
@@ -22,7 +22,6 @@ export function MarkAllReadButton({ visible, run }: { visible: boolean; run: () 
   return (
     <Button
       variant="text"
-      size="small"
       // No room beside the header's other buttons below 360 px: the Inbox actions menu has it there too.
       className="max-[22.5rem]:hidden"
       onClick={() => {

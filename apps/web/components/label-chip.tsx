@@ -17,7 +17,7 @@ const dots: Record<LabelColor, string> = {
  * `chip/label` draws a 6 px one.
  */
 export function LabelDot({ color, className = 'size-8' }: { color: LabelColor; className?: string }) {
-  return <span aria-hidden className={cx('shrink-0 rounded-full', dots[color], className)} />;
+  return <span aria-hidden className={cx('shrink-0 rounded-full forced-color-adjust-none', dots[color], className)} />;
 }
 
 type Props = Omit<ComponentPropsWithRef<'span'>, 'children' | 'color'> & {
@@ -26,12 +26,12 @@ type Props = Omit<ComponentPropsWithRef<'span'>, 'children' | 'color'> & {
   children: ReactNode;
 };
 
-/** `chip/label` (components.md): a 20 px pill, a 6 px dot and the name in `type/small`, `border/strong` edge. */
+/** `chip/label` (components.md): a 20 px pill, a 6 px dot and the name in `type/small`, a quiet `border/default` edge. */
 export function LabelChip({ color, children, className, ...rest }: Props) {
   return (
     <span
       className={cx(
-        'inline-flex h-20 max-w-full shrink-0 items-center gap-6 rounded-full border border-border-strong pr-8 pl-6 text-small text-text-secondary',
+        'inline-flex h-20 max-w-full shrink-0 items-center gap-6 rounded-full border border-transparent bg-surface-chip pr-8 pl-6 text-small text-text-secondary',
         className,
       )}
       {...rest}

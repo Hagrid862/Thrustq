@@ -3,6 +3,7 @@
 import { IconDots, IconLink, IconUserMinus } from '@tabler/icons-react';
 import type { Invitation } from '@thrustq/shared';
 import { useEffect, useId, useState } from 'react';
+import { cx } from '../lib/cx';
 import { notifyInvitationsChanged, useInvitationsVersion } from '../lib/invitation/changes';
 import {
   expiryText,
@@ -22,6 +23,7 @@ import { Avatar } from './avatar';
 import { Button } from './button';
 import { Icon } from './icon';
 import { IconButton } from './icon-button';
+import { memberColumns } from './member-columns';
 import { DropdownMenu, type MenuItems } from './menu';
 
 type Props = {
@@ -94,10 +96,10 @@ function InvitationRow({ invitation, unavailable }: { invitation: Invitation; un
   ];
 
   return (
-    // On a phone the address takes the first line, whole, and the buttons the second.
+    // On a phone the address takes as many lines as it needs, over where it leads; the buttons stay at the end.
     <li
       data-row={invitation.id}
-      className="flex h-44 items-center gap-12 rounded-6 pr-8 pl-12 hover:bg-surface-hover max-md:h-auto max-md:min-h-44 max-md:flex-wrap max-md:gap-y-12 max-md:py-12"
+      className="flex h-44 items-center gap-12 rounded-8 px-16 hover:bg-surface-hover max-md:h-auto max-md:min-h-48 max-md:py-8"
     >
       {isEmail ? (
         <Avatar name={label} userId={invitation.id} size={18} />
@@ -106,17 +108,22 @@ function InvitationRow({ invitation, unavailable }: { invitation: Invitation; un
           <Icon as={IconLink} />
         </span>
       )}
-      <div className="flex min-w-0 flex-1 items-baseline gap-8 max-md:basis-[calc(100%-30px)] max-md:flex-col max-md:gap-0">
-        <span className="min-w-0 truncate text-body text-text-primary max-md:max-w-full max-md:whitespace-normal max-md:wrap-anywhere">
+      <div className="flex min-w-0 flex-1 items-baseline gap-12 max-md:flex-col max-md:gap-0">
+        <span
+          className={cx(
+            'min-w-0 truncate text-body text-text-primary max-md:max-w-full max-md:whitespace-normal max-md:wrap-anywhere',
+            memberColumns.name,
+          )}
+        >
           {label}
         </span>
-        <span className="min-w-0 shrink-0 truncate text-small text-text-tertiary max-md:max-w-full">
+        <span className="min-w-0 flex-1 truncate text-small text-text-tertiary max-md:max-w-full">
           {[invitation.role === 'member' ? null : roleLabel[invitation.role], where, expiryText(invitation.expiresAt)]
             .filter(Boolean)
             .join(' · ')}
         </span>
       </div>
-      <div className="flex shrink-0 items-center gap-12 max-md:ml-auto">
+      <span className={memberColumns.role}>
         {isEmail && (
           <Button
             size="small"
@@ -128,13 +135,15 @@ function InvitationRow({ invitation, unavailable }: { invitation: Invitation; un
             Resend
           </Button>
         )}
+      </span>
+      <span className="flex w-24 shrink-0 justify-center">
         <DropdownMenu
           label={`Actions for ${label}`}
           items={menu}
           align="end"
           trigger={<IconButton icon={IconDots} label={`More for ${label}`} size="small" />}
         />
-      </div>
+      </span>
     </li>
   );
 }
@@ -181,30 +190,35 @@ export function PendingInvitations({ manages }: Props) {
 
   const unavailable = online ? null : needsConnection;
   return (
-    <section aria-labelledby={headingId} className="flex max-w-760 flex-col px-16 pb-16">
+    <section aria-labelledby={headingId} className="flex flex-col px-8 pb-16">
       <h2
         ref={rows.headingRef}
         tabIndex={-1}
         id={headingId}
-        className="px-12 pt-8 pb-4 text-small-medium text-text-tertiary"
+        className="px-16 pt-16 pb-4 text-section text-text-primary"
       >
         Pending invitations
       </h2>
       {state.status === 'ready' ? (
-        <ul aria-label="Pending invitations" onFocus={rows.onFocus} onBlur={rows.onBlur} className="flex flex-col">
+        <ul
+          aria-label="Pending invitations"
+          onFocus={rows.onFocus}
+          onBlur={rows.onBlur}
+          className="flex flex-col gap-2"
+        >
           {state.invitations.map((invitation) => (
             <InvitationRow key={invitation.id} invitation={invitation} unavailable={unavailable} />
           ))}
         </ul>
       ) : state.status === 'failed' ? (
-        <p className="px-12 py-8 text-small text-text-secondary">
+        <p className="px-16 py-8 text-small text-text-secondary">
           Couldn’t load the pending invitations.{' '}
           <Button variant="text" size="small" onClick={() => setAttempt((count) => count + 1)}>
             Try again
           </Button>
         </p>
       ) : (
-        <p className="px-12 py-8 text-small text-text-tertiary">{online ? 'Loading…' : unreachable}</p>
+        <p className="px-16 py-8 text-small text-text-tertiary">{online ? 'Loading…' : unreachable}</p>
       )}
     </section>
   );

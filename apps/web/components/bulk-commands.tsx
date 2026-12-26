@@ -10,7 +10,6 @@ import {
   IconFlag,
   IconInbox,
   IconRefresh,
-  IconSquareRounded,
   IconTag,
   IconTrash,
   IconTriangle,
@@ -79,6 +78,7 @@ import { labelItems } from './labels-picker';
 import { milestoneChangeText, milestoneStep } from './milestone-picker';
 import type { PickerItem, PickerSection } from './picker';
 import { priorityItems } from './priority-picker';
+import { ProjectGlyph } from './project-icon';
 import { projectSections } from './project-picker';
 import { statusPicker } from './status-picker';
 
@@ -205,7 +205,11 @@ function useMarkedCommandSource(issueIds: readonly string[], skipped: number) {
         id: `bulk-actions:${id}:${item.value}`,
         title: item.label,
         group,
-        leading: <span aria-hidden>{item.leading}</span>,
+        leading: (
+          <span aria-hidden className="flex">
+            {item.leading}
+          </span>
+        ),
         keywords: item.keywords,
         shortcut: item.shortcut,
         description: current(item) ? 'Current' : undefined,
@@ -346,7 +350,11 @@ function useMarkedCommandSource(issueIds: readonly string[], skipped: number) {
                 id: `bulk-actions:label:${item.value}`,
                 title: item.label,
                 group: 'labels' as const,
-                leading: <span aria-hidden>{item.leading}</span>,
+                leading: (
+                  <span aria-hidden className="flex">
+                    {item.leading}
+                  </span>
+                ),
                 description: onAll ? 'On every issue' : undefined,
                 checked: onAll,
                 run: (menu: CommandRunContext) => {
@@ -549,7 +557,11 @@ function useMarkedCommandSource(issueIds: readonly string[], skipped: number) {
                 group: 'projects' as const,
                 leading: (
                   <span aria-hidden>
-                    <Icon as={project.id === team.default_project_id ? IconInbox : IconSquareRounded} size={16} />
+                    {project.id === team.default_project_id && !project.icon ? (
+                      <Icon as={IconInbox} size={16} />
+                    ) : (
+                      <ProjectGlyph project={project} />
+                    )}
                   </span>
                 ),
                 keywords: [project.prefix, team.name],

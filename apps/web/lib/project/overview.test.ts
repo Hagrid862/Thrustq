@@ -39,7 +39,9 @@ describe('project overview rules', () => {
 
   it('writes days and progress', () => {
     expect(dayLabel(null)).toBeNull();
-    expect(dayLabel('2026-12-31')).toBe('Dec 31, 2026');
+    // The year is said only when it isn't this one.
+    expect(dayLabel(`${new Date().getFullYear()}-12-31`)).toBe('Dec 31');
+    expect(dayLabel('2099-12-31')).toBe('Dec 31, 2099');
     expect(progressSentence({ done: 0, total: 0 })).toBe('No issues');
     expect(progressSentence({ done: 1, total: 3 })).toBe('1 of 3 done (33%)');
   });

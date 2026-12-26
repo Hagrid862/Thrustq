@@ -149,6 +149,8 @@ describe('a team’s statuses elsewhere (#714)', () => {
   });
 
   it('says the team’s name in a notification', () => {
-    expect(notificationWhat({ type: 'status_changed', data: { to: 'in_review', to_name: 'QA' } })).toBe('Status: QA');
+    expect(notificationWhat({ type: 'status_changed', data: { to: 'in_review', to_name: 'QA' } })).toBe(
+      'set status to QA',
+    );
   });
 });

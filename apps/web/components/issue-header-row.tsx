@@ -156,6 +156,7 @@ export function IssueHeaderRow({ issueId, issueKey, workspace }: Props) {
           id: 'delete',
           label: 'Delete…',
           icon: IconTrash,
+          tone: 'danger' as const,
           // After the menu has closed, so the dialog doesn't open while the menu still holds focus.
           onSelect: () => window.setTimeout(() => setDeleting(true), 0),
         },
@@ -172,7 +173,7 @@ export function IssueHeaderRow({ issueId, issueKey, workspace }: Props) {
   return (
     // On a narrow screen the buttons wrap under the ID; 20 px between the lines keeps their 44 px hit areas apart.
     <div className="flex min-h-24 flex-wrap items-center justify-end gap-x-8 gap-y-20">
-      <p className="flex-1 whitespace-nowrap text-small text-text-tertiary">{issueKey}</p>
+      <p className="flex-1 whitespace-nowrap px-8 text-small text-text-tertiary">{issueKey}</p>
       {subscription.subscribed !== null && (
         // The label is the action and changes with the state, so the button needs no pressed state of its own. It stays
         // the same element, so focus stays on it after it is pressed. Without a running sync it is `aria-disabled`.
@@ -186,8 +187,15 @@ export function IssueHeaderRow({ issueId, issueKey, workspace }: Props) {
           {subscription.subscribed ? 'Unsubscribe' : 'Subscribe'}
         </Button>
       )}
-      <Button variant="secondary" size="small" icon={IconSparkles} onClick={() => copy?.copyPrompt()}>
-        Copy prompt
+      {/* Below 384 px it is its icon, or "More" wraps to a line of its own. */}
+      <Button
+        variant="secondary"
+        size="small"
+        icon={IconSparkles}
+        className="max-[24rem]:w-24 max-[24rem]:gap-0 max-[24rem]:px-0"
+        onClick={() => copy?.copyPrompt()}
+      >
+        <span className="max-[24rem]:sr-only">Copy prompt</span>
       </Button>
       <DropdownMenu
         label="Issue actions"

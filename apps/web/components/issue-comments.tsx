@@ -151,7 +151,7 @@ export function IssueComments({ issue }: Props) {
 
   return (
     <section ref={section} aria-labelledby="issue-comments-heading" className="flex flex-col gap-8">
-      <h2 id="issue-comments-heading" className="text-header-title text-text-primary">
+      <h2 id="issue-comments-heading" className="px-8 text-header-title text-text-primary">
         Activity
       </h2>
       {partial && <p className="m-0 text-small text-text-tertiary">Loading…</p>}

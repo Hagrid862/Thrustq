@@ -14,7 +14,9 @@ export function CountBadge({ count, label, className }: { count: number; label: 
       <span
         aria-hidden
         className={cx(
-          'inline-flex h-18 min-w-18 shrink-0 items-center justify-center rounded-full bg-surface-selected px-6 text-micro text-accent-text tabular-nums',
+          'inline-flex h-18 min-w-18 shrink-0 items-center justify-center rounded-full bg-surface-chip px-6 text-micro text-accent-text tabular-nums',
+          // In a hovered sidebar row a chip on the row's chip would drop under 4.5:1.
+          'group-hover/sidebar-item:bg-surface-segment-selected',
           className,
         )}
       >

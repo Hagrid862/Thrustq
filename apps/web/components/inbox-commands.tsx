@@ -102,7 +102,7 @@ export function InboxActionsMenu(props: Props) {
     <>
       {visible && (
         <DropdownMenu
-          trigger={<IconButton icon={IconDots} label="Inbox actions" size="small" className="max-md:size-44" />}
+          trigger={<IconButton icon={IconDots} label="Inbox actions" className="max-md:size-44" />}
           align="end"
           items={[
             // The header's button is not there on the narrowest phones.

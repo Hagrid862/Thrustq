@@ -19,6 +19,7 @@ import { useRouter } from 'next/navigation';
 import { useCallback, useState } from 'react';
 import { useAttach } from '../lib/attachment/use-attach';
 import { useDocumentMentionPeople } from '../lib/comment/use-subject';
+import { cx } from '../lib/cx';
 import {
   descendantIds,
   placeOf,
@@ -46,6 +47,7 @@ import { DocumentIconPicker } from './document-icon-picker';
 import { DocumentRows } from './document-rows';
 import { EditableTitle } from './editable-title';
 import { FavoriteButton } from './favorite-button';
+import { headerCrumb, headerCrumbSlash } from './header-link';
 import { IconButton } from './icon-button';
 import { TextConflict } from './issue-description-conflict';
 import { DropdownMenu, type MenuItems } from './menu';
@@ -184,17 +186,21 @@ export function DocumentBody({ workspace, document }: { workspace: string; docum
     <>
       <ShellHeader
         breadcrumb={
-          <nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-8 text-body text-text-secondary">
-            <Link href={routes.documents(workspace)} className="shrink-0 hover:text-text-primary">
+          <nav aria-label="Breadcrumb" className="flex min-w-0 items-baseline text-header-title">
+            <Link href={routes.documents(workspace)} className={cx(headerCrumb, 'shrink-0')}>
               Documents
             </Link>
-            <span aria-hidden>/</span>
+            <span aria-hidden className={headerCrumbSlash}>
+              /
+            </span>
             {ancestors.map((above) => (
-              <span key={above.id} className="flex min-w-0 items-center gap-8 max-md:hidden">
-                <Link href={routes.document(workspace, above.id)} className="truncate hover:text-text-primary">
+              <span key={above.id} className="flex min-w-0 shrink-9999 items-baseline max-md:hidden">
+                <Link href={routes.document(workspace, above.id)} className={headerCrumb}>
                   {above.title}
                 </Link>
-                <span aria-hidden>/</span>
+                <span aria-hidden className={headerCrumbSlash}>
+                  /
+                </span>
               </span>
             ))}
             <span aria-current="page" className="min-w-0 truncate text-text-primary">
@@ -217,8 +223,8 @@ export function DocumentBody({ workspace, document }: { workspace: string; docum
         }
       />
       <ShellContent>
-        <div className="mx-auto flex w-full max-w-800 flex-col gap-16 px-16 py-24 max-md:px-8">
-          <div className="flex px-8">
+        <div className="mx-auto flex w-full max-w-800 flex-col gap-16 px-16 py-24">
+          <div className={cx('flex', canEdit ? 'px-2' : 'px-8')}>
             <DocumentIconPicker document={document} canEdit={canEdit} />
           </div>
           <EditableTitle
@@ -254,16 +260,20 @@ export function DocumentBody({ workspace, document }: { workspace: string; docum
             attach={attach}
             mentionPeople={mentionPeople}
             words={WORDS}
+            plain
           />
           <OwnDocumentReactions document={document} open={!archived} />
           {children.length > 0 && (
             <section aria-label="Sub-documents" className="flex flex-col gap-4">
-              <h2 className="px-8 text-body-medium text-text-primary">Sub-documents</h2>
-              <DocumentRows
-                workspace={workspace}
-                label="Sub-documents"
-                nodes={children.map((child) => ({ document: child, depth: 0 }))}
-              />
+              <h2 className="px-8 text-header-title text-text-primary">Sub-documents</h2>
+              {/* The rows' text under the heading's and the title's. */}
+              <div className="-mx-8">
+                <DocumentRows
+                  workspace={workspace}
+                  label="Sub-documents"
+                  nodes={children.map((child) => ({ document: child, depth: 0 }))}
+                />
+              </div>
             </section>
           )}
           <DocumentComments documentId={id} open={!archived} />

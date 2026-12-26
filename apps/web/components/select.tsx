@@ -20,9 +20,9 @@ export function Select({ className, children, ...rest }: Props) {
       <select
         {...control}
         className={cx(
-          'h-input w-full min-w-0 cursor-pointer appearance-none pr-32 pl-8 max-md:h-44',
+          'h-input w-full min-w-0 select-menu cursor-pointer pr-32 pl-8 max-md:h-44',
           textControlEdge,
-          'enabled:hover:border-text-tertiary disabled:cursor-default disabled:border-border-default disabled:text-text-disabled',
+          'enabled:hover:border-b-text-tertiary disabled:cursor-default disabled:border-b-border-default disabled:text-text-disabled',
           'focus-visible:outline-2 focus-visible:outline-accent-focus focus-visible:outline-offset-2 focus-visible:outline-solid',
         )}
       >

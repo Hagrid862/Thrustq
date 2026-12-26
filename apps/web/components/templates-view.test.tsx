@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /** The Templates page of #703: the list, who may change what, and the editor. */
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { SyncRow } from '@thrustq/shared';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -107,8 +107,9 @@ describe('the templates page', () => {
     expect(screen.queryByRole('button', { name: 'Actions for Bug report' })).toBeNull();
     expect(screen.getByRole('button', { name: 'Actions for Release' })).toBeTruthy();
     const dialog = await openNew(user);
-    const places = within(dialog).getByRole('combobox', { name: 'For' });
-    expect([...places.querySelectorAll('option')].map((option) => option.textContent)).toEqual(['Web']);
+    await user.click(within(dialog).getByRole('button', { name: 'For: Web' }));
+    const places = within(await findPicker('For')).getAllByRole('option');
+    expect(places.map((option) => option.textContent)).toEqual(['Web']);
   });
 
   it('makes a team template with a preset, a sub-issue and a schedule', async () => {
@@ -118,7 +119,7 @@ describe('the templates page', () => {
     await pick(user, within(dialog).getByRole('button', { name: 'Priority: none' }), 'Set priority', /High/);
     await pick(user, within(dialog).getByRole('button', { name: 'Labels: none' }), 'Add labels', /Bug/);
     await user.keyboard('{Escape}');
-    await user.type(within(dialog).getByRole('textbox', { name: 'Due in days' }), '3');
+    await pick(user, within(dialog).getByRole('button', { name: 'Due in days: none' }), 'Due in days', /In 3 days/);
     await user.click(within(dialog).getByRole('button', { name: 'Add sub-issue' }));
     await user.type(within(dialog).getByRole('textbox', { name: 'Sub-issue 1 title' }), 'Hand over');
     await user.click(within(dialog).getByRole('switch', { name: 'Repeat' }));
@@ -148,10 +149,16 @@ describe('the templates page', () => {
     const dialog = await openNew(user);
     await user.click(within(dialog).getByRole('button', { name: 'Add sub-issue' }));
     expect(document.activeElement).toBe(within(dialog).getByRole('textbox', { name: 'Sub-issue 1 title' }));
-    await user.type(within(dialog).getByRole('textbox', { name: 'Due in days' }), '400');
+    // Only a number in range can be typed into the chip's picker.
+    await user.click(within(dialog).getByRole('button', { name: 'Due in days: none' }));
+    const days = await findPicker('Due in days');
+    await user.keyboard('400');
+    expect(within(days).queryAllByRole('option')).toEqual([]);
+    await user.keyboard('{Control>}a{/Control}45');
+    await user.click(within(days).getByRole('option', { name: 'In 45 days' }));
+    expect(within(dialog).getByRole('button', { name: 'Due in days: 45' })).toBeTruthy();
     await user.click(within(dialog).getByRole('button', { name: 'Create template' }));
     expect(within(dialog).getByText('Enter a name.')).toBeTruthy();
-    expect(within(dialog).getByText('Enter a number from 0 to 365.')).toBeTruthy();
     expect(within(dialog).getByText('Give every sub-issue a title.')).toBeTruthy();
     expect(mutate).not.toHaveBeenCalled();
   });
@@ -187,6 +194,32 @@ describe('the templates page', () => {
     await user.click(await screen.findByRole('menuitem', { name: 'Delete…' }));
     await user.click(await screen.findByRole('button', { name: 'Delete template' }));
     expect(mutate).toHaveBeenCalledExactlyOnceWith('issue_template.delete', { template_id: WORKSPACE_TEMPLATE });
+  });
+
+  it.each(['Edit…', 'Delete…'])('gives focus back to the row’s "⋯" after Cancel on %s', async (item) => {
+    const { user } = show();
+    await user.click(screen.getByRole('button', { name: 'Actions for Release' }));
+    await user.click(await screen.findByRole('menuitem', { name: item }));
+    const dialog = await screen.findByRole(item === 'Delete…' ? 'alertdialog' : 'dialog');
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Actions for Release' })),
+    );
+  });
+
+  it('scrolls the first problem into view when the form is refused', async () => {
+    const seen: (string | null)[] = [];
+    Element.prototype.scrollIntoView = function scrollIntoView(this: Element) {
+      seen.push(this.textContent);
+    };
+    const { user } = show();
+    const dialog = await openNew(user);
+    await user.click(within(dialog).getByRole('button', { name: 'Create template' }));
+    expect(seen).toEqual([expect.stringContaining('Enter a name.')]);
+    // Every refused submit, not only the first.
+    await user.click(within(dialog).getByRole('button', { name: 'Create template' }));
+    expect(seen).toHaveLength(2);
+    Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
   });
 
   it('changes nothing offline, and says so', async () => {

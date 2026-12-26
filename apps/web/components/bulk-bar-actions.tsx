@@ -1,5 +1,6 @@
 'use client';
 
+import { IconArchive, IconTrash } from '@tabler/icons-react';
 import { useState } from 'react';
 import { skippedText } from '../lib/issue/archived';
 import { bulkAnnouncement, issuesText } from '../lib/issue/bulk';
@@ -32,13 +33,14 @@ export function BulkBarActions({ issueIds }: { issueIds: readonly string[] }) {
   return (
     <>
       {toArchive.length > 0 && (
-        <Button variant="text" size="small" onClick={() => void send(toArchive, 'Archived')}>
+        <Button variant="text" size="small" icon={IconArchive} onClick={() => void send(toArchive, 'Archived')}>
           Archive
         </Button>
       )}
       <Button
-        variant="text"
+        variant="danger-text"
         size="small"
+        icon={IconTrash}
         onClick={() => setDeleting({ subIssues: stayingSubIssues(new Query(store), issues).length })}
       >
         Delete

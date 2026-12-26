@@ -18,7 +18,9 @@ import { FilterToggle } from './filter-toggle';
 import { Icon } from './icon';
 import { IconButton } from './icon-button';
 import { keepLoadingIssueBoard } from './lazy-issue-board';
+import { ProgressRing } from './progress-ring';
 import { SegmentedControl, type SegmentedOption } from './segmented-control';
+import { linkTrack, tabLink } from './tabs';
 
 export const layoutOptions: readonly SegmentedOption<ProjectLayout>[] = [
   { value: 'list', label: 'List', icon: IconList },
@@ -38,6 +40,7 @@ type BreadcrumbProps = {
  *
  * One flex row inside the `h1`, so on a narrow header the names shorten (each with an ellipsis, the team's first: the
  * project is the page) and the lock and the progress keep their place: the `h1`'s own `truncate` would cut the end of the line, which is the progress.
+ * Below `xl` the progress is for screen readers only, so the names have the header's room.
  *
  * Below `md` the team's link is positioned, so what follows it can't cover part of its touch target when the header has
  * squeezed it to its narrowest (WCAG 2.5.8).
@@ -49,7 +52,7 @@ export function ProjectBreadcrumb({ workspace, team, project }: BreadcrumbProps)
         <>
           <Link
             href={routes.team(workspace, team.id)}
-            className="min-w-24 shrink-9999 truncate rounded-4 text-text-tertiary outline-offset-2 hover:text-text-secondary max-md:relative max-md:-mx-6 max-md:-my-12 max-md:px-6 max-md:py-12"
+            className="-mx-4 -my-2 min-w-40 shrink-9999 truncate rounded-4 px-4 py-2 text-text-tertiary -outline-offset-2 hover:text-text-secondary max-md:relative max-md:-mx-6 max-md:-my-12 max-md:px-6 max-md:py-12"
           >
             {team.name}
           </Link>
@@ -80,7 +83,12 @@ function ProjectProgress({ projectId }: { projectId: string }) {
   if (progress.total === 0) return null;
   return (
     <>
-      <span aria-hidden className="ml-8 shrink-0 text-small text-text-tertiary tabular-nums">
+      <span
+        aria-hidden
+        title={projectProgressLabel(progress)}
+        className="ml-8 inline-flex shrink-0 items-center gap-4 self-center text-small text-text-tertiary tabular-nums max-xl:hidden"
+      >
+        <ProgressRing done={progress.done} total={progress.total} />
         {projectProgressText(progress)}
       </span>
       <span className="sr-only">, {projectProgressLabel(progress)}</span>
@@ -170,18 +178,13 @@ export function ProjectTabs({
     { id: 'overview', label: 'Overview', href: routes.projectOverview(workspace, prefix) },
   ] as const;
   return (
-    <nav aria-label="Project pages" className="flex shrink-0 items-center gap-2">
+    <nav aria-label="Project pages" className={linkTrack}>
       {tabs.map((tab) => (
         <Link
           key={tab.id}
           href={tab.href}
           aria-current={tab.id === current ? 'page' : undefined}
-          className={cx(
-            'touch-target rounded-6 px-8 py-4 text-body-medium outline-offset-2',
-            tab.id === current
-              ? 'bg-surface-selected text-text-primary'
-              : 'text-text-tertiary hover:bg-surface-hover hover:text-text-secondary',
-          )}
+          className={tabLink(tab.id === current)}
         >
           {tab.label}
         </Link>
@@ -226,7 +229,7 @@ export function ProjectActions({
           onClick={onToggleFilters}
           count={filters?.count}
           pressed={panelOpen}
-          active={panelOpen || filters?.active === true}
+          active={filters?.active === true}
         />
       )}
       {display}

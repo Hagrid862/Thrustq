@@ -19,7 +19,8 @@ import {
   useStoreStatus,
 } from '../lib/store';
 import { useSyncIdentity, useSyncStatus } from '../lib/sync/provider';
-import { useNoBoard } from '../lib/use-phone';
+import { useMediaQuery } from '../lib/use-media-query';
+import { useNoBoard, usePhone } from '../lib/use-phone';
 import { DisplayButton } from './display-menu';
 import { EmptyState } from './empty-state';
 import { FilterBar } from './filter-bar';
@@ -77,6 +78,12 @@ export function MyIssuesView({ workspace }: { workspace: string }) {
   useMarkAllSeenCommand(assigned ? markAll : { ...markAll, visible: false });
   const [chosenLayout, setLayout] = useProjectLayout('my-issues');
   const layout = useNoBoard() ? 'list' : chosenLayout;
+  const phone = usePhone();
+  // The tabs are in the header where it has room for them beside the rest, else in a row over the list.
+  const inHeader = useMediaQuery('(min-width: 1280px)', true);
+  const tabs = (
+    <SegmentedControl label="Which issues" options={MY_ISSUES_TABS} value={tab} onValueChange={setTab} tabs />
+  );
   const display = useDisplayOptions(
     tab === 'activity' ? 'my-issues:activity' : 'my-issues',
     tab === 'activity' ? ACTIVITY_DISPLAY : null,
@@ -107,12 +114,14 @@ export function MyIssuesView({ workspace }: { workspace: string }) {
     >
       <ShellHeader
         title="My issues"
+        pages={inHeader ? tabs : undefined}
         actions={
           <ListActions
             filters={filterState}
             onToggleFilters={panel.toggle}
             panelOpen={panel.open}
-            leading={assigned ? <MarkAllSeenButton markAll={markAll} /> : null}
+            // A phone has no room for it in the header: it is at the end of the tabs' row.
+            leading={assigned && !phone ? <MarkAllSeenButton markAll={markAll} /> : null}
             display={<DisplayButton display={display} kind="mine" layout={layout} onLayoutChange={setLayout} />}
           >
             <ListCsvMenu
@@ -125,9 +134,12 @@ export function MyIssuesView({ workspace }: { workspace: string }) {
       />
       <MarkAllSeenAnnouncement markAll={markAll} />
       <ShellContent className={layout === 'board' ? 'flex flex-col' : undefined}>
-        <div className="flex shrink-0 overflow-x-auto px-12 py-8">
-          <SegmentedControl label="Which issues" options={MY_ISSUES_TABS} value={tab} onValueChange={setTab} />
-        </div>
+        {!inHeader && (
+          <div className="flex shrink-0 items-center justify-between gap-8 px-8 py-8">
+            <div className="flex min-w-0 overflow-x-auto">{tabs}</div>
+            {phone && assigned && <MarkAllSeenButton markAll={markAll} />}
+          </div>
+        )}
         <ListStateBody
           // A board that nothing matches keeps its columns, each saying "No issues" (F9).
           state={kind === 'no-results' && layout === 'board' ? 'list' : kind}

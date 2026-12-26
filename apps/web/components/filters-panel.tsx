@@ -180,7 +180,16 @@ function PanelContent({
             Clear filters
           </Button>
         )}
-        {overlay && <IconButton icon={IconX} label="Close filters" onClick={onClose} className="max-md:size-44" />}
+        <IconButton
+          icon={IconX}
+          label="Close filters"
+          onClick={() => {
+            onClose();
+            // The overlay's dialog gives focus back itself; the card goes with its button.
+            if (!overlay) focusFiltersToggle();
+          }}
+          className="max-md:size-44"
+        />
       </div>
       <div className="flex shrink-0 items-center gap-8 pr-8 pl-8 pb-4">
         <SegmentedControl
@@ -188,7 +197,7 @@ function PanelContent({
           options={MATCHES}
           value={state.filters.match}
           onValueChange={state.setMatch}
-          className="w-full"
+          className="w-full *:flex-1"
         />
       </div>
       {/* `relative`: the radios are `sr-only`, absolute, and would stretch the document from outside this box. */}
@@ -216,6 +225,7 @@ function PanelContent({
               isDateField(field) ? (
                 <DateRangeFields
                   name={FIELD_NAMES[field]}
+                  direction={field === 'due_date' ? 'future' : 'past'}
                   value={filterRange(state.filters, field)}
                   onChange={(range) => state.setRange(field, range, operatorOf(field))}
                 />
@@ -245,7 +255,7 @@ function PanelContent({
       </div>
       {groupsUsed && <FilterGroupsDialog state={state} scope={scope} open={groupsOpen} onOpenChange={setGroupsOpen} />}
       {overlay && (
-        <div className="shrink-0 border-border-default border-t p-8">
+        <div className="-mx-4 shrink-0 px-12 py-8">
           <Button variant="primary" className="w-full max-md:h-44" onClick={onClose}>
             {showIssuesLabel(matchCount)}
           </Button>

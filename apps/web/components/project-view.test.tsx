@@ -408,7 +408,7 @@ describe('ProjectView', () => {
       const user = open('SITE', { firstRun: true, userId: ANA });
       await user.click(screen.getByRole('button', { name: 'Create project' }));
       const dialog = await screen.findByRole('dialog', { name: 'Create project' });
-      expect(within(dialog).getByRole('combobox', { name: 'Team' })).toHaveProperty('value', TEAM);
+      expect(within(dialog).getByRole('button', { name: /^Team: / })).toBeDefined();
       await user.keyboard('Billing{Enter}');
       await waitFor(() => expect(navigation.push).toHaveBeenCalledWith('/acme/project/BIL'));
       expect(user.engine.mutate).toHaveBeenCalledWith('project.create', expect.objectContaining({ team_id: TEAM }));

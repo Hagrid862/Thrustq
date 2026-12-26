@@ -68,11 +68,12 @@ describe('EmptyState', () => {
     ['view-empty', 'No issues in this view.'],
     ['my-issues', 'Nothing assigned to you.'],
     ['no-team', "You're not in a team yet. Ask an owner to add you."],
-  ] as const)('is only a sentence for %s', (kind, sentence) => {
+  ] as const)('is a glyph and a sentence for %s', (kind, sentence) => {
     const { container } = render(<EmptyState kind={kind} />);
     expect(screen.getByText(sentence)).toBeDefined();
     expect(screen.queryByRole('button')).toBeNull();
-    expect(container.querySelector('svg')).toBeNull();
+    // The glyph is decoration only.
+    expect(container.querySelector('svg')?.closest('[aria-hidden]')).not.toBeNull();
   });
 
   it('fills the content card, or what the filter bar leaves of it', () => {

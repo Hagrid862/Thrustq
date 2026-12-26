@@ -80,10 +80,12 @@ export function SignInEmailForm({
           defaultValue={defaultEmail}
           readOnly={pending}
           autoFocus={autoFocus}
+          // What was wrong with the old value says nothing about the one being typed.
+          onChange={() => setFieldError(undefined)}
           className="max-lg:h-44"
         />
       </Field>
-      <Button type="submit" variant="primary" aria-disabled={pending} className="w-full max-lg:h-44">
+      <Button type="submit" variant="primary" aria-disabled={pending} className="min-h-input w-full max-lg:h-44">
         {pending ? 'Sending…' : 'Continue'}
       </Button>
       {/* Always in the page, so a screen reader announces the message as it appears. */}

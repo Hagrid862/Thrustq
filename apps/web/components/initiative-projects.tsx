@@ -1,7 +1,8 @@
 'use client';
 
+import { IconFolder, IconX } from '@tabler/icons-react';
 import Link from 'next/link';
-import { useRef, useState } from 'react';
+import { useRef } from 'react';
 import { sendInitiativeMutation } from '../lib/initiative/initiative-mutations';
 import { type InitiativeProjectRow, selectAddableProjects, selectInitiativeProjects } from '../lib/initiative/select';
 import { dayLabel, progressSentence } from '../lib/project/format';
@@ -10,37 +11,76 @@ import { routes } from '../lib/routes';
 import { useQuery } from '../lib/store';
 import { useConnectionGuard, useSyncEngine } from '../lib/sync/provider';
 import { toast } from '../lib/toast';
-import { Button } from './button';
-import { Field } from './field';
+import { AddPicker } from './add-picker';
+import { EmptyBody } from './empty-state';
 import { HealthBadge } from './health-badge';
+import { listCardClass, listLinkClass, listMetaClass, listRowClass } from './list-card';
+import { ProgressBar } from './progress-bar';
 import { ProjectGlyph } from './project-icon';
-import { Select } from './select';
+import { RowMenu } from './row-menu';
 
 type Props = { workspace: string; initiativeId: string; userId: string };
 
 /**
  * The projects of an initiative that the person sees (#709), each with its health, progress and target date. A project
- * is added or removed by someone who sees it, with a connection.
+ * is added or removed by someone who sees it, with a connection; removing is in the row's "…" menu.
  */
 export function InitiativeProjects({ workspace, initiativeId, userId }: Props) {
+  const engine = useSyncEngine();
+  const { unavailable } = useConnectionGuard();
   const rows = useQuery(`initiative-projects:${initiativeId}:${userId}`, (query) =>
     selectInitiativeProjects(query, initiativeId, userId),
   );
+  const addable = useQuery(`initiative-addable:${initiativeId}:${userId}`, (query) =>
+    selectAddableProjects(query, initiativeId, userId),
+  );
+  const label = useProjectLabel();
+  const sending = useRef(false);
+
+  const add = async (projectId: string) => {
+    if (sending.current || unavailable) return;
+    sending.current = true;
+    const failure = await sendInitiativeMutation(engine, 'initiative.add_project', {
+      initiative_id: initiativeId,
+      project_id: projectId,
+    });
+    sending.current = false;
+    if (failure) toast(failure);
+  };
+
+  const addProject = addable.length > 0 && (
+    <AddPicker
+      label="Add a project"
+      text="Add project"
+      unavailable={unavailable}
+      onAdd={(projectId) => void add(projectId)}
+      items={addable.map((project) => ({
+        value: project.id,
+        label: project.archived_at === null ? label(project) : `${label(project)} (archived)`,
+        leading: <ProjectGlyph project={project} />,
+      }))}
+    />
+  );
+
   return (
     <section aria-labelledby="initiative-projects-heading" className="flex flex-col gap-8">
-      <h2 id="initiative-projects-heading" className="text-section text-text-primary">
-        Projects
-      </h2>
+      <div className="flex min-h-button items-center justify-between gap-8">
+        <h2 id="initiative-projects-heading" className="text-section text-text-primary">
+          Projects
+        </h2>
+        {rows.length > 0 && addProject}
+      </div>
       {rows.length === 0 ? (
-        <p className="text-body text-text-tertiary">No projects.</p>
+        <EmptyBody compact icon={IconFolder} sentence="No projects.">
+          {addProject}
+        </EmptyBody>
       ) : (
-        <ul aria-label="Projects of the initiative" className="flex flex-col">
+        <ul aria-label="Projects of the initiative" className={listCardClass}>
           {rows.map((row) => (
             <ProjectRow key={row.project.id} workspace={workspace} initiativeId={initiativeId} row={row} />
           ))}
         </ul>
       )}
-      <AddProject initiativeId={initiativeId} userId={userId} />
     </section>
   );
 }
@@ -67,75 +107,35 @@ function ProjectRow({
     if (failure) toast(failure);
   };
   return (
-    <li className="flex flex-wrap items-center gap-12 border-border-default border-b py-8">
-      <span className="flex min-w-160 flex-1 items-center gap-8">
+    <li className={listRowClass}>
+      <span className="flex min-w-0 flex-1 items-center gap-8">
         <ProjectGlyph project={project} />
-        <Link
-          href={routes.projectOverview(workspace, project.prefix)}
-          className="truncate rounded-4 text-body text-text-primary outline-offset-2 hover:underline"
-        >
-          {label}
+        <Link href={routes.projectOverview(workspace, project.prefix)} className={listLinkClass}>
+          <span className="block truncate">{label}</span>
         </Link>
         {project.archived_at !== null && <span className="text-small text-text-tertiary">Archived</span>}
       </span>
-      {health ? <HealthBadge health={health} /> : <span className="text-small text-text-tertiary">No updates</span>}
-      <span className="text-small text-text-tertiary tabular-nums">{progressSentence(row)}</span>
-      {project.target_date && (
-        <span className="text-small text-text-tertiary">Target {dayLabel(project.target_date)}</span>
-      )}
-      <Button
-        size="small"
-        aria-label={`Remove ${label} from the initiative`}
-        aria-disabled={unavailable ? true : undefined}
-        onClick={() => void remove()}
-      >
-        Remove
-      </Button>
+      <span className={listMetaClass}>
+        {health ? <HealthBadge health={health} /> : <span className="text-small text-text-tertiary">No updates</span>}
+        <ProgressBar label={`Progress of ${label}`} done={row.done} total={row.total} />
+        <span className="min-w-88 text-small text-text-tertiary tabular-nums">{progressSentence(row)}</span>
+        {project.target_date && (
+          <span className="text-small text-text-tertiary">Target {dayLabel(project.target_date)}</span>
+        )}
+      </span>
+      <RowMenu
+        label={`Actions for ${label}`}
+        items={[
+          {
+            id: 'remove',
+            label: 'Remove from initiative',
+            icon: IconX,
+            disabled: Boolean(unavailable),
+            disabledReason: unavailable,
+            onSelect: () => void remove(),
+          },
+        ]}
+      />
     </li>
-  );
-}
-
-function AddProject({ initiativeId, userId }: { initiativeId: string; userId: string }) {
-  const engine = useSyncEngine();
-  const { unavailable } = useConnectionGuard();
-  const addable = useQuery(`initiative-addable:${initiativeId}:${userId}`, (query) =>
-    selectAddableProjects(query, initiativeId, userId),
-  );
-  const label = useProjectLabel();
-  const [chosen, setChosen] = useState('');
-  const sending = useRef(false);
-  // The one chosen may have been added meanwhile, or no longer be visible.
-  const projectId = addable.some((project) => project.id === chosen) ? chosen : '';
-
-  const add = async () => {
-    if (sending.current || unavailable || !projectId) return;
-    sending.current = true;
-    const failure = await sendInitiativeMutation(engine, 'initiative.add_project', {
-      initiative_id: initiativeId,
-      project_id: projectId,
-    });
-    sending.current = false;
-    if (failure) toast(failure);
-    else setChosen('');
-  };
-
-  if (addable.length === 0) return null;
-  return (
-    <div className="flex flex-wrap items-end gap-8">
-      <Field label="Add a project" className="w-240">
-        <Select value={projectId} onChange={(event) => setChosen(event.target.value)}>
-          <option value="">Choose a project</option>
-          {addable.map((project) => (
-            <option key={project.id} value={project.id}>
-              {project.archived_at === null ? label(project) : `${label(project)} (archived)`}
-            </option>
-          ))}
-        </Select>
-      </Field>
-      <Button aria-disabled={unavailable || !projectId ? true : undefined} onClick={() => void add()}>
-        Add project
-      </Button>
-      {unavailable && <p className="text-small text-text-tertiary">{unavailable}</p>}
-    </div>
   );
 }

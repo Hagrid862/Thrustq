@@ -7,12 +7,13 @@ import { ApiRequestError } from '../lib/api/error';
 import { discardedText, takeDiscarded } from '../lib/auth/forget-others';
 import { checkSession } from '../lib/auth/session-gate';
 import { prepareSignOut, signOut as signOutAndForget } from '../lib/auth/sign-out';
+import { cx } from '../lib/cx';
 import { safeReportError } from '../lib/report-error';
 import { createWorkspacePath, routes } from '../lib/routes';
 import { lastWorkspaceId } from '../lib/sync/identity-hint';
 import type { createWorkspace } from '../lib/workspace/create-workspace';
 import { AuthHeading } from './auth-heading';
-import { Button } from './button';
+import { Button, buttonBase, buttonTones } from './button';
 import { Delayed } from './delayed';
 import { FirstRunLayout } from './first-run-layout';
 import { SignInInviteOnly } from './sign-in-invite-only';
@@ -133,13 +134,14 @@ export function StartScreen({
               {state.another ? (
                 <Link
                   href="/"
-                  className="self-start rounded-4 text-small text-accent-text underline outline-offset-2 focus-visible:outline-2 focus-visible:outline-accent-focus focus-visible:outline-solid max-lg:flex max-lg:h-44 max-lg:items-center"
+                  // Looks like the text button that takes this place on first run.
+                  className={cx(buttonBase, buttonTones.text.enabled, '-ml-8 h-button self-start px-8 max-lg:h-44')}
                 >
                   Cancel
                 </Link>
               ) : (
                 // Pulled out by the text button's padding, so its label lines up with the column.
-                <Button variant="text" onClick={changeEmail} className="-ml-8 self-start max-lg:h-44">
+                <Button variant="text" onClick={changeEmail} className="-ml-8 self-start text-accent-text! max-lg:h-44">
                   Use a different email
                 </Button>
               )}

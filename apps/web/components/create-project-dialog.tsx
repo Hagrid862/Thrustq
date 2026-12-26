@@ -1,6 +1,7 @@
 'use client';
 
 import { Dialog } from '@base-ui/react/dialog';
+import { IconUsers } from '@tabler/icons-react';
 import { type FormEvent, type ReactNode, type RefObject, useEffect, useId, useRef, useState } from 'react';
 import { cx } from '../lib/cx';
 import { type CreateProjectOutcome, createProject, type ProjectAccess } from '../lib/project/create-project';
@@ -10,12 +11,13 @@ import { useConnectionGuard, useSyncEngine } from '../lib/sync/provider';
 import { useNeedsConnectionText } from '../lib/sync/use-needs-connection-text';
 import { nameMessage, prefixMessage, proposePrefix, suggestPrefix } from '../lib/team/create-team';
 import { useKeptForm } from '../lib/use-kept-form';
+import { useShowProblem } from '../lib/use-show-problem';
 import { Button } from './button';
 import { Checkbox } from './checkbox';
 import { Field } from './field';
 import { levelThree, modalMotion, scrimClass } from './overlay';
+import { Picker } from './picker';
 import { SegmentedControl } from './segmented-control';
-import { Select } from './select';
 import { TextInput } from './text-input';
 
 type Props = {
@@ -60,8 +62,8 @@ function formMessage(outcome: CreateProjectOutcome): string | undefined {
   return undefined;
 }
 
-/** The team the project goes to. */
-function TeamSelect({
+/** The team the project goes to, as a chip that opens a picker (as in "Create issue"). */
+function TeamChip({
   teams,
   value,
   onChange,
@@ -72,14 +74,24 @@ function TeamSelect({
   onChange: (id: string) => void;
   disabled: boolean;
 }) {
+  const name = teams.find((team) => team.id === value)?.name ?? 'none';
   return (
-    <Select value={value} disabled={disabled} onChange={(event) => onChange(event.target.value)}>
-      {teams.map((team) => (
-        <option key={team.id} value={team.id}>
-          {team.name}
-        </option>
-      ))}
-    </Select>
+    <div className="flex flex-col gap-6">
+      <span className="text-small-medium text-text-secondary">Team</span>
+      <Picker
+        label="Team"
+        placeholder="Find a team…"
+        items={teams.map((team) => ({ value: team.id, label: team.name }))}
+        value={value}
+        onValueChange={(id) => id !== null && onChange(id)}
+        disabled={disabled}
+        trigger={
+          <Button size="small" icon={IconUsers} aria-label={`Team: ${name}`} className="min-w-0 max-w-full self-start">
+            <span className="truncate">{name}</span>
+          </Button>
+        }
+      />
+    </div>
   );
 }
 
@@ -97,8 +109,8 @@ function TeamSelect({
  * - A public project has no member list (D20): the whole team is in.
  *
  * The prefix is proposed from the name until the person types their own, and is fixed after creation (D15); the hint
- * says so. Create is `aria-disabled` while the name is empty and while there is no connection, with "Needs a
- * connection" beside it (`project.create` is online only). Errors come when the form is sent, in their field, with focus
+ * says so. Create is `aria-disabled` while there is no connection, with "Needs a connection" beside it
+ * (`project.create` is online only). Errors come when the form is sent, in their field, with focus
  * moved there. While the mutation runs both buttons are inert and `Esc` waits; if the connection drops meanwhile the
  * person may close the dialog, and the queued mutation still runs when it is back.
  */
@@ -124,7 +136,8 @@ export function CreateProjectDialog({ open, onOpenChange, teamId, onCreated, ret
       disablePointerDismissal
     >
       <Dialog.Portal>
-        <Dialog.Backdrop className={scrimClass} />
+        {/* `forceRender`: opened over a drawer or another dialog, it still dims what is under it. */}
+        <Dialog.Backdrop forceRender className={scrimClass} />
         <Dialog.Popup
           // Base UI makes the rest of the page inert but leaves `aria-modal` out; accessibility.md asks for it.
           aria-modal="true"
@@ -132,7 +145,7 @@ export function CreateProjectDialog({ open, onOpenChange, teamId, onCreated, ret
           className={cx(
             levelThree,
             modalMotion,
-            'fixed top-1/2 left-1/2 z-50 max-h-[calc(100dvh-var(--space-32))] w-400 max-w-[calc(100vw-var(--space-16))] -translate-1/2 overflow-y-auto rounded-12 p-24',
+            'fixed top-1/2 left-1/2 z-50 flex max-h-[calc(100dvh-var(--space-16))] w-400 max-w-[calc(100vw-var(--space-16))] -translate-1/2 flex-col overflow-y-auto rounded-12 p-16',
           )}
         >
           <CreateProjectForm
@@ -193,6 +206,8 @@ function CreateProjectForm({
   const sending = useRef(false);
   const nameInput = useRef<HTMLInputElement>(null);
   const prefixInput = useRef<HTMLInputElement>(null);
+  const fields = useRef<HTMLDivElement>(null);
+  const showProblem = useShowProblem(fields);
 
   const teamMembers = useTeamMembers(teamId);
   const memberIds = picked.teamId === teamId ? picked.ids : new Set<string>();
@@ -200,8 +215,7 @@ function CreateProjectForm({
 
   const lostConnection = pending && !canCreate;
   const unavailable = !canCreate && !pending;
-  const empty = name.trim() === '';
-  const inert = empty || pending || unavailable || teamId === '';
+  const inert = pending || unavailable || teamId === '';
   snapshot.current = () => {
     const touched = name !== '' || prefix !== '' || access !== 'public' || memberIds.size > 0;
     if (!touched || sending.current) return null;
@@ -260,6 +274,7 @@ function CreateProjectForm({
     if (problems.name || problems.prefix) {
       setErrors(problems);
       (problems.name ? nameInput : prefixInput).current?.focus();
+      showProblem();
       return;
     }
     sending.current = true;
@@ -284,15 +299,18 @@ function CreateProjectForm({
       case 'invalid-name':
         setErrors({ name: nameMessage(name) });
         nameInput.current?.focus();
+        showProblem();
         return;
       case 'invalid-prefix':
         setErrors({ prefix: prefixMessage(prefix) });
         prefixInput.current?.focus();
+        showProblem();
         return;
       case 'prefix-taken': {
         const suggestion = suggestPrefix(name, holder);
         setErrors({ prefix: outcome.message, suggestion });
         prefixInput.current?.focus();
+        showProblem();
         return;
       }
       default:
@@ -305,14 +323,15 @@ function CreateProjectForm({
   const membersHintId = useId();
 
   return (
-    <form noValidate onSubmit={submit} aria-busy={pending} className="flex flex-col">
+    <form noValidate onSubmit={submit} aria-busy={pending} className="flex min-h-0 flex-col">
       <Dialog.Title className="text-section text-text-primary">Create project</Dialog.Title>
-      <Dialog.Description className="mt-8 text-reading text-text-secondary">
-        A project holds issues. It belongs to one team.
-      </Dialog.Description>
-      <div className="mt-16 flex flex-col gap-16">
-        <Field label="Team" disabled={pending}>
-          <TeamSelect
+      {/* The title and the actions stay put; on a short screen only this part scrolls. */}
+      <div ref={fields} className="relative -mx-16 mt-8 min-h-0 scroll-py-4 overflow-y-auto px-16 pb-4">
+        <Dialog.Description className="text-reading text-text-secondary">
+          A project holds issues. It belongs to one team.
+        </Dialog.Description>
+        <div className="mt-16 flex flex-col gap-16">
+          <TeamChip
             teams={teams}
             value={teamId}
             onChange={(id) => {
@@ -323,89 +342,89 @@ function CreateProjectForm({
             }}
             disabled={pending}
           />
-        </Field>
-        <Field label="Project name" error={errors.name}>
-          <TextInput
-            ref={nameInput}
-            name="name"
-            autoComplete="off"
-            placeholder="Website"
-            value={name}
-            onChange={(event) => changeName(event.target.value)}
-            readOnly={pending}
-            autoFocus
-          />
-        </Field>
-        <Field
-          label="Prefix"
-          error={
-            errors.prefix && (
-              <>
-                {errors.prefix}
-                {errors.suggestion && (
-                  <>
-                    {' '}
-                    <button
-                      type="button"
-                      onClick={() => applySuggestion(errors.suggestion as string)}
-                      className="rounded-4 text-accent-text underline outline-offset-2 focus-visible:outline-2 focus-visible:outline-accent-focus focus-visible:outline-solid"
-                    >
-                      Use {errors.suggestion}
-                    </button>
-                  </>
-                )}
-              </>
-            )
-          }
-          hint={
-            prefix
-              ? `Starts every issue ID, like ${prefix}-1. Can't be changed later.`
-              : "Starts every issue ID. Can't be changed later."
-          }
-        >
-          <TextInput
-            ref={prefixInput}
-            name="prefix"
-            autoComplete="off"
-            autoCapitalize="characters"
-            spellCheck={false}
-            placeholder="WEB"
-            value={prefix}
-            onChange={(event) => changePrefix(event.target.value)}
-            readOnly={pending}
-          />
-        </Field>
-        <fieldset disabled={pending} className="flex min-w-0 flex-col gap-6">
-          <legend className="mb-6 text-small-medium text-text-secondary">Access</legend>
-          <SegmentedControl
-            label="Access"
-            options={ACCESS_OPTIONS}
-            value={access}
-            onValueChange={(next) => {
-              setAccess(next);
-              setErrors({});
-            }}
-            className="self-start"
-          />
-          <p id={accessHintId} className="text-small text-text-tertiary">
-            {access === 'public'
-              ? 'Everyone in the team can see it.'
-              : 'Only the people you pick can see it. Owners always can.'}
-          </p>
-        </fieldset>
-        {access === 'private' && (
-          <MembersField
-            describedBy={membersHintId}
-            hintId={membersHintId}
-            members={teamMembers}
-            picked={memberIds}
-            self={self}
-            onToggle={toggleMember}
-            disabled={pending}
-          />
-        )}
+          <Field label="Project name" error={errors.name}>
+            <TextInput
+              ref={nameInput}
+              name="name"
+              autoComplete="off"
+              placeholder="Website"
+              value={name}
+              onChange={(event) => changeName(event.target.value)}
+              readOnly={pending}
+              autoFocus
+            />
+          </Field>
+          <Field
+            label="Prefix"
+            error={
+              errors.prefix && (
+                <>
+                  {errors.prefix}
+                  {errors.suggestion && (
+                    <>
+                      {' '}
+                      <button
+                        type="button"
+                        onClick={() => applySuggestion(errors.suggestion as string)}
+                        className="rounded-4 text-accent-text underline outline-offset-2 focus-visible:outline-2 focus-visible:outline-accent-focus focus-visible:outline-solid"
+                      >
+                        Use {errors.suggestion}
+                      </button>
+                    </>
+                  )}
+                </>
+              )
+            }
+            hint={
+              prefix
+                ? `Starts every issue ID, like ${prefix}-1. Can't be changed later.`
+                : "Starts every issue ID. Can't be changed later."
+            }
+          >
+            <TextInput
+              ref={prefixInput}
+              name="prefix"
+              autoComplete="off"
+              autoCapitalize="characters"
+              spellCheck={false}
+              placeholder="WEB"
+              value={prefix}
+              onChange={(event) => changePrefix(event.target.value)}
+              readOnly={pending}
+            />
+          </Field>
+          <fieldset disabled={pending} className="flex min-w-0 flex-col gap-6">
+            <legend className="mb-6 text-small-medium text-text-secondary">Access</legend>
+            <SegmentedControl
+              label="Access"
+              options={ACCESS_OPTIONS}
+              value={access}
+              onValueChange={(next) => {
+                setAccess(next);
+                setErrors({});
+              }}
+              className="self-start"
+            />
+            <p id={accessHintId} className="text-small text-text-tertiary">
+              {access === 'public'
+                ? 'Everyone in the team can see it.'
+                : 'Only the people you pick can see it. Owners always can.'}
+            </p>
+          </fieldset>
+          {access === 'private' && (
+            <MembersField
+              describedBy={membersHintId}
+              hintId={membersHintId}
+              members={teamMembers}
+              picked={memberIds}
+              self={self}
+              onToggle={toggleMember}
+              disabled={pending}
+            />
+          )}
+        </div>
       </div>
-      <div className="mt-24 flex items-center justify-end gap-8">
+      <div className="mt-12 flex shrink-0 items-center justify-end gap-8">
         {note && (
           <p id={noteId} role={lostConnection ? 'status' : undefined} className="mr-auto text-small text-text-tertiary">
             {note}
@@ -468,7 +487,7 @@ function MembersField({
     <fieldset disabled={disabled} aria-describedby={describedBy} className="flex min-w-0 flex-col gap-6">
       <legend className="mb-6 text-small-medium text-text-secondary">Members</legend>
       {members.length > 0 && (
-        <ul className="flex max-h-160 flex-col gap-8 overflow-y-auto rounded-6 border border-border-default p-8">
+        <ul className="flex max-h-160 flex-col gap-8 overflow-y-auto rounded-12 border border-transparent p-8 shadow-card max-md:gap-24 max-md:py-12">
           {members.map((user) => (
             <li key={user.id}>
               <Checkbox

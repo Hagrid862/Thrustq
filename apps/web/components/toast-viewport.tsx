@@ -162,7 +162,12 @@ export function ToastViewport({ className }: { className?: string }) {
           onBlur={(event) => {
             if (!event.currentTarget.contains(event.relatedTarget)) setFocused(false);
           }}
-          className={cx('fixed right-24 bottom-24 z-50 w-360 max-w-[calc(100vw-var(--space-48))]', className)}
+          className={cx(
+            'fixed right-24 bottom-24 z-50 w-360 max-w-[calc(100vw-var(--space-48))]',
+            // Below `xl` a toast would cover the end of the bulk bar.
+            'max-xl:[body:has([data-bulk-bar])_&]:bottom-72',
+            className,
+          )}
         >
           <ol className="flex flex-col gap-8">
             {toasts.map((entry) => (

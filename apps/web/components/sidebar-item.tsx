@@ -6,6 +6,7 @@ import type { ShortcutId } from '../lib/shortcuts/definitions';
 import { useAriaKeyShortcuts } from '../lib/shortcuts/hooks';
 import { Icon } from './icon';
 import { ShortcutKeys } from './shortcut-keys';
+import { forcedColorsSelected } from './tabs';
 import { Tooltip } from './tooltip';
 
 type Common = {
@@ -54,18 +55,18 @@ type Props = Common &
  * on phones, where the sidebar is the drawer and rows are touch targets (layout.md, "Breakpoints (web)").
  */
 export const sidebarRow =
-  'flex h-sidebar-item min-w-0 max-md:h-44 items-center gap-8 rounded-6 pr-6 pl-8 text-body focus-visible:-outline-offset-2 transition-colors duration-(--motion-hover-out) ease-(--motion-hover-easing) hover:duration-(--motion-hover-in)';
+  'flex h-sidebar-item min-w-0 max-md:h-44 items-center gap-8 rounded-8 pr-6 pl-8 text-body focus-visible:-outline-offset-2 transition-colors duration-(--motion-hover-out) ease-(--motion-hover-easing) hover:duration-(--motion-hover-in)';
 
 /**
- * For the containers that show the sidebar at level 3 (peek, overlay, drawer): `surface/selected` is invisible on
- * the dark `surface/overlay` (1.04:1, tokens.md), so the selected item takes `surface/overlay-hover` there, like
+ * For the containers that show the sidebar at level 3 (peek, overlay, drawer): `surface/raised` is darker than the
+ * dark `surface/overlay`, so the selected item takes `surface/overlay-hover` there, like
  * the active item of a menu.
  */
 export const sidebarOnOverlay = '[&_[aria-current=page]]:bg-surface-overlay-hover';
 
 /**
  * `sidebar/item` (components.md): 28 px (`size/sidebar-item`), a 16 px icon and the label. `Selected`:
- * `surface/selected`, `text/primary` label, `accent/text` icon. A link to a page, or a button for an action
+ * a raised `surface/raised` pill (`shadow/control`), medium `text/primary` label, `accent/text` icon. A link to a page, or a button for an action
  * (Search issues, Invite people).
  *
  * Icons are props, so this renders inside a client component (the `Sidebar`): Tabler icons can't cross the
@@ -88,8 +89,11 @@ export function SidebarItem({
   const classes = cx(
     sidebarRow,
     selected
-      ? 'bg-surface-selected text-text-primary outline-1 -outline-offset-1 outline-accent-focus outline-solid focus-visible:outline-2 focus-visible:-outline-offset-2'
-      : 'text-text-secondary hover:bg-surface-hover',
+      ? cx(
+          'bg-surface-raised font-medium text-text-primary shadow-control focus-visible:outline-2 focus-visible:-outline-offset-2',
+          forcedColorsSelected,
+        )
+      : 'group/sidebar-item text-text-secondary hover:bg-surface-chip',
     indent && 'ml-16',
     className,
   );

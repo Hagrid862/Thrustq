@@ -17,6 +17,7 @@ import {
 import { Button } from './button';
 import { Picker } from './picker';
 import { priorityNames } from './priority-icon';
+import { SettingRow } from './setting-row';
 import { Toggle } from './toggle';
 
 const PRIORITIES: readonly RuledPriority[] = ['urgent', 'high', 'medium', 'low'];
@@ -50,8 +51,8 @@ export function TeamTriageSettings({ teamId }: { teamId: string }) {
   };
 
   return (
-    <section aria-labelledby={headingId} className="flex flex-col gap-12 px-24 pb-24">
-      <div className="flex h-44 items-center border-border-default border-t pt-16">
+    <section aria-labelledby={headingId} className="flex flex-col gap-12 px-16 pb-16">
+      <div className="-mb-4 flex items-center pt-16">
         <h2 id={headingId} className="text-section text-text-primary">
           Triage and SLA
         </h2>
@@ -73,8 +74,7 @@ export function TeamTriageSettings({ teamId }: { teamId: string }) {
         const hours = slaHoursOf(team, priority);
         const name = `${priorityNames[priority]} SLA`;
         return (
-          <div key={priority} className="flex flex-wrap items-center gap-x-24 gap-y-8">
-            <span className="min-w-0 flex-1 basis-240 text-body text-text-primary">{priorityNames[priority]}</span>
+          <SettingRow key={priority} label={priorityNames[priority]}>
             <Picker
               label={name}
               placeholder="Find a time…"
@@ -87,13 +87,18 @@ export function TeamTriageSettings({ teamId }: { teamId: string }) {
               }}
               disabled={inert}
               trigger={
-                <Button aria-label={`${name}: ${hoursLabel(hours)}`} aria-disabled={inert || undefined}>
+                <Button
+                  variant="text"
+                  aria-label={`${name}: ${hoursLabel(hours)}`}
+                  aria-disabled={inert || undefined}
+                  className="-mr-8"
+                >
                   {hoursLabel(hours)}
                   <IconChevronDown aria-hidden size={14} />
                 </Button>
               }
             />
-          </div>
+          </SettingRow>
         );
       })}
       {!online && <p className="text-small text-text-tertiary">{needsConnection}</p>}

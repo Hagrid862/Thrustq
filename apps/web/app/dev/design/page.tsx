@@ -19,7 +19,7 @@ const textStyles = Object.keys(type.type);
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <section className="rounded-12 border border-border-default bg-surface-panel p-16 shadow-card-light">
+    <section className="rounded-12 border border-transparent bg-surface-panel p-16 shadow-card">
       <h2 className="mb-12 text-section text-text-primary">{title}</h2>
       {children}
     </section>
@@ -111,7 +111,7 @@ export default function DesignPage() {
           {inGroup(modes, 'shadow').map((token) => (
             <li
               key={token.cssName}
-              className="rounded-8 border border-border-strong bg-surface-overlay p-16"
+              className="rounded-8 border border-transparent bg-surface-overlay p-16"
               style={{ boxShadow: `var(${token.cssName})` }}
             >
               {token.figmaName}

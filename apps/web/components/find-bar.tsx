@@ -66,9 +66,11 @@ export function FindBar() {
       aria-label="Find in view"
       className={cx(
         levelThree,
-        'absolute top-64 right-12 z-20 flex w-320 max-w-[calc(100%-var(--space-24))] items-center gap-8 rounded-8 p-4',
+        'absolute top-64 right-12 z-20 flex w-320 max-w-[calc(100%-var(--space-24))] items-center gap-8 rounded-12 p-8',
+        // A phone has no room beside the toolbar: the bar takes the whole width under the header.
+        'max-md:top-52 max-md:right-8 max-md:left-8 max-md:w-auto max-md:max-w-none',
         // The peek panel takes the top right corner: the bar stands beside it, or over it where there is no room.
-        'group-has-[[data-peek]]/find:fixed group-has-[[data-peek]]/find:z-50 group-has-[[data-peek]]/find:right-[max(12px,min(504px,calc(100vw-332px)))]',
+        'group-has-[[data-peek]]/find:fixed group-has-[[data-peek]]/find:z-50 group-has-[[data-peek]]/find:top-72 group-has-[[data-peek]]/find:right-[max(12px,min(500px,calc(100vw-332px)))]',
       )}
     >
       <TextInput
@@ -87,7 +89,7 @@ export function FindBar() {
           if (event.key === 'Enter') input.current?.blur();
         }}
       />
-      <span role="status" className="shrink-0 text-small text-text-tertiary tabular-nums">
+      <span role="status" className="shrink-0 text-small text-text-tertiary tabular-nums empty:-mr-8">
         {said}
       </span>
       <IconButton icon={IconX} label="Close find" className="max-md:size-44" onClick={close} />

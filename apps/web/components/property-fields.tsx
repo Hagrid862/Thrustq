@@ -1,16 +1,15 @@
 'use client';
 
-/** The controls of a properties page (a project's overview, an initiative) that send an online change (#696, #709). */
+/** What a project's overview and an initiative's page share to send an online change (#696, #709). */
 
-import { dateSchema, MARKDOWN_MAX_LENGTH } from '@thrustq/shared';
+import { IconFileText, IconPencil } from '@tabler/icons-react';
+import { MARKDOWN_MAX_LENGTH } from '@thrustq/shared';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
-import { dayLabel } from '../lib/project/format';
 import { toast } from '../lib/toast';
 import { Button } from './button';
-import { Field } from './field';
+import { EmptyBody } from './empty-state';
 import { LazyMarkdown } from './lazy-markdown';
 import { MarkdownEditor } from './markdown-editor';
-import { TextInput } from './text-input';
 
 /**
  * The value a control shows: what the person chose until the pull brings the row (the mutation is online, so the row
@@ -29,63 +28,6 @@ export function useSent<T>(stored: T, send: (value: T) => Promise<boolean>): [T,
     });
   };
   return [shown, change];
-}
-
-/**
- * A date property, the browser's date input. A browser fires a change for every digit typed into the day, the
- * month or the year, so what is typed is sent only when the field is left or Enter is pressed: half a date is never
- * saved. A date picked without the keyboard is sent at once. Only a whole date is sent, and clearing it sends `null`.
- */
-export function DateField({
-  label,
-  value,
-  disabled,
-  save,
-}: {
-  label: string;
-  value: string | null;
-  disabled: boolean;
-  save: (value: string | null) => Promise<boolean>;
-}) {
-  // Compared with the date last sent, not with the row's, which doesn't change until the pull brings it.
-  const [sent, send] = useSent(value, save);
-  const [typed, setTyped] = useState<string | null>(null);
-  const typing = useRef(false);
-
-  const commit = (text: string) => {
-    const whole = text === '' || (Number(text.slice(0, 4)) >= 1000 && dateSchema.safeParse(text).success);
-    if (!whole) return;
-    setTyped(null);
-    send(text || null);
-  };
-
-  return (
-    <Field label={label} hint={dayLabel(value) ?? undefined}>
-      <TextInput
-        type="date"
-        value={typed ?? sent ?? ''}
-        disabled={disabled}
-        onPointerDown={() => {
-          typing.current = false;
-        }}
-        onKeyDown={(event) => {
-          if (event.key !== 'Enter') typing.current = true;
-          else if (typed !== null) commit(typed);
-        }}
-        onChange={(event) => {
-          setTyped(event.target.value);
-          if (!typing.current) commit(event.target.value);
-        }}
-        onBlur={() => {
-          typing.current = false;
-          if (typed === null) return;
-          // Half a date is dropped: the field shows the date it has again.
-          setTyped(null);
-          commit(typed);
-        }}
-      />
-    </Field>
-  );
 }
 
 type DescriptionProps = {
@@ -169,32 +111,34 @@ export function DescriptionSection({
           value={draft}
           onChange={setDraft}
           onSubmit={() => void save()}
+          footer={
+            <>
+              {unavailable && <p className="mr-auto text-small text-text-tertiary">{unavailable}</p>}
+              <Button size="small" variant="text" onClick={close}>
+                Cancel
+              </Button>
+              <Button size="small" aria-disabled={saving || unavailable ? true : undefined} onClick={() => void save()}>
+                Save description
+              </Button>
+            </>
+          }
         />
         {overwrites && (
           <p role="status" className="text-small text-text-secondary">
             The description changed while you were editing. Saving replaces the new text.
           </p>
         )}
-        <div className="flex items-center gap-8">
-          <Button size="small" aria-disabled={saving || unavailable ? true : undefined} onClick={() => void save()}>
-            Save description
-          </Button>
-          <Button size="small" variant="text" onClick={close}>
-            Cancel
-          </Button>
-          {unavailable && <p className="text-small text-text-tertiary">{unavailable}</p>}
-        </div>
       </>
     );
   } else if (shown.trim() === '') {
-    body = <p className="text-body text-text-tertiary">No description.</p>;
+    body = <EmptyBody compact icon={IconFileText} sentence="No description." />;
   } else {
     body = <LazyMarkdown>{shown}</LazyMarkdown>;
   }
 
   return (
     <section aria-labelledby={headingId} className="flex flex-col gap-8">
-      <div className="flex items-center justify-between gap-12">
+      <div className="flex min-h-button items-center justify-between gap-12">
         <h2 id={headingId} className="text-section text-text-primary">
           Description
         </h2>
@@ -202,6 +146,7 @@ export function DescriptionSection({
           <Button
             ref={editButton}
             size="small"
+            icon={IconPencil}
             aria-label="Edit description"
             onClick={() => {
               setBase({ text: shown, stored });

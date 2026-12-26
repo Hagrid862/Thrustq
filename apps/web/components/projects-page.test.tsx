@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { id } from '../lib/local-db/testing';
@@ -53,6 +53,18 @@ function setup(userId = ANA) {
   return { user, mutate: fake.mutate };
 }
 
+/** Picks a value in a submenu of the header's "Filter". */
+async function filter(user: ReturnType<typeof userEvent.setup>, field: string, value: string) {
+  await user.click(screen.getByRole('button', { name: 'Filter projects' }));
+  await user.click(await screen.findByRole('menuitem', { name: field }));
+  fireEvent.click(await screen.findByRole('menuitemradio', { name: value }));
+}
+
+async function toggleArchived(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(screen.getByRole('button', { name: 'Filter projects' }));
+  await user.click(await screen.findByRole('menuitemcheckbox', { name: 'Show archived' }));
+}
+
 const shown = () =>
   within(screen.getByRole('table', { name: 'Projects' }))
     .getAllByRole('rowheader')
@@ -69,12 +81,11 @@ describe('ProjectsPage', () => {
   it('remembers the sort and the filters for the next visit (#775)', async () => {
     const { user } = setup();
     await user.click(screen.getByRole('button', { name: 'Name' }));
-    await user.selectOptions(screen.getByRole('combobox', { name: 'Status' }), 'in_progress');
+    await filter(user, 'Status', 'In Progress');
     cleanup();
-    setup();
+    const next = setup();
     expect(shown()).toEqual(['Website']);
-    expect((screen.getByRole('combobox', { name: 'Status' }) as HTMLSelectElement).value).toBe('in_progress');
-    await user.selectOptions(screen.getByRole('combobox', { name: 'Status' }), '');
+    await next.user.click(screen.getByRole('button', { name: 'Remove Status filter' }));
     expect(shown()).toEqual(['Website', 'Triage', 'Security', 'Ops', 'Mobile']);
   });
 
@@ -115,28 +126,49 @@ describe('ProjectsPage', () => {
 
   it('filters, says when nothing matches and clears', async () => {
     const { user } = setup();
-    await user.selectOptions(screen.getByRole('combobox', { name: 'Health' }), 'at_risk');
+    await filter(user, 'Health', 'At risk');
     expect(shown()).toEqual(['Website']);
-    await user.selectOptions(screen.getByRole('combobox', { name: 'Status' }), 'completed');
+    await filter(user, 'Status', 'Completed');
     expect(screen.queryByRole('table')).toBeNull();
     expect(screen.getByRole('status').textContent).toBe('No projects match these filters.');
-    await user.click(screen.getByRole('button', { name: 'Clear filters' }));
+    await user.click(screen.getByRole('button', { name: 'Clear all filters' }));
     expect(shown()).toHaveLength(5);
-    await user.selectOptions(screen.getByRole('combobox', { name: 'Lead' }), BEN);
+    await filter(user, 'Lead', 'Ben');
     expect(shown()).toEqual(['Website']);
+    expect(screen.getByRole('button', { name: 'Filter projects' }).getAttribute('aria-description')).toBe('1 selected');
   });
 
   it('shows the archived ones when asked, and an owner unarchives one', async () => {
     const { user, mutate } = setup();
-    await user.click(screen.getByRole('checkbox', { name: 'Show archived' }));
+    await toggleArchived(user);
     expect(shown()).toContain('Old');
     await user.click(screen.getByRole('button', { name: 'Unarchive Old' }));
     expect(mutate).toHaveBeenCalledWith('project.unarchive', { project_id: OLD });
   });
 
+  it('offers an owner a new project, and a member none', () => {
+    setup();
+    expect(screen.getByRole('button', { name: 'New project' })).toBeDefined();
+    cleanup();
+    setup(BEN);
+    expect(screen.queryByRole('button', { name: 'New project' })).toBeNull();
+  });
+
+  it('lists a phone’s projects as rows, with the order in the Filter menu', async () => {
+    setViewportWidth(390);
+    const { user } = setup();
+    expect(screen.queryByRole('table')).toBeNull();
+    const list = screen.getByRole('list', { name: 'Projects' });
+    expect(within(list).getAllByRole('listitem')).toHaveLength(5);
+    await user.click(screen.getByRole('button', { name: 'Filter projects' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Sort by' }));
+    fireEvent.click(await screen.findByRole('menuitemradio', { name: 'Name' }));
+    expect(within(list).getAllByRole('link')[0]?.textContent).toBe('Website');
+  });
+
   it('offers a member no Unarchive', async () => {
     const { user } = setup(BEN);
-    await user.click(screen.getByRole('checkbox', { name: 'Show archived' }));
+    await toggleArchived(user);
     expect(shown()).toContain('Old');
     expect(screen.queryByRole('button', { name: /Unarchive/ })).toBeNull();
   });

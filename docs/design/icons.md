@@ -48,6 +48,7 @@ Considered: Lucide (very similar, also MIT; Tabler has more icons and an officia
 | Default size | **16 px** (rows, sidebar, buttons, menus) |
 | Chips, inline status | **14 px** |
 | Large buttons, empty states | **20 px** |
+| The check in a chip that is on (display properties) | **12 px** |
 | iPhone tab bar | **24 px** |
 | Visual stroke | **1.5 px at every size** |
 | Color | `currentColor`. The parent sets the color from a text token: `text/secondary` by default, `text/primary` on selected items, `accent/text` for the active project, `accent/on-button` on the primary button |
@@ -59,6 +60,7 @@ Considered: Lucide (very similar, also MIT; Tabler has more icons and an officia
 
 | Size | `stroke` prop | Visual stroke |
 | --- | --- | --- |
+| 12 | 3 | 1.5 px |
 | 14 | 2.57 | 1.5 px |
 | 16 | 2.25 | 1.5 px |
 | 20 | 1.8 | 1.5 px |
@@ -74,7 +76,7 @@ import { IconSearch } from '@tabler/icons-react';
 import { Icon } from './icon';
 
 <Icon as={IconSearch} />            // 16 px
-<Icon as={IconSearch} size={20} />  // 14, 16 or 20
+<Icon as={IconSearch} size={20} />  // 12, 14, 16 or 20
 ```
 
 It sets `size`, the stroke width (`1.5 × 24 / size`) and `aria-hidden`. Callers can't override size, stroke or color: the color is `currentColor`, taken from the parent's text token.

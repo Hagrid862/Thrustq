@@ -43,7 +43,7 @@ export function SuggestionList({ id, label, items, active, onActiveChange, onPic
       aria-label={label}
       onMouseDown={(event) => event.preventDefault()}
       style={style}
-      className={cx(overlaySurface, 'absolute z-10 flex max-h-272 w-280 max-w-full flex-col overflow-y-auto p-4')}
+      className={cx(overlaySurface, 'absolute z-10 flex max-h-272 w-360 max-w-full flex-col overflow-y-auto p-4')}
     >
       {items.map((item, index) => (
         // biome-ignore lint/a11y/useKeyWithClickEvents: the keys are the field's (arrows and Enter); a press is for the mouse.
@@ -58,7 +58,7 @@ export function SuggestionList({ id, label, items, active, onActiveChange, onPic
           ref={index === active ? (element) => element?.scrollIntoView?.({ block: 'nearest' }) : undefined}
           onMouseMove={() => index !== active && onActiveChange(index)}
           onClick={() => onPick(index)}
-          className={cx(overlayItemClass, 'shrink-0')}
+          className={overlayItemClass}
         >
           {item.leading && (
             <span aria-hidden className="grid size-16 shrink-0 place-items-center">
@@ -66,8 +66,10 @@ export function SuggestionList({ id, label, items, active, onActiveChange, onPic
             </span>
           )}
           {item.said && <span className="sr-only">{item.said}, </span>}
-          <span className="min-w-0 flex-1 truncate">{item.label}</span>
-          {item.detail && <span className="min-w-0 truncate text-small text-text-tertiary">{item.detail}</span>}
+          <span className="min-w-0 flex-auto truncate">{item.label}</span>
+          {item.detail && (
+            <span className="min-w-0 shrink-[9999] truncate text-small text-text-tertiary">{item.detail}</span>
+          )}
         </div>
       ))}
     </div>

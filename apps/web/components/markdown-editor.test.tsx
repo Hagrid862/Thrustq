@@ -140,12 +140,12 @@ describe('MarkdownEditor', () => {
     expect(onValue).toHaveBeenLastCalledWith('Hello **there**');
   });
 
-  it('draws the issue/description edit look: raised, input edge, radius 6, min 120, max 480', () => {
+  it('draws the issue/description edit look: raised, input edge, radius 8, min 120, max 480', () => {
     render(<Host />);
     for (const name of [
-      'bg-surface-raised',
-      'border-border-input',
-      'rounded-6',
+      'bg-surface-field',
+      'border-b-border-input',
+      'rounded-8',
       'min-h-120',
       'max-h-480',
       'text-reading',

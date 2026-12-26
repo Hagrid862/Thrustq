@@ -22,6 +22,12 @@ async function press(page: Page, name: string | RegExp, role: 'button' | 'menuit
   await page.keyboard.press('Enter');
 }
 
+/** The same for an item of a webhook's "…" menu. */
+async function pick(page: Page, url: string, item: string) {
+  await press(page, `More for ${url}`);
+  await press(page, item, 'menuitem', true);
+}
+
 test('an owner makes a webhook, copies its secret, sends a test event and reads the log, from the keyboard, and passes axe', async ({
   page,
 }) => {
@@ -87,7 +93,7 @@ test('an owner makes a webhook, copies its secret, sends a test event and reads 
   await expectNoSeriousAxeViolations(page, 'Webhooks: delivery log');
 
   // Edit: the address and one more event.
-  await press(page, `Edit ${URL_ONE}`);
+  await pick(page, URL_ONE, 'Edit…');
   const edit = page.getByRole('dialog', { name: 'Edit webhook' });
   await expect(edit.getByRole('textbox', { name: 'URL' })).toHaveValue(URL_ONE);
   await edit.getByRole('textbox', { name: 'URL' }).fill(URL_TWO);
@@ -99,7 +105,7 @@ test('an owner makes a webhook, copies its secret, sends a test event and reads 
   await expect(page.getByRole('listitem').filter({ hasText: URL_TWO })).toContainText('Issue created, Issue moved');
 
   // Rotate: asks first, then shows a new secret, once.
-  await press(page, `Rotate secret of ${URL_TWO}`);
+  await pick(page, URL_TWO, 'Rotate secret…');
   const rotate = page.getByRole('dialog');
   await expect(rotate).toContainText('stops signing at once');
   await expectNoSeriousAxeViolations(page, 'Webhooks: rotate');
@@ -113,11 +119,11 @@ test('an owner makes a webhook, copies its secret, sends a test event and reads 
   await expect(page.getByRole('dialog')).toHaveCount(0);
 
   // Off and on, then delete behind its confirmation.
-  await press(page, `Turn off ${URL_TWO}`);
+  await pick(page, URL_TWO, 'Turn off');
   await expect(page.getByRole('listitem').filter({ hasText: URL_TWO })).toContainText('Off');
   await press(page, `Turn on ${URL_TWO}`);
   await expect(page.getByRole('listitem').filter({ hasText: URL_TWO })).toContainText('On · Made by you');
-  await press(page, `Delete ${URL_TWO}`);
+  await pick(page, URL_TWO, 'Delete…');
   const confirm = page.getByRole('alertdialog');
   await expect(confirm).toContainText('delivery log is deleted');
   await expectNoSeriousAxeViolations(page, 'Webhooks: delete confirmation');

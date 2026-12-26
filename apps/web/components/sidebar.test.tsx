@@ -999,7 +999,7 @@ describe('Sidebar, create project', () => {
     button.focus();
     await user.keyboard('{Enter}');
     const dialog = await screen.findByRole('dialog', { name: 'Create project' });
-    expect(within(dialog).getByRole('combobox', { name: 'Team' })).toHaveProperty('value', OTHER_TEAM);
+    expect(within(dialog).getByRole('button', { name: 'Team: Apps' })).toBeDefined();
     await user.keyboard('Billing{Enter}');
     await waitFor(() => expect(navigation.push).toHaveBeenCalledWith('/acme/project/BIL'));
     expect(engine.mutate).toHaveBeenCalledWith(
@@ -1014,10 +1014,9 @@ describe('Sidebar, create project', () => {
     const { user, nav } = renderSidebar(ANA, sidebarStore(), fakeEngine());
     const button = plus(nav, 'Web') as HTMLElement;
     await user.click(button);
-    expect(within(await screen.findByRole('dialog', { name: 'Create project' })).getByRole('combobox')).toHaveProperty(
-      'value',
-      TEAM,
-    );
+    expect(
+      within(await screen.findByRole('dialog', { name: 'Create project' })).getByRole('button', { name: 'Team: Web' }),
+    ).toBeDefined();
     await user.keyboard('{Escape}');
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Create project' })).toBeNull());
     await waitFor(() => expect(document.activeElement).toBe(button));

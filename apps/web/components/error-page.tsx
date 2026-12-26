@@ -1,6 +1,17 @@
+import {
+  IconAlertTriangle,
+  IconDatabaseOff,
+  IconLinkOff,
+  IconLock,
+  IconMapSearch,
+  IconRefresh,
+  IconTrash,
+  type Icon as TablerIcon,
+} from '@tabler/icons-react';
 import Link from 'next/link';
 import { cx } from '../lib/cx';
 import { Button, buttonBase, buttonTones } from './button';
+import { EmptyGlyph } from './empty-glyph';
 
 /** Each Figma `error/page` `Kind`, with what its action needs. */
 type Props = { className?: string } & (
@@ -15,6 +26,16 @@ type Props = { className?: string } & (
   | { kind: 'copy-unavailable'; onRetry: () => void }
   | { kind: 'copy-deleted' | 'app-updated'; onReload: () => void }
 );
+
+const icons: Record<Props['kind'], TablerIcon> = {
+  'not-found': IconMapSearch,
+  'link-expired': IconLinkOff,
+  'invite-only': IconLock,
+  'app-error': IconAlertTriangle,
+  'copy-unavailable': IconDatabaseOff,
+  'copy-deleted': IconTrash,
+  'app-updated': IconRefresh,
+};
 
 const copy: Record<Props['kind'], { title?: string; body: string }> = {
   'not-found': { title: 'Not found', body: "This page doesn't exist, or you don't have access to it." },
@@ -42,11 +63,12 @@ export function ErrorPage(props: Props) {
   return (
     <div
       className={cx(
-        'mx-auto flex w-full max-w-480 flex-col items-center gap-12 px-24 py-64 text-center',
+        'mx-auto flex w-full max-w-480 flex-col items-center gap-16 px-24 py-48 text-center',
         props.className,
       )}
     >
-      <div className="flex flex-col gap-12">
+      <EmptyGlyph icon={icons[props.kind]} />
+      <div className="flex flex-col gap-8">
         {title && <h1 className="text-section text-text-primary">{title}</h1>}
         <p className="text-reading text-text-secondary">{body}</p>
       </div>

@@ -10,7 +10,7 @@ describe('notificationWhat', () => {
 
   it('names the new status of a status change', () => {
     expect(notificationWhat({ type: 'status_changed', data: { from: 'todo', to: 'in_review' } })).toBe(
-      'Status: In Review',
+      'set status to In Review',
     );
   });
 
@@ -22,15 +22,15 @@ describe('notificationWhat', () => {
   });
 
   it('does not fail on a status change whose data it does not know', () => {
-    expect(notificationWhat({ type: 'status_changed', data: {} })).toBe('Status changed');
-    expect(notificationWhat({ type: 'status_changed', data: { to: 'paused' } })).toBe('Status changed');
+    expect(notificationWhat({ type: 'status_changed', data: {} })).toBe('changed the status');
+    expect(notificationWhat({ type: 'status_changed', data: { to: 'paused' } })).toBe('changed the status');
   });
 });
 
 describe('notificationPhrase', () => {
   it('reads as a sentence, with a comma before a status', () => {
     expect(notificationPhrase('Ada', { type: 'commented', data: {} })).toBe('Ada commented');
-    expect(notificationPhrase('Ada', { type: 'status_changed', data: { to: 'done' } })).toBe('Ada, Status: Done');
+    expect(notificationPhrase('Ada', { type: 'status_changed', data: { to: 'done' } })).toBe('Ada set status to Done');
   });
 });
 

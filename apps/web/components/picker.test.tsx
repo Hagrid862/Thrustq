@@ -476,7 +476,7 @@ describe('Picker', () => {
     const { user } = renderPicker({ defaultValue: 'todo' });
     await openPicker(user, 'Status');
     const dialog = screen.getByRole('dialog');
-    for (const token of ['bg-surface-overlay', 'border-border-strong', 'rounded-8', 'shadow-overlay', 'w-240', 'p-4']) {
+    for (const token of ['bg-surface-overlay', 'border-transparent', 'rounded-12', 'shadow-overlay', 'w-240', 'p-4']) {
       expect(dialog.classList.contains(token)).toBe(true);
     }
     expect(dialog.className).toContain('data-starting-style:opacity-0');

@@ -13,12 +13,12 @@ describe('Button', () => {
     const button = screen.getByRole('button', { name: 'Filter' });
     expect(button.getAttribute('type')).toBe('button');
     expect(button.classList.contains('h-button')).toBe(true);
-    expect(button.classList.contains('border-border-strong')).toBe(true);
+    expect(button.classList.contains('shadow-control')).toBe(true);
   });
 
   it.each<[ButtonVariant, string]>([
     ['primary', 'bg-accent-button'],
-    ['secondary', 'border-border-strong'],
+    ['secondary', 'shadow-control'],
     ['text', 'hover:bg-surface-hover'],
     ['danger', 'bg-danger-button'],
     ['danger-text', 'text-danger-text'],

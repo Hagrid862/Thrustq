@@ -72,6 +72,8 @@ export function CycleChart({ days, startsOn, endsOn, today, pace = true }: Props
   return (
     <figure className="m-0 flex flex-col gap-8">
       <figcaption className="flex flex-wrap items-center gap-x-16 gap-y-4 text-small text-text-secondary">
+        {/* The day the numbers are of comes first: at the right end it sat on the axis's own last date. */}
+        <span className="text-text-primary tabular-nums">{shortDate(day.date, today)}</span>
         {SERIES.map((series) => (
           <span key={series.key} className="flex items-center gap-6">
             <span aria-hidden className={cx('h-2 w-12 shrink-0 rounded-full bg-current', series.color)} />
@@ -79,10 +81,9 @@ export function CycleChart({ days, startsOn, endsOn, today, pace = true }: Props
             <span className="text-text-primary tabular-nums">{day[series.key]}</span>
           </span>
         ))}
-        <span className="ml-auto text-text-tertiary">{shortDate(day.date, today)}</span>
       </figcaption>
       <div className="flex gap-8">
-        <div aria-hidden className="flex flex-col justify-between text-small text-text-tertiary tabular-nums">
+        <div aria-hidden className="-my-8 flex flex-col justify-between text-small text-text-tertiary tabular-nums">
           <span>{top}</span>
           <span>0</span>
         </div>
@@ -159,16 +160,20 @@ export function CycleChart({ days, startsOn, endsOn, today, pace = true }: Props
               x2={x(index)}
               y1={0}
               y2={HEIGHT}
-              className="text-border-strong"
+              className="text-border-input"
               stroke="currentColor"
               vectorEffect="non-scaling-stroke"
             />
           </svg>
         </div>
       </div>
-      <div aria-hidden className="flex justify-between pl-16 text-small text-text-tertiary">
-        <span>{shortDate(startsOn, today)}</span>
-        <span>{shortDate(endsOn, today)}</span>
+      <div aria-hidden className="flex gap-8 text-small text-text-tertiary tabular-nums">
+        {/* As wide as the y labels, so the first date starts where the plot does. */}
+        <span className="invisible h-0">{top}</span>
+        <span className="flex min-w-0 flex-1 justify-between">
+          <span>{shortDate(startsOn, today)}</span>
+          <span>{shortDate(endsOn, today)}</span>
+        </span>
       </div>
       {/* A table is not held to the one pixel of `sr-only` itself, so a box around it is. */}
       <div className="sr-only">

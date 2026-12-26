@@ -1,11 +1,16 @@
 'use client';
 
 import { Dialog } from '@base-ui/react/dialog';
+import { IconClock } from '@tabler/icons-react';
 import { useState } from 'react';
 import { cx } from '../lib/cx';
-import { timeChoices, timeLabel, toLocalInput } from '../lib/inbox/times';
+import { timeChoices, timeLabel } from '../lib/inbox/times';
+import { localDay } from '../lib/issue/due-date';
 import { Button } from './button';
-import { levelThree, modalMotion, scrimClass } from './overlay';
+import { DateInput, fieldButtonClass } from './date-picker';
+import { Icon } from './icon';
+import { levelThree, modalMotion, overlayItemClass, scrimClass } from './overlay';
+import { Picker, type PickerItem } from './picker';
 
 export type TimeChoiceDialogProps = {
   /** What is being timed: "Snooze until", "Remind me". */
@@ -36,7 +41,7 @@ export function TimeChoiceDialog({ title, open, onClose, onPick, current }: Time
           className={cx(
             levelThree,
             modalMotion,
-            'fixed top-1/2 left-1/2 z-50 w-400 max-w-[calc(100vw-var(--space-16))] -translate-1/2 rounded-12 p-24',
+            'fixed top-1/2 left-1/2 z-50 w-400 max-w-[calc(100vw-var(--space-16))] -translate-1/2 rounded-12 p-16',
             'max-h-[calc(100dvh-var(--space-16))] overflow-y-auto',
           )}
         >
@@ -49,57 +54,114 @@ export function TimeChoiceDialog({ title, open, onClose, onPick, current }: Time
   );
 }
 
+/** Every half hour; any other time is typed. */
+const HALF_HOURS = Array.from({ length: 48 }, (_, index) => timeItem(Math.floor(index / 2), index % 2 === 0 ? 0 : 30));
+
+function timeItem(hours: number, minutes: number): PickerItem {
+  const value = `${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}`;
+  return { value, label: value };
+}
+
+/** "14:15", "1415", "9", "3pm". */
+function typedTime(query: string): PickerItem[] {
+  const match = /^(\d{1,2})(?:[:.]?(\d{2}))? ?(am|pm)?$/i.exec(query);
+  if (!match) return [];
+  const [, typed, minutes = '0', half] = match;
+  let hours = Number(typed);
+  if (half) {
+    if (hours < 1 || hours > 12) return [];
+    hours = (hours % 12) + (half.toLowerCase() === 'pm' ? 12 : 0);
+  }
+  return hours < 24 && Number(minutes) < 60 ? [timeItem(hours, Number(minutes))] : [];
+}
+
 function Choices({ onPick, onClose, current }: Pick<TimeChoiceDialogProps, 'onPick' | 'onClose' | 'current'>) {
   const [now] = useState(() => new Date());
-  const [own, setOwn] = useState('');
-  const at = own === '' ? null : new Date(own);
+  const [day, setDay] = useState<string | null>(null);
+  const [time, setTime] = useState('09:00');
+  const at = day === null ? null : new Date(`${day}T${time}`);
   const valid = at !== null && at.getTime() > Date.now();
-  const pick = (time: Date) => {
-    onPick(time);
+  const pick = (chosen: Date) => {
+    onPick(chosen);
     onClose();
   };
   return (
     <div className="mt-12 flex flex-col gap-4">
-      {timeChoices(now).map((choice) => (
-        <Button key={choice.id} variant="text" className="w-full justify-between" onClick={() => pick(choice.at)}>
-          <span>{choice.label}</span>
-          <span className="text-small text-text-tertiary">{timeLabel(choice.at, now)}</span>
-        </Button>
-      ))}
+      {/* The rows' padding hangs outside, so their text lines up with the title and the date field. */}
+      <div className="-mx-8 flex flex-col">
+        {timeChoices(now).map((choice) => (
+          <button
+            key={choice.id}
+            type="button"
+            // The picker's row; a real button also shows its ring for the keyboard.
+            className={cx(
+              overlayItemClass,
+              'w-full shrink-0 justify-between gap-12 text-left focus-visible:bg-surface-overlay-hover focus-visible:outline-1 focus-visible:outline-accent-focus focus-visible:-outline-offset-1 focus-visible:outline-solid',
+            )}
+            onClick={() => pick(choice.at)}
+          >
+            <span>{choice.label}</span>
+            <span className="text-small text-text-tertiary">{timeLabel(choice.at, now)}</span>
+          </button>
+        ))}
+      </div>
       <form
-        className="mt-8 flex items-center gap-8"
+        className="mt-8 flex flex-col gap-16"
         onSubmit={(event) => {
           event.preventDefault();
           if (at && valid) pick(at);
         }}
       >
-        <input
-          type="datetime-local"
-          aria-label="Date and time"
-          min={toLocalInput(now)}
-          value={own}
-          onChange={(event) => setOwn(event.target.value)}
-          className="min-w-0 flex-1 rounded-6 border border-border-default bg-transparent px-8 py-4 text-body text-text-primary"
-        />
-        <Button type="submit" variant="secondary" aria-disabled={!valid || undefined}>
-          Set
-        </Button>
-      </form>
-      {current && (
-        <div className="mt-8 flex items-center justify-between gap-8">
-          <span className="text-small text-text-tertiary">Now {timeLabel(new Date(current.at), now)}</span>
-          <Button
-            variant="text"
-            size="small"
-            onClick={() => {
-              current.remove();
-              onClose();
-            }}
-          >
-            {current.removeLabel}
+        <div className="flex items-center gap-8">
+          <DateInput
+            label="Date"
+            empty="Pick a date"
+            min={localDay(now.getTime())}
+            value={day}
+            onChange={setDay}
+            className="flex-1"
+          />
+          <Picker
+            label="Time"
+            placeholder="Type a time: 14:15, 3pm…"
+            items={HALF_HOURS}
+            search={typedTime}
+            value={time}
+            onValueChange={(next) => next !== null && setTime(next)}
+            trigger={
+              <button type="button" aria-label={`Time: ${time}`} className={cx(fieldButtonClass, 'w-112 tabular-nums')}>
+                <Icon as={IconClock} className="shrink-0 text-text-secondary" />
+                {time}
+              </button>
+            }
+          />
+        </div>
+        <div className="flex items-center justify-end gap-8">
+          {current && (
+            <span className="mr-auto flex min-w-0 flex-wrap items-center gap-x-8">
+              <span className="text-small text-text-tertiary">Now {timeLabel(new Date(current.at), now)}</span>
+              <Button
+                type="button"
+                variant="text"
+                size="small"
+                className="-ml-6"
+                onClick={() => {
+                  current.remove();
+                  onClose();
+                }}
+              >
+                {current.removeLabel}
+              </Button>
+            </span>
+          )}
+          <Button type="button" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button type="submit" variant="primary" aria-disabled={!valid || undefined}>
+            Set
           </Button>
         </div>
-      )}
+      </form>
     </div>
   );
 }

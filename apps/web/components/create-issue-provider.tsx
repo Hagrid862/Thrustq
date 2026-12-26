@@ -19,7 +19,7 @@ import { useIssueMutation } from '../lib/issue/use-issue-mutation';
 import { routes } from '../lib/routes';
 import { useShortcut } from '../lib/shortcuts/hooks';
 import { parseIssueKey, Query, useStore, useStoreStatus } from '../lib/store';
-import { useNoWorkspaceAccess, useSyncIdentity, useSyncStatus } from '../lib/sync/provider';
+import { useSyncIdentity, useSyncStatus } from '../lib/sync/provider';
 import { useCannotEditText } from '../lib/sync/use-needs-connection-text';
 import { getToasts, toast } from '../lib/toast';
 import { CreateIssueDialog } from './create-issue-dialog';
@@ -53,8 +53,6 @@ const CreateIssueContext = createContext<CreateIssue>({ open: () => {} });
 export function useCreateIssue(): CreateIssue {
   return useContext(CreateIssueContext);
 }
-
-const NO_ACCESS_TEXT = 'This workspace doesn’t exist, or you don’t have access to it.';
 
 /** A refusal still on screen is not raised again: pressing `C` over and over stacks nothing (#689). */
 function sayOnce(text: string) {
@@ -92,7 +90,6 @@ export function CreateIssueProvider({ workspace, children }: { workspace: string
   const { canEdit } = useIssueMutation();
   const { hasCopy } = useSyncStatus();
   const cannotEdit = useCannotEditText();
-  const noAccess = useNoWorkspaceAccess();
   const storeStatus = useStoreStatus();
   const [session, setSession] = useState<{ id: number; open: boolean; initial: Draft; restored?: Draft } | null>(null);
 
@@ -128,7 +125,7 @@ export function CreateIssueProvider({ workspace, children }: { workspace: string
       if (session?.open) return;
       // Also with no copy on this device and no answer to the session check yet: whoever asks is told why (#680).
       if (!identity || !canEdit) {
-        sayOnce(noAccess ? NO_ACCESS_TEXT : cannotEdit);
+        sayOnce(cannotEdit);
         return;
       }
       const query = new Query(store);
@@ -169,7 +166,7 @@ export function CreateIssueProvider({ workspace, children }: { workspace: string
         },
       });
     },
-    [identity, noAccess, cannotEdit, canEdit, store, storeStatus, hasCopy, pathname, workspace, session],
+    [identity, cannotEdit, canEdit, store, storeStatus, hasCopy, pathname, workspace, session],
   );
 
   useShortcut('create-issue', () => open());

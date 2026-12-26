@@ -64,7 +64,11 @@ function setup(
 const dialog = () => screen.getByRole('dialog', { name: 'Create project' });
 const nameInput = () => screen.getByRole('textbox', { name: 'Project name' }) as HTMLInputElement;
 const prefixInput = () => screen.getByRole('textbox', { name: 'Prefix' }) as HTMLInputElement;
-const teamSelect = () => screen.getByRole('combobox', { name: 'Team' }) as HTMLSelectElement;
+const teamChip = () => screen.getByRole('button', { name: /^Team:/ }) as HTMLButtonElement;
+const pickTeam = async (user: ReturnType<typeof userEvent.setup>, name: string) => {
+  await user.click(teamChip());
+  await user.click(await screen.findByRole('option', { name }));
+};
 const create = () => screen.getByRole('button', { name: /^Create project$|^Creating…$/ });
 const privateOption = () => screen.getByRole('radio', { name: 'Private' });
 
@@ -81,18 +85,19 @@ describe('CreateProjectDialog', () => {
     const buttons = within(dialog())
       .getAllByRole('button')
       .map((button) => button.textContent);
-    expect(buttons).toEqual(['Cancel', 'Create project']);
+    expect(buttons).toEqual(['Web', 'Cancel', 'Create project']);
   });
 
-  it('starts with the team it was opened for, and lists every team of the owner', () => {
-    setup(undefined, online, OTHER_TEAM);
-    expect(teamSelect().value).toBe(OTHER_TEAM);
-    expect([...teamSelect().options].map((option) => option.text)).toEqual(['Apps', 'Web']);
+  it('starts with the team it was opened for, and lists every team of the owner', async () => {
+    const { user } = setup(undefined, online, OTHER_TEAM);
+    expect(teamChip().getAttribute('aria-label')).toBe('Team: Apps');
+    await user.click(teamChip());
+    expect((await screen.findAllByRole('option')).map((option) => option.textContent)).toEqual(['Apps', 'Web']);
   });
 
   it('falls back to the first team when the one asked for is not there', () => {
     setup(undefined, online, null);
-    expect(teamSelect().value).toBe(OTHER_TEAM);
+    expect(teamChip().getAttribute('aria-label')).toBe('Team: Apps');
   });
 
   it('makes a public project the default, with no member list', () => {
@@ -102,14 +107,13 @@ describe('CreateProjectDialog', () => {
     expect(screen.queryByRole('group', { name: 'Members' })).toBeNull();
   });
 
-  it('keeps Create disabled while the name is empty', async () => {
+  it('asks for a name when Create is pressed without one, and sends nothing', async () => {
     const { user, mutate } = setup();
-    expect(create().getAttribute('aria-disabled')).toBe('true');
-    await user.click(create());
-    await user.type(nameInput(), '{Enter}');
-    expect(mutate).not.toHaveBeenCalled();
-    await user.type(nameInput(), 'Site');
     expect(create().getAttribute('aria-disabled')).toBeNull();
+    await user.click(create());
+    expect(mutate).not.toHaveBeenCalled();
+    expect(nameInput().getAttribute('aria-invalid')).toBe('true');
+    expect(document.activeElement).toBe(nameInput());
   });
 
   it('proposes the prefix from the name until the person types their own, and says it is fixed', async () => {
@@ -229,11 +233,11 @@ describe('CreateProjectDialog', () => {
       const { user } = setup();
       await user.click(privateOption());
       await user.click(screen.getByRole('checkbox', { name: /Ben/ }));
-      await user.selectOptions(teamSelect(), OTHER_TEAM);
+      await pickTeam(user, 'Apps');
       // Apps has Ana only, an owner: Ben is not listed, and nobody in the list is ticked.
       expect(screen.queryByRole('checkbox', { name: /Ben/ })).toBeNull();
       expect(screen.getByRole('checkbox', { name: /Ana/ })).toHaveProperty('checked', false);
-      await user.selectOptions(teamSelect(), TEAM);
+      await pickTeam(user, 'Web');
       expect(screen.getByRole('checkbox', { name: /Ben/ })).toHaveProperty('checked', false);
       expect(ANA).toBeTruthy();
     });
@@ -331,7 +335,7 @@ describe('CreateProjectDialog', () => {
       expect(mutate).toHaveBeenCalledOnce();
       expect(create().getAttribute('aria-busy')).toBe('true');
       expect(nameInput().readOnly).toBe(true);
-      expect(teamSelect().disabled).toBe(true);
+      expect(teamChip().disabled).toBe(true);
       await user.click(screen.getByRole('button', { name: 'Cancel' }));
       expect(onOpenChange).not.toHaveBeenCalled();
       await act(async () => finish({ status: 'applied', result: {} }));

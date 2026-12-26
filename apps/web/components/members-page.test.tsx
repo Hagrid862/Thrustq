@@ -242,7 +242,7 @@ describe('MembersPage', () => {
     it('is a menu on the role button; picking a role sends workspace_member.set_role and shows it at once', async () => {
       const { user, mutate } = renderPage();
       await user.click(within(row('Ben')).getByRole('button', { name: /change role of Ben/ }));
-      await user.click(await screen.findByRole('menuitem', { name: 'Owner' }));
+      await user.click(await screen.findByRole('menuitemradio', { name: 'Owner' }));
       expect(mutate).toHaveBeenCalledWith('workspace_member.set_role', { user_id: BEN, role: 'owner' });
       await waitFor(() => expect(within(row('Ben')).getByRole('button', { name: /^Owner, change role/ })).toBeTruthy());
     });
@@ -256,28 +256,16 @@ describe('MembersPage', () => {
       await screen.findByRole('menu', { name: 'Role of Ben' });
       // Opened with the keyboard, the first row that can be picked is active, a moment after the menu appears.
       await waitFor(() => expect(document.activeElement?.textContent).toBe('Owner'));
-      // "Member" is Ben's own role and disabled: the arrows skip it.
       await user.keyboard('{ArrowDown}');
       expect(document.activeElement?.textContent).toBe('Admin');
+      // Ben's own role is checked; picking it changes nothing.
+      await user.keyboard('{ArrowDown}');
+      expect(document.activeElement?.textContent).toBe('Member');
+      expect(document.activeElement?.getAttribute('aria-checked')).toBe('true');
       await user.keyboard('{ArrowDown}');
       expect(document.activeElement?.textContent).toBe('Guest');
       await user.keyboard('{Enter}');
       expect(mutate).toHaveBeenCalledWith('workspace_member.set_role', { user_id: BEN, role: 'guest' });
-    });
-
-    it('is also in the "⋯" menu as Change role, a submenu opened with the arrow key', async () => {
-      const { user, mutate } = renderPage();
-      const more = within(row('Ben')).getByRole('button', { name: 'More for Ben' });
-      more.focus();
-      await user.keyboard('{Enter}');
-      // Opened with the keyboard, the first row is active.
-      await waitFor(() => expect(document.activeElement?.textContent).toBe('Change role'));
-      await user.keyboard('{ArrowRight}');
-      await screen.findByRole('menu', { name: 'Change role' });
-      // The submenu opens on its first row, "Owner" (Ben's own role, "Member", comes second and is disabled).
-      await waitFor(() => expect(document.activeElement?.textContent).toBe('Owner'));
-      await user.keyboard('{Enter}');
-      expect(mutate).toHaveBeenCalledWith('workspace_member.set_role', { user_id: BEN, role: 'owner' });
     });
 
     it('explains a refusal in a toast and puts the old role back', async () => {
@@ -285,7 +273,7 @@ describe('MembersPage', () => {
         fake: fakeEngine({ status: 'rejected', code: 'membership_invalid', message: 'gone' } as MutationOutcome),
       });
       await user.click(within(row('Ben')).getByRole('button', { name: /change role of Ben/ }));
-      await user.click(await screen.findByRole('menuitem', { name: 'Owner' }));
+      await user.click(await screen.findByRole('menuitemradio', { name: 'Owner' }));
       await waitFor(() => expect(toast).toHaveBeenCalledWith('Ben is no longer in the workspace.'));
       expect(within(row('Ben')).getByRole('button', { name: /^Member, change role/ })).toBeTruthy();
     });
@@ -314,7 +302,7 @@ describe('MembersPage', () => {
     it('is read from the synced rows: with a second owner the first can be demoted', async () => {
       const { user } = renderPage({ store: twoOwners() });
       await user.click(within(row('Ana')).getByRole('button', { name: /change role of Ana/ }));
-      const member = await screen.findByRole('menuitem', { name: 'Member' });
+      const member = await screen.findByRole('menuitemradio', { name: 'Member' });
       expect(member.getAttribute('aria-disabled')).toBeNull();
     });
   });
@@ -502,10 +490,8 @@ describe('MembersPage', () => {
       const more = within(row('Ben')).getByRole('button', { name: 'More for Ben' });
       more.focus();
       await user.keyboard('{Enter}');
-      // Change role is first and takes the focus a moment after the menu appears; Remove Ben is behind the divider.
-      await waitFor(() => expect(document.activeElement?.textContent).toBe('Change role'));
-      await user.keyboard('{ArrowDown}');
-      expect(document.activeElement?.textContent).toBe('Remove Ben');
+      // Opened with the keyboard, the first row takes the focus a moment after the menu appears.
+      await waitFor(() => expect(document.activeElement?.textContent).toBe('Remove Ben'));
       await user.keyboard('{Enter}');
       const dialog = await screen.findByRole('alertdialog', { name: 'Remove Ben?' });
       // Focus is in the dialog (on Cancel) before the key goes to it.
@@ -554,7 +540,7 @@ describe('MembersPage', () => {
   it('lets a pending role change wait for the pull without flicker', async () => {
     const { user } = renderPage();
     await user.click(within(row('Ben')).getByRole('button', { name: /change role of Ben/ }));
-    await user.click(await screen.findByRole('menuitem', { name: 'Owner' }));
+    await user.click(await screen.findByRole('menuitemradio', { name: 'Owner' }));
     await act(async () => {});
     expect(within(row('Ben')).getByRole('button', { name: /^Owner, change role/ })).toBeTruthy();
   });
@@ -581,7 +567,7 @@ describe('MembersPage for an admin (#715)', () => {
     const menu = await screen.findByRole('menu', { name: 'Role of Cal' });
     expect(
       within(menu)
-        .getAllByRole('menuitem')
+        .getAllByRole('menuitemradio')
         .map((item) => item.textContent),
     ).toEqual(['Admin', 'Member', 'Guest']);
   });

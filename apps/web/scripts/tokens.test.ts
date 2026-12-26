@@ -28,7 +28,7 @@ describe('generated files', () => {
     const css = files['tokens.css'] as string;
     for (const name of declared(css)) expect(name).toMatch(/^[a-z0-9]+(-[a-z0-9]+)+$/);
     for (const line of [
-      '--surface-bg: #0B0D0D;',
+      '--surface-bg: #0A0B0B;',
       '--accent-600: #0E9479;',
       '--avatar-01: #3B6E8F;',
       '--space-8: 8px;',
@@ -38,7 +38,7 @@ describe('generated files', () => {
       '--type-body-line-height: 20px;',
       '--type-body-weight: 400;',
       '--type-body-tracking: -0.005em;',
-      '--shadow-card-light: none;',
+      '--shadow-card: 0 1px 3px rgb(0 0 0 / 50%), 0 4px 12px rgb(0 0 0 / 35%);',
       '--motion-menu-in: 140ms;',
     ]) {
       expect(css).toContain(line);
@@ -101,7 +101,7 @@ describe('Tailwind theme', () => {
     ['text-body', 'font-size: var(--type-body-size);'],
     ['text-body', 'letter-spacing: var(--tw-tracking, var(--type-body-tracking));'],
     ['text-issue-title', "font-variation-settings: 'opsz' 32;"],
-    ['shadow-card-light', 'box-shadow: var(--shadow-card-light);'],
+    ['shadow-card', 'box-shadow: var(--shadow-card);'],
     ['shadow-overlay', 'box-shadow: var(--shadow-overlay);'],
     ['h-18', 'height: calc(var(--spacing) * 18);'],
   ])('%s sets %s', async (utility, declaration) => {

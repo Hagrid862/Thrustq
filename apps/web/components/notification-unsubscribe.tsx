@@ -1,5 +1,6 @@
 'use client';
 
+import { IconLinkOff } from '@tabler/icons-react';
 import type { NotificationType } from '@thrustq/shared';
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
@@ -11,6 +12,7 @@ import {
   unsubscribeScopeOfToken,
   unsubscribeTokenFromHash,
 } from '../lib/notification/unsubscribe';
+import { AuthFailure } from './auth-failure';
 import { AuthHeading } from './auth-heading';
 import { Button, buttonBase, buttonTones } from './button';
 
@@ -45,12 +47,7 @@ function HomeLink({ children }: { children: string }) {
   return (
     <Link
       href="/"
-      className={cx(
-        buttonBase,
-        'h-button w-full px-12 max-lg:h-44',
-        buttonTones.secondary.enabled,
-        'border border-border-strong',
-      )}
+      className={cx(buttonBase, 'h-button min-h-input w-full px-12 max-lg:h-44', buttonTones.primary.enabled)}
     >
       {children}
     </Link>
@@ -103,7 +100,7 @@ export function NotificationUnsubscribe({ send = unsubscribeNow }: Props) {
   switch (state.kind) {
     case 'invalid-link':
       return (
-        <div className="flex flex-col gap-24">
+        <AuthFailure icon={IconLinkOff}>
           <AuthHeading
             focusOnMount
             body="Open the link from the email again. If you copied it, copy all of it. You can also change your emails in the notification preferences."
@@ -111,7 +108,7 @@ export function NotificationUnsubscribe({ send = unsubscribeNow }: Props) {
             This link doesn't work
           </AuthHeading>
           <HomeLink>Open Thrustq</HomeLink>
-        </div>
+        </AuthFailure>
       );
     case 'done':
       return (
@@ -131,7 +128,12 @@ export function NotificationUnsubscribe({ send = unsubscribeNow }: Props) {
             {`Stop ${what(scope)}?`}
           </AuthHeading>
           <div aria-busy={pending} className="flex flex-col gap-16">
-            <Button variant="primary" onClick={turnOff} aria-disabled={pending} className="w-full max-lg:h-44">
+            <Button
+              variant="primary"
+              onClick={turnOff}
+              aria-disabled={pending}
+              className="min-h-input w-full max-lg:h-44"
+            >
               {state.kind === 'ready' && state.pending ? 'Turning off…' : 'Turn off these emails'}
             </Button>
             {/* Always in the page, so a screen reader announces the message as it appears. */}

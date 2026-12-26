@@ -98,7 +98,8 @@ describe('SessionsPage', () => {
     server();
     const user = userEvent.setup();
     render(<SessionsPage />);
-    await user.click(await screen.findByRole('button', { name: /^Sign out Safari on iPhone/ }));
+    await user.click(await screen.findByRole('button', { name: /^More for Safari on iPhone/ }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Sign out Safari on iPhone' }));
     expect(apiMock).not.toHaveBeenCalledWith('delete', expect.anything(), expect.anything());
     await user.click(screen.getByRole('button', { name: 'Sign out session' }));
     await waitFor(async () => expect(await rows()).toHaveLength(1));

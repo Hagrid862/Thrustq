@@ -33,18 +33,20 @@ export function AppearanceDialog({ open, onOpenChange, returnFocus }: Props) {
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
-        <Dialog.Backdrop className={scrimClass} />
+        {/* Also over a sheet it opens from (the phone sidebar): without its own scrim the two have one fill. */}
+        <Dialog.Backdrop forceRender className={scrimClass} />
         <Dialog.Popup
           aria-modal="true"
           finalFocus={returnFocus}
           className={cx(
             levelThree,
             modalMotion,
-            'fixed top-1/2 left-1/2 z-50 w-400 max-w-[calc(100vw-var(--space-16))] -translate-1/2 rounded-12 p-24',
+            'fixed top-1/2 left-1/2 z-50 w-400 max-w-[calc(100vw-var(--space-16))] -translate-1/2 rounded-12 p-16',
+            'max-h-[calc(100dvh-var(--space-16))] overflow-y-auto',
           )}
         >
           <Dialog.Title className="text-section text-text-primary">Theme</Dialog.Title>
-          <Dialog.Description className="mt-8 text-body text-text-secondary">
+          <Dialog.Description className="mt-8 text-reading text-text-secondary">
             System follows this device. Saved in this browser.
           </Dialog.Description>
           <SegmentedControl
@@ -54,7 +56,7 @@ export function AppearanceDialog({ open, onOpenChange, returnFocus }: Props) {
             value={choice}
             onValueChange={setThemeChoice}
           />
-          <div className="mt-24 flex justify-end">
+          <div className="mt-16 flex justify-end">
             <Button onClick={() => onOpenChange(false)}>Done</Button>
           </div>
         </Dialog.Popup>

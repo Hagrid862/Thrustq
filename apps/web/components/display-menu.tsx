@@ -1,6 +1,6 @@
 'use client';
 
-import { IconAdjustmentsHorizontal, IconChevronDown } from '@tabler/icons-react';
+import { IconAdjustmentsHorizontal, IconCheck, IconChevronDown } from '@tabler/icons-react';
 import { DISPLAY_ORDERINGS, DISPLAY_PROPERTIES, type DisplayOptions, type DisplayProperty } from '@thrustq/shared';
 import { useMemo, useState } from 'react';
 import type { CommandSource } from '../lib/command-menu/commands';
@@ -59,9 +59,9 @@ function Choice<Value extends string>({
           value={value}
           onChange={(event) => onChange(event.target.value as Value)}
           className={cx(
-            'h-button w-160 cursor-pointer appearance-none pr-28 pl-8 text-small',
+            'h-button w-160 select-menu cursor-pointer pr-28 pl-8 text-small max-md:h-44 max-md:text-body',
             textControlEdge,
-            'hover:border-text-tertiary focus-visible:outline-2 focus-visible:outline-accent-focus focus-visible:outline-offset-2 focus-visible:outline-solid',
+            'hover:border-b-text-tertiary focus-visible:outline-2 focus-visible:outline-accent-focus focus-visible:outline-offset-2 focus-visible:outline-solid',
           )}
         >
           {options.map(([option, name]) => (
@@ -110,13 +110,15 @@ function Properties({ display, kind, layout }: Props) {
             aria-pressed={visible[property]}
             onClick={() => toggle(property)}
             className={cx(
-              'touch-target h-24 rounded-full border px-8 text-small outline-none',
+              'touch-target inline-flex h-24 items-center gap-4 rounded-full border border-transparent px-8 text-small outline-none',
               'focus-visible:outline-2 focus-visible:outline-accent-focus focus-visible:outline-solid',
+              // On is the chip with a check, off has no fill: never the fill alone.
               visible[property]
-                ? 'border-border-strong bg-surface-selected text-text-primary'
-                : 'border-border-default text-text-tertiary hover:bg-surface-hover',
+                ? 'bg-surface-chip text-text-primary hover:bg-surface-chip-button-hover'
+                : 'text-text-tertiary hover:bg-surface-chip-hover',
             )}
           >
+            {visible[property] && <Icon as={IconCheck} size={12} />}
             {PROPERTY_NAMES[property]}
           </button>
         ))}
@@ -229,18 +231,23 @@ export function DisplayButton({ display, kind, layout, onLayoutChange }: Props) 
       open={open}
       onOpenChange={setOpen}
       align="end"
-      className="w-320 p-12"
+      className="w-320 p-16"
+      sheet
       trigger={
         <Button
+          variant="text"
+          title="Display"
           icon={IconAdjustmentsHorizontal}
           shortcut="view.display"
           className={cx(
-            'pr-8! max-md:min-w-44 max-md:justify-center',
-            display.changed && 'border-accent-focus! bg-surface-selected',
+            'pr-8! max-md:min-w-40 max-md:justify-center',
+            // Changed options: a fill, an accent icon and a dot, so the state doesn't depend on color or a faint fill.
+            display.changed &&
+              'relative bg-surface-selected [&_svg]:text-accent-text after:absolute after:-top-2 after:-right-2 after:size-6 after:rounded-full after:bg-accent-focus',
           )}
         >
           {/* Narrow headers have the icon only, as the Filter button does (#447). */}
-          <span className="max-md:sr-only">Display</span>
+          <span className="max-md:sr-only max-xl:in-data-compact:sr-only">Display</span>
         </Button>
       }
     >

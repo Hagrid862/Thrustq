@@ -6,9 +6,9 @@ import { Icon } from './icon';
 /** Figma `filter/chip` `Kind`. */
 export type FilterChipKind = 'filter' | 'add' | 'overflow';
 
-// 24 px (the filter bar's chips; `chip/label` is the 20 px one), `surface/raised` with a decorative edge; hover fills with `surface/chip-hover` and a stronger edge.
+// 24 px (the filter bar's chips; `chip/label` is the 20 px one), a `surface/chip` pill with no edge; hover fills with `surface/chip-button-hover`.
 const chip =
-  'inline-flex h-24 shrink-0 select-none items-center whitespace-nowrap rounded-6 border border-border-default bg-surface-raised text-small-medium transition-colors duration-(--motion-hover-out) ease-(--motion-hover-easing) hover:border-border-strong hover:bg-surface-chip-hover hover:duration-(--motion-hover-in)';
+  'inline-flex h-24 shrink-0 select-none items-center whitespace-nowrap rounded-full border border-transparent bg-surface-chip text-small-medium transition-colors duration-(--motion-hover-out) ease-(--motion-hover-easing) hover:bg-surface-chip-button-hover hover:duration-(--motion-hover-in)';
 
 type ButtonProps = Omit<ComponentPropsWithRef<'button'>, 'children' | 'value'>;
 
@@ -37,7 +37,7 @@ type Props = FilterProps | AddProps | OverflowProps;
  * `filter/chip` (components.md, #33).
  * - `filter`: "Status: Todo" and a × with a 24 px hit area. Two buttons side by side: the text opens
  *   the filters (`onClick`), the × removes the filter. `Tab` reaches both.
- * - `add`: the dashed "+ Filter" chip.
+ * - `add`: the "+ Filter" chip.
  * - `overflow`: the "+n" chip.
  *
  * Native attributes and `ref` go to the main button; `className` (layout only) to the chip.
@@ -51,7 +51,7 @@ export function FilterChip(props: Props) {
         type={type}
         className={cx(
           chip,
-          'touch-target gap-4 border-dashed pr-8 pl-6 text-text-secondary active:bg-surface-selected',
+          'touch-target gap-4 pr-10 pl-6 text-text-secondary active:bg-surface-chip-button-hover',
           className,
         )}
         {...rest}
@@ -69,7 +69,7 @@ export function FilterChip(props: Props) {
         type={type}
         // The name starts with the visible text, "+2" (WCAG 2.5.3).
         aria-label={`+${count} more ${count === 1 ? 'filter' : 'filters'}`}
-        className={cx(chip, 'touch-target px-8 text-text-secondary active:bg-surface-selected', className)}
+        className={cx(chip, 'touch-target px-10 text-text-secondary active:bg-surface-chip-button-hover', className)}
         {...rest}
       >
         +{count}
@@ -83,8 +83,8 @@ export function FilterChip(props: Props) {
     <span
       className={cx(
         chip,
-        'max-w-full',
-        'has-[>[data-chip-body]:active]:bg-surface-selected',
+        'group/chip max-w-full',
+        'has-[>[data-chip-body]:active]:bg-surface-chip-button-hover',
         'has-[>[data-chip-body]:focus-visible]:outline-2 has-[>[data-chip-body]:focus-visible]:outline-accent-focus has-[>[data-chip-body]:focus-visible]:outline-offset-2 has-[>[data-chip-body]:focus-visible]:outline-solid',
         className,
       )}
@@ -100,16 +100,17 @@ export function FilterChip(props: Props) {
           <span className="font-normal text-text-secondary">{field}</span>
           {/* ":" hugs the field; a word needs the spaces, or the name reads "Labelis notBug". */}
           {operator !== ':' && ' '}
-          <span className="font-normal text-text-tertiary">{operator}</span>{' '}
+          {/* Tertiary text would drop under 4.5:1 on the hover fill. */}
+          <span className="font-normal text-text-tertiary group-hover/chip:text-text-secondary">{operator}</span>{' '}
           <span className="text-text-primary">{value}</span>
         </span>
       </button>
-      {/* A 24 × 24 segment after a 1 px divider (the chip's `remove`; the negative margin spans the chip's border, so the button itself is 24 px, which axe sees and a `::before` it does not), 44 × 44 to hit on phones. */}
+      {/* A 24 × 24 segment after the chip's text (the chip's `remove`; the negative margin spans the chip's border, so the button itself is 24 px, which axe sees and a `::before` it does not), 44 × 44 to hit on phones. */}
       <button
         type="button"
         aria-label={`Remove ${field} filter`}
         onClick={onRemove}
-        className="relative -my-px inline-flex h-24 w-24 shrink-0 items-center justify-center rounded-r-6 border-border-default border-l text-text-tertiary before:absolute before:-inset-y-px before:-right-1 before:left-0 hover:text-text-primary max-md:before:-inset-14"
+        className="relative -my-px inline-flex h-24 w-24 shrink-0 items-center justify-center rounded-r-full text-text-tertiary before:absolute before:-inset-y-px before:-right-1 before:left-0 hover:text-text-primary max-md:before:-inset-14"
       >
         <Icon as={IconX} size={14} />
       </button>

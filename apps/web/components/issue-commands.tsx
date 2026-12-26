@@ -19,7 +19,6 @@ import {
   IconMarkdown,
   IconRefresh,
   IconSparkles,
-  IconSquareRounded,
   IconTag,
   IconTrash,
   IconTriangle,
@@ -92,6 +91,7 @@ import { milestoneChangeText, milestoneStep } from './milestone-picker';
 import { useMoveIssue } from './move-issue-dialog';
 import type { PickerItem, PickerSection } from './picker';
 import { priorityItems } from './priority-picker';
+import { ProjectGlyph } from './project-icon';
 import { projectSections } from './project-picker';
 import { statusPicker } from './status-picker';
 
@@ -194,7 +194,11 @@ export function issueCommands({
       id: `issue-actions:${id}:${item.value}`,
       title: item.label,
       group,
-      leading: <span aria-hidden>{item.leading}</span>,
+      leading: (
+        <span aria-hidden className="flex">
+          {item.leading}
+        </span>
+      ),
       keywords: item.keywords,
       shortcut: item.shortcut,
       description: current(item) ? 'Current' : undefined,
@@ -353,7 +357,11 @@ export function issueCommands({
             id: `issue-actions:label:${item.value}`,
             title: item.label,
             group: 'labels' as const,
-            leading: <span aria-hidden>{item.leading}</span>,
+            leading: (
+              <span aria-hidden className="flex">
+                {item.leading}
+              </span>
+            ),
             description: onIssue.has(item.value) ? 'On this issue' : undefined,
             checked: onIssue.has(item.value),
             run: (menu: CommandRunContext) => {
@@ -521,7 +529,11 @@ export function issueCommands({
               group: 'projects' as const,
               leading: (
                 <span aria-hidden>
-                  <Icon as={project.id === team.default_project_id ? IconInbox : IconSquareRounded} size={16} />
+                  {project.id === team.default_project_id && !project.icon ? (
+                    <Icon as={IconInbox} size={16} />
+                  ) : (
+                    <ProjectGlyph project={project} />
+                  )}
                 </span>
               ),
               keywords: [project.prefix, team.name],

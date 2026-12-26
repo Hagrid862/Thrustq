@@ -84,7 +84,7 @@ export function WorkspaceCreateForm({ onCreated, onInviteOnly, create = createWo
           className="max-lg:h-44"
         />
       </Field>
-      <Button type="submit" variant="primary" aria-disabled={pending} className="w-full max-lg:h-44">
+      <Button type="submit" variant="primary" aria-disabled={pending} className="min-h-input w-full max-lg:h-44">
         {pending ? 'Creating…' : 'Create workspace'}
       </Button>
       {/* Always in the page, so a screen reader announces the message as it appears. */}

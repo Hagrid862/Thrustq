@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '../lib/api/client';
 import { ApiRequestError } from '../lib/api/error';
+import { dateText } from '../lib/api-token/tokens';
 import { UNTITLED } from '../lib/document/documents';
 import { routes } from '../lib/routes';
 import { toast } from '../lib/toast';
@@ -115,7 +116,7 @@ export function WorkspaceFiles({ workspaceId, workspace }: { workspaceId: string
           {state.items.map((file) => {
             const place = placeOf(workspace, file);
             return (
-              <li key={file.id} className="flex items-center gap-12 border-b border-border-default py-8">
+              <li key={file.id} className="flex items-center gap-12 py-8">
                 <div className="flex min-w-0 flex-1 flex-col">
                   <a
                     href={attachmentPath(file.id)}
@@ -125,9 +126,8 @@ export function WorkspaceFiles({ workspaceId, workspace }: { workspaceId: string
                   >
                     {file.name}
                   </a>
-                  <span className="truncate text-small text-text-tertiary">
-                    {fileSize(file.size)} · {file.uploader.name ?? 'Someone'} ·{' '}
-                    {new Date(file.created_at).toLocaleDateString()} ·{' '}
+                  <span className="truncate text-small text-text-tertiary max-md:whitespace-normal">
+                    {fileSize(file.size)} · {file.uploader.name ?? 'Someone'} · {dateText(file.created_at)} ·{' '}
                     {place && (
                       <Link href={place.href} title={place.title}>
                         {place.name}
@@ -137,7 +137,7 @@ export function WorkspaceFiles({ workspaceId, workspace }: { workspaceId: string
                   </span>
                 </div>
                 <Button
-                  variant="secondary"
+                  variant="danger-text"
                   size="small"
                   aria-label={`Delete ${file.name}`}
                   onClick={() => setDeleting(file)}

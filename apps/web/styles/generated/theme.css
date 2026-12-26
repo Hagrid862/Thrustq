@@ -45,6 +45,7 @@
   --color-avatar-text: var(--avatar-text);
   --color-border-default: var(--border-default);
   --color-border-input: var(--border-input);
+  --color-border-overlay: var(--border-overlay);
   --color-border-strong: var(--border-strong);
   --color-danger-button: var(--danger-button);
   --color-danger-button-hover: var(--danger-button-hover);
@@ -65,7 +66,12 @@
   --color-status-in-review: var(--status-in-review);
   --color-status-todo: var(--status-todo);
   --color-surface-bg: var(--surface-bg);
+  --color-surface-chip: var(--surface-chip);
+  --color-surface-chip-button-hover: var(--surface-chip-button-hover);
   --color-surface-chip-hover: var(--surface-chip-hover);
+  --color-surface-control: var(--surface-control);
+  --color-surface-control-hover: var(--surface-control-hover);
+  --color-surface-field: var(--surface-field);
   --color-surface-group-header: var(--surface-group-header);
   --color-surface-hover: var(--surface-hover);
   --color-surface-overlay: var(--surface-overlay);
@@ -152,12 +158,20 @@
   --text-small-medium--font-weight: var(--type-small-medium-weight);
 }
 
-@utility shadow-card-light {
-  box-shadow: var(--shadow-card-light);
+@utility shadow-card {
+  box-shadow: var(--shadow-card);
+}
+
+@utility shadow-control {
+  box-shadow: var(--shadow-control);
 }
 
 @utility shadow-overlay {
   box-shadow: var(--shadow-overlay);
+}
+
+@utility shadow-raised {
+  box-shadow: var(--shadow-raised);
 }
 
 @utility text-issue-title {

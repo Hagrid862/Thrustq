@@ -143,7 +143,7 @@ describe('an archived project’s issue elsewhere', () => {
     await open(<IssueView workspace="acme" issueRef="SEC-2" />);
     expect((screen.getByRole('textbox', { name: 'Title' }) as HTMLTextAreaElement).readOnly).toBe(true);
     expect((screen.getByRole('button', { name: 'Status: Todo' }) as HTMLButtonElement).disabled).toBe(true);
-    expect((screen.getByLabelText('Due date') as HTMLInputElement).disabled).toBe(true);
+    expect((screen.getByRole('button', { name: 'Due date: No due date' }) as HTMLButtonElement).disabled).toBe(true);
     expect(screen.queryByRole('button', { name: 'Add a description…' })).toBeNull();
   });
 

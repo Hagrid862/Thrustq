@@ -31,6 +31,7 @@ type Props = {
 export function CycleDetailsDialog({ cycle, open, onOpenChange }: Props) {
   /** Whether the description holds text that isn't saved. */
   const unsaved = useRef(false);
+  const closeButton = useRef<HTMLButtonElement>(null);
   return (
     // Neither a click beside it nor `Esc` may drop a description being written.
     <Dialog.Root
@@ -45,16 +46,23 @@ export function CycleDetailsDialog({ cycle, open, onOpenChange }: Props) {
         <Dialog.Backdrop className={scrimClass} />
         <Dialog.Popup
           aria-modal="true"
+          // Not the chart, the first stop in the dialog: on a short screen focusing it scrolls the title away.
+          initialFocus={closeButton}
           className={cx(
             levelThree,
             modalMotion,
-            'fixed top-1/2 left-1/2 z-50 w-640 max-w-[calc(100vw-var(--space-16))] -translate-1/2 rounded-12 p-24',
+            'fixed top-1/2 left-1/2 z-50 flex w-640 flex-col max-w-[calc(100vw-var(--space-16))] -translate-1/2 rounded-12 p-16',
             'max-h-[calc(100dvh-var(--space-16))] overflow-y-auto wrap-anywhere',
           )}
         >
-          <Details cycle={cycle} unsaved={unsaved} />
-          <div className="mt-24 flex justify-end">
-            <Button onClick={() => onOpenChange(false)}>Close</Button>
+          {/* Only the details scroll, so Close stays in sight on a short screen. */}
+          <div className="relative -m-8 min-h-0 scroll-py-8 overflow-y-auto p-8">
+            <Details cycle={cycle} unsaved={unsaved} />
+          </div>
+          <div className="mt-16 flex shrink-0 justify-end">
+            <Button ref={closeButton} onClick={() => onOpenChange(false)}>
+              Close
+            </Button>
           </div>
         </Dialog.Popup>
       </Dialog.Portal>
@@ -100,7 +108,7 @@ function Details({ cycle, unsaved }: { cycle: SyncRow<'cycle'>; unsaved: RefObje
     <div className="flex flex-col gap-20">
       <div className="flex flex-col gap-4">
         <Dialog.Title className="text-section text-text-primary">{cycleLabel(cycle)}</Dialog.Title>
-        <Dialog.Description className="text-body text-text-secondary">
+        <Dialog.Description className="text-reading text-text-secondary">
           {cycleRange(cycle, today)}
           {stage === 'current' && ' · Current'}
         </Dialog.Description>
@@ -197,8 +205,6 @@ function Description({ cycle, unsaved }: { cycle: SyncRow<'cycle'>; unsaved: Ref
         {manages && draft === null && (
           <Button
             ref={editButton}
-            size="small"
-            variant="text"
             aria-label="Edit description"
             onClick={() => {
               setBase(shown);
@@ -222,10 +228,10 @@ function Description({ cycle, unsaved }: { cycle: SyncRow<'cycle'>; unsaved: Ref
             onSubmit={() => void save()}
           />
           <div className="flex flex-wrap items-center gap-8">
-            <Button size="small" aria-disabled={saving || unavailable ? true : undefined} onClick={() => void save()}>
+            <Button aria-disabled={saving || unavailable ? true : undefined} onClick={() => void save()}>
               Save description
             </Button>
-            <Button size="small" variant="text" onClick={close}>
+            <Button variant="text" onClick={close}>
               Cancel
             </Button>
             {unavailable && <p className="text-small text-text-tertiary">{unavailable}</p>}

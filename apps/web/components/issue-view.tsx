@@ -4,6 +4,7 @@ import type { SyncRow } from '@thrustq/shared';
 import Link from 'next/link';
 import { useEffect } from 'react';
 import { useMarkSeenOnOpen } from '../lib/assignment/use-mark-seen';
+import { cx } from '../lib/cx';
 import { issueKey } from '../lib/issue/issue-key';
 import { recordRecentIssue } from '../lib/issue/recent';
 import { useCanonicalIssueAddress } from '../lib/issue/use-canonical-issue-address';
@@ -14,6 +15,7 @@ import { useSyncIdentity } from '../lib/sync/provider';
 import { ArchivedIssueBanner } from './archived-issue-banner';
 import { Delayed } from './delayed';
 import { FavoriteButton } from './favorite-button';
+import { headerCrumb, headerCrumbSlash } from './header-link';
 import { IssueCommands } from './issue-commands';
 import { IssueComments } from './issue-comments';
 import { IssueDescription } from './issue-description';
@@ -25,7 +27,7 @@ import { IssueRelations } from './issue-relations';
 import { IssueSubIssues } from './issue-sub-issues';
 import { IssueTitle } from './issue-title';
 import { IssueTrailNav } from './issue-trail-nav';
-import { DescriptionReactions } from './reactions';
+import { detailColumnClass, detailGridClass, propertyCardClass } from './property-list';
 import { ShellContent } from './shell-content';
 import { ShellHeader } from './shell-header';
 import { ShellNotFound } from './shell-not-found';
@@ -56,12 +58,12 @@ export function IssueView({ workspace, issueRef }: Props) {
 }
 
 /**
- * The page layout: the main column up to 760, then 20, the 1 px divider, 20 more and the 280 px properties column
- * (layout.md); one column below 1024. The 301 px is the divider, its 20 px of padding and the 280. The card's 32 px
- * side padding is outside the 1081 px page.
+ * The page layout (layout.md): `property-list`'s grid, with rows so the card stands beside all the blocks. From 1024 the
+ * properties card is docked to the right, as far from the content card's right edge as from its top.
  */
-const grid =
-  'mx-auto grid w-full max-w-[1145px] grid-cols-1 gap-x-20 gap-y-16 px-32 py-24 max-md:gap-y-12 max-md:px-16 max-md:py-12 lg:grid-cols-[minmax(0,760px)_301px]';
+const grid = cx(detailGridClass, 'lg:grid-rows-[auto_auto_auto_1fr]');
+
+const mainColumn = detailColumnClass;
 
 function IssuePage({ workspace, issue }: { workspace: string; issue: SyncRow<'issue'> }) {
   const project = useRow('project', issue.project_id);
@@ -86,24 +88,20 @@ function IssuePage({ workspace, issue }: { workspace: string; issue: SyncRow<'is
         }
         breadcrumb={
           <nav aria-label="Breadcrumb">
-            <ol className="flex min-w-0 items-center gap-4 text-body text-text-secondary">
+            <ol className="flex min-w-0 items-baseline text-header-title">
               {team && (
-                <li className="flex min-w-0 items-center gap-4">
-                  <Link
-                    href={routes.team(workspace, team.id)}
-                    className="truncate rounded-4 px-4 hover:bg-surface-hover max-md:-mx-4 max-md:-my-14 max-md:px-8 max-md:py-14"
-                  >
+                <li className="flex min-w-0 items-baseline">
+                  <Link href={routes.team(workspace, team.id)} className={headerCrumb}>
                     {team.name}
                   </Link>
-                  <span aria-hidden>/</span>
+                  <span aria-hidden className={headerCrumbSlash}>
+                    /
+                  </span>
                 </li>
               )}
               {project && (
-                <li className="min-w-0">
-                  <Link
-                    href={routes.project(workspace, project.prefix)}
-                    className="block truncate rounded-4 px-4 hover:bg-surface-hover max-md:-mx-4 max-md:-my-14 max-md:px-8 max-md:py-14"
-                  >
+                <li className="flex min-w-0 items-baseline">
+                  <Link href={routes.project(workspace, project.prefix)} className={headerCrumb}>
                     {project.name}
                   </Link>
                 </li>
@@ -114,28 +112,23 @@ function IssuePage({ workspace, issue }: { workspace: string; issue: SyncRow<'is
       />
       <ShellContent>
         <div className={grid}>
-          <div className="flex flex-col gap-16 lg:col-start-1">
+          <div className={cx('flex flex-col gap-16', mainColumn)}>
             <IssueHeaderRow issueId={issue.id} issueKey={key} workspace={workspace} />
             <ArchivedIssueBanner issue={issue} />
             <IssueParentLink issue={issue} workspace={workspace} />
             <IssueTitle issueId={issue.id} title={issue.title} />
             <TriageActions issueId={issue.id} />
           </div>
-          <IssueProperties
-            issue={issue}
-            workspace={workspace}
-            className="lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:border-border-default lg:border-l lg:pl-20"
-          />
-          <div className="lg:col-start-1">
+          <IssueProperties issue={issue} className={cx(propertyCardClass, 'lg:row-span-4')} />
+          <div className={mainColumn}>
             <IssueDescription issue={issue} />
-            <DescriptionReactions issueId={issue.id} />
           </div>
-          <div className="flex flex-col gap-16 lg:col-start-1">
+          <div className={cx('flex flex-col gap-16 empty:hidden', mainColumn)}>
             <IssueSubIssues issue={issue} workspace={workspace} />
             <IssueRelations issue={issue} workspace={workspace} />
             <IssueGitLinks issueId={issue.id} />
           </div>
-          <div className="mt-16 lg:col-start-1">
+          <div className={cx('mt-16', mainColumn)}>
             <IssueComments issue={issue} />
           </div>
         </div>
@@ -152,12 +145,12 @@ function IssueSkeleton() {
       <ShellContent>
         <div aria-busy="true" className={grid}>
           <Delayed>
-            <div aria-hidden className="flex flex-col gap-8 lg:col-start-1">
+            <div aria-hidden className={cx('flex flex-col gap-8', mainColumn)}>
               <SkeletonRow title="short" />
               <SkeletonRow title="long" />
               <SkeletonRow title="medium" />
             </div>
-            <div aria-hidden className="flex flex-col lg:col-start-2 lg:border-border-default lg:border-l lg:pl-24">
+            <div aria-hidden className={cx('flex flex-col', propertyCardClass)}>
               <SkeletonRow title="short" />
               <SkeletonRow title="short" />
               <SkeletonRow title="short" />

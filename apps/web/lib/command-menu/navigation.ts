@@ -27,6 +27,7 @@ import {
   IconUsersGroup,
 } from '@tabler/icons-react';
 import type { SyncRow } from '@thrustq/shared';
+import { projectIconColors, projectIconOf } from '../../components/project-icon';
 import { type FavoriteEntry, selectFavorites } from '../favorite/select';
 import { dashboardHref } from '../insights/model';
 import { routes } from '../routes';
@@ -94,7 +95,12 @@ function projectCommand(
     id: `${inStep ? 'step:' : ''}project:${row.id}`,
     title: inStep ? row.name : `Go to project ${row.name}`,
     group: 'projects',
-    icon: targets.teams.some((candidate) => candidate.default_project_id === row.id) ? IconInbox : IconSquareRounded,
+    // The project's own icon and color, as in the sidebar.
+    icon:
+      !row.icon && targets.teams.some((candidate) => candidate.default_project_id === row.id)
+        ? IconInbox
+        : projectIconOf(row),
+    iconClassName: row.color ? projectIconColors[row.color] : undefined,
     description: targets.teams.find((team) => team.id === row.team_id)?.name,
     keywords: [row.prefix],
     searchOnly: !inStep,

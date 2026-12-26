@@ -1,5 +1,6 @@
 'use client';
 
+import { IconChartBar, IconChevronRight } from '@tabler/icons-react';
 import { useCallback, useState } from 'react';
 import { cx } from '../lib/cx';
 import { recordsBehind } from '../lib/insights/compute';
@@ -14,6 +15,8 @@ import {
   type Series,
 } from '../lib/insights/select';
 import { CycleChart } from './cycle-chart';
+import { EmptyBody } from './empty-state';
+import { Icon } from './icon';
 import { LazyInsightIssuesDialog, LazyInsightScatter } from './lazy-insight-parts';
 
 /** The part of a chart whose issues are asked for: a bar, one of its segments, or (neither) all of it. */
@@ -35,7 +38,7 @@ function Legend({ series }: { series: readonly Series[] }) {
     >
       {series.map((each) => (
         <li key={each.key} className="flex items-center gap-6">
-          <span aria-hidden className={cx('size-8 shrink-0 rounded-full', each.color)} />
+          <span aria-hidden className={cx('size-8 shrink-0 rounded-full forced-color-adjust-none', each.color)} />
           {each.name}
         </li>
       ))}
@@ -55,25 +58,29 @@ type BarProps = {
 function Bar({ name, parts, top, value, onShow }: BarProps) {
   return (
     <>
-      <span className="w-160 shrink-0 truncate text-text-secondary max-md:w-96" title={name}>
+      {/* 4 px wider than the name on each side, so the button's inset ring clears the letters and isn't cut. */}
+      <span className="-mx-4 w-168 shrink-0 truncate px-4 text-text-secondary max-md:w-104" title={name}>
         <button
           type="button"
           aria-label={`Show the issues of ${name}`}
-          className={cx(openable, 'max-w-full truncate max-md:min-h-44')}
+          className={cx(
+            openable,
+            '-mx-4 max-w-[calc(100%+var(--space-8))] truncate px-4 -outline-offset-2 max-md:min-h-44',
+          )}
           onClick={() => onShow()}
         >
           {name}
         </button>
       </span>
       {/* The pointer's way to one piece; the keyboard has the name above and the cells of "Show numbers". */}
-      <span aria-hidden className="flex h-12 min-w-0 flex-1 gap-2">
+      <span aria-hidden className="flex h-12 min-w-0 flex-1 gap-2 rounded-r-4 bg-surface-chip/60">
         {parts.map((part) => (
           // biome-ignore lint/a11y/noStaticElementInteractions: hidden from assistive technology, see above
           // biome-ignore lint/a11y/useKeyWithClickEvents: the same
           <span
             key={part.key}
             data-part={part.key}
-            className={cx('h-full min-w-0 cursor-pointer last:rounded-r-4', part.color)}
+            className={cx('h-full min-w-0 cursor-pointer forced-color-adjust-none last:rounded-r-4', part.color)}
             style={{ width: share(part.size, top) }}
             title={`${name}, ${part.name}: ${part.value}`}
             onClick={() => onShow(part)}
@@ -96,7 +103,7 @@ function Bars({ result, onShow }: { result: BarsResult; onShow: Show }) {
     Number.MIN_VALUE,
     ...rows.map((row) => (grouped ? Math.max(row.value, ...row.cells.map((cell) => cell.value)) : row.value)),
   );
-  const plain = (key: string, name: string, value: number, color = PLAIN_COLOR): BarPart[] => [
+  const plain = (key: string, name: string, value: number, color: string = PLAIN_COLOR): BarPart[] => [
     { key, name, color, value, size: value, keys: null },
   ];
 
@@ -107,7 +114,7 @@ function Bars({ result, onShow }: { result: BarsResult; onShow: Show }) {
           <div className={cx('flex min-h-20 items-center gap-12', grouped && 'pt-8 text-small-medium')}>
             <Bar
               name={row.name}
-              parts={grouped ? plain('all', row.name, row.value) : partsOf(row, series)}
+              parts={grouped ? plain('all', row.name, row.value, row.color) : partsOf(row, series)}
               top={top}
               value={formatValue(row.value, unit)}
               onShow={(piece) =>
@@ -145,19 +152,26 @@ function Bars({ result, onShow }: { result: BarsResult; onShow: Show }) {
 /** Throughput: one column per week or month, the segments stacked. */
 function Columns({ result, onShow }: { result: BarsResult; onShow: Show }) {
   const { rows, series, unit } = result;
-  const top = Math.max(1, ...rows.map((row) => row.value));
+  // An even top, so the middle gridline has a whole figure.
+  const largest = Math.max(1, ...rows.map((row) => row.value));
+  const top = largest > 1 ? Math.ceil(largest / 2) * 2 : 1;
+  const middle = top > 1 ? top / 2 : 0;
   const ticks = [...new Set([0, Math.floor((rows.length - 1) / 2), rows.length - 1])];
   return (
     <div className="flex gap-8">
       <div aria-hidden className="flex h-160 flex-col justify-between text-small text-text-tertiary tabular-nums">
         <span>{top}</span>
+        {middle > 0 && <span>{middle}</span>}
         <span>0</span>
       </div>
-      <div className="flex min-w-0 flex-1 flex-col gap-4">
-        <ul
-          aria-label="Columns"
-          className="m-0 flex h-160 list-none items-stretch gap-2 border-border-default border-b p-0"
-        >
+      <div className="relative flex min-w-0 flex-1 flex-col gap-4">
+        {/* Light gridlines at the figures of the axis. */}
+        <span aria-hidden className="pointer-events-none absolute inset-x-0 top-0 flex h-160 flex-col justify-between">
+          <span className="border-border-default border-t" />
+          {middle > 0 && <span className="border-border-default border-t" />}
+          <span className="border-border-default border-t" />
+        </span>
+        <ul aria-label="Columns" className="relative m-0 flex h-160 list-none items-stretch gap-2 p-0">
           {rows.map((row) => (
             <li
               key={row.key}
@@ -178,7 +192,10 @@ function Columns({ result, onShow }: { result: BarsResult; onShow: Show }) {
                   key={part.key}
                   aria-hidden
                   data-part={part.key}
-                  className={cx('relative w-full shrink-0 cursor-pointer last:rounded-t-4', part.color)}
+                  className={cx(
+                    'relative w-full shrink-0 cursor-pointer forced-color-adjust-none last:rounded-t-4',
+                    part.color,
+                  )}
                   style={{ height: share(part.size, top) }}
                   onClick={() =>
                     onShow({
@@ -212,9 +229,13 @@ function Numbers({ result, slice, caption, onShow }: NumbersProps) {
   const [open, setOpen] = useState(false);
   return (
     <details className="text-small" onToggle={(event) => setOpen(event.currentTarget.open)}>
-      <summary className="min-h-24 cursor-pointer rounded-4 text-text-secondary max-md:min-h-44">Show numbers</summary>
+      {/* The app's chevron and button look in place of the browser's triangle. */}
+      <summary className="-ml-8 inline-flex min-h-button w-fit cursor-pointer select-none list-none items-center gap-6 rounded-8 px-8 text-small-medium text-text-secondary hover:bg-surface-control-hover hover:text-text-primary max-md:min-h-44 [&::-webkit-details-marker]:hidden">
+        <Icon as={IconChevronRight} size={12} className={cx('transition-transform', open && 'rotate-90')} />
+        Show numbers
+      </summary>
       {open && (
-        <div className="relative max-h-320 overflow-auto">
+        <div className="relative mt-8 max-h-320 overflow-auto">
           <table className="w-full border-collapse text-left">
             <caption className="sr-only">{caption}</caption>
             <thead>
@@ -328,7 +349,9 @@ export function InsightChart({ result, workspace, slice, title }: Props) {
   }
   if (result.kind === 'burnup') {
     const first = result.days[0];
-    if (result.issues === 0 || !first) return <p className="m-0 text-body text-text-tertiary">No issues to show.</p>;
+    if (result.issues === 0 || !first) {
+      return <EmptyBody icon={IconChartBar} sentence="No issues to show." className="py-24" />;
+    }
     return (
       <CycleChart days={result.days} startsOn={first.date} endsOn={result.today} today={result.today} pace={false} />
     );
@@ -336,7 +359,7 @@ export function InsightChart({ result, workspace, slice, title }: Props) {
   if (result.issues === 0) {
     return (
       <div className="flex flex-col gap-4">
-        <p className="m-0 text-body text-text-tertiary">No issues to show.</p>
+        <EmptyBody icon={IconChartBar} sentence="No issues to show." className="py-24" />
         <Notes notes={result.notes} />
       </div>
     );

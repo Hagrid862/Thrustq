@@ -26,11 +26,14 @@ import { Query, selectLabels, selectProjectViewers, selectWorkspaceRole, useStor
 import { useConnectionGuard, useSyncEngine, useSyncIdentity } from '../lib/sync/provider';
 import { claimRollbackNotices } from '../lib/sync/rollbacks';
 import { toast } from '../lib/toast';
+import { useShowProblem } from '../lib/use-show-problem';
 import { Button } from './button';
+import { Checkbox } from './checkbox';
 import { Field, useFieldControl } from './field';
 import { levelThree, modalMotion, scrimClass } from './overlay';
 import { Select } from './select';
 import { statusNames } from './status-icon';
+import { textControlEdge } from './text-input';
 
 export type ImportCsvDialogProps = {
   open: boolean;
@@ -89,15 +92,10 @@ export function ImportCsvDialog({ open, onOpenChange, project, returnFocus }: Im
           className={cx(
             levelThree,
             modalMotion,
-            'fixed top-1/2 left-1/2 z-50 max-h-[calc(100dvh-var(--space-32))] w-400 max-w-[calc(100vw-var(--space-16))] -translate-1/2 overflow-y-auto rounded-12 p-24',
+            'fixed top-1/2 left-1/2 z-50 flex max-h-[calc(100dvh-var(--space-16))] w-400 max-w-[calc(100vw-var(--space-16))] -translate-1/2 flex-col overflow-y-auto rounded-12 p-16',
           )}
         >
           <Dialog.Title className="text-section text-text-primary">Import CSV</Dialog.Title>
-          <Dialog.Description className="mt-8 mb-16 text-reading text-text-secondary">
-            Makes issues in {project.name} from a CSV file, such as an export of Thrustq, Asana or Trello, with at most{' '}
-            {IMPORT_MAX_ROWS} rows. Assignees and mentioned people are notified. Rows that are issues of the project
-            already are skipped.
-          </Dialog.Description>
           {/* Mounted only while open, so the next opening starts with no file. */}
           <ImportForm project={project} onClose={() => onOpenChange(false)} />
         </Dialog.Popup>
@@ -124,6 +122,8 @@ function ImportForm({ project, onClose }: { project: ImportCsvDialogProps['proje
   const [choices, setChoices] = useState<Record<string, IssueStatus>>({});
   const [includeDuplicates, setIncludeDuplicates] = useState(false);
   const [busy, setBusy] = useState(false);
+  const fields = useRef<HTMLDivElement>(null);
+  const showProblem = useShowProblem(fields);
 
   const userId = useSyncIdentity()?.userId;
   const contextNow = () => {
@@ -183,6 +183,7 @@ function ImportForm({ project, onClose }: { project: ImportCsvDialogProps['proje
     const now = new Query(store).row('project', project.id);
     if (!now || now.archived_at) {
       setProblem('This project takes no new issues now.');
+      showProblem();
       return;
     }
     setBusy(true);
@@ -212,6 +213,7 @@ function ImportForm({ project, onClose }: { project: ImportCsvDialogProps['proje
         if (refused > 0) {
           setBusy(false);
           setProblem('A new label couldn’t be made, so no issues were. Press Import to try again.');
+          showProblem();
           return;
         }
       }
@@ -227,6 +229,7 @@ function ImportForm({ project, onClose }: { project: ImportCsvDialogProps['proje
       safeReportError(error);
       setBusy(false);
       setProblem('Couldn’t save the issues. Try again.');
+      showProblem();
     }
   };
 
@@ -238,97 +241,106 @@ function ImportForm({ project, onClose }: { project: ImportCsvDialogProps['proje
 
   return (
     <form
-      className="flex flex-col gap-16"
+      className="flex min-h-0 flex-col"
       onSubmit={(event) => {
         event.preventDefault();
         void run();
       }}
     >
-      <Field label="CSV file" error={problem}>
-        <FileInput onChange={(event) => void choose(event)} />
-      </Field>
-      {file && mapping && (
-        <>
-          <fieldset className="flex flex-col gap-8">
-            <legend className="mb-8 text-small-medium text-text-secondary">Columns</legend>
-            {IMPORT_FIELDS.map(({ field, label }) => (
-              <Field key={field} label={label}>
-                <Select value={mapping[field] ?? ''} onChange={(event) => setColumn(field, event.target.value)}>
-                  <option value="">Not in the file</option>
-                  {file.headers.map((header, index) => (
-                    // Two columns can have one name, and the place is the column.
-                    // biome-ignore lint/suspicious/noArrayIndexKey: the headers never reorder.
-                    <option key={index} value={index}>
-                      {header || `Column ${index + 1}`}
-                    </option>
-                  ))}
-                </Select>
-              </Field>
-            ))}
-          </fieldset>
-          {values.length > 0 && (
+      {/* Only this part scrolls, so Cancel and the submit stay in sight. The side padding keeps the focus rings whole. */}
+      <div
+        ref={fields}
+        className="relative -mx-16 mt-8 flex min-h-0 scroll-py-4 flex-col gap-16 overflow-y-auto px-16 pb-4"
+      >
+        <Dialog.Description className="m-0 text-reading text-text-secondary">
+          Makes issues in {project.name} from a CSV file, such as an export of Thrustq, Asana or Trello, with at most{' '}
+          {IMPORT_MAX_ROWS} rows. Assignees and mentioned people are notified. Rows that are issues of the project
+          already are skipped.
+        </Dialog.Description>
+        <Field label="CSV file" error={problem}>
+          <FileInput onChange={(event) => void choose(event)} />
+        </Field>
+        {file && mapping && (
+          <>
             <fieldset className="flex flex-col gap-8">
-              <legend className="mb-8 text-small-medium text-text-secondary">Statuses</legend>
-              {values.map((value) => (
-                <Field key={value} label={value}>
-                  <Select
-                    value={statusOf(value, choices)}
-                    onChange={(event) => {
-                      const status = issueStatusSchema.parse(event.target.value);
-                      setChoices((now) => ({ ...now, [value]: status }));
-                    }}
-                  >
-                    {issueStatusSchema.options.map((status) => (
-                      <option key={status} value={status}>
-                        {statusNames[status]}
+              <legend className="mb-8 text-small-medium text-text-secondary">Columns</legend>
+              {IMPORT_FIELDS.map(({ field, label }) => (
+                <Field key={field} label={label}>
+                  <Select value={mapping[field] ?? ''} onChange={(event) => setColumn(field, event.target.value)}>
+                    <option value="">Not in the file</option>
+                    {file.headers.map((header, index) => (
+                      // Two columns can have one name, and the place is the column.
+                      // biome-ignore lint/suspicious/noArrayIndexKey: the headers never reorder.
+                      <option key={index} value={index}>
+                        {header || `Column ${index + 1}`}
                       </option>
                     ))}
                   </Select>
                 </Field>
               ))}
             </fieldset>
-          )}
-        </>
-      )}
-      {plan && (
-        <div role="status" className="flex flex-col gap-4 text-small text-text-secondary">
-          <p>
-            {count(plan.issues.length, 'issue')}
-            {plan.newLabels.length > 0 && ` and ${count(plan.newLabels.length, 'new label')}`} will be made.
-          </p>
-          {(commentTotal(plan) > 0 || plan.relations.length > 0) && (
+            {values.length > 0 && (
+              <fieldset className="flex flex-col gap-8">
+                <legend className="mb-8 text-small-medium text-text-secondary">Statuses</legend>
+                {values.map((value) => (
+                  <Field key={value} label={value}>
+                    <Select
+                      value={statusOf(value, choices)}
+                      onChange={(event) => {
+                        const status = issueStatusSchema.parse(event.target.value);
+                        setChoices((now) => ({ ...now, [value]: status }));
+                      }}
+                    >
+                      {issueStatusSchema.options.map((status) => (
+                        <option key={status} value={status}>
+                          {statusNames[status]}
+                        </option>
+                      ))}
+                    </Select>
+                  </Field>
+                ))}
+              </fieldset>
+            )}
+          </>
+        )}
+        {plan && (
+          <div role="status" className="flex flex-col gap-4 text-small text-text-secondary">
             <p>
-              With {count(commentTotal(plan), 'comment')} and {count(plan.relations.length, 'relation')}.
+              {count(plan.issues.length, 'issue')}
+              {plan.newLabels.length > 0 && ` and ${count(plan.newLabels.length, 'new label')}`} will be made.
             </p>
-          )}
-          {plan.duplicates > 0 && (
-            <>
+            {(commentTotal(plan) > 0 || plan.relations.length > 0) && (
               <p>
-                {plan.duplicates === 1 ? '1 row is' : `${plan.duplicates} rows are`} in this project already
-                {includeDuplicates ? '.' : ' and skipped.'}
+                With {count(commentTotal(plan), 'comment')} and {count(plan.relations.length, 'relation')}.
               </p>
-              <label className="flex items-center gap-8">
-                <input
-                  type="checkbox"
+            )}
+            {plan.duplicates > 0 && (
+              <>
+                <p>
+                  {plan.duplicates === 1 ? '1 row is' : `${plan.duplicates} rows are`} in this project already
+                  {includeDuplicates ? '.' : ' and skipped.'}
+                </p>
+                <Checkbox
+                  label="Import them again"
                   checked={includeDuplicates}
                   onChange={(event) => setIncludeDuplicates(event.target.checked)}
                 />
-                Import them again
-              </label>
-            </>
-          )}
-          {needsConnection && <p>New labels need a connection. Go online, or leave the Labels column out.</p>}
-          {leftLines(plan).map((line) => (
-            <p key={line}>{line}</p>
-          ))}
-        </div>
-      )}
-      <div className="flex justify-end gap-8">
+              </>
+            )}
+            {needsConnection && <p>New labels need a connection. Go online, or leave the Labels column out.</p>}
+            {leftLines(plan).map((line) => (
+              <p key={line}>{line}</p>
+            ))}
+          </div>
+        )}
+      </div>
+      <div className="mt-12 flex shrink-0 justify-end gap-8">
         <Button variant="secondary" onClick={onClose}>
           Cancel
         </Button>
         <Button
           type="submit"
+          variant="primary"
           aria-disabled={ready && canEdit && !busy && !needsConnection ? undefined : true}
           aria-busy={busy || undefined}
         >
@@ -342,5 +354,17 @@ function ImportForm({ project, onClose }: { project: ImportCsvDialogProps['proje
 /** A file input inside a `Field`, so its label names it and an error is tied to it. */
 function FileInput({ onChange }: { onChange: (event: ChangeEvent<HTMLInputElement>) => void }) {
   const control = useFieldControl({});
-  return <input {...control} type="file" accept=".csv,text/csv" className="text-small" onChange={onChange} />;
+  return (
+    <input
+      {...control}
+      type="file"
+      accept=".csv,text/csv"
+      // The box of a field, so the focus ring is rounded; the padding centres the 24 px button in it.
+      className={cx(
+        textControlEdge,
+        'h-input w-full min-w-0 p-3 text-small text-text-secondary file:mr-8 file:h-button-sm file:cursor-pointer file:rounded-8 file:border-0 file:bg-transparent file:px-8 file:text-body-medium file:text-text-primary file:shadow-control hover:file:bg-surface-hover max-md:h-44 max-md:py-9',
+      )}
+      onChange={onChange}
+    />
+  );
 }

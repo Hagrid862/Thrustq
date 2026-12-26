@@ -19,8 +19,8 @@ type Props = {
   /** The change the server refuses (#678): its line takes the place of the others. */
   refused?: RefusedChange | null;
   /**
-   * Below 768 px the words leave the screen and stay for a screen reader: the 48 px phone header has room for the icon
-   * only. The `title` carries the words for a long press or a pointer. A stopped sync is never drawn this way.
+   * Below `xl` the words leave the screen and stay for a screen reader: a narrower header keeps its room for the
+   * title and the actions. The `title` carries the words for a long press or a pointer. A stopped sync is never drawn this way.
    */
   compact?: boolean;
   className?: string;
@@ -58,9 +58,13 @@ export function SyncIndicator({ state, stopped: halted = false, refused, compact
     <div className={cx('flex flex-col', className)} data-sync-state={state}>
       {refused && <RefusedChangeLine change={refused} />}
       {offline && (
-        <p className={row} title={compact ? OFFLINE_TEXT : undefined}>
+        // In the sidebar the words wrap when it is narrow; in the header they stay on one line.
+        <p
+          className={compact ? cx(row, 'max-xl:px-4') : cx(line, 'min-h-sidebar-item py-4')}
+          title={compact ? OFFLINE_TEXT : undefined}
+        >
           <Icon as={IconCloudOff} className="shrink-0" />
-          <span className={cx('min-w-0 truncate', compact && 'max-md:sr-only')}>{OFFLINE_TEXT}</span>
+          <span className={cx('min-w-0', compact && 'truncate max-xl:sr-only')}>{OFFLINE_TEXT}</span>
         </p>
       )}
       {stopped && (
@@ -71,9 +75,9 @@ export function SyncIndicator({ state, stopped: halted = false, refused, compact
         </p>
       )}
       {syncing && (
-        <p className={row} title={compact ? SYNCING_TEXT : undefined}>
+        <p className={cx(row, compact && 'max-xl:px-4')} title={compact ? SYNCING_TEXT : undefined}>
           <Icon as={IconRefresh} className="shrink-0 motion-safe:animate-spin" />
-          <span className={cx('min-w-0 truncate', compact && 'max-md:sr-only')}>{SYNCING_TEXT}</span>
+          <span className={cx('min-w-0 truncate', compact && 'max-xl:sr-only')}>{SYNCING_TEXT}</span>
         </p>
       )}
     </div>

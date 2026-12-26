@@ -75,14 +75,14 @@ function Picker({ react }: { react: React }) {
           className="flex w-200 flex-col gap-8 p-8"
           trigger={trigger}
         >
-          <div className="grid grid-cols-4 gap-4">
+          <div className="grid grid-cols-[repeat(4,auto)] justify-between gap-y-4">
             {COMMON_REACTIONS.map((emoji) => (
               <button
                 key={emoji}
                 type="button"
                 aria-label={`React with ${emoji}`}
                 onClick={() => pick(emoji)}
-                className="touch-target flex size-button items-center justify-center rounded-6 text-body hover:bg-surface-overlay-hover focus-visible:outline-1 focus-visible:outline-accent-focus focus-visible:outline-solid"
+                className="touch-target flex size-button items-center justify-center rounded-8 text-body hover:bg-surface-overlay-hover focus-visible:outline-1 focus-visible:outline-accent-focus focus-visible:outline-solid"
               >
                 {emoji}
               </button>
@@ -193,11 +193,11 @@ export function ReactionRow({
                 else react.add(emoji);
               }}
               className={cx(
-                'touch-target flex h-24 items-center gap-4 rounded-6 border px-6 text-small tabular-nums',
+                'touch-target flex h-24 items-center gap-4 rounded-full border px-8 text-small tabular-nums',
                 mine
-                  ? 'border-accent-focus bg-surface-selected text-text-primary'
-                  : 'border-border-default text-text-secondary',
-                writable && !mine && 'hover:bg-surface-hover',
+                  ? 'border-accent-focus bg-surface-selected text-text-primary forced-colors:border-2 forced-colors:border-[Highlight]'
+                  : 'border-transparent bg-surface-chip text-text-secondary',
+                writable && 'hover:bg-surface-chip-button-hover',
               )}
             >
               <span aria-hidden>{emoji}</span>
@@ -211,7 +211,7 @@ export function ReactionRow({
   );
 }
 
-/** The reactions on an issue's description, with the button to add one. */
+/** The reactions on an issue's description, with the button to add one: in the row under its text. */
 export function DescriptionReactions({ issueId }: { issueId: string }) {
-  return <Reactions issueId={issueId} commentId={null} open={!useIssueArchived(issueId)} offer className="mb-8" />;
+  return <Reactions issueId={issueId} commentId={null} open={!useIssueArchived(issueId)} offer />;
 }

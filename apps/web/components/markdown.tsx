@@ -322,17 +322,22 @@ function TaskBox({ checked, offset, label }: { checked: boolean; offset?: number
   if (ticked && ticked.on !== markdown) setTicked(null);
   const able = toggle !== undefined && offset !== undefined;
   return (
-    <input
-      type="checkbox"
-      checked={ticked?.on === markdown ? ticked.checked : checked}
-      disabled={!able}
-      aria-label={label}
-      onChange={(event) => {
-        const next = event.target.checked;
-        if (able && toggle(offset, next)) setTicked({ on: markdown, checked: next });
-      }}
-      className="mr-6 accent-accent-button enabled:cursor-pointer"
-    />
+    <span className="mr-6 inline-grid align-text-bottom">
+      <input
+        type="checkbox"
+        checked={ticked?.on === markdown ? ticked.checked : checked}
+        disabled={!able}
+        aria-label={label}
+        onChange={(event) => {
+          const next = event.target.checked;
+          if (able && toggle(offset, next)) setTicked({ on: markdown, checked: next });
+        }}
+        // The box of `Checkbox`, empty inside until it is ticked: the browser's own reads as filled in the dark.
+        className="peer col-start-1 row-start-1 size-16 appearance-none rounded-4 border border-border-input bg-transparent checked:border-accent-button checked:bg-accent-button enabled:cursor-pointer"
+      />
+      {/* The check, drawn with two edges: the rendered text holds no drawing of its own (markdown.test.tsx). */}
+      <span className="pointer-events-none invisible col-start-1 row-start-1 h-10 w-6 -translate-y-1 rotate-45 place-self-center border-accent-on-button border-r-2 border-b-2 peer-checked:visible" />
+    </span>
   );
 }
 
@@ -374,7 +379,7 @@ const baseComponents: Components = {
         alt={alt ?? ''}
         loading="lazy"
         draggable={false}
-        className="inline-block h-auto max-h-480 max-w-full rounded-6"
+        className="inline-block h-auto max-h-480 max-w-full rounded-8"
       />
     );
     if (node?.properties.dataLinked) return image;
@@ -387,7 +392,7 @@ const baseComponents: Components = {
   code: ({ className, children }) => (
     <code
       className={cx(
-        'rounded-4 border border-border-default bg-surface-raised px-4 font-mono text-small',
+        'rounded-4 border border-transparent bg-surface-chip-hover px-4 font-mono text-small',
         // The `language-*` class from a fence, which the highlighter reads. Nothing else from the input.
         /^language-[\w+-]+$/.test(className ?? '') && className,
       )}

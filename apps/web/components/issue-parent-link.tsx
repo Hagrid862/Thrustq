@@ -27,7 +27,7 @@ export function IssueParentLink({
     <p className="flex min-w-0 items-center text-small text-text-tertiary">
       <Link
         href={routes.issue(workspace, hasIssueNumber(parent) ? key : parent.id)}
-        className="-mx-8 flex min-w-0 items-center gap-8 rounded-6 px-8 py-4 outline-none -outline-offset-2 hover:bg-surface-hover focus-visible:outline-2 focus-visible:outline-accent-focus"
+        className="-mx-8 flex min-w-0 items-center gap-8 rounded-8 px-8 py-4 outline-none -outline-offset-2 hover:bg-surface-hover focus-visible:outline-2 focus-visible:outline-accent-focus"
       >
         <span className="shrink-0">Sub-issue of</span>
         <IssueStatusIcon issue={parent} />

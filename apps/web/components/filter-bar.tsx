@@ -196,7 +196,7 @@ export function FilterBar({ state, scope, onOpenPanel, actions, keepWithoutChips
   return (
     <div
       className={cx(
-        'sticky top-0 left-0 z-10 flex h-filter-bar items-center gap-6 bg-surface-panel px-12',
+        'sticky top-0 left-0 z-10 flex h-filter-bar items-center gap-6 bg-surface-panel px-16',
         // Below `md` the buttons take a line of their own when they would leave the chips less than 160 px.
         'max-md:h-auto max-md:min-h-44 max-md:flex-wrap',
         // Without chips the bar holds only "Update view", which a phone doesn't have.

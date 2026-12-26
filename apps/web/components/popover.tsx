@@ -1,9 +1,11 @@
 'use client';
 
+import { Dialog } from '@base-ui/react/dialog';
 import { Popover as BasePopover } from '@base-ui/react/popover';
-import type { ReactElement, ReactNode, RefObject } from 'react';
+import { type ReactElement, type ReactNode, type RefObject, useRef } from 'react';
 import { cx } from '../lib/cx';
-import { overlayMotion, overlaySurface } from './overlay';
+import { usePhone } from '../lib/use-phone';
+import { overlayMotion, overlaySurface, scrimClass, sheetMotion, sheetSurface } from './overlay';
 
 type Props = {
   /** The button that opens the popover. It gets `aria-haspopup="dialog"`, `aria-expanded` and focus back on close. */
@@ -23,11 +25,13 @@ type Props = {
   disabled?: boolean;
   /** Layout of the panel: its width and padding (`w-320 p-8`). Not colors. */
   className?: string;
+  /** Phone web shows the panel as a bottom sheet on the scrim, as pickers do; `className` does not apply to it. */
+  sheet?: boolean;
 };
 
 /**
  * A level-3 panel anchored to its trigger (components.md, the surface pickers and menus share):
- * `surface/overlay`, `border/strong`, `radius/8`, `shadow/overlay`, 4 px from the trigger.
+ * `surface/overlay`, `radius/8`, `shadow/overlay`, 4 px from the trigger.
  *
  * A non-modal dialog that keeps focus: `Tab` cycles inside it, `Esc` or a click outside closes it,
  * and focus returns to the trigger (accessibility.md, focus rules). The page doesn't scroll-lock and
@@ -45,7 +49,35 @@ export function Popover({
   initialFocus,
   disabled,
   className,
+  sheet,
 }: Props) {
+  const phone = usePhone();
+  const sheetRef = useRef<HTMLDivElement>(null);
+  if (sheet && phone) {
+    return (
+      <Dialog.Root open={open} defaultOpen={defaultOpen} onOpenChange={(next) => onOpenChange?.(next)}>
+        <Dialog.Trigger render={trigger} disabled={disabled} />
+        <Dialog.Portal>
+          <Dialog.Backdrop forceRender className={scrimClass} />
+          <Dialog.Popup
+            ref={sheetRef}
+            aria-label={label}
+            // Base UI makes the rest of the page inert but leaves `aria-modal` out; accessibility.md asks for it.
+            aria-modal="true"
+            // A touch focuses the sheet itself, not its first control.
+            initialFocus={initialFocus ?? ((openType) => (openType === 'touch' ? sheetRef.current : true))}
+            className={cx(sheetSurface, sheetMotion)}
+          >
+            {/* 12 inside the sheet's 4: 16, as the panel has. */}
+            <div className="min-h-0 overflow-y-auto p-12">{children}</div>
+            <Dialog.Close tabIndex={-1} className="sr-only">
+              Close
+            </Dialog.Close>
+          </Dialog.Popup>
+        </Dialog.Portal>
+      </Dialog.Root>
+    );
+  }
   return (
     <BasePopover.Root
       open={open}
@@ -59,7 +91,13 @@ export function Popover({
           <BasePopover.Popup
             aria-label={label}
             initialFocus={initialFocus}
-            className={cx(overlaySurface, overlayMotion, className)}
+            // No taller than the room beside the trigger; the rest scrolls. A caller's lower cap takes a `!`.
+            className={cx(
+              overlaySurface,
+              overlayMotion,
+              'relative max-h-(--available-height) scroll-py-4 overflow-y-auto',
+              className,
+            )}
           >
             {children}
             {/*

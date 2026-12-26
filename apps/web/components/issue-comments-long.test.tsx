@@ -14,6 +14,7 @@ import type { SyncEngine } from '../lib/sync';
 import { SyncEngineProvider, SyncIdentityProvider } from '../lib/sync/provider';
 import type { SyncStatus } from '../lib/sync/status';
 import type { IssueComment } from './issue-comment';
+import { pickCommentAction } from './issue-comment-testing';
 import { FIRST_ROWS, IssueComments, NEWEST_ROWS } from './issue-comments';
 import { fakeEngine, IDLE } from './issue-picker-testing';
 
@@ -158,7 +159,7 @@ describe('a long thread', { timeout: 30_000 }, () => {
   /** Opens the editor of the comment at `n` and types, and returns a check that nothing of it was made anew. */
   async function editing(user: ReturnType<typeof userEvent.setup>, n: number) {
     const row = screen.getByText(`comment number ${n}`).closest('li') as HTMLElement;
-    await user.click(within(row).getByRole('button', { name: 'Edit' }));
+    await pickCommentAction(user, row, 'Edit comment');
     const field = within(row).getByRole('textbox', { name: 'Edit comment' }) as HTMLTextAreaElement;
     await user.type(field, ' and more');
     field.setSelectionRange(3, 7);
@@ -213,9 +214,7 @@ describe('a long thread', { timeout: 30_000 }, () => {
     await all(COUNT);
     await editing(user, 302);
     const first = screen.getByDisplayValue('comment number 302 and more');
-    await user.click(
-      within(screen.getByText('comment number 52').closest('li') as HTMLElement).getByRole('button', { name: 'Edit' }),
-    );
+    await pickCommentAction(user, screen.getByText('comment number 52').closest('li') as HTMLElement, 'Edit comment');
     await user.keyboard(' too');
     const second = screen.getByDisplayValue('comment number 52 too');
 
@@ -248,7 +247,7 @@ describe('a long thread', { timeout: 30_000 }, () => {
   it('keeps an edit open in one of the newest rows while the older ones arrive', async () => {
     const { user, put } = setup();
     const row = items().at(-2) as HTMLElement;
-    await user.click(within(row).getByRole('button', { name: 'Edit' }));
+    await pickCommentAction(user, row, 'Edit comment');
     const field = within(row).getByRole('textbox', { name: 'Edit comment' });
     // Pushed out of the newest by rows after it.
     for (let n = 0; n < NEWEST_ROWS + 5; n++) put(comment(1000 + n, { created_at: at(9000 + n) }));

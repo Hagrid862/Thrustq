@@ -75,6 +75,14 @@ const SYSTEMS: readonly (readonly [RegExp, string])[] = [
 /** The longest `User-Agent` shown as it is, for a client that is no browser this knows. */
 const RAW_LENGTH = 60;
 
+/** What kind of device a `User-Agent` names, for its icon: `other` for what is no browser this knows. */
+export function deviceKind(userAgent: string | null): 'phone' | 'tablet' | 'computer' | 'other' {
+  if (!userAgent) return 'other';
+  if (/iPad|Android(?!.*Mobile)/.test(userAgent)) return 'tablet';
+  if (/iPhone|Android/.test(userAgent)) return 'phone';
+  return SYSTEMS.some(([pattern]) => pattern.test(userAgent)) ? 'computer' : 'other';
+}
+
 /** "Chrome on macOS" from a `User-Agent`. What isn't recognised is shown as the client sent it, cut short. */
 export function deviceName(userAgent: string | null): string {
   if (!userAgent) return 'Unknown device';

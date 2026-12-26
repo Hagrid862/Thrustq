@@ -4,6 +4,7 @@
  * Document templates (#810): starting an empty document from one, saving a document as one, and the list to change and
  * delete them. Loaded when first needed, so no page carries it.
  */
+import { IconTemplate } from '@tabler/icons-react';
 import {
   ISSUE_TITLE_MAX_LENGTH,
   isWorkspaceAdmin,
@@ -29,6 +30,7 @@ import { useNeedsConnectionText } from '../lib/sync/use-needs-connection-text';
 import { toast } from '../lib/toast';
 import { Button } from './button';
 import { Frame } from './document-dialogs';
+import { EmptyBody } from './empty-state';
 import { Field } from './field';
 import { Select } from './select';
 import { TextInput } from './text-input';
@@ -62,14 +64,14 @@ export function TemplateStarter({ document }: { document: SyncRow<'document'> })
   };
 
   return (
-    <fieldset className="m-0 flex flex-wrap items-center gap-8 border-0 p-0 px-8">
+    <fieldset className="m-0 flex min-w-0 flex-wrap items-center gap-8 border-0 p-0 px-8">
       <legend className="sr-only">Start from a template</legend>
       <span aria-hidden className="text-small text-text-tertiary">
         Start from a template:
       </span>
       {templates.map((template) => (
-        <Button key={template.id} size="small" onClick={() => void start(template)}>
-          {template.name}
+        <Button key={template.id} size="small" className="max-w-full" onClick={() => void start(template)}>
+          <span className="truncate">{template.name}</span>
         </Button>
       ))}
     </fieldset>
@@ -114,7 +116,7 @@ export function SaveTemplateDialog({ document, onClose }: { document: SyncRow<'d
   return (
     <Frame title="Save as template" onClose={onClose}>
       {places.length === 0 ? (
-        <p className="m-0 text-body text-text-secondary">
+        <p className="m-0 text-reading text-text-secondary">
           Only owners and admins can add a template for the whole workspace.
         </p>
       ) : (
@@ -169,8 +171,13 @@ export function DocumentTemplatesDialog({ onClose }: { onClose: () => void }) {
       {(admin || group.teamId !== null) &&
         (deleting === template.id ? (
           <>
-            <Button size="small" variant="danger" onClick={() => void remove(template.id)}>
-              Delete “{template.name}”
+            <Button
+              size="small"
+              variant="danger"
+              aria-label={`Delete “${template.name}”`}
+              onClick={() => void remove(template.id)}
+            >
+              Delete
             </Button>
             <Button size="small" variant="secondary" onClick={() => setDeleting(null)}>
               Keep
@@ -189,7 +196,7 @@ export function DocumentTemplatesDialog({ onClose }: { onClose: () => void }) {
             </Button>
             <Button
               size="small"
-              variant="text"
+              variant="danger-text"
               aria-label={`Delete ${template.name}`}
               aria-disabled={online ? undefined : true}
               onClick={() => online && setDeleting(template.id)}
@@ -209,9 +216,11 @@ export function DocumentTemplatesDialog({ onClose }: { onClose: () => void }) {
         <>
           {!online && <p className="m-0 text-small text-text-tertiary">{needsConnection}</p>}
           {groups.length === 0 && (
-            <p className="m-0 text-body text-text-secondary">
-              No templates yet. Open a document and choose “Save as template…”.
-            </p>
+            <EmptyBody
+              icon={IconTemplate}
+              sentence="No templates yet. Open a document and choose “Save as template…”."
+              className="py-24"
+            />
           )}
           {groups.map((group) => (
             <section key={group.teamId ?? ''} aria-label={group.name} className="flex flex-col">
@@ -221,6 +230,11 @@ export function DocumentTemplatesDialog({ onClose }: { onClose: () => void }) {
               </ul>
             </section>
           ))}
+          <div className="flex justify-end">
+            <Button variant="secondary" onClick={onClose}>
+              Close
+            </Button>
+          </div>
         </>
       )}
     </Frame>
@@ -267,6 +281,7 @@ function EditTemplate({ template, onDone }: { template: SyncRow<'document_templa
       </Field>
       <Field label="Text" hint="Markdown">
         <Textarea
+          className="max-h-320 overflow-y-auto"
           rows={10}
           value={content}
           maxLength={MARKDOWN_MAX_LENGTH}

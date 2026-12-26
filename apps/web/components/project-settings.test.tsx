@@ -106,7 +106,9 @@ describe('ProjectSettings', () => {
   describe('who sees it', () => {
     it('shows an owner the name, the prefix and the access under the page title', () => {
       setup();
-      expect(screen.getByRole('heading', { level: 1, name: 'Project settings' })).toBeDefined();
+      expect(screen.getByRole('heading', { level: 1, name: /Project settings$/ })).toBeDefined();
+      // The breadcrumb names the project.
+      expect(screen.getByRole('link', { name: 'Website' })).toBeDefined();
       expect(nameField().value).toBe('Website');
       expect(within(accessGroup()).getByRole('radio', { name: 'Public' })).toHaveProperty('checked', true);
       expect(screen.getByText('Everyone in Web can see this project.')).toBeDefined();
@@ -142,9 +144,9 @@ describe('ProjectSettings', () => {
   describe('the prefix and the Triage project', () => {
     it('shows the prefix read-only', () => {
       setup();
-      const prefix = screen.getByRole('textbox', { name: 'Prefix' }) as HTMLInputElement;
-      expect(prefix.value).toBe('SITE');
-      expect(prefix.readOnly).toBe(true);
+      // Text, not a field: there is nothing to type into.
+      expect(screen.getByText('Prefix').nextElementSibling?.textContent).toBe('SITE');
+      expect(screen.queryByRole('textbox', { name: 'Prefix' })).toBeNull();
       expect(screen.getByText(/can't be changed after the project is created/)).toBeDefined();
     });
 

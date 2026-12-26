@@ -76,7 +76,7 @@ describe('CyclesView', () => {
     );
     // The name is one string; the drawn spans are hidden, or a browser puts a space before each comma (#506).
     expect(within(current).getByText('Cycle 2, Dec 14 – Dec 27, 1 of 4 issues done, 400% of capacity')).toBeTruthy();
-    for (const drawn of ['Cycle 2', 'Dec 14 – Dec 27', '400% of capacity', '1/4']) {
+    for (const drawn of ['Cycle 2', 'Dec 14 – Dec 27', '400% of capacity', '1 of 4 done']) {
       expect(within(current).getByText(drawn).getAttribute('aria-hidden')).toBe('true');
     }
     expect(screen.getByRole('link', { name: 'Cycle 1, Nov 30 – Dec 13, 1 of 1 issue done' })).toBeTruthy();

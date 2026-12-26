@@ -71,7 +71,7 @@ export function PictureField({
   const inert = busy || !connected;
 
   return (
-    <section aria-labelledby={labelId} className="flex w-480 max-w-full flex-col gap-8 px-24 pt-24">
+    <section aria-labelledby={labelId} className="flex w-full max-w-760 flex-col gap-8 px-16 pt-16">
       <h2 id={labelId} className="m-0 text-small-medium text-text-secondary">
         {label}
       </h2>

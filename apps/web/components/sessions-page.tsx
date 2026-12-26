@@ -1,19 +1,37 @@
 'use client';
 
+import {
+  IconDeviceLaptop,
+  IconDeviceMobile,
+  IconDevices,
+  IconDeviceTablet,
+  IconDots,
+  IconLogout,
+} from '@tabler/icons-react';
 import type { UserSession } from '@thrustq/shared';
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { dateText, lastUsedText } from '../lib/api-token/tokens';
 import { holdSignInRedirect, redirectToSignIn } from '../lib/auth/redirect';
 import { prepareSignOut, signOut } from '../lib/auth/sign-out';
 import { unsentElsewhere, unsentElsewhereText } from '../lib/auth/unsent-elsewhere';
 import { countUnsentDrafts } from '../lib/local-db';
 import { safeReportError } from '../lib/report-error';
-import { deviceName, endAllSessions, endSessionById, listSessions, sessionTroubleText } from '../lib/session/sessions';
+import {
+  deviceKind,
+  deviceName,
+  endAllSessions,
+  endSessionById,
+  listSessions,
+  sessionTroubleText,
+} from '../lib/session/sessions';
 import { useConnectionGuard, useSyncEngine, useSyncIdentity } from '../lib/sync/provider';
 import { toast } from '../lib/toast';
 import { useFocusAfterRemoval } from '../lib/use-focus-after-removal';
 import { Button } from './button';
 import { ConfirmDialog } from './confirm-dialog';
+import { Icon } from './icon';
+import { IconButton } from './icon-button';
+import { DropdownMenu } from './menu';
 import { ShellContent } from './shell-content';
 import { ShellHeader } from './shell-header';
 
@@ -64,7 +82,7 @@ export function SessionsPage({
     <>
       <ShellHeader title={TITLE} />
       <ShellContent>
-        <div className="flex max-w-760 flex-col gap-16 p-24 pt-16">
+        <div className="flex max-w-760 flex-col gap-16 p-16">
           <p className="m-0 max-w-560 text-reading text-text-secondary">
             Where you’re signed in. A session you end stops working at once. API tokens are separate and keep working.
           </p>
@@ -108,13 +126,25 @@ function SessionList({
     );
   }
   return (
-    <ul aria-label="Your sessions" onFocus={rows.onFocus} onBlur={rows.onBlur} className="flex flex-col gap-2">
+    <ul
+      aria-label="Your sessions"
+      onFocus={rows.onFocus}
+      onBlur={rows.onBlur}
+      className="rounded-12 border border-transparent bg-surface-raised shadow-control"
+    >
       {state.sessions.map((session) => (
         <SessionRow key={session.id} session={session} unavailable={unavailable} onEnded={() => onEnded(session.id)} />
       ))}
     </ul>
   );
 }
+
+const deviceIcons = {
+  phone: IconDeviceMobile,
+  tablet: IconDeviceTablet,
+  computer: IconDeviceLaptop,
+  other: IconDevices,
+} as const;
 
 function SessionRow({
   session,
@@ -127,6 +157,9 @@ function SessionRow({
 }) {
   const name = deviceName(session.userAgent);
   const started = dateText(session.createdAt);
+  const more = useRef<HTMLButtonElement>(null);
+  const [asking, setAsking] = useState(false);
+  const moreName = `More for ${name}, signed in ${started}`;
 
   const end = async () => {
     const answer = await endSessionById(session.id);
@@ -141,35 +174,60 @@ function SessionRow({
   return (
     <li
       data-row={session.id}
-      className="flex min-h-44 items-center gap-12 rounded-6 py-4 pr-8 pl-12 hover:bg-surface-hover"
+      className="flex min-h-56 items-center gap-12 border-border-default px-16 py-8 not-first:border-t"
     >
+      <span
+        aria-hidden
+        className="grid size-32 shrink-0 place-items-center rounded-8 bg-surface-chip text-text-secondary"
+      >
+        <Icon as={deviceIcons[deviceKind(session.userAgent)]} />
+      </span>
       <div className="flex min-w-0 flex-1 flex-col">
-        <span className="truncate text-body text-text-primary" title={session.userAgent ?? undefined}>
-          {name}
+        <span className="flex min-w-0 items-center gap-8">
+          <span className="truncate text-body text-text-primary" title={session.userAgent ?? undefined}>
+            {name}
+          </span>
+          {session.current && (
+            <span className="inline-flex h-20 shrink-0 items-center rounded-full bg-surface-chip px-8 text-small text-text-secondary">
+              This device
+            </span>
+          )}
         </span>
         <span className="text-small text-text-tertiary">
           Signed in {started}
           {session.current ? '' : ` · Last active ${lastUsedText(session.lastUsedAt)}`}
         </span>
       </div>
-      {session.current ? (
-        <span className="shrink-0 text-small text-text-secondary">This device</span>
-      ) : (
-        <ConfirmDialog
-          tone="danger"
-          title={`Sign out ${name}?`}
-          confirmLabel="Sign out session"
-          unavailable={unavailable}
-          onConfirm={end}
-          trigger={
-            <Button variant="danger-text" size="small" aria-label={`Sign out ${name}, signed in ${started}`}>
-              Sign out
-            </Button>
-          }
-        >
-          That browser goes to sign-in with its next request. Changes it has not sent yet are sent after signing in
-          again.
-        </ConfirmDialog>
+      {!session.current && (
+        <>
+          <DropdownMenu
+            label={moreName}
+            align="end"
+            items={[
+              {
+                id: 'sign-out',
+                label: `Sign out ${name}`,
+                icon: IconLogout,
+                tone: 'danger',
+                onSelect: () => setAsking(true),
+              },
+            ]}
+            trigger={<IconButton ref={more} icon={IconDots} label={moreName} size="small" />}
+          />
+          <ConfirmDialog
+            open={asking}
+            onOpenChange={setAsking}
+            tone="danger"
+            title={`Sign out ${name}?`}
+            confirmLabel="Sign out session"
+            unavailable={unavailable}
+            returnFocus={more}
+            onConfirm={end}
+          >
+            That browser goes to sign-in with its next request. Changes it has not sent yet are sent after signing in
+            again.
+          </ConfirmDialog>
+        </>
       )}
     </li>
   );
@@ -242,20 +300,19 @@ function SignOutEverywhere({
   };
 
   return (
-    <section
-      aria-labelledby={headingId}
-      className="flex flex-col items-start gap-8 border-t border-border-default pt-16"
-    >
-      <h2 id={headingId} className="m-0 text-body-medium text-text-primary">
+    <section aria-labelledby={headingId} className="flex flex-col items-start gap-8 pt-16">
+      <h2 id={headingId} className="m-0 text-section text-text-primary">
         Sign out everywhere
       </h2>
-      <p className="m-0 max-w-480 text-small text-text-secondary">
+      <p className="m-0 max-w-480 text-body text-text-secondary">
         Ends every session, this one too. Use it when a device is lost or someone else may be signed in as you. What
         another device has already downloaded stays on it, and API tokens keep working.
       </p>
       <Button
         type="button"
         variant="secondary"
+        // Destructive, so its words are red; it opens a question first.
+        className="text-danger-text!"
         aria-disabled={unavailable !== undefined || busy || undefined}
         aria-busy={busy || undefined}
         onClick={() => void start()}

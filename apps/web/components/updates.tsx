@@ -2,9 +2,11 @@
 
 /**
  * Status updates, newest first: how something is going, in words and as On track, At risk or Off track. A project has
- * them (#696) and an initiative does (#709). The parent sends the changes: it says which mutation each one is.
+ * them (#696) and an initiative does (#709). The parent sends the changes: it says which mutation each one is. "New
+ * update" opens the composer; an update's Edit and Delete are in its "…" menu.
  */
 
+import { IconMessage2, IconPencil, IconPlus, IconTrash } from '@tabler/icons-react';
 import { MARKDOWN_MAX_LENGTH, type ProjectHealth, projectHealthSchema } from '@thrustq/shared';
 import { type ReactNode, useRef, useState } from 'react';
 import { useRelativeTime } from '../lib/issue/use-now';
@@ -13,12 +15,15 @@ import { healthNames } from '../lib/project/health';
 import { personLabel, useUser } from '../lib/store';
 import { useSyncIdentity } from '../lib/sync/provider';
 import { toast } from '../lib/toast';
+import { useFocusOnceDrawn } from '../lib/use-focus-once-drawn';
 import { Avatar } from './avatar';
 import { Button } from './button';
 import { ConfirmDialog } from './confirm-dialog';
+import { EmptyBody } from './empty-state';
 import { HealthBadge } from './health-badge';
 import { LazyMarkdown } from './lazy-markdown';
 import { MarkdownEditor } from './markdown-editor';
+import { RowMenu } from './row-menu';
 import { SegmentedControl } from './segmented-control';
 
 const healthOptions = projectHealthSchema.options.map((value) => ({ value, label: healthNames[value] }));
@@ -69,14 +74,46 @@ export function Updates({
   renderBelow,
   ...field
 }: Props) {
+  const [composing, setComposing] = useState(false);
+  const opener = useRef<HTMLButtonElement>(null);
+  const focusOpener = useFocusOnceDrawn(opener);
+  const close = () => {
+    setComposing(false);
+    focusOpener();
+  };
+  const newUpdate = !readOnly && !composing && (
+    <Button ref={opener} size="small" icon={IconPlus} onClick={() => setComposing(true)}>
+      New update
+    </Button>
+  );
   return (
     <section aria-labelledby={headingId} className="flex flex-col gap-8">
-      <h2 id={headingId} className="text-section text-text-primary">
-        Updates
-      </h2>
-      {!readOnly && <NewUpdate {...field} onPost={onPost} />}
+      <div className="flex min-h-button items-center justify-between gap-8">
+        <h2 id={headingId} className="text-section text-text-primary">
+          Updates
+        </h2>
+        {updates.length > 0 && newUpdate}
+      </div>
+      {!readOnly && composing && (
+        <UpdateForm
+          {...field}
+          initial={{ health: 'on_track', body: '' }}
+          submitLabel="Post update"
+          submitVariant="primary"
+          onCancel={close}
+          onSubmit={async (health, body) => {
+            const failure = await onPost(health, body);
+            if (!failure) close();
+            return failure;
+          }}
+        />
+      )}
       {updates.length === 0 ? (
-        <p className="text-body text-text-tertiary">No updates yet.</p>
+        !composing && (
+          <EmptyBody compact icon={IconMessage2} sentence="No updates yet.">
+            {newUpdate}
+          </EmptyBody>
+        )
       ) : (
         <ul aria-label={listLabel} className="flex flex-col gap-12">
           {updates.map((update) => (
@@ -97,35 +134,10 @@ export function Updates({
   );
 }
 
-function NewUpdate({
-  onPost,
-  ...field
-}: {
-  label: string;
-  placeholder: string;
-  unavailable: string | undefined;
-  onPost: Actions['onPost'];
-}) {
-  // A new key empties the form after each update posted.
-  const [posted, setPosted] = useState(0);
-  return (
-    <UpdateForm
-      key={posted}
-      {...field}
-      initial={{ health: 'on_track', body: '' }}
-      submitLabel="Post update"
-      onSubmit={async (health, body) => {
-        const failure = await onPost(health, body);
-        if (!failure) setPosted((count) => count + 1);
-        return failure;
-      }}
-    />
-  );
-}
-
 function UpdateForm({
   initial,
   submitLabel,
+  submitVariant = 'secondary',
   label,
   placeholder,
   unavailable,
@@ -137,9 +149,11 @@ function UpdateForm({
   unavailable: string | undefined;
   initial: { health: ProjectHealth; body: string };
   submitLabel: string;
+  /** Posting is the composer's main action; saving an edit is not. */
+  submitVariant?: 'primary' | 'secondary';
   /** Answers what went wrong, or `null`. */
   onSubmit: (health: ProjectHealth, body: string) => Promise<string | null>;
-  onCancel?: () => void;
+  onCancel: () => void;
 }) {
   const [health, setHealth] = useState(initial.health);
   const [body, setBody] = useState(initial.body);
@@ -162,27 +176,41 @@ function UpdateForm({
   };
 
   return (
-    <div className="flex flex-col gap-8">
-      <SegmentedControl label="Health" options={healthOptions} value={health} onValueChange={setHealth} />
-      <MarkdownEditor
-        aria-label={label}
-        placeholder={placeholder}
-        value={body}
-        onChange={setBody}
-        onSubmit={() => void submit()}
-      />
-      <div className="flex items-center gap-8">
-        <Button size="small" aria-disabled={unavailable || empty ? true : undefined} onClick={() => void submit()}>
-          {submitLabel}
-        </Button>
-        {onCancel && (
-          <Button size="small" variant="text" onClick={onCancel}>
-            Cancel
-          </Button>
-        )}
-        {unavailable && <p className="text-small text-text-tertiary">{unavailable}</p>}
-      </div>
-    </div>
+    <MarkdownEditor
+      aria-label={label}
+      // It opens from a button or a menu item that leaves with it: the field takes the focus.
+      autoFocus
+      placeholder={placeholder}
+      value={body}
+      onChange={setBody}
+      onSubmit={() => void submit()}
+      footer={
+        <>
+          <SegmentedControl
+            label="Health"
+            options={healthOptions}
+            value={health}
+            onValueChange={setHealth}
+            className="mr-auto"
+          />
+          {unavailable && <p className="text-small text-text-tertiary">{unavailable}</p>}
+          {/* The two stay together when a phone wraps them under the health. */}
+          <span className="ml-auto flex items-center gap-8">
+            <Button size="small" variant="text" onClick={onCancel}>
+              Cancel
+            </Button>
+            <Button
+              size="small"
+              variant={submitVariant}
+              aria-disabled={unavailable || empty ? true : undefined}
+              onClick={() => void submit()}
+            >
+              {submitLabel}
+            </Button>
+          </span>
+        </>
+      }
+    />
   );
 }
 
@@ -211,6 +239,8 @@ function UpdateEntry({
   const author = useUser(update.author_id);
   const ago = useRelativeTime(update.created_at);
   const [editing, setEditing] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const actions = useRef<HTMLButtonElement>(null);
   const name = author ? personLabel(author) : 'Someone';
   const mine = update.author_id === me;
 
@@ -220,10 +250,14 @@ function UpdateEntry({
     toast(failure);
     throw new Error(failure);
   };
+  const stopEditing = () => {
+    setEditing(false);
+    queueMicrotask(() => actions.current?.focus());
+  };
 
   return (
-    <li className="flex flex-col gap-8 rounded-8 border border-border-default p-12">
-      <div className="flex flex-wrap items-center gap-8">
+    <li className="flex flex-col gap-8 rounded-12 border border-transparent bg-surface-raised p-16 shadow-card">
+      <div className="flex min-h-button-small flex-wrap items-center gap-8">
         <Avatar aria-hidden name={name} userId={update.author_id} size={18} />
         <span className="text-body-medium text-text-primary">{name}</span>
         <HealthBadge health={update.health} />
@@ -235,27 +269,25 @@ function UpdateEntry({
           {ago}
         </time>
         {update.edited_at && <span className="text-small text-text-tertiary">(edited)</span>}
-        <span className="flex-1" />
-        {!readOnly && mine && !editing && (
-          <Button size="small" aria-label={`Edit the update by ${name}`} onClick={() => setEditing(true)}>
-            Edit
-          </Button>
-        )}
         {!readOnly && (mine || manages) && (
-          <ConfirmDialog
-            title="Delete this update?"
-            confirmLabel="Delete update"
-            tone="danger"
-            unavailable={unavailable ?? undefined}
-            onConfirm={remove}
-            trigger={
-              <Button size="small" variant="danger-text" aria-label={`Delete the update by ${name}`}>
-                Delete
-              </Button>
-            }
-          >
-            It can’t be brought back.
-          </ConfirmDialog>
+          <span className="ml-auto flex">
+            <RowMenu
+              ref={actions}
+              label={`Actions for the update by ${name}`}
+              items={[
+                ...(mine && !editing
+                  ? [{ id: 'edit', label: 'Edit update', icon: IconPencil, onSelect: () => setEditing(true) }]
+                  : []),
+                {
+                  id: 'delete',
+                  label: 'Delete update',
+                  icon: IconTrash,
+                  tone: 'danger',
+                  onSelect: () => setDeleting(true),
+                },
+              ]}
+            />
+          </span>
         )}
       </div>
       {editing ? (
@@ -265,10 +297,10 @@ function UpdateEntry({
           label={label}
           placeholder={placeholder}
           unavailable={unavailable}
-          onCancel={() => setEditing(false)}
+          onCancel={stopEditing}
           onSubmit={async (health, body) => {
             const failure = await onEdit(update.id, health, body);
-            if (!failure) setEditing(false);
+            if (!failure) stopEditing();
             return failure;
           }}
         />
@@ -276,6 +308,18 @@ function UpdateEntry({
         <LazyMarkdown>{update.body}</LazyMarkdown>
       )}
       {renderBelow?.(update.id, name)}
+      <ConfirmDialog
+        title="Delete this update?"
+        confirmLabel="Delete update"
+        tone="danger"
+        unavailable={unavailable ?? undefined}
+        open={deleting}
+        onOpenChange={setDeleting}
+        returnFocus={actions}
+        onConfirm={remove}
+      >
+        It can’t be brought back.
+      </ConfirmDialog>
     </li>
   );
 }

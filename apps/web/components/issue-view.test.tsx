@@ -362,7 +362,7 @@ describe('IssueView', () => {
       expect(within(list).getByRole('button', { name: 'Priority: Medium' })).toBeDefined();
       expect(within(list).getByRole('button', { name: 'Assignee: Ben' })).toBeDefined();
       expect(within(list).getByRole('button', { name: 'Labels: Bug' })).toBeDefined();
-      expect(within(list).getByRole('link', { name: 'Triage' })).toBeDefined();
+      expect(within(list).getByRole('button', { name: 'Project: Triage' })).toBeDefined();
       expect(within(list).getByText('Ana')).toBeDefined();
     });
 
@@ -413,37 +413,25 @@ describe('IssueView', () => {
       expect(title().value).toBe('Fix the logins');
     });
 
-    it('sets and clears the due date with the date input', async () => {
+    it('sets the due date from its picker, with a ready day or a typed one', async () => {
       const { user, mutate } = setup();
-      const input = screen.getByLabelText('Due date') as HTMLInputElement;
-      await user.type(input, '2026-12-24');
-      expect(mutate).toHaveBeenLastCalledWith('issue.set_due_date', { issue_id: ISSUE, due_date: '2026-12-24' });
+      await user.click(screen.getByRole('button', { name: 'Due date: No due date' }));
+      await user.type(await screen.findByRole('combobox', { name: 'Set due date' }), '2031-12-24{Enter}');
+      expect(mutate).toHaveBeenLastCalledWith('issue.set_due_date', { issue_id: ISSUE, due_date: '2031-12-24' });
+      expect(screen.queryByRole('listbox')).toBeNull();
     });
 
-    it('sends a due date only once the year has four digits', async () => {
-      const { user, mutate } = setup();
-      const input = screen.getByLabelText('Due date') as HTMLInputElement;
-      fireEvent.change(input, { target: { value: '0002-12-24' } });
-      fireEvent.change(input, { target: { value: '0202-12-24' } });
-      fireEvent.change(input, { target: { value: '20271-12-24' } });
-      expect(mutate).not.toHaveBeenCalled();
-      expect(input.value).toBe('20271-12-24');
-      fireEvent.change(input, { target: { value: '2027-12-24' } });
-      expect(mutate).toHaveBeenCalledTimes(1);
-      expect(mutate).toHaveBeenCalledWith('issue.set_due_date', { issue_id: ISSUE, due_date: '2027-12-24' });
-      expect(user).toBeDefined();
-    });
-
-    it('clears the due date by sending null', () => {
+    it('clears the due date by sending null', async () => {
       const store = issueStore();
       store.batch((tx) =>
         tx.replaceConfirmed({
           ...issueRows,
-          issue: [{ ...rows.issue(ISSUE, WEB, 42), title: 'Fix the login', due_date: '2026-12-24' }],
+          issue: [{ ...rows.issue(ISSUE, WEB, 42), title: 'Fix the login', due_date: '2031-12-24' }],
         }),
       );
-      const { mutate } = setup({ store });
-      fireEvent.change(screen.getByLabelText('Due date'), { target: { value: '' } });
+      const { user, mutate } = setup({ store });
+      await user.click(screen.getByRole('button', { name: 'Due date: Dec 24, 2031' }));
+      await user.click(await screen.findByRole('option', { name: 'No due date' }));
       expect(mutate).toHaveBeenCalledWith('issue.set_due_date', { issue_id: ISSUE, due_date: null });
     });
 
@@ -498,7 +486,7 @@ describe('IssueView', () => {
     it('disables the properties while sync cannot take a change', () => {
       setup({ engine: null });
       expect((screen.getByRole('button', { name: 'Status: Todo' }) as HTMLButtonElement).disabled).toBe(true);
-      expect((screen.getByLabelText('Due date') as HTMLInputElement).disabled).toBe(true);
+      expect((screen.getByRole('button', { name: 'Due date: No due date' }) as HTMLButtonElement).disabled).toBe(true);
     });
   });
 

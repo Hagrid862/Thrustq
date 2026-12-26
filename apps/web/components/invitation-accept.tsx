@@ -1,5 +1,6 @@
 'use client';
 
+import { IconCloudOff, IconLinkOff } from '@tabler/icons-react';
 import { INVITATION_EXPIRES_IN_DAYS, type InvitationDetails } from '@thrustq/shared';
 import Link from 'next/link';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
@@ -25,6 +26,7 @@ import {
   rememberInvitationToken,
 } from '../lib/invitation/pending';
 import { AuthBrandPanel } from './auth-brand-panel';
+import { AuthFailure } from './auth-failure';
 import { AuthHeading } from './auth-heading';
 import { AuthLayout } from './auth-layout';
 import { Button, buttonBase, buttonTones } from './button';
@@ -75,12 +77,7 @@ function ButtonLink({ href, variant, children }: { href: string; variant: 'prima
   return (
     <Link
       href={href}
-      className={cx(
-        buttonBase,
-        'h-button w-full px-12 max-lg:h-44',
-        buttonTones[variant].enabled,
-        variant === 'secondary' && 'border border-border-strong',
-      )}
+      className={cx(buttonBase, 'h-button min-h-input w-full px-12 max-lg:h-44', buttonTones[variant].enabled)}
     >
       {children}
     </Link>
@@ -256,8 +253,7 @@ export function InvitationAccept({
     }
   }
 
-  const workspaceName =
-    state.kind === 'pending' || state.kind === 'wrong-account' ? state.invitation.workspace.name : undefined;
+  const workspace = state.kind === 'pending' || state.kind === 'wrong-account' ? state.invitation.workspace : undefined;
 
   return (
     <AuthLayout
@@ -269,7 +265,7 @@ export function InvitationAccept({
           changelog="Invited people join with one email, no password"
           headline={signInHeadline}
           body="Thrustq keeps your team's issues on this device, so every view opens at once and keeps working offline."
-          preview={<InvitationPreview workspaceName={workspaceName} />}
+          preview={<InvitationPreview workspaceName={workspace?.name} workspaceSlug={workspace?.slug} />}
         />
       }
     >
@@ -291,7 +287,7 @@ function Screen({ state, onAccept, onRetry, onSignOut }: ScreenProps): ReactNode
       );
     case 'unknown-link':
       return (
-        <div className="flex flex-col gap-24">
+        <AuthFailure icon={IconLinkOff}>
           <AuthHeading
             focusOnMount
             body="Open the link from the invitation email again. If you copied it, copy all of it. Otherwise ask the owner for a new invitation."
@@ -301,22 +297,22 @@ function Screen({ state, onAccept, onRetry, onSignOut }: ScreenProps): ReactNode
           <ButtonLink href={signInPath()} variant="primary">
             Go to sign in
           </ButtonLink>
-        </div>
+        </AuthFailure>
       );
     case 'trouble':
       return (
-        <div className="flex flex-col gap-24">
+        <AuthFailure icon={IconCloudOff}>
           <AuthHeading focusOnMount body={troubleMessage(state.trouble)}>
             Couldn't open the invitation
           </AuthHeading>
-          <Button variant="primary" onClick={onRetry} className="w-full max-lg:h-44">
+          <Button variant="primary" onClick={onRetry} className="min-h-input w-full max-lg:h-44">
             Try again
           </Button>
-        </div>
+        </AuthFailure>
       );
     case 'dead':
       return (
-        <div className="flex flex-col gap-24">
+        <AuthFailure icon={IconLinkOff}>
           <AuthHeading focusOnMount body={`${deadReasons[state.why]} Ask the owner for a new invitation.`}>
             This invitation can't be used
           </AuthHeading>
@@ -329,7 +325,7 @@ function Screen({ state, onAccept, onRetry, onSignOut }: ScreenProps): ReactNode
               Sign in
             </ButtonLink>
           )}
-        </div>
+        </AuthFailure>
       );
     case 'wrong-account':
       return (
@@ -341,7 +337,8 @@ function Screen({ state, onAccept, onRetry, onSignOut }: ScreenProps): ReactNode
                 This invitation was sent to {state.invitation.emailHint ?? 'another address'}
                 {state.visitor?.signedIn && (
                   <>
-                    , and you're signed in as <span className="break-all text-text-primary">{state.visitor.email}</span>
+                    , and you're signed in as{' '}
+                    <span className="wrap-anywhere text-text-primary">{state.visitor.email}</span>
                   </>
                 )}
                 . Sign in with the invited address to join {state.invitation.workspace.name}.
@@ -351,7 +348,7 @@ function Screen({ state, onAccept, onRetry, onSignOut }: ScreenProps): ReactNode
             This invitation is for another account
           </AuthHeading>
           <InvitationDetailsCard invitation={state.invitation} />
-          <Button variant="primary" onClick={onSignOut} className="w-full max-lg:h-44">
+          <Button variant="primary" onClick={onSignOut} className="min-h-input w-full max-lg:h-44">
             Sign out and use the invited address
           </Button>
         </div>
@@ -379,7 +376,12 @@ function Screen({ state, onAccept, onRetry, onSignOut }: ScreenProps): ReactNode
                 Sign in to accept
               </ButtonLink>
             ) : (
-              <Button variant="primary" onClick={onAccept} aria-disabled={state.busy} className="w-full max-lg:h-44">
+              <Button
+                variant="primary"
+                onClick={onAccept}
+                aria-disabled={state.busy}
+                className="min-h-input w-full max-lg:h-44"
+              >
                 {state.busy ? 'Joining…' : 'Accept invitation'}
               </Button>
             )}

@@ -2,10 +2,10 @@
 import { cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { useLocalCopyProblem } from '../lib/sync/provider';
+import { useLocalCopyProblem, useNoWorkspaceAccess } from '../lib/sync/provider';
 import { LocalCopyGate } from './local-copy-gate';
 
-vi.mock('../lib/sync/provider', () => ({ useLocalCopyProblem: vi.fn() }));
+vi.mock('../lib/sync/provider', () => ({ useLocalCopyProblem: vi.fn(), useNoWorkspaceAccess: vi.fn(() => false) }));
 
 const retry = vi.fn();
 const show = (problem: ReturnType<typeof useLocalCopyProblem>['problem']) => {
@@ -41,5 +41,15 @@ describe('LocalCopyGate', () => {
     expect(screen.queryByText('pages')).toBeNull();
     expect(screen.getByRole('heading', { name: title })).toBeDefined();
     expect(screen.getByRole('button', { name: 'Reload' })).toBeDefined();
+  });
+
+  it('says Not found at the address of a workspace the person is not in', () => {
+    vi.mocked(useNoWorkspaceAccess).mockReturnValueOnce(true);
+    show(null);
+    expect(screen.queryByText('pages')).toBeNull();
+    expect(screen.getByRole('heading', { name: 'Not found' })).toBeDefined();
+    expect(screen.getByText("This page doesn't exist, or you don't have access to it.")).toBeDefined();
+    expect(screen.getByRole('link', { name: 'Go to My issues' }).getAttribute('href')).toBe('/');
+    expect(document.title).toContain('Not found');
   });
 });

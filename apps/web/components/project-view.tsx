@@ -183,6 +183,7 @@ export function ProjectView({ workspace, prefix, firstRun = false }: Props) {
             filters={filterState.filters}
             filterBar={
               <FilterBar
+                inset={layout === 'list'}
                 scope={scope}
                 state={filterState}
                 onOpenPanel={panel.show}

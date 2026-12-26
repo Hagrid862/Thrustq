@@ -12,7 +12,7 @@ type Props = Omit<ComponentPropsWithRef<'button'>, 'children' | 'aria-pressed'> 
   active?: boolean;
   /** The panel is open: `aria-pressed` and `surface/selected`, without the teal of set filters. Defaults to `active`. */
   pressed?: boolean;
-  /** How many filter values are selected; shown only above zero. */
+  /** How many filters are set (one per chip in the filter bar); shown only above zero. */
   count?: number;
 };
 

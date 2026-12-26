@@ -37,8 +37,8 @@ describe('useIssueFilters', () => {
       filtersFromFields({ status: ['todo', 'in_progress'], priority: ['urgent'], label: [BUG] }),
     );
     expect(state.active).toBe(true);
-    expect(state.count).toBe(4);
-    expect(screen.getByRole('status').textContent).toBe('4');
+    expect(state.count).toBe(3);
+    expect(screen.getByRole('status').textContent).toBe('3');
   });
 
   it('ignores fields the page does not honour', () => {
@@ -59,7 +59,7 @@ describe('useIssueFilters', () => {
     act(() => state.toggle('status', 'backlog'));
     expect(address()).toBe('/acme/project/WEB?status=backlog%2Ctodo');
     act(() => state.toggle('assignee', ANA));
-    expect(state.count).toBe(3);
+    expect(state.count).toBe(2);
   });
 
   it('round-trips: what one page wrote, the next read gives back', () => {

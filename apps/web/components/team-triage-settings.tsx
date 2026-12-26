@@ -15,6 +15,7 @@ import {
 } from '../lib/team/triage-settings';
 import { Picker } from './picker';
 import { priorityNames } from './priority-icon';
+import { sectionHeading } from './section-heading';
 import { SelectTrigger } from './select';
 import { SettingRow, settingValue } from './setting-row';
 import { settingsSection } from './settings-layout';
@@ -53,7 +54,7 @@ export function TeamTriageSettings({ teamId }: { teamId: string }) {
   return (
     <section aria-labelledby={headingId} className={settingsSection}>
       <div className="-mb-4 flex items-center">
-        <h2 id={headingId} className="text-section text-text-primary">
+        <h2 id={headingId} className={sectionHeading}>
           Triage and SLA
         </h2>
       </div>

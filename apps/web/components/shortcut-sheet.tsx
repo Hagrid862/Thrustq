@@ -109,7 +109,7 @@ export function ShortcutSheet({ open, onOpenChange, returnFocus }: Props) {
               </div>
             ))}
             {sections.length === 0 && (
-              <EmptyBody icon={IconSearchOff} sentence="No shortcuts found" className="py-32" />
+              <EmptyBody icon={IconSearchOff} sentence="No shortcuts found" hint="Try other words." className="py-32" />
             )}
           </section>
           <div className="flex shrink-0 flex-col gap-16 border-t border-border-default px-16 pt-16 pb-16">

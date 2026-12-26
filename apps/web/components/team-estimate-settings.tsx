@@ -9,6 +9,7 @@ import { useConnectionGuard, useSyncEngine } from '../lib/sync/provider';
 import { useNeedsConnectionText } from '../lib/sync/use-needs-connection-text';
 import { toast } from '../lib/toast';
 import { Picker } from './picker';
+import { sectionHeading } from './section-heading';
 import { SelectTrigger } from './select';
 import { SettingRow, settingValue } from './setting-row';
 import { settingsSection } from './settings-layout';
@@ -70,7 +71,7 @@ export function TeamEstimateSettings({ teamId }: { teamId: string }) {
   return (
     <section aria-labelledby={headingId} className={settingsSection}>
       <div className="-mb-4 flex items-center">
-        <h2 id={headingId} className="text-section text-text-primary">
+        <h2 id={headingId} className={sectionHeading}>
           Estimates
         </h2>
       </div>

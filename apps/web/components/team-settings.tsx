@@ -21,6 +21,7 @@ import { toast } from '../lib/toast';
 import { useFocusAfterRemoval } from '../lib/use-focus-after-removal';
 import { RemoveTeamMemberDialog } from './remove-team-member-dialog';
 import { RenameForm } from './rename-form';
+import { sectionHeading } from './section-heading';
 import { SettingsBreadcrumb } from './settings-breadcrumb';
 import { SettingsLayout, settingsSection } from './settings-layout';
 import { AddMemberButton, SettingsMemberRow } from './settings-members';
@@ -214,6 +215,7 @@ function TeamSettingsPage({
       <ShellContent>
         <SettingsLayout sections={owner ? [...SECTIONS, GIT_SECTION] : SECTIONS}>
           <div id="team-general" className={settingsSection}>
+            <h2 className={sectionHeading}>General</h2>
             <RenameForm
               label="Team name"
               hint="Shown in the sidebar. The prefix of the Triage project stays the same."
@@ -225,12 +227,7 @@ function TeamSettingsPage({
           </div>
           <section id="team-members" aria-labelledby="team-members-heading" className={cx(settingsSection, 'gap-8')}>
             <div className="flex items-center justify-between gap-12">
-              <h2
-                ref={rows.headingRef}
-                tabIndex={-1}
-                id="team-members-heading"
-                className="text-section text-text-primary"
-              >
+              <h2 ref={rows.headingRef} tabIndex={-1} id="team-members-heading" className={sectionHeading}>
                 Members
               </h2>
               <AddMemberButton

@@ -113,7 +113,8 @@ const icons: Record<Props['kind'], TablerIcon> = {
 /**
  * What every empty page shows: a glyph on a chip-filled tile, a short title, a line under it and the actions, centred.
  * Pages with their own words use it too, so that they look alike. Inside a section of a page (`compact`) the same words
- * are one row on a surface, so that a few empty sections don't push the rest of the page away.
+ * are one row on a surface (the button under the words on a phone), so that a few empty sections don't push the rest of
+ * the page away.
  */
 export function EmptyBody({
   icon,
@@ -141,12 +142,12 @@ export function EmptyBody({
     return (
       <div
         className={cx(
-          'flex min-h-48 flex-wrap items-center gap-x-12 gap-y-8 rounded-12 border border-transparent bg-surface-raised px-16 py-8 shadow-card',
+          'grid min-h-48 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-12 gap-y-8 rounded-12 border border-transparent bg-surface-raised px-16 py-8 shadow-card',
           className,
         )}
       >
         <Icon as={icon} className="shrink-0 text-text-tertiary" />
-        <p role={status ? 'status' : undefined} className="m-0 min-w-0 flex-1 text-body text-text-tertiary">
+        <p role={status ? 'status' : undefined} className="m-0 min-w-0 text-body text-text-tertiary">
           <span className="text-body-medium text-text-primary">{sentence}</span>
           {hint && (
             <>
@@ -158,7 +159,12 @@ export function EmptyBody({
             </>
           )}
         </p>
-        {children && <div className="flex shrink-0 gap-8 empty:hidden max-md:[&>*]:min-h-36">{children}</div>}
+        {/* A phone has no room beside the words: the button goes under them, in their column. */}
+        {children && (
+          <div className="flex gap-8 empty:hidden max-md:col-start-2 max-md:row-start-2 max-md:[&>*]:min-h-36">
+            {children}
+          </div>
+        )}
       </div>
     );
   }

@@ -7,6 +7,7 @@ import { useSyncEngine, useSyncIdentity, useSyncStatus } from '../lib/sync/provi
 import { GitBranchPreferences } from './git-branch-preferences';
 import { PictureField } from './picture-field';
 import { RenameForm } from './rename-form';
+import { sectionHeading } from './section-heading';
 import { SettingsLayout, settingsSection } from './settings-layout';
 import { ShellContent } from './shell-content';
 import { ShellHeader } from './shell-header';
@@ -41,6 +42,7 @@ export function ProfileSettings({ save = setOwnName }: Props) {
       <ShellContent>
         <SettingsLayout page="profile">
           <div className={cx(settingsSection, 'gap-24')}>
+            <h2 className={sectionHeading}>Profile</h2>
             <PictureField
               label="Picture"
               hint="Shown beside your name. The middle square of the file is used."

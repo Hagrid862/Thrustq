@@ -15,16 +15,22 @@ export type ButtonSize = 'default' | 'small';
 export const buttonBase =
   'inline-flex shrink-0 select-none items-center justify-center whitespace-nowrap rounded-8 text-body-medium transition-colors duration-(--motion-hover-out) ease-(--motion-hover-easing) hover:duration-(--motion-hover-in)';
 
+/**
+ * A filled button that can't be used keeps its shape and a readable label: a chip fill inside a `border/strong` edge,
+ * no shadow, the words in `text/tertiary`.
+ */
+const disabledFill = 'border border-border-strong bg-surface-chip text-text-tertiary';
+
 /** Fills and label colors per variant, enabled and disabled. */
 export const buttonTones = {
   primary: {
     enabled: 'bg-accent-button text-accent-on-button hover:bg-accent-button-hover active:bg-accent-button-pressed',
-    disabled: 'bg-surface-hover text-text-disabled',
+    disabled: disabledFill,
   },
   secondary: {
     enabled:
       'border border-transparent bg-surface-control text-text-primary shadow-control hover:bg-surface-control-hover active:bg-surface-control-hover active:shadow-none',
-    disabled: 'border border-transparent bg-surface-chip text-text-disabled',
+    disabled: disabledFill,
   },
   text: {
     enabled: 'text-text-secondary hover:bg-surface-hover active:bg-surface-overlay-pressed',
@@ -32,7 +38,7 @@ export const buttonTones = {
   },
   danger: {
     enabled: 'bg-danger-button text-danger-on-button hover:bg-danger-button-hover active:bg-danger-button-pressed',
-    disabled: 'bg-surface-hover text-text-disabled',
+    disabled: disabledFill,
   },
   'danger-text': {
     enabled: 'text-danger-text hover:bg-surface-hover active:bg-surface-overlay-pressed',
@@ -142,7 +148,7 @@ export function Button({
       {shortcut && (
         <ShortcutHint
           shortcut={shortcut}
-          className={cx('text-small', inert ? 'text-text-disabled' : shortcutTones[variant])}
+          className={cx('text-small', inert ? 'text-text-tertiary' : shortcutTones[variant])}
         />
       )}
     </Element>

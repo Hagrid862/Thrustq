@@ -13,13 +13,14 @@ import { ShortcutKeys } from './shortcut-keys';
 export type TextInputType = 'text' | 'search' | 'email' | 'password' | 'url' | 'tel' | 'date';
 
 /**
- * The edge and fill of every text control and value picker: a faint `surface/field` fill inside one 1 px `border/input`
- * edge all round, the 3:1 cue of the field. The shape never changes: hover strengthens the edge to `text/tertiary`,
- * focus draws 2 px of `accent/focus` on the edge itself, an error is the same in `danger/text`, disabled a
- * `border/default` edge. Shared with every other control that is filled in.
+ * The edge and fill of every field one types into: the white (dark: raised) `surface/field` fill, one 1 px
+ * `border/input` edge all round, the 3:1 cue of the field, and the soft control shadow. The shape never changes: hover
+ * strengthens the edge to `text/tertiary`, focus draws 2 px of `accent/focus` on the edge itself, an error is the same
+ * in `danger/text`, disabled a `border/default` edge on a chip fill. A control that picks a value is a button instead
+ * (`pickLook` in `select.tsx`).
  */
 export const textControlEdge = cx(
-  'rounded-8 border border-border-input bg-surface-field text-body text-text-primary transition-colors duration-(--motion-hover-out) ease-(--motion-hover-easing) hover:duration-(--motion-hover-in)',
+  'rounded-8 border border-border-input bg-surface-field shadow-control text-body text-text-primary transition-colors duration-(--motion-hover-out) ease-(--motion-hover-easing) hover:duration-(--motion-hover-in)',
   'focus-visible:outline-2 focus-visible:-outline-offset-1 focus-visible:outline-accent-focus focus-visible:outline-solid',
   'aria-invalid:border-danger-text aria-invalid:focus-visible:outline-danger-text',
 );
@@ -61,7 +62,7 @@ export function TextInput({ type = 'text', icon, shortcut, className, placeholde
         // The box draws the edge and the focus ring, so they go around the icon too.
         textBoxEdge,
         'not-has-disabled:not-has-aria-invalid:hover:border-text-tertiary',
-        'has-disabled:border-border-default has-disabled:text-text-disabled',
+        'has-disabled:border-border-default has-disabled:bg-surface-chip has-disabled:text-text-disabled has-disabled:shadow-none',
         className,
       )}
     >

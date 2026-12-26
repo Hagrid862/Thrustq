@@ -14,6 +14,7 @@ import { renameMessage, renameWorkspace } from '../lib/workspace/rename-workspac
 import { Button } from './button';
 import { PictureField } from './picture-field';
 import { RenameForm } from './rename-form';
+import { sectionHeading } from './section-heading';
 import { SettingsLayout, settingsSection } from './settings-layout';
 import { ShellContent } from './shell-content';
 import { ShellHeader } from './shell-header';
@@ -91,6 +92,7 @@ function WorkspaceSettingsPage({ owner, workspaceId, name, logoId, deleteAfter, 
       <ShellContent>
         <SettingsLayout page="general">
           <div className={cx(settingsSection, 'gap-24')}>
+            <h2 className={sectionHeading}>General</h2>
             <PictureField
               label="Logo"
               hint="Shown in the sidebar. The middle square of the file is used."
@@ -139,7 +141,7 @@ function Files({ workspaceId }: { workspaceId: string }) {
   return (
     <section aria-labelledby={headingId} className={settingsSection}>
       <div className="flex flex-col gap-8">
-        <h2 id={headingId} className="m-0 text-section text-text-primary">
+        <h2 id={headingId} className={sectionHeading}>
           Files
         </h2>
         <p className="m-0 text-body text-text-secondary">
@@ -196,7 +198,7 @@ function ExportData({ workspaceId, exportData }: { workspaceId: string; exportDa
   return (
     <section aria-labelledby={headingId} className={settingsSection}>
       <div className="flex flex-col gap-8">
-        <h2 id={headingId} className="m-0 text-section text-text-primary">
+        <h2 id={headingId} className={sectionHeading}>
           Export data
         </h2>
         <p className="m-0 text-body text-text-secondary">

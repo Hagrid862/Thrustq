@@ -17,6 +17,12 @@ type Props = Omit<ComponentPropsWithRef<'button'>, 'children'> & {
   variant?: ButtonVariant;
 };
 
+/**
+ * The header's "Filter" and "Display" on a phone: as big as its other actions, 44 px tall, with the icon (and a count) in
+ * the middle.
+ */
+export const headerToggleOnPhone = 'max-md:h-44 max-md:min-w-40 max-md:justify-center max-md:pr-0! max-md:pl-0!';
+
 /** A labeled action of a page's header (layout.md, "Header contents"): the primary one by default. */
 export function HeaderButton({ children, icon, variant = 'primary', className, ...rest }: Props) {
   return (

@@ -1,14 +1,16 @@
 import { cx } from '../lib/cx';
+import { headerToggleOnPhone } from './header-button';
 
 /** The classes and the content of `filter/toggle`, shared with the Inbox, whose "Filter" opens a menu, not a panel. */
 export function filterToggleClass(active: boolean, count: number) {
   return cx(
-    'pr-8! max-md:min-w-40 max-md:justify-center',
+    'pr-8!',
+    headerToggleOnPhone,
     active && 'bg-surface-selected [&_svg]:text-accent-text',
     // Without a count badge, a dot: the state doesn't depend on color or a faint fill (as on Display).
     active &&
       count === 0 &&
-      'relative after:absolute after:-top-2 after:-right-2 after:size-6 after:rounded-full after:bg-accent-focus',
+      'relative after:absolute after:-top-2 after:-right-2 after:size-6 after:rounded-full after:bg-accent-focus max-md:after:top-8 max-md:after:right-8',
   );
 }
 

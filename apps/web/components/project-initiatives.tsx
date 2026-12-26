@@ -15,6 +15,7 @@ import { EmptyBody } from './empty-state';
 import { listCardClass, listLinkClass, listRowClass } from './list-card';
 import { ProjectGlyph } from './project-icon';
 import { RowMenu } from './row-menu';
+import { sectionHeading } from './section-heading';
 
 /**
  * The initiatives a project is in (#709), on its overview: whoever sees the project adds it to one and takes it out,
@@ -61,7 +62,7 @@ export function ProjectInitiatives({
   return (
     <section aria-labelledby="project-initiatives-heading" className="flex flex-col gap-8">
       <div className="flex min-h-button items-center justify-between gap-8">
-        <h2 id="project-initiatives-heading" className="text-section text-text-primary">
+        <h2 id="project-initiatives-heading" className={sectionHeading}>
           Initiatives
         </h2>
         {joined.length > 0 && add}

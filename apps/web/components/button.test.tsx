@@ -84,7 +84,7 @@ describe('Button', () => {
     expect(document.activeElement).not.toBe(button);
     await user.click(button);
     expect(onClick).not.toHaveBeenCalled();
-    expect(button.classList.contains('text-text-disabled')).toBe(true);
+    expect(button.classList.contains('text-text-tertiary')).toBe(true);
     expect(button.classList.contains('bg-accent-button')).toBe(false);
   });
 

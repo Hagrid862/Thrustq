@@ -9,6 +9,7 @@ import { DocumentRows } from './document-rows';
 import { EmptyBody } from './empty-state';
 import { listCardClass } from './list-card';
 import { NewDocumentButton } from './new-document-button';
+import { sectionHeading } from './section-heading';
 
 /** The documents of a project on its overview (#710), with the button that adds one. */
 export function ProjectDocuments({ workspace, projectId }: { workspace: string; projectId: string }) {
@@ -24,7 +25,7 @@ export function ProjectDocuments({ workspace, projectId }: { workspace: string; 
   return (
     <section aria-labelledby={heading} className="flex flex-col gap-8">
       <div className="flex min-h-button items-center justify-between gap-8">
-        <h2 id={heading} className="text-section text-text-primary">
+        <h2 id={heading} className={sectionHeading}>
           Documents
         </h2>
         {nodes.length > 0 && add}

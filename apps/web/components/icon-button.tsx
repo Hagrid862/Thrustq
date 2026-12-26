@@ -33,7 +33,7 @@ type Props = Omit<ComponentPropsWithRef<'button'>, 'children' | 'aria-label'> & 
 };
 
 /**
- * A square icon-only `button`, 28 or 24 px, with a tooltip of its label and shortcut
+ * A square icon-only `button`, 28 or 24 px (at least 32 on a phone), with a tooltip of its label and shortcut
  * ("Create issue `C`", components.md and accessibility.md: every icon-only button has one).
  * A `disabled` button gets no tooltip (it can't be hovered or focused); use `aria-disabled` with a
  * `tooltip` that gives the reason.
@@ -70,6 +70,8 @@ export function IconButton({
         'touch-target',
         buttonBase,
         size === 'default' ? 'size-button' : 'size-button-sm',
+        // On a phone every icon button looks at least 32 px, inside its 44 px hit area.
+        'max-md:min-h-32 max-md:min-w-32',
         inert ? tone.disabled : tone.enabled,
         className,
       )}

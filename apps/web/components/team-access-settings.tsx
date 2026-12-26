@@ -8,6 +8,7 @@ import { changeTeamAccess, TEAM_ACCESS_HINT, type TeamAccessChange } from '../li
 import { toast } from '../lib/toast';
 import { ConfirmDialog } from './confirm-dialog';
 import { Picker } from './picker';
+import { sectionHeading } from './section-heading';
 import { SegmentedControl } from './segmented-control';
 import { SelectTrigger } from './select';
 import { SettingRow, settingValue } from './setting-row';
@@ -56,7 +57,7 @@ export function TeamAccessSettings({ teamId }: { teamId: string }) {
   return (
     <section aria-labelledby={headingId} className={settingsSection}>
       <div className="-mb-4 flex items-center">
-        <h2 id={headingId} className="text-section text-text-primary">
+        <h2 id={headingId} className={sectionHeading}>
           Access
         </h2>
       </div>

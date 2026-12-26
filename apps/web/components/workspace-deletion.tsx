@@ -16,6 +16,7 @@ import {
 import { Button } from './button';
 import { ConfirmDialog } from './confirm-dialog';
 import { Field } from './field';
+import { sectionHeading } from './section-heading';
 import { settingsSection } from './settings-layout';
 import { TextInput } from './text-input';
 
@@ -112,7 +113,7 @@ export function DeleteWorkspace({ name, deleteAfter }: { name: string; deleteAft
     // Last, on a surface of its own: nothing else on the page can't be taken back.
     <section aria-labelledby={headingId} className={cx(settingsSection, 'items-start')}>
       <div className="flex flex-col gap-8">
-        <h2 id={headingId} className="m-0 text-section text-text-primary">
+        <h2 id={headingId} className={sectionHeading}>
           Delete workspace
         </h2>
         <p className="m-0 text-body text-text-secondary">

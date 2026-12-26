@@ -37,6 +37,7 @@ import { ConfirmDialog } from './confirm-dialog';
 import { MakePrivateDialog } from './make-private-dialog';
 import { RemoveProjectMemberDialog } from './remove-project-member-dialog';
 import { RenameForm } from './rename-form';
+import { sectionHeading } from './section-heading';
 import { SegmentedControl } from './segmented-control';
 import { SettingRow } from './setting-row';
 import { SettingsBreadcrumb } from './settings-breadcrumb';
@@ -279,6 +280,7 @@ function ProjectSettingsPage({ workspaceId, project }: { workspaceId: string; pr
       <ShellContent>
         <SettingsLayout sections={sections}>
           <div id="project-general" className={cx(settingsSection, 'gap-16')}>
+            <h2 className={sectionHeading}>General</h2>
             <RenameForm
               label="Project name"
               hint="Shown in the sidebar and in lists."
@@ -304,7 +306,7 @@ function ProjectSettingsPage({ workspaceId, project }: { workspaceId: string; pr
             className={cx(settingsSection, 'gap-8')}
           >
             <div className="flex items-center justify-between gap-12">
-              <h2 id="project-access-heading" className="text-section text-text-primary">
+              <h2 id="project-access-heading" className={sectionHeading}>
                 Access
               </h2>
             </div>
@@ -353,12 +355,7 @@ function ProjectSettingsPage({ workspaceId, project }: { workspaceId: string; pr
               className={cx(settingsSection, 'gap-8')}
             >
               <div className="flex items-center justify-between gap-12">
-                <h2
-                  ref={rows.headingRef}
-                  tabIndex={-1}
-                  id="project-members-heading"
-                  className="text-section text-text-primary"
-                >
+                <h2 ref={rows.headingRef} tabIndex={-1} id="project-members-heading" className={sectionHeading}>
                   Members
                 </h2>
                 <AddMemberButton people={addable} unavailable={unavailable} onAdd={(userId) => void add(userId)} />
@@ -401,7 +398,7 @@ function ProjectSettingsPage({ workspaceId, project }: { workspaceId: string; pr
             className={cx(settingsSection, 'gap-8')}
           >
             <div className="flex items-center justify-between gap-12">
-              <h2 id="project-archive-heading" className="text-section text-text-primary">
+              <h2 id="project-archive-heading" className={sectionHeading}>
                 Archive
               </h2>
             </div>

@@ -356,7 +356,7 @@ describe('WebhooksPage', () => {
       expect(writeText).toHaveBeenCalledWith(SECRET);
       expect(await within(box).findByRole('button', { name: 'Copied' })).toBeDefined();
       // The row is already in the list behind the dialog.
-      expect(screen.getByText(URL_A, { selector: 'h2' })).toBeDefined();
+      expect(screen.getByText(URL_A, { selector: 'h3' })).toBeDefined();
     });
 
     it('groups the events by what they are about, and sends those of other things too', async () => {
@@ -513,7 +513,7 @@ describe('WebhooksPage', () => {
         body: { url: URL_B, events: ['issue.created', 'issue.moved', 'comment.created'], teamId: null },
       });
       expect(toast).toHaveBeenCalledWith('Webhook saved');
-      expect(screen.getByText(URL_B, { selector: 'h2' })).toBeDefined();
+      expect(screen.getByText(URL_B, { selector: 'h3' })).toBeDefined();
     });
   });
 

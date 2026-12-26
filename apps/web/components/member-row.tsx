@@ -115,6 +115,7 @@ export function MemberRow(props: Props) {
             trigger={
               <SelectTrigger
                 size="compact"
+                quiet
                 className="w-full max-md:w-112"
                 aria-label={`${roleLabel[role]}, change role of ${name}`}
                 aria-busy={busy || undefined}
@@ -128,7 +129,7 @@ export function MemberRow(props: Props) {
         )}
       </span>
       {isWorkspaceAdmin(viewerRole) && (
-        <span className="flex w-24 shrink-0 justify-center">
+        <span className="flex w-24 shrink-0 justify-center max-md:w-32">
           {canManage && (
             <DropdownMenu
               label={`Actions for ${name}`}

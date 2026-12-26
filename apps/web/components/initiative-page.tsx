@@ -58,6 +58,7 @@ import {
 } from './property-list';
 import { AppearanceRow, ChoiceRow, DateRow, PersonRow } from './property-rows';
 import { RowMenu } from './row-menu';
+import { sectionHeading } from './section-heading';
 import { ShellContent } from './shell-content';
 import { ShellHeader } from './shell-header';
 import { ShellNotFound } from './shell-not-found';
@@ -190,7 +191,7 @@ function Initiative({
             <InitiativeProjects workspace={workspace} initiativeId={id} userId={userId} />
             {timeline.length > 0 && (
               <div className="flex flex-col gap-8">
-                <h2 className="text-section text-text-primary">Timeline</h2>
+                <h2 className={sectionHeading}>Timeline</h2>
                 <div className={cx(listCardClass, 'overflow-hidden')}>
                   <Timeline workspace={workspace} sections={[{ key: id, projects: timeline }]} />
                 </div>
@@ -312,7 +313,7 @@ function SubInitiatives({
   return (
     <section aria-labelledby="sub-initiatives-heading" className="flex flex-col gap-8">
       <div className="flex min-h-button items-center justify-between gap-8">
-        <h2 id="sub-initiatives-heading" className="text-section text-text-primary">
+        <h2 id="sub-initiatives-heading" className={sectionHeading}>
           Sub-initiatives
         </h2>
         {rows.length > 0 && add}

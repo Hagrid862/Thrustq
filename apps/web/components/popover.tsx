@@ -6,6 +6,7 @@ import { type ReactElement, type ReactNode, type RefObject, useRef } from 'react
 import { cx } from '../lib/cx';
 import { usePhone } from '../lib/use-phone';
 import { overlayMotion, overlaySurface, scrimClass, sheetMotion, sheetSurface } from './overlay';
+import { SheetClose, SheetHeader } from './sheet-header';
 
 type Props = {
   /** The button that opens the popover. It gets `aria-haspopup="dialog"`, `aria-expanded` and focus back on close. */
@@ -68,11 +69,10 @@ export function Popover({
             initialFocus={initialFocus ?? ((openType) => (openType === 'touch' ? sheetRef.current : true))}
             className={cx(sheetSurface, sheetMotion)}
           >
+            <SheetHeader title={label} />
             {/* 12 inside the sheet's 4: 16, as the panel has. */}
-            <div className="min-h-0 overflow-y-auto p-12">{children}</div>
-            <Dialog.Close tabIndex={-1} className="sr-only">
-              Close
-            </Dialog.Close>
+            <div className="min-h-0 overflow-y-auto px-12 pt-4 pb-12">{children}</div>
+            <Dialog.Close render={<SheetClose corner />} />
           </Dialog.Popup>
         </Dialog.Portal>
       </Dialog.Root>

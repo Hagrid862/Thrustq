@@ -16,7 +16,7 @@ import { useFieldControl } from './field';
 import { Icon } from './icon';
 import type { IssuePickerProps } from './issue-picker';
 import { Picker, type PickerItem, type PickerSection } from './picker';
-import { textControlEdge } from './text-input';
+import { pickLook } from './select';
 
 /** The value of the row that takes the date off. Every other value is a date. */
 export const NO_DATE_VALUE = 'none';
@@ -147,15 +147,10 @@ type FieldProps = DateRules & {
   className?: string;
 };
 
-/** A button drawn as a field, for a value that is picked rather than typed. */
-export const fieldButtonClass = cx(
-  'flex h-input min-w-0 cursor-pointer items-center gap-8 px-8 text-left max-md:h-44',
-  textControlEdge,
-  'enabled:not-aria-invalid:hover:border-text-tertiary',
-  'disabled:cursor-default disabled:border-border-default disabled:text-text-disabled',
-);
+/** A button as tall as a field, for a value that is picked in a form: the pick-one look of `select.tsx`. */
+export const fieldButtonClass = cx('flex h-input min-w-0 items-center gap-8 px-8 max-md:h-44', pickLook());
 
-/** A date in a form: drawn as a field, it opens the date picker. Inside a `Field` it takes the label and the message. */
+/** A date in a form: a button as tall as a field, it opens the date picker. Inside a `Field` it takes the label and the message. */
 export function DateInput({
   label,
   value,

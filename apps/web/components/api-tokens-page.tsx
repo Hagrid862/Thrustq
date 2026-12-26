@@ -33,6 +33,7 @@ import { IconButton } from './icon-button';
 import { listHeadClass, listTableClass } from './list-head';
 import { DropdownMenu } from './menu';
 import { scrimClass } from './overlay';
+import { sectionHeading } from './section-heading';
 import { SegmentedControl } from './segmented-control';
 import { SettingsLayout, settingsCard } from './settings-layout';
 import { ShellContent } from './shell-content';
@@ -482,6 +483,7 @@ function TokenList({
   return (
     // `relative`: the `sr-only` "Actions" heading is absolute, and would widen the page from outside this box.
     <div className={cx(settingsCard, 'relative overflow-x-auto p-8 max-md:p-0')}>
+      <h2 className={cx(sectionHeading, 'px-8 pt-8 pb-8 max-md:px-16 max-md:pt-16')}>Your tokens</h2>
       <table
         role="table"
         aria-label="Your tokens"

@@ -9,14 +9,17 @@ import { cx } from '../lib/cx';
 import { routes } from '../lib/routes';
 import { useWorkspaceRole } from '../lib/store';
 import { useSyncIdentity } from '../lib/sync/provider';
+import { useCurrentSection } from '../lib/use-current-section';
 import { Button } from './button';
 import { tallButtonsOnPhone } from './header-button';
 import { Icon } from './icon';
 import { DropdownMenu } from './menu';
 import { forcedColorsSelected } from './tabs';
 
+/** A card of a settings page without padding, for one whose rows bring their own. */
+export const settingsSurface = 'rounded-12 border border-transparent bg-surface-raised shadow-card';
 /** The surface of one section of a settings page: every setting stands on one. */
-export const settingsCard = 'rounded-12 border border-transparent bg-surface-raised p-16 shadow-card';
+export const settingsCard = `${settingsSurface} p-16`;
 /** A section with its heading, text and controls, one under the other. */
 export const settingsSection = `${settingsCard} flex flex-col gap-12`;
 
@@ -131,12 +134,22 @@ function PagesMenu({ groups, current, label }: { groups: Group[]; current: Setti
   );
 }
 
-/** The sections of one long settings page, as links down to them. From `xl`, where there is room beside the column. */
+/**
+ * The sections of one long settings page, as links down to them, the one being read marked as the pages' list marks the
+ * open page. From `xl`, where there is room beside the column.
+ */
 function SectionsNav({ sections }: { sections: readonly { id: string; label: string }[] }) {
+  const { current, pick } = useCurrentSection(sections.map((section) => section.id));
   return (
     <nav aria-label="On this page" className={cx(rail, 'xl:gap-2')}>
       {sections.map((section) => (
-        <a key={section.id} href={`#${section.id}`} className={cx(railLink, railIdle)}>
+        <a
+          key={section.id}
+          href={`#${section.id}`}
+          aria-current={section.id === current ? 'location' : undefined}
+          onClick={() => pick(section.id)}
+          className={cx(railLink, section.id === current ? railCurrent : railIdle)}
+        >
           {section.label}
         </a>
       ))}

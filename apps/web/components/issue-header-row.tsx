@@ -172,14 +172,13 @@ export function IssueHeaderRow({ issueId, issueKey, workspace }: Props) {
 
   return (
     // On a narrow screen the buttons wrap under the ID; 20 px between the lines keeps their 44 px hit areas apart.
-    <div className="flex min-h-24 flex-wrap items-center justify-end gap-x-8 gap-y-20">
-      <p className="flex-1 whitespace-nowrap px-8 text-small text-text-tertiary">{issueKey}</p>
+    <div className="flex min-h-24 flex-wrap items-center justify-end gap-x-8 gap-y-20 max-md:gap-x-4">
+      <p className="flex-1 whitespace-nowrap px-8 text-small text-text-tertiary max-md:px-0">{issueKey}</p>
       {subscription.subscribed !== null && (
         // The label is the action and changes with the state, so the button needs no pressed state of its own. It stays
         // the same element, so focus stays on it after it is pressed. Without a running sync it is `aria-disabled`.
         <Button
           variant="secondary"
-          size="small"
           icon={subscription.subscribed ? IconBellOff : IconBell}
           aria-disabled={subscription.canEdit ? undefined : true}
           onClick={subscription.toggle}
@@ -190,9 +189,8 @@ export function IssueHeaderRow({ issueId, issueKey, workspace }: Props) {
       {/* Below 384 px it is its icon, or "More" wraps to a line of its own. */}
       <Button
         variant="secondary"
-        size="small"
         icon={IconSparkles}
-        className="max-[24rem]:w-24 max-[24rem]:gap-0 max-[24rem]:px-0"
+        className="max-[24rem]:w-36 max-[24rem]:gap-0 max-[24rem]:px-0"
         onClick={() => copy?.copyPrompt()}
       >
         <span className="max-[24rem]:sr-only">Copy prompt</span>
@@ -203,7 +201,7 @@ export function IssueHeaderRow({ issueId, issueKey, workspace }: Props) {
         onOpenChange={setOpen}
         align="end"
         items={items}
-        trigger={<IconButton icon={IconDots} label="More" size="small" data-issue-menu="" />}
+        trigger={<IconButton icon={IconDots} label="More" data-issue-menu="" />}
       />
       {dialog}
       <DeleteIssueDialog

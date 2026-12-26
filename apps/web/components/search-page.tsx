@@ -263,7 +263,9 @@ function RecentSearches({ owner, onChoose, onRemoved }: RecentProps) {
     return (
       <EmptyBody
         icon={IconSearch}
-        sentence="Search issues and projects by title, ID, description or comment, or filter the issues."
+        sentence="Search issues and projects"
+        hint="By title, ID, description or comment, or filter the issues."
+        className="flex-1"
       />
     );
   }
@@ -411,9 +413,10 @@ export function SearchPage({ workspace }: { workspace: string }) {
           />
         }
       />
-      <ShellContent>
+      <ShellContent className="flex flex-col">
+        {/* A column that fills the card, so an empty state sits in its middle as on the other pages. */}
         {/* biome-ignore lint/a11y/noStaticElementInteractions: the arrows move focus between the controls inside. */}
-        <div onKeyDown={onKeyDown}>
+        <div onKeyDown={onKeyDown} className="flex flex-1 flex-col">
           <div className="px-16 py-8">
             <TextInput
               ref={input}
@@ -435,7 +438,7 @@ export function SearchPage({ workspace }: { workspace: string }) {
           <p role="status" className="sr-only">
             {count}
           </p>
-          <div ref={results}>
+          <div ref={results} className="flex flex-1 flex-col">
             <ListStateBody
               state={waiting ? kind : 'list'}
               empty={null}
@@ -456,6 +459,8 @@ export function SearchPage({ workspace }: { workspace: string }) {
                   <EmptyBody
                     icon={filterState.active ? IconFilterOff : IconSearchOff}
                     sentence={text.trim() ? `Nothing found for “${text.trim()}”.` : 'No issues match these filters.'}
+                    hint={filterState.active ? 'Change the filters, or clear them.' : 'Try other words.'}
+                    className="flex-1"
                   />
                 ) : (
                   <>

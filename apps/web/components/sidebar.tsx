@@ -704,10 +704,13 @@ export function Sidebar({ workspace, className }: Props) {
   const openSearch = useOpenIssueSearch();
   const viewsBox = useMoreBelow<HTMLDivElement>();
   const teamsBox = useMoreBelow<HTMLElement>();
+  // The whole bar scrolls in the phone's drawer and in a short window: the current row is kept in sight there too.
+  const bar = useMoreBelow<HTMLElement>();
 
   return (
     // The bar itself scrolls only in a window too short for its fixed parts (400% zoom).
     <nav
+      ref={bar.ref}
       aria-label="Sidebar"
       // On the canvas `surface/hover` can't be seen (1.02:1): the "+" and text buttons hover with the chip fill, as rows do.
       className={cx(

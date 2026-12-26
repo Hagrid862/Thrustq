@@ -10,6 +10,7 @@ import {
   type ReactElement,
   type ReactNode,
   type Ref,
+  useCallback,
   useContext,
   useEffect,
   useRef,
@@ -22,6 +23,7 @@ import { singleKeyShortcutsEnabled } from '../lib/shortcuts/preference';
 import { useNoBoard, usePhone } from '../lib/use-phone';
 import { Icon } from './icon';
 import { overlayItemClass, overlayMotion, overlaySurface, scrimClass, sheetMotion } from './overlay';
+import { SheetClose, SheetHeader } from './sheet-header';
 import { ShortcutKeys } from './shortcut-keys';
 import { Tooltip } from './tooltip';
 
@@ -113,6 +115,23 @@ function jkToArrows(event: BaseUIEvent<KeyboardEvent<HTMLDivElement>>) {
 const InSheet = createContext<((id: string) => void) | null>(null);
 const sheetPositioner = 'fixed! inset-x-8! top-auto! bottom-8! transform-none!';
 const sheetPopup = `w-full max-h-[70dvh] rounded-12 ${sheetMotion}`;
+
+/** Closes the context menu around a popup, for the "×" of its sheet. */
+const CloseContextMenu = createContext<(() => void) | null>(null);
+
+/**
+ * The header of a menu's sheet. A menu holds only items, so this is for the eye and the finger: the menu is already
+ * named by its label, and `Esc` or a tap on the scrim closes it. It stays put over a list that scrolls.
+ */
+function MenuSheetHeader({ title, onClose }: { title: string; onClose?: () => void }) {
+  return (
+    <div aria-hidden className="sticky -top-4 z-10 -mt-4 shrink-0 bg-surface-overlay pt-4">
+      <SheetHeader title={title}>
+        <SheetClose tabIndex={-1} onClick={onClose} />
+      </SheetHeader>
+    </div>
+  );
+}
 
 /** The inside of a row: leading icon, label, keycap, submenu chevron. */
 function ItemContent({ item, submenu = false }: { item: MenuItem; submenu?: boolean }) {
@@ -298,11 +317,14 @@ function Popup({
   sheet,
   ref,
   finalFocus,
+  onClose,
 }: {
   label?: string;
   items: MenuItems;
   /** Phones: the bottom sheet, with its submenus inside it. */
   sheet?: boolean;
+  /** What the sheet's "×" does. */
+  onClose?: () => void;
   ref?: Ref<HTMLDivElement>;
   finalFocus?: () => HTMLElement | boolean;
 }) {
@@ -343,6 +365,7 @@ function Popup({
         sheet ? sheetPopup : cx(overlayMotion, 'max-h-(--available-height)'),
       )}
     >
+      {sheet && <MenuSheetHeader title={shown.title ?? label ?? 'Actions'} onClose={onClose} />}
       {shown.depth > 0 && (
         <>
           <BaseMenu.Item
@@ -352,9 +375,9 @@ function Popup({
             className={cx(overlayItemClass, 'text-text-secondary')}
           >
             <Icon as={IconChevronLeft} className="shrink-0" />
+            {/* The sheet's title says where one is; the name says where this leads from. */}
             <span className="min-w-0 flex-1 truncate">
-              <span className="sr-only">Back from </span>
-              {shown.title}
+              Back<span className="sr-only"> from {shown.title}</span>
             </span>
           </BaseMenu.Item>
           <BaseMenu.Separator className="-mx-4 my-4 h-px shrink-0 bg-border-default" />
@@ -447,8 +470,9 @@ export function DropdownMenu({
   finalFocus,
 }: DropdownMenuProps) {
   const sheet = usePhone();
+  const actions = useRef<BaseMenu.Root.Actions>(null);
   return (
-    <BaseMenu.Root open={open} onOpenChange={(next) => onOpenChange?.(next)} disabled={disabled}>
+    <BaseMenu.Root actionsRef={actions} open={open} onOpenChange={(next) => onOpenChange?.(next)} disabled={disabled}>
       <BaseMenu.Trigger render={trigger} />
       <BaseMenu.Portal>
         {sheet && <BaseMenu.Backdrop className={scrimClass} />}
@@ -459,7 +483,13 @@ export function DropdownMenu({
           collisionPadding={8}
           className={cx('z-50', sheet && sheetPositioner)}
         >
-          <Popup label={label} items={items} sheet={sheet} finalFocus={finalFocus} />
+          <Popup
+            label={label}
+            items={items}
+            sheet={sheet}
+            finalFocus={finalFocus}
+            onClose={() => actions.current?.close()}
+          />
         </BaseMenu.Positioner>
       </BaseMenu.Portal>
     </BaseMenu.Root>
@@ -499,6 +529,7 @@ export function ContextMenuPopup({
   finalFocus?: () => HTMLElement | boolean;
 }) {
   const ref = useContext(ContextPopupRef);
+  const close = useContext(CloseContextMenu);
   // A narrow window with a mouse keeps the menu at the pointer: the sheet is for the long press.
   const sheet = useNoBoard();
   return (
@@ -506,7 +537,14 @@ export function ContextMenuPopup({
       {/* Only a sheet dims the page, as the phone pickers do. */}
       {sheet && <BaseContextMenu.Backdrop className={scrimClass} />}
       <BaseContextMenu.Positioner collisionPadding={8} className={cx('z-50', sheet && sheetPositioner)}>
-        <Popup ref={ref} label={label} items={items} sheet={sheet} finalFocus={finalFocus} />
+        <Popup
+          ref={ref}
+          label={label}
+          items={items}
+          sheet={sheet}
+          finalFocus={finalFocus}
+          onClose={close ?? undefined}
+        />
       </BaseContextMenu.Positioner>
     </BaseContextMenu.Portal>
   );
@@ -528,6 +566,8 @@ export function ContextMenu({
   disabled,
 }: ContextMenuProps) {
   const popupRef = useRef<HTMLDivElement>(null);
+  const actions = useRef<BaseContextMenu.Root.Actions>(null);
+  const close = useCallback(() => actions.current?.close(), []);
   const fromKeyboard = useRef(false);
 
   const openFromKeyboard = (event: KeyboardEvent<HTMLElement>) => {
@@ -546,6 +586,7 @@ export function ContextMenu({
 
   return (
     <BaseContextMenu.Root
+      actionsRef={actions}
       open={open}
       onOpenChange={(next) => onOpenChange?.(next)}
       onOpenChangeComplete={(next) => {
@@ -560,7 +601,9 @@ export function ContextMenu({
     >
       <BaseContextMenu.Trigger render={children} onKeyDown={openFromKeyboard} />
       <ContextPopupRef value={popupRef}>
-        {items ? <ContextMenuPopup label={label} items={items} /> : popup}
+        <CloseContextMenu value={close}>
+          {items ? <ContextMenuPopup label={label} items={items} /> : popup}
+        </CloseContextMenu>
       </ContextPopupRef>
     </BaseContextMenu.Root>
   );

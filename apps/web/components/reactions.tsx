@@ -82,7 +82,7 @@ function Picker({ react }: { react: React }) {
                 type="button"
                 aria-label={`React with ${emoji}`}
                 onClick={() => pick(emoji)}
-                className="touch-target flex size-button items-center justify-center rounded-8 text-body hover:bg-surface-overlay-hover focus-visible:outline-1 focus-visible:outline-accent-focus focus-visible:outline-solid"
+                className="touch-target flex size-button items-center justify-center rounded-8 text-body hover:bg-surface-overlay-hover focus-visible:outline-2 focus-visible:outline-accent-focus focus-visible:outline-solid"
               >
                 {emoji}
               </button>

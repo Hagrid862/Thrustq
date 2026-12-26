@@ -117,6 +117,7 @@ export function ProjectFilterMenu({
   const count = countOf(filters);
   return (
     <DropdownMenu
+      label="Filter projects"
       trigger={
         <FilterToggle
           active={count > 0}

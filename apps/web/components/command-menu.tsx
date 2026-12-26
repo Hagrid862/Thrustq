@@ -133,8 +133,8 @@ function Item({
 }
 
 /** The list's place when it has no rows. */
-function Nothing({ icon, text }: { icon: TablerIcon; text: string }) {
-  return <EmptyBody icon={icon} sentence={text} className="py-24" />;
+function Nothing({ icon, text, hint }: { icon: TablerIcon; text: string; hint?: string }) {
+  return <EmptyBody icon={icon} sentence={text} hint={hint} className="py-24" />;
 }
 
 /** The key hints of the footer: decorative, the keys do the same everywhere. */
@@ -350,7 +350,13 @@ export function CommandMenu({ registry, initialStep, open, onOpenChange }: Props
           </div>
           {/* Polite live region, always mounted so the change is announced (accessibility.md). */}
           <div role="status" aria-live="polite" className={cx(results.empty && 'flex flex-col')}>
-            {results.empty && <Nothing icon={IconSearchOff} text={loading ? STILL_LOADING_NOTICE : 'No results'} />}
+            {results.empty && (
+              <Nothing
+                icon={IconSearchOff}
+                text={loading ? STILL_LOADING_NOTICE : 'No results'}
+                hint={loading ? undefined : 'Try other words.'}
+              />
+            )}
             {/* How many there are for what was typed; the list itself shows it to the eye. */}
             {!results.empty && query.trim() !== '' && (
               <span className="sr-only">
@@ -361,7 +367,7 @@ export function CommandMenu({ registry, initialStep, open, onOpenChange }: Props
 
           {/* A search step that has nothing to list yet says what it searches. */}
           {step?.search && results.flat.length === 0 && !results.empty && (
-            <Nothing icon={IconSearch} text="Find an issue by its ID or by words of its title or text." />
+            <Nothing icon={IconSearch} text="Find an issue" hint="By its ID or by words of its title or text." />
           )}
 
           <div

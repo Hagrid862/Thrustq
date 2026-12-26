@@ -4,6 +4,7 @@ import { useEffect, useId, useState } from 'react';
 import { disablePush, enablePush, type PushState, pushState } from '../lib/push/push';
 import { safeReportError } from '../lib/report-error';
 import { toast } from '../lib/toast';
+import { sectionHeading } from './section-heading';
 import { settingsSection } from './settings-layout';
 import { Toggle } from './toggle';
 
@@ -52,7 +53,7 @@ export function PushSettings({ userId }: { userId: string }) {
 
   return (
     <section aria-labelledby={headingId} className={settingsSection}>
-      <h2 id={headingId} className="m-0 text-section text-text-primary">
+      <h2 id={headingId} className={sectionHeading}>
         This browser
       </h2>
       {status === 'unsupported' && (

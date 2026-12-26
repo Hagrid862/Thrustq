@@ -10,6 +10,7 @@ import { Button } from './button';
 import { EmptyBody } from './empty-state';
 import { LazyMarkdown } from './lazy-markdown';
 import { MarkdownEditor } from './markdown-editor';
+import { sectionHeading } from './section-heading';
 
 /**
  * The value a control shows: what the person chose until the pull brings the row (the mutation is online, so the row
@@ -131,7 +132,7 @@ export function DescriptionSection({
       </>
     );
   } else if (shown.trim() === '') {
-    body = <EmptyBody compact icon={IconFileText} sentence="No description yet" />;
+    body = <EmptyBody compact icon={IconFileText} sentence="No description yet" hint="Say what it is for." />;
   } else {
     body = <LazyMarkdown>{shown}</LazyMarkdown>;
   }
@@ -139,7 +140,7 @@ export function DescriptionSection({
   return (
     <section aria-labelledby={headingId} className="flex flex-col gap-8">
       <div className="flex min-h-button items-center justify-between gap-12">
-        <h2 id={headingId} className="text-section text-text-primary">
+        <h2 id={headingId} className={sectionHeading}>
           Description
         </h2>
         {!readOnly && draft === null && (

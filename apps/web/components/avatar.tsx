@@ -9,12 +9,12 @@ import { useAvatarPictureId } from '../lib/picture/pictures-context';
 /** 18 in rows, 20 in the sidebar, 16 in picker items, 14 in the issue view's "Created by", 64 where it is changed. */
 export type AvatarSize = 14 | 16 | 18 | 20 | 64;
 
-// 18 and 20 px use `type/micro`; the smaller ones `type/avatar-sm`.
+// Two wide initials ("CM", "BW") are about 1.6 times the font's size: each step leaves them room inside the circle.
 const sizes: Record<AvatarSize, string> = {
-  14: 'size-14 text-avatar-sm',
-  16: 'size-16 text-avatar-sm',
-  18: 'size-18 text-micro',
-  20: 'size-20 text-micro',
+  14: 'size-14 text-[7px] leading-none',
+  16: 'size-16 text-[8px] leading-none',
+  18: 'size-18 text-avatar-sm',
+  20: 'size-20 text-avatar-sm',
   64: 'size-64 text-section',
 };
 

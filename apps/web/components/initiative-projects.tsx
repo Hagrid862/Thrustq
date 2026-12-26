@@ -18,6 +18,7 @@ import { listCardClass, listLinkClass, listMetaClass, listRowClass } from './lis
 import { ProgressBar } from './progress-bar';
 import { ProjectGlyph } from './project-icon';
 import { RowMenu } from './row-menu';
+import { sectionHeading } from './section-heading';
 
 type Props = { workspace: string; initiativeId: string; userId: string };
 
@@ -65,7 +66,7 @@ export function InitiativeProjects({ workspace, initiativeId, userId }: Props) {
   return (
     <section aria-labelledby="initiative-projects-heading" className="flex flex-col gap-8">
       <div className="flex min-h-button items-center justify-between gap-8">
-        <h2 id="initiative-projects-heading" className="text-section text-text-primary">
+        <h2 id="initiative-projects-heading" className={sectionHeading}>
           Projects
         </h2>
         {rows.length > 0 && addProject}

@@ -19,6 +19,9 @@
   }
 }
 
+/* The keyboard is what moves the highlight (`InputModality` marks `<html>`): only then does a highlighted row get a ring. */
+@custom-variant keyboard (&:where([data-input="keyboard"] *));
+
 @layer base {
   :root {
     color-scheme: dark light;
@@ -44,6 +47,16 @@
 
   body {
     @apply bg-surface-bg text-body text-text-secondary;
+  }
+
+  /*
+   * One ring colour, also before it shows: `transition-colors` covers the outline's colour, and a ring that starts from
+   * the text's colour flashes dark as it appears.
+   */
+  *,
+  ::before,
+  ::after {
+    outline-color: var(--accent-focus);
   }
 
   /* 2 px outside controls. Rows, sidebar items and segments add `-outline-offset-2` (inset). */

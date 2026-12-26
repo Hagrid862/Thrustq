@@ -33,6 +33,7 @@ import { IconButton } from './icon-button';
 import { DropdownMenu, type MenuItems } from './menu';
 import { scrimClass } from './overlay';
 import { Picker } from './picker';
+import { sectionHeading } from './section-heading';
 import { SelectTrigger } from './select';
 import { settingsSection } from './settings-layout';
 import { StatusIcon, statusNames } from './status-icon';
@@ -98,7 +99,7 @@ export function TeamStatusSettings({ teamId }: { teamId: string }) {
   return (
     <section aria-labelledby={headingId} className={settingsSection}>
       <div className="-mb-4 flex items-center">
-        <h2 ref={heading} tabIndex={-1} id={headingId} className="text-section text-text-primary">
+        <h2 ref={heading} tabIndex={-1} id={headingId} className={sectionHeading}>
           Statuses
         </h2>
       </div>

@@ -33,7 +33,8 @@ import { ConfirmDialog } from './confirm-dialog';
 import { Icon } from './icon';
 import { IconButton } from './icon-button';
 import { DropdownMenu } from './menu';
-import { SettingsLayout, settingsSection } from './settings-layout';
+import { sectionHeading } from './section-heading';
+import { SettingsLayout, settingsSection, settingsSurface } from './settings-layout';
 import { ShellContent } from './shell-content';
 import { ShellHeader } from './shell-header';
 
@@ -128,16 +129,19 @@ function SessionList({
     );
   }
   return (
-    <ul
-      aria-label="Your sessions"
-      onFocus={rows.onFocus}
-      onBlur={rows.onBlur}
-      className="rounded-12 border border-transparent bg-surface-raised shadow-card"
-    >
-      {state.sessions.map((session) => (
-        <SessionRow key={session.id} session={session} unavailable={unavailable} onEnded={() => onEnded(session.id)} />
-      ))}
-    </ul>
+    <div className={settingsSurface}>
+      <h2 className={cx(sectionHeading, 'px-16 pt-16 pb-4')}>Signed-in devices</h2>
+      <ul aria-label="Your sessions" onFocus={rows.onFocus} onBlur={rows.onBlur}>
+        {state.sessions.map((session) => (
+          <SessionRow
+            key={session.id}
+            session={session}
+            unavailable={unavailable}
+            onEnded={() => onEnded(session.id)}
+          />
+        ))}
+      </ul>
+    </div>
   );
 }
 
@@ -303,7 +307,7 @@ function SignOutEverywhere({
 
   return (
     <section aria-labelledby={headingId} className={cx(settingsSection, 'items-start')}>
-      <h2 id={headingId} className="m-0 text-section text-text-primary">
+      <h2 id={headingId} className={sectionHeading}>
         Sign out everywhere
       </h2>
       <p className="m-0 max-w-480 text-body text-text-secondary">

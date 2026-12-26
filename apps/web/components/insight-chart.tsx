@@ -332,6 +332,18 @@ function Notes({ notes }: { notes: readonly string[] }) {
   ));
 }
 
+/** A chart that counts nothing: in the middle of the room it has. */
+function NoIssues() {
+  return (
+    <EmptyBody
+      icon={IconChartBar}
+      sentence="No issues to show."
+      hint="Change what the chart counts, or create an issue."
+      className="flex-1 py-24"
+    />
+  );
+}
+
 type Props = {
   result: InsightResult;
   workspace: string;
@@ -356,7 +368,7 @@ export function InsightChart({ result, workspace, slice, title }: Props) {
   if (result.kind === 'burnup') {
     const first = result.days[0];
     if (result.issues === 0 || !first) {
-      return <EmptyBody icon={IconChartBar} sentence="No issues to show." className="py-24" />;
+      return <NoIssues />;
     }
     return (
       <CycleChart days={result.days} startsOn={first.date} endsOn={result.today} today={result.today} pace={false} />
@@ -364,8 +376,8 @@ export function InsightChart({ result, workspace, slice, title }: Props) {
   }
   if (result.issues === 0) {
     return (
-      <div className="flex flex-col gap-4">
-        <EmptyBody icon={IconChartBar} sentence="No issues to show." className="py-24" />
+      <div className="flex flex-1 flex-col gap-4">
+        <NoIssues />
         <Notes notes={result.notes} />
       </div>
     );

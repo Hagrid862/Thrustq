@@ -35,7 +35,8 @@ import { EmptyBody } from './empty-state';
 import { HeaderButton } from './header-button';
 import { IconButton } from './icon-button';
 import { DropdownMenu, type MenuItems } from './menu';
-import { SettingsLayout, settingsCard } from './settings-layout';
+import { sectionHeading } from './section-heading';
+import { SettingsLayout, settingsSurface } from './settings-layout';
 import { ShellContent } from './shell-content';
 import { ShellHeader } from './shell-header';
 import { ShellNotFound } from './shell-not-found';
@@ -214,21 +215,24 @@ function WebhookList({
     );
   }
   return (
-    <ul aria-label="Webhooks" onFocus={rows.onFocus} className={cx(settingsCard, 'm-0 flex list-none flex-col p-0')}>
-      {state.webhooks.map((webhook) => (
-        <WebhookItem
-          key={webhook.id}
-          webhook={webhook}
-          userId={userId}
-          onChanged={onChanged}
-          // What "Try again" does: the list is read anew.
-          onStale={onRetry}
-          onRemoved={() => onRemoved(webhook.id)}
-          onEdit={(event) => onEdit(webhook, event)}
-          onRotate={(event) => onRotate(webhook, event)}
-        />
-      ))}
-    </ul>
+    <div className={settingsSurface}>
+      <h2 className={cx(sectionHeading, 'px-16 pt-16')}>Webhooks</h2>
+      <ul aria-label="Webhooks" onFocus={rows.onFocus} className="m-0 flex list-none flex-col p-0">
+        {state.webhooks.map((webhook) => (
+          <WebhookItem
+            key={webhook.id}
+            webhook={webhook}
+            userId={userId}
+            onChanged={onChanged}
+            // What "Try again" does: the list is read anew.
+            onStale={onRetry}
+            onRemoved={() => onRemoved(webhook.id)}
+            onEdit={(event) => onEdit(webhook, event)}
+            onRotate={(event) => onRotate(webhook, event)}
+          />
+        ))}
+      </ul>
+    </div>
   );
 }
 
@@ -370,9 +374,9 @@ function WebhookItem({
   return (
     <li data-row={webhook.id} className="flex flex-col gap-8 border-border-default p-16 not-first:border-t">
       <div className="flex min-w-0 flex-col gap-2">
-        <h2 className="m-0 truncate text-body-medium text-text-primary" title={webhook.url}>
+        <h3 className="m-0 truncate text-body-medium text-text-primary" title={webhook.url}>
           {webhook.url}
-        </h2>
+        </h3>
         <p className="m-0 text-small text-text-secondary">
           {webhook.format !== 'json' && `${formatLabel(webhook.format)} · `}
           {scope} · {eventsText(webhook.events)}

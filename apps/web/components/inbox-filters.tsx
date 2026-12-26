@@ -102,6 +102,7 @@ export function InboxFilterMenu({ filters, options, onChange }: Props) {
     Number(filters.showSnoozed);
   return (
     <DropdownMenu
+      label="Filter"
       // The "Filter" of the other toolbars, here opening a menu.
       trigger={
         <Button

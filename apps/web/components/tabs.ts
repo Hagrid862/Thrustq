@@ -15,7 +15,7 @@ export const tabItem = `${itemBase} rounded-6`;
  * ring, on a link and on a segment's label.
  */
 export const forcedColorsSelected =
-  'forced-colors:not-focus-visible:not-has-focus-visible:outline-1 forced-colors:not-focus-visible:not-has-focus-visible:-outline-offset-1 forced-colors:not-focus-visible:not-has-focus-visible:outline-solid';
+  'forced-colors:not-focus-visible:not-has-focus-visible:outline-2 forced-colors:not-focus-visible:not-has-focus-visible:-outline-offset-1 forced-colors:not-focus-visible:not-has-focus-visible:outline-solid';
 
 export const tabSelected = `bg-surface-segment-selected text-text-primary shadow-control ${forcedColorsSelected}`;
 

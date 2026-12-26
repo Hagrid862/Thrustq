@@ -6,23 +6,37 @@ import { cx } from '../lib/cx';
 import { inertProps } from './button';
 import { useFieldControl } from './field';
 import { Icon } from './icon';
-import { textControlEdge } from './text-input';
 
 /** `form` is as tall as a field (32, 44 on phone), `compact` as tall as a toolbar button (28, 36 on phone). */
 export type SelectSize = 'form' | 'compact';
 
+const raised = 'bg-surface-control shadow-control';
+
 /**
- * The one look of "pick one value" outside property rows: the field's edge, the value centred on one line and a chevron
- * at its end. `Select` draws a native `select` with it, `SelectTrigger` the button of a picker or a menu.
+ * The one look of "pick one value" outside property rows: a secondary button with a chevron at its end, never a field.
+ * `quiet` is for a row of a table, where it has no fill and no shadow until it is hovered, focused or open. `Select`
+ * draws a native `select` with it, `SelectTrigger` the button of a picker or a menu, a date field its button.
  */
-function selectLook(size: SelectSize) {
+export function pickLook(quiet = false) {
   return cx(
-    'min-w-0 cursor-pointer items-center pl-8 text-left',
+    'cursor-pointer rounded-8 border border-transparent text-left text-body-medium text-text-primary transition-colors duration-(--motion-hover-out) ease-(--motion-hover-easing) hover:duration-(--motion-hover-in)',
+    quiet
+      ? 'enabled:not-aria-disabled:hover:bg-surface-control enabled:not-aria-disabled:hover:shadow-control focus-visible:bg-surface-control focus-visible:shadow-control aria-expanded:bg-surface-control aria-expanded:shadow-control'
+      : cx(
+          raised,
+          'enabled:not-aria-disabled:hover:bg-surface-control-hover enabled:not-aria-disabled:active:shadow-none',
+        ),
+    'aria-invalid:border-danger-text',
+    'disabled:cursor-default disabled:border-border-strong disabled:bg-surface-chip disabled:text-text-tertiary disabled:shadow-none',
+    'aria-disabled:cursor-default aria-disabled:border-border-strong aria-disabled:bg-surface-chip aria-disabled:text-text-tertiary aria-disabled:shadow-none',
+  );
+}
+
+function selectLook(size: SelectSize, quiet?: boolean) {
+  return cx(
+    'min-w-0 items-center pl-8',
     size === 'form' ? 'h-input max-md:h-44' : 'h-button max-md:h-36',
-    textControlEdge,
-    'enabled:not-aria-disabled:not-aria-invalid:hover:border-text-tertiary',
-    'disabled:cursor-default disabled:border-border-default disabled:text-text-disabled',
-    'aria-disabled:cursor-default aria-disabled:border-border-default aria-disabled:text-text-disabled',
+    pickLook(quiet),
   );
 }
 
@@ -51,6 +65,8 @@ export function Select({ size = 'form', className, children, ...rest }: Props) {
 
 type TriggerProps = ComponentPropsWithRef<'button'> & {
   size?: SelectSize;
+  /** In a row of a table: no fill until it is hovered, focused or open. */
+  quiet?: boolean;
   /** A quiet word before the value, where nothing beside the control names it ("Measure"). */
   caption?: string;
   /** The value's dot, icon or avatar. */
@@ -63,6 +79,7 @@ type TriggerProps = ComponentPropsWithRef<'button'> & {
  */
 export function SelectTrigger({
   size = 'form',
+  quiet,
   caption,
   leading,
   className,
@@ -76,7 +93,7 @@ export function SelectTrigger({
   const control = useFieldControl({ ...rest, disabled });
   const { props } = inertProps({ disabled: control.disabled, type, onClick, 'aria-disabled': ariaDisabled });
   return (
-    <button {...control} {...props} className={cx('touch-target flex gap-6 pr-8', selectLook(size), className)}>
+    <button {...control} {...props} className={cx('touch-target flex gap-6 pr-8', selectLook(size, quiet), className)}>
       {leading}
       {caption && <span className="shrink-0 text-text-tertiary">{caption}</span>}
       <span className="min-w-0 flex-1 truncate">{children}</span>

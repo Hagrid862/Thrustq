@@ -44,7 +44,9 @@ type Group = [rule: string, minimum: number, foregrounds: string[], backgrounds:
 const groups: Group[] = [
   ['text on all eight surfaces', text, bodyText, surfaces],
   ['icons, dots and focus ring', nonText, [...icons, 'accent/focus'], names('surface', 'panel selected marked bg')],
-  ['input edge', nonText, ['border/input'], names('surface', 'panel raised overlay bg')],
+  ['input edge', nonText, ['border/input'], names('surface', 'panel raised overlay bg field')],
+  // Fields are opaque (the owner: a grey fill reads as disabled). The hint inside one is `text/tertiary`.
+  ['text in a field', text, [...names('text', 'primary secondary tertiary'), 'danger/text'], ['surface/field']],
   // Buttons, filter chips, segmented control.
   ['pressed button text', text, ['text/primary', 'text/secondary'], ['surface/overlay-pressed']],
   ['hovered chip and group header', text, bodyText, ['surface/chip-hover']],
@@ -106,19 +108,6 @@ describe.each(Object.keys(modes) as Mode[])('%s text on the see-through chip', (
       }
     },
   );
-});
-
-describe.each(Object.keys(modes) as Mode[])('%s text in a field', (mode) => {
-  // Fields lie on a page's surfaces, in dialogs and in popovers. The hint inside is `text/tertiary`.
-  it.each(names('surface', 'bg panel raised overlay'))('over %s: at least 4.5:1', (surface) => {
-    modes[mode].set('composite', over(mode, 'surface/field', surface));
-    for (const foreground of ['text/primary', 'text/secondary', 'text/tertiary', 'danger/text']) {
-      expect({ foreground, ratio: contrast(mode, foreground, 'composite') >= text }).toEqual({
-        foreground,
-        ratio: true,
-      });
-    }
-  });
 });
 
 describe.each(Object.keys(modes) as Mode[])('%s text on a hovered chip button', (mode) => {

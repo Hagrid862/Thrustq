@@ -52,7 +52,7 @@ describe('the search page', () => {
   it('starts in the field with a hint, and finds issues and projects as words are typed', async () => {
     const user = open();
     expect(document.activeElement).toBe(field());
-    expect(screen.getByText(/^Search issues and projects by title/)).toBeTruthy();
+    expect(screen.getByText('Search issues and projects')).toBeTruthy();
     expect(section('Issues')).toBeNull();
 
     await user.type(field(), 'login');

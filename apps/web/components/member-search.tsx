@@ -40,7 +40,12 @@ export function MemberSearch({ query, onQueryChange, found }: Props) {
         {searching && found > 0 ? `${found} ${found === 1 ? 'member' : 'members'} found` : ''}
       </p>
       {searching && found === 0 && (
-        <EmptyBody icon={IconSearch} status sentence={`No members match “${query.trim()}”.`} />
+        <EmptyBody
+          icon={IconSearch}
+          status
+          sentence={`No members match “${query.trim()}”.`}
+          hint="Try another name or email address."
+        />
       )}
     </div>
   );

@@ -102,6 +102,7 @@ export function InboxActionsMenu(props: Props) {
     <>
       {visible && (
         <DropdownMenu
+          label="Inbox actions"
           trigger={<IconButton icon={IconDots} label="Inbox actions" className="max-md:size-44" />}
           align="end"
           items={[

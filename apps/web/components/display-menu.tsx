@@ -23,6 +23,7 @@ import { useShortcut } from '../lib/shortcuts/hooks';
 import { useNoBoard } from '../lib/use-phone';
 import { Button } from './button';
 import { useRegisterCommands } from './command-menu-provider';
+import { headerToggleOnPhone } from './header-button';
 import { Icon } from './icon';
 import { Popover } from './popover';
 import { layoutOptions } from './project-header';
@@ -104,12 +105,12 @@ function Properties({ display, kind, layout }: Props) {
             aria-pressed={visible[property]}
             onClick={() => toggle(property)}
             className={cx(
-              'touch-target inline-flex h-24 items-center gap-4 rounded-full border border-transparent px-8 text-small outline-none',
+              'touch-target inline-flex h-24 items-center gap-4 rounded-full border px-8 text-small outline-none',
               'focus-visible:outline-2 focus-visible:outline-accent-focus focus-visible:outline-solid',
-              // On is the chip with a check, off has no fill: never the fill alone.
+              // On is the filled chip with a check, off an outlined one: a toggle either way, never told by the fill alone.
               visible[property]
-                ? 'bg-surface-chip text-text-primary hover:bg-surface-chip-button-hover'
-                : 'text-text-tertiary hover:bg-surface-chip-hover',
+                ? 'border-transparent bg-surface-chip text-text-primary hover:bg-surface-chip-button-hover'
+                : 'border-border-strong text-text-secondary hover:bg-surface-chip-hover',
             )}
           >
             {visible[property] && <Icon as={IconCheck} size={12} />}
@@ -234,10 +235,11 @@ export function DisplayButton({ display, kind, layout, onLayoutChange }: Props) 
           icon={IconAdjustmentsHorizontal}
           shortcut="view.display"
           className={cx(
-            'pr-8! max-md:min-w-40 max-md:justify-center',
+            'pr-8!',
+            headerToggleOnPhone,
             // Changed options: a fill, an accent icon and a dot, so the state doesn't depend on color or a faint fill.
             display.changed &&
-              'relative bg-surface-selected [&_svg]:text-accent-text after:absolute after:-top-2 after:-right-2 after:size-6 after:rounded-full after:bg-accent-focus',
+              'relative bg-surface-selected [&_svg]:text-accent-text after:absolute after:-top-2 after:-right-2 after:size-6 after:rounded-full after:bg-accent-focus max-md:after:top-8 max-md:after:right-8',
           )}
         >
           {/* Narrow headers have the icon only, as the Filter button does (#447). */}

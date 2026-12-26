@@ -25,6 +25,7 @@ import { Icon } from './icon';
 import { IconButton } from './icon-button';
 import { memberColumns } from './member-columns';
 import { DropdownMenu, type MenuItems } from './menu';
+import { sectionHeading } from './section-heading';
 import { settingsCard } from './settings-layout';
 
 type Props = {
@@ -138,7 +139,7 @@ function InvitationRow({ invitation, unavailable }: { invitation: Invitation; un
           </Button>
         )}
       </span>
-      <span className="flex w-24 shrink-0 justify-center">
+      <span className="flex w-24 shrink-0 justify-center max-md:w-32">
         <DropdownMenu
           label={`Actions for ${label}`}
           items={menu}
@@ -193,7 +194,7 @@ export function PendingInvitations({ manages }: Props) {
   const unavailable = online ? null : needsConnection;
   return (
     <section aria-labelledby={headingId} className={cx(settingsCard, 'flex flex-col p-8')}>
-      <h2 ref={rows.headingRef} tabIndex={-1} id={headingId} className="px-8 pt-8 pb-8 text-section text-text-primary">
+      <h2 ref={rows.headingRef} tabIndex={-1} id={headingId} className={cx(sectionHeading, 'px-8 pt-8 pb-8')}>
         Pending invitations
       </h2>
       {state.status === 'ready' ? (

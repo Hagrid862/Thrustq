@@ -34,6 +34,7 @@ import { Button } from './button';
 import { ConfirmDialog } from './confirm-dialog';
 import { DateInput } from './date-picker';
 import { Picker } from './picker';
+import { sectionHeading } from './section-heading';
 import { SelectTrigger } from './select';
 import { SettingRow, settingValue } from './setting-row';
 import { settingsSection } from './settings-layout';
@@ -125,7 +126,7 @@ export function TeamCycleSettings({ teamId }: { teamId: string }) {
   return (
     <section aria-labelledby={headingId} className={settingsSection}>
       <div className="-mb-4 flex items-center">
-        <h2 id={headingId} className="text-section text-text-primary">
+        <h2 id={headingId} className={sectionHeading}>
           Cycles
         </h2>
       </div>

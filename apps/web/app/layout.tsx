@@ -3,6 +3,7 @@ import { cookies } from 'next/headers';
 import type { ReactNode } from 'react';
 import '@fontsource-variable/inter/opsz.css';
 import './globals.css';
+import { InputModality } from '../components/input-modality';
 import { ThemeSync } from '../components/theme-sync';
 import { ToastViewport } from '../components/toast-viewport';
 import { parseThemeChoice, THEME_COOKIE, themeColorMetas } from '../lib/theme';
@@ -38,6 +39,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
       <body>
         {children}
         <ThemeSync />
+        <InputModality />
         {/* Once, at the root, always mounted: its live regions must exist before a toast arrives (components.md, toast). */}
         <ToastViewport />
       </body>

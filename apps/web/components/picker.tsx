@@ -12,6 +12,7 @@ import { useShortcutHint } from '../lib/shortcuts/hooks';
 import { usePhone } from '../lib/use-phone';
 import { Icon } from './icon';
 import { overlayItemClass, overlayMotion, overlaySurface, scrimClass, sheetMotion, sheetSurface } from './overlay';
+import { SheetClose, SheetHeader } from './sheet-header';
 import { ShortcutKeys } from './shortcut-keys';
 
 /** One option of a picker. */
@@ -412,7 +413,9 @@ export function Picker(props: PickerProps) {
             finalFocus={finalFocus}
             className={cx(sheetSurface, sheetMotion)}
           >
+            <SheetHeader title={label} />
             {combobox}
+            <Dialog.Close render={<SheetClose corner />} />
           </Dialog.Popup>
         </Dialog.Portal>
       </Dialog.Root>

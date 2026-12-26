@@ -19,6 +19,7 @@ import { listCardClass } from './list-card';
 import { MarkdownEditor } from './markdown-editor';
 import { ProgressBar } from './progress-bar';
 import { RowMenu } from './row-menu';
+import { sectionHeading } from './section-heading';
 import { TextInput } from './text-input';
 
 type Props = {
@@ -49,7 +50,7 @@ export function ProjectMilestones({ projectId, readOnly }: Props) {
   return (
     <section aria-labelledby="project-milestones-heading" className="flex flex-col gap-8">
       <div className="flex min-h-button items-center justify-between gap-8">
-        <h2 id="project-milestones-heading" className="text-section text-text-primary">
+        <h2 id="project-milestones-heading" className={sectionHeading}>
           Milestones
         </h2>
         {milestones.length > 0 && add}

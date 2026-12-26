@@ -54,6 +54,7 @@ import { FindBar } from './find-bar';
 import { IconButton } from './icon-button';
 import { levelThree } from './overlay';
 import { SegmentedControl } from './segmented-control';
+import { SheetClose, SheetHeader } from './sheet-header';
 import { shellCard } from './shell-header';
 
 /** The groups dialog (#706), loaded when it is first opened: it is not part of a list page's first load. */
@@ -162,35 +163,43 @@ function PanelContent({
   // Kept once opened, so it closes with its motion and gives focus back.
   const [groupsUsed, setGroupsUsed] = useState(false);
   const groupCount = state.filters.groups?.length ?? 0;
+  const clear = state.active && (
+    <Button
+      variant="text"
+      size="small"
+      onClick={() => {
+        state.clear();
+        setChosen({});
+        // The button goes with the last filter; keep focus in the panel instead of dropping it on the page.
+        firstHeader.current?.focus();
+      }}
+    >
+      Clear filters
+    </Button>
+  );
   return (
     <>
-      <div className="flex h-36 shrink-0 items-center gap-8 pr-2 pl-8 max-md:h-48">
-        <h2 className="m-0 min-w-0 flex-1 truncate text-header-title text-text-primary">Filters</h2>
-        {state.active && (
-          <Button
-            variant="text"
-            size="small"
+      {overlay ? (
+        // The header of a sheet, as menus and pickers have it on a phone.
+        <SheetHeader title="Filters">
+          {clear}
+          <SheetClose label="Close filters" onClick={onClose} />
+        </SheetHeader>
+      ) : (
+        <div className="flex h-36 shrink-0 items-center gap-8 pr-2 pl-8">
+          <h2 className="m-0 min-w-0 flex-1 truncate text-header-title text-text-primary">Filters</h2>
+          {clear}
+          <IconButton
+            icon={IconX}
+            label="Close filters"
             onClick={() => {
-              state.clear();
-              setChosen({});
-              // The button goes with the last filter; keep focus in the panel instead of dropping it on the page.
-              firstHeader.current?.focus();
+              onClose();
+              // The overlay's dialog gives focus back itself; the card goes with its button.
+              focusFiltersToggle();
             }}
-          >
-            Clear filters
-          </Button>
-        )}
-        <IconButton
-          icon={IconX}
-          label="Close filters"
-          onClick={() => {
-            onClose();
-            // The overlay's dialog gives focus back itself; the card goes with its button.
-            if (!overlay) focusFiltersToggle();
-          }}
-          className="max-md:size-44"
-        />
-      </div>
+          />
+        </div>
+      )}
       <div className="flex shrink-0 items-center gap-8 pr-8 pl-8 pb-4">
         <SegmentedControl
           label="Match"

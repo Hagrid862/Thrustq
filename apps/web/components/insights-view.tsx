@@ -136,7 +136,7 @@ export function InsightsView({ workspace }: { workspace: string }) {
           />
         }
       />
-      <ShellContent>
+      <ShellContent className="flex flex-col">
         <div className="flex flex-wrap items-center gap-8 px-16 py-12 max-md:gap-y-12">
           <ChipChoice<Measure>
             label="Measure"
@@ -195,7 +195,7 @@ export function InsightsView({ workspace }: { workspace: string }) {
         {!ready ? (
           <SkeletonList />
         ) : (
-          <section aria-label={title} className="flex flex-col gap-16 px-16 py-12">
+          <section aria-label={title} className="flex flex-1 flex-col gap-16 px-16 py-12">
             <div className="flex flex-wrap items-center justify-between gap-8">
               <h2 className="m-0 text-body-medium text-text-primary">{title}</h2>
               <div className="flex flex-wrap items-center gap-8">

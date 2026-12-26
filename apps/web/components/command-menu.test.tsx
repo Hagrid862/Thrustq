@@ -179,7 +179,7 @@ describe('CommandMenu', () => {
     expect(status.getAttribute('aria-live')).toBe('polite');
     expect(status.textContent).toBe('');
     await user.keyboard('zzzz');
-    expect(status.textContent).toBe('No results');
+    expect(status.textContent).toBe('No resultsTry other words.');
     expect(screen.queryAllByRole('option')).toHaveLength(0);
     expect(input().getAttribute('aria-activedescendant')).toBeNull();
     await user.keyboard('{Enter}');

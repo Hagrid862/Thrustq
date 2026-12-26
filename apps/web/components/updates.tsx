@@ -24,6 +24,7 @@ import { HealthBadge } from './health-badge';
 import { LazyMarkdown } from './lazy-markdown';
 import { MarkdownEditor } from './markdown-editor';
 import { RowMenu } from './row-menu';
+import { sectionHeading } from './section-heading';
 import { SegmentedControl } from './segmented-control';
 
 const healthOptions = projectHealthSchema.options.map((value) => ({ value, label: healthNames[value] }));
@@ -89,7 +90,7 @@ export function Updates({
   return (
     <section aria-labelledby={headingId} className="flex flex-col gap-8">
       <div className="flex min-h-button items-center justify-between gap-8">
-        <h2 id={headingId} className="text-section text-text-primary">
+        <h2 id={headingId} className={sectionHeading}>
           Updates
         </h2>
         {updates.length > 0 && newUpdate}

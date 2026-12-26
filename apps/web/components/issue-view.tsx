@@ -125,7 +125,8 @@ function IssuePage({ workspace, issue }: { workspace: string; issue: SyncRow<'is
             <TriageActions issueId={issue.id} />
           </div>
           <IssueProperties issue={issue} className={cx(propertyCardClass, 'lg:row-span-4')} />
-          <div className={mainColumn}>
+          {/* On a phone the text stands off the properties card above it as far as the card does from the title. */}
+          <div className={cx(mainColumn, 'max-md:mt-8')}>
             <IssueDescription issue={issue} />
           </div>
           <div className={cx('flex flex-col gap-16 empty:hidden', mainColumn)}>

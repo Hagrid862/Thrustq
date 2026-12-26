@@ -210,7 +210,8 @@ function LabelsButton({ issueId, ...rest }: { issueId: string }) {
           No labels
         </>
       ) : (
-        <span className="flex flex-wrap gap-4 py-4">
+        // No padding of its own: one line of chips keeps the row as high as the others.
+        <span className="flex flex-wrap gap-4">
           {/* The space keeps the names apart in the text: "Bug UI", not "BugUI", which the button's name has (WCAG 2.5.3). */}
           {labels.map((label) => (
             <Fragment key={label.id}>

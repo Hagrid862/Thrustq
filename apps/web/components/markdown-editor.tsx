@@ -119,8 +119,8 @@ type Props = TextareaProps & {
   bare?: boolean;
   /** Layout only, on the box around the switch and the field. */
   className?: string;
-  /** No box: the field stands where the text it edits stood, as a document's page is written on (#710). */
-  plain?: boolean;
+  /** A composer for a long text (a document): it starts tall and grows with its text instead of scrolling. */
+  tall?: boolean;
 };
 
 const modeOptions = [
@@ -213,7 +213,7 @@ export function MarkdownEditor({
   hideModeSwitch = false,
   bare = false,
   className,
-  plain = false,
+  tall = false,
   ref,
   onKeyDown,
   onPaste,
@@ -355,7 +355,8 @@ export function MarkdownEditor({
   // The formatting toolbar: by the selection, while the field has the focus.
   const [focused, setFocused] = useState(false);
   const [selected, setSelected] = useState<Selection | null>(null);
-  const [toolbarAt, setToolbarAt] = useState<{ top: number; left: number } | null>(null);
+  /** `docked` on a touch screen: a row under the text, where it covers nothing and stands by the keyboard. */
+  const [toolbarAt, setToolbarAt] = useState<{ top: number; left: number } | 'docked' | null>(null);
   const toolbar = focused && selected !== null && !open && mode === 'write' && editable;
   const rememberSelection = (element: HTMLTextAreaElement) => {
     const { selectionStart: start, selectionEnd: end } = element;
@@ -371,11 +372,12 @@ export function MarkdownEditor({
       setToolbarAt(null);
       return;
     }
+    if (window.matchMedia?.('(pointer: coarse)').matches) {
+      setToolbarAt('docked');
+      return;
+    }
     const first = caretCoordinates(element, selected.start);
-    // On a touch screen the system's own menu stands above a selection.
-    const above =
-      !window.matchMedia?.('(pointer: coarse)').matches &&
-      element.getBoundingClientRect().top + first.top >= TOOLBAR_HEIGHT;
+    const above = element.getBoundingClientRect().top + first.top >= TOOLBAR_HEIGHT;
     const last = above ? first : caretCoordinates(element, selected.end);
     setToolbarAt({
       top: above ? first.top - TOOLBAR_HEIGHT : last.top + last.height + 4,
@@ -715,7 +717,7 @@ export function MarkdownEditor({
         boxed
           ? cx(
               textControlEdge,
-              'has-[textarea:focus-visible]:outline-2 has-[textarea:focus-visible]:outline-accent-focus has-[textarea:focus-visible]:outline-offset-2 has-[textarea:focus-visible]:outline-solid',
+              'has-[textarea:focus-visible]:outline-2 has-[textarea:focus-visible]:-outline-offset-1 has-[textarea:focus-visible]:outline-accent-focus has-[textarea:focus-visible]:outline-solid',
             )
           : 'gap-8',
         className,
@@ -782,22 +784,23 @@ export function MarkdownEditor({
           }}
           className={cx(
             'block w-full resize-none field-sizing-content text-reading text-text-primary placeholder:text-text-tertiary disabled:text-text-disabled disabled:placeholder:text-text-disabled',
-            plain
-              ? // The caret says where the focus is; forced colors still draw their outline.
-                'min-h-120 overflow-y-hidden border-0 bg-transparent px-8 py-0 focus-visible:outline-hidden'
-              : boxed || bare
-                ? cx(
-                    'max-h-480 overflow-y-auto bg-transparent',
-                    // The box draws the ring; a bare field keeps the global one.
-                    boxed ? 'min-h-64 px-12 py-8 focus-visible:outline-hidden' : 'min-h-64 rounded-8 px-8 py-4',
-                  )
-                : cx(
-                    'max-h-480 min-h-120 overflow-y-auto px-12 py-8',
-                    textControlEdge,
-                    'text-reading placeholder:text-text-tertiary',
-                    'enabled:not-aria-invalid:hover:border-b-text-tertiary aria-invalid:border-danger-text',
-                    'disabled:border-b-border-default disabled:text-text-disabled disabled:placeholder:text-text-disabled',
-                  ),
+            boxed || bare
+              ? cx(
+                  'bg-transparent',
+                  // A long text grows with the page.
+                  tall ? 'overflow-y-hidden' : 'max-h-480 overflow-y-auto',
+                  // The box draws the ring. A bare field stands like the title above it: the caret says where the focus is,
+                  // and forced colors still draw their outline.
+                  boxed ? 'px-8 py-8 focus-visible:outline-hidden' : 'rounded-8 px-8 py-4 focus-visible:outline-hidden',
+                  tall ? 'min-h-120' : 'min-h-64',
+                )
+              : cx(
+                  'max-h-480 min-h-120 overflow-y-auto px-8 py-8',
+                  textControlEdge,
+                  'text-reading placeholder:text-text-tertiary',
+                  'enabled:not-aria-invalid:hover:border-text-tertiary',
+                  'disabled:border-border-default disabled:text-text-disabled disabled:placeholder:text-text-disabled',
+                ),
           )}
         />
         {open && anchor && trigger && (
@@ -813,7 +816,7 @@ export function MarkdownEditor({
         )}
         {toolbar && toolbarAt && (
           <FormatToolbar
-            style={toolbarAt}
+            style={toolbarAt === 'docked' ? undefined : toolbarAt}
             onApply={(format) => {
               const element = elementRef.current;
               if (!element) return;
@@ -848,8 +851,13 @@ export function MarkdownEditor({
           id={previewId}
           aria-label="Preview"
           className={cx(
-            'max-h-480 overflow-y-auto px-12 py-8',
-            boxed ? 'min-h-64' : 'min-h-120 rounded-12 border border-transparent bg-surface-raised shadow-card',
+            'overflow-y-auto px-8 py-8',
+            !tall && 'max-h-480',
+            boxed
+              ? tall
+                ? 'min-h-120'
+                : 'min-h-64'
+              : 'min-h-120 rounded-12 border border-transparent bg-surface-raised shadow-card',
           )}
         >
           {value.trim() ? (

@@ -126,7 +126,7 @@ export function EditableTitle({
         onBlur={(event) => {
           if (event.target === event.currentTarget) setResting(false);
         }}
-        className="rounded-8"
+        className="rounded-8 focus-visible:outline-1"
       >
         <textarea
           ref={field}
@@ -162,7 +162,7 @@ export function EditableTitle({
               heading.current?.focus();
             }
           }}
-          className="block w-full resize-none rounded-8 bg-transparent px-8 py-4 text-issue-title text-text-primary [field-sizing:content] placeholder:text-text-tertiary hover:bg-surface-hover focus-visible:bg-transparent"
+          className="block w-full resize-none rounded-8 bg-transparent px-8 py-4 text-issue-title text-text-primary [field-sizing:content] placeholder:text-text-tertiary not-read-only:hover:inset-ring not-read-only:hover:inset-ring-border-default focus-visible:inset-ring-0 focus-visible:outline-1 focus-visible:outline-offset-0"
         />
       </h1>
       <NotReadyLine message={notReady?.message ?? null} below className="mt-4" />

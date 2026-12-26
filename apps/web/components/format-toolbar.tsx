@@ -50,7 +50,8 @@ const actions: readonly Action[] = [
 
 type Props = {
   onApply: (edit: (text: string, selection: Selection) => Edit) => void;
-  style: CSSProperties;
+  /** Where it floats by the selection. Without it, it is a row of its own under the text. */
+  style?: CSSProperties;
 };
 
 /**
@@ -65,7 +66,7 @@ export function FormatToolbar({ onApply, style }: Props) {
       aria-label="Formatting"
       onMouseDown={(event) => event.preventDefault()}
       style={style}
-      className={cx(overlaySurface, 'absolute z-10 flex max-w-full gap-2 overflow-x-auto p-4')}
+      className={cx(overlaySurface, 'z-10 flex max-w-full gap-2 overflow-x-auto p-4', style ? 'absolute' : 'mx-8 mb-8')}
     >
       {actions.map((action) => (
         <IconButton

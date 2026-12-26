@@ -260,9 +260,10 @@ export function DocumentBody({ workspace, document }: { workspace: string; docum
             attach={attach}
             mentionPeople={mentionPeople}
             words={WORDS}
-            plain
+            // In one row with "Attach a file", as on an issue.
+            toolbar={<OwnDocumentReactions document={document} open={!archived} />}
+            tall
           />
-          <OwnDocumentReactions document={document} open={!archived} />
           {children.length > 0 && (
             <section aria-label="Sub-documents" className="flex flex-col gap-4">
               <h2 className="px-8 text-header-title text-text-primary">Sub-documents</h2>

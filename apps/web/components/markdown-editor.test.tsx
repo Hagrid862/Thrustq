@@ -144,7 +144,7 @@ describe('MarkdownEditor', () => {
     render(<Host />);
     for (const name of [
       'bg-surface-field',
-      'border-b-border-input',
+      'border-border-input',
       'rounded-8',
       'min-h-120',
       'max-h-480',

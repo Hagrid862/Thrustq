@@ -160,7 +160,7 @@ export function DocumentReactions({ comment, open }: { comment: SyncRow<'documen
 export function OwnDocumentReactions({ document, open }: { document: SyncRow<'document'>; open: boolean }) {
   const react = useDocumentReact({ documentId: document.id });
   const groups = useHeldGroups(document.id, document.reactions);
-  return <ReactionRow open={open} offer className="px-8" groups={groups} react={react} />;
+  return <ReactionRow open={open} offer groups={groups} react={react} />;
 }
 
 /** One button per emoji of `groups`, and the one that adds another. Whoever renders it says what a press sends. */

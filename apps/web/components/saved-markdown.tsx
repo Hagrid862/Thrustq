@@ -25,6 +25,7 @@ import { useSyncEngine } from '../lib/sync/provider';
 import { HAND_OVER_EVENT } from '../lib/sync/upgrade';
 import type { useNotReady } from '../lib/sync/use-not-ready';
 import { useAfterPress } from '../lib/use-after-press';
+import { Button } from './button';
 import { IconButton } from './icon-button';
 import { useParseAhead } from './markdown';
 import { MarkdownEditor, type MarkdownEditorFiles } from './markdown-editor';
@@ -62,17 +63,17 @@ type Props = {
   mentionPeople: readonly MentionPerson[];
   /** The region's name ("Description"), the empty field's words and the button that opens it. */
   words: { name: string; placeholder: string; edit: string };
-  /** A document's page: the text is edited in place, with no box around the field. */
-  plain?: boolean;
+  /** A document's page: the text is long, so its editor starts taller and grows with it. */
+  tall?: boolean;
 };
 
 /**
  * A Markdown text that is saved as it is written: an issue's description (components.md, `issue/description`; F9, F17)
  * and the text of a document (#710). The body in `type/reading`, or the placeholder when it is empty. Click it (or Tab
- * to the edit button) and it becomes the multi-line Markdown editor with no buttons and no helper line.
+ * to the edit button) and it becomes the framed editor of the comment box: Write / Preview, "Attach a file" and "Done".
  *
- * It saves when focus leaves the field, on `⌘Enter`, after a second without typing, and when the page hides or goes,
- * with the version the text was written against, silently, also offline. `Esc` leaves the field and keeps the text.
+ * It saves when focus leaves the editor, on `⌘Enter`, after a second without typing, and when the page hides or goes,
+ * with the version the text was written against, silently, also offline. `Esc` leaves the editor and keeps the text.
  * Typing is never interrupted: the field holds its own text, and what a pull brings (a new text, a rolled-back save)
  * shows only when the person is not in it.
  *
@@ -97,7 +98,7 @@ export function SavedMarkdown({
   toolbar,
   mentionPeople,
   words,
-  plain,
+  tall,
 }: Props) {
   const engine = useSyncEngine();
   const draft = useDescriptionDraft(id);
@@ -112,6 +113,10 @@ export function SavedMarkdown({
   const opener = useRef<HTMLButtonElement>(null);
   const afterPress = useAfterPress();
   const files = useRef<MarkdownEditorFiles>(null);
+  /** The box of the open editor: focus moving inside it (to Preview, to "Attach a file") is not leaving it. */
+  const box = useRef<HTMLDivElement>(null);
+  /** The editor opened over rendered text: it is lifted by its own inset, so the first line stays where it was. */
+  const [lifted, setLifted] = useState(false);
   const picker = useRef<HTMLInputElement>(null);
   /** Files chosen or dropped while the description was not being edited: added once the editor is there. */
   const [pending, setPending] = useState<readonly File[]>();
@@ -153,6 +158,7 @@ export function SavedMarkdown({
     const shown = engine?.getDraft(id)?.text ?? value;
     session.current = { base: version, saved: shown };
     setText(shown);
+    setLifted(shown.trim() !== '');
     setEditing(true);
   };
 
@@ -217,8 +223,17 @@ export function SavedMarkdown({
     if (!document.hasFocus()) return;
     // The editor is taller than the text it gives way to: what a press is aimed at below stays where it is until then.
     afterPress(() => {
-      if (document.activeElement !== field.current && !uploading.current) setEditing(false);
+      if (!box.current?.contains(document.activeElement) && !uploading.current) setEditing(false);
     });
+  };
+
+  /** `⌘Enter` and "Done": saved, closed, and focus back on the button that opens it. */
+  const done = () => {
+    persist(live.current.text);
+    refocus.current = true;
+    const active = document.activeElement;
+    if (active instanceof HTMLElement && box.current?.contains(active)) active.blur();
+    else setEditing(false);
   };
 
   const attachable = canEdit && !draft && attach !== undefined;
@@ -236,7 +251,7 @@ export function SavedMarkdown({
   const onUploadingChange = (next: boolean) => {
     uploading.current = next;
     // The person left while the file was on its way: it is in the text now, so save and close as on leaving.
-    if (next || !live.current.editing || document.activeElement === field.current) return;
+    if (next || !live.current.editing || box.current?.contains(document.activeElement)) return;
     // Gone on to another field since `Esc` or `⌘Enter`: closing this one must not pull them back.
     if (document.activeElement !== document.body) refocus.current = false;
     persist(live.current.text);
@@ -291,40 +306,70 @@ export function SavedMarkdown({
       </h2>
       {draft && conflict(draft)}
       {editing ? (
-        <MarkdownEditor
-          ref={field}
-          plain={plain}
-          aria-label={words.name}
-          placeholder={words.placeholder}
-          value={text}
-          onChange={setText}
-          onIdle={persistIdle}
-          idleDelay={1000}
-          onSubmit={() => {
-            persist(live.current.text);
+        // Focusable only by a press: Safari focuses no button, so a press on "Preview" lands on the box and stays in it.
+        // biome-ignore lint/a11y/noStaticElementInteractions: it only tells when focus or `Esc` leaves the editor in it.
+        <div
+          ref={box}
+          tabIndex={-1}
+          className={cx('rounded-8 focus-visible:outline-none', lifted && '-mt-9')}
+          onBlur={(event) => {
+            if (!event.currentTarget.contains(event.relatedTarget)) leave();
+          }}
+          onKeyDown={(event) => {
+            // The field answers `Esc` itself; this is for the preview and the row under it.
+            if (event.key !== 'Escape' || event.target === field.current) return;
             refocus.current = true;
-            field.current?.blur();
+            (event.target as HTMLElement).blur();
           }}
-          onEscape={() => {
-            refocus.current = true;
-            field.current?.blur();
-          }}
-          onBlur={leave}
-          // Sync can stop with the field open: it turns read-only, and the line says why.
-          onFocus={() => {
-            // Back in the field, so the next way out decides where focus goes.
-            refocus.current = false;
-            notReady.enter();
-          }}
-          readOnly={!canEdit}
-          mentionPeople={mentionPeople}
-          findIssues={findIssues}
-          attach={attach}
-          filesRef={files}
-          onUploadingChange={onUploadingChange}
-          maxLength={MARKDOWN_MAX_LENGTH}
-          headingLevel={3}
-        />
+        >
+          <MarkdownEditor
+            ref={field}
+            tall={tall}
+            aria-label={words.name}
+            placeholder={words.placeholder}
+            value={text}
+            onChange={setText}
+            onIdle={persistIdle}
+            idleDelay={1000}
+            onSubmit={done}
+            onEscape={() => {
+              refocus.current = true;
+              field.current?.blur();
+            }}
+            // Sync can stop with the field open: it turns read-only, and the line says why.
+            onFocus={() => {
+              // Back in the field, so the next way out decides where focus goes.
+              refocus.current = false;
+              notReady.enter();
+            }}
+            readOnly={!canEdit}
+            mentionPeople={mentionPeople}
+            findIssues={findIssues}
+            attach={attach}
+            filesRef={files}
+            onUploadingChange={onUploadingChange}
+            maxLength={MARKDOWN_MAX_LENGTH}
+            headingLevel={3}
+            preview={MentionMarkdown}
+            footer={
+              <>
+                {attachable && (
+                  <IconButton
+                    size="small"
+                    icon={IconPaperclip}
+                    label="Attach a file"
+                    // The field keeps the focus and the caret, so the file goes where the person was.
+                    onMouseDown={(event) => event.preventDefault()}
+                    onClick={() => files.current?.choose()}
+                  />
+                )}
+                <Button size="small" onClick={done}>
+                  Done
+                </Button>
+              </>
+            }
+          />
+        </div>
       ) : empty ? (
         canEdit ? (
           <button
@@ -376,10 +421,10 @@ export function SavedMarkdown({
           )}
         </div>
       )}
-      {(attachable || toolbar) && (
+      {((attachable && !editing) || toolbar) && (
         <div className="mt-4 flex flex-wrap items-center gap-4 px-8 empty:hidden">
           {toolbar}
-          {attachable && (
+          {attachable && !editing && (
             <>
               <input
                 ref={picker}

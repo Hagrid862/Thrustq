@@ -223,10 +223,11 @@ function remarkGivenTree(this: Processor, { tree }: { tree: Root }) {
 const noNames: MentionNames = {};
 const noRefs: IssueRefs = {};
 
+/** The reading view's type scale, by the Markdown level: a heading is told from the text by size, not weight alone. */
 const headingStyles = [
-  'text-section text-text-primary',
-  'text-header-title text-text-primary',
-  'text-header-title text-text-primary',
+  'mt-8 first:mt-0 text-heading-1 text-text-primary',
+  'mt-8 first:mt-0 text-heading-2 text-text-primary',
+  'mt-4 first:mt-0 text-heading-3 text-text-primary',
   'text-body-medium text-text-secondary',
   'text-body-medium text-text-secondary',
   'text-body-medium text-text-secondary',

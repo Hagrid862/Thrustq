@@ -116,6 +116,9 @@ const field = () => screen.getByRole('textbox', { name: 'Description' }) as HTML
 const open = (user: ReturnType<typeof userEvent.setup>) =>
   user.click(screen.getByRole('button', { name: 'Add a description…' }));
 
+/** A press beside the editor: `Tab` stays inside it, on Write / Preview, "Attach a file" and "Done". */
+const leave = (user: ReturnType<typeof userEvent.setup>) => user.click(document.body);
+
 describe('IssueDescription', () => {
   beforeEach(() => vi.useRealTimers());
   afterEach(() => {
@@ -173,7 +176,7 @@ describe('IssueDescription', () => {
       const { user, mutate } = setup({ version: 3 });
       await open(user);
       await user.type(field(), 'Steps to reproduce');
-      await user.tab();
+      await leave(user);
       expect(mutate).toHaveBeenCalledTimes(1);
       expect(mutate).toHaveBeenCalledWith(
         'issue.set_description',
@@ -186,6 +189,16 @@ describe('IssueDescription', () => {
       );
       // The field is gone and the page shows what was saved (the store applied the change).
       expect(screen.queryByRole('textbox')).toBeNull();
+    });
+
+    it('stays in the editor while the preview is on, and leaves it through "Done"', async () => {
+      const { user } = setup();
+      await open(user);
+      await user.type(field(), '**Steps**');
+      await user.click(screen.getByRole('radio', { name: 'Preview' }));
+      expect(screen.getByRole('region', { name: 'Preview' }).querySelector('strong')?.textContent).toBe('Steps');
+      await user.click(screen.getByRole('button', { name: 'Done' }));
+      expect(screen.queryByRole('radio', { name: 'Preview' })).toBeNull();
     });
 
     it('saves on ⌘Enter and leaves the field', async () => {
@@ -268,7 +281,7 @@ describe('IssueDescription', () => {
         { over: '' },
       );
       // Leaving the field with the same text sends nothing more.
-      await user.tab();
+      await leave(user);
       expect(mutate).toHaveBeenCalledTimes(1);
     });
 
@@ -305,7 +318,7 @@ describe('IssueDescription', () => {
     it('sends nothing when the text did not change', async () => {
       const { user, mutate } = setup({ description: 'Same' });
       await user.click(screen.getByText('Same'));
-      await user.tab();
+      await leave(user);
       expect(mutate).not.toHaveBeenCalled();
     });
 
@@ -385,7 +398,7 @@ describe('IssueDescription', () => {
       expect(field().value).toBe('Start and mine!');
       expect(document.activeElement).toBe(field());
       // The save is against the version the text was written against: the server will refuse it and keep the text.
-      await user.tab();
+      await leave(user);
       expect(mutate).toHaveBeenCalledWith(
         'issue.set_description',
         {
@@ -400,7 +413,7 @@ describe('IssueDescription', () => {
     it('shows the pulled text once the person is out of the field', async () => {
       const { user, store } = setup({ description: 'Start', version: 3 });
       await user.click(screen.getByText('Start'));
-      await user.tab();
+      await leave(user);
       act(() => withDescription(store, 'Ben rewrote it', 4));
       expect(screen.getByText('Ben rewrote it')).toBeDefined();
     });
@@ -514,7 +527,7 @@ describe('IssueDescription', () => {
       await user.click(screen.getByText('Ben’s text'));
       expect(field().value).toBe('My text');
       await user.type(field(), ' again');
-      await user.tab();
+      await leave(user);
       expect(mutate).not.toHaveBeenCalled();
       expect(editDraft).toHaveBeenLastCalledWith(ISSUE, 'My text again', 'My text');
     });
@@ -523,14 +536,14 @@ describe('IssueDescription', () => {
       const { user, mutate, editDraft, drafts } = setup({ description: '', version: 0 });
       await open(user);
       await user.type(field(), 'First');
-      await user.tab();
+      await leave(user);
       expect(mutate).toHaveBeenCalledTimes(1);
 
       await user.click(screen.getByText('First'));
       await user.type(field(), ' second');
       act(() => drafts.set(draft('First')));
       expect(field().value).toBe('First second');
-      await user.tab();
+      await leave(user);
       expect(mutate).toHaveBeenCalledTimes(1);
       expect(editDraft).toHaveBeenLastCalledWith(ISSUE, 'First second', 'First');
     });
@@ -540,7 +553,7 @@ describe('IssueDescription', () => {
       await user.click(screen.getByText('Ben’s text'));
       act(() => drafts.set(draft('My paragraphs')));
       expect(field().value).toBe('My paragraphs');
-      await user.tab();
+      await leave(user);
       expect(editDraft).not.toHaveBeenCalled();
       expect(mutate).not.toHaveBeenCalled();
     });
@@ -551,7 +564,7 @@ describe('IssueDescription', () => {
       expect(field().value).toBe('My text');
       act(() => drafts.remove([ISSUE]));
       expect(field().value).toBe('Ben’s text');
-      await user.tab();
+      await leave(user);
       expect(mutate).not.toHaveBeenCalled();
     });
 
@@ -578,7 +591,7 @@ describe('IssueDescription attachments (#701)', () => {
 
     await waitFor(() => expect(field().value).toBe(`Steps\n\n${LINK}\n`));
     expect(upload).toHaveBeenCalledWith({ issueId: ISSUE }, FILE);
-    await user.tab();
+    await leave(user);
     await waitFor(() =>
       expect(mutate).toHaveBeenCalledWith(
         'issue.set_description',

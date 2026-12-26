@@ -178,9 +178,10 @@ export function SavedMarkdown({
     if (!editing) return;
     const element = field.current;
     if (!element) return;
-    element.focus();
+    // A long text stays where the person is reading: the caret at its end would else take the page down there.
+    element.focus({ preventScroll: tall });
     element.setSelectionRange(element.value.length, element.value.length);
-  }, [editing]);
+  }, [editing, tall]);
 
   // After the effect above, so the caret is at the end of the text when they go in.
   useEffect(() => {
@@ -401,7 +402,8 @@ export function SavedMarkdown({
         >
           <MentionMarkdown
             headingLevel={3}
-            className="text-reading text-text-primary"
+            // A table as wide as the column, like a code block.
+            className="text-reading text-text-primary [&_table]:w-full"
             // A tick saves like typing. Not while there is a draft: the field then holds another text than this one.
             onToggleTask={canEdit && !draft ? toggleTask : undefined}
           >

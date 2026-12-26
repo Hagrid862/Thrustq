@@ -222,9 +222,10 @@ export function DocumentBody({ workspace, document }: { workspace: string; docum
           </>
         }
       />
-      <ShellContent>
+      {/* The room the editor's row takes at the foot, so the caret is not scrolled in under it. */}
+      <ShellContent className="scroll-pb-64">
         <div className="mx-auto flex w-full max-w-800 flex-col gap-16 px-16 py-24">
-          <div className={cx('flex', canEdit ? 'px-2' : 'px-8')}>
+          <div className="flex px-8">
             <DocumentIconPicker document={document} canEdit={canEdit} />
           </div>
           <EditableTitle

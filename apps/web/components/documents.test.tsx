@@ -7,6 +7,7 @@ import { StoreProvider, useRow } from '../lib/store/hooks';
 import { ANA, BEN, CAL, OPS, sidebarRows, sidebarStore, TEAM, WORKSPACE } from '../lib/store/sidebar-fixture';
 import { SyncEngineProvider, SyncIdentityProvider } from '../lib/sync/provider';
 import { DocumentBody } from './document-body';
+import { excerpt } from './document-rows';
 import { DocumentsView } from './documents-view';
 import { fakeEngine } from './issue-picker-testing';
 
@@ -56,7 +57,8 @@ function show(ui: React.ReactElement, userId = BEN, data: Parameters<typeof side
 const links = (section: string) =>
   within(screen.getByRole('list', { name: section }))
     .getAllByRole('link')
-    .map((link) => link.textContent);
+    // The title alone: the look at the text beside it is hidden from assistive technology.
+    .map((link) => [...link.querySelectorAll('span:not([aria-hidden])')].map((part) => part.textContent).join(''));
 
 afterEach(cleanup);
 
@@ -84,14 +86,22 @@ describe('the documents page (#710)', () => {
     expect(links('Web documents')).toEqual(['Team notes']);
     expect(screen.queryByText('Handbook')).toBeNull();
     await user.click(screen.getByRole('button', { name: 'New document' }));
-    expect(await screen.findByRole('menuitem', { name: 'Web' })).toBeDefined();
-    expect(screen.queryByRole('menuitem', { name: 'Workspace' })).toBeNull();
+    expect(await screen.findByRole('option', { name: 'Web' })).toBeDefined();
+    expect(screen.queryByRole('option', { name: 'Workspace' })).toBeNull();
   });
 
   it('lists a public team’s documents for a member who is not in it', () => {
     const team = documents.team.map((row) => (row.id === TEAM ? { ...row, access: 'public' as const } : row));
     show(<DocumentsView workspace="acme" />, CAL, { ...documents, team });
     expect(links('Web documents')).toEqual(['Team notes']);
+  });
+});
+
+describe('the look at a document’s text in its row', () => {
+  it('is the first line that says something, without its Markdown', () => {
+    expect(excerpt('## Purpose\n\n- [x] **Ship** the [runbook](https://example.com)')).toBe('Ship the runbook');
+    expect(excerpt('```ts\nconst a = 1;\n```\n| A |\n| - |\n> Small _changes_')).toBe('Small _changes_');
+    expect(excerpt('# Only a heading')).toBe('');
   });
 });
 

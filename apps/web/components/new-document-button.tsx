@@ -9,7 +9,8 @@ import { useQuery } from '../lib/store';
 import { useConnectionGuard } from '../lib/sync/provider';
 import { Button } from './button';
 import { HeaderButton } from './header-button';
-import { DropdownMenu, type MenuItem, type MenuItems } from './menu';
+import { Icon } from './icon';
+import { Picker, type PickerItem, type PickerSection } from './picker';
 import { ProjectGlyph } from './project-icon';
 
 type Props = {
@@ -59,20 +60,39 @@ export function NewDocumentButton({ workspace, places, variant = 'primary', size
   const [only] = open;
   if (open.length === 1 && only) return button(() => canEdit && void make(only));
 
-  const item = (place: PlaceOption): MenuItem => ({
-    id: place.key,
-    label: place.name,
-    // A project wears its own glyph, so it doesn't read as a team.
-    ...(place.projectId
-      ? { leading: <PlaceGlyph projectId={place.projectId} /> }
-      : { icon: place.teamId ? IconUsers : IconBuildingSkyscraper }),
-    disabled: !canEdit,
-    onSelect: () => void make(place),
-  });
-  const items: MenuItems = [
-    { id: 'workspace', items: open.filter((place) => !place.teamId && !place.projectId).map(item) },
-    { id: 'teams', label: 'Teams', items: open.filter((place) => place.teamId).map(item) },
-    { id: 'projects', label: 'Projects', items: open.filter((place) => place.projectId).map(item) },
-  ].filter((section) => section.items.length > 0);
-  return <DropdownMenu label="New document in" align="end" items={items} trigger={button()} />;
+  // A team and its projects stand together, as in the project picker; typing a team's name finds them all.
+  const sections: PickerSection[] = [];
+  let team = '';
+  for (const place of open) {
+    if (!place.projectId) {
+      sections.push({ id: place.key, items: [] });
+      team = place.teamId ? place.name : '';
+    } else if (sections.length === 0) sections.push({ id: place.key, items: [] });
+    const items = sections.at(-1)?.items as PickerItem[];
+    items.push({
+      value: place.key,
+      label: place.name,
+      // A project wears its own glyph, so it doesn't read as a team.
+      leading: place.projectId ? (
+        <PlaceGlyph projectId={place.projectId} />
+      ) : (
+        <Icon as={place.teamId ? IconUsers : IconBuildingSkyscraper} />
+      ),
+      keywords: team ? [team] : undefined,
+      disabled: !canEdit,
+    });
+  }
+  return (
+    <Picker
+      label="New document in"
+      placeholder="Find a team or project…"
+      items={sections}
+      value={null}
+      onValueChange={(key) => {
+        const place = open.find((entry) => entry.key === key);
+        if (place) void make(place);
+      }}
+      trigger={button()}
+    />
+  );
 }

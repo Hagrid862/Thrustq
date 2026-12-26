@@ -717,7 +717,11 @@ export function MarkdownEditor({
         boxed
           ? cx(
               textControlEdge,
-              'has-[textarea:focus-visible]:outline-2 has-[textarea:focus-visible]:-outline-offset-1 has-[textarea:focus-visible]:outline-accent-focus has-[textarea:focus-visible]:outline-solid',
+              // A document's editor is the page itself: the 1 px edge turns teal, and no heavy ring stands round it.
+              // Forced colors keep the ring, as they paint the edge alike.
+              tall
+                ? 'has-[textarea:focus-visible]:border-accent-focus forced-colors:has-[textarea:focus-visible]:outline-2 forced-colors:has-[textarea:focus-visible]:outline-solid'
+                : 'has-[textarea:focus-visible]:outline-2 has-[textarea:focus-visible]:-outline-offset-1 has-[textarea:focus-visible]:outline-accent-focus has-[textarea:focus-visible]:outline-solid',
             )
           : 'gap-8',
         className,
@@ -787,8 +791,8 @@ export function MarkdownEditor({
             boxed || bare
               ? cx(
                   'bg-transparent',
-                  // A long text grows with the page.
-                  tall ? 'overflow-y-hidden' : 'max-h-480 overflow-y-auto',
+                  // A long text grows with the page, and its source is in a monospace face: tables and code keep their shape.
+                  tall ? 'overflow-y-hidden font-mono' : 'max-h-480 overflow-y-auto',
                   // The box draws the ring. A bare field stands like the title above it: the caret says where the focus is,
                   // and forced colors still draw their outline.
                   boxed ? 'px-8 py-8 focus-visible:outline-hidden' : 'rounded-8 px-8 py-4 focus-visible:outline-hidden',
@@ -870,7 +874,13 @@ export function MarkdownEditor({
         </section>
       )}
       {boxed && (
-        <div className="flex flex-wrap items-center gap-8 p-8 pt-0">
+        <div
+          className={cx(
+            'flex flex-wrap items-center gap-8 p-8',
+            // Under a long text the row stays at the foot of the window, so "Done" is always at hand.
+            tall ? 'sticky bottom-0 rounded-b-8 border-t border-border-default bg-surface-field' : 'pt-0',
+          )}
+        >
           {!hideModeSwitch && modeSwitch}
           {/* As tall as the switch beside it, so the row is the same with or without it. */}
           <div className="ml-auto flex min-h-button min-w-0 flex-1 flex-wrap items-center justify-end gap-8">

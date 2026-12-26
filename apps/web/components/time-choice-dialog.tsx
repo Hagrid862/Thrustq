@@ -9,7 +9,7 @@ import { localDay } from '../lib/issue/due-date';
 import { Button } from './button';
 import { DateInput, fieldButtonClass } from './date-picker';
 import { Icon } from './icon';
-import { levelThree, modalMotion, overlayItemClass, scrimClass } from './overlay';
+import { levelThree, modalMotion, scrimClass } from './overlay';
 import { Picker, type PickerItem } from './picker';
 
 export type TimeChoiceDialogProps = {
@@ -87,21 +87,18 @@ function Choices({ onPick, onClose, current }: Pick<TimeChoiceDialogProps, 'onPi
   };
   return (
     <div className="mt-12 flex flex-col gap-4">
-      {/* The rows' padding hangs outside, so their text lines up with the title and the date field. */}
-      <div className="-mx-8 flex flex-col">
+      {/* Each ready time is a filled row at rest, so it reads as something to press. */}
+      <div className="flex flex-col gap-4">
         {timeChoices(now).map((choice) => (
           <button
             key={choice.id}
             type="button"
-            // The picker's row; a real button also shows its ring for the keyboard.
-            className={cx(
-              overlayItemClass,
-              'w-full shrink-0 justify-between gap-12 text-left focus-visible:bg-surface-overlay-hover focus-visible:outline-1 focus-visible:outline-accent-focus focus-visible:-outline-offset-1 focus-visible:outline-solid',
-            )}
+            className="flex h-36 w-full shrink-0 cursor-default select-none items-center justify-between gap-12 rounded-8 bg-surface-chip px-12 text-left text-body text-text-primary outline-none transition-colors duration-(--motion-hover-out) ease-(--motion-hover-easing) hover:bg-surface-chip-button-hover hover:duration-(--motion-hover-in) focus-visible:outline-2 focus-visible:outline-accent-focus focus-visible:-outline-offset-2 focus-visible:outline-solid max-md:h-44"
             onClick={() => pick(choice.at)}
           >
             <span>{choice.label}</span>
-            <span className="text-small text-text-tertiary">{timeLabel(choice.at, now)}</span>
+            {/* Tertiary text would drop under 4.5:1 on the hover fill. */}
+            <span className="text-small text-text-secondary">{timeLabel(choice.at, now)}</span>
           </button>
         ))}
       </div>

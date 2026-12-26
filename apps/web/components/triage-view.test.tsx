@@ -69,10 +69,10 @@ const row = (title: string) => screen.getByRole('link', { name: new RegExp(title
 describe('the triage queue (#708)', () => {
   it('lists what waits, the breached SLA first, without the snoozed until asked', async () => {
     const { user } = setup();
-    expect(titles()).toEqual(['WEB-2Site is down', 'WEB-1Old report']);
+    expect(titles()).toEqual(['WEB-2 Site is down', 'WEB-1 Old report']);
     expect(row('Site is down').textContent).toContain('SLA breached');
     await user.click(screen.getByRole('switch', { name: 'Show snoozed (1)' }));
-    expect(titles()).toEqual(['WEB-2Site is down', 'WEB-1Old report', 'WEB-3Ask again later']);
+    expect(titles()).toEqual(['WEB-2 Site is down', 'WEB-1 Old report', 'WEB-3 Ask again later']);
   });
 
   it('fills in when the team arrives after the first render, as on a new device', () => {
@@ -93,7 +93,7 @@ describe('the triage queue (#708)', () => {
         tx.setStatus('ready');
       });
     });
-    expect(titles()).toEqual(['WEB-2Site is down', 'WEB-1Old report']);
+    expect(titles()).toEqual(['WEB-2 Site is down', 'WEB-1 Old report']);
   });
 
   it('accepts into the backlog', async () => {
@@ -128,7 +128,7 @@ describe('the triage queue (#708)', () => {
   it('leaves out a project the person can’t see, though the copy holds its issue', () => {
     const hidden = { ...triaged(id('d14'), 4, 'zq-private'), project_id: OPS };
     setup([...queue, hidden], BEN);
-    expect(titles()).toEqual(['WEB-2Site is down', 'WEB-1Old report']);
+    expect(titles()).toEqual(['WEB-2 Site is down', 'WEB-1 Old report']);
     expect(document.body.textContent).not.toContain('zq-private');
   });
 

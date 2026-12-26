@@ -3,6 +3,7 @@
 import { hasIssueNumber, type SyncRow } from '@thrustq/shared';
 import Link from 'next/link';
 import { type KeyboardEvent, useState } from 'react';
+import { cx } from '../lib/cx';
 import { timeLabel } from '../lib/inbox/times';
 import { issueKey } from '../lib/issue/issue-key';
 import { useNow } from '../lib/issue/use-now';
@@ -20,18 +21,31 @@ import {
 import { useSyncIdentity, useSyncStatus } from '../lib/sync/provider';
 import { isSnoozed } from '../lib/triage/model';
 import { useFocusAfterRemoval } from '../lib/use-focus-after-removal';
+import { useNoBoard, usePhone } from '../lib/use-phone';
 import { Avatar } from './avatar';
 import { EmptyState } from './empty-state';
+import { IssueGroupHeader } from './issue-group-header';
+import { IssueStatusIcon } from './issue-status-icon';
 import { PriorityIcon } from './priority-icon';
+import { DateDetail } from './row-details';
 import { ShellContent } from './shell-content';
 import { ShellHeader } from './shell-header';
 import { ShellNotFound } from './shell-not-found';
 import { SkeletonList } from './skeleton-list';
 import { SlaBadge } from './sla-badge';
+import { StatusIcon } from './status-icon';
 import { Toggle } from './toggle';
 import { TRIAGE_KEYS, TriageActions } from './triage-actions';
 
-type RowProps = { workspace: string; issue: SyncRow<'issue'>; now: number };
+type RowProps = {
+  workspace: string;
+  issue: SyncRow<'issue'>;
+  now: number;
+  /** The two-line row of a narrow screen. */
+  phone: boolean;
+  /** A touch phone: the actions are behind the row's "…". */
+  touch: boolean;
+};
 
 /** `ArrowDown` / `J` and `ArrowUp` / `K` go along the rows; `1`, `2`, `3` and `H` act on the focused one. */
 function onRowKeys(event: KeyboardEvent<HTMLLIElement>) {
@@ -57,45 +71,110 @@ function onRowKeys(event: KeyboardEvent<HTMLLIElement>) {
   }
 }
 
-function TriageRow({ workspace, issue, now }: RowProps) {
+/**
+ * The row of an issue list (`list/issue-row`): priority, ID, status and title in the same places, two lines on a phone.
+ * What only the queue says follows (the SLA, a snooze's end, who filed it). The actions come over the end of the row
+ * while it is pointed at or has focus, and are behind "…" on a touch phone.
+ */
+function TriageRow({ workspace, issue, now, phone, touch }: RowProps) {
   const project = useRow('project', issue.project_id);
   const creator = useUser(issue.creator_id);
   if (!project) return null;
   const key = issueKey(project.prefix, issue);
-  return (
-    <li
-      data-row={issue.id}
-      onKeyDown={onRowKeys}
-      // A phone draws each issue as its own card, so its buttons are plainly its own.
-      className="group/triage flex flex-wrap items-center gap-x-12 gap-y-8 rounded-8 px-8 focus-within:bg-surface-selected hover:bg-surface-hover max-md:rounded-12 max-md:border max-md:border-transparent max-md:bg-surface-raised max-md:p-12 max-md:shadow-control md:min-h-44"
+  const link = (
+    <Link
+      href={routes.issue(workspace, hasIssueNumber(issue) ? key : issue.id)}
+      className="block min-w-0 flex-1 truncate text-body text-text-primary outline-none after:absolute after:inset-0 after:content-['']"
     >
+      <span className="sr-only">{key} </span>
+      {issue.title}
+    </Link>
+  );
+  const priority = (
+    <span className="flex shrink-0 items-center">
       <PriorityIcon priority={issue.priority} />
-      <Link
-        href={routes.issue(workspace, hasIssueNumber(issue) ? key : issue.id)}
-        className="touch-target flex min-w-0 flex-1 basis-240 items-baseline gap-8 rounded-4 -outline-offset-2 max-md:basis-0"
-      >
-        <span className="shrink-0 text-small text-text-tertiary tabular-nums">{key}</span>
-        <span className="min-w-0 truncate text-body text-text-primary">{issue.title}</span>
-      </Link>
+    </span>
+  );
+  const idCell = (
+    <span aria-hidden className="min-w-col-id shrink-0 whitespace-nowrap text-small text-text-tertiary tabular-nums">
+      {key}
+    </span>
+  );
+  const facts = (
+    <>
       <SlaBadge times={issue} />
       {issue.snoozed_until && isSnoozed(issue, now) && (
         <span className="shrink-0 text-small text-text-tertiary">
           Until {timeLabel(new Date(issue.snoozed_until), new Date(now))}
         </span>
       )}
-      {/* From `md` with a mouse the actions take the creator's place while the row is pointed at or has focus. */}
-      <span className="flex shrink-0 items-center justify-end gap-12 max-md:w-full max-md:justify-start max-md:pl-24 md:pointer-fine:grid md:pointer-fine:justify-items-end md:pointer-fine:*:[grid-area:1/1]">
-        {creator && (
-          <span className="flex items-center gap-6 text-small text-text-tertiary max-md:hidden md:pointer-fine:group-focus-within/triage:invisible md:pointer-fine:group-hover/triage:invisible">
-            <Avatar name={personLabel(creator)} userId={creator.id} size={16} aria-hidden />
-            {personLabel(creator)}
+    </>
+  );
+  const filedBy = creator && (
+    <span className="flex shrink-0 items-center" title={`Created by ${personLabel(creator)}`}>
+      <Avatar name={personLabel(creator)} userId={creator.id} size={phone ? 14 : 18} aria-hidden />
+      <span className="sr-only">Created by {personLabel(creator)}</span>
+    </span>
+  );
+  return (
+    <li
+      data-row={issue.id}
+      onKeyDown={onRowKeys}
+      className={cx(
+        'group/triage relative flex shrink-0 rounded-8 px-16 hover:bg-surface-hover pointer-fine:focus-within:bg-surface-hover',
+        'has-[a:focus-visible]:outline-1 has-[a:focus-visible]:-outline-offset-1 has-[a:focus-visible]:outline-accent-focus has-[a:focus-visible]:outline-solid',
+        !phone && 'h-row items-center gap-12 pl-32',
+        phone && 'flex-col justify-center gap-2',
+        // A narrow window with a mouse has its buttons on a line of their own.
+        phone && (touch ? 'h-56 pr-52' : 'py-8'),
+      )}
+    >
+      {phone ? (
+        <>
+          <span className="flex min-w-0 items-center gap-8">
+            {priority}
+            <IssueStatusIcon issue={issue} />
+            {link}
           </span>
-        )}
-        <TriageActions
-          issueId={issue.id}
-          className="md:pointer-fine:opacity-0 md:pointer-fine:group-focus-within/triage:opacity-100 md:pointer-fine:group-hover/triage:opacity-100"
-        />
-      </span>
+          <span className="flex min-w-0 items-center gap-8 overflow-hidden whitespace-nowrap">
+            <span aria-hidden className="w-16 shrink-0" />
+            <span aria-hidden className="w-14 shrink-0" />
+            {idCell}
+            {filedBy}
+            {facts}
+          </span>
+          <TriageActions
+            issueId={issue.id}
+            menu={touch}
+            className={touch ? 'absolute! top-1/2 right-8 z-10 -translate-y-1/2' : 'relative z-10 pl-44'}
+          />
+        </>
+      ) : (
+        <>
+          {priority}
+          {idCell}
+          <IssueStatusIcon issue={issue} />
+          {link}
+          {facts}
+          {filedBy}
+          <DateDetail
+            at={issue.created_at}
+            label="Created"
+            className="w-col-date shrink-0 whitespace-nowrap text-right text-small text-text-tertiary"
+          />
+          {/* With a mouse they lie over the end of the row while it is pointed at or has focus; on touch they keep a place. */}
+          <TriageActions
+            issueId={issue.id}
+            className={cx(
+              'relative z-10 shrink-0',
+              'pointer-fine:absolute pointer-fine:inset-y-0 pointer-fine:right-8 pointer-fine:flex-nowrap pointer-fine:bg-surface-hover pointer-fine:pl-8',
+              'pointer-fine:pointer-events-none pointer-fine:opacity-0',
+              'pointer-fine:group-hover/triage:pointer-events-auto pointer-fine:group-hover/triage:opacity-100',
+              'pointer-fine:group-focus-within/triage:pointer-events-auto pointer-fine:group-focus-within/triage:opacity-100',
+            )}
+          />
+        </>
+      )}
     </li>
   );
 }
@@ -122,6 +201,8 @@ export function TriageView({ workspace, teamId }: Props) {
   const all = useQuery(`triage:${teamId}:${userId}`, (query) => selectTriageIssues(query, teamId, userId));
   const now = useNow();
   const [showSnoozed, setShowSnoozed] = useState(false);
+  const phone = usePhone();
+  const touch = useNoBoard();
   const snoozed = all.filter((issue) => isSnoozed(issue, now)).length;
   const issues = showSnoozed ? all : all.filter((issue) => !isSnoozed(issue, now));
 
@@ -159,13 +240,6 @@ export function TriageView({ workspace, teamId }: Props) {
             'Triage queue'
           )
         }
-        views={
-          kind === 'list' && (
-            <span className="shrink-0 text-small text-text-tertiary tabular-nums max-md:hidden">
-              {issues.length} {issues.length === 1 ? 'issue' : 'issues'}
-            </span>
-          )
-        }
         actions={
           (snoozed > 0 || showSnoozed) && (
             // A toggle gets no inset from the header, unlike a filled text button.
@@ -181,11 +255,19 @@ export function TriageView({ workspace, teamId }: Props) {
       />
       <ShellContent>
         {kind === 'list' ? (
-          <ul aria-label="Issues in triage" onFocus={rows.onFocus} className="flex flex-col gap-2 p-8 max-md:gap-8">
-            {issues.map((issue) => (
-              <TriageRow key={issue.id} workspace={workspace} issue={issue} now={now} />
-            ))}
-          </ul>
+          <>
+            <IssueGroupHeader
+              name="Triage"
+              icon={<StatusIcon status="triage" />}
+              count={issues.length}
+              inset={!phone}
+            />
+            <ul aria-label="Issues in triage" onFocus={rows.onFocus} className="flex flex-col">
+              {issues.map((issue) => (
+                <TriageRow key={issue.id} workspace={workspace} issue={issue} now={now} phone={phone} touch={touch} />
+              ))}
+            </ul>
+          </>
         ) : kind === 'empty' ? (
           <EmptyState kind="triage" />
         ) : kind === 'offline' ? (

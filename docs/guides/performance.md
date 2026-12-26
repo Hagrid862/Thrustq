@@ -579,6 +579,8 @@ On 2026-12-24 the parity work was paid back and **all four limits were lowered**
 
 On 2026-12-26 `total` was raised from 1140 kB to 1150 kB (1,177,600 B): the redesign of the web app ([#825](https://github.com/Hagrid862/Thrustq/pull/825)) with its accessibility fixes (focus returns to the opener, a refused submit scrolls to its error, shorter headers on narrow screens) took CI's measurement to 1140.5 kB. No dependency was added. `shared`, `route` and `chunk` were left as they were; the issue page is at 573.0 kB of 575.
 
+The same day, with the one-style pass over every page (one date field instead of the browser's, property rows with pickers, stacked phone rows, menus, chips and charts), `total` was raised to 1220 kB (1,249,280 B; measured 1196.8 kB) and `route` to 580 kB (593,920 B; the issue page is at 575.7 kB). No dependency was added; `shared` and `chunk` did not change.
+
 | Change | Effect |
 | --- | --- |
 | `@thrustq/shared` says it has no side effects (`sideEffects: false`), so the build drops the modules a page doesn't use. A module of it that does something on import must be listed there | about 4.5 kB off every first load; `total` grew by about 16 kB, as the chunks split differently |
@@ -591,8 +593,8 @@ Tried and left alone: `experimental.turbopackChunking`. The one setting that low
 | Number | Measured | Budget |
 | --- | --- | --- |
 | `shared` | 168.9 kB (2026-12-24) | 175 kB (179,200 B) |
-| `route` | 568.3 kB (2026-12-24), `/[workspace]/issue/[issue]` | 575 kB (588,800 B) |
-| `total` | 1140.5 kB (2026-12-26, CI) | 1150 kB (1,177,600 B) |
+| `route` | 575.7 kB (2026-12-26), `/[workspace]/issue/[issue]` | 580 kB (593,920 B) |
+| `total` | 1196.8 kB (2026-12-26) | 1220 kB (1,249,280 B) |
 | `chunk` | 72.2 kB (2026-12-24) | 76 kB (77,824 B) |
 
 The routes that sit well under the limit (the sign-in screens load 220 to 261 kB) share it, so a growth on those screens is caught only when it is large. The route limit is one number on purpose; a per-route table can come when a route has a reason for its own limit.

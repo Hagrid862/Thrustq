@@ -15,11 +15,11 @@ export type TextInputType = 'text' | 'search' | 'email' | 'password' | 'url' | '
 /**
  * The edge and fill of every text control: a faint `surface/field` fill on a 1 px `border/input` bottom line, the
  * 3:1 cue of the field. Hover strengthens the line to `text/tertiary` (the fill never changes), error is a
- * `danger/text` edge all round, disabled a `border/default` line. The focus ring replaces the line. Shared with
+ * `danger/text` edge all round, disabled a `border/default` line. The focus ring replaces the line, and is red on a field in error. Shared with
  * every other control that is filled in.
  */
 export const textControlEdge =
-  'rounded-8 border border-transparent border-b-border-input bg-surface-field text-body text-text-primary not-aria-invalid:focus-visible:border-b-transparent not-has-aria-invalid:has-focus-visible:border-b-transparent transition-colors duration-(--motion-hover-out) ease-(--motion-hover-easing) hover:duration-(--motion-hover-in)';
+  'rounded-8 border border-transparent border-b-border-input bg-surface-field text-body text-text-primary not-aria-invalid:focus-visible:border-b-transparent not-has-aria-invalid:has-focus-visible:border-b-transparent aria-invalid:focus-visible:border-transparent aria-invalid:focus-visible:outline-danger-text has-aria-invalid:has-focus-visible:border-transparent has-aria-invalid:has-focus-visible:outline-danger-text transition-colors duration-(--motion-hover-out) ease-(--motion-hover-easing) hover:duration-(--motion-hover-in)';
 
 type Props = Omit<ComponentPropsWithRef<'input'>, 'type' | 'size'> & {
   type?: TextInputType;

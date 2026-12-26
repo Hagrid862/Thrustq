@@ -577,6 +577,8 @@ The build gives the `/dev/*` pages their own copies of code that is split off, s
 
 On 2026-12-24 the parity work was paid back and **all four limits were lowered** ([#774](https://github.com/Hagrid862/Thrustq/issues/774)), to a little above what the build then measured: `shared` 185 to 175 kB, `route` 590 to 575 kB, `total` 1200 to 1140 kB, `chunk` 80 to 76 kB. The room left is 1 to 5 %, not the 10 % of earlier days. The issue page went from 585.5 to 568.3 kB, the other list pages from about 549 to 539 kB, and `total` from 1156.8 to 1121.7 kB. The later figures are with the initiative and document screens of [#814](https://github.com/Hagrid862/Thrustq/pull/814) and [#816](https://github.com/Hagrid862/Thrustq/pull/816) merged in, which the earlier ones are without:
 
+On 2026-12-26 `total` was raised from 1140 kB to 1150 kB (1,177,600 B): the redesign of the web app ([#825](https://github.com/Hagrid862/Thrustq/pull/825)) with its accessibility fixes (focus returns to the opener, a refused submit scrolls to its error, shorter headers on narrow screens) took CI's measurement to 1140.5 kB. No dependency was added. `shared`, `route` and `chunk` were left as they were; the issue page is at 573.0 kB of 575.
+
 | Change | Effect |
 | --- | --- |
 | `@thrustq/shared` says it has no side effects (`sideEffects: false`), so the build drops the modules a page doesn't use. A module of it that does something on import must be listed there | about 4.5 kB off every first load; `total` grew by about 16 kB, as the chunks split differently |
@@ -590,7 +592,7 @@ Tried and left alone: `experimental.turbopackChunking`. The one setting that low
 | --- | --- | --- |
 | `shared` | 168.9 kB (2026-12-24) | 175 kB (179,200 B) |
 | `route` | 568.3 kB (2026-12-24), `/[workspace]/issue/[issue]` | 575 kB (588,800 B) |
-| `total` | 1121.7 kB (2026-12-24) | 1140 kB (1,167,360 B) |
+| `total` | 1140.5 kB (2026-12-26, CI) | 1150 kB (1,177,600 B) |
 | `chunk` | 72.2 kB (2026-12-24) | 76 kB (77,824 B) |
 
 The routes that sit well under the limit (the sign-in screens load 220 to 261 kB) share it, so a growth on those screens is caught only when it is large. The route limit is one number on purpose; a per-route table can come when a route has a reason for its own limit.

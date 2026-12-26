@@ -9,6 +9,7 @@ import {
   type SyncRow,
 } from '@thrustq/shared';
 import { type FormEvent, type RefObject, useRef, useState } from 'react';
+import { coarsePointer } from '../lib/coarse-pointer';
 import { sendLabelChange } from '../lib/labels/actions';
 import { uuid7 } from '../lib/local-db/uuid7';
 import { useConnectionGuard, useSyncEngine } from '../lib/sync/provider';
@@ -160,7 +161,7 @@ export function LabelFormDialog({
         <Field label="Name" error={nameError}>
           <TextInput
             autoComplete="off"
-            autoFocus
+            autoFocus={!coarsePointer()}
             value={name}
             onChange={(event) => {
               setName(event.target.value);

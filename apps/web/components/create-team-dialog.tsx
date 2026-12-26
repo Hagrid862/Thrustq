@@ -3,6 +3,7 @@
 import { Dialog } from '@base-ui/react/dialog';
 import type { TeamAccess } from '@thrustq/shared';
 import { type FormEvent, type RefObject, useEffect, useId, useRef, useState } from 'react';
+import { coarsePointer } from '../lib/coarse-pointer';
 import { selectVisibleTeams, usePrefixHolder, useQuery } from '../lib/store';
 import { useConnectionGuard, useSyncEngine, useSyncIdentity } from '../lib/sync/provider';
 import { useNeedsConnectionText } from '../lib/sync/use-needs-connection-text';
@@ -273,7 +274,7 @@ function CreateTeamForm({
               value={name}
               onChange={(event) => changeName(event.target.value)}
               readOnly={pending}
-              autoFocus
+              autoFocus={!coarsePointer()}
             />
           </Field>
           <Field

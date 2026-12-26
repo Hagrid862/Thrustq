@@ -4,6 +4,7 @@ import { Dialog } from '@base-ui/react/dialog';
 import { IconCheck, IconClockPause, IconCopy, IconX } from '@tabler/icons-react';
 import { hasIssueNumber } from '@thrustq/shared';
 import { type FormEvent, useCallback, useState } from 'react';
+import { coarsePointer } from '../lib/coarse-pointer';
 import { cx } from '../lib/cx';
 import { issueKey } from '../lib/issue/issue-key';
 import { useIssueEditing } from '../lib/issue/use-archived';
@@ -191,7 +192,7 @@ function DeclineDialog({
           <form noValidate onSubmit={submit} className="mt-16 flex flex-col gap-16">
             <Field label="Reason (optional)">
               <Textarea
-                autoFocus
+                autoFocus={!coarsePointer()}
                 autoComplete="off"
                 value={reason}
                 onChange={(event) => setReason(event.target.value)}

@@ -4,6 +4,7 @@ import { Dialog } from '@base-ui/react/dialog';
 import { IconCheck, IconCopy } from '@tabler/icons-react';
 import type { Webhook, WebhookEvent, WebhookFormat, WebhookWithSecret } from '@thrustq/shared';
 import { type FormEvent, type RefObject, useEffect, useRef, useState } from 'react';
+import { coarsePointer } from '../lib/coarse-pointer';
 import { cx } from '../lib/cx';
 import { copyText } from '../lib/invitation/invite';
 import { useTeams } from '../lib/store';
@@ -300,7 +301,7 @@ function WebhookForm({
             maxLength={2048}
             autoComplete="off"
             spellCheck={false}
-            autoFocus
+            autoFocus={!coarsePointer()}
             readOnly={busy}
             onChange={(event) => {
               setUrl(event.target.value);

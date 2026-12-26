@@ -4,6 +4,7 @@ import { Dialog } from '@base-ui/react/dialog';
 import { IconLink } from '@tabler/icons-react';
 import { INVITATION_MAX_EMAILS, type WorkspaceRole } from '@thrustq/shared';
 import { type FormEvent, type RefObject, useEffect, useId, useRef, useState } from 'react';
+import { coarsePointer } from '../lib/coarse-pointer';
 import { notifyInvitationsChanged } from '../lib/invitation/changes';
 import {
   copyText,
@@ -301,7 +302,7 @@ function InviteForm({
               value={text}
               onChange={(event) => change(event.target.value)}
               readOnly={sending}
-              autoFocus
+              autoFocus={!coarsePointer()}
             />
           </Field>
           <div className="flex flex-col gap-6">

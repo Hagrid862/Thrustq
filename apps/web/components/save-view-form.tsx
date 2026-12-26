@@ -1,6 +1,7 @@
 'use client';
 
 import { type FormEvent, useRef, useState } from 'react';
+import { coarsePointer } from '../lib/coarse-pointer';
 import { viewNameMessage } from '../lib/saved-views/model';
 import { Button } from './button';
 import { Field } from './field';
@@ -77,7 +78,7 @@ export function SaveViewForm({
             setError(undefined);
           }}
           readOnly={pending}
-          autoFocus
+          autoFocus={!coarsePointer()}
         />
       </Field>
       <div className="flex justify-end gap-8">

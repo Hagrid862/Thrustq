@@ -5,6 +5,7 @@ import { IconCalendar, IconUser } from '@tabler/icons-react';
 import { type InitiativeStatus, nameSchema } from '@thrustq/shared';
 import { type FormEvent, type RefObject, useEffect, useRef, useState } from 'react';
 import { dueLabel } from '../lib/board/format-due';
+import { coarsePointer } from '../lib/coarse-pointer';
 import { initiativeFailureText } from '../lib/initiative/initiative-mutations';
 import { INITIATIVE_STATUSES, initiativeStatusNames, initiativeStatusShapes } from '../lib/initiative/status';
 import { uuid7 } from '../lib/local-db/uuid7';
@@ -170,7 +171,7 @@ function Form({
                 setError(undefined);
               }}
               readOnly={pending}
-              autoFocus
+              autoFocus={!coarsePointer()}
             />
           </Field>
           <div className="flex flex-wrap items-center gap-8">

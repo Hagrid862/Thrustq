@@ -3,6 +3,7 @@
 import { Dialog } from '@base-ui/react/dialog';
 import { IconUsers } from '@tabler/icons-react';
 import { type FormEvent, type ReactNode, type RefObject, useEffect, useId, useRef, useState } from 'react';
+import { coarsePointer } from '../lib/coarse-pointer';
 import { type CreateProjectOutcome, createProject, type ProjectAccess } from '../lib/project/create-project';
 import { useSelfOnList } from '../lib/project/use-self-on-list';
 import { personLabel, usePrefixHolder, useTeamMembers, useTeams } from '../lib/store';
@@ -351,7 +352,7 @@ function CreateProjectForm({
               value={name}
               onChange={(event) => changeName(event.target.value)}
               readOnly={pending}
-              autoFocus
+              autoFocus={!coarsePointer()}
             />
           </Field>
           <Field

@@ -15,6 +15,7 @@ import {
   TEMPLATE_SUB_ISSUE_LIMIT,
 } from '@thrustq/shared';
 import { type FormEvent, type ReactNode, type RefObject, useId, useMemo, useRef, useState } from 'react';
+import { coarsePointer } from '../lib/coarse-pointer';
 import { assigneeAfterMove } from '../lib/issue/create-issue';
 import { estimateName } from '../lib/issue/estimate';
 import { pickedLabels } from '../lib/issue/label-groups';
@@ -215,7 +216,7 @@ export function TemplateDialog({ template, places, onClose, returnFocus }: Props
               <Field label="Template name" error={problems.name}>
                 <TextInput
                   autoComplete="off"
-                  autoFocus
+                  autoFocus={!coarsePointer()}
                   value={form.name}
                   onChange={(event) => set({ name: event.target.value })}
                 />

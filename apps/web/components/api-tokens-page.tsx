@@ -19,6 +19,7 @@ import {
   scopeLabel,
   troubleText,
 } from '../lib/api-token/tokens';
+import { coarsePointer } from '../lib/coarse-pointer';
 import { cx } from '../lib/cx';
 import { copyText } from '../lib/invitation/invite';
 import { toast } from '../lib/toast';
@@ -315,7 +316,7 @@ function CreateForm({
               value={name}
               maxLength={80}
               autoComplete="off"
-              autoFocus
+              autoFocus={!coarsePointer()}
               readOnly={busy}
               onChange={(event) => {
                 setName(event.target.value);

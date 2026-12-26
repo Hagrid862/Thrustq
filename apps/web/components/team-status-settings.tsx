@@ -15,6 +15,7 @@ import {
   workflowStatusSchema,
 } from '@thrustq/shared';
 import { type FormEvent, type RefObject, useId, useRef, useState } from 'react';
+import { coarsePointer } from '../lib/coarse-pointer';
 import { uuid7 } from '../lib/local-db/uuid7';
 import { sendStatusChange } from '../lib/status/settings';
 import { useTeamStatuses } from '../lib/status/use-statuses';
@@ -331,7 +332,7 @@ function StatusFormDialog({ teamId, target, onClose }: { teamId: string; target:
             <Field label="Name" error={error}>
               <TextInput
                 autoComplete="off"
-                autoFocus
+                autoFocus={!coarsePointer()}
                 value={name}
                 onChange={(event) => {
                   setName(event.target.value);

@@ -10,7 +10,6 @@ import {
 } from '@tabler/icons-react';
 import Link from 'next/link';
 import { cx } from '../lib/cx';
-import { deadEndAction } from './auth-failure';
 import { Button, buttonBase, buttonTones } from './button';
 import { EmptyGlyph } from './empty-glyph';
 
@@ -51,9 +50,13 @@ const copy: Record<Props['kind'], { title: string; body: string }> = {
   'app-updated': { title: 'Thrustq was updated', body: 'Reload the page to continue.' },
 };
 
+/** The one way on: a button of the app's size, as an empty state's, with a 36 px target on a phone. */
+const action = 'h-button px-12 max-md:min-h-36';
+
 /**
  * `error/page` (components.md, #39), centered in whatever holds it: the content card for `not-found`,
  * the whole window for `app-error` (see `AppError`) and the three states of the local copy (`LocalCopyGate`).
+ * It is built like an empty state: the same glyph, type sizes and button.
  *
  * `not-found` is also what someone without access sees, so private projects don't leak. Never add
  * "Access denied", an error code or the thing's name.
@@ -64,33 +67,33 @@ export function ErrorPage(props: Props) {
   return (
     <div
       className={cx(
-        'mx-auto flex w-full max-w-408 flex-col items-center gap-24 px-24 py-48 text-center',
+        'mx-auto flex w-full max-w-408 flex-col items-center gap-16 px-24 py-48 text-center',
         props.className,
       )}
     >
       <EmptyGlyph icon={icons[props.kind]} />
-      <div className="flex flex-col gap-8">
-        <h1 className="text-issue-title text-text-primary">{title}</h1>
-        <p className="text-balance text-reading text-text-secondary">{body}</p>
+      <div className="flex flex-col gap-4 text-balance">
+        <h1 className="text-body-medium text-text-primary">{title}</h1>
+        <p className="text-body text-text-tertiary">{body}</p>
       </div>
       {props.kind === 'not-found' && (
         // It navigates, so it is a link that looks like the primary button.
-        <Link href={props.myIssuesHref ?? '/'} className={cx(buttonBase, deadEndAction, buttonTones.primary.enabled)}>
+        <Link href={props.myIssuesHref ?? '/'} className={cx(buttonBase, action, buttonTones.primary.enabled)}>
           Go to My issues
         </Link>
       )}
       {props.kind === 'link-expired' && (
-        <Button variant="primary" className={deadEndAction} onClick={props.onSendNewLink}>
+        <Button variant="primary" className={action} onClick={props.onSendNewLink}>
           Send a new link
         </Button>
       )}
       {(props.kind === 'app-error' || props.kind === 'copy-deleted' || props.kind === 'app-updated') && (
-        <Button variant="primary" className={deadEndAction} onClick={props.onReload}>
+        <Button variant="primary" className={action} onClick={props.onReload}>
           Reload
         </Button>
       )}
       {props.kind === 'copy-unavailable' && (
-        <Button variant="primary" className={deadEndAction} onClick={props.onRetry}>
+        <Button variant="primary" className={action} onClick={props.onRetry}>
           Try again
         </Button>
       )}

@@ -111,7 +111,7 @@ export function SignInConfirm({ confirm = confirmWithToken, navigate = replace }
       );
     case 'invite-only':
       return (
-        <AuthFailure icon={IconLock}>
+        <AuthFailure icon={IconLock} footnote={false}>
           <AuthHeading focusOnMount body="Ask someone to invite you, then sign in with the address they invited.">
             Thrustq is invite-only for now
           </AuthHeading>

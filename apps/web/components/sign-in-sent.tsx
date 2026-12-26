@@ -7,6 +7,7 @@ import { requestSignIn, signInErrorMessage } from '../lib/auth/sign-in-request';
 import { cx } from '../lib/cx';
 import { invitationTokenFor } from '../lib/invitation/pending';
 import { AuthHeading } from './auth-heading';
+import { authLink } from './auth-link';
 import { Button } from './button';
 import { SignInCodeForm } from './sign-in-code-form';
 
@@ -143,7 +144,7 @@ export function SignInSent({
             onClick={resend}
             aria-disabled={waiting || resending}
             // The wait is information, so the one control keeps a readable colour while it cannot be pressed.
-            className={cx('max-lg:h-44', waiting && 'text-text-tertiary!')}
+            className={cx(authLink, waiting && 'text-text-tertiary! no-underline')}
           >
             {resending ? (
               'Sending…'
@@ -153,7 +154,7 @@ export function SignInSent({
               'Resend link'
             )}
           </Button>
-          <Button variant="text" onClick={onChangeEmail} className="max-lg:h-44">
+          <Button variant="text" onClick={onChangeEmail} className={authLink}>
             Use a different email
           </Button>
         </div>

@@ -21,7 +21,12 @@ export function AuthHeading({ children, body, focusOnMount = false, bodyId }: Pr
 
   return (
     <div className="flex flex-col gap-8">
-      <h1 ref={heading} tabIndex={-1} className="text-issue-title text-text-primary focus-visible:outline-none">
+      <h1
+        ref={heading}
+        tabIndex={-1}
+        // A long title breaks into even lines, not one with a single word under it.
+        className="text-balance text-issue-title text-text-primary focus-visible:outline-none"
+      >
         {children}
       </h1>
       {body && (

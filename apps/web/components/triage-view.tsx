@@ -73,8 +73,8 @@ function onRowKeys(event: KeyboardEvent<HTMLLIElement>) {
 
 /**
  * The row of an issue list (`list/issue-row`): priority, ID, status and title in the same places, two lines on a phone.
- * What only the queue says follows (the SLA, a snooze's end, who filed it). The actions come over the end of the row
- * while it is pointed at or has focus, and are behind "…" on a touch phone.
+ * What only the queue says follows (the SLA, a snooze's end, who filed it). The actions have their own place before
+ * that, filled while the row is pointed at or has focus, and are behind "…" on a touch phone.
  */
 function TriageRow({ workspace, issue, now, phone, touch }: RowProps) {
   const project = useRow('project', issue.project_id);
@@ -156,22 +156,24 @@ function TriageRow({ workspace, issue, now, phone, touch }: RowProps) {
           <IssueStatusIcon issue={issue} />
           {link}
           {facts}
+          {/* A place of their own before the row's data, which they never cover. With a mouse it opens while the row is
+              pointed at or has focus (the title gives up the room), and takes none before that, so a narrow window keeps
+              its titles. The buttons stay in the tab order. On touch they are always there. */}
+          <TriageActions
+            issueId={issue.id}
+            className={cx(
+              'relative z-10 shrink-0 flex-nowrap',
+              // `-ml-12` takes back the row's gap while the place is closed.
+              'pointer-fine:pointer-events-none pointer-fine:-ml-12 pointer-fine:w-0 pointer-fine:overflow-hidden pointer-fine:opacity-0',
+              'pointer-fine:group-hover/triage:pointer-events-auto pointer-fine:group-hover/triage:ml-0 pointer-fine:group-hover/triage:w-auto pointer-fine:group-hover/triage:overflow-visible pointer-fine:group-hover/triage:opacity-100',
+              'pointer-fine:group-focus-within/triage:pointer-events-auto pointer-fine:group-focus-within/triage:ml-0 pointer-fine:group-focus-within/triage:w-auto pointer-fine:group-focus-within/triage:overflow-visible pointer-fine:group-focus-within/triage:opacity-100',
+            )}
+          />
           {filedBy}
           <DateDetail
             at={issue.created_at}
             label="Created"
             className="w-col-date shrink-0 whitespace-nowrap text-right text-small text-text-tertiary"
-          />
-          {/* With a mouse they lie over the end of the row while it is pointed at or has focus; on touch they keep a place. */}
-          <TriageActions
-            issueId={issue.id}
-            className={cx(
-              'relative z-10 shrink-0',
-              'pointer-fine:absolute pointer-fine:inset-y-0 pointer-fine:right-8 pointer-fine:flex-nowrap pointer-fine:bg-surface-hover pointer-fine:pl-8',
-              'pointer-fine:pointer-events-none pointer-fine:opacity-0',
-              'pointer-fine:group-hover/triage:pointer-events-auto pointer-fine:group-hover/triage:opacity-100',
-              'pointer-fine:group-focus-within/triage:pointer-events-auto pointer-fine:group-focus-within/triage:opacity-100',
-            )}
           />
         </>
       )}

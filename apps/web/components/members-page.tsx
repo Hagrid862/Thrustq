@@ -31,14 +31,20 @@ import { SkeletonList } from './skeleton-list';
 type Removal = { userId: string; returnFocus: RefObject<HTMLElement | null> };
 
 /** "Invite" in the header, for owners and admins: the same dialog as the sidebar's "Invite people". */
-function InviteButton({ place = 'header' }: { place?: 'header' | 'empty' }) {
+function InviteButton({ place = 'header' }: { place?: 'header' | 'banner' }) {
   const scope = useInviteScope();
   const [open, setOpen] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
   const Invite = place === 'header' ? HeaderButton : Button;
   return (
     <>
-      <Invite variant="primary" ref={button} icon={IconPlus} aria-haspopup="dialog" onClick={() => setOpen(true)}>
+      <Invite
+        variant={place === 'header' ? 'primary' : 'secondary'}
+        ref={button}
+        icon={IconPlus}
+        aria-haspopup="dialog"
+        onClick={() => setOpen(true)}
+      >
         {place === 'header' ? 'Invite' : 'Invite people'}
       </Invite>
       <LazyInviteDialog open={open} onOpenChange={setOpen} scope={scope} returnFocus={button} />
@@ -231,7 +237,7 @@ export function MembersPage() {
                   sentence="It's only you so far"
                   hint="Invite the people you work with."
                 >
-                  <InviteButton place="empty" />
+                  <InviteButton place="banner" />
                 </EmptyBody>
               )}
             </>

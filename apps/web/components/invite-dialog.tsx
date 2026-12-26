@@ -211,7 +211,13 @@ function InviteForm({
         } else
           left.push({ key: result.email, text: `${result.email}: couldn’t add them to the ${scope.kind}. Try again.` });
       } else {
-        left.push({ key: result.email, text: `${result.email}: ${emailProblem(result, scope) ?? 'Not invited'}` });
+        left.push({
+          key: result.email,
+          text:
+            result.status === 'invalid_email'
+              ? `“${result.email}” is not an email address`
+              : `${result.email}: ${emailProblem(result, scope) ?? 'Not invited'}`,
+        });
       }
     }
     running.current = false;

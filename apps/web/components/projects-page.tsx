@@ -109,12 +109,13 @@ export function ProjectsPage({ workspace }: { workspace: string }) {
     leads: [...leads].map(([id, name]) => ({ id, name: name ?? 'Someone' })).sort(byName),
   };
   const canCreate = manages && allTeams.length > 0;
-  const createButton = (place: 'header' | 'empty') => {
+  const createButton = (place: 'header' | 'empty' | 'banner') => {
     const Create = place === 'header' ? HeaderButton : Button;
     return (
       <Create
         ref={place === 'header' ? newProject : undefined}
-        variant="primary"
+        // The header's is the page's one primary button while the table is there.
+        variant={place === 'banner' ? 'secondary' : 'primary'}
         icon={IconPlus}
         aria-haspopup="dialog"
         aria-disabled={online ? undefined : true}
@@ -221,7 +222,7 @@ export function ProjectsPage({ workspace }: { workspace: string }) {
                 hint="A project holds a team's issues for one goal."
                 className="mt-12"
               >
-                {createButton('empty')}
+                {createButton('banner')}
               </EmptyBody>
             )}
         </div>

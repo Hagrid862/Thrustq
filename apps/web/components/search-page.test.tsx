@@ -74,12 +74,14 @@ describe('the search page', () => {
     await waitFor(() => expect(window.location.search).toBe('?status=in_progress'));
   });
 
-  it('says nothing was found, and the filter bar is the way out of the filters', async () => {
+  it('says nothing was found, and offers to clear the filters there and in the bar', async () => {
     const user = open('?status=canceled');
-    expect(screen.getByText('No issues match these filters.')).toBeTruthy();
+    expect(screen.getByText('No issues match these filters')).toBeTruthy();
     await user.type(field(), 'zzz');
-    expect(screen.getByText('Nothing found for “zzz”.')).toBeTruthy();
-    await user.click(screen.getByRole('button', { name: 'Clear filters' }));
+    expect(screen.getByText('Nothing found for “zzz”')).toBeTruthy();
+    const clear = screen.getAllByRole('button', { name: 'Clear filters' });
+    expect(clear).toHaveLength(2);
+    await user.click(clear[1] as HTMLElement);
     expect(screen.queryByRole('button', { name: 'Clear filters' })).toBeNull();
   });
 
@@ -91,7 +93,7 @@ describe('the search page', () => {
         <SearchPage workspace="acme" />
       </ListProviders>,
     );
-    expect(screen.queryByText('Nothing found for “zzz”.')).toBeNull();
+    expect(screen.queryByText('Nothing found for “zzz”')).toBeNull();
   });
 
   it('walks from the field to the results and back with the arrows', async () => {

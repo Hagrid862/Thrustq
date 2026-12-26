@@ -71,6 +71,12 @@ function InboxList({ workspace, ids, sections, onSnooze, onSelectedChange }: Lis
   const phone = usePhone();
   const items = useMemo(() => withHeadings(ids, sections), [ids, sections]);
   const layout = useMemo(() => itemLayout(items, phone ? PHONE_ROW_HEIGHT : ROW_HEIGHT), [items, phone]);
+  // How many each date group holds, said beside its name as on an issue list's group header.
+  const counts = useMemo(() => {
+    const byName = new Map<InboxSection, number>();
+    for (const section of sections) byName.set(section, (byName.get(section) ?? 0) + 1);
+    return byName;
+  }, [sections]);
   const { ref, range } = useWindowedRange<HTMLDivElement>(layout);
   const columns = useMemo(() => [ids], [ids]);
 
@@ -153,12 +159,13 @@ function InboxList({ workspace, ids, sections, onSnooze, onSelectedChange }: Lis
             actions={rowActions}
           />
         ) : (
-          <h2
+          <div
             key={`heading:${item.heading}`}
-            className="m-0 flex h-32 items-center rounded-8 bg-surface-group-header px-16 text-body-medium text-text-primary md:pl-32"
+            className="flex h-32 items-center gap-8 rounded-8 bg-surface-group-header px-16 md:pl-32"
           >
-            {item.heading}
-          </h2>
+            <h2 className="m-0 text-body-medium text-text-primary">{item.heading}</h2>
+            <span className="text-small text-text-tertiary tabular-nums">{counts.get(item.heading)}</span>
+          </div>
         ),
       );
     }

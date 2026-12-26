@@ -80,17 +80,26 @@ export function SettingsMemberRow({
   const named = Boolean(user.name?.trim());
 
   return (
-    <li data-row={user.id} className="flex h-44 items-center gap-12 rounded-8 px-8 hover:bg-surface-hover">
+    <li
+      data-row={user.id}
+      className="flex h-44 items-center gap-12 rounded-8 px-8 hover:bg-surface-hover max-md:h-auto max-md:py-8"
+    >
       <Avatar name={name} userId={user.id} size={18} />
-      {/* A phone has no room for both on one line: the address goes under the name. */}
+      {/* A phone has no room for both on one line: the address goes under the name, and the role under both, as on the
+          workspace's Members page. */}
       <div className="flex min-w-0 flex-1 items-baseline gap-8 max-md:flex-wrap max-md:gap-y-0">
-        <span className="min-w-0 truncate text-body text-text-primary">{name}</span>
+        <span className="min-w-0 truncate text-body text-text-primary max-md:whitespace-normal max-md:wrap-anywhere">
+          {name}
+        </span>
         {isYou && <span className="shrink-0 text-small text-text-tertiary">(you)</span>}
         {named && (
-          <span className="min-w-0 truncate text-small text-text-tertiary max-md:basis-full">{user.email}</span>
+          <span className="min-w-0 truncate text-small text-text-tertiary max-md:basis-full max-md:whitespace-normal max-md:wrap-anywhere">
+            {user.email}
+          </span>
         )}
+        <span className="shrink-0 text-small text-text-secondary md:hidden">{roleLabel[role]}</span>
       </div>
-      <span className="shrink-0 text-small text-text-secondary">{roleLabel[role]}</span>
+      <span className="shrink-0 text-small text-text-secondary max-md:hidden">{roleLabel[role]}</span>
       <DropdownMenu
         label={`Actions for ${name}`}
         align="end"

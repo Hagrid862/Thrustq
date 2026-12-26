@@ -1,6 +1,6 @@
 'use client';
 
-import { IconFileText } from '@tabler/icons-react';
+import { IconCalendarEvent, IconFileText } from '@tabler/icons-react';
 import Link from 'next/link';
 import { useMemo } from 'react';
 import { useDisplayOptions } from '../lib/display/use-display-options';
@@ -10,7 +10,7 @@ import { teamViewState } from '../lib/list/view-state';
 import { useProjectLayout } from '../lib/project/layout-preference';
 import { routes } from '../lib/routes';
 import { TEAM_FILTER_FIELDS } from '../lib/saved-views/model';
-import { useScopeIssueCount, useScopeMatchCount, useStoreStatus, useTeamOfPerson } from '../lib/store';
+import { useCyclesOf, useScopeIssueCount, useScopeMatchCount, useStoreStatus, useTeamOfPerson } from '../lib/store';
 import { useSyncIdentity, useSyncStatus } from '../lib/sync/provider';
 import { useNoBoard } from '../lib/use-phone';
 import { useCreateIssue } from './create-issue-provider';
@@ -50,6 +50,9 @@ export function TeamView({ workspace, teamId }: Props) {
   const sync = useSyncStatus();
   const createIssue = useCreateIssue();
   const team = useTeamOfPerson(teamId, identity?.userId);
+  // Cycles turned on, or past ones left from when they were: the sidebar lists only the first.
+  const cycles = useCyclesOf(team ? teamId : null);
+  const hasCycles = team !== undefined && (team.cycles_enabled || cycles.length > 0);
   const userId = identity?.userId;
   const scope = useMemo(() => ({ teamId, viewerId: userId }), [teamId, userId]);
   const issueCount = useScopeIssueCount(scope);
@@ -105,13 +108,23 @@ export function TeamView({ workspace, teamId }: Props) {
         layoutSwitch={<ProjectViews layout={layout} onLayoutChange={setLayout} />}
         actions={
           <>
+            {hasCycles && (
+              <Link
+                href={routes.cycles(workspace, teamId)}
+                // An icon where the words would take the title's room: a phone, and a header narrowed by a panel.
+                className={`${headerLink} gap-6 max-md:size-44 max-md:justify-center max-md:p-0`}
+              >
+                <Icon as={IconCalendarEvent} />
+                <span className="max-lg:sr-only">Cycles</span>
+              </Link>
+            )}
             {/* The team's and its projects' documents (#710). Phones reach them from the sidebar. */}
             <Link
               href={`${routes.documents(workspace)}?team=${teamId}`}
               className={`${headerLink} gap-6 max-md:hidden`}
             >
               <Icon as={IconFileText} />
-              Documents
+              <span className="max-lg:sr-only">Documents</span>
             </Link>
             <ListActions
               projectId={triage}

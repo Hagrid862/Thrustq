@@ -180,7 +180,7 @@ describe('InviteDialog', () => {
       await waitFor(() => expect(emails().value).toBe('nope\nb@example.test'));
       expect(onOpenChange).not.toHaveBeenCalled();
       expect(toast).toHaveBeenCalledWith('Invitation sent to a@example.test');
-      expect(screen.getByText('nope: Invalid email')).toBeDefined();
+      expect(screen.getByText('“nope” is not an email address')).toBeDefined();
       expect(screen.getByText('b@example.test: Already in this team')).toBeDefined();
       expect(emails().getAttribute('aria-invalid')).toBe('true');
       expect(document.activeElement).toBe(emails());

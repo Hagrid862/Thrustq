@@ -1,5 +1,6 @@
 'use client';
 
+import { IconArchiveOff } from '@tabler/icons-react';
 import { useState } from 'react';
 import { cx } from '../lib/cx';
 import { issueKey } from '../lib/issue/issue-key';
@@ -74,20 +75,12 @@ function ArchivedRow({ issueId, workspace }: { issueId: string; workspace: strin
       issue={issue}
       note={`Archived ${listDate(issue.archived_at)}`}
       href={routes.issue(workspace, key)}
-      action={
-        <Button
-          variant="secondary"
-          size="small"
-          className="max-md:h-36 max-md:px-12"
-          aria-label={`Unarchive ${key}`}
-          aria-disabled={canEdit ? undefined : true}
-          onClick={() => {
-            if (canEdit) void mutate('issue.unarchive', { issue_id: issueId }, `${key} unarchived`);
-          }}
-        >
-          Unarchive
-        </Button>
-      }
+      action={{
+        label: 'Unarchive',
+        icon: IconArchiveOff,
+        disabled: !canEdit,
+        run: () => void mutate('issue.unarchive', { issue_id: issueId }, `${key} unarchived`),
+      }}
     />
   );
 }

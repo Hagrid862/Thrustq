@@ -1,6 +1,6 @@
 'use client';
 
-import { IconClockHour4, IconFilterOff, IconSearch, IconSearchOff, IconX } from '@tabler/icons-react';
+import { IconClockHour4, IconFilterOff, IconPlus, IconSearch, IconSearchOff, IconX } from '@tabler/icons-react';
 import { hasIssueNumber } from '@thrustq/shared';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
@@ -27,6 +27,7 @@ import { useQuery, useStoreStatus } from '../lib/store';
 import { useSyncIdentity, useSyncStatus } from '../lib/sync/provider';
 import { usePhone } from '../lib/use-phone';
 import { Button } from './button';
+import { useCreateIssue } from './create-issue-provider';
 import { DocumentGlyph } from './document-glyph';
 import { EmptyBody } from './empty-state';
 import { FilterBar } from './filter-bar';
@@ -329,6 +330,7 @@ export function SearchPage({ workspace }: { workspace: string }) {
   const sync = useSyncStatus();
   const filterState = useIssueFilters();
   const panel = useFiltersPanel();
+  const createIssue = useCreateIssue();
   const [text, setText, writeAddress] = useSearchText();
   const phone = usePhone();
   const input = useRef<HTMLInputElement>(null);
@@ -417,7 +419,8 @@ export function SearchPage({ workspace }: { workspace: string }) {
         {/* A column that fills the card, so an empty state sits in its middle as on the other pages. */}
         {/* biome-ignore lint/a11y/noStaticElementInteractions: the arrows move focus between the controls inside. */}
         <div onKeyDown={onKeyDown} className="flex flex-1 flex-col">
-          <div className="px-16 py-8">
+          {/* As wide as a form field, from where the results' own text starts: a line-long field reads as a header. */}
+          <div className="max-w-640 px-16 py-8">
             <TextInput
               ref={input}
               type="search"
@@ -458,10 +461,18 @@ export function SearchPage({ workspace }: { workspace: string }) {
                 ) : nothing ? (
                   <EmptyBody
                     icon={filterState.active ? IconFilterOff : IconSearchOff}
-                    sentence={text.trim() ? `Nothing found for “${text.trim()}”.` : 'No issues match these filters.'}
+                    sentence={text.trim() ? `Nothing found for “${text.trim()}”` : 'No issues match these filters'}
                     hint={filterState.active ? 'Change the filters, or clear them.' : 'Try other words.'}
                     className="flex-1"
-                  />
+                  >
+                    {filterState.active ? (
+                      <Button onClick={filterState.clear}>Clear filters</Button>
+                    ) : (
+                      <Button icon={IconPlus} onClick={() => createIssue.open()}>
+                        Create issue
+                      </Button>
+                    )}
+                  </EmptyBody>
                 ) : (
                   <>
                     {projects.length > 0 && (

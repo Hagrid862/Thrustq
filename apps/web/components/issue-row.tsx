@@ -77,7 +77,7 @@ const LIST_PROPERTIES = visibleProperties(DEFAULT_DISPLAY_OPTIONS, {
  * labels and assignee are buttons above it that open their picker (F8, #109). It reads its own issue, so a change to
  * one issue re-renders one row.
  *
- * In My issues a new assignment (F16, D24) has a 6 px dot in the left padding (after the title on a phone). The row is the keyboard selection's item (accessibility.md): focusable on its own, with the one roving tab stop, so
+ * In My issues a new assignment (F16, D24) has a 6 px dot in the left padding. The row is the keyboard selection's item (accessibility.md): focusable on its own, with the one roving tab stop, so
  * a screen reader announces it as a whole; the link and the cells are out of the tab order and `Enter`, `S`, `P`, `A`, `L`
  * and `I` act on the row. The keyboard's row has a 1 px `accent/focus` inner outline, not the focus ring; a row marked for
  * bulk edit is `surface/marked` with its checkbox checked.
@@ -145,13 +145,14 @@ export const IssueRow = memo(function IssueRow({
     <span className="min-w-col-id shrink-0 whitespace-nowrap text-small text-text-tertiary tabular-nums">{key}</span>
   );
   const dot = isNew && (
-    // `New` (components.md): 6 px, `accent/text`. Desktop: centred in the left gutter, under the checkbox's place.
+    // `New` (components.md): 6 px, `accent/text`, in the left padding: under the checkbox's place on a wide window,
+    // beside the first line on a phone, as the Inbox's unread dot.
     <span
       aria-hidden
       data-new-assignment=""
       className={cx(
-        'pointer-events-none size-6 shrink-0 rounded-full bg-accent-text forced-colors:bg-[CanvasText]',
-        !phone && 'absolute top-1/2 -translate-y-1/2',
+        'pointer-events-none absolute size-6 rounded-full bg-accent-text forced-colors:bg-[CanvasText]',
+        phone ? 'top-16 left-5' : 'top-1/2 -translate-y-1/2',
         !phone && (onCheck ? 'left-13 group-focus-within/row:hidden group-hover/row:hidden' : 'left-5'),
         !phone && onCheck && (marked ? 'hidden' : 'group-data-marking/marks:hidden'),
       )}
@@ -190,7 +191,7 @@ export const IssueRow = memo(function IssueRow({
           )}
         />
       )}
-      {!phone && dot}
+      {dot}
       {phone ? (
         <>
           <span className="flex min-w-0 items-center gap-8">
@@ -198,7 +199,6 @@ export const IssueRow = memo(function IssueRow({
             {statusCell}
             {link}
             {blocked && <BlockedMark />}
-            {dot}
           </span>
           <span className="flex min-w-0 items-center gap-8">
             {/* The second line starts under the title: the widths of the priority and status icons above it. */}

@@ -42,7 +42,7 @@ const OPERATORS = [
 ] as const;
 
 /**
- * `filter/section` (components.md, #24): the collapsible category of the filters panel. A 30 px header (`radius/6`,
+ * `filter/section` (components.md, #24): the collapsible category of the filters panel. A 32 px header (`radius/8`,
  * `type/body-medium`): name, the `badge/count` of selected values (only above zero and only while collapsed, where the
  * ticked boxes aren't in view) and a chevron, down when open, right when collapsed. The header is a button with
  * `aria-expanded` (`Enter` or `Space`); the options are checkboxes (`Space`) in `picker/item` rows, the box drawn at rest,
@@ -65,7 +65,8 @@ export function FilterSection({
   const bodyId = useId();
   const hasLeading = options.some((option) => option.leading);
   return (
-    <section className="flex flex-col">
+    // A line between sections, as between the groups of a menu.
+    <section className="flex flex-col border-b border-border-default pb-4">
       <h3 className="m-0 text-body">
         <button
           ref={headerRef}
@@ -73,7 +74,7 @@ export function FilterSection({
           aria-expanded={!collapsed}
           aria-controls={bodyId}
           onClick={onToggleCollapsed}
-          className="flex h-30 w-full items-center gap-8 rounded-8 px-8 text-left text-body-medium text-text-primary outline-offset-0 transition-colors duration-(--motion-hover-out) ease-(--motion-hover-easing) hover:bg-surface-hover hover:duration-(--motion-hover-in) focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent-focus max-md:h-44"
+          className="flex h-32 w-full items-center gap-8 rounded-8 px-8 text-left text-body-medium text-text-primary outline-offset-0 transition-colors duration-(--motion-hover-out) ease-(--motion-hover-easing) hover:bg-surface-hover hover:duration-(--motion-hover-in) focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent-focus max-md:h-44"
         >
           <span className="min-w-0 flex-1 truncate">{name}</span>
           {collapsed && <CountBadge count={count} label="selected" />}
@@ -88,7 +89,7 @@ export function FilterSection({
         </button>
       </h3>
       {!collapsed && (
-        <fieldset id={bodyId} className="m-0 flex min-w-0 flex-col border-0 p-0 pb-4">
+        <fieldset id={bodyId} className="m-0 flex min-w-0 flex-col border-0 p-0">
           <legend className="sr-only">{name}</legend>
           {operator && onOperatorChange && (
             // "is" or "is not" for the values below: native radios, so the arrow keys move and choose.
@@ -97,13 +98,13 @@ export function FilterSection({
               options={OPERATORS}
               value={operator}
               onValueChange={onOperatorChange}
-              className="mx-8 mt-2 mb-4 self-start"
+              className="mx-8 mb-4 *:flex-1"
             />
           )}
           {options.map((option) => (
             <label
               key={option.value}
-              className="relative flex h-30 cursor-default select-none items-center gap-8 rounded-8 px-8 text-body text-text-primary transition-colors duration-(--motion-hover-out) ease-(--motion-hover-easing) hover:bg-surface-hover hover:duration-(--motion-hover-in) has-focus-visible:outline-2 has-focus-visible:-outline-offset-2 has-focus-visible:outline-accent-focus max-md:h-44"
+              className="relative flex h-32 shrink-0 cursor-default select-none items-center gap-8 rounded-8 px-8 text-body text-text-primary transition-colors duration-(--motion-hover-out) ease-(--motion-hover-easing) hover:bg-surface-hover hover:duration-(--motion-hover-in) has-focus-visible:outline-2 has-focus-visible:-outline-offset-2 has-focus-visible:outline-accent-focus max-md:h-44"
             >
               {/* The box shows at rest, so a row reads as something to tick and not as a legend. */}
               <span className="grid size-16 shrink-0 place-items-center">

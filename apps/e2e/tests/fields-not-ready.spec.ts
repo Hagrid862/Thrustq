@@ -82,6 +82,8 @@ test('the line of a field that is not ready never makes the next press miss', as
   await expect(title).toBeEditable();
   await expect(notAdded).toBeVisible();
   await expect(title).toHaveValue('Fix the login page');
+  // A phone's properties are closed behind one row.
+  await page.getByRole('button', { name: /^Properties/ }).click(press);
   await page.getByRole('button', { name: 'Priority: No priority' }).click(press);
   await expect(page.getByRole('dialog', { name: 'Change priority' })).toBeVisible();
 });

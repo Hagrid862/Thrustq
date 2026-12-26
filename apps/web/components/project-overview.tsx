@@ -200,7 +200,14 @@ function Properties({ project, readOnly }: { project: SyncRow<'project'>; readOn
       <h2 id="project-properties-heading" className="sr-only">
         Properties
       </h2>
-      <PropertyList>
+      <PropertyList
+        summary={
+          <>
+            {health && <HealthBadge health={health} />}
+            <span className="truncate tabular-nums">{progressText(progress)}</span>
+          </>
+        }
+      >
         <PropertyRow name="Health">
           <ValueText>
             {health ? <HealthBadge health={health} /> : <span className="text-text-tertiary">No updates</span>}

@@ -35,7 +35,8 @@ function ActivityEntry({ line }: { line: ActivityLine }) {
   const { automatic } = line;
 
   return (
-    <div className="flex items-start gap-12 rounded-8 px-8 py-6">
+    // Inset as a comment's avatar is inside its card (1 px edge, 4 and 8), so the faces stand in one column.
+    <div className="flex items-start gap-12 rounded-8 border-x border-transparent px-12 py-6">
       <span className="flex h-20 shrink-0 items-center">
         {/* The name is in the sentence next to it. */}
         {automatic ? (

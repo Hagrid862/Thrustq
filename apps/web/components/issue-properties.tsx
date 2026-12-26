@@ -1,6 +1,6 @@
 'use client';
 
-import { IconCalendar, IconFlag, IconRefresh, IconTriangle, IconUser } from '@tabler/icons-react';
+import { IconCalendar, IconFlag, IconRefresh, IconTag, IconTriangle, IconUser } from '@tabler/icons-react';
 import { cycleLabel, type SyncRow } from '@thrustq/shared';
 import { Fragment, useEffect, useRef, useState } from 'react';
 import { madeRecentChange } from '../lib/announce';
@@ -54,12 +54,15 @@ type Props = {
  * Labels, Estimate, Project, Cycle, Milestone and Due date are buttons that open their picker under the row, by mouse
  * and by `S`, `P`, `A`, `L`, `⇧D` (and `I`, which assigns to you at once); Created by is plain text.
  *
- * Below 1024 px the list sits under the title in one column (the page's grid); on a phone it is a wrap of chips. A
- * change to any value is announced politely, by you or by a pull (accessibility.md).
+ * Below 1024 px the list sits under the title in one column (the page's grid); on a phone it is closed behind a
+ * "Properties" row with the status, priority and assignee. A change to any value is announced politely, by you or by a pull (accessibility.md).
  */
 export function IssueProperties({ issue, className }: Props) {
   const status = useIssueStatus(issue);
   const [open, setOpen] = useState<PickerName | null>(null);
+  // A phone's closed list opens for a picker's key too, and stays open: the picker hangs on its row.
+  const [listOpen, setListOpen] = useState(false);
+  if (open !== null && !listOpen) setListOpen(true);
   const { canEdit, mutate } = useIssueEditing(issue.id);
   const myId = useSyncIdentity()?.userId;
   const viewers = useProjectViewers(issue.project_id);
@@ -99,7 +102,7 @@ export function IssueProperties({ issue, className }: Props) {
       <h2 id="issue-properties-heading" className="sr-only">
         Properties
       </h2>
-      <PropertyList>
+      <PropertyList open={listOpen} onOpenChange={setListOpen} summary={<Summary issue={issue} />}>
         <PropertyRow name="Status">
           <StatusPicker
             issueId={issue.id}
@@ -158,6 +161,33 @@ export function IssueProperties({ issue, className }: Props) {
   );
 }
 
+/** The status, priority and assignee on a phone's closed "Properties" row. */
+function Summary({ issue }: { issue: SyncRow<'issue'> }) {
+  const status = useIssueStatus(issue);
+  const user = useUser(issue.assignee_id);
+  const name = user ? personLabel(user) : null;
+  return (
+    <>
+      <span className="flex shrink-0 items-center gap-6">
+        <IssueStatusIcon issue={issue} />
+        {status.name}
+      </span>
+      {issue.priority !== 'none' && (
+        <span className="flex shrink-0 items-center">
+          <PriorityIcon priority={issue.priority} />
+          <span className="sr-only">{priorityNames[issue.priority]} priority</span>
+        </span>
+      )}
+      {user && name && (
+        <span className="flex min-w-0 items-center gap-6">
+          <Avatar aria-hidden name={name} userId={user.id} size={16} />
+          <span className="truncate">{name}</span>
+        </span>
+      )}
+    </>
+  );
+}
+
 function AssigneeButton({ assigneeId, ...rest }: { assigneeId: string | null }) {
   const user = useUser(assigneeId);
   const name = user ? personLabel(user) : null;
@@ -175,7 +205,10 @@ function LabelsButton({ issueId, ...rest }: { issueId: string }) {
   return (
     <ValueButton name="Labels" text={text} muted={labels.length === 0} shortcut="issue.add-labels" {...rest}>
       {labels.length === 0 ? (
-        'No labels'
+        <>
+          <Icon as={IconTag} className="shrink-0 text-text-secondary" />
+          No labels
+        </>
       ) : (
         <span className="flex flex-wrap gap-4 py-4">
           {/* The space keeps the names apart in the text: "Bug UI", not "BugUI", which the button's name has (WCAG 2.5.3). */}

@@ -452,7 +452,14 @@ function Properties({
       <h2 id="initiative-properties-heading" className="sr-only">
         Properties
       </h2>
-      <PropertyList>
+      <PropertyList
+        summary={
+          <>
+            {health && <HealthBadge health={health} />}
+            <span className="truncate tabular-nums">{progressText(progress)}</span>
+          </>
+        }
+      >
         <PropertyRow name="Health">
           <ValueText>
             {health ? <HealthBadge health={health} /> : <span className="text-text-tertiary">No updates</span>}

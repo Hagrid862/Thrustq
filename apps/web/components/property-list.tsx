@@ -5,12 +5,16 @@
  * that opens a picker. The issue page, a project's overview and an initiative's page share it.
  *
  * The name has a column of its own at every width. The rows are 32 px, 36 on a phone, in one card: beside the page's
- * text from 1024 px, above it below that.
+ * text from 1024 px, above it below that. On a phone the card is one "Properties" row, a summary of the values, that
+ * opens the list, so the description is on the first screen.
  */
-import type { ButtonHTMLAttributes, ReactNode } from 'react';
+import { IconChevronDown } from '@tabler/icons-react';
+import { type ButtonHTMLAttributes, type ReactNode, useId, useState } from 'react';
 import { cx } from '../lib/cx';
 import type { ShortcutId } from '../lib/shortcuts/definitions';
 import { useAriaKeyShortcuts } from '../lib/shortcuts/hooks';
+import { usePhone } from '../lib/use-phone';
+import { Icon } from './icon';
 
 /** The card the list sits in: above the page's text, and beside it from 1024 px (issue, overview, initiative). */
 export const propertyCardClass =
@@ -26,8 +30,44 @@ export const detailGridClass =
 /** One block of the main column. */
 export const detailColumnClass = 'lg:col-start-1 lg:w-full';
 
-export function PropertyList({ children, className }: { children: ReactNode; className?: string }) {
-  return <dl className={cx('flex flex-col gap-2', className)}>{children}</dl>;
+type PropertyListProps = {
+  children: ReactNode;
+  className?: string;
+  /** What the closed "Properties" row of a phone says: a few values, on one line. */
+  summary?: ReactNode;
+  /** Whether a phone shows the list. Leave out to let the row keep it. */
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+};
+
+export function PropertyList({ children, className, summary, open: openProp, onOpenChange }: PropertyListProps) {
+  const phone = usePhone();
+  const [openState, setOpenState] = useState(false);
+  const open = openProp ?? openState;
+  const id = useId();
+  return (
+    <>
+      {phone && (
+        <button
+          type="button"
+          aria-expanded={open}
+          aria-controls={id}
+          onClick={() => {
+            setOpenState(!open);
+            onOpenChange?.(!open);
+          }}
+          className="flex min-h-36 w-full min-w-0 cursor-pointer items-center gap-8 rounded-8 pr-8 text-left text-body text-text-primary -outline-offset-2 hover:bg-surface-chip-hover"
+        >
+          <span className="shrink-0 pl-8 text-small-medium text-text-secondary">Properties</span>
+          <span className="flex min-w-0 flex-1 items-center gap-12 overflow-hidden pl-8">{!open && summary}</span>
+          <Icon as={IconChevronDown} className={cx('shrink-0 text-text-secondary', open && 'rotate-180')} />
+        </button>
+      )}
+      <dl id={id} hidden={phone && !open} className={cx('flex flex-col gap-2 [&[hidden]]:hidden', className)}>
+        {children}
+      </dl>
+    </>
+  );
 }
 
 const rowClass = 'flex min-h-menu-item items-center gap-8 max-md:min-h-36';

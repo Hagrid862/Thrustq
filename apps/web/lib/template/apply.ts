@@ -141,8 +141,8 @@ export function templateNote(query: Query, from: Draft, to: Draft): string {
   const name = query.row('project', to.projectId)?.name ?? 'the project';
   const assignee = to.assigneeId === null && from.assigneeId ? query.row('user', from.assigneeId) : undefined;
   return [
-    assignee ? `${personLabel(assignee)} was unassigned: they can't see ${name}.` : '',
-    from.estimate !== null && to.estimate === null ? `The estimate was removed: ${name} doesn't offer it.` : '',
+    assignee ? `${personLabel(assignee)} was unassigned: they can’t see ${name}.` : '',
+    from.estimate !== null && to.estimate === null ? `The estimate was removed: ${name} doesn’t offer it.` : '',
     from.cycleId && to.cycleId === null ? `The cycle was removed: it belongs to another team than ${name}.` : '',
     from.milestoneId && to.milestoneId === null ? 'The milestone was removed: it is in another project.' : '',
     from.parentId && to.parentId === null ? 'The parent was removed: it is in another project.' : '',

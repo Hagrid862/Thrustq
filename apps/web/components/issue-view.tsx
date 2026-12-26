@@ -114,7 +114,8 @@ function IssuePage({ workspace, issue }: { workspace: string; issue: SyncRow<'is
           </nav>
         }
       />
-      <ShellContent>
+      {/* The room the composer's row takes under its text, so the row is in view while typing at the foot. */}
+      <ShellContent className="scroll-pb-64">
         <div className={grid}>
           <div className={cx('flex flex-col gap-16', mainColumn)}>
             <IssueHeaderRow issueId={issue.id} issueKey={key} workspace={workspace} />

@@ -363,7 +363,7 @@ describe('CreateIssueDialog', () => {
     await user.click(chip(/^Project:/));
     await user.click(screen.getByRole('option', { name: 'Ops' }));
     expect(chip('Assignee: Unassigned')).toBeTruthy();
-    expect(within(dialog()).getByRole('status').textContent).toBe("Ben was unassigned: they can't see Ops.");
+    expect(within(dialog()).getByRole('status').textContent).toBe('Ben was unassigned: they can’t see Ops.');
   });
 
   it('closes an untouched form on Esc without asking', async () => {

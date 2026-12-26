@@ -280,10 +280,10 @@ export function CreateIssueDialog({ open, onOpenChange, initial, restored, onOpe
     const nextScale = query.row('team', query.row('project', next.id)?.team_id ?? '')?.estimate_scale ?? 'none';
     const estimate = draft.estimate !== null && isEstimateOnScale(nextScale, draft.estimate) ? draft.estimate : null;
     const notes = [
-      estimate === draft.estimate ? '' : `The estimate was removed: ${next.name} doesn't offer it.`,
+      estimate === draft.estimate ? '' : `The estimate was removed: ${next.name} doesn’t offer it.`,
       assigneeId === draft.assigneeId || !assignee
         ? ''
-        : `${personLabel(assignee)} was unassigned: they can't see ${next.name}.`,
+        : `${personLabel(assignee)} was unassigned: they can’t see ${next.name}.`,
       cycleGone ? `The cycle was removed: it belongs to another team than ${next.name}.` : '',
       draft.milestoneId === null ? '' : 'The milestone was removed: it is in another project.',
       // A sub-issue is in its parent's project.
@@ -547,7 +547,9 @@ export function CreateIssueDialog({ open, onOpenChange, initial, restored, onOpe
                 <MarkdownEditor
                   // No box of its own, as the title above has none; its text lines up with the title's.
                   bare
-                  className="-mx-8"
+                  // A long text scrolls in its field while the dialog still fits the window: it stands 18 % down on a
+                  // desktop and grows up from the foot of a phone.
+                  className="-mx-8 [&_textarea]:max-h-[clamp(4rem,100dvh-30rem,30rem)] md:[&_textarea]:max-h-[clamp(4rem,82dvh-16rem,30rem)]"
                   attach={attach}
                   filesRef={files}
                   onUploadingChange={(next) => {

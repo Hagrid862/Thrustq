@@ -285,7 +285,8 @@ export function Picker(props: PickerProps) {
       ref={watchList}
       aria-label={label}
       className={cx(
-        'max-h-320 min-h-0 scroll-pt-4 scroll-pb-24 overflow-y-auto empty:hidden',
+        // The separators reach the popup's edges: without the margin and padding the list would scroll 4 px sideways.
+        '-mx-4 max-h-320 min-h-0 scroll-pt-4 scroll-pb-24 overflow-y-auto px-4 empty:hidden',
         moreBelow && '[mask-image:linear-gradient(to_bottom,black_calc(100%-24px),transparent)]',
       )}
     >

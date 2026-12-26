@@ -66,3 +66,107 @@ export function timelineTicks(range: TimelineRange): TimelineTick[] {
   }
   return ticks;
 }
+
+/** Widths in px: a letter of a name (generous), the widest name, and the room between a diamond's centre and its name. */
+const LETTER = 7.5;
+const NAME_MAX = 160;
+const NAME_GAP = 10;
+/** The furthest a name may be moved from its diamond to get past the today line, and still read as its own. */
+const NAME_GAP_MAX = 32;
+const DIAMOND_HALF = 7;
+/** The least room between two milestones of one line, and between a name and the today line. */
+const BETWEEN = 8;
+const BESIDE_TODAY = 4;
+
+export type PlacedMilestone = {
+  id: string;
+  name: string;
+  date: string;
+  /** The line under the bar its diamond is on, from 0. */
+  line: number;
+  /** Where the name stands: beside its diamond, or centred on the line below. */
+  side: 'left' | 'right' | 'below';
+  /** Where the diamond's centre is, and where the name starts, in px from the start of the axis. */
+  at: number;
+  from: number;
+  /** The most its name may take, in px: it is cut there. */
+  width: number;
+};
+
+type Span = [from: number, to: number];
+/** One way of placing a milestone: what it takes of its line and, where the name is below, of the next one. */
+type Place = Pick<PlacedMilestone, 'side' | 'from' | 'width'> & { spans: Span[] };
+
+/**
+ * The places a milestone at `x` could take, best first. None lies on the today line at `now` or leaves the axis, but the
+ * last resort: a name wider than the room there is.
+ */
+function places(x: number, now: number, lane: number, wanted: number): Place[] {
+  const diamond: Span = [x - DIAMOND_HALF, x + DIAMOND_HALF];
+  const fits = ({ from, width }: Place) => from >= 0 && from + width <= lane;
+  const clear = ({ from, width }: Place) => now < from - BESIDE_TODAY || now > from + width + BESIDE_TODAY;
+  const right = (gap: number): Place => ({
+    side: 'right',
+    from: x + gap,
+    width: wanted,
+    spans: [[diamond[0], x + gap + wanted]],
+  });
+  const left = (gap: number): Place => ({
+    side: 'left',
+    from: x - gap - wanted,
+    width: wanted,
+    spans: [[x - gap - wanted, diamond[1]]],
+  });
+  const usable = (each: Place) => fits(each) && clear(each);
+
+  const beside = [right(NAME_GAP), left(NAME_GAP)].filter(usable);
+  if (beside.length > 0) return beside;
+  // A diamond near today: its name starts past the line, a little further off.
+  const gap = Math.abs(now - x) + BESIDE_TODAY + 1;
+  const past = gap <= NAME_GAP_MAX ? [now >= x ? right(gap) : left(gap)].filter(usable) : [];
+  if (past.length > 0) return past;
+  // No room on either side: the name goes under its diamond, moved in from the axis's ends and off the today line.
+  const within = (from: number) => Math.min(Math.max(0, from), Math.max(0, lane - wanted));
+  const under = [x - wanted / 2, x >= now ? now + BESIDE_TODAY + 1 : now - BESIDE_TODAY - 1 - wanted]
+    .map(within)
+    .map((from): Place => ({ side: 'below', from, width: wanted, spans: [diamond, [from, from + wanted]] }))
+    .filter(usable);
+  if (under.length > 0) return under;
+  const width = Math.min(wanted, lane);
+  const from = within(x - width / 2);
+  return [{ side: 'below', from, width, spans: [diamond, [from, from + width]] }];
+}
+
+/**
+ * Where each milestone goes: its diamond on a line under the bar, its name by it. A name never lies on another
+ * milestone or on the today line: it stands right of its diamond, or left where the right has no room or today is in the
+ * way, or under it where neither side will do, and takes a further line when its place is taken. `lane` is the width of
+ * the axis in px. Widths are estimated from the letters, generously, and a name is cut at its estimate, so it can't
+ * reach further than was reckoned.
+ */
+export function placeMilestones(
+  milestones: readonly { id: string; name: string; target_date: string | null }[],
+  range: TimelineRange,
+  lane: number,
+  today: number,
+): { placed: PlacedMilestone[]; lines: number } {
+  const at = (day: number) => (timelinePosition(day + 0.5, range) / 100) * lane;
+  const lines: Span[][] = [];
+  const free = (line: number, [from, to]: Span) =>
+    (lines[line] ?? []).every(([start, end]) => to + BETWEEN <= start || from >= end + BETWEEN);
+  const placed = milestones
+    .flatMap(({ id, name, target_date: date }) => (date ? [{ id, name, date }] : []))
+    .sort((a, b) => a.date.localeCompare(b.date))
+    .map((milestone): PlacedMilestone => {
+      const wanted = Math.min(NAME_MAX, Math.ceil(milestone.name.length * LETTER) + 4);
+      const x = at(dayNumber(milestone.date));
+      const options = places(x, at(today), lane, wanted);
+      const fitsAt = (line: number) => (place: Place) => place.spans.every((span, next) => free(line + next, span));
+      let line = 0;
+      while (!options.some(fitsAt(line))) line += 1;
+      const { side, from, width, spans } = options.find(fitsAt(line)) as Place;
+      for (const [next, span] of spans.entries()) lines[line + next] = [...(lines[line + next] ?? []), span];
+      return { ...milestone, line, side, at: x, from, width };
+    });
+  return { placed, lines: lines.length };
+}

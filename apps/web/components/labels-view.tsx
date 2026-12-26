@@ -81,14 +81,34 @@ export function LabelsView() {
         actions={
           edits && (
             <>
-              <HeaderButton
-                variant="secondary"
+              {/* A phone's header has icons only, and a folder alone said nothing: it is named in a "…" menu there. */}
+              <Button
                 icon={IconFolderPlus}
+                className="max-md:hidden"
                 aria-disabled={online ? undefined : true}
                 onClick={create('new-group')}
               >
                 New group
-              </HeaderButton>
+              </Button>
+              <span className="md:hidden">
+                <DropdownMenu
+                  label="More label actions"
+                  align="end"
+                  items={[
+                    {
+                      id: 'new-group',
+                      label: 'New group',
+                      icon: IconFolderPlus,
+                      disabled: !online,
+                      disabledReason: unavailable,
+                      onSelect: create('new-group'),
+                    },
+                  ]}
+                  trigger={
+                    <IconButton icon={IconDots} label="More label actions" aria-haspopup="menu" className="size-44" />
+                  }
+                />
+              </span>
               <HeaderButton icon={IconPlus} aria-disabled={online ? undefined : true} onClick={create('new-label')}>
                 New label
               </HeaderButton>
@@ -170,7 +190,8 @@ export function LabelsView() {
 const columnsOf = (described: boolean) =>
   cx(
     'grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-x-12',
-    described ? 'md:grid-cols-[240px_80px_minmax(0,1fr)_28px]' : 'md:grid-cols-[minmax(0,1fr)_80px_28px]',
+    // The count stays beside the name; the room left over is after it, not between them.
+    described ? 'md:grid-cols-[240px_80px_minmax(0,1fr)_28px]' : 'md:grid-cols-[240px_minmax(0,1fr)_28px]',
   );
 
 type RowProps = {

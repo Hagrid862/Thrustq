@@ -72,7 +72,7 @@ export function TimelinePage({ workspace }: { workspace: string }) {
       <ShellHeader title={TITLE} views={<InitiativeTabs workspace={workspace} current="timeline" />} />
       <ShellContent>
         {/* No side padding: the group bands and names have their own 16 px, as in the other lists. */}
-        <div className="py-12">
+        <div className="bg-surface-panel py-12">
           {sections.length === 0 ? (
             <EmptyBody
               icon={IconTimeline}

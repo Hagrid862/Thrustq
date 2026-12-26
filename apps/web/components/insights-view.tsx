@@ -4,6 +4,7 @@ import { IconDownload, IconFileTypeCsv, IconPhoto } from '@tabler/icons-react';
 import { hasIssueNumber } from '@thrustq/shared';
 import { useSearchParams } from 'next/navigation';
 import { useCallback } from 'react';
+import { cx } from '../lib/cx';
 import { writeFilters } from '../lib/filters/model';
 import { useFiltersPanel } from '../lib/filters/use-filters-panel';
 import { useIssueFilters } from '../lib/filters/use-issue-filters';
@@ -137,7 +138,8 @@ export function InsightsView({ workspace }: { workspace: string }) {
         }
       />
       <ShellContent className="flex flex-col">
-        <div className="flex flex-wrap items-center gap-8 px-16 py-12 max-md:gap-y-12">
+        {/* A phone has two even columns of choices; wrapped, they made a ragged block. */}
+        <div className="flex flex-wrap items-center gap-8 px-16 py-12 max-md:grid max-md:grid-cols-2 max-md:gap-y-12 max-md:[&>button]:w-full">
           <ChipChoice<Measure>
             label="Measure"
             value={config.measure}
@@ -195,7 +197,15 @@ export function InsightsView({ workspace }: { workspace: string }) {
         {!ready ? (
           <SkeletonList />
         ) : (
-          <section aria-label={title} className="flex flex-1 flex-col gap-16 px-16 py-12">
+          // The title, its actions and the chart are one block: capped together, the actions end where the bars do. With
+          // nothing to count, the empty state has the middle of the page.
+          <section
+            aria-label={title}
+            className={cx(
+              'flex w-full flex-1 flex-col gap-16 px-16 py-12',
+              result.kind !== 'loading' && result.issues > 0 && 'max-w-960',
+            )}
+          >
             <div className="flex flex-wrap items-center justify-between gap-8">
               <h2 className="m-0 text-body-medium text-text-primary">{title}</h2>
               <div className="flex flex-wrap items-center gap-8">

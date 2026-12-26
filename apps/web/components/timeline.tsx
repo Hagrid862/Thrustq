@@ -2,11 +2,13 @@
 
 import type { SyncRow } from '@thrustq/shared';
 import Link from 'next/link';
-import { type CSSProperties, type ReactNode, useEffect, useRef } from 'react';
+import { type CSSProperties, Fragment, type ReactNode, useEffect, useRef, useState } from 'react';
 import { cx } from '../lib/cx';
 import type { TimelineProject } from '../lib/initiative/select';
 import {
   dayNumber,
+  type PlacedMilestone,
+  placeMilestones,
   type TimelineRange,
   timelinePosition,
   timelineRange,
@@ -18,6 +20,7 @@ import { dayLabel } from '../lib/project/format';
 import { useProjectLabel } from '../lib/project/use-project-label';
 import { routes } from '../lib/routes';
 import { usePhone } from '../lib/use-phone';
+import { buttonBase, buttonTones } from './button';
 import { ProjectGlyph } from './project-icon';
 
 /** The projects under one heading: an initiative's, or those in none. */
@@ -31,42 +34,14 @@ const bars: Record<NonNullable<SyncRow<'project'>['color']>, string> = {
   green: 'bg-label-green',
 };
 
-/** A phone's axis, about: the screen without its insets. */
-const PHONE_LANE = 358;
-/** A row's line of the axis, and each further line of milestone names under it. */
+/** A phone's axis, about, until it is measured: the screen without its insets. */
+const PHONE_LANE = 326;
+/** A row without milestones, and each line of milestones under a bar. */
 const LANE = 40;
-const NAME_LINE = 16;
-
-type Placed = { id: string; name: string; date: string; line: number; before: boolean };
-
-/**
- * Where each milestone's name goes: under its diamond, on the first line where it doesn't run into the one before. Near
- * the right end it stands to the left of its diamond. Widths are estimated from the letters, which is near enough for
- * names not to lie on each other.
- */
-function placeNames(
-  milestones: TimelineProject['milestones'],
-  range: TimelineRange,
-  lane: number,
-): { placed: Placed[]; lines: number } {
-  const ends: number[] = [];
-  const placed = milestones
-    .flatMap((milestone) =>
-      milestone.target_date ? [{ id: milestone.id, name: milestone.name, date: milestone.target_date }] : [],
-    )
-    .sort((a, b) => a.date.localeCompare(b.date))
-    .map((milestone) => {
-      const x = (timelinePosition(dayNumber(milestone.date) + 0.5, range) / 100) * lane;
-      const width = Math.min(160, milestone.name.length * 6.5);
-      const before = x + width > lane;
-      const start = before ? x - width : x;
-      let line = ends.findIndex((end) => end + 8 < start);
-      if (line === -1) line = ends.length;
-      ends[line] = before ? x : x + width;
-      return { ...milestone, line, before };
-    });
-  return { placed, lines: ends.length };
-}
+const MILESTONE_LINE = 20;
+/** Where the bar and the first line of milestones lie in a row that has milestones. */
+const BAR = 18;
+const FIRST_MILESTONE = 38;
 
 /**
  * The width of the names' column and the least width of one mark of the axis. A phone has neither: each name stands
@@ -95,10 +70,26 @@ export function Timeline({ workspace, sections }: { workspace: string; sections:
   // Under group bands the names start 16 px in, as their labels do; else only the focus ring needs its 4 px.
   const grouped = sections.some((section) => section.heading);
   const inset = grouped ? 'md:pl-16 max-md:pl-16' : 'pl-4 max-md:pl-16';
-  // A phone's axis is as wide as the screen: month names without their year, and only as many as have room.
+  // A phone's axis is as wide as the screen: only as many month names as have room, the year on the first and each
+  // January while there are few.
   const nameEvery = Math.ceil(axis.ticks.length / 12);
+  const withYear = axis.ticks.length <= 6;
+  const shortName = (label: string, first: boolean) => {
+    const [month, year = ''] = label.split(' ');
+    return withYear && (first || month === 'Jan') ? `${month} ’${year.slice(2)}` : month;
+  };
+  // Milestones are placed by the axis's own width, so their names can't meet on a window of any size.
   const phone = usePhone();
-  const lane = phone ? PHONE_LANE : Math.max(700, axis.ticks.length * TICK);
+  const axisBox = useRef<HTMLDivElement>(null);
+  const [measured, setMeasured] = useState(0);
+  const lane = measured || (phone ? PHONE_LANE : Math.max(700, axis.ticks.length * TICK));
+  useEffect(() => {
+    const box = axisBox.current;
+    if (!box || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(() => setMeasured(box.clientWidth));
+    observer.observe(box);
+    return () => observer.disconnect();
+  }, []);
   const region = useRef<HTMLElement>(null);
 
   // A long axis opens with today in sight, a third of the way in.
@@ -114,15 +105,22 @@ export function Timeline({ workspace, sections }: { workspace: string; sections:
 
   return (
     // Keyboard users scroll it too: a region that scrolls takes focus (accessibility.md).
-    // biome-ignore lint/a11y/noNoninteractiveTabindex: see above
-    <section ref={region} aria-label="Timeline" tabIndex={0} className="relative overflow-x-auto outline-offset-2">
+    // The names' column and the milestones' names cover what passes under them with the colour of whatever the
+    // timeline stands on, a page or a card: `bg-inherit` hands it down from here.
+    <section
+      ref={region}
+      aria-label="Timeline"
+      // biome-ignore lint/a11y/noNoninteractiveTabindex: see above
+      tabIndex={0}
+      className="relative overflow-x-auto bg-inherit outline-offset-2"
+    >
       <div
-        className="md:min-w-(--timeline-width)"
+        className="bg-inherit md:min-w-(--timeline-width)"
         style={{ '--timeline-width': `${NAMES + axis.ticks.length * TICK}px` } as CSSProperties}
       >
-        <div aria-hidden className="flex h-44 border-border-default border-b">
-          <div className="sticky left-0 z-10 shrink-0 bg-surface-panel max-md:hidden" style={{ width: NAMES }} />
-          <div className="relative flex-1 max-md:mx-16">
+        <div aria-hidden className="flex h-44 border-border-default border-b bg-inherit">
+          <div className="sticky left-0 z-10 shrink-0 bg-inherit max-md:hidden" style={{ width: NAMES }} />
+          <div ref={axisBox} className="relative flex-1 max-md:mx-16">
             {axis.ticks.map((tick, index) => (
               <span
                 key={tick.day}
@@ -133,7 +131,7 @@ export function Timeline({ workspace, sections }: { workspace: string; sections:
                 style={{ left: `${timelinePosition(tick.day, range)}%` }}
               >
                 <span className="max-md:hidden">{tick.label}</span>
-                <span className="md:hidden">{tick.label.split(' ')[0]}</span>
+                <span className="md:hidden">{shortName(tick.label, index === 0)}</span>
               </span>
             ))}
             <span
@@ -145,9 +143,9 @@ export function Timeline({ workspace, sections }: { workspace: string; sections:
           </div>
         </div>
         {sections.map((section) => (
-          <div key={section.key}>
+          <div key={section.key} className="bg-inherit">
             {section.heading}
-            <ul>
+            <ul className="bg-inherit">
               {section.projects.map((entry) => (
                 <Row key={entry.project.id} workspace={workspace} axis={axis} inset={inset} lane={lane} {...entry} />
               ))}
@@ -166,6 +164,27 @@ function datesSentence({ start_date: start, target_date: end }: SyncRow<'project
   return 'Unscheduled';
 }
 
+/**
+ * A name's place. Beside its diamond it is tied to the diamond, so the estimate of its width leaves no hole between
+ * them; below, it is centred where it was reckoned. 2 px of the room beside a diamond are the name's own padding.
+ */
+function nameAt({ side, at, from, width, line }: PlacedMilestone, lane: number): CSSProperties {
+  const top = FIRST_MILESTONE + line * MILESTONE_LINE;
+  if (side === 'below') return { top: top + MILESTONE_LINE, left: `${((from + width / 2) / lane) * 100}%` };
+  const diamond = (at / lane) * 100;
+  return side === 'right'
+    ? { top, left: `calc(${diamond}% + ${from - at - 2}px)` }
+    : { top, right: `calc(${100 - diamond}% + ${at - from - width - 2}px)` };
+}
+
+/** "Set dates" of an unscheduled project: a link drawn as the small secondary button, as other row actions are. */
+const setDates = cx(
+  'touch-target',
+  buttonBase,
+  buttonTones.secondary.enabled,
+  'h-button-sm px-8 max-md:min-h-36 max-md:px-12',
+);
+
 function Row({
   workspace,
   project,
@@ -183,49 +202,45 @@ function Row({
   const single = !project.start_date || !project.target_date;
   // A project with nothing to draw takes one line.
   const bare = !from && !milestones.some((milestone) => milestone.target_date);
-  const names = placeNames(milestones, range, lane);
+  const marks = placeMilestones(milestones, range, lane, axis.today);
   const undated = milestones.filter((milestone) => !milestone.target_date);
-  // The bar and the diamonds lie on one line, the middle of a row without milestones, the names under it.
-  const middle = LANE / 2;
+  // Without milestones the bar is in the middle of its row; with them it is on top, and they have their lines under it.
+  const barAt = marks.lines > 0 ? BAR : '50%';
   return (
-    <li className="flex min-h-40 border-border-default border-b max-md:flex-col">
+    <li className="flex min-h-40 border-border-default border-b bg-inherit max-md:flex-col">
       <div
         className={cx(
-          'sticky left-0 z-10 flex shrink-0 flex-col justify-center gap-2 bg-surface-panel py-8 pr-12 md:w-(--names) max-md:pb-4',
-          bare && 'max-md:pb-8',
+          'sticky left-0 z-10 flex shrink-0 flex-col justify-center gap-2 bg-inherit pr-12 md:w-(--names)',
+          bare ? 'py-4' : 'py-8 max-md:pb-4',
           inset,
         )}
         style={{ '--names': `${NAMES}px` } as CSSProperties}
       >
-        <Link
-          href={routes.projectOverview(workspace, project.prefix)}
-          // The ring inside a box 4 px wider than the text: the scroll box would cut one drawn outside.
-          className="touch-target -mx-4 flex items-center gap-8 rounded-4 px-4 text-body text-text-primary -outline-offset-2"
-        >
-          <ProjectGlyph project={project} />
-          <span className="truncate">{label}</span>
-        </Link>
-        <span className="text-small text-text-tertiary">
-          {from ? (
-            datesSentence(project)
-          ) : (
-            // Where the dates are set: an empty lane says nothing about that by itself.
-            <>
-              <span>{datesSentence(project)}</span>
-              {' · '}
-              <Link
-                href={routes.projectOverview(workspace, project.prefix)}
-                aria-label={`Set dates for ${label}`}
-                className="touch-target rounded-4 text-accent-text underline underline-offset-2"
-              >
-                Set dates
-              </Link>
-            </>
+        <div className={cx('flex items-center gap-8', !from && 'min-h-24 max-md:min-h-36')}>
+          <Link
+            href={routes.projectOverview(workspace, project.prefix)}
+            // The ring inside a box 4 px wider than the text: the scroll box would cut one drawn outside.
+            className="touch-target -mx-4 flex min-w-0 flex-1 items-center gap-8 rounded-4 px-4 text-body text-text-primary -outline-offset-2"
+          >
+            <ProjectGlyph project={project} />
+            <span className="truncate">{label}</span>
+          </Link>
+          {/* Where the dates are set: an empty lane says nothing about that by itself. */}
+          {!from && (
+            <Link
+              href={routes.projectOverview(workspace, project.prefix)}
+              aria-label={`Set dates for ${label}`}
+              className={setDates}
+            >
+              Set dates
+            </Link>
           )}
-        </span>
+        </div>
+        {/* A row with nothing to draw keeps to one line; its button says what is missing. */}
+        <span className={bare ? 'sr-only' : 'text-small text-text-tertiary'}>{datesSentence(project)}</span>
         {milestones.length > 0 && (
           <>
-            {/* The names stand under their diamonds; one without a date has none, so it is named here. */}
+            {/* The names stand beside their diamonds; one without a date has none, so it is named here. */}
             {undated.length > 0 && (
               <span aria-hidden className="truncate text-small text-text-secondary">
                 No date: {undated.map((milestone) => milestone.name).join(', ')}
@@ -239,8 +254,8 @@ function Row({
       </div>
       <div
         aria-hidden
-        className={cx('relative flex-1 max-md:mx-16 max-md:flex-none', bare && 'max-md:hidden')}
-        style={{ minHeight: LANE + names.lines * NAME_LINE }}
+        className={cx('relative flex-1 bg-inherit max-md:mx-16 max-md:flex-none', bare && 'max-md:hidden')}
+        style={{ minHeight: marks.lines > 0 ? FIRST_MILESTONE - 6 + marks.lines * MILESTONE_LINE : LANE }}
       >
         {axis.ticks.map((tick) => (
           <span
@@ -261,7 +276,7 @@ function Row({
               single && 'w-12',
             )}
             style={{
-              top: middle,
+              top: barAt,
               left: at(dayNumber(from)),
               // The target day is the last day of the bar, not the first one after it.
               ...(!single && {
@@ -270,33 +285,30 @@ function Row({
             }}
           />
         )}
-        {milestones.map(
-          (milestone) =>
-            milestone.target_date && (
+        {marks.placed.map((milestone) => {
+          const x = at(dayNumber(milestone.date) + 0.5);
+          const top = FIRST_MILESTONE + milestone.line * MILESTONE_LINE;
+          return (
+            <Fragment key={milestone.id}>
               <span
-                key={milestone.id}
                 data-mark="milestone"
-                title={`${milestone.name}, ${dayLabel(milestone.target_date)}`}
-                className="absolute size-12 -translate-1/2 rotate-45 border border-text-primary bg-surface-panel"
-                style={{ top: middle, left: at(dayNumber(milestone.target_date) + 0.5) }}
+                title={`${milestone.name}, ${dayLabel(milestone.date)}`}
+                className={cx('absolute size-8 -translate-1/2 rotate-45 forced-color-adjust-none', color)}
+                style={{ top, left: x }}
               />
-            ),
-        )}
-        {names.placed.map((milestone) => (
-          <span
-            key={milestone.id}
-            className={cx(
-              'absolute max-w-160 truncate whitespace-nowrap text-small text-text-secondary',
-              milestone.before && '-translate-x-full',
-            )}
-            style={{
-              top: middle + 8 + milestone.line * NAME_LINE,
-              left: at(dayNumber(milestone.date) + 0.5),
-            }}
-          >
-            {milestone.name}
-          </span>
-        ))}
+              {/* On the surface's own colour, so a month's line stops short of it. */}
+              <span
+                className={cx(
+                  'absolute -translate-y-1/2 truncate whitespace-nowrap bg-inherit px-2 text-small text-text-secondary',
+                  milestone.side === 'below' && '-translate-x-1/2',
+                )}
+                style={{ maxWidth: milestone.width, ...nameAt(milestone, lane) }}
+              >
+                {milestone.name}
+              </span>
+            </Fragment>
+          );
+        })}
       </div>
     </li>
   );

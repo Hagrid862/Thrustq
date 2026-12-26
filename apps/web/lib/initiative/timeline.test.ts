@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { dayNumber, timelinePosition, timelineRange, timelineTicks } from './timeline';
+import { dayNumber, placeMilestones, timelinePosition, timelineRange, timelineTicks } from './timeline';
 
 // #709: the time axis of the timeline.
 
@@ -44,5 +44,45 @@ describe('timeline', () => {
 
   it('keeps the marks few for a date typed wrong', () => {
     expect(timelineTicks(timelineRange(['9999-01-01'], '2026-12-24')).length).toBeLessThan(30);
+  });
+
+  it('places milestones so that no name meets another milestone or the today line', () => {
+    const range = timelineRange(['2026-11-01', '2027-02-28'], '2026-12-26');
+    const today = dayNumber('2026-12-26');
+    const milestones = [
+      { id: 'c', name: 'Polish', target_date: '2027-02-18' },
+      { id: 'a', name: 'Private beta', target_date: '2026-12-20' },
+      { id: 'b', name: 'Public launch', target_date: '2027-01-24' },
+      { id: 'd', name: 'Docs', target_date: '2027-01-25' },
+      { id: 'e', name: 'Some day', target_date: null },
+    ];
+    for (const lane of [290, 326, 940]) {
+      const x = (date: string) => (timelinePosition(dayNumber(date) + 0.5, range) / 100) * lane;
+      const now = x('2026-12-26');
+      const { placed, lines } = placeMilestones(milestones, range, lane, today);
+      expect(placed.map((each) => each.id)).toEqual(['a', 'b', 'd', 'c']);
+      // Every mark and name as a box on its line.
+      const boxes = placed.flatMap((each) => [
+        { line: each.line, from: x(each.date) - 7, to: x(each.date) + 7, of: each.id },
+        {
+          line: each.side === 'below' ? each.line + 1 : each.line,
+          from: each.from,
+          to: each.from + each.width,
+          of: each.id,
+        },
+      ]);
+      for (const each of placed) {
+        expect(each.from).toBeGreaterThanOrEqual(0);
+        expect(each.from + each.width).toBeLessThanOrEqual(lane);
+        expect(now < each.from || now > each.from + each.width).toBe(true);
+      }
+      for (const [index, box] of boxes.entries()) {
+        expect(box.line).toBeLessThan(lines);
+        for (const other of boxes.slice(index + 1)) {
+          if (other.line !== box.line || other.of === box.of) continue;
+          expect(box.to <= other.from || other.to <= box.from).toBe(true);
+        }
+      }
+    }
   });
 });

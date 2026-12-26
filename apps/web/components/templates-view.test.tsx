@@ -96,6 +96,13 @@ describe('the templates page', () => {
     expect(web.textContent).toContain('Every 2 weeks · next Jan 4, 2027 · Website · 1 sub-issue');
   });
 
+  it('leaves out the columns no template fills', () => {
+    show({ issue_template: [templates[0] as SyncRow<'issue_template'>] });
+    expect(screen.queryByText('Repeats')).toBeNull();
+    expect(screen.queryByText('No project')).toBeNull();
+    expect(screen.getByRole('list', { name: 'Workspace templates' }).textContent).toBe('Bug report');
+  });
+
   it('says why a schedule is paused', () => {
     const hidden = { ...(templates[1] as SyncRow<'issue_template'>), project_id: SECURITY, repeat_by: id('a3') };
     show({ issue_template: [hidden] });

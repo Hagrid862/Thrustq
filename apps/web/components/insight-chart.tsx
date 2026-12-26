@@ -65,7 +65,7 @@ function Bar({ name, parts, top, value, onShow }: BarProps) {
           aria-label={`Show the issues of ${name}`}
           className={cx(
             openable,
-            '-mx-4 max-w-[calc(100%+var(--space-8))] truncate px-4 -outline-offset-2 max-md:min-h-44',
+            '-mx-4 max-w-[calc(100%+var(--space-8))] truncate px-4 -outline-offset-2 max-md:-my-2 max-md:min-h-44',
           )}
           onClick={() => onShow()}
         >
@@ -108,8 +108,8 @@ function Bars({ result, onShow }: { result: BarsResult; onShow: Show }) {
   ];
 
   return (
-    // Capped: on a wide window a bar of the whole page is a slab, and its figure is far from its name.
-    <ul aria-label="Bars" className="m-0 flex max-w-760 list-none flex-col gap-6 p-0 text-small">
+    // A phone's names are 44 px targets, which would set the bars far apart: they reach into the rows' own gaps.
+    <ul aria-label="Bars" className="m-0 flex list-none flex-col gap-6 p-0 text-small max-md:gap-0">
       {rows.map((row) => (
         <li key={row.key} className="flex flex-col gap-4">
           <div className={cx('flex min-h-20 items-center gap-12', grouped && 'pt-8 text-small-medium')}>
@@ -159,7 +159,7 @@ function Columns({ result, onShow }: { result: BarsResult; onShow: Show }) {
   const middle = top > 1 ? top / 2 : 0;
   const ticks = [...new Set([0, Math.floor((rows.length - 1) / 2), rows.length - 1])];
   return (
-    <div className="flex max-w-760 gap-8">
+    <div className="flex gap-8">
       <div aria-hidden className="flex h-160 flex-col justify-between text-small text-text-tertiary tabular-nums">
         <span>{top}</span>
         {middle > 0 && <span>{middle}</span>}
@@ -308,16 +308,20 @@ function Figures({ result }: { result: Pick<BarsResult, 'stats' | 'unit' | 'issu
           ['Issues', String(issues)],
         ]
       : [['Issues', String(issues)]];
+  // Plain figures over the chart, no tiles: a box round one number was a card with nothing beside it.
   return (
-    // A tile a figure, as the velocity of the cycles.
-    <dl className="m-0 flex flex-wrap gap-8">
+    <dl className="m-0 flex flex-wrap gap-x-32 gap-y-8">
       {figures.map(([label, figure]) => (
-        <div
-          key={label}
-          className="flex min-w-120 flex-col rounded-12 border border-transparent bg-surface-raised px-16 py-12 shadow-control"
-        >
+        <div key={label} className={figures.length > 1 ? 'flex flex-col gap-2' : 'flex items-baseline gap-6'}>
           <dt className="text-small text-text-tertiary">{label}</dt>
-          <dd className="m-0 text-section text-text-primary tabular-nums">{figure}</dd>
+          <dd
+            className={cx(
+              'm-0 text-text-primary tabular-nums',
+              figures.length > 1 ? 'text-section' : 'text-small-medium',
+            )}
+          >
+            {figure}
+          </dd>
         </div>
       ))}
     </dl>
@@ -376,7 +380,8 @@ export function InsightChart({ result, workspace, slice, title }: Props) {
   }
   if (result.issues === 0) {
     return (
-      <div className="flex flex-1 flex-col gap-4">
+      // What was left out is said under the empty state, on its centre line.
+      <div className="flex flex-1 flex-col gap-4 text-center">
         <NoIssues />
         <Notes notes={result.notes} />
       </div>

@@ -4,6 +4,7 @@ import { IconChartBar, IconDots, IconTrash } from '@tabler/icons-react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useEffect, useMemo } from 'react';
+import { cx } from '../lib/cx';
 import { filterCount, parseFilters } from '../lib/filters/model';
 import { restoreLostFocus } from '../lib/focus';
 import {
@@ -29,6 +30,7 @@ import { DashboardMenu } from './dashboard-menu';
 import { EmptyBody } from './empty-state';
 import { IconButton } from './icon-button';
 import { InsightChart } from './insight-chart';
+import { insightCard, insightDelay } from './insight-overview';
 import { InsightsTabs } from './insights-tabs';
 import { DropdownMenu } from './menu';
 import { ShellContent } from './shell-content';
@@ -50,7 +52,7 @@ function cardTitles(charts: readonly string[]): string[] {
 
 type CardProps = { workspace: string; chart: string; title: string; onRemove?: () => void };
 
-function Card({ workspace, chart, title, onRemove }: CardProps) {
+function Card({ workspace, chart, title, onRemove, at }: CardProps & { at: number }) {
   const { config, filters } = useMemo(() => {
     const params = new URLSearchParams(chart);
     return { config: parseInsight(params), filters: parseFilters(params) };
@@ -60,7 +62,8 @@ function Card({ workspace, chart, title, onRemove }: CardProps) {
   return (
     <section
       aria-label={title}
-      className="flex min-w-0 flex-col gap-12 rounded-12 border border-transparent bg-surface-raised p-16 shadow-card"
+      className={cx(insightCard, 'flex min-w-0 flex-col gap-12 p-16')}
+      style={insightDelay(at)}
     >
       <div className="-mr-4 flex items-center gap-8">
         <h2 className="m-0 min-w-0 flex-1 text-body-medium text-text-primary">
@@ -286,6 +289,7 @@ export function DashboardView({ workspace }: { workspace: string }) {
                 {charts.map((chart, at) => (
                   <Card
                     key={chart}
+                    at={at}
                     workspace={workspace}
                     chart={chart}
                     title={titles[at] as string}

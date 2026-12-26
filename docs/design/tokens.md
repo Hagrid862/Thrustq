@@ -245,9 +245,10 @@ Short and functional: things appear fast, nothing bounces, optimistic changes ne
 | Tooltip | after 400 ms on hover, at once on keyboard focus | — | opacity |
 | Group chevron (collapse / expand) | 120 ms | `cubic-bezier(.16, 1, .3, 1)` | rotate 0° ↔ 90°; rows appear without sliding |
 | Skeleton rows | shimmer sweep 1.4 s, linear, looping | linear | highlight position over the bars |
+| Charts of Insights (entrance) | 480 ms, staggered by up to 360 ms; a line or a ring twice as long | `cubic-bezier(.16, 1, .3, 1)` | opacity and translateY 8 → 0 (cards), scale from the baseline (bars), clip from the left (lines) |
 | Optimistic change (status, assignee…) | 120 ms cross-fade | linear | opacity |
 | Page change, list to issue | none (instant) | — | — |
-| **Reduced motion** | same durations; skeleton shimmer off (static) | — | **opacity only** (`prefers-reduced-motion`, Reduce Motion) |
+| **Reduced motion** | same durations; skeleton shimmer and chart entrances off (static) | — | **opacity only** (`prefers-reduced-motion`, Reduce Motion) |
 
 ## Focus and selection
 

@@ -20,6 +20,21 @@ Insights answers "how much, how fast and where is the work" with one chart at a 
 
 All of it is in the address, so a chart can be reloaded and shared as a link.
 
+## Overview
+
+The Chart page draws four figures above the chart and two charts below it, for a look without setting anything up. They count the same issues as a chart, **under the filters of the page**, and do not follow the measure, slice or range of the chart. With no issue to count they are not drawn.
+
+| Part | What it shows |
+| --- | --- |
+| Open now | Issues that are not Done, Canceled, Duplicate or archived, with a bar of their statuses. |
+| Completed, 12 weeks | Issues finished in the last 84 days, the change against the 84 days before, and a line of the twelve weeks. |
+| Created, 12 weeks | The same for issues made. |
+| Median cycle time | Of the work finished in those 84 days that was ever started, against the 84 days before. |
+| Created and completed | Both, week by week. |
+| Age of open issues | The open issues by how long ago they were made: under a week, 1 to 4 weeks, 1 to 3 months, 3 to 6 months, longer. A column opens its issues. |
+
+A week of the overview is seven days ending today, so the last one is never half empty. Throughput (below) counts calendar weeks, so its columns can differ from these.
+
 ## What the numbers mean
 
 - **Which issues.** Every issue of the projects the person can see that passes the filters. Archived issues count. Deleted ones do not. The filters read issues as they are now, also for the past.
@@ -38,6 +53,8 @@ All of it is in the address, so a chart can be reloaded and shared as a link.
 - **Labels.** An issue with several labels counts under each; the total counts it once, and in a bar segmented by label the segments share the length of that total.
 - **Imported issues** are made on the day of the import and come with no history of their status: one imported as Done reads as finished that day, with a lead time of zero and no cycle time.
 - **Colours.** Status and priority wear their own. Other segments have four colours for the largest ones; the rest is "Other". "Show numbers" lists every segment.
+- **Ring.** A count or a sum of points sliced by status or priority, without a segment, also has a ring of the shares beside its bars.
+- **Under the pointer** a bar, a column, a dot, a week or a ring segment says its figures.
 
 ## The issues behind a chart
 

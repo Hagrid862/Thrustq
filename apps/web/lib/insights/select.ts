@@ -149,7 +149,7 @@ function statusHistory(events: Activity): ReadonlyMap<string, StatusStep[]> {
 }
 
 /** The issues of the projects the person can see that pass the filters. Archived ones count; deleted ones are gone. */
-function visibleIssues(query: Query, userId: string, filters: IssueFilters, withHistory: boolean): Entry[] {
+export function visibleIssues(query: Query, userId: string, filters: IssueFilters, withHistory: boolean): Entry[] {
   const role = selectWorkspaceRole(query, userId);
   const projects = new Map(
     query
@@ -285,17 +285,18 @@ const NONE_COLOR = 'bg-border-strong';
  * A status and a priority wear the colours their icons have. Canceled and Duplicate have the grey of Backlog on their
  * icons, which tell them apart by shape; here they are lighter steps of it.
  */
-const OWN_COLORS: Partial<Record<Dimension, Record<string, string>>> = {
-  status: {
-    backlog: 'bg-status-backlog',
-    todo: 'bg-status-todo',
-    in_progress: 'bg-status-in-progress',
-    in_review: 'bg-status-in-review',
-    done: 'bg-status-done',
-    canceled: 'bg-status-canceled/45',
-    duplicate: 'bg-status-canceled/25',
-    triage: 'bg-label-orange',
-  },
+export const OWN_STATUS_COLORS: Readonly<Record<string, string>> = {
+  backlog: 'bg-status-backlog',
+  todo: 'bg-status-todo',
+  in_progress: 'bg-status-in-progress',
+  in_review: 'bg-status-in-review',
+  done: 'bg-status-done',
+  canceled: 'bg-status-canceled/45',
+  duplicate: 'bg-status-canceled/25',
+  triage: 'bg-label-orange',
+};
+const OWN_COLORS: Partial<Record<Dimension, Readonly<Record<string, string>>>> = {
+  status: OWN_STATUS_COLORS,
   priority: {
     urgent: 'bg-priority-urgent',
     high: 'bg-label-orange',

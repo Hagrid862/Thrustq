@@ -10,6 +10,7 @@ import { formatDays, type ScatterResult } from '../lib/insights/select';
 import { issueKey } from '../lib/issue/issue-key';
 import { routes } from '../lib/routes';
 import { useQuery } from '../lib/store';
+import { ChartTip } from './chart-tip';
 
 /** Where a day is between the first and the last of the axis, 0 to 100. */
 const across = (date: string, from: string, span: number) =>
@@ -25,6 +26,8 @@ export function InsightScatter({ result, workspace }: { result: ScatterResult; w
   // By id, not by place: a change that syncs in must not move the pick to another issue.
   const [picked, setPicked] = useState<string | null>(null);
   const [held, setHeld] = useState(false);
+  // The pointer is over the plot, or it has the keyboard: the picked dot is named beside it.
+  const [over, setOver] = useState(false);
   const router = useRouter();
   const points = result.drawn;
   const latest = points.length - 1;
@@ -125,8 +128,12 @@ export function InsightScatter({ result, workspace }: { result: ScatterResult; w
           onPointerMove={hover}
           onPointerDown={press}
           onKeyDown={onKeyDown}
+          onPointerEnter={() => setOver(true)}
+          onPointerLeave={() => setOver(false)}
+          onFocus={() => setOver(true)}
+          onBlur={() => setOver(false)}
         >
-          <div aria-hidden className="relative h-192 border-border-default border-b">
+          <div aria-hidden className="relative h-192 animate-chart-reveal border-border-default border-b">
             {[
               ['median', result.stats.median],
               ['p75', result.stats.p75],
@@ -143,13 +150,22 @@ export function InsightScatter({ result, workspace }: { result: ScatterResult; w
                 key={each.id}
                 data-point={each.id}
                 className={cx(
-                  'absolute size-8 -translate-x-1/2 translate-y-1/2 rounded-full',
+                  'absolute size-8 -translate-x-1/2 translate-y-1/2 rounded-full ring-1 ring-surface-raised',
                   each.color,
                   at === index && 'z-10 outline-2 outline-text-primary outline-solid',
                 )}
                 style={{ left: `${across(each.date, result.from, span)}%`, bottom: `${up(each.value)}%` }}
               />
             ))}
+            {over && issue && (
+              <span className="absolute inset-x-0 h-0" style={{ bottom: `${up(point.value)}%` }}>
+                <ChartTip
+                  x={across(point.date, result.from, span)}
+                  title={`${issue.key} ${issue.title}`}
+                  note={`${formatDays(point.value)} · ${shortDate(point.date, today)}`}
+                />
+              </span>
+            )}
           </div>
         </div>
       </div>

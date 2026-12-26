@@ -370,3 +370,61 @@ describe('the issues behind a chart (#777)', () => {
     expect(screen.getByRole('heading', { name: 'Time in Todo by status, last 12 weeks' })).toBeTruthy();
   });
 });
+
+describe('the overview and the hover of the charts', () => {
+  it('shows the figures above the chart, and none of them without an issue', () => {
+    open();
+    const figures = screen.getByLabelText('Overview');
+    expect(
+      within(figures)
+        .getAllByRole('term')
+        .map((term) => term.textContent),
+    ).toEqual(['Open now', 'Completed, 12 weeks', 'Created, 12 weeks', 'Median cycle time']);
+    expect(within(figures).getByText('Backlog 1, Todo 3, In Progress 1')).toBeTruthy();
+    cleanup();
+    open('insights', '', listStore({ issue: [] }));
+    expect(screen.queryByLabelText('Overview')).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Age of open issues' })).toBeNull();
+    expect(screen.getByText('No issues to show.')).toBeTruthy();
+  });
+
+  it('opens the open issues of an age', async () => {
+    const user = open();
+    const ages = screen.getByRole('list', { name: 'Open issues by age' });
+    const counts = within(ages)
+      .getAllByRole('button')
+      .map((button) => Number.parseInt(button.getAttribute('aria-label') as string, 10));
+    expect(counts.reduce((total, count) => total + count, 0)).toBe(5);
+    const full = within(ages)
+      .getAllByRole('button')
+      .find((button) => !button.hasAttribute('aria-disabled')) as HTMLElement;
+    await user.click(full);
+    expect(await screen.findByRole('dialog')).toBeTruthy();
+  });
+
+  it('walks the weeks of the trend from the keyboard', async () => {
+    const user = open();
+    const trend = screen.getByRole('slider', { name: 'Created and completed, week by week' });
+    expect(trend.getAttribute('aria-valuenow')).toBe('11');
+    trend.focus();
+    await user.keyboard('{ArrowLeft}');
+    expect(trend.getAttribute('aria-valuenow')).toBe('10');
+    expect(within(screen.getByRole('list', { name: 'Week by week' })).getAllByRole('listitem')).toHaveLength(12);
+  });
+
+  it('draws statuses as a ring beside their bars, and says a bar’s share under the pointer', async () => {
+    const user = open();
+    const ring = document.querySelector('[data-donut]') as HTMLElement;
+    expect(ring.querySelectorAll('circle')).toHaveLength(3);
+    expect(ring.textContent).toBe('5issues');
+    await user.hover(ring.querySelectorAll('circle')[1] as Element);
+    expect(ring.textContent).toBe('3Todo · 60%');
+
+    await user.hover(document.querySelector('[data-part="all"]') as Element);
+    expect(document.querySelector('[data-chart-tip]')?.textContent).toContain('20% of 5 issues');
+
+    // Other slices have no colours of their own, so they have no ring.
+    await choose(user, 'Slice by', 'Assignee');
+    expect(document.querySelector('[data-donut]')).toBeNull();
+  });
+});

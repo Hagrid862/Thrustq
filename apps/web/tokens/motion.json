@@ -92,6 +92,14 @@
       "$value": "linear",
       "$type": "cubicBezier"
     },
+    "chart-in": {
+      "$value": "480ms",
+      "$type": "duration"
+    },
+    "chart-easing": {
+      "$value": "cubic-bezier(0.16, 1, 0.3, 1)",
+      "$type": "cubicBezier"
+    },
     "optimistic": {
       "$value": "120ms",
       "$type": "duration"

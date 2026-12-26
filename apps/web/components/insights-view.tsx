@@ -4,6 +4,7 @@ import { IconDownload, IconFileTypeCsv, IconPhoto } from '@tabler/icons-react';
 import { hasIssueNumber } from '@thrustq/shared';
 import { useSearchParams } from 'next/navigation';
 import { useCallback } from 'react';
+import { cx } from '../lib/cx';
 import { writeFilters } from '../lib/filters/model';
 import { useFiltersPanel } from '../lib/filters/use-filters-panel';
 import { useIssueFilters } from '../lib/filters/use-issue-filters';
@@ -28,7 +29,7 @@ import {
   writeInsight,
 } from '../lib/insights/model';
 import { useDashboardActions } from '../lib/insights/use-dashboard-actions';
-import { useInsight } from '../lib/insights/use-insight';
+import { useInsight, useOverview } from '../lib/insights/use-insight';
 import { issueKey } from '../lib/issue/issue-key';
 import { safeReportError } from '../lib/report-error';
 import { Query, useOwnDashboards, useStore, useStoreStatus } from '../lib/store';
@@ -41,6 +42,7 @@ import { FilterToggle } from './filter-toggle';
 import { FiltersLayout, FiltersPanel } from './filters-panel';
 import { IconButton } from './icon-button';
 import { InsightChart } from './insight-chart';
+import { InsightTiles, InsightTrends, insightCard, insightDelay } from './insight-overview';
 import { InsightsTabs } from './insights-tabs';
 import { DropdownMenu } from './menu';
 import { ShellContent } from './shell-content';
@@ -67,8 +69,9 @@ function useInsightConfig(): [InsightConfig, (change: Partial<InsightConfig>) =>
 }
 
 /**
- * Insights (#711, docs/product/insights.md), `/{workspace}/insights`: one chart over the issues of the local copy, so it
- * works offline and counts only what the person can see. The measure, slice, segment, range and filters are the address.
+ * Insights (#711, docs/product/insights.md), `/{workspace}/insights`: an overview and one chart to set up, over the
+ * issues of the local copy, so it works offline and counts only what the person can see. The measure, slice, segment,
+ * range and filters are the address; the overview follows the filters alone.
  */
 export function InsightsView({ workspace }: { workspace: string }) {
   const identity = useSyncIdentity();
@@ -77,6 +80,7 @@ export function InsightsView({ workspace }: { workspace: string }) {
   const filterState = useIssueFilters();
   const panel = useFiltersPanel();
   const result = useInsight(config, filterState.filters);
+  const overview = useOverview(filterState.filters);
   const title = insightTitle(config);
   const sliced = isSliced(config);
   const sliceName = sliced ? DIMENSION_NAMES[config.slice] : 'Period';
@@ -137,109 +141,120 @@ export function InsightsView({ workspace }: { workspace: string }) {
         }
       />
       <ShellContent>
-        <div className="flex flex-wrap items-center gap-8 px-16 py-12 max-md:gap-y-12">
-          <ChipChoice<Measure>
-            label="Measure"
-            value={config.measure}
-            options={MEASURES.map((measure) => [measure, MEASURE_NAMES[measure]])}
-            onChange={(measure) => update({ measure })}
-          />
-          {config.measure === 'status_time' && (
-            <ChipChoice
-              label="Status"
-              value={config.status}
-              options={WAITING_STATUSES.map((status) => [status, statusNames[status]])}
-              onChange={(status) => update({ status })}
-            />
-          )}
-          {hasScatter(config.measure) && (
-            <ChipChoice
-              label="Chart"
-              value={config.scatter ? 'scatter' : 'bars'}
-              options={[
-                ['bars', 'Bars'],
-                ['scatter', 'Scatter plot'],
-              ]}
-              onChange={(chart) => update({ scatter: chart === 'scatter' })}
-            />
-          )}
-          {sliced && (
-            <ChipChoice
-              label="Slice by"
-              value={config.slice}
-              options={DIMENSIONS.map((dimension) => [dimension, DIMENSION_NAMES[dimension]])}
-              onChange={(slice) => update({ slice })}
-            />
-          )}
-          {hasSegment(config.measure) && (
-            <ChipChoice<Dimension | ''>
-              label="Segment by"
-              value={config.segment ?? ''}
-              options={[
-                ['', 'Nothing'],
-                ...DIMENSIONS.filter((dimension) => !sliced || dimension !== config.slice).map(
-                  (dimension) => [dimension, DIMENSION_NAMES[dimension]] as const,
-                ),
-              ]}
-              onChange={(segment) => update({ segment: segment || null })}
-            />
-          )}
-          <ChipChoice
-            label={RANGE_LABELS[config.measure]}
-            value={config.range}
-            options={RANGES.map((range) => [range, RANGE_NAMES[range]])}
-            onChange={(range) => update({ range })}
-          />
-        </div>
         <FilterBar state={filterState} onOpenPanel={panel.show} />
         {!ready ? (
           <SkeletonList />
         ) : (
-          <section aria-label={title} className="flex flex-col gap-16 px-16 py-12">
-            <div className="flex flex-wrap items-center justify-between gap-8">
-              <h2 className="m-0 text-body-medium text-text-primary">{title}</h2>
-              <div className="flex flex-wrap items-center gap-8">
-                <DropdownMenu
-                  label="Export"
-                  align="end"
-                  items={[
-                    { id: 'csv', label: 'Export CSV', icon: IconFileTypeCsv, onSelect: () => void save('csv') },
-                    { id: 'png', label: 'Export image', icon: IconPhoto, onSelect: () => void save('png') },
-                  ]}
-                  trigger={<IconButton icon={IconDownload} label="Export" className="touch-target" />}
-                />
-                {/* Nothing to keep while the chart counts nothing. */}
-                {result.kind !== 'loading' &&
-                  result.issues > 0 &&
-                  (dashboards.length > 1 ? (
+          <div className="@container">
+            <div className="flex flex-col gap-12 p-12 max-md:p-8">
+              <InsightTiles overview={overview} />
+              <section
+                aria-label={title}
+                className={cx(insightCard, 'flex flex-col gap-16 p-16')}
+                style={insightDelay(2)}
+              >
+                <div className="flex flex-wrap items-center justify-between gap-8">
+                  <h2 className="m-0 text-body-medium text-text-primary">{title}</h2>
+                  <div className="flex flex-wrap items-center gap-8">
                     <DropdownMenu
-                      label="Add to dashboard"
+                      label="Export"
                       align="end"
-                      items={dashboards.map((dashboard) => ({
-                        id: dashboard.id,
-                        label: dashboard.name,
-                        onSelect: () => addTo(dashboard),
-                      }))}
-                      trigger={
-                        <Button variant="secondary" aria-disabled={!canEdit || undefined}>
+                      items={[
+                        { id: 'csv', label: 'Export CSV', icon: IconFileTypeCsv, onSelect: () => void save('csv') },
+                        { id: 'png', label: 'Export image', icon: IconPhoto, onSelect: () => void save('png') },
+                      ]}
+                      trigger={<IconButton icon={IconDownload} label="Export" className="touch-target" />}
+                    />
+                    {/* Nothing to keep while the chart counts nothing. */}
+                    {result.kind !== 'loading' &&
+                      result.issues > 0 &&
+                      (dashboards.length > 1 ? (
+                        <DropdownMenu
+                          label="Add to dashboard"
+                          align="end"
+                          items={dashboards.map((dashboard) => ({
+                            id: dashboard.id,
+                            label: dashboard.name,
+                            onSelect: () => addTo(dashboard),
+                          }))}
+                          trigger={
+                            <Button variant="secondary" aria-disabled={!canEdit || undefined}>
+                              Add to dashboard
+                            </Button>
+                          }
+                          disabled={!canEdit}
+                        />
+                      ) : (
+                        <Button
+                          variant="secondary"
+                          aria-disabled={!canEdit || undefined}
+                          onClick={() => canEdit && addTo(dashboards[0] ?? null)}
+                        >
                           Add to dashboard
                         </Button>
-                      }
-                      disabled={!canEdit}
+                      ))}
+                  </div>
+                </div>
+                <div className="flex flex-wrap items-center gap-8 max-md:gap-y-12">
+                  <ChipChoice<Measure>
+                    label="Measure"
+                    value={config.measure}
+                    options={MEASURES.map((measure) => [measure, MEASURE_NAMES[measure]])}
+                    onChange={(measure) => update({ measure })}
+                  />
+                  {config.measure === 'status_time' && (
+                    <ChipChoice
+                      label="Status"
+                      value={config.status}
+                      options={WAITING_STATUSES.map((status) => [status, statusNames[status]])}
+                      onChange={(status) => update({ status })}
                     />
-                  ) : (
-                    <Button
-                      variant="secondary"
-                      aria-disabled={!canEdit || undefined}
-                      onClick={() => canEdit && addTo(dashboards[0] ?? null)}
-                    >
-                      Add to dashboard
-                    </Button>
-                  ))}
-              </div>
+                  )}
+                  {hasScatter(config.measure) && (
+                    <ChipChoice
+                      label="Chart"
+                      value={config.scatter ? 'scatter' : 'bars'}
+                      options={[
+                        ['bars', 'Bars'],
+                        ['scatter', 'Scatter plot'],
+                      ]}
+                      onChange={(chart) => update({ scatter: chart === 'scatter' })}
+                    />
+                  )}
+                  {sliced && (
+                    <ChipChoice
+                      label="Slice by"
+                      value={config.slice}
+                      options={DIMENSIONS.map((dimension) => [dimension, DIMENSION_NAMES[dimension]])}
+                      onChange={(slice) => update({ slice })}
+                    />
+                  )}
+                  {hasSegment(config.measure) && (
+                    <ChipChoice<Dimension | ''>
+                      label="Segment by"
+                      value={config.segment ?? ''}
+                      options={[
+                        ['', 'Nothing'],
+                        ...DIMENSIONS.filter((dimension) => !sliced || dimension !== config.slice).map(
+                          (dimension) => [dimension, DIMENSION_NAMES[dimension]] as const,
+                        ),
+                      ]}
+                      onChange={(segment) => update({ segment: segment || null })}
+                    />
+                  )}
+                  <ChipChoice
+                    label={RANGE_LABELS[config.measure]}
+                    value={config.range}
+                    options={RANGES.map((range) => [range, RANGE_NAMES[range]])}
+                    onChange={(range) => update({ range })}
+                  />
+                </div>
+                {/* Keyed by the chart it names, so a change of measure or slice draws it in anew. */}
+                <InsightChart key={title} result={result} workspace={workspace} slice={sliceName} title={title} />
+              </section>
+              <InsightTrends overview={overview} workspace={workspace} />
             </div>
-            <InsightChart result={result} workspace={workspace} slice={sliceName} title={title} />
-          </section>
+          </div>
         )}
       </ShellContent>
     </FiltersLayout>

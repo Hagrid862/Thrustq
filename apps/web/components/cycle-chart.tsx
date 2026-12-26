@@ -119,7 +119,7 @@ export function CycleChart({ days, startsOn, endsOn, today, pace = true }: Props
             aria-hidden
             viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
             preserveAspectRatio="none"
-            className="block h-160 w-full overflow-visible"
+            className="block h-160 w-full animate-chart-reveal overflow-visible"
           >
             {[0, 0.5, 1].map((share) => (
               <line

@@ -59,6 +59,8 @@ Do the steps in order. The [release guide](../guides/release.md) explains each r
 
 The two halves also work in the other order (the [release guide](../guides/release.md#migrations)); this order keeps the window shortest for people. The Railway steps were not tried by the agent that wrote this.
 
+Tabs open from before the release reload once, by themselves, after `web` is deployed. Nothing has to be switched on for it.
+
 7. - [ ] Railway, service `web`, Settings: turn automatic deploys from GitHub off (**Disable**, [docs](https://docs.railway.com/guides/github-autodeploys)). Leave `api` on.
 8. - [ ] Merge with a merge commit: `gh pr merge <number> --merge --match-head-commit <reviewed sha>`.
 9. - [ ] Wait for the `api` deployment to succeed. The pre-deploy log lists the migrations. Expect about a second to half a minute for a small database, a few minutes for tens of thousands of issues. If it fails, the old API keeps serving: read the log ([migrations](../guides/release.md#migrations)) and do not deploy `web`.
@@ -68,13 +70,23 @@ The two halves also work in the other order (the [release guide](../guides/relea
 
 ### After
 
-13. - [ ] `SMOKE_BASE_URL=https://thrustq.hagrido.com SMOKE_WEB_URL=https://thrustq.hagrido.com pnpm smoke` ([smoke test](../guides/release.md#smoke-test)).
-14. - [ ] `curl https://thrustq.hagrido.com/api/health` says `"database":"ok"` and `"migrations":"current"`.
-15. - [ ] Sign in, create an issue with `C`, reload, and see it still there. The first load after the release downloads the workspace again.
-16. - [ ] On your phone, open the app and reload once.
-17. - [ ] The `api` log has `Job runner started` and no new errors.
-18. - [ ] Send the [test errors](../guides/monitoring.md#test-error) and see them in Sentry.
-19. - [ ] After the next 03:00 UTC, the new backup is in the bucket.
+13. - [ ] Give the API tokens made during the deploy their workspace: the previous API, still serving while the migrations ran, wrote none, and such a token reaches nothing. Run this once, with the time the deploy started, in UTC:
+
+    ```sql
+    update api_token t set workspace_id = (
+      select m.workspace_id from workspace_member m
+      where m.user_id = t.user_id and m.removed_at is null order by m.created_at, m.id limit 1
+    ) where t.workspace_id is null and t.revoked_at is null and t.created_at >= '2027-01-01 00:00:00+00';
+    ```
+
+14. - [ ] Rebuild every local MCP server, on each machine that has one: `git pull` on `main`, `pnpm --filter '@thrustq/mcp...' build`, then restart the client ([MCP guide](../guides/mcp.md)). A build from before the release can't read the new statuses.
+15. - [ ] `SMOKE_BASE_URL=https://thrustq.hagrido.com SMOKE_WEB_URL=https://thrustq.hagrido.com pnpm smoke` ([smoke test](../guides/release.md#smoke-test)).
+16. - [ ] `curl https://thrustq.hagrido.com/api/health` says `"database":"ok"` and `"migrations":"current"`.
+17. - [ ] Sign in, create an issue with `C`, reload, and see it still there. The first load after the release downloads the workspace again.
+18. - [ ] On your phone, open the app and reload once.
+19. - [ ] The `api` log has `Job runner started` and no new errors.
+20. - [ ] Send the [test errors](../guides/monitoring.md#test-error) and see them in Sentry.
+21. - [ ] After the next 03:00 UTC, the new backup is in the bucket.
 
 ## If something is wrong
 
@@ -84,12 +96,12 @@ Fix forward when you can. The [rollback section](../guides/release.md#rollback) 
 | --- | --- |
 | The migration step | Nothing to undo: the old API keeps serving. Fix and deploy again. |
 | `web` only | Roll back `web`. No SQL. |
-| `api` only | Roll back `api`, keep the new `web`, run `update workspace_counter set expired_seq = last_seq;`. |
-| Both | Roll back `api`, run [`back.sql`](../../scripts/rollback-0025/back.sql), then roll back `web`. Without the script the previous web app can stop syncing. |
+| `api` only | Run [`api.sql`](../../scripts/rollback-0025/api.sql), roll back `api` and keep the new `web`, run `api.sql` again. |
+| Both | `api.sql`, roll back `api`, `api.sql` again, [`back.sql`](../../scripts/rollback-0025/back.sql), then roll back `web`. Without `back.sql` the previous web app can stop syncing. |
 | Going forward again | Once the new `api` is live, run [`forward.sql`](../../scripts/rollback-0025/forward.sql). |
 | Damaged data | Last resort, loses everything written since the dump: [restore into production](../guides/backups.md#restore-into-production). |
 
-Do not roll `api` back once a workspace has guests: the previous API does not know the role. Railway keeps a replaced image for 72 hours on the Hobby plan.
+Do not roll `api` back once a workspace has guests: the previous API does not know the role, and `api.sql` refuses. What no script makes safe is listed in the [rollback section](../guides/release.md#rollback). Railway keeps a replaced image for 72 hours on the Hobby plan.
 
 ## Measured before this release
 

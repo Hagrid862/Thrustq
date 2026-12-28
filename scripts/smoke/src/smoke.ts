@@ -4,6 +4,7 @@ import {
   healthSchema,
   parsePullResponse,
   SYNC_PROTOCOL_VERSION,
+  SYNC_USER_HEADER,
   signInRequestResultSchema,
 } from '@thrustq/shared';
 import type { z } from 'zod';
@@ -244,7 +245,8 @@ export async function runSmoke(settings: Settings, deps: Dependencies): Promise<
     if (!me.workspace) throw new CheckFailure('the signed-in person has no workspace to pull');
     const response = await call(new URL('/api/sync/pull', baseUrl), {
       method: 'POST',
-      headers,
+      // The person, as every build names them: the web app answers a sync request without it `upgrade_required`.
+      headers: { ...headers, [SYNC_USER_HEADER]: me.user.id },
       body: {
         protocol_version: SYNC_PROTOCOL_VERSION,
         workspace_id: me.workspace.id,

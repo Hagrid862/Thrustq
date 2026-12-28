@@ -118,6 +118,48 @@ describe.runIf(config).each([
     values ('${webhook}', gen_random_uuid(), 'issue.created', 1)`;
   const writeUser = `update "user" set name = 'Renamed' where id = '${user}'`;
 
+  // A request of its own, not the transaction the migration waits for: it locks the view, then queues for the table
+  // behind the migration, which drops that view (0056).
+  it('lets a read of a view through, one that queues behind the migration', async () => {
+    const name = `${prefix}_${made.length}`;
+    const url = await create(name, `${prefix}_base`);
+    const holder = new pg.Client({ connectionString: url });
+    const reader = new pg.Client({ connectionString: url });
+    await Promise.all([holder.connect(), reader.connect()]);
+    const queuedFor = (lock: string) =>
+      expect
+        .poll(
+          async () => {
+            const { rowCount } = await holder.query(
+              `select 1 from pg_locks where not granted and relation = 'workspace_member'::regclass and mode = $1`,
+              [lock],
+            );
+            return rowCount;
+          },
+          { timeout: 30_000, interval: 5 },
+        )
+        .toBeGreaterThan(0);
+    try {
+      await holder.query('begin');
+      await holder.query('select 1 from workspace_member');
+      const migration = applyMigrations(url).then(
+        () => 'migrated',
+        (error: unknown) => String((error as Error).cause ?? error),
+      );
+      await queuedFor('AccessExclusiveLock');
+      const read = reader.query('select count(*) from visible_project').then(
+        () => 'read',
+        (error: unknown) => String((error as Error).message),
+      );
+      await queuedFor('AccessShareLock');
+      await holder.query('commit');
+      expect(await Promise.all([read, migration])).toEqual(['read', 'migrated']);
+    } finally {
+      await Promise.all([holder.end(), reader.end()]);
+    }
+    expect(await deadlocks(name)).toBe(0);
+  });
+
   it.each([
     ['a keyed API write, its claim first and then the issue', [storeResult], [writeIssue]],
     ['a push, the issue first and then its stored result', [readResults, writeIssue], [storeResult]],

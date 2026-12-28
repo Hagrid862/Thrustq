@@ -202,7 +202,9 @@ describe.runIf(hasTestDatabase)('the resource API', () => {
       description: 'Focus',
     });
     expect((await get(`/cycles/${running.id}`)).description).toBe('Focus');
-    await call('post', `/cycles/${running.id}/end`, {}, running.current ? 200 : 409);
+    // A cycle can't be ended on its first day, which the running one has on the weekday the cycles start on.
+    const endable = running.current && running.starts_on < new Date().toISOString().slice(0, 10);
+    await call('post', `/cycles/${running.id}/end`, {}, endable ? 200 : 409);
 
     const group = await post(`${ws()}/labels`, { name: 'Area', color: 'blue', is_group: true });
     const label = await post(`${ws()}/labels`, { name: 'Web', color: 'red', parent_id: group.id });

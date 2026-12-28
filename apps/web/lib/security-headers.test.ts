@@ -79,7 +79,7 @@ describe('proxy', () => {
     expect(first.headers.get('x-middleware-override-headers')).toContain('content-security-policy');
   });
 
-  it('runs on pages, not on the API, built files or prefetches', () => {
+  it('runs on pages, not on built files or prefetches, and of the API only on sync', () => {
     const { source, missing } = proxyConfig.matcher[0] as { source: string; missing: { key: string }[] };
     const matches = (path: string) => new RegExp(`^${source}$`).test(path);
     expect(matches('/acme/project/ACM')).toBe(true);
@@ -93,6 +93,7 @@ describe('proxy', () => {
     expect(matches('/acme/sw.js')).toBe(true);
     expect(matches('/_next/static/chunks/a.js')).toBe(false);
     expect(missing.map((header) => header.key)).toEqual(['next-router-prefetch', 'purpose']);
+    expect(proxyConfig.matcher.slice(1)).toEqual(['/api/sync/:path*']);
   });
 });
 

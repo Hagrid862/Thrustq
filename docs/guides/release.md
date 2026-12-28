@@ -78,7 +78,8 @@ Stop and ask the owner when it drops or renames anything, adds a `NOT NULL` colu
 The two services deploy on their own, and `api` runs its migrations first, so `web` is usually live before it. Both orders work:
 
 - **The new `web` on the old `api`:** people read and write as before. A change only the new API knows is refused with a notice and undone. A device that downloaded its copy in this window has no team statuses; it downloads the workspace again, by itself, with the first change after the new API is live.
-- **The old `web`, in tabs left open, on the new `api`:** goes on syncing. The API answers such a build in the values it knows (`apps/api/src/sync/earlier-build.ts`): an issue in Triage shows in Backlog, a duplicate as Canceled, and history of new features is left out. A reload brings the new app, which keeps the queued changes and downloads its copy again.
+- **The old `web`, on the new `api`, while the new `web` is not deployed:** goes on syncing. The API answers such a build in the values it knows (`apps/api/src/sync/earlier-build.ts`): an issue in Triage shows in Backlog, a duplicate as Canceled, and history of new features is left out.
+- **Tabs left open, once the new `web` is deployed:** a tab of the release from migration `0025` reloads once, by itself, at its next sync. It must not go on: it runs old code on the local database that a new tab has upgraded. The new `web` answers its sync requests `upgrade_required` itself (`apps/web/proxy.ts`), so this starts with the deployment of `web` and ends with a rollback of `web`, with no switch to turn. Queued changes and comment drafts stay. Text in a form that was not sent, such as a comment being edited, is lost.
 
 ### Measured upgrade under writes
 
@@ -98,29 +99,40 @@ Measure again when a release has a migration that builds an index on a large tab
 
 Roll back the **code**, not the database. Nothing here rolls a migration back.
 
-**Roll back one service, not both.** Each half of the release works with the other half of the one before. Rehearsed for the release from migration `0025` to `0064`:
+**Roll back one service, not both.** Each half of the release works with the other half of the one before. For the release from migration `0025` to `0064`, the SQL is in [`scripts/rollback-0025/`](../../scripts/rollback-0025):
 
-| What is broken | Roll back | Also run |
+| What is broken | Roll back | SQL |
 | --- | --- | --- |
-| `web` | `web` alone | nothing |
-| `api` | `api` alone, keep the new `web` | the reset below |
-| both | fix forward if you can; else both | [`scripts/rollback-0025/back.sql`](../../scripts/rollback-0025/back.sql), once the new `api` has stopped |
+| `web` | `web` alone | none |
+| `api` | `api` alone, keep the new `web` | [`api.sql`](../../scripts/rollback-0025/api.sql), before and after |
+| both | fix forward if you can; else both | `api.sql` before and after, then [`back.sql`](../../scripts/rollback-0025/back.sql) once the new `api` has stopped |
 
-**The reset.** The previous `api` answers `500` to a device whose cursor is from before a change of an entity it has no table for, such as a reaction or a document. This makes every device download the workspace again, which passes over those changes. Queued changes stay:
+Each script is one transaction, run against the production database from a checkout of the release:
 
-```sql
-update workspace_counter set expired_seq = last_seq;
+```bash
+psql "<production database URL>" -v ON_ERROR_STOP=1 -f scripts/rollback-0025/api.sql
 ```
 
-**Both back** needs more, because the previous `web` reads a new value in a closed list (an Activity `kind`, a status, a role) as invalid and its **whole pull fails**, and the previous `api` sends such rows as they are. The new API writes some without anybody using a new feature: a due date near is a `due_soon` notification, made hourly. `back.sql` puts these rows aside and does the reset.
+**`api.sql` comes first, whenever `api` goes back.** Run it before you press **Rollback**, and once more when the new `api` has stopped, for what was written in between. It stops with `There are guests` when a workspace has guests: the previous API does not know the role, so do not roll `api` back. If the second run says so, remove those guests in the app, then run it again. It puts aside, in the schema `kept_0025`, what the previous API would get wrong:
 
-While the previous `api` runs, whichever `web` is live:
+| What | Why | Seen while rolled back |
+| --- | --- | --- |
+| API tokens of people who are in another workspace than the token's | The previous API does not read a token's workspace | The token is refused |
+| Open guest invitations, and invitation links that no longer work for someone | The previous API reads neither an invitation's role nor whom a link leaves out | The invitation is refused |
+| Reactions, and the milestone of every issue | With them a comment could not be deleted, nor an issue moved to another project | No reactions or milestones |
 
-- Deleted issues are back in the lists, and archived ones look active.
-- It does not know the roles `admin` and `guest`. With guests in a workspace, do not roll `api` back.
+It also makes every device download the workspace again: the previous `api` answers `500` to a device whose cursor is from before a change of an entity it has no table for, such as a reaction or a document. Queued changes stay.
+
+**`back.sql`, when `web` goes back too.** The previous `web` reads a new value in a closed list (an Activity `kind`, a status, a role) as invalid and its **whole pull fails**, and the previous `api` sends such rows as they are. The new API writes some without anybody using a new feature: a due date near is a `due_soon` notification, made hourly. `back.sql` puts these rows aside: triage and duplicate issues show as backlog and canceled, admins are members, cycles are at most 4 weeks.
+
+**What no script makes safe** while the previous `api` runs, whichever `web` is live:
+
+- A token made meanwhile is not limited to one workspace.
+- Deleted issues are back in the lists, archived ones look active, and a workspace set to be deleted can be used.
+- It does not know the roles `admin` and `guest`: an admin has a member's rights.
 - A change only the new API knows is refused with a notice and undone.
 
-When the new `api` is live again, run [`forward.sql`](../../scripts/rollback-0025/forward.sql), after either rollback of `api`. It puts back what was set aside, gives API tokens made meanwhile their workspace, and does the reset.
+**Going forward again.** When the new `api` is live, run [`forward.sql`](../../scripts/rollback-0025/forward.sql), after either rollback of `api`. It gives back what was set aside, except where the row was changed meanwhile (someone removed and invited again keeps the role of the new invitation, a deleted comment keeps no reactions), gives the API tokens made meanwhile a workspace, and makes every device download the workspace again. Invitation links that `api.sql` revoked stay revoked: make new ones. The API tokens it revoked work again, also one its owner meant to revoke during the rollback, which the previous API no longer lists: tell people to check their tokens.
 
 For a later release, check what it wrote before relying on this. `<previous>` is the commit written down before the release. A new value in a closed list of a synced row needs a line in `earlier-build.ts`, and a new column of an entity that is out needs a default (`packages/shared/src/sync/rows.test.ts`):
 
@@ -130,7 +142,7 @@ git diff <previous>..origin/main -- packages/shared/src
 
 Then:
 
-1. In Railway, open the service, then Deployments, and use **Rollback** in the menu of the last good deployment. It restores that deployment's image and variables ([Railway docs](https://docs.railway.com/deployments/deployment-actions)). When both go back, roll back `api` first, run `back.sql`, then roll back `web`.
+1. In Railway, open the service, then Deployments, and use **Rollback** in the menu of the last good deployment. It restores that deployment's image and variables ([Railway docs](https://docs.railway.com/deployments/deployment-actions)). The order for `api` is `api.sql`, **Rollback**, `api.sql` again. When both go back, then run `back.sql`, then roll back `web`.
 2. On the Hobby plan Railway keeps a replaced deployment's image for **72 hours** ([plans](https://docs.railway.com/pricing/plans)). After that there is no Rollback button, but **Redeploy** on the older deployment rebuilds it from its source, with its original variables.
 3. Run the [smoke test](#smoke-test).
 4. Fix or revert on `dev`, and release that. Do not revert the merge commit on `main`: a later release would not bring the reverted work back. Until then merge nothing into `main`, because any new commit there deploys again.

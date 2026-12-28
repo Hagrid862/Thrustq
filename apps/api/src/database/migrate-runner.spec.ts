@@ -140,19 +140,22 @@ describe.runIf(config)('the migration runner', { timeout: 60_000 }, () => {
         const statements = (await readFile(join(migrationsFolder, `${tag}.sql`), 'utf8')).split(
           '--> statement-breakpoint',
         );
-        const before = await pool.query<{ oid: number }>(
-          "select oid from pg_class where relkind in ('r', 'p') and relnamespace = 'public'::regnamespace",
+        // Named before the migration runs: what it drops is gone from `pg_class` by the time the locks are read.
+        const before = await pool.query<{ oid: number; relname: string }>(
+          "select oid, relname from pg_class where relkind in ('r', 'p', 'v') and relnamespace = 'public'::regnamespace",
         );
+        const names = new Map(before.rows.map((row) => [row.oid, row.relname]));
         await pool.query('begin');
         for (const statement of statements) await pool.query(statement);
-        const { rows } = await pool.query<{ relname: string; mode: string }>(
-          `select c.relname, l.mode from pg_locks l join pg_class c on c.oid = l.relation
-            where l.pid = pg_backend_pid() and l.mode = any($1) and c.oid = any($2::oid[])`,
-          [Object.keys(modes), before.rows.map((row) => row.oid)],
+        const { rows } = await pool.query<{ relation: number; mode: string }>(
+          `select relation, mode from pg_locks
+            where pid = pg_backend_pid() and mode = any($1) and relation = any($2::oid[])`,
+          [Object.keys(modes), [...names.keys()]],
         );
         await pool.query('commit');
         const strongest = new Map<string, string>();
-        for (const { relname, mode } of rows) {
+        for (const { relation, mode } of rows) {
+          const relname = names.get(relation) ?? '';
           const next = modes[mode] ?? mode;
           if (strength.indexOf(next) >= strength.indexOf(strongest.get(relname) ?? '')) strongest.set(relname, next);
         }

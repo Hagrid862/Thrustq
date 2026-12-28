@@ -1364,9 +1364,14 @@ const makers: readonly (readonly [weight: number, maker: Maker])[] = [
   ],
   [
     2,
-    (p) => {
+    (p, userId) => {
       const target = p.rng.maybePick(p.world.rows.document_template);
-      return target ? { name: 'document_template.delete', args: { template_id: target.id } } : null;
+      if (!target) return null;
+      return {
+        userId: target.team_id === null ? (p.rng.maybePick(p.admins) ?? userId) : userId,
+        name: 'document_template.delete',
+        args: { template_id: target.id },
+      };
     },
   ],
   // Documents (#710): their scope follows their place, and a move takes the tree and its comments along.

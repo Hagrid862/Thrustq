@@ -132,7 +132,7 @@ It also makes every device download the workspace again: the previous `api` answ
 - It does not know the roles `admin` and `guest`: an admin has a member's rights.
 - A change only the new API knows is refused with a notice and undone.
 
-**Going forward again.** When the new `api` is live, run [`forward.sql`](../../scripts/rollback-0025/forward.sql), after either rollback of `api`. It gives back what was set aside, except where the row was changed meanwhile (someone removed and invited again keeps the role of the new invitation, a deleted comment keeps no reactions), gives the API tokens made meanwhile a workspace, and makes every device download the workspace again. Invitation links that `api.sql` revoked stay revoked: make new ones.
+**Going forward again.** When the new `api` is live, run [`forward.sql`](../../scripts/rollback-0025/forward.sql), after either rollback of `api`. It gives back what was set aside, except where the row was changed meanwhile (someone removed and invited again keeps the role of the new invitation, a deleted comment keeps no reactions), gives the API tokens made meanwhile a workspace, and makes every device download the workspace again. Invitation links that `api.sql` revoked stay revoked: make new ones. The API tokens it revoked work again, also one its owner meant to revoke during the rollback, which the previous API no longer lists: tell people to check their tokens.
 
 For a later release, check what it wrote before relying on this. `<previous>` is the commit written down before the release. A new value in a closed list of a synced row needs a line in `earlier-build.ts`, and a new column of an entity that is out needs a default (`packages/shared/src/sync/rows.test.ts`):
 

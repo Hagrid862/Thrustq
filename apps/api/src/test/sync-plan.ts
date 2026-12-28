@@ -1350,7 +1350,7 @@ const makers: readonly (readonly [weight: number, maker: Maker])[] = [
     },
   ],
   [
-    6,
+    10,
     (p, userId) => {
       const target = p.rng.maybePick(p.world.rows.document_template);
       if (!target) return null;
@@ -1363,7 +1363,8 @@ const makers: readonly (readonly [weight: number, maker: Maker])[] = [
     },
   ],
   [
-    2,
+    // As often as the rest of the templates' ops: there is rarely one to delete, and no run reached it on some days.
+    10,
     (p, userId) => {
       const target = p.rng.maybePick(p.world.rows.document_template);
       if (!target) return null;

@@ -361,6 +361,8 @@ A first sync is sent while its rows are read, without `Content-Length`, in eithe
 
 `min_protocol_version` is the oldest version the server still accepts. The same message answers a push. The client keeps its local copy and its queue; the web reloads the page to get the new code, a native app shows "Update Thrustq" and stops syncing until it is updated.
 
+The web app sends the same message itself, before the API sees the request, to a push or a pull without the `x-thrustq-user` header (`apps/web/proxy.ts`). Only a web build from the release of migration `0025` or before sends none: a tab of it left open across a deploy runs old code on a local database that a newer tab has upgraded, and must reload before it writes. The API itself still serves such a request, so nothing is refused until the new web app is deployed, or after it is rolled back.
+
 ### What the client does with a pull
 
 On `changes`, in **one local transaction**:

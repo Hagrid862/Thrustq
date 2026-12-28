@@ -4,13 +4,25 @@
 -- revoked stays revoked. Safe to run again.
 begin;
 
-do $$ begin
+do $$
+declare
+  kept text;
+  item record;
+begin
   if to_regclass('kept_0025.workspace_member') is not null then
-    insert into activity_event select * from kept_0025.activity_event on conflict do nothing;
-    insert into activity_event_ref select * from kept_0025.activity_event_ref on conflict do nothing;
-    insert into notification select * from kept_0025.notification on conflict do nothing;
-    insert into notification_preference select * from kept_0025.notification_preference on conflict do nothing;
-    insert into group_collapse select * from kept_0025.group_collapse on conflict do nothing;
+    -- One row at a time: what a row hung on may be gone by now (the trash emptied), and then that row is left out.
+    foreach kept in array array[
+      'activity_event', 'activity_event_ref', 'notification', 'notification_preference', 'group_collapse'
+    ] loop
+      for item in execute format('select ctid as at from kept_0025.%I', kept) loop
+        begin
+          execute format('insert into %I select * from kept_0025.%I where ctid = $1 on conflict do nothing', kept, kept)
+            using item.at;
+        exception when foreign_key_violation then
+          null;
+        end;
+      end loop;
+    end loop;
     update issue i set status = k.status, status_id = k.status_id, snoozed_until = k.snoozed_until
       from kept_0025.issue k
       where k.id = i.id and i.status = case k.status when 'triage' then 'backlog' else 'canceled' end;
@@ -25,14 +37,14 @@ do $$ begin
   if to_regclass('kept_0025.rollback') is not null then
     update api_token t set revoked_at = null from kept_0025.api_token k
       where k.id = t.id and t.revoked_at = k.revoked_at;
-    -- A guest's invitation comes back, unless the address got another one since. A link stays revoked: whom it is no
-    -- longer for may have changed, and a new one is made in a moment.
+    -- A guest's invitation comes back, unless the address got a newer one since (of several kept ones, the newest). A link
+    -- stays revoked: whom it is no longer for may have changed, and a new one is made in a moment.
     update invitation i set revoked_at = null from kept_0025.invitation k
       where k.id = i.id and i.revoked_at = k.revoked_at and i.kind = 'email' and not exists (
         select 1 from invitation o
         where o.id <> i.id and o.kind = 'email' and o.workspace_id = i.workspace_id and o.email = i.email
           and o.team_id is not distinct from i.team_id and o.project_id is not distinct from i.project_id
-          and (o.accepted_at is not null or o.revoked_at is null) and o.created_at > i.created_at
+          and o.created_at > i.created_at
       );
     insert into reaction select k.* from kept_0025.reaction k
       where exists (select 1 from issue i where i.id = k.issue_id)

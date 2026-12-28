@@ -81,6 +81,7 @@ describe.runIf(hasTestDatabase)('the rollback scripts', { timeout: 30_000 }, () 
     const duplicate = await issue('Duplicate');
     const planned = await issue('Planned');
     const moved = await issue('Moved');
+    const trashed = await issue('Trashed');
     const comment = await createComment(db, { issueId: planned.id, authorId: owner });
     const deleted = await createComment(db, { issueId: planned.id, authorId: owner });
     const milestone = await createMilestone(db, { projectId: project.id });
@@ -99,6 +100,30 @@ describe.runIf(hasTestDatabase)('the rollback scripts', { timeout: 30_000 }, () 
       ]);
     }
     await query(`update team set cycle_length_weeks = 8 where id = $1`, [team.id]);
+    for (const issueId of [planned.id, trashed.id]) {
+      const [event] = await query<{ id: string }>(
+        `insert into activity_event (issue_id, actor_id, kind, data) values ($1, $2, 'deleted', '{}') returning id`,
+        [issueId, owner],
+      );
+      await query(
+        `insert into activity_event_ref (activity_event_id, side, project_id, number) values ($1, 'from', $2, 1)`,
+        [event?.id, project.id],
+      );
+      await query(
+        `insert into notification (workspace_id, user_id, issue_id, type, actor_id)
+         values ($1, $2, $3, 'reacted', $2)`,
+        [workspaceId, owner, issueId],
+      );
+    }
+    await query(
+      `insert into notification_preference (workspace_id, user_id, type, in_app, email)
+       values ($1, $2, 'reacted', false, false)`,
+      [workspaceId, owner],
+    );
+    await query(
+      `insert into group_collapse (workspace_id, user_id, status, collapsed) values ($1, $2, 'triage', true)`,
+      [workspaceId, owner],
+    );
 
     const member = async (role: string, removed = false) => {
       const row = await createWorkspaceMember(db, { workspaceId });
@@ -154,7 +179,7 @@ describe.runIf(hasTestDatabase)('the rollback scripts', { timeout: 30_000 }, () 
       owner,
       project,
       other,
-      issues: { triage, duplicate, planned, moved },
+      issues: { triage, duplicate, planned, moved, trashed },
       comment,
       deleted,
       milestone,
@@ -257,6 +282,34 @@ describe.runIf(hasTestDatabase)('the rollback scripts', { timeout: 30_000 }, () 
     expect(await query('select workspace_id from api_token where id = $1', [made?.id])).toEqual([
       { workspace_id: data.workspaceId },
     ]);
+  });
+
+  it('give back what still has something to hang on, after the new API was live in between', async () => {
+    const data = await seed();
+    await run('api');
+    // The new API, before the second run: the guest looks uninvited, so is invited again.
+    const [again] = await query<{ id: string }>(
+      `insert into invitation (workspace_id, kind, email, role, token_hash, invited_by_id, expires_at)
+       select workspace_id, kind, email, role, sha256('again'::bytea), invited_by_id, expires_at
+       from invitation where id = $1 returning id`,
+      [data.invitations.guest],
+    );
+    await run('api');
+    await run('back');
+    // The new API again, before `forward.sql`: an issue is purged from the trash.
+    await query('delete from issue_alias where issue_id = $1', [data.issues.trashed.id]);
+    await query('delete from activity_event where issue_id = $1', [data.issues.trashed.id]);
+    await query('delete from issue where id = $1', [data.issues.trashed.id]);
+
+    await run('forward');
+
+    expect(await revoked('invitation', again?.id as string)).toBe(false);
+    expect(await revoked('invitation', data.invitations.guest)).toBe(true);
+    expect(await count('activity_event', `issue_id = '${data.issues.planned.id}' and kind = 'deleted'`)).toBe(1);
+    expect(await count('notification', `issue_id = '${data.issues.planned.id}'`)).toBe(1);
+    expect(await count('activity_event', `issue_id = '${data.issues.trashed.id}'`)).toBe(0);
+    expect(await count('notification', `issue_id = '${data.issues.trashed.id}'`)).toBe(0);
+    expect(await query(`select 1 from pg_namespace where nspname = 'kept_0025'`)).toEqual([]);
   });
 
   it('refuse to start with guests, or out of order', async () => {

@@ -1,5 +1,6 @@
 import { createServer, type IncomingMessage, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
+import { SYNC_USER_HEADER } from '@thrustq/shared';
 
 // A local stand-in for a deployed Thrustq: records every request and answers from settable handlers.
 
@@ -7,6 +8,7 @@ export interface Recorded {
   readonly method: string;
   readonly path: string;
   readonly cookie: string | undefined;
+  readonly syncUser: string | string[] | undefined;
   readonly body: unknown;
 }
 
@@ -77,6 +79,7 @@ export class FakeServer {
       method: request.method ?? 'GET',
       path: request.url ?? '/',
       cookie: request.headers.cookie,
+      syncUser: request.headers[SYNC_USER_HEADER],
       body: text ? JSON.parse(text) : undefined,
     };
     this.requests.push(recorded);

@@ -160,6 +160,7 @@ describe('the sync pull (SMOKE_SESSION_COOKIE)', () => {
     expect(text).toContain('HTTP 200, changes (0 rows, cursor present)');
     const [pull] = sent('/api/sync/pull');
     expect(pull?.cookie).toBe(`thrustq_session=${TOKEN}`);
+    expect(pull?.syncUser).toBe('0192f0a0-0000-7000-8000-000000000002');
     expect(pull?.body).toEqual({
       protocol_version: 1,
       workspace_id: WORKSPACE_ID,

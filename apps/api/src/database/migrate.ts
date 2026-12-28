@@ -151,10 +151,14 @@ export const MIGRATION_LOCKS: Readonly<Record<string, readonly (readonly [table:
     ['public."user"', 'share row exclusive'],
     ['public.change', 'access exclusive'],
   ],
+  // The views it drops come last, so they are not waited for: a request that reads one holds the view while it waits for
+  // the tables behind it, and the drop waiting for the view in turn would be a deadlock.
   '0056_team-access-and-roles': [
     ['public.workspace_member', 'access exclusive'],
     ['public.team', 'access exclusive'],
     ['public.invitation', 'access exclusive'],
+    ['public.visible_project', 'access exclusive'],
+    ['public.visible_team', 'access exclusive'],
   ],
   '0057_triage-sla': [
     ['public.issue', 'access exclusive'],

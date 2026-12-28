@@ -7,7 +7,7 @@ import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getAnnouncements, resetAnnouncements } from '../lib/announce';
 import { useFreshIndexedDb, WEB } from '../lib/local-db/testing';
-import { CURRENT_CYCLE, cycleRows } from '../lib/store/cycle-fixture';
+import { CURRENT_CYCLE, cycleRows, NOW } from '../lib/store/cycle-fixture';
 import { setViewportWidth } from '../lib/testing/viewport';
 import { clearToasts } from '../lib/toast';
 import { clearSelectionMemory } from '../lib/use-selection';
@@ -51,6 +51,9 @@ const options = () =>
 const row = (store: Awaited<ReturnType<typeof open>>['store'], n: number) => store.row('issue', issueId(n));
 
 beforeEach(() => {
+  // Which cycle of the fixture is the running one depends on the day.
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(NOW);
   useFreshIndexedDb();
   window.localStorage.clear();
   setViewportWidth(1440);
@@ -61,6 +64,7 @@ afterEach(() => {
   clearSelectionMemory();
   cleanup();
   clearToasts();
+  vi.useRealTimers();
 });
 
 describe('bulk actions (#702)', () => {

@@ -18,7 +18,9 @@ import { FilterToggle } from './filter-toggle';
 import { Icon } from './icon';
 import { IconButton } from './icon-button';
 import { keepLoadingIssueBoard } from './lazy-issue-board';
+import { PageTabs } from './page-tabs';
 import { SegmentedControl, type SegmentedOption } from './segmented-control';
+import { headerLabel } from './shell-header';
 
 export const layoutOptions: readonly SegmentedOption<ProjectLayout>[] = [
   { value: 'list', label: 'List', icon: IconList },
@@ -147,6 +149,7 @@ export function ProjectViews({
       value={layout}
       onValueChange={onLayoutChange}
       iconOnly={narrow}
+      labelClassName={headerLabel}
       // Below 480 px it would leave the page's title no room: the Display panel has it there (#694).
       className={cx(NO_BOARD_VARIANT, 'max-[480px]:hidden')}
     />
@@ -165,28 +168,15 @@ export function ProjectTabs({
   prefix: string;
   current: 'issues' | 'overview';
 }) {
-  const tabs = [
-    { id: 'issues', label: 'Issues', href: routes.project(workspace, prefix) },
-    { id: 'overview', label: 'Overview', href: routes.projectOverview(workspace, prefix) },
-  ] as const;
   return (
-    <nav aria-label="Project pages" className="flex shrink-0 items-center gap-0.5">
-      {tabs.map((tab) => (
-        <Link
-          key={tab.id}
-          href={tab.href}
-          aria-current={tab.id === current ? 'page' : undefined}
-          className={cx(
-            'touch-target flex h-8 items-center rounded-control px-3 text-body-medium outline-offset-2 motion-state',
-            tab.id === current
-              ? 'bg-surface-selected text-text-primary'
-              : 'text-text-tertiary hover:bg-surface-hover hover:text-text-secondary',
-          )}
-        >
-          {tab.label}
-        </Link>
-      ))}
-    </nav>
+    <PageTabs
+      label="Project pages"
+      current={current}
+      tabs={[
+        { id: 'issues', label: 'Issues', href: routes.project(workspace, prefix) },
+        { id: 'overview', label: 'Overview', href: routes.projectOverview(workspace, prefix) },
+      ]}
+    />
   );
 }
 

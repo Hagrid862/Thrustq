@@ -2,6 +2,7 @@
 
 import { useDocumentTitle } from '../lib/use-document-title';
 import { ErrorPage } from './error-page';
+import { StandalonePage } from './standalone-page';
 
 /**
  * "Something went wrong": the app error that replaces the whole window. Used by `app/error.tsx` and
@@ -11,8 +12,8 @@ export function AppError() {
   useDocumentTitle('Something went wrong');
 
   return (
-    <main className="flex min-h-dvh items-center justify-center bg-surface-bg">
-      <ErrorPage kind="app-error" onReload={() => window.location.reload()} />
-    </main>
+    <StandalonePage>
+      <ErrorPage framed kind="app-error" onReload={() => window.location.reload()} />
+    </StandalonePage>
   );
 }

@@ -15,6 +15,7 @@ import {
 import { Button } from './button';
 import { ConfirmDialog } from './confirm-dialog';
 import { Field } from './field';
+import { SettingsSection } from './settings-section';
 import { TextInput } from './text-input';
 
 /** The grace period in words, for what the person reads before they delete. */
@@ -107,10 +108,7 @@ export function DeleteWorkspace({ name, deleteAfter }: { name: string; deleteAft
   }
 
   return (
-    <section aria-labelledby={headingId} className="flex w-120 max-w-full flex-col items-start gap-2 p-6 pt-2">
-      <h2 id={headingId} className="m-0 text-small-medium text-text-secondary">
-        Delete workspace
-      </h2>
+    <SettingsSection title="Delete workspace" headingId={headingId}>
       {deleteAfter ? (
         <>
           <p className="m-0 text-small text-text-tertiary">Scheduled for {deletionDateText(deleteAfter)}.</p>
@@ -126,6 +124,7 @@ export function DeleteWorkspace({ name, deleteAfter }: { name: string; deleteAft
           <Button
             ref={button}
             variant="secondary"
+            className="self-start"
             aria-haspopup="dialog"
             onClick={() => {
               setTyped('');
@@ -159,6 +158,6 @@ export function DeleteWorkspace({ name, deleteAfter }: { name: string; deleteAft
           />
         </Field>
       </ConfirmDialog>
-    </section>
+    </SettingsSection>
   );
 }

@@ -12,6 +12,8 @@ import { ConfirmDialog } from './confirm-dialog';
 type Impact = { status: 'loading' } | { status: 'failed' } | { status: 'ready'; impact: TeamMemberRemovalImpact };
 
 type Props = {
+  /** `false` while it closes. */
+  open: boolean;
   teamId: string;
   userId: string;
   /** What the person is called in the dialog: the name, or the email. */
@@ -31,7 +33,7 @@ type Props = {
  * unavailable (not hidden) until the numbers are in and while there is no connection; focus starts on Cancel
  * (destructive), `Esc` cancels and focus returns to the "⋯" button.
  */
-export function RemoveTeamMemberDialog({ teamId, userId, name, online, onConfirm, onClose, returnFocus }: Props) {
+export function RemoveTeamMemberDialog({ open, teamId, userId, name, online, onConfirm, onClose, returnFocus }: Props) {
   const needsConnection = useNeedsConnectionText();
   const [state, setState] = useState<Impact>({ status: 'loading' });
   const [attempt, setAttempt] = useState(0);
@@ -67,15 +69,15 @@ export function RemoveTeamMemberDialog({ teamId, userId, name, online, onConfirm
 
   return (
     <ConfirmDialog
-      open
+      open={open}
       tone="danger"
       title={`Remove ${name} from the team?`}
       confirmLabel={`Remove ${name}`}
       unavailable={unavailable}
       returnFocus={returnFocus}
       onConfirm={onConfirm}
-      onOpenChange={(open) => {
-        if (!open) onClose();
+      onOpenChange={(next) => {
+        if (!next) onClose();
       }}
     >
       {state.status === 'ready' ? (

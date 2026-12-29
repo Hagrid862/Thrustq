@@ -6,6 +6,7 @@ import type { MouseEvent, ReactNode } from 'react';
 import { cx } from '../lib/cx';
 import { overlaySurface, scrimClass } from './overlay';
 import { currentItem } from './sidebar-item';
+import { SidebarLandmark } from './sidebar-landmark';
 import { sidebarDrawerAttribute, useSidebar } from './sidebar-provider';
 
 type Props = {
@@ -50,15 +51,15 @@ export function SidebarDrawer({ children }: Props) {
           )}
         >
           <LurtSidebar
-            role="navigation"
-            aria-label="Sidebar"
+            // The landmark is the `nav` in it.
+            role="none"
             variant="docked"
             density="compact"
             mode="expanded"
             value={currentItem}
             className="flex-1 px-3 py-3 [--sidebar-width:100%]"
           >
-            {children}
+            <SidebarLandmark>{children}</SidebarLandmark>
           </LurtSidebar>
           {/* For touch screen readers, which have no `Esc` (Base UI's advice for modal dialogs). */}
           <Dialog.Close className="sr-only">Close sidebar</Dialog.Close>

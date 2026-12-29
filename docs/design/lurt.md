@@ -67,6 +67,12 @@ Sign-in, the sign-in link, invitations, unsubscribe, the start page and the full
 - Disabled menu items and picker options can be reached with the arrows and say why they are disabled.
 - A picker opens on its current value, and `Tab` stays inside it until it closes.
 
+## The component catalog
+
+`/dev/components` (development only) shows the app's parts in their variants and states; `/dev/design` shows the tokens, `/dev/issue-list` and `/dev/board` the list and the board on generated data. Every file in `app/dev/components/sections/` is one card (`Specimen`), so a new part is a new file and nothing else changes. A part that no screen uses is removed, with its specimen. The header's switch sets the theme, the same one the app keeps.
+
+The catalog shows the app's own parts that need no workspace data. What reads the local copy (rows, cards, the status, priority and assignee pickers, the filter bar, the bulk bar, the command menu) is looked at on its own screen.
+
 ## Settings pages
 
 Every settings page (workspace, profile, sessions, API tokens, notifications, integrations, webhooks, team, project) is built from `components/settings-section.tsx`:

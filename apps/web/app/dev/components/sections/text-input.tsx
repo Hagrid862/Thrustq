@@ -4,7 +4,7 @@ import { IconAt } from '@tabler/icons-react';
 import { TextInput } from '../../../../components/text-input';
 import { Row, Specimen } from '../specimen';
 
-const width = 'w-sidebar';
+const width = 'w-sidebar max-w-full';
 
 export default function TextInputSection() {
   return (

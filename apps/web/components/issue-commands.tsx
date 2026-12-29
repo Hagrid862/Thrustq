@@ -92,7 +92,7 @@ import { milestoneChangeText, milestoneStep } from './milestone-picker';
 import { useMoveIssue } from './move-issue-dialog';
 import type { PickerItem, PickerSection } from './picker';
 import { priorityItems } from './priority-picker';
-import { projectSections } from './project-picker';
+import { projectSections } from './project-sections';
 import { statusPicker } from './status-picker';
 
 /** `announcement` is what a screen reader hears once the change is accepted (#389). */

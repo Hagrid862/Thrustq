@@ -19,8 +19,10 @@ import { useRef, useState } from 'react';
 import { Button } from '../../../../components/button';
 import { ConfirmDialog } from '../../../../components/confirm-dialog';
 import { IconButton } from '../../../../components/icon-button';
+import { listRow } from '../../../../components/list-heading';
 import { ContextMenu, DropdownMenu, type MenuSection } from '../../../../components/menu';
 import { StatusIcon } from '../../../../components/status-icon';
+import { cx } from '../../../../lib/cx';
 import { toast } from '../../../../lib/toast';
 import { Row, Specimen } from '../specimen';
 
@@ -152,7 +154,10 @@ export default function MenuSpecimen() {
           {/* A stand-in issue row: right-click it, or focus it and press Shift+F10. */}
           <button
             type="button"
-            className="flex h-row w-80 items-center gap-2 rounded-xs px-2 text-left text-body text-text-primary outline-none hover:bg-surface-hover focus-visible:outline-2 focus-visible:outline-accent-focus"
+            className={cx(
+              listRow,
+              'h-row w-80 max-w-full text-left text-body text-text-primary focus-visible:-outline-offset-2',
+            )}
           >
             <StatusIcon status="in_progress" />
             <span className="text-text-tertiary">WEB-42</span>

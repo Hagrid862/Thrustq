@@ -98,7 +98,7 @@ import { modalSurface, scrimClass } from './overlay';
 import { Picker } from './picker';
 import { PriorityIcon, priorityNames } from './priority-icon';
 import { priorityItems } from './priority-picker';
-import { projectSections } from './project-picker';
+import { projectSections } from './project-sections';
 import { RefusedChangeLine } from './refused-change';
 import { StatusIcon, statusNames } from './status-icon';
 import { statusPicker } from './status-picker';

@@ -601,6 +601,8 @@ The planning pages ([#851](https://github.com/Hagrid862/Thrustq/pull/851)) raise
 
 The redesign of Insights and the dashboards ([#852](https://github.com/Hagrid862/Thrustq/pull/852)) added 47 kB to `total` and 4 kB to `route` on top of that: 1392 kB (1,425,408 B) and 647 kB (662,528 B). It brings Lurt's bar and scatter charts, `Collapsible` and table; its `Select` was already there with the planning pages, so both together measure less than the two raises: 1377.2 kB of client JavaScript and 639.7 kB for the issue page in a local build. `/[workspace]/insights` loads 607.1 kB. `shared` and `chunk` did not change.
 
+The component catalog (`/dev/components`, [#853](https://github.com/Hagrid862/Thrustq/pull/853)) redrawn on Lurt then added 38 kB to `total`: 1430 kB (1,464,320 B). A local build goes from 1377.2 to 1418.2 kB. What people load barely changes: `shared` is as it was, the largest route grows by 0.5 kB to 640.2 kB, and the limit of `route` stays. The catalog imports the app's shared parts, so the build splits them into more chunks, and most of those are named by no manifest, which the script counts.
+
 | Change | Effect |
 | --- | --- |
 | `@thrustq/shared` says it has no side effects (`sideEffects: false`), so the build drops the modules a page doesn't use. A module of it that does something on import must be listed there | about 4.5 kB off every first load; `total` grew by about 16 kB, as the chunks split differently |
@@ -613,8 +615,8 @@ Tried and left alone: `experimental.turbopackChunking`. The one setting that low
 | Number | Measured | Budget |
 | --- | --- | --- |
 | `shared` | 168.9 kB (2026-12-24) | 175 kB (179,200 B) |
-| `route` | about 641.5 kB in CI, estimated (2026-12-29, 639.7 kB in a local build), `/[workspace]/issue/[issue]` | 647 kB (662,528 B) |
-| `total` | about 1381.5 kB in CI, estimated (2026-12-29, 1377.2 kB in a local build) | 1392 kB (1,425,408 B) |
+| `route` | about 642 kB in CI, estimated (2026-12-29, 640.2 kB in a local build), `/[workspace]/issue/[issue]` | 647 kB (662,528 B) |
+| `total` | about 1422 kB in CI, estimated (2026-12-29, 1418.2 kB in a local build) | 1430 kB (1,464,320 B) |
 | `chunk` | 72.2 kB (2026-12-24) | 76 kB (77,824 B) |
 
 The routes that sit well under the limit (the sign-in screens load 220 to 261 kB) share it, so a growth on those screens is caught only when it is large. The route limit is one number on purpose; a per-route table can come when a route has a reason for its own limit.

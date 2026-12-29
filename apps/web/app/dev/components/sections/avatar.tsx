@@ -2,7 +2,7 @@ import { Avatar, type AvatarSize } from '../../../../components/avatar';
 import { avatarColors } from '../../../../lib/avatar';
 import { Row, Specimen } from '../specimen';
 
-const sizes: AvatarSize[] = [14, 16, 18, 20];
+const sizes: AvatarSize[] = [14, 16, 18, 20, 24, 40, 64];
 
 /** A stand-in picture, so the page needs no file and no network. */
 const picture =

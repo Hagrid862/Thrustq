@@ -2,8 +2,8 @@
 
 /**
  * Whether the row a page shows is there (#168, purge UX; F15 step 4): "An open issue in that project switches to
- * Not found". A page that shows one issue or project asks `useRowPresence` and renders `RowGate`, which ends in the
- * shell's Not found when the row is missing: never a crash, never a stale view.
+ * Not found". A page that shows one issue or project asks this and ends in the shell's Not found when the row is
+ * missing: never a crash, never a stale view.
  */
 import type { SyncEntity } from '@thrustq/shared';
 import { useRef } from 'react';

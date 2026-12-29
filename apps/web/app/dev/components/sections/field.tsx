@@ -3,7 +3,7 @@ import { TextInput } from '../../../../components/text-input';
 import { Textarea } from '../../../../components/textarea';
 import { Row, Specimen } from '../specimen';
 
-const width = 'w-sidebar';
+const width = 'w-sidebar max-w-full';
 
 export default function FieldSection() {
   return (

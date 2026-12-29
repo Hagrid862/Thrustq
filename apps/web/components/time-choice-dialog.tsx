@@ -70,25 +70,20 @@ function Choices({ onPick, onClose, current }: Pick<TimeChoiceDialogProps, 'onPi
           </button>
         ))}
       </div>
+      {/* The day has a line of its own: written out ("December 29, 2026") it needs the width. */}
       <form
         noValidate
-        className="mt-3 flex items-start gap-2"
+        className="mt-3 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2"
         onSubmit={(event) => {
           event.preventDefault();
           if (at && valid) pick(at);
         }}
       >
-        <div className="min-w-0 flex-1">
+        <div className="col-span-2">
           <DateInput aria-label="Date" min={now} value={day} onValueChange={setDay} />
         </div>
-        <TextInput
-          type="time"
-          aria-label="Time"
-          value={time}
-          onChange={(event) => setTime(event.target.value)}
-          className="w-36 shrink-0"
-        />
-        <Button type="submit" variant="secondary" className="mt-1" aria-disabled={!valid || undefined}>
+        <TextInput type="time" aria-label="Time" value={time} onChange={(event) => setTime(event.target.value)} />
+        <Button type="submit" variant="secondary" aria-disabled={!valid || undefined}>
           Set
         </Button>
       </form>

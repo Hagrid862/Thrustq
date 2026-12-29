@@ -5,7 +5,6 @@ import { IconChevronRight, IconSearch, IconX } from '@tabler/icons-react';
 import {
   type KeyboardEvent,
   type ReactNode,
-  useCallback,
   useEffect,
   useId,
   useMemo,
@@ -20,6 +19,7 @@ import { cx } from '../lib/cx';
 import { STILL_LOADING_NOTICE } from '../lib/issue/create-issue';
 import { useShortcutHint } from '../lib/shortcuts/hooks';
 import { useSyncStatus } from '../lib/sync/provider';
+import { useContentHeight } from '../lib/use-content-height';
 import { Appear } from './appear';
 import { HighlightedText } from './highlighted-text';
 import { Icon } from './icon';
@@ -109,23 +109,6 @@ function Hint({ keycap, children }: { keycap: ReactNode; children: string }) {
       {children}
     </span>
   );
-}
-
-/**
- * Gives the viewport the height of its content in pixels, so that a CSS transition can carry it from one height to the
- * next. Without a `ResizeObserver` the height stays the content's own.
- */
-function useContentHeight() {
-  const viewport = useRef<HTMLDivElement>(null);
-  const content = useCallback((element: HTMLDivElement | null) => {
-    if (!element || typeof ResizeObserver === 'undefined') return;
-    const observer = new ResizeObserver(() => {
-      if (viewport.current) viewport.current.style.height = `${element.offsetHeight}px`;
-    });
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, []);
-  return { viewport, content };
 }
 
 /**

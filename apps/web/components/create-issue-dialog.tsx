@@ -76,6 +76,7 @@ import {
   templateSubIssues,
 } from '../lib/template/apply';
 import { toast } from '../lib/toast';
+import { useContentHeight } from '../lib/use-content-height';
 import { useKeptForm } from '../lib/use-kept-form';
 import { mentionPeopleOf } from '../lib/use-mention-people';
 import { Appear, Fold } from './appear';
@@ -236,6 +237,7 @@ export function CreateIssueDialog({ open, onOpenChange, initial, restored, onOpe
 
   // Focus goes to the chip first, so closing the picker (`Esc`) returns to it, not to where the key was pressed.
   const chips = useRef<Partial<Record<PickerName, HTMLButtonElement | null>>>({});
+  const { viewport: chipsViewport, content: chipsContent } = useContentHeight();
   const chipRef = (name: PickerName) => (element: HTMLButtonElement | null) => {
     chips.current[name] = element;
   };
@@ -552,286 +554,297 @@ export function CreateIssueDialog({ open, onOpenChange, initial, restored, onOpe
               </Fold>
             </div>
 
-            {/* biome-ignore lint/a11y/noStaticElementInteractions: the keys are handled for the chip buttons inside, which bubble here. */}
-            <div onKeyDown={onChipKeyDown} className="flex flex-wrap items-center gap-2 *:animate-appear">
-              <Picker
-                label="Project"
-                placeholder="Find a project…"
-                items={sections}
-                value={draft.projectId}
-                onValueChange={pickProject}
-                trigger={projectChip}
-                open={openPicker === 'project'}
-                onOpenChange={(next) => {
-                  if (next) projectPicked.current = false;
-                  picker('project').onOpenChange(next);
-                }}
-                returnFocusTo={() => (projectPicked.current && !expanded ? titleRef.current : null)}
-              />
-              <Appear>
-                {templates.length > 0 && (
-                  <div className={chipSlot}>
-                    <Picker
-                      label="Use template"
-                      placeholder="Find a template…"
-                      items={templateItems}
-                      value={template?.id ?? NO_TEMPLATE}
-                      onValueChange={pickTemplate}
-                      trigger={
-                        <Button
-                          size="small"
-                          icon={IconTemplate}
-                          aria-label={chipName('Template', template?.name ?? 'none')}
-                        >
-                          <span className="max-w-40 truncate">{template?.name ?? 'Template'}</span>
-                        </Button>
-                      }
-                      {...picker('template')}
-                    />
+            {/* The chips' rows open one after another as the form grows. The margin leaves their shadows and rings room. */}
+            <div
+              ref={chipsViewport}
+              className="-m-2 shrink-0 overflow-hidden transition-[height] duration-(--lurt-duration-base) ease-(--lurt-ease-standard)"
+            >
+              <div ref={chipsContent} className="p-2">
+                {/* biome-ignore lint/a11y/noStaticElementInteractions: the keys are handled for the chip buttons inside, which bubble here. */}
+                <div onKeyDown={onChipKeyDown} className="flex flex-wrap items-center gap-2 *:animate-appear">
+                  <Picker
+                    label="Project"
+                    placeholder="Find a project…"
+                    items={sections}
+                    value={draft.projectId}
+                    onValueChange={pickProject}
+                    trigger={projectChip}
+                    open={openPicker === 'project'}
+                    onOpenChange={(next) => {
+                      if (next) projectPicked.current = false;
+                      picker('project').onOpenChange(next);
+                    }}
+                    returnFocusTo={() => (projectPicked.current && !expanded ? titleRef.current : null)}
+                  />
+                  <Appear>
+                    {templates.length > 0 && (
+                      <div className={chipSlot}>
+                        <Picker
+                          label="Use template"
+                          placeholder="Find a template…"
+                          items={templateItems}
+                          value={template?.id ?? NO_TEMPLATE}
+                          onValueChange={pickTemplate}
+                          trigger={
+                            <Button
+                              size="small"
+                              icon={IconTemplate}
+                              aria-label={chipName('Template', template?.name ?? 'none')}
+                            >
+                              <span className="max-w-40 truncate">{template?.name ?? 'Template'}</span>
+                            </Button>
+                          }
+                          {...picker('template')}
+                        />
+                      </div>
+                    )}
+                  </Appear>
+                  {expanded && (
+                    <>
+                      <Picker
+                        label="Set status"
+                        placeholder="Set status…"
+                        items={statuses.items}
+                        value={statusRow?.id ?? shownStatus}
+                        onValueChange={(value) => {
+                          const choice = statuses.choiceOf(value);
+                          if (choice && !isCurrentStatus(choice, draft, statusRow))
+                            set({ status: choice.category, statusId: choice.id ?? null, statusPicked: true });
+                        }}
+                        trigger={
+                          <Button ref={chipRef('status')} size="small" aria-label={chipName('Status', statusName)}>
+                            <StatusIcon status={shownStatus} name={statusRow?.name} color={statusRow?.color} />
+                            {statusName}
+                          </Button>
+                        }
+                        {...picker('status')}
+                      />
+                      <Picker
+                        label="Set priority"
+                        placeholder="Set priority…"
+                        items={priorityItems}
+                        value={draft.priority}
+                        onValueChange={(value) => {
+                          const priority = priorityItems.find((item) => item.value === value)?.value;
+                          if (priority) set({ priority: priority as Draft['priority'] });
+                        }}
+                        trigger={
+                          <Button
+                            ref={chipRef('priority')}
+                            size="small"
+                            shortcut="issue.set-priority"
+                            aria-label={chipName('Priority', priorityNames[draft.priority])}
+                          >
+                            <PriorityIcon priority={draft.priority} />
+                            {priorityNames[draft.priority]}
+                          </Button>
+                        }
+                        {...picker('priority')}
+                      />
+                      <Picker
+                        label="Assign to"
+                        placeholder="Assign to…"
+                        items={people}
+                        value={draft.assigneeId ?? 'none'}
+                        onValueChange={pickAssignee}
+                        trigger={
+                          <Button
+                            ref={chipRef('assignee')}
+                            size="small"
+                            shortcut="issue.assign"
+                            aria-label={chipName('Assignee', assignee ? personLabel(assignee) : 'Unassigned')}
+                          >
+                            {assignee ? (
+                              <Avatar name={personLabel(assignee)} userId={assignee.id} size={16} aria-hidden />
+                            ) : (
+                              <Icon as={IconUser} className="text-text-secondary" />
+                            )}
+                            <span className="truncate">{assignee ? personLabel(assignee) : 'Assignee'}</span>
+                          </Button>
+                        }
+                        {...picker('assignee')}
+                      />
+                      <Picker
+                        multiple
+                        label="Add labels"
+                        placeholder="Add labels…"
+                        items={labelRows}
+                        value={draft.labelIds}
+                        onValueChange={(labelIds) => set({ labelIds: pickedLabels(labels, draft.labelIds, labelIds) })}
+                        create={
+                          guest
+                            ? undefined
+                            : {
+                                label: (query) => `Create label “${query}”`,
+                                onCreate: (query) => void createLabel(query),
+                                unavailable: online ? undefined : needsConnection,
+                              }
+                        }
+                        trigger={
+                          <Button
+                            ref={chipRef('labels')}
+                            size="small"
+                            shortcut="issue.add-labels"
+                            aria-label={chipName(
+                              // Several show as "2 labels", so the name says that too (WCAG 2.5.3).
+                              chosenLabels.length > 1 ? `${chosenLabels.length} labels` : 'Labels',
+                              chosenLabels.length === 0 ? 'none' : chosenLabels.map((label) => label.name).join(', '),
+                            )}
+                          >
+                            <LabelsChipContent labels={chosenLabels} />
+                          </Button>
+                        }
+                        {...picker('labels')}
+                      />
+                      <Appear>
+                        {cycleChoices.enabled && (
+                          <div className={chipSlot}>
+                            <Picker
+                              label="Set cycle"
+                              placeholder="Set cycle…"
+                              items={cycleRows}
+                              value={draft.cycleId ?? NO_CYCLE}
+                              onValueChange={(value) => {
+                                if (value !== null) set({ cycleId: value === NO_CYCLE ? null : value });
+                              }}
+                              trigger={
+                                <Button
+                                  ref={chipRef('cycle')}
+                                  size="small"
+                                  aria-label={chipName(
+                                    'Cycle',
+                                    chosenCycle
+                                      ? `${cycleLabel(chosenCycle)}, ${cycleRange(chosenCycle, cycleChoices.today)}`
+                                      : 'none',
+                                  )}
+                                >
+                                  <Icon as={IconRefresh} className="text-text-secondary" />
+                                  <span className="truncate">{chosenCycle ? cycleLabel(chosenCycle) : 'Cycle'}</span>
+                                </Button>
+                              }
+                              {...picker('cycle')}
+                            />
+                          </div>
+                        )}
+                      </Appear>
+                      <Appear>
+                        {milestones.length > 0 && (
+                          <div className={chipSlot}>
+                            <Picker
+                              label="Set milestone"
+                              placeholder="Set milestone…"
+                              items={milestoneRows}
+                              value={chosenMilestone?.id ?? NO_MILESTONE}
+                              onValueChange={(value) => {
+                                if (value !== null) set({ milestoneId: value === NO_MILESTONE ? null : value });
+                              }}
+                              trigger={
+                                <Button
+                                  ref={chipRef('milestone')}
+                                  size="small"
+                                  aria-label={chipName('Milestone', chosenMilestone?.name ?? 'none')}
+                                >
+                                  <Icon as={IconFlag} className="text-text-secondary" />
+                                  <span className="truncate">{chosenMilestone?.name ?? 'Milestone'}</span>
+                                </Button>
+                              }
+                              {...picker('milestone')}
+                            />
+                          </div>
+                        )}
+                      </Appear>
+                      <Appear>
+                        {scale !== 'none' && (
+                          <div className={chipSlot}>
+                            <EstimateChoice
+                              label="Set estimate"
+                              scale={scale}
+                              value={draft.estimate}
+                              onPick={(estimate) => set({ estimate })}
+                              trigger={
+                                <Button
+                                  ref={chipRef('estimate')}
+                                  size="small"
+                                  shortcut="issue.set-estimate"
+                                  aria-label={chipName(
+                                    'Estimate',
+                                    draft.estimate === null ? 'none' : estimateName(scale, draft.estimate),
+                                  )}
+                                >
+                                  <Icon as={IconTriangle} className="text-text-secondary" />
+                                  {draft.estimate === null ? 'Estimate' : estimateName(scale, draft.estimate)}
+                                </Button>
+                              }
+                              {...picker('estimate')}
+                            />
+                          </div>
+                        )}
+                      </Appear>
+                      <DueDateChoice
+                        label="Set due date"
+                        value={draft.dueDate}
+                        onPick={(dueDate) => set({ dueDate })}
+                        trigger={
+                          <Button
+                            ref={chipRef('due')}
+                            size="small"
+                            shortcut="issue.set-due-date"
+                            aria-label={chipName('Due date', draft.dueDate ? dueLabel(draft.dueDate) : 'none')}
+                          >
+                            <Icon as={IconCalendar} className="text-text-secondary" />
+                            {draft.dueDate ? dueLabel(draft.dueDate) : 'Due date'}
+                          </Button>
+                        }
+                        {...picker('due')}
+                      />
+                      <ParentChip
+                        projectId={draft.projectId}
+                        value={draft.parentId}
+                        onChange={(parentId) => set({ parentId })}
+                      />
+                      <RelationChips value={draft.relations} onChange={(relations) => set({ relations })} />
+                    </>
+                  )}
+                  {/* Expanded, the actions have their own line under the chips. */}
+                  <div
+                    className={cx(
+                      'ml-auto flex items-center gap-2 *:animate-appear',
+                      expanded && 'basis-full justify-end',
+                    )}
+                  >
+                    {expanded && (
+                      <Toggle
+                        label="Create more"
+                        checked={createMore}
+                        onChange={(event) => setCreateMore(event.target.checked)}
+                        className="mr-1"
+                      />
+                    )}
+                    {!expanded && (
+                      <Button variant="text" size="small" shortcut="add-details" onClick={expand}>
+                        Add details
+                      </Button>
+                    )}
+                    {expanded && attach && canEdit && (
+                      <IconButton
+                        size="small"
+                        icon={IconPaperclip}
+                        label="Attach a file"
+                        onClick={() => files.current?.choose()}
+                      />
+                    )}
+                    <Button
+                      variant="primary"
+                      size="small"
+                      shortcut={expanded ? 'submit' : 'create-from-title'}
+                      aria-disabled={inert ? true : undefined}
+                      aria-describedby={canEdit ? undefined : cannotEditId}
+                      onClick={() => void submit()}
+                    >
+                      Create issue
+                    </Button>
                   </div>
-                )}
-              </Appear>
-              {expanded && (
-                <>
-                  <Picker
-                    label="Set status"
-                    placeholder="Set status…"
-                    items={statuses.items}
-                    value={statusRow?.id ?? shownStatus}
-                    onValueChange={(value) => {
-                      const choice = statuses.choiceOf(value);
-                      if (choice && !isCurrentStatus(choice, draft, statusRow))
-                        set({ status: choice.category, statusId: choice.id ?? null, statusPicked: true });
-                    }}
-                    trigger={
-                      <Button ref={chipRef('status')} size="small" aria-label={chipName('Status', statusName)}>
-                        <StatusIcon status={shownStatus} name={statusRow?.name} color={statusRow?.color} />
-                        {statusName}
-                      </Button>
-                    }
-                    {...picker('status')}
-                  />
-                  <Picker
-                    label="Set priority"
-                    placeholder="Set priority…"
-                    items={priorityItems}
-                    value={draft.priority}
-                    onValueChange={(value) => {
-                      const priority = priorityItems.find((item) => item.value === value)?.value;
-                      if (priority) set({ priority: priority as Draft['priority'] });
-                    }}
-                    trigger={
-                      <Button
-                        ref={chipRef('priority')}
-                        size="small"
-                        shortcut="issue.set-priority"
-                        aria-label={chipName('Priority', priorityNames[draft.priority])}
-                      >
-                        <PriorityIcon priority={draft.priority} />
-                        {priorityNames[draft.priority]}
-                      </Button>
-                    }
-                    {...picker('priority')}
-                  />
-                  <Picker
-                    label="Assign to"
-                    placeholder="Assign to…"
-                    items={people}
-                    value={draft.assigneeId ?? 'none'}
-                    onValueChange={pickAssignee}
-                    trigger={
-                      <Button
-                        ref={chipRef('assignee')}
-                        size="small"
-                        shortcut="issue.assign"
-                        aria-label={chipName('Assignee', assignee ? personLabel(assignee) : 'Unassigned')}
-                      >
-                        {assignee ? (
-                          <Avatar name={personLabel(assignee)} userId={assignee.id} size={16} aria-hidden />
-                        ) : (
-                          <Icon as={IconUser} className="text-text-secondary" />
-                        )}
-                        <span className="truncate">{assignee ? personLabel(assignee) : 'Assignee'}</span>
-                      </Button>
-                    }
-                    {...picker('assignee')}
-                  />
-                  <Picker
-                    multiple
-                    label="Add labels"
-                    placeholder="Add labels…"
-                    items={labelRows}
-                    value={draft.labelIds}
-                    onValueChange={(labelIds) => set({ labelIds: pickedLabels(labels, draft.labelIds, labelIds) })}
-                    create={
-                      guest
-                        ? undefined
-                        : {
-                            label: (query) => `Create label “${query}”`,
-                            onCreate: (query) => void createLabel(query),
-                            unavailable: online ? undefined : needsConnection,
-                          }
-                    }
-                    trigger={
-                      <Button
-                        ref={chipRef('labels')}
-                        size="small"
-                        shortcut="issue.add-labels"
-                        aria-label={chipName(
-                          // Several show as "2 labels", so the name says that too (WCAG 2.5.3).
-                          chosenLabels.length > 1 ? `${chosenLabels.length} labels` : 'Labels',
-                          chosenLabels.length === 0 ? 'none' : chosenLabels.map((label) => label.name).join(', '),
-                        )}
-                      >
-                        <LabelsChipContent labels={chosenLabels} />
-                      </Button>
-                    }
-                    {...picker('labels')}
-                  />
-                  <Appear>
-                    {cycleChoices.enabled && (
-                      <div className={chipSlot}>
-                        <Picker
-                          label="Set cycle"
-                          placeholder="Set cycle…"
-                          items={cycleRows}
-                          value={draft.cycleId ?? NO_CYCLE}
-                          onValueChange={(value) => {
-                            if (value !== null) set({ cycleId: value === NO_CYCLE ? null : value });
-                          }}
-                          trigger={
-                            <Button
-                              ref={chipRef('cycle')}
-                              size="small"
-                              aria-label={chipName(
-                                'Cycle',
-                                chosenCycle
-                                  ? `${cycleLabel(chosenCycle)}, ${cycleRange(chosenCycle, cycleChoices.today)}`
-                                  : 'none',
-                              )}
-                            >
-                              <Icon as={IconRefresh} className="text-text-secondary" />
-                              <span className="truncate">{chosenCycle ? cycleLabel(chosenCycle) : 'Cycle'}</span>
-                            </Button>
-                          }
-                          {...picker('cycle')}
-                        />
-                      </div>
-                    )}
-                  </Appear>
-                  <Appear>
-                    {milestones.length > 0 && (
-                      <div className={chipSlot}>
-                        <Picker
-                          label="Set milestone"
-                          placeholder="Set milestone…"
-                          items={milestoneRows}
-                          value={chosenMilestone?.id ?? NO_MILESTONE}
-                          onValueChange={(value) => {
-                            if (value !== null) set({ milestoneId: value === NO_MILESTONE ? null : value });
-                          }}
-                          trigger={
-                            <Button
-                              ref={chipRef('milestone')}
-                              size="small"
-                              aria-label={chipName('Milestone', chosenMilestone?.name ?? 'none')}
-                            >
-                              <Icon as={IconFlag} className="text-text-secondary" />
-                              <span className="truncate">{chosenMilestone?.name ?? 'Milestone'}</span>
-                            </Button>
-                          }
-                          {...picker('milestone')}
-                        />
-                      </div>
-                    )}
-                  </Appear>
-                  <Appear>
-                    {scale !== 'none' && (
-                      <div className={chipSlot}>
-                        <EstimateChoice
-                          label="Set estimate"
-                          scale={scale}
-                          value={draft.estimate}
-                          onPick={(estimate) => set({ estimate })}
-                          trigger={
-                            <Button
-                              ref={chipRef('estimate')}
-                              size="small"
-                              shortcut="issue.set-estimate"
-                              aria-label={chipName(
-                                'Estimate',
-                                draft.estimate === null ? 'none' : estimateName(scale, draft.estimate),
-                              )}
-                            >
-                              <Icon as={IconTriangle} className="text-text-secondary" />
-                              {draft.estimate === null ? 'Estimate' : estimateName(scale, draft.estimate)}
-                            </Button>
-                          }
-                          {...picker('estimate')}
-                        />
-                      </div>
-                    )}
-                  </Appear>
-                  <DueDateChoice
-                    label="Set due date"
-                    value={draft.dueDate}
-                    onPick={(dueDate) => set({ dueDate })}
-                    trigger={
-                      <Button
-                        ref={chipRef('due')}
-                        size="small"
-                        shortcut="issue.set-due-date"
-                        aria-label={chipName('Due date', draft.dueDate ? dueLabel(draft.dueDate) : 'none')}
-                      >
-                        <Icon as={IconCalendar} className="text-text-secondary" />
-                        {draft.dueDate ? dueLabel(draft.dueDate) : 'Due date'}
-                      </Button>
-                    }
-                    {...picker('due')}
-                  />
-                  <ParentChip
-                    projectId={draft.projectId}
-                    value={draft.parentId}
-                    onChange={(parentId) => set({ parentId })}
-                  />
-                  <RelationChips value={draft.relations} onChange={(relations) => set({ relations })} />
-                </>
-              )}
-              {/* Expanded, the actions have their own line under the chips. */}
-              <div
-                className={cx('ml-auto flex items-center gap-2 *:animate-appear', expanded && 'basis-full justify-end')}
-              >
-                {expanded && (
-                  <Toggle
-                    label="Create more"
-                    checked={createMore}
-                    onChange={(event) => setCreateMore(event.target.checked)}
-                    className="mr-1"
-                  />
-                )}
-                {!expanded && (
-                  <Button variant="text" size="small" shortcut="add-details" onClick={expand}>
-                    Add details
-                  </Button>
-                )}
-                {expanded && attach && canEdit && (
-                  <IconButton
-                    size="small"
-                    icon={IconPaperclip}
-                    label="Attach a file"
-                    onClick={() => files.current?.choose()}
-                  />
-                )}
-                <Button
-                  variant="primary"
-                  size="small"
-                  shortcut={expanded ? 'submit' : 'create-from-title'}
-                  aria-disabled={inert ? true : undefined}
-                  aria-describedby={canEdit ? undefined : cannotEditId}
-                  onClick={() => void submit()}
-                >
-                  Create issue
-                </Button>
+                </div>
               </div>
             </div>
             {/* The lines under the chips. Each brings its own space, so the dialog's gap is taken back. */}

@@ -1,181 +1,137 @@
 {
   "surface": {
     "bg": {
-      "$value": "#F4F6F5",
+      "$value": "var(--lurt-bg)",
       "$type": "color"
     },
     "panel": {
-      "$value": "#FFFFFF",
+      "$value": "var(--lurt-surface)",
       "$type": "color"
     },
     "raised": {
-      "$value": "#FFFFFF",
+      "$value": "var(--lurt-surface-raised)",
       "$type": "color"
     },
     "overlay": {
-      "$value": "#FFFFFF",
+      "$value": "var(--lurt-surface-raised)",
       "$type": "color"
     },
     "hover": {
-      "$value": "#EEF1F0",
+      "$value": "var(--lurt-surface-hover)",
       "$type": "color"
     },
     "selected": {
-      "$value": "#E3F3EF",
+      "$value": "var(--lurt-accent-soft)",
       "$type": "color"
     },
     "group-header": {
-      "$value": "#F7F9F8",
+      "$value": "var(--lurt-surface-hover)",
       "$type": "color"
     },
     "segment-selected": {
-      "$value": "#E4E9E7",
+      "$value": "var(--lurt-surface-pressed)",
       "$type": "color"
     },
     "overlay-hover": {
-      "$value": "#EEF1F0",
+      "$value": "var(--lurt-surface-hover)",
       "$type": "color"
     },
     "overlay-pressed": {
-      "$value": "#E8ECEA",
+      "$value": "var(--lurt-surface-pressed)",
       "$type": "color"
     },
     "chip-hover": {
-      "$value": "#ECEFEE",
+      "$value": "var(--lurt-surface-hover)",
       "$type": "color"
     },
     "skeleton": {
-      "$value": "#D0D5D3",
+      "$value": "var(--lurt-neutral-soft)",
       "$type": "color"
     }
   },
   "border": {
     "default": {
-      "$value": "#D9DEDC",
+      "$value": "var(--lurt-line)",
       "$type": "color"
     },
     "strong": {
-      "$value": "#CDD3D1",
+      "$value": "var(--lurt-divider)",
       "$type": "color"
     },
     "input": {
-      "$value": "#878F8D",
+      "$value": "var(--lurt-line-input)",
       "$type": "color"
     }
   },
   "overlay": {
     "scrim": {
-      "$value": "rgb(16 24 22 / 32%)",
+      "$value": "var(--lurt-overlay)",
       "$type": "color"
     }
   },
   "text": {
     "primary": {
-      "$value": "#141817",
+      "$value": "var(--lurt-text)",
       "$type": "color"
     },
     "secondary": {
-      "$value": "#55605D",
+      "$value": "var(--lurt-text-muted)",
       "$type": "color"
     },
     "tertiary": {
-      "$value": "#646E6B",
+      "$value": "#656C79",
       "$type": "color"
     },
     "disabled": {
-      "$value": "#B4BCB9",
+      "$value": "var(--lurt-disabled-text)",
       "$type": "color"
     }
   },
   "danger": {
     "text": {
-      "$value": "#C2331F",
+      "$value": "var(--lurt-danger)",
       "$type": "color"
     },
     "button": {
-      "$value": "#C2331F",
+      "$value": "var(--lurt-danger)",
       "$type": "color"
     },
     "button-hover": {
-      "$value": "#A82A18",
+      "$value": "var(--lurt-danger-hover)",
       "$type": "color"
     },
     "button-pressed": {
-      "$value": "#8E2213",
+      "$value": "var(--lurt-danger-pressed)",
       "$type": "color"
     },
     "on-button": {
-      "$value": "#FFFFFF",
+      "$value": "var(--lurt-on-danger)",
       "$type": "color"
     }
   },
   "accent": {
-    "50": {
-      "$value": "#E6FBF6",
-      "$type": "color"
-    },
-    "100": {
-      "$value": "#C2F5EA",
-      "$type": "color"
-    },
-    "200": {
-      "$value": "#8EECD8",
-      "$type": "color"
-    },
-    "300": {
-      "$value": "#52DFC2",
-      "$type": "color"
-    },
-    "400": {
-      "$value": "#2CCDAE",
-      "$type": "color"
-    },
-    "500": {
-      "$value": "#16B394",
-      "$type": "color"
-    },
-    "600": {
-      "$value": "#0E9479",
-      "$type": "color"
-    },
-    "700": {
-      "$value": "#0B7663",
-      "$type": "color"
-    },
-    "800": {
-      "$value": "#0B5D4F",
-      "$type": "color"
-    },
-    "900": {
-      "$value": "#0A3F37",
-      "$type": "color"
-    },
-    "950": {
-      "$value": "#06231F",
-      "$type": "color"
-    },
     "text": {
-      "$value": "#0B7663",
+      "$value": "var(--lurt-accent-text)",
       "$type": "color"
     },
     "button": {
-      "$value": "#0B7663",
+      "$value": "var(--lurt-accent)",
       "$type": "color"
     },
     "on-button": {
-      "$value": "#FFFFFF",
+      "$value": "var(--lurt-on-accent)",
       "$type": "color"
     },
     "focus": {
-      "$value": "#0E9479",
+      "$value": "var(--lurt-focus-ring)",
       "$type": "color"
     },
     "button-hover": {
-      "$value": "#0B5D4F",
+      "$value": "var(--lurt-accent-hover)",
       "$type": "color"
     },
     "button-pressed": {
-      "$value": "#0A3F37",
+      "$value": "var(--lurt-accent-pressed)",
       "$type": "color"
     }
   },
@@ -189,7 +145,7 @@
       "$type": "color"
     },
     "in-progress": {
-      "$value": "#B07A08",
+      "$value": "#A97408",
       "$type": "color"
     },
     "in-review": {
@@ -229,7 +185,7 @@
       "$type": "color"
     },
     "green": {
-      "$value": "#2E9A4D",
+      "$value": "#2A9147",
       "$type": "color"
     }
   },
@@ -301,16 +257,6 @@
     "09": {
       "$value": "#8F3B8F",
       "$type": "color"
-    }
-  },
-  "shadow": {
-    "card-light": {
-      "$value": "0 1px 2px rgb(16 24 22 / 6%)",
-      "$type": "shadow"
-    },
-    "overlay": {
-      "$value": "0 8px 24px rgb(16 24 22 / 12%)",
-      "$type": "shadow"
     }
   }
 }

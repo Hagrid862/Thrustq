@@ -3,10 +3,7 @@ import type { ReactNode } from 'react';
 /** One component's card on the development components page. */
 export function Specimen({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <section
-      aria-label={title}
-      className="rounded-12 border border-border-default bg-surface-panel p-4 shadow-card-light"
-    >
+    <section aria-label={title} className="rounded-xl border border-border-default bg-surface-panel p-4 shadow-soft-1">
       <h2 className="mb-3 text-section text-text-primary">{title}</h2>
       <div className="flex flex-col gap-4">{children}</div>
     </section>

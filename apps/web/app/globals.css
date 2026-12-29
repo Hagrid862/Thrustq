@@ -1,10 +1,13 @@
 @import "tailwindcss";
 @import "../styles/generated/tokens.css";
 @import "../styles/generated/theme.css";
+/* Lurt's tokens, theme and motion. After ours: ours empties Tailwind's namespaces (`--color-*: initial`), Lurt fills them. */
+@import "@lurtia/lurt/theme.css";
 
 /* Inter at 400, 500 and 600 only (tokens.md, Typography). The font files are loaded in layout.tsx. */
 @theme {
   --font-sans: "Inter Variable", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono Variable", ui-monospace, SFMono-Regular, monospace;
   --font-weight-*: initial;
   --font-weight-normal: 400;
   --font-weight-medium: 500;
@@ -20,26 +23,9 @@
 }
 
 @layer base {
+  /* The skeleton highlight. The themes themselves, and `color-scheme`, are Lurt's (`data-theme` or the system). */
   :root {
-    color-scheme: dark light;
-    --skeleton-highlight: var(--text-disabled);
-  }
-
-  /* Lighter than `surface/skeleton` in both modes. */
-  @media (prefers-color-scheme: light) {
-    :root:not([data-theme="dark"]) {
-      --skeleton-highlight: var(--surface-panel);
-    }
-  }
-
-  /* A theme the person chose (`lib/theme.ts`): the browser's own controls and scrollbars follow it too. */
-  :root[data-theme="dark"] {
-    color-scheme: dark;
-  }
-
-  :root[data-theme="light"] {
-    color-scheme: light;
-    --skeleton-highlight: var(--surface-panel);
+    --skeleton-highlight: var(--lurt-surface-hover);
   }
 
   body {
@@ -60,11 +46,12 @@
 
   /*
    * Reduced motion: opacity only, with the same durations. Keyframe animations (spin, shimmer, slide)
-   * are off, so fades that must survive are written as transitions.
+   * are off, so fades that must survive are written as transitions. Lurt's motion utilities (`motion-…`) have reduced
+   * versions of their own and are left alone.
    */
   @media (prefers-reduced-motion: reduce) {
     /* biome-ignore-start lint/complexity/noImportantStyles: must win over any component's motion. */
-    *,
+    *:not([class^="motion-"], [class*=" motion-"]),
     ::before,
     ::after,
     ::backdrop {
@@ -77,24 +64,13 @@
 }
 
 /*
- * Phone web (accessibility.md, "Touch targets"): a control keeps its visual size and gets a 44 × 44 hit area, drawn as a
- * transparent box centered on it (its "::before"). The control gets "position: relative" unless it is already absolute,
- * fixed or sticky. An ancestor with "overflow" that is shorter than 44 px clips the box, so give it room.
+ * Touch screens (accessibility.md, "Touch targets"): Lurt's utility of the same name draws a 44 × 44 hit area over a
+ * control (its "::after"), and needs the control positioned. This half does that, unless it already is. An ancestor
+ * with "overflow" that is shorter than 44 px clips the box, so give it room.
  */
 @utility touch-target {
-  @media (width < 48rem) {
-    &:not(.absolute, .fixed, .sticky) {
-      position: relative;
-    }
-    &::before {
-      content: "";
-      position: absolute;
-      top: 50%;
-      left: 50%;
-      width: max(100%, 44px);
-      height: max(100%, 44px);
-      translate: -50% -50%;
-    }
+  &:not(.absolute, .fixed, .sticky) {
+    position: relative;
   }
 }
 

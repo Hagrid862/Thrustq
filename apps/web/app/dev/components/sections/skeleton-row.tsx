@@ -11,7 +11,7 @@ export default function SkeletonRowSection() {
 
   return (
     <Specimen title="Skeleton rows">
-      <div className="rounded-12 border border-border-default bg-surface-panel p-1.5">
+      <div className="rounded-xl border border-border-default bg-surface-panel p-1.5">
         <SkeletonRow title="long" />
         <SkeletonRow title="medium" />
         <SkeletonRow title="short" />

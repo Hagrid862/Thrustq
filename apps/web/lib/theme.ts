@@ -10,8 +10,8 @@ export type ThemeChoice = (typeof themeChoices)[number];
 
 export const themeNames: Record<ThemeChoice, string> = { system: 'System', light: 'Light', dark: 'Dark' };
 
-/** `surface/bg` of each theme: the colour of the browser's own bars (`theme-color`). A test compares it with the tokens. */
-export const themeColors = { light: '#F4F6F5', dark: '#0B0D0D' } as const;
+/** Lurt's `--lurt-bg` of each theme: the colour of the browser's own bars (`theme-color`). A test compares them. */
+export const themeColors = { light: '#f5f6f8', dark: '#020203' } as const;
 
 /** How long the cookie of a choice lasts. A page load renews it (`proxy.ts`). */
 export const THEME_MAX_AGE_SECONDS = 365 * 24 * 60 * 60;

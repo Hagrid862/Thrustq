@@ -28,17 +28,14 @@ describe('generated files', () => {
     const css = files['tokens.css'] as string;
     for (const name of declared(css)) expect(name).toMatch(/^[a-z0-9]+(-[a-z0-9]+)+$/);
     for (const line of [
-      '--surface-bg: #0B0D0D;',
-      '--accent-600: #0E9479;',
+      '--surface-bg: var(--lurt-bg);',
       '--avatar-01: #3B6E8F;',
       '--space-8: 8px;',
-      '--radius-6: 6px;',
-      '--size-row: 36px;',
+      '--size-row: 40px;',
       '--type-body-size: 13px;',
       '--type-body-line-height: 20px;',
       '--type-body-weight: 400;',
       '--type-body-tracking: -0.005em;',
-      '--shadow-card-light: none;',
       '--motion-menu-in: 140ms;',
     ]) {
       expect(css).toContain(line);
@@ -53,7 +50,7 @@ describe('light and dark', () => {
     expect(names(light)).toEqual(names(dark));
   });
 
-  it('follow the system setting, and light overrides every dark color and shadow', () => {
+  it('follow the system setting, and light overrides every dark color', () => {
     const [darkCss = '', rest = ''] = (files['tokens.css'] as string).split('@media (prefers-color-scheme: light)');
     const [systemCss = '', chosenCss = ''] = rest.split(':root[data-theme="light"]');
     expect(systemCss).toContain(':root:not([data-theme="dark"])');
@@ -63,10 +60,10 @@ describe('light and dark', () => {
     expect(declared(darkCss)).toEqual(expect.arrayContaining(declared(systemCss)));
   });
 
-  it('keep the avatar palette and the accent ramp the same', () => {
-    const fixed = (tree: object) => listTokens(tree).filter((token) => /^--(avatar-|accent-\d)/.test(token.cssName));
+  it('keep the avatar palette the same', () => {
+    const fixed = (tree: object) => listTokens(tree).filter((token) => token.cssName.startsWith('--avatar-'));
     expect(fixed(light)).toEqual(fixed(dark));
-    expect(fixed(dark)).toHaveLength(17 + 11);
+    expect(fixed(dark)).toHaveLength(17);
   });
 });
 
@@ -76,6 +73,7 @@ describe('Tailwind theme', () => {
     const compiler = await compile(
       `@import "tailwindcss/theme.css" layer(theme);
        @import "./theme.css";
+       @import "@lurtia/lurt/theme.css";
        @tailwind utilities;`,
       {
         base: generated,
@@ -92,24 +90,26 @@ describe('Tailwind theme', () => {
   it.each([
     ['bg-surface-bg', 'background-color: var(--surface-bg);'],
     ['text-text-secondary', 'color: var(--text-secondary);'],
-    ['bg-accent-600', 'background-color: var(--accent-600);'],
-    ['p-2', 'padding: calc(var(--spacing) * 2);'],
-    ['rounded-6', 'border-radius: var(--radius-6);'],
-    ['rounded-full', 'border-radius: var(--radius-full);'],
+    // The names Lurt has too are the same color.
+    ['bg-surface-hover', 'background-color: var(--lurt-surface-hover);'],
+    ['bg-surface-raised', 'background-color: var(--lurt-surface-raised);'],
+    ['text-accent-text', 'color: var(--lurt-accent-text);'],
+    ['p-2', 'padding: calc(var(--lurt-spacing, 0.25rem) * 2);'],
+    ['rounded-xl', 'border-radius: var(--lurt-radius, 1.5rem);'],
+    ['rounded-control', 'border-radius: var(--lurt-radius-control, 9999px);'],
     ['h-row', 'height: var(--size-row);'],
     ['w-sidebar', 'width: var(--size-sidebar);'],
     ['text-body', 'font-size: var(--type-body-size);'],
     ['text-body', 'letter-spacing: var(--tw-tracking, var(--type-body-tracking));'],
     ['text-issue-title', "font-variation-settings: 'opsz' 32;"],
-    ['shadow-card-light', 'box-shadow: var(--shadow-card-light);'],
-    ['shadow-overlay', 'box-shadow: var(--shadow-overlay);'],
-    ['h-4.5', 'height: calc(var(--spacing) * 4.5);'],
+    ['shadow-soft-4', '--tw-shadow: 0 3px 9.4px 0'],
+    ['h-4.5', 'height: calc(var(--lurt-spacing, 0.25rem) * 4.5);'],
   ])('%s sets %s', async (utility, declaration) => {
     expect(await build([utility])).toContain(declaration);
   });
 
-  it('has no values outside the tokens', async () => {
-    const css = await build(['bg-red-500', 'text-white', 'rounded-lg', 'shadow-md', 'text-xl']);
-    expect(css).not.toMatch(/\.(bg-red-500|text-white|rounded-lg|shadow-md|text-xl)\b/);
+  it('has no values outside the tokens and Lurt’s theme', async () => {
+    const css = await build(['bg-red-500', 'text-white', 'rounded-3xl', 'shadow-md', 'text-xl']);
+    expect(css).not.toMatch(/\.(bg-red-500|text-white|rounded-3xl|shadow-md|text-xl)\b/);
   });
 });

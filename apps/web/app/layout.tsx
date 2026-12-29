@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from 'next';
 import { cookies } from 'next/headers';
 import type { ReactNode } from 'react';
 import '@fontsource-variable/inter/opsz.css';
+import '@fontsource-variable/jetbrains-mono';
 import './globals.css';
 import { ThemeSync } from '../components/theme-sync';
 import { ToastViewport } from '../components/toast-viewport';

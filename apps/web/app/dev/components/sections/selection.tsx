@@ -22,7 +22,7 @@ const columns = [
 
 /** `surface/selected` and a 1 px inner outline, which replaces the focus ring on the selected item. */
 const itemClass =
-  'flex h-row items-center rounded-6 px-2 text-body text-text-primary data-selected:bg-surface-selected data-selected:outline-1 data-selected:-outline-offset-1 data-selected:outline-accent-focus data-selected:outline-solid';
+  'flex h-row items-center rounded-md px-2 text-body text-text-primary data-selected:bg-surface-selected data-selected:outline-1 data-selected:-outline-offset-1 data-selected:outline-accent-focus data-selected:outline-solid';
 
 /** The `issue` shortcuts act on the selection: the screen binds them. */
 function useIssueAction(id: ShortcutId, issue: string | null, report: (text: string) => void) {

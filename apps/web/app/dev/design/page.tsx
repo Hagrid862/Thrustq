@@ -13,13 +13,15 @@ export const metadata: Metadata = { title: 'Design system · Thrustq' };
 const modes = listTokens(dark);
 const lightValues = new Map(listTokens(light).map((token) => [token.cssName, token.value]));
 const inGroup = (tokens: Token[], group: string) => tokens.filter((token) => token.path[0] === group);
-const colors = modes.filter((token) => token.path[0] !== 'shadow');
+/** Lurt's own, not tokens of ours: the smallest marks, inner boxes, nested boxes, the outer cards, controls. */
+const radii = ['rounded-xs', 'rounded-md', 'rounded-lg', 'rounded-xl', 'rounded-control'];
+const shadows = ['shadow-soft-1', 'shadow-soft-4', 'shadow-soft-5', 'shadow-elevation-6'];
 const sizes = listTokens(dimensions);
 const textStyles = Object.keys(type.type);
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <section className="rounded-12 border border-border-default bg-surface-panel p-4 shadow-card-light">
+    <section className="rounded-xl border border-border-default bg-surface-panel p-4 shadow-soft-1">
       <h2 className="mb-3 text-section text-text-primary">{title}</h2>
       {children}
     </section>
@@ -53,11 +55,11 @@ export default function DesignPage() {
       <Section title="Colors">
         <p className="mb-3">The swatch follows the system theme. Values are dark, then light.</p>
         <ul className="flex flex-col gap-1">
-          {colors.map((token) => (
+          {modes.map((token) => (
             <li key={token.cssName} className="flex flex-wrap items-center gap-3">
               <span
                 aria-hidden
-                className="size-6 shrink-0 rounded-6 border border-border-strong"
+                className="size-6 shrink-0 rounded-md border border-border-strong"
                 style={{ background: `var(${token.cssName})` }}
               />
               <span className="w-sidebar text-text-primary">{token.figmaName}</span>
@@ -96,10 +98,13 @@ export default function DesignPage() {
       </Section>
 
       <Section title="Radii">
-        <Rows
-          tokens={inGroup(sizes, 'radius')}
-          sample={(token) => ({ width: 32, height: 32, borderRadius: `var(${token.cssName})` })}
-        />
+        <ul className="flex flex-wrap gap-3">
+          {radii.map((radius) => (
+            <li key={radius} className={`grid size-20 place-items-center border border-border-strong ${radius}`}>
+              {radius.slice('rounded-'.length)}
+            </li>
+          ))}
+        </ul>
       </Section>
 
       <Section title="Sizes">
@@ -108,13 +113,9 @@ export default function DesignPage() {
 
       <Section title="Shadows">
         <ul className="flex flex-wrap gap-6 p-3">
-          {inGroup(modes, 'shadow').map((token) => (
-            <li
-              key={token.cssName}
-              className="rounded-8 border border-border-strong bg-surface-overlay p-4"
-              style={{ boxShadow: `var(${token.cssName})` }}
-            >
-              {token.figmaName}
+          {shadows.map((shadow) => (
+            <li key={shadow} className={`rounded-lg bg-surface-overlay p-4 ${shadow}`}>
+              {shadow}
             </li>
           ))}
         </ul>

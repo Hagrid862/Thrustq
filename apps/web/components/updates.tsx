@@ -7,12 +7,14 @@
 
 import { MARKDOWN_MAX_LENGTH, type ProjectHealth, projectHealthSchema } from '@thrustq/shared';
 import { type ReactNode, useRef, useState } from 'react';
+import { cx } from '../lib/cx';
 import { useRelativeTime } from '../lib/issue/use-now';
 import { fullDate } from '../lib/list/format-date';
 import { healthNames } from '../lib/project/health';
 import { personLabel, useUser } from '../lib/store';
 import { useSyncIdentity } from '../lib/sync/provider';
 import { toast } from '../lib/toast';
+import { foldAway, useArrivals, useFadeBack } from '../lib/writing-motion';
 import { Avatar } from './avatar';
 import { Button } from './button';
 import { ConfirmDialog } from './confirm-dialog';
@@ -69,6 +71,7 @@ export function Updates({
   renderBelow,
   ...field
 }: Props) {
+  const arrival = useArrivals(updates.map((update) => update.id));
   return (
     <section aria-labelledby={headingId} className="flex flex-col gap-2">
       <h2 id={headingId} className="text-section text-text-primary">
@@ -82,6 +85,7 @@ export function Updates({
           {updates.map((update) => (
             <UpdateEntry
               key={update.id}
+              className={arrival(update.id)}
               update={update}
               {...field}
               readOnly={readOnly}
@@ -170,18 +174,20 @@ function UpdateForm({
         value={body}
         onChange={setBody}
         onSubmit={() => void submit()}
+        footer={
+          <>
+            {unavailable && <p className="min-w-0 flex-1 pl-2 text-small text-text-tertiary">{unavailable}</p>}
+            {onCancel && (
+              <Button size="small" variant="text" onClick={onCancel}>
+                Cancel
+              </Button>
+            )}
+            <Button size="small" aria-disabled={unavailable || empty ? true : undefined} onClick={() => void submit()}>
+              {submitLabel}
+            </Button>
+          </>
+        }
       />
-      <div className="flex items-center gap-2">
-        <Button size="small" aria-disabled={unavailable || empty ? true : undefined} onClick={() => void submit()}>
-          {submitLabel}
-        </Button>
-        {onCancel && (
-          <Button size="small" variant="text" onClick={onCancel}>
-            Cancel
-          </Button>
-        )}
-        {unavailable && <p className="text-small text-text-tertiary">{unavailable}</p>}
-      </div>
     </div>
   );
 }
@@ -196,7 +202,9 @@ function UpdateEntry({
   onEdit,
   onDelete,
   renderBelow,
+  className,
 }: {
+  className: string | undefined;
   update: UpdateRow;
   label: string;
   placeholder: string;
@@ -213,16 +221,26 @@ function UpdateEntry({
   const [editing, setEditing] = useState(false);
   const name = author ? personLabel(author) : 'Someone';
   const mine = update.author_id === me;
+  const back = useFadeBack(editing);
+  const card = useRef<HTMLLIElement>(null);
 
   const remove = async () => {
+    const restore = await foldAway(card.current);
     const failure = await onDelete(update.id);
     if (!failure) return;
+    restore();
     toast(failure);
     throw new Error(failure);
   };
 
   return (
-    <li className="flex flex-col gap-2 rounded-lg border border-border-default p-3">
+    <li
+      ref={card}
+      className={cx(
+        'flex flex-col gap-2 rounded-xl bg-surface-raised p-4 shadow-soft-4 forced-colors:border',
+        className,
+      )}
+    >
       <div className="flex flex-wrap items-center gap-2">
         <Avatar aria-hidden name={name} userId={update.author_id} size={18} />
         <span className="text-body-medium text-text-primary">{name}</span>
@@ -235,28 +253,35 @@ function UpdateEntry({
           {ago}
         </time>
         {update.edited_at && <span className="text-small text-text-tertiary">(edited)</span>}
-        <span className="flex-1" />
-        {!readOnly && mine && !editing && (
-          <Button size="small" aria-label={`Edit the update by ${name}`} onClick={() => setEditing(true)}>
-            Edit
-          </Button>
-        )}
-        {!readOnly && (mine || manages) && (
-          <ConfirmDialog
-            title="Delete this update?"
-            confirmLabel="Delete update"
-            tone="danger"
-            unavailable={unavailable ?? undefined}
-            onConfirm={remove}
-            trigger={
-              <Button size="small" variant="danger-text" aria-label={`Delete the update by ${name}`}>
-                Delete
-              </Button>
-            }
-          >
-            It can’t be brought back.
-          </ConfirmDialog>
-        )}
+        {/* Together, at the end of the line or of their own on a narrow screen. */}
+        <span className="ml-auto flex items-center gap-1">
+          {!readOnly && mine && !editing && (
+            <Button
+              size="small"
+              variant="text"
+              aria-label={`Edit the update by ${name}`}
+              onClick={() => setEditing(true)}
+            >
+              Edit
+            </Button>
+          )}
+          {!readOnly && (mine || manages) && (
+            <ConfirmDialog
+              title="Delete this update?"
+              confirmLabel="Delete update"
+              tone="danger"
+              unavailable={unavailable ?? undefined}
+              onConfirm={remove}
+              trigger={
+                <Button size="small" variant="danger-text" aria-label={`Delete the update by ${name}`}>
+                  Delete
+                </Button>
+              }
+            >
+              It can’t be brought back.
+            </ConfirmDialog>
+          )}
+        </span>
       </div>
       {editing ? (
         <UpdateForm
@@ -273,7 +298,7 @@ function UpdateEntry({
           }}
         />
       ) : (
-        <LazyMarkdown>{update.body}</LazyMarkdown>
+        <LazyMarkdown className={back}>{update.body}</LazyMarkdown>
       )}
       {renderBelow?.(update.id, name)}
     </li>

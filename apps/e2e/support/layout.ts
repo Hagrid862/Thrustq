@@ -7,6 +7,11 @@ export async function overlap(line: Locator, next: Locator): Promise<number> {
   return Math.max(0, above.y + above.height - below.y);
 }
 
+/** The line at a field without the one that is fading out at the field before it, which is `inert` until it is gone. */
+export function lineAtRest(line: Locator): Locator {
+  return line.and(line.page().locator(':not([inert])'));
+}
+
 /** How tall the page around `element` is inside whatever scrolls it. */
 export function scrolledHeight(element: Locator): Promise<number | undefined> {
   return element.evaluate((node) => {

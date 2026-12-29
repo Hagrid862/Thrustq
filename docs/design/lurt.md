@@ -37,3 +37,10 @@ The web app is drawn with the UI library [Lurt](https://www.npmjs.com/package/@l
 ## Kept as it was
 
 The Markdown renderer, the editor, the board's drag and windowing, the timeline and the list's windowing are the app's own. They take the theme, not Lurt's components.
+
+The renderer and the editor are drawn like Lurt's, without its components, which would lose issue links, `+++` sections, the pickers and the worker parsing:
+
+- The editor is one field: the Write / Preview switch, the text and the host's buttons (`footer`) share one edge, 24 px corners.
+- In a text, code, quotes and tables have no border (with forced colors, where fills are gone, they get one). What is filled takes `row`, and the page's surface inside a `+++` section, which is a tile that eases open.
+- Reactions are Lurt's pills in its `TagGroup`.
+- Comments, replies and updates come in, and fold away when deleted, with `lib/writing-motion.ts`.

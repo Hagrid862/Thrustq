@@ -4,7 +4,7 @@ import { expectSynced, goOffline, goOnline } from '../support/connection';
 import { expect, newAddress, test } from '../support/fixtures';
 import { firstRun } from '../support/flows';
 import { createIssue } from '../support/issue-ui';
-import { overlap, scrolledHeight } from '../support/layout';
+import { lineAtRest, overlap, scrolledHeight } from '../support/layout';
 import { expectAfterPull } from '../support/pull';
 
 // The sync indicator (F17, #441) in every layout. The sidebar footer shows it from 1024 px with the sidebar open; with
@@ -93,7 +93,7 @@ test('a sync that only a reload starts again says so, under the header and at a 
 
   // At any width the line at a field lies on nothing after it, and the comment box's row stays as tall as it was.
   const main = page.getByRole('main');
-  const atField = main.getByText(STOPPED_FIELD);
+  const atField = lineAtRest(main.getByText(STOPPED_FIELD));
   const elsewhere = main.getByRole('heading', { name: 'Activity' });
   for (const width of [1280, 800, 390, 320]) {
     await page.setViewportSize({ width, height: 800 });

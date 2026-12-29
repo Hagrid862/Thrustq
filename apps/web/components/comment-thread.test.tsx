@@ -205,6 +205,22 @@ describe('a resolved thread', () => {
     expect(mutate).toHaveBeenCalledWith('comment.set_resolved', { comment_id: ROOT.id, resolved: false });
   });
 
+  it('is found and opened by the page search of the browser once it was drawn', async () => {
+    const { user } = setup(makeStore([{ ...ROOT, ...RESOLVED }, REPLY]));
+    await user.click(screen.getByRole('button', { name: 'Show' }));
+    await user.click(screen.getByRole('button', { name: 'Hide' }));
+    const folded = await waitFor(() => {
+      const panel = document.querySelector('[hidden="until-found"]');
+      expect(panel).not.toBeNull();
+      return panel as Element;
+    });
+    act(() => {
+      folded.dispatchEvent(new Event('beforematch', { bubbles: true }));
+    });
+    expect(screen.getByRole('button', { name: 'Hide' })).toBeTruthy();
+    expect(article('Reply by Ana')).toBeTruthy();
+  });
+
   it('stays open when someone else resolves it under a comment being edited', async () => {
     const store = makeStore([ROOT, REPLY]);
     const { user } = setup(store);

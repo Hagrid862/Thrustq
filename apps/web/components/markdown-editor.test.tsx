@@ -143,7 +143,10 @@ describe('MarkdownEditor', () => {
 
   it('draws the issue/description edit look: the field edge of Lurt, radius 24, min 120, max 480', () => {
     render(<Host />);
-    for (const name of ['field-border', 'rounded-control-lg', 'min-h-30', 'max-h-120', 'text-reading']) {
+    for (const name of ['field-border', 'rounded-xl']) {
+      expect(field().closest('.field-border')?.classList.contains(name)).toBe(true);
+    }
+    for (const name of ['min-h-30', 'max-h-120', 'text-reading']) {
       expect(field().classList.contains(name)).toBe(true);
     }
   });

@@ -36,6 +36,17 @@ The web app is drawn with the UI library [Lurt](https://www.npmjs.com/package/@l
 - Disabled menu items and picker options can be reached with the arrows and say why they are disabled.
 - A picker opens on its current value, and `Tab` stays inside it until it closes.
 
+## Settings pages
+
+Every settings page (workspace, profile, sessions, API tokens, notifications, integrations, webhooks, team, project) is built from `components/settings-section.tsx`:
+
+- **`SettingsColumn`**: 760 wide in the middle of the content card, tiles 8 px apart.
+- **`SettingsSection`**: a filled tile (`bg-surface-group-header`, `rounded-lg`, no border) with an `h2`, an optional line under it and buttons at the end of the heading's line.
+- **`SettingRow`**: a setting's name on the left, its control at the right. **`settingsRow`**: a row of a list in a tile (`rounded-md`, 40 px, 44 on phones).
+- **`SettingsMessage`**: why something is unavailable or what went wrong; it folds in and out.
+
+Motion: rows come, go and slide with `useListMotion`; blocks fold with `Fold`; what replaces a placeholder fades in (`arrival`). A dialog keeps what it is about while it closes (`useKeptDialog`). A dialog opened from a row lives above the list, so it closes with its motion after the row has gone, and a `ConfirmDialog` stays mounted and is opened, because one mounted already open takes no first focus. On a phone a table drops its extra columns and says them under the name.
+
 ## Lists and the board
 
 | Part | Now |

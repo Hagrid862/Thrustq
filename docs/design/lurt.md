@@ -40,9 +40,9 @@ The web app is drawn with the UI library [Lurt](https://www.npmjs.com/package/@l
 | --- | --- |
 | Group header | 32 px (44 on phones), filled, with the count in a pill and "+" inside its right end. Groups stand 4 px apart. |
 | Opening and closing a group | The rows slide out from under the header and back (`lib/list/use-group-fold`). Rows are flat siblings for the windowing, so `motion-fold` can't do it. |
-| Board | Columns 300 wide and 8 apart, filled with `surface/column`, their header inside. Cards have 16 px of padding, a title in medium and no border. |
+| Board | Columns 300 wide and 8 apart, filled with `surface/column`, their header inside. Cards have 16 px of padding, a 24 px avatar, a title in medium and no border. A card that is held keeps its hover fill. Hiding a column with the pointer leaves the board where it is; from the keyboard the focus goes to its "show" button. |
 | Filter chips, board columns | Each comes and goes on its own (`motion-item`), with `lib/use-ever-present` keeping what left until it has gone. "+ Filter" is a chip with no fill until it is hovered, not a dashed one. |
-| Bulk bar | A floating pill: the count, the actions with their icons, "Clear selection". |
+| Bulk bar | A floating pill: the count, the actions with their icons, "Clear selection". Under 640 px wide it has no icons, and scrolls if it still doesn't fit. |
 
 ## Kept as it was
 

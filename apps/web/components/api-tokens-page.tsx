@@ -389,7 +389,7 @@ function Reveal({ fresh, onDone }: { fresh: Fresh; onDone: () => void }) {
           spellCheck={false}
           autoComplete="off"
           onFocus={(event) => event.currentTarget.select()}
-          className="h-input min-w-0 flex-1 rounded-md border border-border-input bg-surface-raised px-2 font-mono text-small text-text-primary"
+          className="h-input min-w-0 flex-1 rounded-control border border-border-input bg-surface-raised px-4 font-mono text-small text-text-primary"
         />
         <Button type="button" variant="secondary" icon={copied ? IconCheck : IconCopy} onClick={() => void copy()}>
           {copied ? 'Copied' : 'Copy'}
@@ -498,7 +498,7 @@ function TokenRow({ token, onRevoked }: { token: ApiToken; onRevoked: () => void
 
   return (
     <tr data-row={token.id} className="text-body text-text-primary hover:bg-surface-hover">
-      <th scope="row" className="max-w-60 truncate rounded-l-md px-3 py-2 font-normal max-md:max-w-40">
+      <th scope="row" className="max-w-60 truncate rounded-l-lg px-3 py-2 font-normal max-md:max-w-40">
         {token.name}
       </th>
       <td className="max-w-40 truncate px-3 py-2 text-text-secondary">
@@ -510,7 +510,7 @@ function TokenRow({ token, onRevoked }: { token: ApiToken; onRevoked: () => void
       <td className={cx('px-3 py-2', expired ? 'text-text-tertiary' : 'text-text-secondary')}>
         {expiresText(token.expiresAt)}
       </td>
-      <td className={cx('rounded-r-md px-2 py-1 text-right', stickyActions)}>
+      <td className={cx('rounded-r-lg px-2 py-1 text-right', stickyActions)}>
         <ConfirmDialog
           tone="danger"
           title={`Revoke “${token.name}”?`}

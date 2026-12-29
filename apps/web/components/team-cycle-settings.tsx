@@ -286,7 +286,7 @@ function CycleListRow({
   };
 
   return (
-    <li className="flex min-h-11 flex-wrap items-center gap-x-3 gap-y-1 rounded-md px-3 py-1 hover:bg-surface-hover">
+    <li className="flex min-h-11 flex-wrap items-center gap-x-3 gap-y-1 rounded-lg px-3 py-1 hover:bg-surface-hover">
       {editing === 'name' && engine ? (
         <CycleNameForm cycle={cycle} onDone={close} />
       ) : editing === 'dates' && engine ? (

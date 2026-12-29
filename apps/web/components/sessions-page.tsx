@@ -141,7 +141,7 @@ function SessionRow({
   return (
     <li
       data-row={session.id}
-      className="flex min-h-11 items-center gap-3 rounded-md py-1 pr-2 pl-3 hover:bg-surface-hover"
+      className="flex min-h-11 items-center gap-3 rounded-lg py-1 pr-2 pl-3 hover:bg-surface-hover"
     >
       <div className="flex min-w-0 flex-1 flex-col">
         <span className="truncate text-body text-text-primary" title={session.userAgent ?? undefined}>

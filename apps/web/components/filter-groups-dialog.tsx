@@ -150,7 +150,7 @@ function RowValues({
         <button
           type="button"
           aria-label={`${fieldName} values: ${chosen || 'none chosen'}`}
-          className="flex h-input min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-md border border-border-strong pr-2 pl-2 text-left text-body outline-offset-2 hover:border-text-tertiary focus-visible:outline-2 focus-visible:outline-accent-focus max-md:h-11"
+          className="flex h-input min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-control border border-border-strong px-4 text-left text-body outline-offset-2 hover:border-text-tertiary focus-visible:outline-2 focus-visible:outline-accent-focus max-md:h-11"
         >
           <span className={cx('min-w-0 flex-1 truncate', chosen ? 'text-text-primary' : 'text-text-tertiary')}>
             {chosen || 'Choose…'}
@@ -164,7 +164,7 @@ function RowValues({
         return (
           <label
             key={option.value}
-            className="flex h-7.5 shrink-0 cursor-default select-none items-center gap-2 rounded-xs px-2 text-body text-text-primary hover:bg-surface-overlay-hover has-focus-visible:outline-2 has-focus-visible:-outline-offset-2 has-focus-visible:outline-accent-focus max-md:h-11"
+            className="flex h-7.5 shrink-0 cursor-default select-none items-center gap-2 rounded-lg px-2 text-body text-text-primary hover:bg-surface-overlay-hover has-focus-visible:outline-2 has-focus-visible:-outline-offset-2 has-focus-visible:outline-accent-focus max-md:h-11"
           >
             <input type="checkbox" checked={checked} onChange={() => toggle(option.value)} className="sr-only" />
             {option.leading && (

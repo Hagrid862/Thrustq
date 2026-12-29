@@ -65,7 +65,7 @@ function TriageRow({ workspace, issue, now }: RowProps) {
     <li
       data-row={issue.id}
       onKeyDown={onRowKeys}
-      className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md px-4 py-1.5 focus-within:bg-surface-selected hover:bg-surface-hover"
+      className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg px-4 py-1.5 focus-within:bg-surface-selected hover:bg-surface-hover"
     >
       <PriorityIcon priority={issue.priority} />
       <Link

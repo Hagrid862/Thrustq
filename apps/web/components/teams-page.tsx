@@ -115,7 +115,7 @@ function TeamRow({
   return (
     <li
       aria-label={team.name}
-      className={cx('flex min-h-11 items-center gap-3 rounded-md pr-2 pl-3 hover:bg-surface-hover', sub && 'ml-6')}
+      className={cx('flex min-h-11 items-center gap-3 rounded-lg pr-2 pl-3 hover:bg-surface-hover', sub && 'ml-6')}
     >
       <div className="flex min-w-0 flex-1 items-center gap-2">
         <Link

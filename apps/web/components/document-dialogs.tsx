@@ -226,7 +226,7 @@ export function DocumentVersionsDialog({
                 type="button"
                 aria-expanded={selected === version.id}
                 onClick={() => setSelected(selected === version.id ? null : version.id)}
-                className="flex min-h-row items-center justify-between gap-2 rounded-md px-2 text-left text-body text-text-primary hover:bg-surface-overlay-hover max-md:min-h-11"
+                className="flex min-h-row items-center justify-between gap-2 rounded-lg px-2 text-left text-body text-text-primary hover:bg-surface-overlay-hover max-md:min-h-11"
               >
                 <span className="min-w-0 truncate">{fullDate(version.updatedAt)}</span>
                 <span className="shrink-0 text-small text-text-tertiary">{nameOf(users, version.authorId)}</span>

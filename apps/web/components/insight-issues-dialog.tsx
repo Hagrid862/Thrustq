@@ -122,7 +122,7 @@ function Rows({
           <Link
             href={routes.issue(workspace, row.address)}
             onClick={onOpen}
-            className="flex min-h-8 items-center gap-2 rounded-xs px-1 py-1 hover:bg-surface-hover max-md:min-h-11"
+            className="flex min-h-8 items-center gap-2 rounded-lg px-2 py-1 hover:bg-surface-hover max-md:min-h-11"
           >
             <StatusIcon status={row.status} />
             <span className="shrink-0 text-text-tertiary tabular-nums">{row.key}</span>

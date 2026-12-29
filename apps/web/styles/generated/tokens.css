@@ -91,12 +91,14 @@
   --type-small-size: 12px;
   --type-small-tracking: 0em;
   --type-small-weight: 400;
-  --accent-button: var(--lurt-accent);
-  --accent-button-hover: var(--lurt-accent-hover);
-  --accent-button-pressed: var(--lurt-accent-pressed);
-  --accent-focus: var(--lurt-focus-ring);
-  --accent-on-button: var(--lurt-on-accent);
-  --accent-text: var(--lurt-accent-text);
+  --accent-button: #2CCDAE;
+  --accent-button-hover: #52DFC2;
+  --accent-button-pressed: #16B394;
+  --accent-focus: #2CCDAE;
+  --accent-on-button: #04120F;
+  --accent-soft-hover: #1C2D29;
+  --accent-soft-pressed: #1E332E;
+  --accent-text: #52DFC2;
   --avatar-01: #3B6E8F;
   --avatar-02: #8F5B3B;
   --avatar-03: #5B3B8F;
@@ -147,7 +149,7 @@
   --surface-panel: var(--lurt-surface);
   --surface-raised: var(--lurt-surface-raised);
   --surface-segment-selected: var(--lurt-surface-pressed);
-  --surface-selected: var(--lurt-accent-soft);
+  --surface-selected: #18211F;
   --surface-skeleton: var(--lurt-neutral-soft);
   --text-disabled: var(--lurt-disabled-text);
   --text-primary: var(--lurt-text);
@@ -157,12 +159,14 @@
 
 @media (prefers-color-scheme: light) {
   :root:not([data-theme="dark"]) {
-    --accent-button: var(--lurt-accent);
-    --accent-button-hover: var(--lurt-accent-hover);
-    --accent-button-pressed: var(--lurt-accent-pressed);
-    --accent-focus: var(--lurt-focus-ring);
-    --accent-on-button: var(--lurt-on-accent);
-    --accent-text: var(--lurt-accent-text);
+    --accent-button: #0B7663;
+    --accent-button-hover: #0B5D4F;
+    --accent-button-pressed: #0A3F37;
+    --accent-focus: #0E9479;
+    --accent-on-button: #FFFFFF;
+    --accent-soft-hover: #DBEEE9;
+    --accent-soft-pressed: #CCE4DD;
+    --accent-text: #0B7461;
     --avatar-01: #3B6E8F;
     --avatar-02: #8F5B3B;
     --avatar-03: #5B3B8F;
@@ -213,7 +217,7 @@
     --surface-panel: var(--lurt-surface);
     --surface-raised: var(--lurt-surface-raised);
     --surface-segment-selected: var(--lurt-surface-pressed);
-    --surface-selected: var(--lurt-accent-soft);
+    --surface-selected: #E3F3EF;
     --surface-skeleton: var(--lurt-neutral-soft);
     --text-disabled: var(--lurt-disabled-text);
     --text-primary: var(--lurt-text);
@@ -223,12 +227,14 @@
 }
 
 :root[data-theme="light"] {
-  --accent-button: var(--lurt-accent);
-  --accent-button-hover: var(--lurt-accent-hover);
-  --accent-button-pressed: var(--lurt-accent-pressed);
-  --accent-focus: var(--lurt-focus-ring);
-  --accent-on-button: var(--lurt-on-accent);
-  --accent-text: var(--lurt-accent-text);
+  --accent-button: #0B7663;
+  --accent-button-hover: #0B5D4F;
+  --accent-button-pressed: #0A3F37;
+  --accent-focus: #0E9479;
+  --accent-on-button: #FFFFFF;
+  --accent-soft-hover: #DBEEE9;
+  --accent-soft-pressed: #CCE4DD;
+  --accent-text: #0B7461;
   --avatar-01: #3B6E8F;
   --avatar-02: #8F5B3B;
   --avatar-03: #5B3B8F;
@@ -279,7 +285,7 @@
   --surface-panel: var(--lurt-surface);
   --surface-raised: var(--lurt-surface-raised);
   --surface-segment-selected: var(--lurt-surface-pressed);
-  --surface-selected: var(--lurt-accent-soft);
+  --surface-selected: #E3F3EF;
   --surface-skeleton: var(--lurt-neutral-soft);
   --text-disabled: var(--lurt-disabled-text);
   --text-primary: var(--lurt-text);

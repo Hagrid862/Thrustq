@@ -19,9 +19,10 @@ import { personLabel, useIsBlocked, useIssue, useRow, useStore, useUser } from '
 import { useSyncIdentity } from '../lib/sync/provider';
 import type { SelectionItemProps } from '../lib/use-selection';
 import { BoardCard } from './board-card';
+import { CountPill } from './count-pill';
 import { GroupIcon } from './group-icon';
 import { IconButton } from './icon-button';
-import { GroupCount, groupLabel } from './issue-group-header';
+import { groupLabel } from './issue-group-header';
 import { MeasuredItem } from './measured-item';
 import { priorityNames } from './priority-icon';
 
@@ -292,7 +293,7 @@ export function BoardColumn({
           className="m-0 flex min-w-0 items-center gap-2"
         >
           <span className="truncate text-body-medium font-semibold text-text-primary">{name}</span>
-          <GroupCount count={issueIds.length} />
+          <CountPill>{issueIds.length}</CountPill>
         </h2>
         <span className="flex-1" />
         <span className="-mr-0.5 flex items-center gap-1">

@@ -1,31 +1,17 @@
 'use client';
 
-import { Dialog } from '@base-ui/react/dialog';
-import { IconChevronRight, IconSearch, IconX } from '@tabler/icons-react';
-import {
-  type KeyboardEvent,
-  type ReactNode,
-  useEffect,
-  useId,
-  useMemo,
-  useRef,
-  useState,
-  useSyncExternalStore,
-} from 'react';
+import { CommandPalette, type CommandPaletteCommand } from '@lurtia/lurt';
+import type { MatchRange } from '@thrustq/shared';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { Command, CommandRunContext, CommandStep } from '../lib/command-menu/commands';
 import type { CommandRegistry } from '../lib/command-menu/registry';
 import { resolveResults } from '../lib/command-menu/results';
 import { cx } from '../lib/cx';
+import { isFocusLost } from '../lib/focus';
 import { STILL_LOADING_NOTICE } from '../lib/issue/create-issue';
-import { useShortcutHint } from '../lib/shortcuts/hooks';
 import { useSyncStatus } from '../lib/sync/provider';
-import { useContentHeight } from '../lib/use-content-height';
-import { Appear } from './appear';
-import { HighlightedText } from './highlighted-text';
+import { usePhone } from '../lib/use-phone';
 import { Icon } from './icon';
-import { IconButton } from './icon-button';
-import { Kbd } from './kbd';
-import { modalSurface, overlayItemClass, phoneSheet, scrimClass } from './overlay';
 import { ShortcutKeys } from './shortcut-keys';
 
 type Props = {
@@ -36,140 +22,77 @@ type Props = {
   onOpenChange: (open: boolean) => void;
 };
 
-/** One row (`picker/item` at 36 px): icon, title, a quieter line, then the chevron of a step or the shortcut. */
-function Item({
-  command,
-  id,
-  active,
-  onActivate,
-  onRun,
-}: {
-  command: Command;
-  id: string;
-  active: boolean;
-  onActivate: () => void;
-  onRun: () => void;
-}) {
-  const { aria } = useShortcutHint(command.shortcut);
-  const shownNote = command.disabledReason ?? command.description;
-  return (
-    // Options of an `aria-activedescendant` listbox are never focused themselves; focus stays in the input. A click
-    // is for the pointer: the keyboard picks with `Enter` in the input.
-    // biome-ignore lint/a11y/useKeyWithClickEvents: see above.
-    // biome-ignore lint/a11y/useFocusableInteractive: see above.
-    <div
-      role="option"
-      id={id}
-      aria-selected={active}
-      aria-disabled={command.disabledReason ? true : undefined}
-      aria-keyshortcuts={aria}
-      data-highlighted={active ? '' : undefined}
-      // Keeps focus in the input.
-      onMouseDown={(event) => event.preventDefault()}
-      onPointerMove={onActivate}
-      onClick={onRun}
-      data-disabled={command.disabledReason ? '' : undefined}
-      className={overlayItemClass}
-    >
-      {command.leading ? (
-        <span className="grid size-4 shrink-0 place-items-center">{command.leading}</span>
-      ) : (
-        command.icon && (
-          <span aria-hidden className="grid size-4 shrink-0 place-items-center text-text-secondary">
-            <Icon as={command.icon} />
-          </span>
-        )
-      )}
-      {command.reference && (
-        <span className="shrink-0 text-small text-text-tertiary tabular-nums">{command.reference}</span>
-      )}
-      <span className="min-w-0 truncate">
-        <HighlightedText text={command.title} ranges={command.titleRanges} />
-      </span>
-      {shownNote && (
-        <span className="min-w-0 flex-1 truncate text-small text-text-tertiary">
-          <HighlightedText text={shownNote} ranges={command.disabledReason ? undefined : command.descriptionRanges} />
-        </span>
-      )}
-      <span className={cx('flex shrink-0 items-center gap-1', !shownNote && 'ml-auto')}>
-        {command.opensStep && !command.disabledReason && (
-          <Icon aria-hidden as={IconChevronRight} className="text-text-tertiary" />
-        )}
-        {command.shortcut && <ShortcutKeys shortcut={command.shortcut} aria-hidden />}
-      </span>
-    </div>
-  );
-}
+/** The marks of a search, moved `by` characters, in the palette's form. */
+const marks = (ranges: readonly MatchRange[] = [], by = 0) =>
+  ranges.map(({ start, end }) => [start + by, end + by] as const);
 
-/** The key hints of the footer: decorative, the keys do the same everywhere. */
-function Hint({ keycap, children }: { keycap: ReactNode; children: string }) {
-  return (
-    <span className="flex items-center gap-1">
-      {keycap}
-      {children}
-    </span>
-  );
+/**
+ * A command as a row of the palette: icon, the title (after its reference, such as an issue's ID), a second line, the
+ * shortcut and the chevron of a step. `next` is the palette's name for the step the command would open.
+ */
+function toRow(command: Command, next: string, run: () => void): CommandPaletteCommand {
+  const { reference, title, leading, icon, shortcut, disabledReason } = command;
+  return {
+    value: command.id,
+    label: reference ? `${reference} ${title}` : title,
+    // Only what a search matched is marked: an empty list keeps the palette from marking the typed words itself.
+    labelMatches: marks(command.titleRanges, reference ? reference.length + 1 : 0),
+    description: command.description,
+    descriptionMatches: marks(command.descriptionRanges),
+    unavailable: disabledReason,
+    icon: leading ?? (icon && <Icon as={icon} />),
+    shortcut: (shortcut || leading) && (
+      <>
+        {shortcut && <ShortcutKeys shortcut={shortcut} />}
+        {/* The palette hides the icon from screen readers, and a status icon is what names the status. */}
+        {leading && <span className="sr-only">{leading}</span>}
+      </>
+    ),
+    step: command.opensStep && !disabledReason ? next : undefined,
+    // A command closes the menu itself, when it means to.
+    closeOnSelect: false,
+    onSelect: run,
+  };
 }
 
 /**
- * The command menu (F12, `command menu` in components.md, #193): 640 wide on the scrim, an input row with the step chip,
- * the list in groups and a footer with the keys (a bottom sheet with no footer on phones). Lists what screens registered (`useRegisterCommands`), filtered by
- * the query; a command that returns a step continues in the same menu.
+ * The command menu (F12, `command menu` in components.md, #193): Lurt's `CommandPalette` over the app's commands. It
+ * lists what screens registered (`useRegisterCommands`), filtered by the query; a command that returns a step continues
+ * in the same menu. The results, their order and the steps are the app's (`lib/command-menu`); the palette draws them.
  *
  * Keyboard and ARIA (accessibility.md, "Menus and command menu"): a modal `dialog` named "Command menu"; the input is
  * a combobox and the list a listbox with `aria-activedescendant`, the groups `role="group"` labelled by their name.
  * `↑` / `↓` move, `Enter` runs, `Esc` goes back a step or closes, `Backspace` on an empty query goes back, the chip
- * (named "<step>, back") too. "No results" is plain text in a polite live region. Focus is trapped and returns to where it came
- * from; a click on the scrim closes the menu.
+ * (named "<step>, back") too. "No results" is said in a polite live region. Focus is trapped and returns to where it
+ * came from; a click on the scrim closes the menu. A bottom sheet with no footer on phones.
  */
 export function CommandMenu({ registry, initialStep, open, onOpenChange }: Props) {
-  const baseId = useId();
   const registered = useSyncExternalStore(registry.subscribe, registry.getSnapshot, registry.getSnapshot);
   // The menu stays mounted when closed. It stops taking the screens' changes then, or each one (`J` moving the focused
   // issue) would run the last search again (#605). The list stays as it was while it fades out.
   const [sources, setSources] = useState(registered);
   if (open && sources !== registered) setSources(registered);
   const [steps, setSteps] = useState<readonly CommandStep[]>(() => (initialStep ? [initialStep] : []));
-  // Steps below this are the menu's own first level; only the ones the person opened from there can be left.
-  const baseDepth = initialStep ? 1 : 0;
-  const canGoBack = steps.length > baseDepth;
   const [query, setQuery] = useState('');
-  const [activeId, setActiveId] = useState<string | null>(null);
-  const input = useRef<HTMLInputElement>(null);
   const afterClose = useRef<(() => void)[]>([]);
+  const phone = usePhone();
+  const popup = useRef<HTMLDivElement | null>(null);
+  // What had focus when the menu opened, read in the first render, before the palette takes it. A dropdown menu has
+  // given focus back to its button by then.
+  const [origin] = useState(() => (typeof document === 'undefined' ? null : document.activeElement));
 
   const step = steps.at(-1);
   const results = useMemo(() => resolveResults({ sources, step, query }), [sources, step, query]);
   // Before the first pull has arrived there is nothing to search yet, which is not the same as nothing found.
   const sync = useSyncStatus();
   const loading = !sync.hasCopy && sync.state === 'syncing';
-  // The first row is active until the person moves: after typing, after a step, and when the active row is gone.
-  const active = results.flat.find((command) => command.id === activeId) ?? results.flat[0];
-  // By the command, not by its place: with an id per place, new results keep the old `aria-activedescendant` and a
-  // screen reader says nothing.
-  const optionId = (command: Command) => `${baseId}-${command.id.replace(/\s/g, '_')}`;
-  const activeOptionId = active ? optionId(active) : undefined;
-
-  useEffect(() => {
-    if (activeOptionId) document.getElementById(activeOptionId)?.scrollIntoView?.({ block: 'nearest' });
-  }, [activeOptionId]);
-
-  const { viewport, content } = useContentHeight();
 
   const enter = (next: readonly CommandStep[]) => {
     setSteps(next);
     setQuery('');
-    setActiveId(null);
-  };
-  const back = () => {
-    if (!canGoBack) return;
-    enter(steps.slice(0, -1));
-    // The step chip leaves with the step: `Esc` on it would leave focus on the dialog.
-    input.current?.focus();
   };
 
   const run = (command: Command) => {
-    if (command.disabledReason) return;
     const menu: CommandRunContext = {
       close: () => onOpenChange(false),
       afterClose: (then) => {
@@ -180,181 +103,85 @@ export function CommandMenu({ registry, initialStep, open, onOpenChange }: Props
     if (next) enter([...steps, next]);
   };
 
-  const move = (by: 1 | -1) => {
-    const { flat } = results;
-    if (flat.length === 0) return;
-    const index = active ? flat.indexOf(active) : -1;
-    setActiveId(flat[(index + by + flat.length) % flat.length]?.id ?? null);
-  };
+  // The palette keeps the highlight at its place when the list becomes another step's. Every step starts at its first
+  // row: `Home`, which the palette takes as it takes the person's.
+  const shown = useRef(step);
+  useEffect(() => {
+    if (shown.current === step) return;
+    shown.current = step;
+    popup.current
+      ?.querySelector('[role="combobox"]')
+      ?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Home', bubbles: true }));
+  }, [step]);
 
-  const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
-    if (event.nativeEvent.isComposing) return;
-    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-      event.preventDefault();
-      move(event.key === 'ArrowDown' ? 1 : -1);
-    } else if (event.key === 'Enter') {
-      event.preventDefault();
-      if (active) run(active);
-    } else if (event.key === 'Backspace' && query === '' && canGoBack) {
-      event.preventDefault();
-      back();
-    }
-  };
+  // The palette has no callback for "closed": its panel leaves the page once it has faded out. Focus then goes back to
+  // where the menu was opened from, or stays on the page when that is gone, and what a command queued runs.
+  const panel = useCallback(
+    (element: HTMLDivElement | null) => {
+      popup.current = element;
+      if (element) return;
+      const queued = afterClose.current;
+      afterClose.current = [];
+      setTimeout(() => {
+        if (isFocusLost() && origin instanceof HTMLElement && origin.isConnected) origin.focus({ preventScroll: true });
+        for (const then of queued) then();
+      });
+    },
+    [origin],
+  );
 
-  const placeholder = step?.placeholder ?? 'Type a command or search…';
-  const labelId = (groupId: string) => `${baseId}-group-${groupId}`;
+  // To the palette a step is named by its depth; only the last one is drawn.
+  const groups = results.groups.map((group) => ({
+    label: group.label,
+    commands: group.commands.map((command) => toRow(command, `${steps.length}`, () => run(command))),
+  }));
 
   return (
-    <Dialog.Root
+    <CommandPalette
+      ref={panel}
+      data-command-menu=""
+      // Base UI makes the rest of the page inert but leaves `aria-modal` out; accessibility.md asks for it.
+      aria-modal="true"
+      label="Command menu"
       open={open}
-      onOpenChange={(next, details) => {
-        // `Esc` goes back one step first; at the first level it closes.
-        if (!next && details.reason === 'escape-key' && canGoBack) {
-          details.cancel();
-          back();
-          return;
-        }
-        onOpenChange(next);
+      onOpenChange={onOpenChange}
+      // `⌘K` is the app's shortcut (`CommandMenuProvider`), with its rules about other dialogs.
+      hotkey={false}
+      // The palette's own return moves focus to another control when the one the menu was opened from is gone (a row
+      // left behind by "Go to Inbox"), which takes the keys away from the page. It is this component's instead.
+      finalFocus={false}
+      sheetOnPhones
+      commands={step ? [] : groups}
+      steps={steps.map((entry, depth) => ({
+        value: `${depth}`,
+        label: entry.title,
+        placeholder: entry.placeholder,
+        commands: entry === step ? groups : [],
+      }))}
+      path={steps.map((_, depth) => `${depth}`)}
+      // Going back comes from the palette (`Esc`, `Backspace`, the chip); going in is `run`'s.
+      onPathChange={(path) => {
+        if (path.length < steps.length) enter(steps.slice(0, path.length));
       }}
-      onOpenChangeComplete={(next) => {
-        if (next) return;
-        const queued = afterClose.current;
-        afterClose.current = [];
-        for (const then of queued) then();
-      }}
-    >
-      <Dialog.Portal>
-        <Dialog.Backdrop className={scrimClass} />
-        <Dialog.Popup
-          data-command-menu=""
-          // Base UI makes the rest of the page inert but leaves `aria-modal` out; accessibility.md asks for it.
-          aria-modal="true"
-          initialFocus={input}
-          className={cx(
-            modalSurface,
-            'fixed top-[18%] left-1/2 z-modal flex max-h-[min(480px,70dvh)] w-160 max-w-[calc(100vw-var(--space-16))] -translate-x-1/2 flex-col rounded-xl',
-            phoneSheet,
-          )}
-        >
-          <Dialog.Title className="sr-only">Command menu</Dialog.Title>
-          <div className="flex h-command-input shrink-0 items-center gap-3 border-border-default border-b px-4">
-            <Icon as={IconSearch} className="shrink-0 text-text-tertiary" />
-            <Appear>
-              {step && canGoBack && (
-                <div className="shrink-0 motion-item [--collapse-gap:--spacing(3)]">
-                  <button
-                    type="button"
-                    // The name starts with the visible step title (axe `label-content-name-mismatch`, #477).
-                    aria-label={`${step.title}, back`}
-                    onClick={back}
-                    className="flex h-6 items-center gap-1 whitespace-nowrap rounded-control bg-surface-overlay-hover pr-2 pl-3 text-small-medium text-text-secondary outline-none motion-state hover:bg-surface-overlay-pressed hover:text-text-primary active:bg-border-strong active:text-text-primary focus-visible:outline-2 focus-visible:outline-accent-focus focus-visible:outline-offset-2 focus-visible:outline-solid"
-                  >
-                    {step.title}
-                    <Icon as={IconX} size={14} />
-                  </button>
-                </div>
-              )}
-            </Appear>
-            <input
-              ref={input}
-              role="combobox"
-              aria-expanded={results.flat.length > 0}
-              aria-controls={`${baseId}-list`}
-              aria-activedescendant={activeOptionId}
-              aria-autocomplete="list"
-              aria-label={step ? `${step.title}, ${step.placeholder}` : placeholder}
-              placeholder={placeholder}
-              value={query}
-              autoComplete="off"
-              autoCorrect="off"
-              spellCheck={false}
-              onChange={(event) => {
-                setQuery(event.target.value);
-                setActiveId(null);
-              }}
-              onKeyDown={onKeyDown}
-              className="h-full min-w-0 flex-1 text-ellipsis bg-transparent text-reading text-text-primary outline-none placeholder:text-text-tertiary"
-            />
-            <ShortcutKeys shortcut="close" aria-hidden />
-            {/* Phones have no `Esc`, and only a strip of scrim to tap. */}
-            <IconButton icon={IconX} label="Close" onClick={() => onOpenChange(false)} className="md:hidden" />
-          </div>
-
-          {/*
-           * The list's height follows its results: the menu grows and shrinks as the query narrows, instead of jumping.
-           * The list itself scrolls, so that axe sees the popup of the combobox. With nothing in it, it is out of the
-           * accessibility tree (`invisible`) while it closes.
-           */}
-          <div
-            ref={viewport}
-            id={`${baseId}-list`}
-            role="listbox"
-            aria-label={step?.title ?? 'Commands'}
-            className={cx(
-              'min-h-0 shrink overflow-y-auto transition-[height,visibility] duration-(--lurt-duration-base) ease-(--lurt-ease-standard)',
-              results.flat.length === 0 && 'invisible',
-            )}
-          >
-            <div ref={content}>
-              {/* Another step's list fades in over the one it replaces. */}
-              <div
-                key={step?.title ?? ''}
-                className={cx(
-                  'transition-opacity duration-(--lurt-duration-base) starting:opacity-0',
-                  results.flat.length > 0 && 'p-2',
-                )}
-              >
-                {results.groups.map((group) => (
-                  // A group is a labelled run of options; `fieldset` would be a form control.
-                  // biome-ignore lint/a11y/useSemanticElements: see above.
-                  <div key={group.id} role="group" aria-labelledby={labelId(group.id)} className="flex flex-col">
-                    <div
-                      id={labelId(group.id)}
-                      className="flex h-7 shrink-0 items-center px-2 pt-2 pb-1 text-small-medium text-text-tertiary"
-                    >
-                      {group.label}
-                    </div>
-                    {group.commands.map((command) => (
-                      <Item
-                        key={command.id}
-                        command={command}
-                        id={optionId(command)}
-                        active={command === active}
-                        onActivate={() => setActiveId(command.id)}
-                        onRun={() => run(command)}
-                      />
-                    ))}
-                  </div>
-                ))}
-              </div>
-            </div>
-          </div>
-          {/* Polite live region, always mounted so the change is announced (accessibility.md). */}
-          <div
-            role="status"
-            aria-live="polite"
-            className={cx(results.empty && 'flex h-command-item items-center px-4')}
-          >
-            {results.empty && (
-              <span className="text-body text-text-tertiary">{loading ? STILL_LOADING_NOTICE : 'No results'}</span>
-            )}
-            {/* How many there are for what was typed; the list itself shows it to the eye. */}
-            {!results.empty && query.trim() !== '' && (
-              <span className="sr-only">
-                {results.flat.length} {results.flat.length === 1 ? 'result' : 'results'}
-              </span>
-            )}
-          </div>
-          <div
-            aria-hidden
-            className="flex h-8.75 shrink-0 items-center gap-4 border-border-default border-t px-4 text-small text-text-tertiary max-md:hidden"
-          >
-            <Hint keycap={<Kbd>{'↑↓'}</Kbd>}>Navigate</Hint>
-            <Hint keycap={<Kbd>{'Enter'}</Kbd>}>Select</Hint>
-            <Hint keycap={<ShortcutKeys shortcut="close" />}>{canGoBack ? 'Back' : 'Close'}</Hint>
-          </div>
-        </Dialog.Popup>
-      </Dialog.Portal>
-    </Dialog.Root>
+      query={query}
+      onQueryChange={setQuery}
+      // `resolveResults` already filtered and ordered them.
+      filter={null}
+      // Nothing typed and nothing to list (a search step before the first letter) is not "no results".
+      emptyTitle={(typed) => (loading ? STILL_LOADING_NOTICE : typed ? 'No results' : '')}
+      emptyDescription={loading ? null : undefined}
+      // A phone has no `Esc`: its button says what it does.
+      closeLabel={phone ? 'Close menu' : 'Close'}
+      escapeKey={phone ? 'Close' : 'esc'}
+      moveHint="Navigate"
+      openHint="Select"
+      closeHint="Close"
+      backHint="Back"
+      className={cx(
+        // Phones have no key hints to give.
+        'max-sm:[&_[data-command-footer]]:hidden',
+        results.flat.length === 0 && !results.empty && !loading && '[&_[data-command-message]]:hidden',
+      )}
+    />
   );
 }

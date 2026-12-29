@@ -2,9 +2,9 @@ import { cx } from '../lib/cx';
 
 /**
  * The shared look of the overlays that Lurt has no component for: the dialogs of the app's own forms, the editor's
- * suggestions, the command menu, the panels. Popovers, menus, pickers, tooltips and confirmations are Lurt's components
- * (`popover`, `menu`, `picker`, `tooltip`, `confirm-dialog`); these classes are the same surface, corners, shadows and
- * motion. Behavior (focus trap, `Esc`, focus return, dismissal) is Base UI's.
+ * suggestions, the panels. Popovers, menus, pickers, tooltips, confirmations and the command menu are Lurt's
+ * components (`popover`, `menu`, `picker`, `tooltip`, `confirm-dialog`, `command-menu`); these classes are the same
+ * surface, corners, shadows and motion. Behavior (focus trap, `Esc`, focus return, dismissal) is Base UI's.
  */
 
 /** A floating surface without its corners: panels at the edge of the page, bars over the content. */
@@ -17,7 +17,7 @@ export const overlaySurface = `rounded-xl ${levelThree}`;
 /**
  * A dialog on the scrim: the surface, its shadow, and how it comes and goes. Add the place, the width and `rounded-xl`.
  * `starting:` repeats where `motion-dialog` starts from: Base UI gives a dialog that is mounted already open (create
- * issue, the command menu) no `data-starting-style`, and it would be there at once.
+ * issue) no `data-starting-style`, and it would be there at once.
  */
 export const modalSurface =
   'bg-surface-overlay text-text-primary shadow-elevation-6 outline-hidden motion-dialog starting:transform-[translateY(8px)_scale(0.96)] starting:opacity-0 forced-colors:outline-1 forced-colors:outline-[CanvasText] forced-colors:outline-solid';
@@ -42,7 +42,7 @@ export const formDialog = cx(
   phoneSheet,
 );
 
-/** The page behind a dialog, a drawer or the command menu, dimmed. Decorative (Base UI renders it `role="presentation"`). */
+/** The page behind a dialog or a drawer, dimmed. Decorative (Base UI renders it `role="presentation"`). */
 export const scrimClass = 'fixed inset-0 z-modal bg-overlay-scrim motion-backdrop starting:opacity-0';
 
 /**

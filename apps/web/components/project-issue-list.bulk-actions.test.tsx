@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getAnnouncements, resetAnnouncements } from '../lib/announce';
 import { useFreshIndexedDb, WEB } from '../lib/local-db/testing';
 import { CURRENT_CYCLE, cycleRows, NOW } from '../lib/store/cycle-fixture';
+import { rowText } from '../lib/testing/command-menu';
 import { setViewportWidth } from '../lib/testing/viewport';
 import { clearToasts } from '../lib/toast';
 import { clearSelectionMemory } from '../lib/use-selection';
@@ -43,10 +44,7 @@ async function menu(user: User, typed: string) {
   if (typed) await user.keyboard(typed);
 }
 
-const options = () =>
-  within(screen.getByRole('listbox'))
-    .getAllByRole('option')
-    .map((option) => option.textContent ?? '');
+const options = () => within(screen.getByRole('listbox')).getAllByRole('option').map(rowText);
 
 const row = (store: Awaited<ReturnType<typeof open>>['store'], n: number) => store.row('issue', issueId(n));
 
@@ -116,10 +114,10 @@ describe('bulk actions (#702)', () => {
     const { user } = await open([{ creator_id: 'someone' }, { creator_id: 'someone' }]);
     await user.keyboard('jxjx');
     await menu(user, 'subscribe');
-    expect(options()).toEqual(['2 issuesSubscribe']);
+    expect(options()).toEqual(['2 issues Subscribe']);
     await user.keyboard('{Enter}');
     await menu(user, 'unsubscribe');
-    expect(options()).toEqual(['2 issuesUnsubscribe']);
+    expect(options()).toEqual(['2 issues Unsubscribe']);
     await user.keyboard('{Escape}');
   });
 });

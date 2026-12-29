@@ -10,12 +10,16 @@ import { cycleFailureText, setCycleDescription } from '../lib/cycle/settings';
 import { useNow } from '../lib/issue/use-now';
 import { useCycleDays, useCyclePoints, useStorePartial, useTeamVelocity, useWorkspaceRole } from '../lib/store';
 import { useConnectionGuard, useSyncEngine, useSyncIdentity } from '../lib/sync/provider';
+import { useContentHeight } from '../lib/use-content-height';
+import { useFadeBack } from '../lib/writing-motion';
+import { Appear } from './appear';
 import { Button } from './button';
 import { CycleChart } from './cycle-chart';
 import { useViewerCycleProgress } from './cycle-header';
 import { LazyMarkdown } from './lazy-markdown';
+import { stateArrival } from './list-heading';
 import { MarkdownEditor } from './markdown-editor';
-import { modalSurface, scrimClass } from './overlay';
+import { modalSurface, phoneSheet, scrimClass } from './overlay';
 
 type Props = {
   cycle: SyncRow<'cycle'>;
@@ -31,6 +35,8 @@ type Props = {
 export function CycleDetailsDialog({ cycle, open, onOpenChange }: Props) {
   /** Whether the description holds text that isn't saved. */
   const unsaved = useRef(false);
+  // The dialog grows and shrinks to what it holds, as when the editor opens.
+  const { viewport, content } = useContentHeight();
   return (
     // Neither a click beside it nor `Esc` may drop a description being written.
     <Dialog.Root
@@ -49,11 +55,20 @@ export function CycleDetailsDialog({ cycle, open, onOpenChange }: Props) {
             modalSurface,
             'fixed top-1/2 left-1/2 z-modal w-160 max-w-[calc(100vw-var(--space-16))] -translate-1/2 rounded-xl p-6',
             'max-h-[calc(100dvh-var(--space-16))] overflow-y-auto wrap-anywhere',
+            phoneSheet,
           )}
         >
-          <Details cycle={cycle} unsaved={unsaved} />
-          <div className="mt-6 flex justify-end">
-            <Button onClick={() => onOpenChange(false)}>Close</Button>
+          {/* The margin and the padding leave the focus rings inside what is clipped while the height moves. */}
+          <div
+            ref={viewport}
+            className="-m-2 box-content overflow-clip p-2 transition-[height] duration-(--lurt-duration-base) ease-(--lurt-ease-standard)"
+          >
+            <div ref={content} className="flex flex-col gap-6">
+              <Details cycle={cycle} unsaved={unsaved} />
+              <div className="flex justify-end">
+                <Button onClick={() => onOpenChange(false)}>Close</Button>
+              </div>
+            </div>
           </div>
         </Dialog.Popup>
       </Dialog.Portal>
@@ -63,9 +78,9 @@ export function CycleDetailsDialog({ cycle, open, onOpenChange }: Props) {
 
 function Stat({ label, value, note }: { label: string; value: number; note?: string | null }) {
   return (
-    <div className="flex flex-col gap-0.5">
+    <div className="flex min-w-28 flex-1 flex-col gap-0.5 rounded-lg bg-surface-group-header px-4 py-3 forced-colors:border">
       <dt className="text-small text-text-tertiary">{label}</dt>
-      <dd className="m-0 flex items-baseline gap-1.5">
+      <dd className="m-0 flex flex-wrap items-baseline gap-x-1.5">
         <span className="text-section text-text-primary tabular-nums">{value}</span>
         {note && <span className="text-small text-text-tertiary">{note}</span>}
       </dd>
@@ -107,8 +122,8 @@ function Details({ cycle, unsaved }: { cycle: SyncRow<'cycle'>; unsaved: RefObje
       {loading ? (
         <p className="text-body text-text-tertiary">Loading…</p>
       ) : (
-        <>
-          <dl className="m-0 flex flex-wrap gap-x-8 gap-y-3">
+        <div className={cx('flex flex-col gap-4', stateArrival)}>
+          <dl className="m-0 flex flex-wrap gap-2">
             <Stat label="Scope" value={scope} />
             <Stat label="Completed" value={completed} />
             {/* The unfinished issues of a past cycle have moved on, so only what it completed still adds up. */}
@@ -123,7 +138,7 @@ function Details({ cycle, unsaved }: { cycle: SyncRow<'cycle'>; unsaved: RefObje
           ) : (
             <p className="text-body text-text-tertiary">The chart starts on {shortDate(cycle.starts_on, today)}.</p>
           )}
-        </>
+        </div>
       )}
       <Description cycle={cycle} unsaved={unsaved} />
     </div>
@@ -147,6 +162,8 @@ function Description({ cycle, unsaved }: { cycle: SyncRow<'cycle'>; unsaved: Ref
   /** The text just saved, until the pull brings it. */
   const [saved, setSaved] = useState<{ text: string; replaces: string } | null>(null);
   unsaved.current = draft !== null && draft !== base;
+  // The text and its editor take each other's place with a fade.
+  const swap = useFadeBack(draft !== null);
   const editButton = useRef<HTMLButtonElement>(null);
   const returnFocus = useRef(false);
   // "Save" and "Cancel" go away with the editor: focus goes back to "Edit" once it is drawn again.
@@ -209,37 +226,41 @@ function Description({ cycle, unsaved }: { cycle: SyncRow<'cycle'>; unsaved: Ref
           </Button>
         )}
       </div>
-      {draft !== null ? (
-        <>
-          <MarkdownEditor
-            // "Edit" goes away when it is pressed, so the field takes the focus.
-            ref={focusOnMount}
-            aria-label="Description"
-            placeholder="What is this cycle for?"
-            value={draft}
-            onChange={setDraft}
-            onSubmit={() => void save()}
-          />
-          <div className="flex flex-wrap items-center gap-2">
-            <Button size="small" aria-disabled={saving || unavailable ? true : undefined} onClick={() => void save()}>
-              Save description
-            </Button>
-            <Button size="small" variant="text" onClick={close}>
-              Cancel
-            </Button>
-            {unavailable && <p className="text-small text-text-tertiary">{unavailable}</p>}
-          </div>
-        </>
-      ) : shown.trim() === '' ? (
-        <p className="text-body text-text-tertiary">No description.</p>
-      ) : (
-        <LazyMarkdown>{shown}</LazyMarkdown>
-      )}
-      {error && (
-        <p role="alert" className="text-small text-danger-text">
-          {error}
-        </p>
-      )}
+      <div key={draft === null ? 'read' : 'edit'} className={cx('flex flex-col gap-2', swap)}>
+        {draft !== null ? (
+          <>
+            <MarkdownEditor
+              // "Edit" goes away when it is pressed, so the field takes the focus.
+              ref={focusOnMount}
+              aria-label="Description"
+              placeholder="What is this cycle for?"
+              value={draft}
+              onChange={setDraft}
+              onSubmit={() => void save()}
+            />
+            <div className="flex flex-wrap items-center gap-2">
+              <Button size="small" aria-disabled={saving || unavailable ? true : undefined} onClick={() => void save()}>
+                Save description
+              </Button>
+              <Button size="small" variant="text" onClick={close}>
+                Cancel
+              </Button>
+              {unavailable && <p className="text-small text-text-tertiary">{unavailable}</p>}
+            </div>
+          </>
+        ) : shown.trim() === '' ? (
+          <p className="text-body text-text-tertiary">No description.</p>
+        ) : (
+          <LazyMarkdown>{shown}</LazyMarkdown>
+        )}
+      </div>
+      <Appear>
+        {Boolean(error) && (
+          <p role="alert" className="motion-fade text-small text-danger-text">
+            {error}
+          </p>
+        )}
+      </Appear>
     </section>
   );
 }

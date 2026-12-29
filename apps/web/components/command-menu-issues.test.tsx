@@ -13,6 +13,7 @@ import { ANA, BEN, OPS, SECURITY, sidebarRows } from '../lib/store/sidebar-fixtu
 import { Store } from '../lib/store/store';
 import { SyncIdentityProvider } from '../lib/sync/provider';
 import { slowdown, timeCalibration } from '../lib/testing/budget';
+import { menuStatus, rowText } from '../lib/testing/command-menu';
 import { IssueJumpCommands } from './command-menu-issues';
 import { CommandMenuProvider, useRegisterCommands } from './command-menu-provider';
 
@@ -67,7 +68,7 @@ const issueOptions = () => {
   const group = screen.queryByRole('group', { name: 'Issues' });
   return group ? within(group).queryAllByRole('option') : [];
 };
-const titles = () => issueOptions().map((option) => option.textContent);
+const titles = () => issueOptions().map(rowText);
 
 describe('IssueJumpCommands in the command menu', () => {
   afterEach(() => {
@@ -105,14 +106,14 @@ describe('IssueJumpCommands in the command menu', () => {
     const user = setup(BEN);
     await open(user);
     await user.keyboard('log');
-    expect(titles()).toEqual(['WEB-1Fix the login']);
+    expect(titles()).toEqual(['WEB-1 Fix the login']);
     const group = screen.getByRole('group', { name: 'Issues' });
     expect(group.contains(issueOptions()[0] as HTMLElement)).toBe(true);
     // The status is named, so it isn't only a colour.
     expect(issueOptions()[0]?.querySelector('svg')?.getAttribute('aria-label')).toBe('In Progress');
     await user.clear(screen.getByRole('combobox'));
     await user.keyboard('the');
-    expect(titles().sort()).toEqual(['WEB-1Fix the login', 'WEB-2Plan the quarter']);
+    expect(titles().sort()).toEqual(['WEB-1 Fix the login', 'WEB-2 Plan the quarter']);
   });
 
   it('opens the issue by its ID with Enter and closes the menu', async () => {
@@ -127,7 +128,7 @@ describe('IssueJumpCommands in the command menu', () => {
     const user = setup(BEN);
     await open(user);
     await user.keyboard('web-2');
-    expect(titles()).toEqual(['WEB-2Plan the quarter']);
+    expect(titles()).toEqual(['WEB-2 Plan the quarter']);
     await user.keyboard('{Enter}');
     expect(navigation.push).toHaveBeenCalledWith('/acme/issue/WEB-2');
   });
@@ -141,7 +142,7 @@ describe('IssueJumpCommands in the command menu', () => {
     const user = setup(BEN, store);
     await open(user);
     await user.keyboard('drafted');
-    expect(titles()).toEqual(['WEB-?Drafted offline']);
+    expect(titles()).toEqual(['WEB-? Drafted offline']);
     await user.keyboard('{Enter}');
     expect(navigation.push).toHaveBeenCalledWith(`/acme/issue/${draft}`);
   });
@@ -150,10 +151,10 @@ describe('IssueJumpCommands in the command menu', () => {
     const user = setup(BEN);
     await open(user);
     await user.keyboard('backup');
-    expect(screen.getByText('No results')).toBeTruthy();
+    expect(menuStatus()).toBe('No results');
     await user.clear(screen.getByRole('combobox'));
     await user.keyboard('ops-1');
-    expect(screen.getByText('No results')).toBeTruthy();
+    expect(menuStatus()).toBe('No results');
   });
 
   it.each([
@@ -164,7 +165,7 @@ describe('IssueJumpCommands in the command menu', () => {
     await user.keyboard(keys);
     await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('combobox')));
     await user.keyboard('login');
-    expect(titles()).toEqual(['WEB-1Fix the login']);
+    expect(titles()).toEqual(['WEB-1 Fix the login']);
     vi.mocked(searchIssues).mockClear();
     await user.keyboard('{Escape}');
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
@@ -176,7 +177,7 @@ describe('IssueJumpCommands in the command menu', () => {
     const user = setup(ANA);
     await open(user);
     await user.keyboard('backup');
-    expect(titles()).toEqual(['OPS-1Restore the backup']);
+    expect(titles()).toEqual(['OPS-1 Restore the backup']);
   });
 
   it('works with no network: it reads the local copy only', async () => {
@@ -234,18 +235,16 @@ describe('search with / (F11)', () => {
     const user = setup(BEN);
     await searchOpen(user);
     await user.keyboard('the');
-    expect(options().map((option) => option.textContent)).toEqual(
-      ['WEB-1Fix the login', 'WEB-2Plan the quarter'].sort(),
-    );
+    expect(options().map(rowText)).toEqual(['WEB-1 Fix the login', 'WEB-2 Plan the quarter'].sort());
     expect(options()[0]?.querySelector('svg')?.getAttribute('aria-label')).toBeTruthy();
     await user.clear(screen.getByRole('combobox'));
     await user.keyboard('web-2');
-    expect(titles()).toEqual(['WEB-2Plan the quarter']);
+    expect(titles()).toEqual(['WEB-2 Plan the quarter']);
     // A command of the menu is not an issue: "search" finds no "Search issues" row here.
     await user.clear(screen.getByRole('combobox'));
     await user.keyboard('search');
     expect(options()).toHaveLength(0);
-    expect(screen.getByText('No results')).toBeTruthy();
+    expect(menuStatus()).toBe('No results');
   });
 
   it('moves with the arrow keys and opens the issue with Enter', async () => {
@@ -277,12 +276,12 @@ describe('search with / (F11)', () => {
     const user = setup(BEN);
     await open(user);
     const row = screen.getByRole('option', { name: /Search issues/ });
-    expect(row.getAttribute('aria-keyshortcuts')).toBe('/');
+    expect(within(row).getByText('/')).toBeTruthy();
     await user.click(row);
     expect(screen.getByRole('button', { name: /, back$/ })).toBeTruthy();
     expect(screen.getByRole('combobox').getAttribute('placeholder')).toBe('Search issues…');
     await user.keyboard('login');
-    expect(titles()).toEqual(['WEB-1Fix the login']);
+    expect(titles()).toEqual(['WEB-1 Fix the login']);
     // From here Esc goes back to the commands, like any step.
     await user.keyboard('{Escape}');
     expect(screen.getByRole('combobox').getAttribute('placeholder')).toBe('Type a command or search…');
@@ -301,7 +300,7 @@ describe('search with / (F11)', () => {
     // A word the command's title has too, so only the command's `idleOnly` keeps it out.
     await user.keyboard('search');
     // Read before Enter: Enter closes the menu, so nothing in it can be checked after.
-    expect(options()[0]?.textContent).toBe('WEB-3Search results page');
+    expect(rowText(options()[0])).toBe('WEB-3 Search results page');
     await user.keyboard('{Enter}');
     expect(navigation.push).toHaveBeenCalledWith('/acme/issue/WEB-3');
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
@@ -311,7 +310,7 @@ describe('search with / (F11)', () => {
     const user = setup(BEN, movedStore());
     await searchOpen(user);
     await user.keyboard('web-9');
-    expect(options().map((option) => option.textContent)).toEqual(['WEB-9Rotate keysmoved to SEC-1']);
+    expect(options().map(rowText)).toEqual(['WEB-9 Rotate keysmoved to SEC-1']);
     await user.keyboard('{Enter}');
     expect(navigation.push).toHaveBeenCalledWith('/acme/issue/SEC-1');
   });
@@ -320,21 +319,21 @@ describe('search with / (F11)', () => {
     const user = setup(BEN, movedStore());
     await open(user);
     await user.keyboard('web-9');
-    expect(titles()).toEqual(['WEB-9Rotate keysmoved to SEC-1']);
+    expect(titles()).toEqual(['WEB-9 Rotate keysmoved to SEC-1']);
   });
 
   it('never shows an issue outside the local copy or one the person cannot see', async () => {
     const user = setup(BEN, movedStore());
     await searchOpen(user);
     await user.keyboard('web-8');
-    expect(screen.getByText('No results')).toBeTruthy();
+    expect(menuStatus()).toBe('No results');
     await user.clear(screen.getByRole('combobox'));
     await user.keyboard('backup');
-    expect(screen.getByText('No results')).toBeTruthy();
+    expect(menuStatus()).toBe('No results');
     // An ID nobody in the copy holds (the server may have it) is no result either.
     await user.clear(screen.getByRole('combobox'));
     await user.keyboard('web-404');
-    expect(screen.getByText('No results')).toBeTruthy();
+    expect(menuStatus()).toBe('No results');
   });
 
   it('reads the copy as it is at each keystroke: a title changed meanwhile is found by its new words', async () => {
@@ -355,7 +354,7 @@ describe('search with / (F11)', () => {
       ),
     );
     await user.keyboard('n');
-    expect(titles()).toEqual(['WEB-1Fix the sign-in']);
+    expect(titles()).toEqual(['WEB-1 Fix the sign-in']);
   });
 
   it('works with no network: it reads the local copy only', async () => {
@@ -406,7 +405,7 @@ describe('search in descriptions and comments (#131)', () => {
     const user = setup(BEN, textStore());
     await searchOpen(user);
     await user.keyboard('safari');
-    expect(options().map((option) => option.textContent)).toEqual(['WEB-1Crash on startIt crashes on iOS Safari.']);
+    expect(options().map(rowText)).toEqual(['WEB-1 Crash on startIt crashes on iOS Safari.']);
     await user.keyboard('{Enter}');
     expect(navigation.push).toHaveBeenCalledWith('/acme/issue/WEB-1');
   });
@@ -415,7 +414,7 @@ describe('search in descriptions and comments (#131)', () => {
     const user = setup(BEN, textStore());
     await open(user);
     await user.keyboard('tangerine');
-    expect(titles()).toEqual(['WEB-2Slow boardComment: Reproduced on a Pixel with Tangerine.']);
+    expect(titles()).toEqual(['WEB-2 Slow boardComment: Reproduced on a Pixel with Tangerine.']);
   });
 
   const marks = (option: HTMLElement) => Array.from(option.querySelectorAll('mark')).map((mark) => mark.textContent);
@@ -426,12 +425,12 @@ describe('search in descriptions and comments (#131)', () => {
     await user.keyboard('crash');
     const [title] = options();
     expect(marks(title as HTMLElement)).toEqual(['Crash']);
-    expect(title?.textContent).toBe('WEB-1Crash on start');
+    expect(rowText(title)).toBe('WEB-1 Crash on start');
     await user.clear(screen.getByRole('combobox'));
     await user.keyboard('safari');
     const [snippet] = options();
     expect(marks(snippet as HTMLElement)).toEqual(['Safari']);
-    expect(snippet?.textContent).toBe('WEB-1Crash on startIt crashes on iOS Safari.');
+    expect(rowText(snippet)).toBe('WEB-1 Crash on startIt crashes on iOS Safari.');
   });
 
   it('marks the word of a comment, not the label before it', async () => {
@@ -440,7 +439,7 @@ describe('search in descriptions and comments (#131)', () => {
     await user.keyboard('tangerine');
     const [option] = issueOptions();
     expect(marks(option as HTMLElement)).toEqual(['Tangerine']);
-    expect(option?.textContent).toBe('WEB-2Slow boardComment: Reproduced on a Pixel with Tangerine.');
+    expect(rowText(option)).toBe('WEB-2 Slow boardComment: Reproduced on a Pixel with Tangerine.');
   });
 
   it('marks nothing when an ID finds the issue (the ID is no title match)', async () => {
@@ -478,17 +477,17 @@ describe('search in descriptions and comments (#131)', () => {
     const user = setup(BEN, textStore());
     await searchOpen(user);
     await user.keyboard('vault');
-    expect(screen.getByText('No results')).toBeTruthy();
+    expect(menuStatus()).toBe('No results');
     await user.clear(screen.getByRole('combobox'));
     await user.keyboard('slow');
-    expect(options().map((option) => option.textContent)).toEqual(['WEB-2Slow board']);
+    expect(options().map(rowText)).toEqual(['WEB-2 Slow board']);
   });
 
   it('gives an owner the private issue found by its comment', async () => {
     const user = setup(ANA, textStore());
     await searchOpen(user);
     await user.keyboard('rotate');
-    expect(options().map((option) => option.textContent)).toEqual(['OPS-1Quiet titleComment: Rotate the vault now.']);
+    expect(options().map(rowText)).toEqual(['OPS-1 Quiet titleComment: Rotate the vault now.']);
   });
 });
 
@@ -553,7 +552,7 @@ describe('the command menu with 1,000 issues', () => {
       `/ search, 1,000 issues: slowest keystroke ${Math.max(...times).toFixed(0)} ms, median ${[...times].sort((a, b) => a - b)[Math.floor(times.length / 2)]?.toFixed(0)} ms, ${options().length} rows in the DOM (bound ${KEYSTROKE_BUDGET_MS * factor} ms)`,
     );
     expect(options()).toHaveLength(ISSUE_JUMP_LIMIT + 1);
-    expect(options().at(-1)?.textContent).toMatch(/^See all \d+ results$/);
+    expect(rowText(options().at(-1))).toMatch(/^See all \d+ results$/);
     expect(Math.max(...times)).toBeLessThan(KEYSTROKE_BUDGET_MS * factor);
   });
 });
@@ -568,14 +567,14 @@ describe('Recently viewed (#699)', () => {
   const recent = () =>
     within(screen.getByRole('group', { name: 'Recently viewed' }))
       .getAllByRole('option')
-      .map((option) => option.textContent);
+      .map(rowText);
 
   it('lists the issues opened last that the person may see, until something is typed', async () => {
     // Ben can't see the private Ops.
     for (const issueId of [LOGIN, OPS_TASK, KEYS]) recordRecentIssue(WORKSPACE, BEN, issueId);
     const user = setup(BEN);
     await open(user);
-    expect(recent()).toEqual(['SEC-1Rotate keys', 'WEB-1Fix the login']);
+    expect(recent()).toEqual(['SEC-1 Rotate keys', 'WEB-1 Fix the login']);
     await user.keyboard('rotate');
     expect(screen.queryByRole('group', { name: 'Recently viewed' })).toBeNull();
   });

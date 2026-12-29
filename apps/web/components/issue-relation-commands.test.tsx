@@ -11,9 +11,10 @@ import { ANA, OLD, WEBSITE } from '../lib/store/sidebar-fixture';
 import { Store } from '../lib/store/store';
 import type { SyncEngine } from '../lib/sync';
 import { SyncEngineProvider, SyncIdentityProvider } from '../lib/sync/provider';
+import { commandTitles } from '../lib/testing/command-menu';
 import { CommandMenuProvider } from './command-menu-provider';
 import { IssueCommands } from './issue-commands';
-import { fakeEngine, OFFLINE, optionTexts } from './issue-picker-testing';
+import { fakeEngine, OFFLINE } from './issue-picker-testing';
 
 // The "⋯" menu and `⌘K` can leave the page (deleting and duplicating an issue), so they ask for the router.
 vi.mock('next/navigation', async (importOriginal) => ({
@@ -72,7 +73,7 @@ const open = async (user: ReturnType<typeof userEvent.setup>) => {
   await screen.findByRole('dialog', { name: 'Command menu' });
   await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('combobox')));
 };
-const titles = () => optionTexts(screen.queryByRole('listbox') ?? document.body);
+const titles = commandTitles;
 const chip = () => within(screen.getByRole('dialog')).queryByRole('button', { name: /, back$/ })?.textContent;
 const said = () => getAnnouncements().map((entry) => entry.text);
 
@@ -96,13 +97,13 @@ describe('relations in the command menu (P15)', () => {
     await user.keyboard('mark as');
     // "Copy as Markdown" answers the same two words, after them.
     expect(titles()).toEqual([
-      'WEB-42Mark as blocked by…',
-      'WEB-42Mark as blocking…',
-      'WEB-42Mark as duplicate of…',
-      'WEB-42Copy as Markdown',
+      'WEB-42 Mark as blocked by…',
+      'WEB-42 Mark as blocking…',
+      'WEB-42 Mark as duplicate of…',
+      'WEB-42 Copy as Markdown',
     ]);
     await user.keyboard('{Control>}a{/Control}relate');
-    expect(titles()).toEqual(['WEB-42Relate to…']);
+    expect(titles()).toEqual(['WEB-42 Relate to…']);
     await user.keyboard('{Enter}');
     expect(chip()).toBe('Related to');
     expect(screen.getByRole('combobox').getAttribute('placeholder')).toBe('Find the issue it relates to…');
@@ -119,7 +120,7 @@ describe('relations in the command menu (P15)', () => {
     const { user, mutate } = setup();
     await search(user, 'mark as blocked by', 'dark');
     expect(chip()).toBe('Blocked by');
-    expect(titles()).toEqual(['WEB-43Add dark mode']);
+    expect(titles()).toEqual(['WEB-43 Add dark mode']);
     await user.keyboard('{Enter}');
     expect(mutate).toHaveBeenCalledTimes(1);
     expect(mutate).toHaveBeenCalledWith('issue_relation.add', { issue_id: B, related_issue_id: ISSUE, type: 'blocks' });
@@ -163,13 +164,13 @@ describe('relations in the command menu (P15)', () => {
     await user.keyboard('{Control>}a{/Control}old thing');
     expect(titles()).toEqual([]);
     await user.keyboard('{Control>}a{/Control}rotate');
-    expect(titles()).toEqual(['SEC-7Rotate keys']);
+    expect(titles()).toEqual(['SEC-7 Rotate keys']);
   });
 
   it('marks what is related already as Current and sends nothing for it', async () => {
     const { user, mutate } = setup({ relations: [rows.issueRelation(id('r1'), B, ISSUE, 'blocks')] });
     await search(user, 'mark as blocked by', 'dark');
-    expect(titles()).toEqual(['WEB-43Add dark modeCurrent']);
+    expect(titles()).toEqual(['WEB-43 Add dark modeCurrent']);
     await user.keyboard('{Enter}');
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(mutate).not.toHaveBeenCalled();
@@ -177,7 +178,7 @@ describe('relations in the command menu (P15)', () => {
     // Blocked by it is not "blocking" it: the other direction is a new relation.
     const second = setup({ relations: [rows.issueRelation(id('r1'), B, ISSUE, 'blocks')] });
     await search(second.user, 'mark as blocking', 'dark');
-    expect(titles()).toEqual(['WEB-43Add dark mode']);
+    expect(titles()).toEqual(['WEB-43 Add dark mode']);
   });
 
   it('is not listed while sync cannot change anything, or for an issue of an archived project', async () => {

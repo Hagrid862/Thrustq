@@ -595,7 +595,11 @@ The documents ([#843](https://github.com/Hagrid862/Thrustq/pull/843)) raised `to
 
 The redesign of the pages outside the shell ([#845](https://github.com/Hagrid862/Thrustq/pull/845)) then raised `total` to 1316 kB (1,347,584 B): all client JavaScript grew by about 5 kB, as each of its routes takes its own copy of the step transition and the card. The issue page grew by 0.6 kB and stays under `route`.
 
-The redesign of Insights and the dashboards then raised `total` to 1363 kB (1,395,712 B) and `route` to 640 kB (655,360 B). In a local build all client JavaScript grew from 1311.1 to 1357.3 kB: Lurt's bar and scatter charts, `Collapsible`, table and `Select`. `/[workspace]/insights` grew from 565.6 to 602.8 kB, under the limit. Every route grew by about 3.5 kB, which took the issue page from 633.3 to 636.8 kB, over the old limit. `shared` and `chunk` did not change.
+The command menu on Lurt's `CommandPalette` ([#850](https://github.com/Hagrid862/Thrustq/pull/850)) raised `route` to 639 kB (654,336 B): it adds about 3 kB to the issue page. `total` fell by about 17 kB, as the chunks split differently again, and its limit was left as it was.
+
+The planning pages ([#851](https://github.com/Hagrid862/Thrustq/pull/851)) raised `total` from 1316 to 1345 kB (1,377,280 B) and `route` from 639 to 643 kB (658,432 B). Lurt's `LineChart` (the burn-up of a cycle and of Insights, in place of our own SVG) and its `Select` take most of the 43 kB that `total` grew by, to 1338.6 kB in a local build. The issue page has nothing new, but with `Select` on the initiative page the build groups the modules it shares with the pickers differently, which adds about 3 kB there (639.7 kB in a local build). CI measures about 2 kB more for `route` and 4 kB more for `total`.
+
+The redesign of Insights and the dashboards ([#852](https://github.com/Hagrid862/Thrustq/pull/852)) added 47 kB to `total` and 4 kB to `route` on top of that: 1392 kB (1,425,408 B) and 647 kB (662,528 B). It brings Lurt's bar and scatter charts, `Collapsible` and table; its `Select` was already there with the planning pages, so both together measure less than the two raises: 1377.2 kB of client JavaScript and 639.7 kB for the issue page in a local build. `/[workspace]/insights` loads 607.1 kB. `shared` and `chunk` did not change.
 
 | Change | Effect |
 | --- | --- |
@@ -609,8 +613,8 @@ Tried and left alone: `experimental.turbopackChunking`. The one setting that low
 | Number | Measured | Budget |
 | --- | --- | --- |
 | `shared` | 168.9 kB (2026-12-24) | 175 kB (179,200 B) |
-| `route` | about 638.6 kB in CI, estimated (2026-12-29, 636.8 kB in a local build), `/[workspace]/issue/[issue]` | 640 kB (655,360 B) |
-| `total` | about 1361.4 kB in CI, estimated (2026-12-29, 1357.3 kB in a local build) | 1363 kB (1,395,712 B) |
+| `route` | about 641.5 kB in CI, estimated (2026-12-29, 639.7 kB in a local build), `/[workspace]/issue/[issue]` | 647 kB (662,528 B) |
+| `total` | about 1381.5 kB in CI, estimated (2026-12-29, 1377.2 kB in a local build) | 1392 kB (1,425,408 B) |
 | `chunk` | 72.2 kB (2026-12-24) | 76 kB (77,824 B) |
 
 The routes that sit well under the limit (the sign-in screens load 220 to 261 kB) share it, so a growth on those screens is caught only when it is large. The route limit is one number on purpose; a per-route table can come when a route has a reason for its own limit.

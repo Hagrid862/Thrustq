@@ -112,6 +112,33 @@ The Inbox, Projects, Teams, Members, the Archive and the Trash are drawn like th
 | Projects on a phone | No table: a row per project with two lines, and the sort is a menu of the header. |
 | Motion | `lib/list/use-list-motion`: a row that comes fades in, one that goes fades out where it was, and the others slide to their places. It also covers the windowed Inbox, where `motion-fold` can't. |
 
+## Planning pages
+
+Cycles, initiatives and the timeline.
+
+| Part | Now |
+| --- | --- |
+| Lists of cycles | Sections "Current", "Upcoming" and "Past" under a `ListHeading` with its count, and `listRow` rows. |
+| Cycle details | The numbers are filled tiles. The burn-up is Lurt's `LineChart`, here and on Insights: it reads a day under the pointer and with the arrow keys, and says it in words above the lines. |
+| Initiatives | A table drawn like the projects' one (`components/table-look`), on a phone a row of two lines each. "List \| Timeline" look like the List \| Board switch, and are links; on a phone they have a second line of the header, with the actions. |
+| An initiative | Laid out like a project's overview; the properties are a `PropertiesTile`, which the project's overview uses too. |
+| Fields of these pages | Lurt's `Select` (`components/dropdown-select`; a bottom sheet on a phone) and date picker. |
+| Timeline | Still the app's own drawing: a filled bar for the axis, rows with a hover fill, thinner bars that grow in. On a phone the names take at most half of the screen. |
+| Coming and going | A sub-initiative or a project opens its height and folds away; so does the velocity line. Rows of the lists and the timeline slide to their places; loaded content and empty states fade in; the description and its editor swap with a fade. |
+
+## Command menu
+
+The menu (`⌘K`) is Lurt's `CommandPalette` (`apps/web/components/command-menu.tsx`). What it lists, in which order and in which steps is the app's (`apps/web/lib/command-menu/`); the library draws it. It replaces the `command menu` frame for size and layout; what [components.md](components.md) and [accessibility.md](accessibility.md#menus-and-command-menu) say about contents and keys holds, `Home` and `End` added.
+
+| Part | Now |
+| --- | --- |
+| Panel | The library's, near the top of the window, but 640 wide (the library's is 440), so that the titles of issues fit on a line. No footer on phones. |
+| Rows | Icon, title, then the second line under it: the description, or why the command is unavailable. A title longer than the panel wraps and is not cut. The highlighted row shows `↵` in place of its shortcut. |
+| Reference | An issue's ID, or "3 issues", is the start of the title: a row has no slot of its own for it. |
+| Phones | A bottom sheet under 640 px. Its button says "Close", not "esc". |
+| Nothing typed | A step that searches (`/`) shows the field alone, not "No results". |
+| Focus | Back to what had it when the menu opened. If that is gone (a row left behind by "Go to Inbox"), it stays on the page: the library's own return, which would pick another control, is off. |
+
 ## Kept as it was
 
 The Markdown renderer, the editor, the board's drag and windowing, the timeline and the list's windowing are the app's own. They take the theme, not Lurt's components.

@@ -11,12 +11,13 @@ import { mutationOutcome } from '../lib/project/overview';
 import { useConnectionGuard, useSyncEngine, useSyncIdentity } from '../lib/sync/provider';
 import { useNeedsConnectionText } from '../lib/sync/use-needs-connection-text';
 import { toast } from '../lib/toast';
+import { Appear } from './appear';
 import { Button } from './button';
 import { DateInput } from './date-input';
+import { DropdownSelect } from './dropdown-select';
 import { Field } from './field';
 import { formDialog, scrimClass } from './overlay';
 import { OwnerSelect } from './owner-select';
-import { Select } from './select';
 import { TextInput } from './text-input';
 
 export type CreateInitiativeDialogProps = {
@@ -164,13 +165,11 @@ function Form({
           />
         </Field>
         <Field label="Status">
-          <Select value={status} onChange={(event) => setStatus(event.target.value as InitiativeStatus)}>
-            {INITIATIVE_STATUSES.map((value) => (
-              <option key={value} value={value}>
-                {initiativeStatusNames[value]}
-              </option>
-            ))}
-          </Select>
+          <DropdownSelect
+            value={status}
+            onValueChange={(value) => setStatus(value as InitiativeStatus)}
+            options={INITIATIVE_STATUSES.map((value) => ({ value, label: initiativeStatusNames[value] }))}
+          />
         </Field>
         <Field label="Owner">
           <OwnerSelect value={ownerId} onChange={setOwner} />
@@ -180,11 +179,16 @@ function Form({
         </Field>
       </div>
       <div className="mt-6 flex items-center justify-end gap-2">
-        {note && (
-          <p role={lostConnection ? 'status' : undefined} className="mr-auto text-small text-text-tertiary">
-            {note}
-          </p>
-        )}
+        <Appear>
+          {Boolean(note) && (
+            <p
+              role={lostConnection ? 'status' : undefined}
+              className="mr-auto motion-fade text-small text-text-tertiary"
+            >
+              {note}
+            </p>
+          )}
+        </Appear>
         <Button
           aria-disabled={held ? true : undefined}
           onClick={() => {

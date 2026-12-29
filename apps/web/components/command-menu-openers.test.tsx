@@ -152,7 +152,10 @@ describe('the search button of the phone header', () => {
     const user = setup(<ProjectView workspace="acme" prefix="WEB" />);
     await user.click(button());
     const sheet = await menu();
-    expect(sheet.className).toContain('max-md:bottom-2');
+    expect(sheet.className).toContain('sheet-dialog');
+    // A phone has no `Esc`: the button says what it does, and there are no key hints.
+    expect(within(sheet).getByRole('button', { name: 'Close menu, Close' })).toBeDefined();
+    expect(sheet.className).toContain('[data-command-footer]]:hidden');
     // The first level, with the actions, not the issue search step.
     expect(within(sheet).getByRole('combobox', { name: 'Type a command or search…' })).toBeDefined();
     await user.click(within(sheet).getByRole('option', { name: 'Filter…' }));

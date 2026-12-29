@@ -10,9 +10,10 @@ import { ISSUE, issueRows } from '../lib/store/issue-fixture';
 import { ANA } from '../lib/store/sidebar-fixture';
 import { Store } from '../lib/store/store';
 import { SyncEngineProvider, SyncIdentityProvider } from '../lib/sync/provider';
+import { commandTitles } from '../lib/testing/command-menu';
 import { CommandMenuProvider } from './command-menu-provider';
 import { IssueCommands } from './issue-commands';
-import { fakeEngine, optionTexts } from './issue-picker-testing';
+import { fakeEngine } from './issue-picker-testing';
 
 vi.mock('../lib/toast', () => ({ toast: vi.fn() }));
 vi.mock('next/navigation', async (importOriginal) => ({
@@ -52,7 +53,7 @@ const openMenu = async (user: ReturnType<typeof userEvent.setup>) => {
   await screen.findByRole('dialog', { name: 'Command menu' });
   await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('combobox')));
 };
-const titles = () => optionTexts(screen.getByRole('listbox'));
+const titles = commandTitles;
 const mine = (): SyncRow<'issue_reminder'> => ({
   ...rows.reminder(id('b1'), ISSUE),
   user_id: ANA,
@@ -72,7 +73,7 @@ describe('issue reminders (#704)', () => {
   it('asks for a time from the command menu and sets the reminder', async () => {
     const { user, calls } = setup();
     await openMenu(user);
-    expect(titles()).toContain('WEB-42Remind me…');
+    expect(titles()).toContain('WEB-42 Remind me…');
     expect(titles().join()).not.toContain('Remove reminder');
     await user.keyboard('remind{Enter}');
     const dialog = await screen.findByRole('dialog', { name: 'Remind me' });

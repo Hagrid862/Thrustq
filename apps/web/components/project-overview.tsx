@@ -9,7 +9,6 @@ import {
   projectIconSchema,
   type SyncRow,
 } from '@thrustq/shared';
-import { cx } from '../lib/cx';
 import { progressSentence } from '../lib/project/format';
 import { PROJECT_STATUSES, projectStatusNames, sendOverviewMutation } from '../lib/project/overview';
 import { pointsLabel } from '../lib/project/progress';
@@ -38,6 +37,7 @@ import { projectIcons } from './project-icon';
 import { ProjectInitiatives } from './project-initiatives';
 import { ProjectMilestones } from './project-milestones';
 import { ProjectUpdates } from './project-updates';
+import { PropertiesTile } from './properties-tile';
 import { DateField, DescriptionSection, useSent } from './property-fields';
 import { Select } from './select';
 import { ShellContent } from './shell-content';
@@ -180,117 +180,84 @@ function Properties({
   const [color, setColor] = useSent(project.color, (value) => set({ color: value }));
 
   return (
-    <section
-      aria-labelledby="project-properties-heading"
-      className={cx('flex flex-col rounded-lg bg-surface-group-header p-2 forced-colors:border', className)}
+    <PropertiesTile
+      headingId="project-properties-heading"
+      note={readOnly ? undefined : unavailable}
+      className={className}
     >
-      <h2
-        id="project-properties-heading"
-        className="flex h-8 shrink-0 items-center px-2 text-body-medium font-semibold text-text-primary"
-      >
-        Properties
-      </h2>
-      <Appear>
-        {!readOnly && Boolean(unavailable) && (
-          <div className="motion-fold">
-            <p className="px-2 pb-2 text-small text-text-tertiary">{unavailable}</p>
-          </div>
-        )}
-      </Appear>
-      <div className={propertyRows}>
-        <Field label="Status">
-          <Select
-            value={status}
-            disabled={disabled}
-            onChange={(event) => setStatus(event.target.value as typeof status)}
-          >
-            {PROJECT_STATUSES.map((value) => (
-              <option key={value} value={value}>
-                {projectStatusNames[value]}
-              </option>
-            ))}
-          </Select>
-        </Field>
-        <Field label="Priority">
-          <Select
-            value={priority}
-            disabled={disabled}
-            onChange={(event) => setPriority(event.target.value as typeof priority)}
-          >
-            {issuePrioritySchema.options.map((value) => (
-              <option key={value} value={value}>
-                {priorityNames[value]}
-              </option>
-            ))}
-          </Select>
-        </Field>
-        <Field label="Lead">
-          <Select value={leadId ?? ''} disabled={disabled} onChange={(event) => setLead(event.target.value || null)}>
-            <option value="">No lead</option>
-            {/* A lead the list doesn't hold (not yet pulled) is still shown as the value. */}
-            {lead && !viewers.some((user) => user.id === lead.id) && (
-              <option value={lead.id}>{personLabel(lead)}</option>
-            )}
-            {viewers.map((user) => (
-              <option key={user.id} value={user.id}>
-                {personLabel(user)}
-              </option>
-            ))}
-          </Select>
-        </Field>
-        <DateField
-          label="Start date"
-          value={project.start_date}
+      <Field label="Status">
+        <Select value={status} disabled={disabled} onChange={(event) => setStatus(event.target.value as typeof status)}>
+          {PROJECT_STATUSES.map((value) => (
+            <option key={value} value={value}>
+              {projectStatusNames[value]}
+            </option>
+          ))}
+        </Select>
+      </Field>
+      <Field label="Priority">
+        <Select
+          value={priority}
           disabled={disabled}
-          save={(value) => set({ start_date: value })}
-        />
-        <DateField
-          label="Target date"
-          value={project.target_date}
+          onChange={(event) => setPriority(event.target.value as typeof priority)}
+        >
+          {issuePrioritySchema.options.map((value) => (
+            <option key={value} value={value}>
+              {priorityNames[value]}
+            </option>
+          ))}
+        </Select>
+      </Field>
+      <Field label="Lead">
+        <Select value={leadId ?? ''} disabled={disabled} onChange={(event) => setLead(event.target.value || null)}>
+          <option value="">No lead</option>
+          {/* A lead the list doesn't hold (not yet pulled) is still shown as the value. */}
+          {lead && !viewers.some((user) => user.id === lead.id) && <option value={lead.id}>{personLabel(lead)}</option>}
+          {viewers.map((user) => (
+            <option key={user.id} value={user.id}>
+              {personLabel(user)}
+            </option>
+          ))}
+        </Select>
+      </Field>
+      <DateField
+        label="Start date"
+        value={project.start_date}
+        disabled={disabled}
+        save={(value) => set({ start_date: value })}
+      />
+      <DateField
+        label="Target date"
+        value={project.target_date}
+        disabled={disabled}
+        save={(value) => set({ target_date: value })}
+      />
+      <Field label="Icon">
+        <Select value={icon ?? ''} disabled={disabled} onChange={(event) => setIcon(event.target.value || null)}>
+          <option value="">Default</option>
+          {projectIconSchema.options.map((value) => (
+            <option key={value} value={value}>
+              {projectIcons[value].name}
+            </option>
+          ))}
+        </Select>
+      </Field>
+      <Field label="Color">
+        <Select
+          value={color ?? ''}
           disabled={disabled}
-          save={(value) => set({ target_date: value })}
-        />
-        <Field label="Icon">
-          <Select value={icon ?? ''} disabled={disabled} onChange={(event) => setIcon(event.target.value || null)}>
-            <option value="">Default</option>
-            {projectIconSchema.options.map((value) => (
-              <option key={value} value={value}>
-                {projectIcons[value].name}
-              </option>
-            ))}
-          </Select>
-        </Field>
-        <Field label="Color">
-          <Select
-            value={color ?? ''}
-            disabled={disabled}
-            onChange={(event) => setColor((event.target.value || null) as typeof color)}
-          >
-            <option value="">Default</option>
-            {labelColorSchema.options.map((value) => (
-              <option key={value} value={value}>
-                {`${value.charAt(0).toUpperCase()}${value.slice(1)}`}
-              </option>
-            ))}
-          </Select>
-        </Field>
-      </div>
-    </section>
+          onChange={(event) => setColor((event.target.value || null) as typeof color)}
+        >
+          <option value="">Default</option>
+          {labelColorSchema.options.map((value) => (
+            <option key={value} value={value}>
+              {`${value.charAt(0).toUpperCase()}${value.slice(1)}`}
+            </option>
+          ))}
+        </Select>
+      </Field>
+    </PropertiesTile>
   );
 }
-
-/**
- * Each field of the tile as a row, like the properties of an issue: its name on the left, its control beside it and what
- * the field says under the control. On the tile the controls are filled with the card's color.
- */
-const propertyRows = cx(
-  'flex flex-col gap-1',
-  '[&>div]:grid [&>div]:grid-cols-[5.5rem_minmax(0,1fr)] [&>div]:items-center [&>div]:gap-x-2 [&>div]:gap-y-0.5',
-  // The label has no line of its own here, so no space under it either; the message is what `Field` folds in.
-  '[&>div>label]:mb-0 [&>div>label]:self-center [&>div>label]:pl-2',
-  '[&>div>.motion-fold]:col-start-2 [&>div>.motion-fold]:pl-4 [&>div>.motion-fold>div>div]:pt-0',
-  '[&_input]:bg-surface-panel [&_select]:bg-surface-panel',
-);
 
 /** The project's description. */
 function Description({ project, readOnly }: { project: SyncRow<'project'>; readOnly: boolean }) {

@@ -7,6 +7,7 @@ import { ANA, BEN, sidebarRows, sidebarStore } from '../lib/store/sidebar-fixtur
 import type { SyncEngine } from '../lib/sync';
 import { rememberWorkspaces } from '../lib/sync/identity-hint';
 import { SyncEngineProvider, SyncIdentityProvider } from '../lib/sync/provider';
+import { menuStatus, rowText } from '../lib/testing/command-menu';
 import { WorkspaceCommands } from './command-menu-navigation';
 import { CommandMenuProvider } from './command-menu-provider';
 import { fakeEngine } from './issue-picker-testing';
@@ -49,7 +50,7 @@ const open = async (user: ReturnType<typeof userEvent.setup>) => {
   await screen.findByRole('dialog', { name: 'Command menu' });
   await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('combobox')));
 };
-const titles = () => screen.queryAllByRole('option').map((option) => option.textContent);
+const titles = () => screen.queryAllByRole('option').map(rowText);
 
 describe('WorkspaceCommands in the command menu', () => {
   afterEach(() => {
@@ -139,10 +140,10 @@ describe('WorkspaceCommands in the command menu', () => {
     const user = setup(BEN);
     await open(user);
     await user.keyboard('ops');
-    expect(screen.getByText('No results')).toBeTruthy();
+    expect(menuStatus()).toBe('No results');
     await user.clear(screen.getByRole('combobox'));
     await user.keyboard('mobile');
-    expect(screen.getByText('No results')).toBeTruthy();
+    expect(menuStatus()).toBe('No results');
   });
 
   it('gives an owner every team and project, and Settings', async () => {
@@ -214,10 +215,10 @@ describe('WorkspaceCommands in the command menu', () => {
     const user = setup(BEN, fakeEngine().engine);
     await open(user);
     await user.keyboard('invite');
-    expect(screen.getByText('No results')).toBeTruthy();
+    expect(menuStatus()).toBe('No results');
     await user.clear(screen.getByRole('combobox'));
     await user.keyboard('add member');
-    expect(screen.getByText('No results')).toBeTruthy();
+    expect(menuStatus()).toBe('No results');
   });
 
   it('opens the create issue form once the menu has closed', async () => {

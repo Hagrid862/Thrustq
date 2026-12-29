@@ -583,7 +583,7 @@ The same day, the redesign of the writing surfaces raised `route` from 624 to 62
 
 Also that day, the creation dialogs and pickers ([#842](https://github.com/Hagrid862/Thrustq/pull/842)) raised `route` to 635 kB (650,240 B) and `total` to 1283 kB (1,313,792 B), on top of the lists and the board. Lurt's date picker (a typed date and a themed calendar, in place of the browser's own) takes about 44 kB of `total`, in dialogs that are fetched or opened on demand. About 3 kB of the issue page comes with it and with the motion of the create form. The time of a reminder is still the browser's own field: Lurt's `TimeField` would have added 29 kB more.
 
-The documents ([#843](https://github.com/Hagrid862/Thrustq/pull/843)) raised `total` to 1287 kB (1,317,888 B), for dialogs that close with motion and rows that come and go; `route` stayed.
+The documents ([#843](https://github.com/Hagrid862/Thrustq/pull/843)) then fitted in both limits, with dialogs that close with motion and rows that come and go.
 
 | Change | Effect |
 | --- | --- |

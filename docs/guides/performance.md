@@ -597,6 +597,8 @@ The redesign of the pages outside the shell ([#845](https://github.com/Hagrid862
 
 The command menu on Lurt's `CommandPalette` ([#850](https://github.com/Hagrid862/Thrustq/pull/850)) raised `route` to 639 kB (654,336 B): it adds about 3 kB to the issue page. `total` fell by about 17 kB, as the chunks split differently again, and its limit was left as it was.
 
+The planning pages ([#851](https://github.com/Hagrid862/Thrustq/pull/851)) raised `total` from 1316 to 1345 kB (1,377,280 B) and `route` from 639 to 643 kB (658,432 B). Lurt's `LineChart` (the burn-up of a cycle and of Insights, in place of our own SVG) and its `Select` take most of the 43 kB that `total` grew by, to 1338.6 kB in a local build. The issue page has nothing new, but with `Select` on the initiative page the build groups the modules it shares with the pickers differently, which adds about 3 kB there (639.7 kB in a local build). CI measures about 2 kB more for `route` and 4 kB more for `total`.
+
 | Change | Effect |
 | --- | --- |
 | `@thrustq/shared` says it has no side effects (`sideEffects: false`), so the build drops the modules a page doesn't use. A module of it that does something on import must be listed there | about 4.5 kB off every first load; `total` grew by about 16 kB, as the chunks split differently |
@@ -609,8 +611,8 @@ Tried and left alone: `experimental.turbopackChunking`. The one setting that low
 | Number | Measured | Budget |
 | --- | --- | --- |
 | `shared` | 168.9 kB (2026-12-24) | 175 kB (179,200 B) |
-| `route` | about 638 kB in CI (2026-12-29, 636.3 kB in a local build), `/[workspace]/issue/[issue]` | 639 kB (654,336 B) |
-| `total` | about 1299 kB in CI (2026-12-29, 1295.4 kB in a local build) | 1316 kB (1,347,584 B) |
+| `route` | about 641.5 kB in CI (2026-12-29, 639.7 kB in a local build), `/[workspace]/issue/[issue]` | 643 kB (658,432 B) |
+| `total` | about 1343 kB in CI (2026-12-29, 1338.6 kB in a local build) | 1345 kB (1,377,280 B) |
 | `chunk` | 72.2 kB (2026-12-24) | 76 kB (77,824 B) |
 
 The routes that sit well under the limit (the sign-in screens load 220 to 261 kB) share it, so a growth on those screens is caught only when it is large. The route limit is one number on purpose; a per-route table can come when a route has a reason for its own limit.

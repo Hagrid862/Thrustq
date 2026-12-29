@@ -120,6 +120,12 @@ function setup(page: ReactElement, userId = ANA, answer?: MutationOutcome, store
   return { user, mutate: fake.mutate };
 }
 
+/** Opens one of Lurt's selects and picks an option. */
+async function choose(user: ReturnType<typeof userEvent.setup>, select: string, option: string | RegExp) {
+  await user.click(screen.getByRole('combobox', { name: select }));
+  await user.click(await screen.findByRole('option', { name: option }));
+}
+
 beforeEach(() => setViewportWidth(1440));
 afterEach(() => {
   cleanup();
@@ -220,7 +226,7 @@ describe('InitiativePage', () => {
 
   it('adds and removes a project', async () => {
     const { user, mutate } = setup(page, BEN);
-    await user.selectOptions(screen.getByRole('combobox', { name: 'Add a project' }), SECURITY);
+    await choose(user, 'Add a project', 'Security');
     await user.click(screen.getByRole('button', { name: 'Add project' }));
     expect(mutate).toHaveBeenCalledWith('initiative.add_project', { initiative_id: GROW, project_id: SECURITY });
     await user.click(screen.getByRole('button', { name: 'Remove Website from the initiative' }));
@@ -229,14 +235,27 @@ describe('InitiativePage', () => {
 
   it('changes the properties, one at a time', async () => {
     const { user, mutate } = setup(page);
-    await user.selectOptions(screen.getByRole('combobox', { name: 'Status' }), 'completed');
+    await choose(user, 'Status', 'Completed');
     expect(mutate).toHaveBeenLastCalledWith('initiative.update', { initiative_id: GROW, status: 'completed' });
-    await user.selectOptions(screen.getByRole('combobox', { name: 'Owner' }), CAL);
+    await choose(user, 'Owner', 'Cal');
     expect(mutate).toHaveBeenLastCalledWith('initiative.update', { initiative_id: GROW, owner_id: CAL });
     const name = screen.getByRole('textbox', { name: 'Name' });
     await user.clear(name);
     await user.type(name, 'Grow more{Enter}');
     expect(mutate).toHaveBeenLastCalledWith('initiative.update', { initiative_id: GROW, name: 'Grow more' });
+  });
+
+  it('sends a typed target date when it is confirmed, and keeps the saved one for text that is no date', async () => {
+    const { user, mutate } = setup(page);
+    const field = screen.getByLabelText<HTMLInputElement>('Target date');
+    await user.clear(field);
+    await user.type(field, 'soon{Enter}');
+    expect(toast).toHaveBeenCalledWith('Type the target date like "March 31, 2027".');
+    expect(field.value).toBe('March 1, 2027');
+    expect(mutate).not.toHaveBeenCalled();
+    await user.clear(field);
+    await user.type(field, 'April 2, 2027{Enter}');
+    expect(mutate).toHaveBeenCalledWith('initiative.update', { initiative_id: GROW, target_date: '2027-04-02' });
   });
 
   it('does not send an empty name', async () => {
@@ -275,7 +294,7 @@ describe('InitiativePage', () => {
 
   it('says when the server refuses', async () => {
     const { user } = setup(page, ANA, { status: 'rejected', code: 'membership_invalid', message: 'no' });
-    await user.selectOptions(screen.getByRole('combobox', { name: 'Owner' }), CAL);
+    await choose(user, 'Owner', 'Cal');
     expect(toast).toHaveBeenCalledWith('That person is no longer a member of the workspace.');
   });
 
@@ -362,12 +381,13 @@ describe('sub-initiatives and following (#810)', () => {
 
   it('takes a parent, and offers none under itself', async () => {
     const { user, mutate } = open(LATER);
-    await user.selectOptions(screen.getByRole('combobox', { name: 'Part of' }), '');
+    await choose(user, 'Part of', 'No parent initiative');
     expect(mutate).toHaveBeenLastCalledWith('initiative.update', { initiative_id: LATER, parent_id: null });
     cleanup();
-    open(GROW);
-    const select = screen.getByRole('combobox', { name: 'Part of' });
-    expect(within(select).queryByRole('option', { name: 'Later' })).toBeNull();
+    const { user: again } = open(GROW);
+    await again.click(screen.getByRole('combobox', { name: 'Part of' }));
+    expect(await screen.findByRole('option', { name: 'No parent initiative' })).toBeDefined();
+    expect(screen.queryByRole('option', { name: 'Later' })).toBeNull();
   });
 
   it('creates a sub-initiative', async () => {

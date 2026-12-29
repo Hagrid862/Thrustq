@@ -1,6 +1,7 @@
 'use client';
 
-import { IconCheck, IconChevronDown } from '@tabler/icons-react';
+import { Checkbox } from '@lurtia/lurt';
+import { IconChevronDown } from '@tabler/icons-react';
 import { type ReactNode, type Ref, useId } from 'react';
 import { cx } from '../lib/cx';
 import type { SectionOperator } from '../lib/filters/model';
@@ -37,6 +38,32 @@ type Props = {
   headerRef?: Ref<HTMLButtonElement>;
 };
 
+/** A value of a section: Lurt's checkbox, with what tells the value apart before its name. */
+function FilterOptionRow({
+  label,
+  leading,
+  checked,
+  onCheckedChange,
+}: Omit<FilterSectionOption, 'value'> & { onCheckedChange: () => void }) {
+  return (
+    <Checkbox
+      checked={checked}
+      onCheckedChange={onCheckedChange}
+      className="flex h-7.5 w-full shrink-0 rounded-lg px-2 motion-state hover:bg-surface-hover max-md:h-11 [&>span:last-child]:flex-1"
+      label={
+        <span className="flex min-w-0 items-center gap-2 text-body">
+          {leading && (
+            <span aria-hidden className="grid size-4 shrink-0 place-items-center">
+              {leading}
+            </span>
+          )}
+          <span className="min-w-0 flex-1 truncate">{label}</span>
+        </span>
+      }
+    />
+  );
+}
+
 const OPERATORS = [
   { value: 'is', label: 'is' },
   { value: 'is_not', label: 'is not' },
@@ -45,8 +72,8 @@ const OPERATORS = [
 /**
  * `filter/section` (components.md, #24): the collapsible category of the filters panel. A 30 px header (`radius/6`,
  * `type/body-medium`): name, the `badge/count` of selected values (only above zero and only while collapsed, where the
- * checkmarks aren't in view) and a chevron, down when open, right when collapsed. The header is a button with
- * `aria-expanded` (`Enter` or `Space`); the options are checkboxes (`Space`), `picker/item` rows with a checkmark,
+ * checked boxes aren't in view) and a chevron, down when open, right when collapsed. The header is a button with
+ * `aria-expanded` (`Enter` or `Space`); the options are Lurt checkboxes (`Space`), one a row,
  * which apply at once. Under the header an "is" / "is not" switch (`segmented/control`, no Figma frame yet) says whether
  * the checked values are wanted or not. `Tab` goes through the headers and the open options (accessibility.md, filters panel).
  * Rows are 44 px on phones.
@@ -100,25 +127,13 @@ export function FilterSection({
                 />
               )}
               {options.map((option) => (
-                <label
+                <FilterOptionRow
                   key={option.value}
-                  className="flex h-7.5 cursor-default select-none items-center gap-2 rounded-lg px-2 text-body text-text-primary motion-state hover:bg-surface-hover has-focus-visible:outline-2 has-focus-visible:-outline-offset-2 has-focus-visible:outline-accent-focus max-md:h-11"
-                >
-                  <input
-                    type="checkbox"
-                    checked={option.checked}
-                    onChange={() => onToggle(option.value)}
-                    className="sr-only"
-                  />
-                  {option.leading && (
-                    <span aria-hidden className="grid size-4 shrink-0 place-items-center">
-                      {option.leading}
-                    </span>
-                  )}
-                  <span className="min-w-0 flex-1 truncate">{option.label}</span>
-                  {/* Checked is the check icon in `accent/text`, never a tint alone. */}
-                  {option.checked && <Icon as={IconCheck} className="shrink-0 text-accent-text" />}
-                </label>
+                  label={option.label}
+                  leading={option.leading}
+                  checked={option.checked}
+                  onCheckedChange={() => onToggle(option.value)}
+                />
               ))}
               {footer}
             </fieldset>

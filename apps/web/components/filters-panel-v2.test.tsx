@@ -130,8 +130,8 @@ describe('any or all, "is not" and "No label" in the panel', () => {
     const before = rowTitles();
     await user.click(sectionRadio('Status', 'is not'));
     expect(search()).toBe('?f=status:nin:todo,done');
-    expect(box('Status', 'Todo').checked).toBe(true);
-    expect(box('Status', 'Done').checked).toBe(true);
+    expect(isChecked(box('Status', 'Todo'))).toBe(true);
+    expect(isChecked(box('Status', 'Done'))).toBe(true);
     expect(chips()).toEqual(['Status is not Todo, Done']);
     expect(rowTitles().sort()).not.toEqual([...before].sort());
     await user.click(sectionRadio('Status', 'is'));
@@ -170,11 +170,11 @@ describe('any or all, "is not" and "No label" in the panel', () => {
     await user.click(toggle());
     await user.click(box('Label', 'Bug'));
     await user.click(box('Label', 'No label'));
-    expect(box('Label', 'Bug').checked).toBe(false);
-    expect(box('Label', 'No label').checked).toBe(true);
+    expect(isChecked(box('Label', 'Bug'))).toBe(false);
+    expect(isChecked(box('Label', 'No label'))).toBe(true);
     expect(said()).toContain('No label selected, labels cleared');
     await user.click(box('Label', 'Bug'));
-    expect(box('Label', 'No label').checked).toBe(false);
+    expect(isChecked(box('Label', 'No label'))).toBe(false);
     expect(search()).toBe(`?label=${BUG}`);
     expect(said()).toContain('No label cleared');
   });
@@ -229,10 +229,10 @@ describe('any or all, "is not" and "No label" in the panel', () => {
     await again.click(toggle());
     expect(isChecked(radio('Match any'))).toBe(true);
     expect(isChecked(sectionRadio('Status', 'is not'))).toBe(true);
-    expect(box('Status', 'Done').checked).toBe(true);
-    expect(box('Label', 'No label').checked).toBe(true);
+    expect(isChecked(box('Status', 'Done'))).toBe(true);
+    expect(isChecked(box('Label', 'No label'))).toBe(true);
     // The Assignee section was opened before the reload, and the browser remembers that.
-    expect(box('Assignee', 'Ben').checked).toBe(true);
+    expect(isChecked(box('Assignee', 'Ben'))).toBe(true);
     // The page writes the same address again after a change and its undo.
     await again.click(box('Assignee', 'Ana'));
     await again.click(box('Assignee', 'Ana'));

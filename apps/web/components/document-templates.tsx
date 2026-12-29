@@ -196,10 +196,12 @@ export function DocumentTemplatesDialog({ onClose }: { onClose: () => void }) {
             <Button
               size="small"
               variant="danger"
+              // The name stands beside it, and a long one in the button would push "Keep" out of the dialog.
+              aria-label={`Delete “${template.name}”`}
               className={swapped}
               onClick={(event) => void remove(template.id, event.currentTarget.closest('li'))}
             >
-              Delete “{template.name}”
+              Delete
             </Button>
             <Button size="small" variant="secondary" className={swapped} onClick={() => setDeleting(null)}>
               Keep

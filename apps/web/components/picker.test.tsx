@@ -470,6 +470,41 @@ describe('Picker', () => {
     });
   });
 
+  it('leaves the focus with a picker opened while this one was still closing', async () => {
+    // The exit animation of a browser: the first popup stays until it is finished, and only then gives the focus back.
+    let finishExit = () => {};
+    const exit = new Promise<void>((resolve) => {
+      finishExit = resolve;
+    });
+    const getAnimations = vi.fn(function (this: HTMLElement) {
+      return this.textContent?.includes('Backlog') ? [{ finished: exit, pending: false, playState: 'running' }] : [];
+    });
+    Object.defineProperty(HTMLElement.prototype, 'getAnimations', { configurable: true, value: getAnimations });
+
+    try {
+      const user = userEvent.setup();
+      render(
+        <>
+          <Picker label="Change status" items={statuses} trigger={trigger} />
+          <Picker label="Add labels" items={labels} trigger={<button type="button">Labels</button>} />
+        </>,
+      );
+      await openPicker(user, 'Status');
+      await user.keyboard('{Enter}');
+      await user.click(screen.getByRole('button', { name: 'Labels' }));
+      const second = await screen.findByRole('combobox', { name: 'Add labels' });
+      await waitFor(() => expect(document.activeElement).toBe(second));
+
+      await act(async () => finishExit());
+      await waitFor(() => expect(screen.queryByRole('combobox', { name: 'Change status' })).toBeNull());
+      await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+
+      expect(document.activeElement).toBe(second);
+    } finally {
+      delete (HTMLElement.prototype as { getAnimations?: unknown }).getAnimations;
+    }
+  });
+
   it('shows a footnote under the list', async () => {
     const { user } = renderPicker({ footnote: 'Needs a connection' });
     await openPicker(user, 'Status');

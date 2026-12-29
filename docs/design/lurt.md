@@ -44,6 +44,18 @@ The web app is drawn with the UI library [Lurt](https://www.npmjs.com/package/@l
 | Filter chips, board columns | Each comes and goes on its own (`motion-item`), with `lib/use-ever-present` keeping what left until it has gone. "+ Filter" is a chip with no fill until it is hovered, not a dashed one. |
 | Bulk bar | A floating pill: the count, the actions with their icons, "Clear selection". Under 640 px wide it has no icons, and scrolls if it still doesn't fit. |
 
+## Simple list pages
+
+The Inbox, Projects, Teams, Members, the Archive and the Trash are drawn like the issue list.
+
+| Part | Now |
+| --- | --- |
+| Rows | `listRow` (`components/list-heading`): 40 px (44 on phones), 16 px corners, a fill under the pointer. They span the content card's 8 px padding, with no width of their own. |
+| Bar over a list | `ListHeading`, the look of the group header: "Members", "Pending invitations", the Trash's "Select all" and its buttons. The projects table's column headers are filled the same way. |
+| Filters | The header's "Filter" opens a menu, and the set ones are chips over the list (`FilterChipsBar`), as on the issue lists. On the projects page each field takes one value, and "Show archived" is in the same menu. |
+| Projects on a phone | No table: a row per project with two lines, and the sort is a menu of the header. |
+| Motion | `lib/list/use-list-motion`: a row that comes fades in, one that goes fades out where it was, and the others slide to their places. It also covers the windowed Inbox, where `motion-fold` can't. |
+
 ## Kept as it was
 
 The Markdown renderer, the editor, the board's drag and windowing, the timeline and the list's windowing are the app's own. They take the theme, not Lurt's components.

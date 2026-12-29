@@ -1,6 +1,7 @@
 import { IconChevronDown, IconPlus } from '@tabler/icons-react';
 import type { ReactNode } from 'react';
 import { cx } from '../lib/cx';
+import { CountPill } from './count-pill';
 import { Icon } from './icon';
 import { IconButton } from './icon-button';
 
@@ -28,15 +29,6 @@ export function groupLabel(name: string, count: number): string {
   return `${name} ${count} ${count === 1 ? 'issue' : 'issues'}`;
 }
 
-/** The number of a group's issues, in a pill: on a list's header and a board's column. */
-export function GroupCount({ count }: { count: number }) {
-  return (
-    <span className="inline-flex h-6 min-w-7 shrink-0 items-center justify-center rounded-full bg-neutral-soft px-2 text-small-medium text-text-primary tabular-nums">
-      {count}
-    </span>
-  );
-}
-
 /**
  * `list/group-header` (components.md, #19): 32 px, the group's icon, name, count pill and a chevron on `surface/group-header`.
  * A heading that holds one button with `aria-expanded`; a click anywhere on it except "+" toggles the group. The
@@ -58,7 +50,7 @@ export function IssueGroupHeader({ name, icon, count, expanded, onToggle, locked
           {icon}
           <span className="min-w-0 truncate text-body-medium font-semibold text-text-primary">{name}</span>
           {/* A space between the flex items is not drawn, but it is in the text content, which is "In Progress 0" (Label in Name). */}{' '}
-          <GroupCount count={count} />
+          <CountPill>{count}</CountPill>
           <Icon
             as={IconChevronDown}
             size={14}

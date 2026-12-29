@@ -230,5 +230,5 @@ export function ReactionRow({
 
 /** The reactions on an issue's description, with the button to add one. */
 export function DescriptionReactions({ issueId }: { issueId: string }) {
-  return <Reactions issueId={issueId} commentId={null} open={!useIssueArchived(issueId)} offer className="mb-2" />;
+  return <Reactions issueId={issueId} commentId={null} open={!useIssueArchived(issueId)} offer />;
 }

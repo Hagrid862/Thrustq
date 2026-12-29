@@ -10,10 +10,10 @@ import { useQuery, useStorePartial, useStoreStatus } from '../lib/store';
 import { useSyncIdentity } from '../lib/sync/provider';
 import { useArrivals } from '../lib/writing-motion';
 import { Button } from './button';
+import { CountPill } from './count-pill';
 import { DocumentPlaceIcon } from './document-place-icon';
 import { DocumentRows } from './document-rows';
 import { EmptyState } from './empty-state';
-import { GroupCount } from './issue-group-header';
 import { NewDocumentButton } from './new-document-button';
 import { ShellContent } from './shell-content';
 import { ShellHeader } from './shell-header';
@@ -100,7 +100,7 @@ export function DocumentsView({ workspace }: { workspace: string }) {
                   <span className="min-w-0 truncate text-body-medium font-semibold text-text-primary">
                     {group.name}
                   </span>{' '}
-                  <GroupCount count={group.nodes.length} />
+                  <CountPill>{group.nodes.length}</CountPill>
                   {group.archived && <span className="ml-auto shrink-0 text-small text-text-tertiary">Archived</span>}
                 </h2>
                 <DocumentRows workspace={workspace} nodes={group.nodes} label={`${group.name} documents`} />

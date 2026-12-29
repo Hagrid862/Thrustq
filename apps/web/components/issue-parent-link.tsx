@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { issueKey } from '../lib/issue/issue-key';
 import { routes } from '../lib/routes';
 import { useIssue, useRow } from '../lib/store';
+import { Appear } from './appear';
 import { IssueStatusIcon } from './issue-status-icon';
 
 /**
@@ -21,19 +22,24 @@ export function IssueParentLink({
 }) {
   const parent = useIssue(issue.parent_id);
   const project = useRow('project', parent?.project_id);
-  if (!parent || !project) return null;
-  const key = issueKey(project.prefix, parent);
+  const key = parent && project ? issueKey(project.prefix, parent) : '';
   return (
-    <p className="flex min-w-0 items-center text-small text-text-tertiary">
-      <Link
-        href={routes.issue(workspace, hasIssueNumber(parent) ? key : parent.id)}
-        className="-mx-2 flex min-w-0 items-center gap-2 rounded-lg px-2 py-1 outline-none -outline-offset-2 hover:bg-surface-hover focus-visible:outline-2 focus-visible:outline-accent-focus"
-      >
-        <span className="shrink-0">Sub-issue of</span>
-        <IssueStatusIcon issue={parent} />
-        <span className="shrink-0 whitespace-nowrap tabular-nums">{key}</span>
-        <span className="min-w-0 truncate text-text-secondary">{parent.title}</span>
-      </Link>
-    </p>
+    <Appear>
+      {parent && project && (
+        <div className="motion-fold">
+          <p className="flex min-w-0 items-center pt-4 text-small text-text-tertiary">
+            <Link
+              href={routes.issue(workspace, hasIssueNumber(parent) ? key : parent.id)}
+              className="flex min-w-0 items-center gap-2 rounded-control px-2 py-1 outline-none -outline-offset-2 motion-state hover:bg-surface-hover focus-visible:outline-2 focus-visible:outline-accent-focus"
+            >
+              <span className="shrink-0">Sub-issue of</span>
+              <IssueStatusIcon issue={parent} />
+              <span className="shrink-0 whitespace-nowrap tabular-nums">{key}</span>
+              <span className="min-w-0 truncate text-text-secondary">{parent.title}</span>
+            </Link>
+          </p>
+        </div>
+      )}
+    </Appear>
   );
 }

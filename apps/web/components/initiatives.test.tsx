@@ -245,6 +245,19 @@ describe('InitiativePage', () => {
     expect(mutate).toHaveBeenLastCalledWith('initiative.update', { initiative_id: GROW, name: 'Grow more' });
   });
 
+  it('sends a typed target date when it is confirmed, and keeps the saved one for text that is no date', async () => {
+    const { user, mutate } = setup(page);
+    const field = screen.getByLabelText<HTMLInputElement>('Target date');
+    await user.clear(field);
+    await user.type(field, 'soon{Enter}');
+    expect(toast).toHaveBeenCalledWith('Type the target date like "March 31, 2027".');
+    expect(field.value).toBe('March 1, 2027');
+    expect(mutate).not.toHaveBeenCalled();
+    await user.clear(field);
+    await user.type(field, 'April 2, 2027{Enter}');
+    expect(mutate).toHaveBeenCalledWith('initiative.update', { initiative_id: GROW, target_date: '2027-04-02' });
+  });
+
   it('does not send an empty name', async () => {
     const { user, mutate } = setup(page);
     await user.clear(screen.getByRole('textbox', { name: 'Name' }));

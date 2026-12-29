@@ -447,7 +447,7 @@ function Properties({
 
 /**
  * The target date, typed or picked from a calendar. It is sent when it is picked, or when what was typed is left or
- * confirmed: half a date is never saved, and text that is no date stays in the field, which says so.
+ * confirmed: half a date is never saved, and text that is no date gives way to the saved one, with a word about it.
  */
 function TargetDate({
   value,
@@ -471,6 +471,8 @@ function TargetDate({
           // `null` comes for an emptied field, and also for text that is no date: that one clears nothing.
           if (!date) {
             if (!input.current?.value.trim()) send(null);
+            // With no date saved the field keeps the text and marks it itself.
+            else if (sent) toast('Type the target date like "March 31, 2027".');
           } else if (date.getFullYear() < 1000) toast('Enter a full year for the target date.');
           else send(toLocalInput(date).slice(0, 10));
         }}

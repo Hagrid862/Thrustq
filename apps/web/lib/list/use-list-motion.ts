@@ -25,6 +25,13 @@ const IDENTITY = [
 type Drawn = { node: HTMLElement; top: number; left: number; width: number; cells: number[] };
 type Snapshot = { keys: readonly string[]; rows: ReadonlyMap<string, Drawn>; height: number };
 
+/** How far a row is from its place just now, on its way there. */
+function shiftOf(node: HTMLElement): number {
+  if (!node.getAnimations?.().length) return 0;
+  return new DOMMatrixReadOnly(getComputedStyle(node).transform).m42;
+}
+
+/** The places of the rows, which a row still on its way there counts as in: the next change starts from them. */
 function measure(root: HTMLElement): Map<string, Drawn> {
   const origin = root.getBoundingClientRect();
   const rows = new Map<string, Drawn>();
@@ -32,7 +39,7 @@ function measure(root: HTMLElement): Map<string, Drawn> {
     const box = node.getBoundingClientRect();
     rows.set(node.dataset.motionKey as string, {
       node,
-      top: box.top - origin.top + root.scrollTop,
+      top: box.top - shiftOf(node) - origin.top + root.scrollTop,
       left: box.left - origin.left + root.scrollLeft,
       width: box.width,
       // A table row has no width of its own once it is out of its table: its cells' are kept.
@@ -117,7 +124,9 @@ export function useListMotion(ref: RefObject<HTMLElement | null>, keys: readonly
       }
       const was = before.rows.get(key);
       if (still || !was || Math.abs(was.top - row.top) < 1) continue;
-      row.node.animate([{ transform: `translateY(${was.top - row.top}px)` }, { transform: 'none' }], ENTER);
+      // One that is still moving goes on from where it is seen.
+      const from = was.top + shiftOf(row.node) - row.top;
+      row.node.animate([{ transform: `translateY(${from}px)` }, { transform: 'none' }], ENTER);
     }
     const are = new Set(keys);
     for (const [key, row] of before.rows) {

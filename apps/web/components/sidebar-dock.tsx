@@ -4,6 +4,7 @@ import { Sidebar as LurtSidebar, ResizeHandle } from '@lurtia/lurt';
 import { type CSSProperties, type ReactNode, useState } from 'react';
 import { SIDEBAR_DEFAULT_WIDTH, SIDEBAR_MAX_WIDTH, SIDEBAR_MIN_WIDTH } from '../lib/sidebar-state';
 import { currentItem } from './sidebar-item';
+import { SidebarLandmark } from './sidebar-landmark';
 import { sidebarPanelId, useSidebar } from './sidebar-provider';
 
 type Props = {
@@ -32,9 +33,8 @@ export function SidebarDock({ children }: Props) {
   return (
     <LurtSidebar
       id={sidebarPanelId}
-      // Not an `aside`: the whole of it is the navigation, from the workspace menu to the account.
-      role="navigation"
-      aria-label="Sidebar"
+      // The landmark is the `nav` in it.
+      role="none"
       variant="docked"
       density="compact"
       mode={mode}
@@ -43,21 +43,23 @@ export function SidebarDock({ children }: Props) {
       className="px-3 py-2 max-lg:hidden"
       style={shape === 'expanded' ? ({ '--sidebar-width': `${value}px` } as CSSProperties) : undefined}
     >
-      {children}
-      {mode === 'expanded' && (
-        <ResizeHandle
-          aria-label="Resize sidebar"
-          // With a mouse the grip shows under the pointer, on focus and while dragged; on touch it is always there.
-          className="pointer-fine:not-hover:not-focus-visible:not-data-resizing:*:bg-transparent"
-          aria-controls={sidebarPanelId}
-          value={value}
-          onValueChange={(next) => setWidth(next)}
-          onValueCommitted={(next) => setWidth(next === SIDEBAR_DEFAULT_WIDTH ? null : next, true)}
-          min={SIDEBAR_MIN_WIDTH}
-          max={SIDEBAR_MAX_WIDTH}
-          resetValue={SIDEBAR_DEFAULT_WIDTH}
-        />
-      )}
+      <SidebarLandmark>
+        {children}
+        {mode === 'expanded' && (
+          <ResizeHandle
+            aria-label="Resize sidebar"
+            // With a mouse the grip shows under the pointer, on focus and while dragged; on touch it is always there.
+            className="pointer-fine:not-hover:not-focus-visible:not-data-resizing:*:bg-transparent"
+            aria-controls={sidebarPanelId}
+            value={value}
+            onValueChange={(next) => setWidth(next)}
+            onValueCommitted={(next) => setWidth(next === SIDEBAR_DEFAULT_WIDTH ? null : next, true)}
+            min={SIDEBAR_MIN_WIDTH}
+            max={SIDEBAR_MAX_WIDTH}
+            resetValue={SIDEBAR_DEFAULT_WIDTH}
+          />
+        )}
+      </SidebarLandmark>
     </LurtSidebar>
   );
 }

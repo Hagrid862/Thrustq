@@ -1,5 +1,6 @@
 'use client';
 
+import { Appear } from './appear';
 import { TextInput } from './text-input';
 
 type Props = {
@@ -16,7 +17,7 @@ type Props = {
 export function MemberSearch({ query, onQueryChange, found }: Props) {
   const searching = query.trim() !== '';
   return (
-    <div className="flex max-w-190 flex-col gap-2 px-4 pt-4">
+    <div className="flex flex-col">
       <TextInput
         type="search"
         aria-label="Search members"
@@ -35,11 +36,15 @@ export function MemberSearch({ query, onQueryChange, found }: Props) {
       <p role="status" className="sr-only">
         {searching && found > 0 ? `${found} ${found === 1 ? 'member' : 'members'} found` : ''}
       </p>
-      {searching && found === 0 && (
-        <p role="status" className="m-0 px-3 py-2 text-small text-text-secondary">
-          No members match “{query.trim()}”.
-        </p>
-      )}
+      <Appear>
+        {searching && found === 0 && (
+          <div className="motion-fold">
+            <p role="status" className="m-0 px-4 py-2 text-small text-text-secondary">
+              No members match “{query.trim()}”.
+            </p>
+          </div>
+        )}
+      </Appear>
     </div>
   );
 }

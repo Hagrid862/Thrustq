@@ -1,15 +1,18 @@
 'use client';
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { issueKey } from '../lib/issue/issue-key';
 import { useIssueEditing } from '../lib/issue/use-archived';
 import { listDate } from '../lib/list/format-date';
+import { useListMotion } from '../lib/list/use-list-motion';
 import { routes } from '../lib/routes';
 import { useArchivedIssueIds, useIssue, useRow, useStoreStatus } from '../lib/store';
+import { Appear } from './appear';
 import { Button } from './button';
 import { EmptyState } from './empty-state';
 import { KeptIssueRow } from './kept-issue-row';
 import { KeptIssuesHeader } from './kept-issues-header';
+import { stateArrival } from './list-heading';
 import { ShellContent } from './shell-content';
 import { SkeletonList } from './skeleton-list';
 
@@ -24,6 +27,8 @@ export function ArchiveView({ workspace }: { workspace: string }) {
   const ready = useStoreStatus() === 'ready';
   const ids = useArchivedIssueIds();
   const [shown, setShown] = useState(PAGE);
+  const list = useRef<HTMLUListElement>(null);
+  useListMotion(list, ready ? ids.slice(0, shown) : null);
   return (
     <>
       <KeptIssuesHeader workspace={workspace} page="archive" />
@@ -31,20 +36,26 @@ export function ArchiveView({ workspace }: { workspace: string }) {
         {!ready ? (
           <SkeletonList />
         ) : ids.length === 0 ? (
-          <EmptyState kind="archive" />
+          <EmptyState kind="archive" className={stateArrival} />
         ) : (
-          <div className="flex flex-col gap-2 p-2">
-            <ul aria-label="Archived issues" className="flex flex-col">
+          <>
+            <ul ref={list} aria-label="Archived issues" className="relative flex flex-col">
               {ids.slice(0, shown).map((id) => (
                 <ArchivedRow key={id} issueId={id} workspace={workspace} />
               ))}
             </ul>
-            {ids.length > shown && (
-              <Button variant="secondary" className="self-center" onClick={() => setShown(shown + PAGE)}>
-                Show more
-              </Button>
-            )}
-          </div>
+            <Appear>
+              {ids.length > shown && (
+                <div className="motion-fold">
+                  <div className="flex justify-center py-2">
+                    <Button variant="secondary" onClick={() => setShown(shown + PAGE)}>
+                      Show more
+                    </Button>
+                  </div>
+                </div>
+              )}
+            </Appear>
+          </>
         )}
       </ShellContent>
     </>
@@ -59,6 +70,7 @@ function ArchivedRow({ issueId, workspace }: { issueId: string; workspace: strin
   const key = issueKey(project.prefix, issue);
   return (
     <KeptIssueRow
+      motionKey={issueId}
       issueKey={key}
       title={issue.title}
       issue={issue}

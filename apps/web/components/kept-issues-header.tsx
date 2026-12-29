@@ -14,24 +14,24 @@ export function KeptIssuesHeader({ workspace, page }: { workspace: string; page:
   return (
     <ShellHeader
       title="Archive"
-      actions={
-        <nav aria-label="Archive">
-          <ul className="flex items-center gap-1 text-body">
-            {pages.map(({ id, name, href }) => (
-              <li key={id}>
-                <Link
-                  href={href}
-                  aria-current={id === page ? 'page' : undefined}
-                  className={cx(
-                    'rounded-md px-2 py-1 hover:bg-surface-hover max-md:py-3',
-                    id === page ? 'bg-surface-selected text-text-primary' : 'text-text-secondary',
-                  )}
-                >
-                  {name}
-                </Link>
-              </li>
-            ))}
-          </ul>
+      // The two pages of the thing in the title, drawn like a project's "Issues | Overview".
+      pages={
+        <nav aria-label="Archive" className="flex shrink-0 items-center gap-0.5">
+          {pages.map(({ id, name, href }) => (
+            <Link
+              key={id}
+              href={href}
+              aria-current={id === page ? 'page' : undefined}
+              className={cx(
+                'touch-target rounded-md px-2 py-1 text-body-medium outline-offset-2 motion-state',
+                id === page
+                  ? 'bg-surface-selected text-text-primary'
+                  : 'text-text-tertiary hover:bg-surface-hover hover:text-text-secondary',
+              )}
+            >
+              {name}
+            </Link>
+          ))}
         </nav>
       }
     />

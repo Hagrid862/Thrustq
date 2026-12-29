@@ -44,7 +44,10 @@ describe('SidebarDock', () => {
 
   it('is shown at 264 px by default, as the navigation landmark, and not drawn below 1024 px', () => {
     render(<Shell />);
-    expect(screen.getByRole('navigation', { name: 'Sidebar' })).toBe(panel());
+    // The `aside` it is drawn as can't be a navigation: it has no role and no name, and the `nav` is in it.
+    expect(screen.getByRole('navigation', { name: 'Sidebar' }).parentElement).toBe(panel());
+    expect(panel().getAttribute('role')).toBe('none');
+    expect(panel().hasAttribute('aria-label')).toBe(false);
     expect(panel().style.getPropertyValue('--sidebar-width')).toBe('264px');
     expect(panel().className).toContain('max-lg:hidden');
     expect(isHidden()).toBe(false);

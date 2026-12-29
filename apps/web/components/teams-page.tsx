@@ -6,16 +6,18 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useRef, useState } from 'react';
 import { cx } from '../lib/cx';
+import { useListMotion } from '../lib/list/use-list-motion';
 import { routes } from '../lib/routes';
 import { selectTeamMembers, selectVisibleTeams, useQuery, useStoreStatus, useWorkspaceRole } from '../lib/store';
 import { useConnectionGuard, useSyncEngine, useSyncIdentity, useSyncStatus } from '../lib/sync/provider';
 import { changeTeamAccess, leaveTeamText } from '../lib/team/access';
 import { nestTeams } from '../lib/team/tree';
 import { toast } from '../lib/toast';
-import { Button } from './button';
+import { Button, iconButtonClass } from './button';
 import { ConfirmDialog } from './confirm-dialog';
 import { Icon } from './icon';
 import { LazyCreateTeamDialog } from './lazy-create-dialogs';
+import { listRow, stateArrival } from './list-heading';
 import { ShellContent } from './shell-content';
 import { ShellHeader } from './shell-header';
 import { ShellPlaceholder } from './shell-placeholder';
@@ -49,6 +51,10 @@ export function TeamsPage({ workspace }: { workspace: string }) {
     }));
   });
   const manages = isWorkspaceAdmin(role);
+  const list = useRef<HTMLUListElement>(null);
+  const ready = Boolean(identity) && status === 'ready';
+  // A team that is made, or goes from the person's sight, does so in sight.
+  useListMotion(list, ready ? rows.map((row) => row.team.id) : null);
 
   // A copy that has not had its first pull holds no team yet: not "no teams".
   if (!identity || status !== 'ready' || (rows.length === 0 && !sync.hasCopy)) {
@@ -60,11 +66,16 @@ export function TeamsPage({ workspace }: { workspace: string }) {
       <ShellHeader title={TITLE} actions={manages ? <NewTeam workspace={workspace} /> : undefined} />
       <ShellContent>
         {rows.length === 0 ? (
-          <p className="p-6 text-body text-text-tertiary">
+          <p
+            className={cx(
+              stateArrival,
+              'flex min-h-full items-center justify-center px-6 py-12 text-center text-reading text-text-secondary',
+            )}
+          >
             You're not in a team yet. Ask an owner or admin to add you.
           </p>
         ) : (
-          <ul aria-label={TITLE} className="flex max-w-190 flex-col gap-0.5 p-4">
+          <ul ref={list} aria-label={TITLE} className="relative flex flex-col">
             {rows.map((row) => (
               <TeamRow
                 key={row.team.id}
@@ -99,6 +110,8 @@ function TeamRow({
   const { unavailable } = useConnectionGuard();
   const [busy, setBusy] = useState(false);
   const [leaving, setLeaving] = useState(false);
+  // The dialog stays once it has been asked for, so it can be seen to close.
+  const [asked, setAsked] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
   const inert = busy || unavailable !== undefined;
   // A guest can't join anything, and a private team is joined by being added to it: only an owner sees one unjoined.
@@ -115,7 +128,9 @@ function TeamRow({
   return (
     <li
       aria-label={team.name}
-      className={cx('flex min-h-11 items-center gap-3 rounded-lg pr-2 pl-3 hover:bg-surface-hover', sub && 'ml-6')}
+      data-motion-key={team.id}
+      // A sub-team is set in by its content, so every row's fill is as wide as the others.
+      className={cx(listRow, 'h-row pr-2 max-md:h-11', sub && 'pl-10')}
     >
       <div className="flex min-w-0 flex-1 items-center gap-2">
         <Link
@@ -139,13 +154,16 @@ function TeamRow({
         <Button
           ref={button}
           size="small"
+          className="min-w-16 justify-center"
           aria-label={joined ? `Leave ${team.name}` : `Join ${team.name}`}
           aria-disabled={inert || undefined}
           aria-busy={busy || undefined}
           onClick={() => {
             if (inert) return;
-            if (joined) setLeaving(true);
-            else void change('team.join', `You joined ${team.name}.`);
+            if (joined) {
+              setAsked(true);
+              setLeaving(true);
+            } else void change('team.join', `You joined ${team.name}.`);
           }}
         >
           {joined ? 'Leave' : 'Join'}
@@ -155,15 +173,15 @@ function TeamRow({
         <Link
           href={routes.teamSettings(workspace, team.id)}
           aria-label={`Settings of ${team.name}`}
-          className="grid size-6 shrink-0 place-items-center rounded-md text-text-tertiary hover:text-text-secondary focus-visible:outline-2 focus-visible:outline-accent-focus focus-visible:outline-solid max-md:size-11"
+          className={cx(iconButtonClass('text', 'small'), 'shrink-0 max-md:size-11')}
         >
           <Icon as={IconSettings} />
         </Link>
       )}
-      {leaving && (
+      {asked && (
         <ConfirmDialog
           tone="danger"
-          open
+          open={leaving}
           onOpenChange={(open) => !open && setLeaving(false)}
           returnFocus={button}
           title={`Leave ${team.name}?`}

@@ -32,7 +32,7 @@ import { parentIcons, useParentSteps } from './issue-parent-commands';
 import { relationIcons, useRelationSteps } from './issue-relation-commands';
 import { DropdownMenu, type MenuItem, type MenuItems } from './menu';
 import { useMoveIssue } from './move-issue-dialog';
-import { projectSections } from './project-picker';
+import { projectSections } from './project-sections';
 
 type Props = {
   issueId: string;

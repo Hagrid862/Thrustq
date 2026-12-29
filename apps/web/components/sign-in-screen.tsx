@@ -6,6 +6,7 @@ import { AuthHeading } from './auth-heading';
 import { SignInEmailForm } from './sign-in-email-form';
 import { SignInInviteOnly } from './sign-in-invite-only';
 import { SignInSent } from './sign-in-sent';
+import { StepSwap } from './step-swap';
 
 type Step = { kind: 'email'; email: string } | { kind: 'sent'; email: string } | { kind: 'invite-only'; email: string };
 
@@ -46,33 +47,37 @@ export function SignInScreen({ returnTo, check = checkSession, navigate = replac
 
   const changeEmail = (email: string) => () => setStep({ kind: 'email', email });
 
-  switch (step.kind) {
-    case 'sent':
-      return (
-        <SignInSent
-          email={step.email}
-          returnTo={returnTo}
-          onChangeEmail={changeEmail(step.email)}
-          onSignedIn={navigate}
-          onInviteOnly={() => setStep({ kind: 'invite-only', email: step.email })}
-        />
-      );
-    case 'invite-only':
-      return <SignInInviteOnly email={step.email} onChangeEmail={changeEmail(step.email)} />;
-    default:
-      return (
-        <div className="flex flex-col gap-6">
-          <AuthHeading body="Enter your email address. We'll send you a link and a code to sign in.">
-            Sign in to Thrustq
-          </AuthHeading>
-          <SignInEmailForm
+  const screen = () => {
+    switch (step.kind) {
+      case 'sent':
+        return (
+          <SignInSent
+            email={step.email}
             returnTo={returnTo}
-            defaultEmail={step.email}
-            // The one thing to do on this screen: the person types the address at once.
-            autoFocus
-            onDone={({ kind, email }) => setStep({ kind, email })}
+            onChangeEmail={changeEmail(step.email)}
+            onSignedIn={navigate}
+            onInviteOnly={() => setStep({ kind: 'invite-only', email: step.email })}
           />
-        </div>
-      );
-  }
+        );
+      case 'invite-only':
+        return <SignInInviteOnly email={step.email} onChangeEmail={changeEmail(step.email)} />;
+      default:
+        return (
+          <div className="flex flex-col gap-6">
+            <AuthHeading body="Enter your email address. We'll send you a link and a code to sign in.">
+              Sign in to Thrustq
+            </AuthHeading>
+            <SignInEmailForm
+              returnTo={returnTo}
+              defaultEmail={step.email}
+              // The one thing to do on this screen: the person types the address at once.
+              autoFocus
+              onDone={({ kind, email }) => setStep({ kind, email })}
+            />
+          </div>
+        );
+    }
+  };
+
+  return <StepSwap step={step.kind}>{screen()}</StepSwap>;
 }

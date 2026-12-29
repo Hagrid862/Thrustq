@@ -50,22 +50,35 @@ const cards: Card[] = [
   },
 ];
 
+/** When each card comes in; the first one is also the one a lower window leaves out. */
+const arrivals = ['[@media(height<52rem)]:hidden', 'delay-75', 'delay-150'];
+
 /** The `board/card` states the preview shows (components.md, `board/card`). */
 const looks: Record<Card['state'], string> = {
-  default: 'border-border-default bg-surface-raised',
-  selected: 'border-border-default bg-surface-selected outline-1 outline-accent-focus -outline-offset-1 outline-solid',
-  dragging: 'translate-x-6 border-border-strong bg-surface-overlay shadow-soft-5',
+  default: 'bg-surface-panel shadow-soft-2',
+  // Its darker fill takes the stronger of the two quiet text colours.
+  selected: 'bg-accent-soft-hover shadow-soft-2 [&_.text-text-tertiary]:text-text-secondary',
+  dragging: 'translate-x-6 rotate-2 bg-surface-panel shadow-soft-5',
 };
 
 /**
- * `auth/brand-panel` `Preview=product`: three `board/card`s (default, selected, dragging), each 124 px high with the `details` row, and a `kbd` hint. A picture
- * of the product, so it is hidden from screen readers; the panel's headline and body say what it shows.
+ * `auth/brand-panel` `Preview=product`: three `board/card`s (default, selected, dragging), each with the `details` row,
+ * and a `kbd` hint. They come in one after another. A picture of the product, so it is hidden from screen readers; the
+ * panel's headline and body say what it shows. A lower window drops the first card, a short one the preview.
  */
 export function AuthProductPreview({ className }: { className?: string }) {
   return (
-    <div aria-hidden className={cx('flex w-71 max-w-full flex-col gap-2', className)}>
-      {cards.map((card) => (
-        <div key={card.id} className={cx('flex flex-col gap-2 rounded-lg border p-3', looks[card.state])}>
+    <div aria-hidden className={cx('flex w-71 max-w-full flex-col gap-2 [@media(height<42rem)]:hidden', className)}>
+      {cards.map((card, index) => (
+        <div
+          key={card.id}
+          className={cx(
+            'flex flex-col gap-2 rounded-lg p-4 forced-colors:border',
+            'transition-[opacity,translate] duration-(--lurt-duration-slower) ease-(--lurt-ease-enter) starting:opacity-0 starting:translate-y-3',
+            arrivals[index],
+            looks[card.state],
+          )}
+        >
           <div className="flex items-center gap-2">
             <PriorityIcon priority={card.priority} />
             <span className="text-small text-text-tertiary">{card.id}</span>

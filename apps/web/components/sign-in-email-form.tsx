@@ -1,11 +1,13 @@
 'use client';
 
+import { IconMail } from '@tabler/icons-react';
 import { type FormEvent, useRef, useState } from 'react';
 import { requestSignIn, type SignInRequestOutcome, signInErrorMessage } from '../lib/auth/sign-in-request';
 import { invitationTokenFor } from '../lib/invitation/pending';
 import { Button } from './button';
 import { Field } from './field';
-import { TextInput } from './text-input';
+import { FormMessage } from './form-message';
+import { authFieldClass, TextInput } from './text-input';
 
 type Props = {
   /** The page to open after sign-in, already `safeReturnTo`. */
@@ -72,6 +74,7 @@ export function SignInEmailForm({
         <TextInput
           ref={input}
           type="email"
+          icon={IconMail}
           name="email"
           autoComplete="email"
           autoCapitalize="none"
@@ -80,16 +83,13 @@ export function SignInEmailForm({
           defaultValue={defaultEmail}
           readOnly={pending}
           autoFocus={autoFocus}
-          className="max-lg:h-11"
+          className={authFieldClass}
         />
       </Field>
-      <Button type="submit" variant="primary" aria-disabled={pending} className="w-full max-lg:h-11">
+      <Button type="submit" variant="primary" size="large" aria-disabled={pending} className="w-full">
         {pending ? 'Sending…' : 'Continue'}
       </Button>
-      {/* Always in the page, so a screen reader announces the message as it appears. */}
-      <p role="alert" className="text-small text-danger-text empty:hidden">
-        {formError}
-      </p>
+      <FormMessage>{formError}</FormMessage>
     </form>
   );
 }

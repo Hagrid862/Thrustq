@@ -13,6 +13,8 @@ import {
 } from '../lib/notification/unsubscribe';
 import { AuthHeading } from './auth-heading';
 import { Button, buttonClass } from './button';
+import { FormMessage } from './form-message';
+import { StepSwap } from './step-swap';
 
 type State =
   /** Before the fragment is read (the server render and the first paint). */
@@ -43,7 +45,7 @@ const what = (scope: NotificationType | 'all') =>
 
 function HomeLink({ children }: { children: string }) {
   return (
-    <Link href="/" className={cn(buttonClass('secondary'), 'w-full max-lg:h-11')}>
+    <Link href="/" className={cn(buttonClass('secondary', 'large'), 'w-full')}>
       {children}
     </Link>
   );
@@ -92,47 +94,48 @@ export function NotificationUnsubscribe({ send = unsubscribeNow }: Props) {
     }
   }
 
-  switch (state.kind) {
-    case 'invalid-link':
-      return (
-        <div className="flex flex-col gap-6">
-          <AuthHeading
-            focusOnMount
-            body="Open the link from the email again. If you copied it, copy all of it. You can also change your emails in the notification preferences."
-          >
-            This link doesn't work
-          </AuthHeading>
-          <HomeLink>Open Thrustq</HomeLink>
-        </div>
-      );
-    case 'done':
-      return (
-        <div className="flex flex-col gap-6">
-          <AuthHeading focusOnMount body="You can turn them back on in your notification preferences.">
-            {`You won't get ${what(state.scope)} any more`}
-          </AuthHeading>
-          <HomeLink>Open Thrustq</HomeLink>
-        </div>
-      );
-    default: {
-      const pending = state.kind === 'reading' || state.pending;
-      const scope = state.kind === 'ready' ? unsubscribeScopeOfToken(state.token) : 'all';
-      return (
-        <div className="flex flex-col gap-6">
-          <AuthHeading body="Your notifications stay in Thrustq. Only the emails stop. This takes one click, and you don't need to sign in.">
-            {`Stop ${what(scope)}?`}
-          </AuthHeading>
-          <div aria-busy={pending} className="flex flex-col gap-4">
-            <Button variant="primary" onClick={turnOff} aria-disabled={pending} className="w-full max-lg:h-11">
-              {state.kind === 'ready' && state.pending ? 'Turning off…' : 'Turn off these emails'}
-            </Button>
-            {/* Always in the page, so a screen reader announces the message as it appears. */}
-            <p role="alert" className="text-small text-danger-text empty:hidden">
-              {state.kind === 'ready' ? state.error : undefined}
-            </p>
+  const screen = () => {
+    switch (state.kind) {
+      case 'invalid-link':
+        return (
+          <div className="flex flex-col gap-6">
+            <AuthHeading
+              focusOnMount
+              body="Open the link from the email again. If you copied it, copy all of it. You can also change your emails in the notification preferences."
+            >
+              This link doesn't work
+            </AuthHeading>
+            <HomeLink>Open Thrustq</HomeLink>
           </div>
-        </div>
-      );
+        );
+      case 'done':
+        return (
+          <div className="flex flex-col gap-6">
+            <AuthHeading focusOnMount body="You can turn them back on in your notification preferences.">
+              {`You won't get ${what(state.scope)} any more`}
+            </AuthHeading>
+            <HomeLink>Open Thrustq</HomeLink>
+          </div>
+        );
+      default: {
+        const pending = state.kind === 'reading' || state.pending;
+        const scope = state.kind === 'ready' ? unsubscribeScopeOfToken(state.token) : 'all';
+        return (
+          <div className="flex flex-col gap-6">
+            <AuthHeading body="Your notifications stay in Thrustq. Only the emails stop. This takes one click, and you don't need to sign in.">
+              {`Stop ${what(scope)}?`}
+            </AuthHeading>
+            <div aria-busy={pending} className="flex flex-col gap-4">
+              <Button variant="primary" size="large" onClick={turnOff} aria-disabled={pending} className="w-full">
+                {state.kind === 'ready' && state.pending ? 'Turning off…' : 'Turn off these emails'}
+              </Button>
+              <FormMessage>{state.kind === 'ready' && state.error}</FormMessage>
+            </div>
+          </div>
+        );
+      }
     }
-  }
+  };
+
+  return <StepSwap step={state.kind === 'reading' ? 'ready' : state.kind}>{screen()}</StepSwap>;
 }

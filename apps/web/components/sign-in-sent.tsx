@@ -4,10 +4,10 @@ import { SIGN_IN_EXPIRES_IN_MINUTES } from '@thrustq/shared';
 import { useEffect, useId, useRef, useState } from 'react';
 import type { confirmWithCode } from '../lib/auth/sign-in-confirm';
 import { requestSignIn, signInErrorMessage } from '../lib/auth/sign-in-request';
-import { cx } from '../lib/cx';
 import { invitationTokenFor } from '../lib/invitation/pending';
 import { AuthHeading } from './auth-heading';
 import { Button } from './button';
+import { FormMessage } from './form-message';
 import { SignInCodeForm } from './sign-in-code-form';
 
 /** "Resend link" waits this long after an email was sent, so a slow email gets the chance to arrive first (F1). */
@@ -118,8 +118,8 @@ export function SignInSent({
         bodyId={bodyId}
         body={
           <>
-            We sent a sign-in link and code to <span className="break-all text-text-primary">{email}</span>. Open the
-            link on any device, or enter the code here. They work for {SIGN_IN_EXPIRES_IN_MINUTES} minutes.
+            We sent a sign-in link and code to <span className="wrap-anywhere text-text-primary">{email}</span>. Open
+            the link on any device, or enter the code here. They work for {SIGN_IN_EXPIRES_IN_MINUTES} minutes.
           </>
         }
       >
@@ -145,13 +145,9 @@ export function SignInSent({
             Use a different email
           </Button>
         </div>
-        {/* Always in the page, so a screen reader announces the message as it appears. */}
-        <p
-          role="status"
-          className={cx('text-small empty:hidden', resendMessage?.error ? 'text-danger-text' : 'text-text-secondary')}
-        >
+        <FormMessage role="status" tone={resendMessage?.error ? 'danger' : 'neutral'}>
           {resendMessage?.text}
-        </p>
+        </FormMessage>
       </div>
     </div>
   );

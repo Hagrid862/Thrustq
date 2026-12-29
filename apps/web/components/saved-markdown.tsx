@@ -25,6 +25,8 @@ import { useSyncEngine } from '../lib/sync/provider';
 import { HAND_OVER_EVENT } from '../lib/sync/upgrade';
 import type { useNotReady } from '../lib/sync/use-not-ready';
 import { useAfterPress } from '../lib/use-after-press';
+import { useFadeBack } from '../lib/writing-motion';
+import { Appear } from './appear';
 import { IconButton } from './icon-button';
 import { useParseAhead } from './markdown';
 import { MarkdownEditor, type MarkdownEditorFiles } from './markdown-editor';
@@ -264,6 +266,7 @@ export function SavedMarkdown({
     : {};
 
   const empty = value.trim() === '';
+  const back = useFadeBack(editing);
   return (
     // The margin and the page's gap make room for what hangs under this box: "Edit description" (24 px) and the line
     // of a field that is not ready (`NotReadyLine`, 16 px).
@@ -283,7 +286,8 @@ export function SavedMarkdown({
       <h2 id={headingId} className="sr-only">
         {words.name}
       </h2>
-      {draft && conflict(draft)}
+      {/* One child, clipped while it opens: the notice has no shadow. */}
+      <Appear>{draft && <div className="motion-fold">{conflict(draft)}</div>}</Appear>
       {editing ? (
         <MarkdownEditor
           ref={field}
@@ -317,6 +321,8 @@ export function SavedMarkdown({
           onUploadingChange={onUploadingChange}
           maxLength={MARKDOWN_MAX_LENGTH}
           headingLevel={3}
+          // The text in the field stands where the text it replaces stood.
+          className="-mx-2"
         />
       ) : empty ? (
         canEdit ? (
@@ -324,7 +330,10 @@ export function SavedMarkdown({
             ref={opener}
             type="button"
             onClick={start}
-            className="block w-full rounded-md px-2 py-2 text-left text-reading text-text-tertiary hover:bg-surface-hover max-md:min-h-11"
+            className={cx(
+              'block w-full rounded-lg px-2 py-2 text-left text-reading text-text-tertiary motion-state hover:bg-surface-hover max-md:min-h-11',
+              back,
+            )}
           >
             {words.placeholder}
           </button>
@@ -349,7 +358,9 @@ export function SavedMarkdown({
         >
           <MentionMarkdown
             headingLevel={3}
-            className="text-reading text-text-primary"
+            // Only the text fades: a fade on the box around it would put the button below, which hangs out of the box,
+            // under what comes next, and a press on it would miss.
+            className={cx('text-reading text-text-primary', back)}
             // A tick saves like typing. Not while there is a draft: the field then holds another text than this one.
             onToggleTask={canEdit && !draft ? toggleTask : undefined}
           >
@@ -362,7 +373,7 @@ export function SavedMarkdown({
               ref={opener}
               type="button"
               onClick={start}
-              className="sr-only focus-visible:not-sr-only focus-visible:absolute focus-visible:top-full focus-visible:left-2 focus-visible:z-10 focus-visible:rounded-md focus-visible:px-2 focus-visible:py-0.5 focus-visible:text-body focus-visible:text-text-secondary"
+              className="sr-only focus-visible:not-sr-only focus-visible:absolute focus-visible:top-full focus-visible:left-2 focus-visible:z-10 focus-visible:rounded-control focus-visible:px-2 focus-visible:py-0.5 focus-visible:text-body focus-visible:text-text-secondary"
             >
               {words.edit}
             </button>

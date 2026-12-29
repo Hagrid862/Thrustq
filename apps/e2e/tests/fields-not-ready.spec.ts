@@ -4,7 +4,7 @@ import { expect, newAddress, test } from '../support/fixtures';
 import { firstRun } from '../support/flows';
 import { pressUntilOpen } from '../support/issue-flows';
 import { createIssue } from '../support/issue-ui';
-import { overlap, scrolledHeight } from '../support/layout';
+import { lineAtRest, overlap, scrolledHeight } from '../support/layout';
 
 // The fields of an issue after a page load, before the session is confirmed (#659): they say they are not ready, and
 // the line that says it never moves the page, so whatever is pressed next is what gets pressed. The session answer is
@@ -148,7 +148,7 @@ test('the line of a field that is not ready lies on nothing, at any width', asyn
   const main = page.getByRole('main');
   const title = page.getByRole('textbox', { name: 'Title' });
   const comment = page.getByRole('textbox', { name: 'Add a comment' });
-  const notReady = main.getByText(/Not ready yet\./);
+  const notReady = lineAtRest(main.getByText(/Not ready yet\./));
   const elsewhere = main.getByRole('heading', { name: 'Activity' });
   await holdSession(page);
   await page.reload();

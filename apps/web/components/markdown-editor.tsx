@@ -5,6 +5,7 @@ import {
   type ComponentPropsWithRef,
   type ComponentType,
   type KeyboardEvent,
+  type ReactNode,
   type Ref,
   useCallback,
   useEffect,
@@ -35,6 +36,7 @@ import {
 import { type MentionPerson, matchMentionPeople, mentionEdit, mentionQueryAt } from '../lib/mention-picker';
 import { matchesShortcut, type ShortcutId } from '../lib/shortcuts/definitions';
 import { toast } from '../lib/toast';
+import { Appear } from './appear';
 import { Avatar } from './avatar';
 import { useFieldControl } from './field';
 import { FormatToolbar } from './format-toolbar';
@@ -104,7 +106,9 @@ type Props = TextareaProps & {
   onUploadingChange?: (uploading: boolean) => void;
   /** For a host's own "Attach a file" button. */
   filesRef?: Ref<MarkdownEditorFiles>;
-  /** Layout only, on the box around the switch and the field. */
+  /** The host's buttons, drawn inside the edge of the field, under the text: send, cancel, attach. */
+  footer?: ReactNode;
+  /** Layout only, on the box around the field and what stands under it. */
   className?: string;
 };
 
@@ -131,8 +135,8 @@ const listNames: Record<TriggerKind, string> = {
 /** A row of a list and what picking it does: a person to mention, a command to run, or text to put in. */
 type Item = Suggestion & { person?: MentionPerson; command?: Parameters<typeof commandEdit>[3]; insert?: string };
 
-/** The toolbar is at most this wide; it stands this far above the line of the selection. */
-const TOOLBAR_WIDTH = 320;
+/** How wide the toolbar is, where there is room; it stands this far above the line of the selection. */
+const TOOLBAR_WIDTH = 336;
 const TOOLBAR_HEIGHT = 40;
 
 /** `field-sizing: content` grows the field in CSS; where it is missing (Firefox) the height is set by hand. */
@@ -193,6 +197,7 @@ export function MarkdownEditor({
   attach,
   onUploadingChange,
   filesRef,
+  footer,
   className,
   ref,
   onKeyDown,
@@ -335,7 +340,7 @@ export function MarkdownEditor({
   // The formatting toolbar: by the selection, while the field has the focus.
   const [focused, setFocused] = useState(false);
   const [selected, setSelected] = useState<Selection | null>(null);
-  const [toolbarAt, setToolbarAt] = useState<{ top: number; left: number } | null>(null);
+  const [toolbarAt, setToolbarAt] = useState<{ top: number; left: number; side: 'top' | 'bottom' } | null>(null);
   const toolbar = focused && selected !== null && !open && mode === 'write' && editable;
   const rememberSelection = (element: HTMLTextAreaElement) => {
     const { selectionStart: start, selectionEnd: end } = element;
@@ -360,6 +365,7 @@ export function MarkdownEditor({
     setToolbarAt({
       top: above ? first.top - TOOLBAR_HEIGHT : last.top + last.height + 4,
       left: Math.max(0, Math.min(first.left - 8, element.offsetWidth - TOOLBAR_WIDTH)),
+      side: above ? 'top' : 'bottom',
     });
   }, [toolbar, selected, value]);
 
@@ -677,105 +683,154 @@ export function MarkdownEditor({
     changed(next);
   };
 
+  const takesDrop = (event: { dataTransfer: DataTransfer }) =>
+    attach !== undefined && editable && carriesFiles(event.dataTransfer);
+
   return (
-    <div className={cx('flex min-w-0 flex-col gap-2', className)}>
-      {Preview && (
-        <SegmentedControl
-          label="Editor mode"
-          options={modeOptions}
-          value={mode}
-          onValueChange={changeMode}
-          className="self-start"
-        />
+    <div
+      className={cx(
+        // It opens in place of a text or under a button, so it fades in.
+        'flex min-w-0 flex-col transition-opacity duration-(--lurt-duration-quick) starting:opacity-0',
+        className,
       )}
-      <div className="relative">
-        <textarea
-          {...textarea}
-          data-invalid={isInvalid(textarea['aria-invalid']) ? '' : undefined}
-          // While the list is open the field is the combobox of the pattern (aria-practices): it names the list and the
-          // active option. Closed it is a plain textbox, as it always was.
-          {...(open && {
-            role: 'combobox',
-            'aria-expanded': true,
-            'aria-controls': listId,
-            'aria-activedescendant': suggestionOptionId(listId, activeIndex),
-            'aria-autocomplete': 'list',
-            'aria-haspopup': 'listbox',
-          })}
-          ref={setRef}
-          value={value}
-          // Kept in the page while previewing, so its undo history survives the switch.
-          hidden={mode === 'preview' && Preview !== undefined}
-          onChange={(event) => {
-            remember(event.currentTarget);
-            changed(event.currentTarget.value);
-            refreshTrigger(event.currentTarget, true);
-            rememberSelection(event.currentTarget);
-          }}
-          onSelect={(event) => {
-            remember(event.currentTarget);
-            refreshTrigger(event.currentTarget, false);
-            rememberSelection(event.currentTarget);
-            onSelect?.(event);
-          }}
-          onFocus={(event) => {
-            setFocused(true);
-            onFocus?.(event);
-          }}
-          onBlur={(event) => {
-            closeList();
-            setFocused(false);
-            onBlur?.(event);
-          }}
-          onCompositionStart={(event) => {
-            composing.current = true;
-            closeList();
-            onCompositionStart?.(event);
-          }}
-          onCompositionEnd={(event) => {
-            composing.current = false;
-            refreshTrigger(event.currentTarget, true);
-            onCompositionEnd?.(event);
-          }}
-          onKeyDown={handleKeyDown}
-          onPaste={handlePaste}
-          onDragOver={(event) => {
-            if (attach && editable && carriesFiles(event.dataTransfer)) event.preventDefault();
-          }}
-          onDrop={(event) => {
-            if (!attach || !editable || !carriesFiles(event.dataTransfer)) return;
-            event.preventDefault();
-            addFiles(Array.from(event.dataTransfer.files));
-          }}
-          className={cx(
-            'block max-h-120 min-h-30 w-full resize-none overflow-y-auto rounded-control-lg px-4 pt-3 pb-1 field-sizing-content',
-            // Lurt's edge, as on `Textarea`; its 9 px border below counts as bottom padding.
-            'field-border motion-state text-reading text-text-primary placeholder:text-text-tertiary',
-            'disabled:text-text-disabled disabled:placeholder:text-text-disabled',
-          )}
-        />
-        {open && anchor && trigger && (
-          <SuggestionList
-            id={listId}
-            label={listNames[trigger.kind]}
-            items={items}
-            active={activeIndex}
-            onActiveChange={setActive}
-            onPick={pick}
-            style={anchor}
+    >
+      {/* One field with one edge, as Lurt's editor: the switch, the text or its preview, and the host's buttons. */}
+      {/* biome-ignore lint/a11y/noStaticElementInteractions: files are also attached with a button and with `/`. */}
+      <div
+        className="field-border motion-state flex min-w-0 flex-col rounded-xl"
+        onDragOver={(event) => {
+          if (takesDrop(event)) event.preventDefault();
+        }}
+        onDrop={(event) => {
+          if (!takesDrop(event)) return;
+          event.preventDefault();
+          addFiles(Array.from(event.dataTransfer.files));
+        }}
+      >
+        {Preview && (
+          <SegmentedControl
+            label="Editor mode"
+            options={modeOptions}
+            value={mode}
+            onValueChange={changeMode}
+            className="mx-2 mt-2 self-start"
           />
         )}
-        {toolbar && toolbarAt && (
-          <FormatToolbar
-            style={toolbarAt}
-            onApply={(format) => {
-              const element = elementRef.current;
-              if (!element) return;
-              apply(element, format(element.value, { start: element.selectionStart, end: element.selectionEnd }));
-              rememberSelection(element);
+        {/* The lists and the toolbar are placed by the text's own box. */}
+        <div className="relative">
+          <textarea
+            {...textarea}
+            data-editor-text
+            data-invalid={isInvalid(textarea['aria-invalid']) ? '' : undefined}
+            // While the list is open the field is the combobox of the pattern (aria-practices): it names the list and the
+            // active option. Closed it is a plain textbox, as it always was.
+            {...(open && {
+              role: 'combobox',
+              'aria-expanded': true,
+              'aria-controls': listId,
+              'aria-activedescendant': suggestionOptionId(listId, activeIndex),
+              'aria-autocomplete': 'list',
+              'aria-haspopup': 'listbox',
+            })}
+            ref={setRef}
+            value={value}
+            // Kept in the page while previewing, so its undo history survives the switch.
+            hidden={mode === 'preview' && Preview !== undefined}
+            onChange={(event) => {
+              remember(event.currentTarget);
+              changed(event.currentTarget.value);
+              refreshTrigger(event.currentTarget, true);
+              rememberSelection(event.currentTarget);
             }}
+            onSelect={(event) => {
+              remember(event.currentTarget);
+              refreshTrigger(event.currentTarget, false);
+              rememberSelection(event.currentTarget);
+              onSelect?.(event);
+            }}
+            onFocus={(event) => {
+              setFocused(true);
+              onFocus?.(event);
+            }}
+            onBlur={(event) => {
+              closeList();
+              setFocused(false);
+              onBlur?.(event);
+            }}
+            onCompositionStart={(event) => {
+              composing.current = true;
+              closeList();
+              onCompositionStart?.(event);
+            }}
+            onCompositionEnd={(event) => {
+              composing.current = false;
+              refreshTrigger(event.currentTarget, true);
+              onCompositionEnd?.(event);
+            }}
+            onKeyDown={handleKeyDown}
+            onPaste={handlePaste}
+            className={cx(
+              // `outline-none`, not `outline-hidden`: forced colors would draw a second frame inside the field's own.
+              'block max-h-120 min-h-30 w-full resize-none overflow-y-auto bg-transparent px-4 py-3 outline-none field-sizing-content',
+              'rounded-xl text-reading text-text-primary placeholder:text-text-tertiary',
+              'transition-opacity duration-(--lurt-duration-quick) starting:opacity-0',
+              'disabled:text-text-disabled disabled:placeholder:text-text-disabled',
+            )}
           />
+          <Appear>
+            {open && anchor && trigger && (
+              <SuggestionList
+                id={listId}
+                label={listNames[trigger.kind]}
+                items={items}
+                active={activeIndex}
+                onActiveChange={setActive}
+                onPick={pick}
+                style={anchor}
+              />
+            )}
+          </Appear>
+          <Appear>
+            {toolbar && toolbarAt && (
+              <FormatToolbar
+                style={{ top: toolbarAt.top, left: toolbarAt.left }}
+                data-side={toolbarAt.side}
+                onApply={(format) => {
+                  const element = elementRef.current;
+                  if (!element) return;
+                  apply(element, format(element.value, { start: element.selectionStart, end: element.selectionEnd }));
+                  rememberSelection(element);
+                }}
+              />
+            )}
+          </Appear>
+        </div>
+        {/* Rendered only while previewing: typing never re-renders it. */}
+        {mode === 'preview' && Preview && (
+          <section
+            id={previewId}
+            aria-label="Preview"
+            className="max-h-120 min-h-30 overflow-y-auto px-4 py-3 transition-opacity duration-(--lurt-duration-quick) starting:opacity-0"
+          >
+            {value.trim() ? (
+              <Preview headingLevel={headingLevel} onToggleTask={editable ? toggleTask : undefined}>
+                {value}
+              </Preview>
+            ) : (
+              <p className="text-reading text-text-tertiary">Nothing to preview</p>
+            )}
+          </section>
         )}
+        <Appear>
+          {waiting > 0 && (
+            <div className="motion-fold">
+              <p role="status" className="px-4 pb-2 text-small text-text-secondary">
+                {waiting === 1 ? 'Attaching a file…' : `Attaching ${waiting} files…`}
+              </p>
+            </div>
+          )}
+        </Appear>
+        {footer && <div className="flex items-center justify-end gap-2 px-2 pb-2">{footer}</div>}
       </div>
       {attach && (
         <input
@@ -790,27 +845,6 @@ export function MarkdownEditor({
             addFiles(files);
           }}
         />
-      )}
-      {waiting > 0 && (
-        <p role="status" className="text-small text-text-secondary">
-          {waiting === 1 ? 'Attaching a file…' : `Attaching ${waiting} files…`}
-        </p>
-      )}
-      {/* Rendered only while previewing: typing never re-renders it. */}
-      {mode === 'preview' && Preview && (
-        <section
-          id={previewId}
-          aria-label="Preview"
-          className="max-h-120 min-h-30 overflow-y-auto rounded-control-lg border border-border-default px-4 py-3"
-        >
-          {value.trim() ? (
-            <Preview headingLevel={headingLevel} onToggleTask={editable ? toggleTask : undefined}>
-              {value}
-            </Preview>
-          ) : (
-            <p className="text-reading text-text-tertiary">Nothing to preview</p>
-          )}
-        </section>
       )}
     </div>
   );

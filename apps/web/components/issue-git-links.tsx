@@ -13,8 +13,9 @@ import { cx } from '../lib/cx';
 import { useQuery } from '../lib/store';
 import { Appear } from './appear';
 import { CountPill } from './count-pill';
+import { FoldList } from './fold-list';
 import { Icon } from './icon';
-import { BlockHeader, FoldList } from './issue-block';
+import { BlockHeader } from './issue-block';
 
 type Link = SyncRow<'issue_git_link'>;
 

@@ -125,7 +125,8 @@ export function MyIssuesView({ workspace }: { workspace: string }) {
       />
       <MarkAllSeenAnnouncement markAll={markAll} />
       <ShellContent className={layout === 'board' ? 'flex flex-col' : undefined}>
-        <div className="flex shrink-0 overflow-x-auto px-3 py-2">
+        {/* Level with the group headers under it; the padding keeps the focus ring inside what clips. */}
+        <div className="-m-1 flex shrink-0 overflow-x-auto p-1 pb-3">
           <SegmentedControl label="Which issues" options={MY_ISSUES_TABS} value={tab} onValueChange={setTab} />
         </div>
         <ListStateBody

@@ -37,7 +37,7 @@ type Props = FilterProps | AddProps | OverflowProps;
  * `filter/chip` (components.md, #33).
  * - `filter`: "Status: Todo" and a × with a 24 px hit area. Two buttons side by side: the text opens
  *   the filters (`onClick`), the × removes the filter. `Tab` reaches both.
- * - `add`: the dashed "+ Filter" chip.
+ * - `add`: the "+ Filter" chip, unfilled until it is hovered.
  * - `overflow`: the "+n" chip.
  *
  * Native attributes and `ref` go to the main button; `className` (layout only) to the chip.
@@ -49,11 +49,7 @@ export function FilterChip(props: Props) {
     return (
       <button
         type={type}
-        className={cx(
-          chip,
-          'touch-target gap-1 border-border-strong border-dashed bg-transparent pr-3 pl-2 text-text-secondary active:bg-surface-pressed',
-          className,
-        )}
+        className={cx(chip, 'touch-target gap-1 bg-transparent pr-3 pl-2 text-text-secondary', className)}
         {...rest}
       >
         <Icon as={IconPlus} size={14} />
@@ -109,7 +105,7 @@ export function FilterChip(props: Props) {
         type="button"
         aria-label={`Remove ${field} filter`}
         onClick={onRemove}
-        className="relative -my-px inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-control text-text-tertiary outline-hidden motion-state before:absolute before:inset-0 hover:text-text-primary focus-visible:shadow-focus-accent max-md:before:-inset-3.5"
+        className="relative -my-px inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-control text-text-tertiary outline-hidden motion-state before:absolute before:inset-0 hover:bg-neutral-soft hover:text-text-primary focus-visible:shadow-focus-accent max-md:before:-inset-3.5"
       >
         <Icon as={IconX} size={14} />
       </button>

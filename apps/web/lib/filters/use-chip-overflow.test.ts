@@ -12,4 +12,8 @@ describe('overflowCount', () => {
     expect(overflowCount([])).toBe(0);
     expect(overflowCount([0])).toBe(0);
   });
+
+  it('counts from the first line it is given, when nothing counted is on it', () => {
+    expect(overflowCount([34, 34, 34], 4)).toBe(3);
+  });
 });

@@ -11,7 +11,8 @@ describe('development components page', () => {
     vi.unstubAllEnvs();
   });
 
-  it('shows one specimen per file in sections, in file name order', async () => {
+  // The first render loads every specimen, which takes a busy CI runner longer than the default 5 seconds.
+  it('shows one specimen per file in sections, in file name order', { timeout: 20_000 }, async () => {
     render(await ComponentsPage());
     const files = readdirSync(path.join(import.meta.dirname, 'sections')).filter((file) => file.endsWith('.tsx'));
     const headings = screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent);

@@ -137,7 +137,7 @@ export function SignInSent({
       />
       <div className="flex flex-col gap-2">
         {/* Pulled out by the text buttons' padding, so their labels line up with the column. */}
-        <div className="-ml-2 flex flex-wrap items-center gap-x-2 gap-y-1">
+        <div className="-ml-3 flex flex-wrap items-center gap-x-2 gap-y-1">
           <Button variant="text" onClick={resend} aria-disabled={waiting || resending} className="max-lg:h-11">
             {resending ? 'Sending…' : waiting ? `Resend link in ${clock(wait)}` : 'Resend link'}
           </Button>
@@ -145,7 +145,7 @@ export function SignInSent({
             Use a different email
           </Button>
         </div>
-        <FormMessage role="status" tone={resendMessage?.error ? 'danger' : 'neutral'}>
+        <FormMessage gap={2} role="status" tone={resendMessage?.error ? 'danger' : 'neutral'}>
           {resendMessage?.text}
         </FormMessage>
       </div>

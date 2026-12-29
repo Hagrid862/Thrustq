@@ -104,7 +104,7 @@ export function StartScreen({
   }, [load, navigate, attempt]);
 
   // Always in the page, so a screen reader announces the message as it appears.
-  const lost = <FormMessage>{discarded > 0 && discardedText(discarded)}</FormMessage>;
+  const lost = (gap: 2 | 4) => <FormMessage gap={gap}>{discarded > 0 && discardedText(discarded)}</FormMessage>;
 
   switch (state.kind) {
     case 'create':
@@ -137,11 +137,11 @@ export function StartScreen({
                 </Link>
               ) : (
                 // Pulled out by the text button's padding, so its label lines up with the column.
-                <Button variant="text" onClick={changeEmail} className="-ml-2 self-start max-lg:h-11">
+                <Button variant="text" onClick={changeEmail} className="-ml-3 self-start max-lg:h-11">
                   Use a different email
                 </Button>
               )}
-              {lost}
+              {lost(2)}
             </div>
           </div>
           {dialog}
@@ -152,7 +152,7 @@ export function StartScreen({
         <SignInLayout>
           <div className="flex flex-col gap-4">
             <SignInInviteOnly email={state.email} onChangeEmail={changeEmail} />
-            {lost}
+            {lost(4)}
           </div>
           {dialog}
         </SignInLayout>

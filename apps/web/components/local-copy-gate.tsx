@@ -4,6 +4,7 @@ import type { ReactNode } from 'react';
 import { useLocalCopyProblem } from '../lib/sync/provider';
 import { useDocumentTitle } from '../lib/use-document-title';
 import { ErrorPage } from './error-page';
+import { StandalonePage } from './standalone-page';
 
 const titles = {
   unavailable: "Can't open your local copy",
@@ -14,16 +15,17 @@ const titles = {
 function Notice({ problem, onRetry }: { problem: keyof typeof titles; onRetry: () => void }) {
   useDocumentTitle(titles[problem]);
   return (
-    <main className="flex min-h-dvh items-center justify-center bg-surface-bg" role="alert">
+    <StandalonePage role="alert">
       {problem === 'unavailable' ? (
-        <ErrorPage kind="copy-unavailable" onRetry={onRetry} />
+        <ErrorPage framed kind="copy-unavailable" onRetry={onRetry} />
       ) : (
         <ErrorPage
+          framed
           kind={problem === 'deleted' ? 'copy-deleted' : 'app-updated'}
           onReload={() => window.location.reload()}
         />
       )}
-    </main>
+    </StandalonePage>
   );
 }
 

@@ -19,6 +19,16 @@ Teal, with the values it had before Lurt. They are the `accent/*` tokens and `su
 
 Two values moved for contrast on Lurt's surfaces: light `accent/text` is `#0B7461` (was `#0B7663`, 4.40 on the pressed fill) and dark `surface/selected` is `#18211F` (was `#1E2826`, which put `text/tertiary` at 4.19). `accent/soft-hover` and `accent/soft-pressed` are new: Lurt's tinted controls need them.
 
+## Pages outside the shell
+
+Sign-in, the sign-in link, invitations, unsubscribe, the start page and the full-window notices (not found, app error, local copy).
+
+- The screen sits in one card (`AuthCard`): 424 wide, `rounded-xl`, `shadow-soft-4`, padding 32 (24 on phones). The footer line is inside it, under a divider.
+- Fields and buttons there are 48 high (`authFieldClass`, `Button size="large"`), buttons across the card.
+- Beside it from 1024 px, `auth/brand-panel`: a `surface/selected` card with no border, grid or glow, the fact about the step in an accent pill, and preview cards that look like board cards. A low window drops one preview card, a lower one the whole preview.
+- A notice with no brand panel is `StandalonePage`: the lockup top left and the same card in the middle.
+- A screen that goes through steps wraps them in `StepSwap` (the old one fades out, the new one in, the card eases to its height; at other times it follows its content). A message under a button is `FormMessage`, which folds open and closed with the gap above it (`gap`).
+
 ## Building a screen
 
 - Use the app's own parts in `apps/web/components/` (`Button`, `IconButton`, `TextInput`, `DropdownMenu`, `Picker`, `Popover`, `ConfirmDialog`, `SidebarItem`, …). They wrap Lurt and add shortcuts, tooltips and offline reasons.

@@ -593,6 +593,8 @@ The redesign of the settings pages ([#849](https://github.com/Hagrid862/Thrustq/
 
 The documents ([#843](https://github.com/Hagrid862/Thrustq/pull/843)) raised `total` from 1307 to 1311 kB (1,342,464 B): dialogs that close with motion, and rows that come and go. In CI they took it from 1283.4 to 1287.1 kB before #846, #847 and #849 were merged in. `route` was left as it was.
 
+The redesign of the pages outside the shell ([#845](https://github.com/Hagrid862/Thrustq/pull/845)) then raised `total` to 1316 kB (1,347,584 B): all client JavaScript grew by about 5 kB, as each of its routes takes its own copy of the step transition and the card. The issue page grew by 0.6 kB and stays under `route`.
+
 | Change | Effect |
 | --- | --- |
 | `@thrustq/shared` says it has no side effects (`sideEffects: false`), so the build drops the modules a page doesn't use. A module of it that does something on import must be listed there | about 4.5 kB off every first load; `total` grew by about 16 kB, as the chunks split differently |
@@ -606,7 +608,7 @@ Tried and left alone: `experimental.turbopackChunking`. The one setting that low
 | --- | --- | --- |
 | `shared` | 168.9 kB (2026-12-24) | 175 kB (179,200 B) |
 | `route` | about 635 kB (2026-12-29, 633.2 kB in a local build), `/[workspace]/issue/[issue]` | 636 kB (651,264 B) |
-| `total` | about 1310 kB in CI (2026-12-29, 1305.8 kB in a local build) | 1311 kB (1,342,464 B) |
+| `total` | about 1315.2 kB in CI (2026-12-29, 1311.1 kB in a local build) | 1316 kB (1,347,584 B) |
 | `chunk` | 72.2 kB (2026-12-24) | 76 kB (77,824 B) |
 
 The routes that sit well under the limit (the sign-in screens load 220 to 261 kB) share it, so a growth on those screens is caught only when it is large. The route limit is one number on purpose; a per-route table can come when a route has a reason for its own limit.

@@ -4,7 +4,7 @@ import { type ShortcutId, shortcuts } from '../lib/shortcuts/definitions';
 import { ShortcutKeys } from './shortcut-keys';
 
 type Props = {
-  /** The one release note or fact about the step in the "New" strip (prototypes.md, #29, point 11). */
+  /** The one fact about the step, in the pill on top (prototypes.md, #29, point 11). */
   changelog: string;
   headline: string;
   body: string;
@@ -17,30 +17,20 @@ type Props = {
 const hints: ShortcutId[] = ['create-issue', 'search', 'command-menu'];
 
 /**
- * `auth/brand-panel` (components.md, auth components): the right side of every desktop auth screen. The Shell C
- * card look (`surface/panel`, `border/default`, `radius/12`, padding 48) on a 48 px grid of `border/default` lines with
- * one blurred `surface/selected` glow; both are decorative. A "New" strip on top, the preview in the middle, the
- * headline, body and three shortcut hints at the bottom.
+ * `auth/brand-panel` (components.md, auth components; the look is lurt.md's): the right side of every desktop auth
+ * screen, a card filled with the soft accent. The fact about the step on top, the preview in the middle, the headline,
+ * body and three shortcut hints at the bottom. A short window hides the preview instead of cutting it.
  */
 export function AuthBrandPanel({ changelog, headline, body, preview, className }: Props) {
   return (
     <section
       aria-label="About Thrustq"
-      className={cx(
-        'relative isolate flex flex-col gap-12 overflow-hidden rounded-xl border border-border-default bg-surface-panel p-12',
-        className,
-      )}
+      className={cx('flex flex-col gap-8 rounded-xl bg-surface-selected p-12 forced-colors:border', className)}
     >
-      <div aria-hidden className="auth-grid absolute inset-0 -z-10" />
-      <div
-        aria-hidden
-        className="absolute -top-40 -right-40 -z-10 size-120 rounded-full bg-surface-selected blur-3xl"
-      />
-      <p className="flex items-center gap-2 self-start rounded-full bg-surface-raised py-1 pr-3 pl-1 text-small text-text-secondary">
-        <span className="rounded-full bg-surface-selected px-2 text-small-medium text-accent-text">New</span>
+      <p className="self-start rounded-control bg-accent-button px-3 py-1 text-small-medium text-accent-on-button">
         {changelog}
       </p>
-      <div className="flex min-h-0 flex-1 items-center justify-center">{preview}</div>
+      <div className="flex flex-1 items-center justify-center">{preview}</div>
       <div className="flex flex-col gap-3">
         <h2 className="text-issue-title text-text-primary">{headline}</h2>
         <p className="text-reading text-text-secondary">{body}</p>

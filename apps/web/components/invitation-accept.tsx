@@ -28,9 +28,11 @@ import { AuthBrandPanel } from './auth-brand-panel';
 import { AuthHeading } from './auth-heading';
 import { AuthLayout } from './auth-layout';
 import { Button, buttonClass } from './button';
+import { FormMessage } from './form-message';
 import { InvitationDetailsCard } from './invitation-details-card';
 import { InvitationPreview } from './invitation-preview';
 import { signInHeadline } from './sign-in-layout';
+import { StepSwap } from './step-swap';
 import { useSignOut } from './use-sign-out';
 
 type SignOutOptions = NonNullable<Parameters<typeof useSignOut>[0]>;
@@ -70,10 +72,10 @@ type Props = {
 
 const replace = (path: string) => window.location.replace(path);
 
-/** Opens another page: it navigates, so it is a link that looks like a button, 44 px on phones. */
+/** Opens another page: it navigates, so it is a link that looks like a button. */
 function ButtonLink({ href, variant, children }: { href: string; variant: 'primary' | 'secondary'; children: string }) {
   return (
-    <Link href={href} className={cn(buttonClass(variant), 'w-full max-lg:h-11')}>
+    <Link href={href} className={cn(buttonClass(variant, 'large'), 'w-full')}>
       {children}
     </Link>
   );
@@ -265,7 +267,9 @@ export function InvitationAccept({
         />
       }
     >
-      <Screen state={state} onAccept={acceptNow} onRetry={retry} onSignOut={signOut.start} />
+      <StepSwap step={state.kind}>
+        <Screen state={state} onAccept={acceptNow} onRetry={retry} onSignOut={signOut.start} />
+      </StepSwap>
       {signOut.dialog}
     </AuthLayout>
   );
@@ -301,7 +305,7 @@ function Screen({ state, onAccept, onRetry, onSignOut }: ScreenProps): ReactNode
           <AuthHeading focusOnMount body={troubleMessage(state.trouble)}>
             Couldn't open the invitation
           </AuthHeading>
-          <Button variant="primary" onClick={onRetry} className="w-full max-lg:h-11">
+          <Button variant="primary" size="large" onClick={onRetry} className="w-full">
             Try again
           </Button>
         </div>
@@ -333,7 +337,8 @@ function Screen({ state, onAccept, onRetry, onSignOut }: ScreenProps): ReactNode
                 This invitation was sent to {state.invitation.emailHint ?? 'another address'}
                 {state.visitor?.signedIn && (
                   <>
-                    , and you're signed in as <span className="break-all text-text-primary">{state.visitor.email}</span>
+                    , and you're signed in as{' '}
+                    <span className="wrap-anywhere text-text-primary">{state.visitor.email}</span>
                   </>
                 )}
                 . Sign in with the invited address to join {state.invitation.workspace.name}.
@@ -343,7 +348,7 @@ function Screen({ state, onAccept, onRetry, onSignOut }: ScreenProps): ReactNode
             This invitation is for another account
           </AuthHeading>
           <InvitationDetailsCard invitation={state.invitation} />
-          <Button variant="primary" onClick={onSignOut} className="w-full max-lg:h-11">
+          <Button variant="primary" size="large" onClick={onSignOut} className="w-full">
             Sign out and use the invited address
           </Button>
         </div>
@@ -371,14 +376,11 @@ function Screen({ state, onAccept, onRetry, onSignOut }: ScreenProps): ReactNode
                 Sign in to accept
               </ButtonLink>
             ) : (
-              <Button variant="primary" onClick={onAccept} aria-disabled={state.busy} className="w-full max-lg:h-11">
+              <Button variant="primary" size="large" onClick={onAccept} aria-disabled={state.busy} className="w-full">
                 {state.busy ? 'Joining…' : 'Accept invitation'}
               </Button>
             )}
-            {/* Always in the page, so a screen reader announces the message as it appears. */}
-            <p role="alert" className="text-small text-danger-text empty:hidden">
-              {state.error}
-            </p>
+            <FormMessage>{state.error}</FormMessage>
           </div>
         </div>
       );

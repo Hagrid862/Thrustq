@@ -22,7 +22,7 @@ const roleNames = { owner: 'Owner', admin: 'Admin', member: 'Member', guest: 'Gu
 /**
  * The details card of `[INVITE-ACCEPT]` (prototypes.md, #29, point 13): who invited the person, to which workspace,
  * with which role, and which team or project. A description list, so a screen reader reads each label with its value.
- * `surface/raised`, `border/default`, `radius/8`; rows are 36 px with the label left and the value right-aligned.
+ * A filled tile with 16 corners inside the card; rows are 36 px with the label left and the value right-aligned.
  */
 export function InvitationDetailsCard({ invitation }: { invitation: InvitationDetails }) {
   const rows: Row[] = [
@@ -32,13 +32,13 @@ export function InvitationDetailsCard({ invitation }: { invitation: InvitationDe
     ...scopeRows(invitation),
   ];
   return (
-    <dl className="flex flex-col divide-y divide-border-default rounded-lg border border-border-default bg-surface-raised px-3">
+    <dl className="flex flex-col divide-y divide-border-default rounded-lg bg-surface-group-header px-4 py-1 forced-colors:border">
       {rows.map(({ label, value, detail }) => (
         <div key={label} className="flex min-h-9 items-baseline justify-between gap-4 py-2">
           <dt className="shrink-0 text-body text-text-secondary">{label}</dt>
           <dd className="min-w-0 text-right text-body text-text-primary">
             <span className="break-words">{value}</span>
-            {detail && <span className="block break-all text-small text-text-tertiary">{detail}</span>}
+            {detail && <span className="block wrap-anywhere text-small text-text-tertiary">{detail}</span>}
           </dd>
         </div>
       ))}

@@ -3,11 +3,10 @@
 import { Dialog } from '@base-ui/react/dialog';
 import { IconDeviceDesktop, IconMoon, IconSun } from '@tabler/icons-react';
 import type { RefObject } from 'react';
-import { cx } from '../lib/cx';
 import { setThemeChoice, type ThemeChoice, themeNames } from '../lib/theme';
 import { useThemeChoice } from '../lib/use-theme';
 import { Button } from './button';
-import { modalSurface, scrimClass } from './overlay';
+import { formDialog, scrimClass } from './overlay';
 import { SegmentedControl, type SegmentedOption } from './segmented-control';
 
 type Props = {
@@ -34,14 +33,7 @@ export function AppearanceDialog({ open, onOpenChange, returnFocus }: Props) {
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
         <Dialog.Backdrop className={scrimClass} />
-        <Dialog.Popup
-          aria-modal="true"
-          finalFocus={returnFocus}
-          className={cx(
-            modalSurface,
-            'fixed top-1/2 left-1/2 z-modal w-100 max-w-[calc(100vw-var(--space-16))] -translate-1/2 rounded-xl p-6',
-          )}
-        >
+        <Dialog.Popup aria-modal="true" finalFocus={returnFocus} className={formDialog}>
           <Dialog.Title className="text-section text-text-primary">Theme</Dialog.Title>
           <Dialog.Description className="mt-2 text-body text-text-secondary">
             System follows this device. Saved in this browser.

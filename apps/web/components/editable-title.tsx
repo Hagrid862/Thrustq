@@ -109,7 +109,14 @@ export function EditableTitle({ title, placeholder, canEdit, notReady, save: sen
         onKeyDown={(event) => {
           if (event.nativeEvent.isComposing) return;
           notReady.keyDown(event);
-          if (event.key === 'Escape') typed.current = null;
+          if (event.key !== 'Escape') return;
+          typed.current = null;
+          if (canEdit) return;
+          // The library's field ignores `Esc` once it is read-only, so the app leaves it: what was typed is thrown
+          // away, not sent on the way out.
+          event.preventDefault();
+          event.stopPropagation();
+          event.currentTarget.closest('h1')?.focus();
         }}
         // The app's own size for a page's title, over the library's.
         // Pulled out by the field's own inset, so the text lines up with what is under it.

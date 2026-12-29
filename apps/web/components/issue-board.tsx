@@ -231,8 +231,12 @@ export function IssueBoard({
   );
   // The button that hid or showed a column leaves with it: focus goes to the one that undoes it, or to the board.
   const hideColumn = (group: DisplayGroup) => {
+    // That button is past the last column: only somebody on the keyboard is taken there, a click leaves the board where it is.
+    const preventScroll = !document.activeElement?.matches(':focus-visible');
     onHiddenColumns?.([...hidden.filter((key) => key !== group.key), group.key].slice(-HIDDEN_COLUMNS_MAX));
-    restoreLostFocus(() => document.querySelector<HTMLElement>(`[data-show-column="${group.key}"]`)?.focus());
+    restoreLostFocus(() =>
+      document.querySelector<HTMLElement>(`[data-show-column="${group.key}"]`)?.focus({ preventScroll }),
+    );
   };
   const showColumn = (group: DisplayGroup) => {
     onHiddenColumns?.(hidden.filter((key) => key !== group.key));
@@ -270,6 +274,7 @@ export function IssueBoard({
           // The columns end above the bulk bar while cards are selected (WCAG 2.4.11).
           className={cx(
             'flex min-h-0 w-max min-w-full flex-1 gap-2 pointer-coarse:select-none',
+            'transition-[padding-bottom] duration-(--lurt-duration-base) ease-(--lurt-ease-standard) motion-reduce:transition-none',
             markedIssueIds.length > 0 && 'pb-18',
           )}
         >

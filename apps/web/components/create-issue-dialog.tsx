@@ -531,7 +531,8 @@ export function CreateIssueDialog({ open, onOpenChange, initial, restored, onOpe
                 autoComplete="off"
                 className="h-5 w-full bg-transparent text-header-title text-text-primary outline-none placeholder:text-text-tertiary"
               />
-              <Fold className="pt-2 [&_textarea]:max-h-[40dvh]">
+              {/* A long text scrolls in its field, which leaves the chips and the actions room in a low window too. */}
+              <Fold className="pt-2 max-md:[&_textarea]:max-h-[min(40dvh,100dvh-316px)] md:[&_textarea]:max-h-[min(40dvh,82dvh-228px)]">
                 {expanded && (
                   <MarkdownEditor
                     attach={attach}

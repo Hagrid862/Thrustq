@@ -5,6 +5,7 @@ import { isInboxFiltering, NO_INBOX_FILTERS } from '../lib/inbox/filters';
 import { useInboxClock, useInboxFilterOptions, useInboxIds, useUnreadInboxCount } from '../lib/inbox/use-inbox';
 import { useInboxActions } from '../lib/inbox/use-inbox-actions';
 import { useInboxFilters } from '../lib/inbox/use-inbox-filters';
+import { useListMotion } from '../lib/list/use-list-motion';
 import { useWindowedRange } from '../lib/list/use-windowed-range';
 import { myIssuesViewState } from '../lib/list/view-state';
 import { drawnRuns, type ListLayout, offsetAt } from '../lib/list/windowing';
@@ -20,6 +21,7 @@ import { InboxFilterBar, InboxFilterMenu } from './inbox-filters';
 import { MarkAllReadButton, useMarkAllReadCommand } from './inbox-mark-all';
 import { InboxRow } from './inbox-row';
 import { LazyTimeChoiceDialog } from './lazy-time-choice-dialog';
+import { stateArrival } from './list-heading';
 import { ListStateBody } from './list-state-body';
 import { ShellContent } from './shell-content';
 import { ShellHeader } from './shell-header';
@@ -48,6 +50,8 @@ function InboxList({ workspace, ids, onSnooze, onSelectedChange }: ListProps) {
   const layout = useMemo(() => rowLayout(ids.length, phone ? PHONE_ROW_HEIGHT : ROW_HEIGHT), [ids.length, phone]);
   const { ref, range } = useWindowedRange<HTMLDivElement>(layout);
   const columns = useMemo(() => [ids], [ids]);
+  // A notification that comes, goes or moves does so in sight.
+  useListMotion(ref, ids);
 
   const { canEdit, markRead, toggleRead, remove } = actions;
   // `Enter` follows the row's own link, so a click and the key take the same road and mark it read the same way.
@@ -130,7 +134,9 @@ function InboxList({ workspace, ids, onSnooze, onSelectedChange }: ListProps) {
       remove={(id) => void remove(id)}
       disabled={!canEdit}
     >
-      <div ref={ref}>{children}</div>
+      <div ref={ref} className="relative">
+        {children}
+      </div>
     </InboxContextMenu>
   );
 }
@@ -203,15 +209,24 @@ export function InboxView({ workspace }: { workspace: string }) {
           </>
         }
       />
-      <ShellContent>
-        <ListStateBody
-          state={kind}
-          list={<InboxList workspace={workspace} ids={ids} onSnooze={setSnoozing} onSelectedChange={setSelectedId} />}
-          empty={<EmptyState kind="inbox" />}
-          onClearFilters={() => setFilters(NO_INBOX_FILTERS)}
-          noResults="No notifications match these filters."
-          filterBar={<InboxFilterBar filters={filters} options={filterOptions} onChange={setFilters} />}
-        />
+      <ShellContent className="flex flex-col">
+        {/* Outside the states, so it folds away with its last chip whatever takes the list's place. */}
+        <InboxFilterBar filters={filters} options={filterOptions} onChange={setFilters} />
+        {kind === 'no-results' ? (
+          <EmptyState
+            kind="no-results"
+            sentence="No notifications match these filters."
+            onClearFilters={() => setFilters(NO_INBOX_FILTERS)}
+            className={stateArrival}
+          />
+        ) : (
+          <ListStateBody
+            state={kind}
+            list={<InboxList workspace={workspace} ids={ids} onSnooze={setSnoozing} onSelectedChange={setSelectedId} />}
+            empty={<EmptyState kind="inbox" className={stateArrival} />}
+            onClearFilters={() => setFilters(NO_INBOX_FILTERS)}
+          />
+        )}
       </ShellContent>
       <LazyTimeChoiceDialog
         title="Snooze until"

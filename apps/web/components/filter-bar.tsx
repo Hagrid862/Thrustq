@@ -1,5 +1,6 @@
 'use client';
 
+import { Presence } from '@lurtia/lurt';
 import { cycleLabel, type EstimateScale } from '@thrustq/shared';
 import { type ReactNode, useEffect, useRef } from 'react';
 import { cx } from '../lib/cx';
@@ -23,6 +24,7 @@ import { sharedEstimateName } from '../lib/issue/estimate';
 import { issueKey } from '../lib/issue/issue-key';
 import { personLabel, type Query, useQuery } from '../lib/store';
 import { useSyncIdentity } from '../lib/sync/provider';
+import { useEverPresent } from '../lib/use-ever-present';
 import { contentId } from './app-shell';
 import { Appear } from './appear';
 import { Button } from './button';
@@ -172,6 +174,9 @@ export function FilterBar({ state, scope, onOpenPanel, actions, keepWithoutChips
   }, [chips]);
 
   const noChips = chips.length === 0;
+  const drawn = !noChips || Boolean(keepWithoutChips && actions);
+  // Each chip comes and goes on its own; a bar that was not on screen folds in with its chips already there.
+  const entries = useEverPresent(chips, (chip) => chip.field, drawn);
 
   const remove = (field: FilterChipModel['field']) => {
     const group = field.startsWith('group:') ? Number(field.slice('group:'.length)) : undefined;
@@ -193,14 +198,21 @@ export function FilterBar({ state, scope, onOpenPanel, actions, keepWithoutChips
     else state.removeGroup(group);
   };
 
-  const drawn = !noChips || Boolean(keepWithoutChips && actions);
   return (
     <Appear>
       {drawn && (
-        <div className="sticky top-0 left-0 z-10 motion-reflow [--reflow-slide:0px]">
+        // Above the rows' own controls (`z-10`), below what floats. Where the bar leads the card, the rows scrolled
+        // past it are covered in the card's padding too.
+        <div
+          className={cx(
+            'sticky top-0 left-0 z-20 motion-reflow [--reflow-slide:0px]',
+            'first:before:absolute first:before:inset-x-0 first:before:bottom-full first:before:h-2 first:before:bg-surface-panel',
+          )}
+        >
           <div
             className={cx(
-              'flex h-filter-bar items-center gap-1.5 bg-surface-panel px-3',
+              // No padding at the sides: the chips line up with the group headers under them.
+              'flex h-filter-bar items-center gap-1.5 bg-surface-panel',
               // Below `md` the buttons take a line of their own when they would leave the chips less than 160 px.
               'max-md:h-auto max-md:min-h-11 max-md:flex-wrap',
               // Without chips the bar holds only "Update view", which a phone doesn't have.
@@ -222,30 +234,46 @@ export function FilterBar({ state, scope, onOpenPanel, actions, keepWithoutChips
                     : 'overflow-x-auto md:-my-1 md:py-1 max-md:h-11',
                 )}
               >
-                {chips.map((chip, index) => {
-                  const out = index >= shown;
+                {entries.map(({ key, item: chip, present, added }) => {
+                  const out = present && chips.indexOf(chip) >= shown;
                   return (
-                    <li
-                      key={chip.field}
-                      data-field={chip.field}
-                      // Out of view, so out of the tab order and the screen reader's list too.
-                      {...(out ? { inert: true, 'aria-hidden': true } : {})}
-                      // A chip wider than the whole line is cut short; in the scrolling line each keeps its width.
-                      className={cx('flex', onOpenPanel && 'max-w-full min-w-0', out && 'invisible')}
-                    >
-                      <FilterChip
-                        field={chip.name}
-                        operator={chip.operator}
-                        value={chip.value}
-                        onClick={onOpenPanel}
-                        disabled={!onOpenPanel}
-                        onRemove={() => remove(chip.field)}
-                      />
-                    </li>
+                    <Presence key={key} present={present} appear={added}>
+                      <li
+                        data-field={chip.field}
+                        // Out of view, so out of the tab order and the screen reader's list too.
+                        {...(out ? { inert: true, 'aria-hidden': true } : {})}
+                        // A chip wider than the whole line is cut short; in the scrolling line each keeps its width.
+                        className={cx(
+                          'motion-item [--collapse-gap:--spacing(1.5)]',
+                          onOpenPanel ? 'max-w-full min-w-0' : 'shrink-0',
+                          // Faded, not only hidden: it comes back into view as the chips before it close.
+                          out && 'invisible opacity-0',
+                        )}
+                      >
+                        <span className="flex">
+                          <FilterChip
+                            field={chip.name}
+                            operator={chip.operator}
+                            value={chip.value}
+                            onClick={onOpenPanel}
+                            disabled={!onOpenPanel}
+                            onRemove={() => remove(chip.field)}
+                          />
+                        </span>
+                      </li>
+                    </Presence>
                   );
                 })}
               </ul>
-              {hidden > 0 && <FilterChip ref={more} kind="overflow" count={hidden} onClick={onOpenPanel} />}
+              <Appear>
+                {hidden > 0 && (
+                  <span className="shrink-0 motion-item [--collapse-gap:--spacing(1.5)]">
+                    <span className="flex">
+                      <FilterChip ref={more} kind="overflow" count={hidden} onClick={onOpenPanel} />
+                    </span>
+                  </span>
+                )}
+              </Appear>
               {/* Below `md` the header's Filter button is enough, and the chips need the room. */}
               {onOpenPanel && <FilterChip kind="add" className="max-md:hidden" onClick={onOpenPanel} />}
             </div>

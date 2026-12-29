@@ -95,9 +95,9 @@ export const CommentThread = memo(function CommentThread({ id, issueId, document
   const onReply = root ? reply : undefined;
 
   return (
-    <div ref={thread} data-thread className="flex flex-col gap-4">
+    <div ref={thread} data-thread className="flex flex-col gap-1">
       {resolved && (
-        <div className="flex items-center gap-8 rounded-6 px-8 py-6 text-small text-text-secondary">
+        <div className="flex items-center gap-2 rounded-md px-2 py-1.5 text-small text-text-secondary">
           <Icon as={IconCircleCheck} className="shrink-0" />
           <p className="m-0 min-w-0 flex-1 truncate">
             {`Thread by ${author?.name ?? 'Unknown member'}, resolved by ${resolver?.name ?? 'Unknown member'}`}
@@ -131,7 +131,7 @@ export const CommentThread = memo(function CommentThread({ id, issueId, document
         </div>
       )}
       {drawn.current && (
-        <div hidden={folded} className="flex flex-col gap-4">
+        <div hidden={folded} className="flex flex-col gap-1">
           {root ? (
             <IssueComment
               comment={root}
@@ -143,14 +143,14 @@ export const CommentThread = memo(function CommentThread({ id, issueId, document
               highlighted={anchor === id}
             />
           ) : (
-            <p id={commentElementId(id)} className="m-0 px-8 py-6 text-small text-text-tertiary">
+            <p id={commentElementId(id)} className="m-0 px-2 py-1.5 text-small text-text-tertiary">
               This comment was deleted.
             </p>
           )}
           {count > 0 && (
             <ul
               aria-label="Replies"
-              className="m-0 ml-16 flex list-none flex-col gap-4 border-l border-border-default p-0 pl-12"
+              className="m-0 ml-4 flex list-none flex-col gap-1 border-l border-border-default p-0 pl-3"
             >
               {replyIds.map((replyId) => (
                 <li key={replyId}>
@@ -167,7 +167,7 @@ export const CommentThread = memo(function CommentThread({ id, issueId, document
             </ul>
           )}
           {replying && (
-            <div className="ml-16 pl-12">
+            <div className="ml-4 pl-3">
               <CommentComposer
                 issueId={issueId}
                 documentId={documentId}

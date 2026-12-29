@@ -35,8 +35,7 @@ describe('Checkbox', () => {
     const checkbox = screen.getByRole('checkbox', { name: 'Done' });
     const icon = checkbox.parentElement?.querySelector('svg');
     expect(icon?.getAttribute('aria-hidden')).toBe('true');
-    expect(icon?.classList.contains('peer-checked:visible')).toBe(true);
-    expect(checkbox.classList.contains('checked:bg-accent-button')).toBe(true);
+    expect(icon?.classList.contains('peer-checked:opacity-100')).toBe(true);
   });
 
   it('disabled: leaves the tab order and ignores Space and clicks', async () => {
@@ -60,7 +59,7 @@ describe('Checkbox', () => {
     const checkbox = screen.getByRole('checkbox', { name: 'I understand' });
     expect(checkbox.getAttribute('aria-invalid')).toBe('true');
     expect(checkbox.getAttribute('aria-describedby')).toBe('terms-error');
-    expect(checkbox.classList.contains('aria-invalid:border-danger-text')).toBe(true);
+    expect(checkbox.classList.contains('aria-invalid:border-danger')).toBe(true);
   });
 
   it('passes the ref, name and value to the input and className to the label', () => {

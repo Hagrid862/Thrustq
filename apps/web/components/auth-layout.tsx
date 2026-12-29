@@ -23,20 +23,20 @@ type Props = {
  */
 export function AuthLayout({ panel, heroHeadline, footer, children }: Props) {
   return (
-    <div className="flex min-h-dvh gap-8 bg-surface-bg p-8">
+    <div className="flex min-h-dvh gap-2 bg-surface-bg p-2">
       <div className="flex min-w-0 flex-1 flex-col">
         <AuthBrandHero headline={heroHeadline} className="lg:hidden" />
-        <div className="hidden px-40 pt-32 lg:block">
+        <div className="hidden px-10 pt-8 lg:block">
           <BrandLockup />
         </div>
-        <main className="flex flex-1 justify-center px-8 py-32 lg:items-center lg:px-40">
-          <div className="w-360 max-w-full">{children}</div>
+        <main className="flex flex-1 justify-center px-2 py-8 lg:items-center lg:px-10">
+          <div className="w-90 max-w-full">{children}</div>
         </main>
-        <footer className="px-8 pb-16 text-center text-small text-text-tertiary lg:px-40 lg:pb-32 lg:text-left">
+        <footer className="px-2 pb-4 text-center text-small text-text-tertiary lg:px-10 lg:pb-8 lg:text-left">
           {footer}
         </footer>
       </div>
-      <div className="hidden w-1/2 shrink-0 lg:flex xl:w-720">{panel}</div>
+      <div className="hidden w-1/2 shrink-0 lg:flex xl:w-180">{panel}</div>
     </div>
   );
 }

@@ -18,9 +18,9 @@ import { SyncAnnouncer } from '../../../components/sync-announcer';
 import { DeletionNotice } from '../../../components/workspace-deletion';
 import { isWorkspaceSlug } from '../../../lib/routes';
 import {
-  parseSidebarCollapsed,
+  parseSidebarMode,
   parseSidebarWidth,
-  SIDEBAR_COLLAPSED_COOKIE,
+  SIDEBAR_MODE_COOKIE,
   SIDEBAR_WIDTH_COOKIE,
 } from '../../../lib/sidebar-state';
 import { SyncProvider } from '../../../lib/sync/provider';
@@ -29,7 +29,7 @@ import { SyncProvider } from '../../../lib/sync/provider';
  * Shell C around every page of a workspace (#169). A segment that can't be a workspace slug is Not found
  * outside the shell: there is no workspace to show a sidebar for.
  *
- * The sidebar's collapse and width are remembered per browser in cookies (#170), read here so the first
+ * The sidebar's mode and width are remembered per browser in cookies (#170), read here so the first
  * render is already in that state: no flash and no hydration mismatch.
  *
  * `SyncProvider` opens the workspace's local copy and starts sync (#167); a new workspace mounts a new one.
@@ -59,7 +59,7 @@ export default async function WorkspaceLayout({ children, params }: LayoutProps<
               <KeptDialogs workspace={workspace} />
               <AppShell
                 sidebar={<Sidebar workspace={workspace} />}
-                sidebarCollapsed={parseSidebarCollapsed(jar.get(SIDEBAR_COLLAPSED_COOKIE)?.value)}
+                sidebarMode={parseSidebarMode(jar.get(SIDEBAR_MODE_COOKIE)?.value)}
                 sidebarWidth={parseSidebarWidth(jar.get(SIDEBAR_WIDTH_COOKIE)?.value)}
               >
                 <DeletionNotice />

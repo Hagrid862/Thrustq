@@ -170,8 +170,8 @@ describe('Markdown', () => {
   });
 
   it('adds layout classes', () => {
-    const container = render(<Markdown className="mt-8">text</Markdown>).container;
-    expect(container.firstElementChild?.classList.contains('mt-8')).toBe(true);
+    const container = render(<Markdown className="mt-2">text</Markdown>).container;
+    expect(container.firstElementChild?.classList.contains('mt-2')).toBe(true);
   });
 });
 
@@ -306,7 +306,7 @@ describe('Markdown mentions (P9)', () => {
     const container = mentions(`Hi [@Old name](mention:${ana})`);
     const chip = container.querySelector('p > span') as HTMLElement;
     expect(chip.textContent).toBe('@Ana Smith');
-    for (const name of ['bg-surface-selected', 'text-accent-text', 'rounded-4', 'font-medium']) {
+    for (const name of ['bg-surface-selected', 'text-accent-text', 'rounded-xs', 'font-medium']) {
       expect(chip.classList.contains(name)).toBe(true);
     }
     expect(chip.getAttribute('role')).toBeNull();

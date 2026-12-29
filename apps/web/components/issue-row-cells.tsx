@@ -69,7 +69,7 @@ function CellButton({ name, action, shortcut, children, className, ...rest }: Ce
         aria-haspopup="dialog"
         aria-keyshortcuts={keyShortcuts}
         className={cx(
-          'relative z-10 flex shrink-0 items-center rounded-6 border border-transparent p-4 -m-5 touch-target',
+          'relative z-10 flex shrink-0 items-center rounded-md border border-transparent p-1 -m-1.25 touch-target',
           'outline-none transition-colors duration-(--motion-hover-out) ease-(--motion-hover-easing)',
           'hover:border-border-strong hover:bg-surface-chip-hover hover:duration-(--motion-hover-in) aria-expanded:border-border-strong aria-expanded:bg-surface-chip-hover',
           'focus-visible:outline-2 focus-visible:outline-accent-focus focus-visible:outline-solid disabled:cursor-default disabled:hover:border-transparent disabled:hover:bg-transparent',
@@ -119,7 +119,7 @@ function AssigneeButton({ assigneeId, ...rest }: { assigneeId: string | null }) 
   return (
     <CellButton name={`Assignee: ${name ?? 'Unassigned'}`} action="Assign to…" shortcut="issue.assign" {...rest}>
       {/* The slot keeps its width without an assignee, so the date column stays under the other rows' dates. */}
-      <span className="flex size-18 items-center justify-center">
+      <span className="flex size-4.5 items-center justify-center">
         {user && name ? (
           <Avatar name={name} userId={user.id} size={18} />
         ) : (
@@ -153,7 +153,7 @@ function LabelsButton({ issueId, ...rest }: { issueId: string }) {
   const name = labels.length === 0 ? 'No labels' : labels.map((label) => label.name).join(', ');
   return (
     <CellButton name={`Labels: ${name}`} action="Add labels" shortcut="issue.add-labels" {...rest}>
-      <span className="hidden min-h-18 min-w-16 items-center gap-6 @2xl:flex">
+      <span className="hidden min-h-4.5 min-w-4 items-center gap-1.5 @2xl:flex">
         {/* The space keeps the names apart in the text: "Bug UI", not "BugUI", which the button's name has (WCAG 2.5.3). */}
         {labels.slice(0, SHOWN_LABELS).map((label) => (
           <Fragment key={label.id}>
@@ -190,7 +190,7 @@ function EstimateButton({ issue, ...rest }: { issue: SyncRow<'issue'> }) {
   const label = issue.estimate === null ? 'No estimate' : estimateName(scale, issue.estimate);
   return (
     <CellButton name={`Estimate: ${label}`} action="Set estimate" shortcut="issue.set-estimate" {...rest}>
-      <span className="flex min-h-18 min-w-16 items-center">
+      <span className="flex min-h-4.5 min-w-4 items-center">
         <EstimateDetail projectId={issue.project_id} estimate={issue.estimate} />
       </span>
     </CellButton>
@@ -218,7 +218,7 @@ function DueDateButton({ issue, ...rest }: { issue: SyncRow<'issue'> }) {
   const overdue = isOverdue(issue.due_date, issue.status, today) ? ', overdue' : '';
   return (
     <CellButton name={`Due date: ${label}${overdue}`} action="Set due date" shortcut="issue.set-due-date" {...rest}>
-      <span className="flex min-h-18 min-w-16 items-center">
+      <span className="flex min-h-4.5 min-w-4 items-center">
         <DueDateDetail dueDate={issue.due_date} status={issue.status} />
       </span>
     </CellButton>

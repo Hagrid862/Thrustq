@@ -2,7 +2,9 @@
 
 import type { ReactNode } from 'react';
 import { cx } from '../lib/cx';
+import { Appear } from './appear';
 import { Button } from './button';
+import { overlaySurface } from './overlay';
 
 type Props = {
   /** How many issues are selected (bulk edit, #453). The bar is not drawn for none. */
@@ -24,23 +26,27 @@ type Props = {
  * issue (`S P A L I`, `⌘K`).
  */
 export function BulkBar({ count, onClear, actions, className }: Props) {
-  if (count === 0) return null;
   return (
-    <div
-      data-bulk-bar
-      className={cx(
-        'fixed bottom-16 left-1/2 z-20 flex -translate-x-1/2 items-center gap-12 rounded-8 border border-border-strong bg-surface-overlay py-6 pr-6 pl-12 text-body text-text-primary shadow-overlay',
-        className,
+    <Appear>
+      {count > 0 && (
+        <div
+          data-bulk-bar
+          className={cx(
+            overlaySurface,
+            'fixed bottom-4 left-1/2 z-20 flex -translate-x-1/2 motion-from-bottom items-center gap-3 py-2 pr-2 pl-4 text-body',
+            className,
+          )}
+        >
+          <span className="whitespace-nowrap tabular-nums">{count} selected</span>
+          {actions}
+          <Button variant="text" size="small" shortcut="close" onClick={onClear}>
+            Clear selection
+          </Button>
+        </div>
       )}
-    >
-      <span className="whitespace-nowrap tabular-nums">{count} selected</span>
-      {actions}
-      <Button variant="text" size="small" shortcut="close" onClick={onClear}>
-        Clear selection
-      </Button>
-    </div>
+    </Appear>
   );
 }
 
-/** The space the bar needs under the content: its height (the 28 px button and 6 px padding) and its 16 px offset, with room to spare. */
+/** The space the bar needs under the content: its height (the 28 px button and 8 px padding) and its 16 px offset, with room to spare. */
 export const BULK_BAR_ROOM = 72;

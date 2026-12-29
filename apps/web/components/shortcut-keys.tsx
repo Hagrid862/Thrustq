@@ -19,7 +19,7 @@ export function ShortcutKeys({ shortcut, ...rest }: Props) {
   const className = cx('max-md:hidden', rest.className);
   if (keycaps.length > 1) {
     return (
-      <span aria-hidden={rest['aria-hidden']} className={cx('inline-flex shrink-0 gap-2', className)}>
+      <span aria-hidden={rest['aria-hidden']} className={cx('inline-flex shrink-0 gap-0.5', className)}>
         {keycaps.map((key, index) => (
           // biome-ignore lint/suspicious/noArrayIndexKey: the keys of one sequence, which never reorder.
           <Kbd key={index} aria-hidden={!hidden || undefined}>

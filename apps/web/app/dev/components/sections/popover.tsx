@@ -14,7 +14,7 @@ export default function PopoverSection() {
         <Popover
           trigger={<Button size="small">Filter</Button>}
           label="Filters"
-          className="flex w-240 flex-col gap-8 p-12"
+          className="flex w-60 flex-col gap-2 p-3"
         >
           <p className="text-small text-text-tertiary">Tab stays inside; Esc or a click outside closes it.</p>
           <Checkbox label="Only my issues" />
@@ -29,7 +29,7 @@ export default function PopoverSection() {
           label="Display options"
           side="bottom"
           align="end"
-          className="flex w-240 flex-col gap-12 p-12"
+          className="flex w-60 flex-col gap-3 p-3"
         >
           <p className="text-body text-text-primary">Values apply at once.</p>
           <Button variant="primary" size="small" onClick={() => setOpen(false)}>

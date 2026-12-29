@@ -39,7 +39,7 @@ function update(next: readonly ToastEntry[]) {
 }
 
 /**
- * Raises a toast and returns its id. The newest is on top; a fourth pushes out the oldest.
+ * Raises a toast and returns its id. The newest is on top; a fourth sends the oldest away.
  * The time it stays (4 s, 6 s with an action) runs only while the viewport shows it.
  *
  * ```ts
@@ -52,7 +52,8 @@ export function toast(text: string, { kind = 'message', action }: ToastOptions =
   count += 1;
   const id = `toast-${count}`;
   const staying = entries.filter((entry) => !entry.leaving);
-  update([{ id, text, kind, action, leaving: false }, ...staying].slice(0, TOAST_LIMIT));
+  update([{ id, text, kind, action, leaving: false }, ...entries]);
+  for (const oldest of staying.slice(TOAST_LIMIT - 1)) dismissToast(oldest.id);
   return id;
 }
 

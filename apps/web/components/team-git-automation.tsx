@@ -105,13 +105,13 @@ export function TeamGitAutomation({ teamId }: { teamId: string }) {
   };
 
   return (
-    <section aria-labelledby={headingId} className="flex flex-col gap-12 px-24 pb-24">
-      <div className="flex h-44 items-center border-border-default border-t pt-16">
+    <section aria-labelledby={headingId} className="flex flex-col gap-3 px-6 pb-6">
+      <div className="flex h-11 items-center border-border-default border-t pt-4">
         <h2 id={headingId} className="text-section text-text-primary">
           Pull request automations
         </h2>
       </div>
-      <p className="m-0 max-w-560 text-small text-text-secondary">
+      <p className="m-0 max-w-140 text-small text-text-secondary">
         The status an issue gets when its GitHub pull request reaches a step. With several pull requests it moves when
         the last one gets there.
       </p>
@@ -128,7 +128,7 @@ export function TeamGitAutomation({ teamId }: { teamId: string }) {
       )}
       {state.status === 'ready' && rules && (
         <>
-          <div className="flex flex-col gap-8">
+          <div className="flex flex-col gap-2">
             {gitAutomationEvents.map((event) => (
               <RulePicker
                 key={event}
@@ -140,9 +140,9 @@ export function TeamGitAutomation({ teamId }: { teamId: string }) {
             ))}
           </div>
           {branches.map((rule, index) => (
-            <fieldset key={rule.key} className="m-0 flex flex-col gap-8 rounded-6 border border-border-default p-12">
-              <legend className="px-4 text-small-medium text-text-secondary">Branch rule {index + 1}</legend>
-              <div className="flex items-center gap-8">
+            <fieldset key={rule.key} className="m-0 flex flex-col gap-2 rounded-md border border-border-default p-3">
+              <legend className="px-1 text-small-medium text-text-secondary">Branch rule {index + 1}</legend>
+              <div className="flex items-center gap-2">
                 <TextInput
                   aria-label={`Branch of rule ${index + 1}`}
                   placeholder="main or release/*"
@@ -150,7 +150,7 @@ export function TeamGitAutomation({ teamId }: { teamId: string }) {
                   spellCheck={false}
                   value={rule.pattern}
                   onChange={(event) => change(rule.key, { pattern: event.target.value })}
-                  className="max-w-320 flex-1"
+                  className="max-w-80 flex-1"
                 />
                 <Button
                   type="button"
@@ -174,7 +174,7 @@ export function TeamGitAutomation({ teamId }: { teamId: string }) {
               ))}
             </fieldset>
           ))}
-          <div className="flex flex-wrap items-center gap-8">
+          <div className="flex flex-wrap items-center gap-2">
             {branches.length < GIT_BRANCH_RULES_MAX && (
               <Button
                 type="button"
@@ -228,8 +228,8 @@ function RulePicker({
 }) {
   const chosen = items.find((item) => item.value === value)?.label ?? value;
   return (
-    <div className="flex items-center gap-8">
-      <span className="w-160 text-body text-text-secondary">{label}</span>
+    <div className="flex items-center gap-2">
+      <span className="w-40 text-body text-text-secondary">{label}</span>
       <Picker
         label={name}
         placeholder="Find a status…"

@@ -49,7 +49,7 @@ const people: PickerSection[] = [
   },
 ];
 
-const labelDot = (color: string) => <span className={cx('size-8 rounded-full', color)} />;
+const labelDot = (color: string) => <span className={cx('size-2 rounded-full', color)} />;
 
 const initialLabels: PickerItem[] = [
   { value: 'bug', label: 'Bug', leading: labelDot('bg-label-red') },

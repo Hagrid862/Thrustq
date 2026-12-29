@@ -13,12 +13,16 @@ import { ShortcutKeys } from './shortcut-keys';
 export type TextInputType = 'text' | 'search' | 'email' | 'password' | 'url' | 'tel' | 'date';
 
 /**
- * The edge and fill of every text control: 1 px `border/input` on `surface/raised`. Hover strengthens
- * the edge to `text/tertiary` (the fill never changes), error is a `danger/text` edge, disabled a
- * `border/default` edge. Shared with `Textarea`.
+ * The edge and fill of every text control, Lurt's `field-border`: 1 px at rest, 2 px in the accent with focus, red with
+ * an error (`data-invalid` on the control), a grey fill when disabled. Only colors change, so nothing shifts. The shape
+ * is the control's own: a pill, or `rounded-control-lg` for several lines. A native `select` says its focus itself.
  */
 export const textControlEdge =
-  'rounded-6 border border-border-input bg-surface-raised text-body text-text-primary transition-colors duration-(--motion-hover-out) ease-(--motion-hover-easing) hover:duration-(--motion-hover-in)';
+  'field-border motion-state text-body-md text-text-primary disabled:cursor-not-allowed disabled:text-text-disabled [&:is(select)]:focus-visible:border-accent-button [&:is(select)]:focus-visible:outline-accent-button';
+
+/** `aria-invalid` as the attribute Lurt's edge reads. */
+export const isInvalid = (value: ComponentPropsWithRef<'input'>['aria-invalid']) =>
+  value !== undefined && value !== false && value !== 'false';
 
 type Props = Omit<ComponentPropsWithRef<'input'>, 'type' | 'size'> & {
   type?: TextInputType;
@@ -33,7 +37,7 @@ type Props = Omit<ComponentPropsWithRef<'input'>, 'type' | 'size'> & {
 };
 
 /**
- * `input` (components.md, #34): 32 px, fills its container (set the width with `className`).
+ * `input` (components.md, #34): 40 px, fills its container (set the width with `className`).
  * Label it with `Field`, or with `aria-label` when there is no visible label (the search input).
  * Native attributes and `ref` go to the `<input>`, `className` (layout only) to the box around it.
  */
@@ -46,23 +50,20 @@ export function TextInput({ type = 'text', icon, shortcut, className, placeholde
   return (
     <span
       className={cx(
-        'group flex h-input min-w-0 items-center gap-8 px-8',
+        'group flex h-input min-w-0 items-center gap-2 rounded-control px-4 pointer-coarse:min-h-11',
         textControlEdge,
-        'not-has-disabled:not-has-aria-invalid:hover:border-text-tertiary',
-        'has-aria-invalid:border-danger-text',
-        'has-disabled:border-border-default has-disabled:text-text-disabled',
-        // The box draws the focus ring, 2 px outside, so it goes around the icon too.
-        'has-focus-visible:outline-2 has-focus-visible:outline-accent-focus has-focus-visible:outline-offset-2 has-focus-visible:outline-solid',
+        'has-disabled:text-text-disabled',
         className,
       )}
     >
       {leading && <Icon as={leading} className="shrink-0 text-text-secondary group-has-disabled:text-text-disabled" />}
       <input
         type={type}
+        data-invalid={isInvalid(input['aria-invalid']) ? '' : undefined}
         placeholder={search ? (placeholder ?? 'Search issues…') : placeholder}
         aria-keyshortcuts={aria}
         className={cx(
-          'peer h-full min-w-0 flex-1 bg-transparent placeholder:text-text-tertiary focus-visible:outline-none disabled:placeholder:text-text-disabled',
+          'peer h-full min-w-0 flex-1 bg-transparent outline-none placeholder:text-text-tertiary disabled:placeholder:text-text-disabled',
           '[&::-webkit-search-cancel-button]:appearance-none',
         )}
         {...input}

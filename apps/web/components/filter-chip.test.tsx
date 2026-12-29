@@ -14,7 +14,6 @@ describe('FilterChip', () => {
     const remove = screen.getByRole('button', { name: 'Remove Status filter' });
     expect(body.getAttribute('type')).toBe('button');
     expect(remove.getAttribute('type')).toBe('button');
-    expect(body.parentElement?.classList.contains('bg-surface-raised')).toBe(true);
     expect(remove.querySelector('svg')?.getAttribute('width')).toBe('14');
     expect(remove.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true');
   });

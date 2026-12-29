@@ -3,6 +3,8 @@
 > Issue: [#14 Design tokens](https://github.com/Hagrid862/Thrustq/issues/14) · Figma: [Thrustq](https://www.figma.com/design/bCBodUacDyUvydVExG1ekZ/Thrustq), page "Design system", sections 02–05 and 07
 >
 > **Figma is the visual source; this doc is the written spec.** Names match the Figma variables (`Thrustq / colors`, `Thrustq / dimensions`) and text styles exactly. Contrast ratios are WCAG 2.x, computed by script on 2026-12-06 (new tokens on 2026-12-07).
+>
+> **The web app's colors, corners, shadows and motion now come from Lurt: [lurt.md](lurt.md) wins over this page.** The names below are still the ones the code uses.
 
 ## Colors
 

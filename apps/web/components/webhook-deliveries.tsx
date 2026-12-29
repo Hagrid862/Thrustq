@@ -86,8 +86,8 @@ export function WebhookDeliveries({ webhookId, url, refresh }: { webhookId: stri
   };
 
   return (
-    <div className="flex flex-col gap-8 pt-4">
-      <div className="flex items-center justify-between gap-12">
+    <div className="flex flex-col gap-2 pt-1">
+      <div className="flex items-center justify-between gap-3">
         <p className="m-0 text-small text-text-tertiary">
           The last {WEBHOOK_DELIVERY_LOG_SIZE} attempts. What your receiver answered is not kept.
         </p>
@@ -118,15 +118,15 @@ function Body({
   busy: string | null;
   onRedeliver: (delivery: WebhookDelivery) => void;
 }) {
-  if (state.status === 'loading') return <p className="m-0 py-4 text-small text-text-tertiary">Loading…</p>;
+  if (state.status === 'loading') return <p className="m-0 py-1 text-small text-text-tertiary">Loading…</p>;
   if (state.status === 'failed') {
     return (
-      <p className="m-0 py-4 text-small text-text-secondary">Couldn’t load the deliveries. Use Refresh to try again.</p>
+      <p className="m-0 py-1 text-small text-text-secondary">Couldn’t load the deliveries. Use Refresh to try again.</p>
     );
   }
   if (state.deliveries.length === 0) {
     return (
-      <p className="m-0 py-4 text-small text-text-secondary">
+      <p className="m-0 py-1 text-small text-text-secondary">
         Nothing has been sent yet. Send a test event to see it here.
       </p>
     );
@@ -137,11 +137,11 @@ function Body({
         <thead>
           <tr className="text-small-medium text-text-tertiary">
             {['Event', 'Result', 'Duration', 'Time'].map((heading) => (
-              <th key={heading} scope="col" className="px-12 pb-4 font-normal">
+              <th key={heading} scope="col" className="px-3 pb-1 font-normal">
                 {heading}
               </th>
             ))}
-            <th scope="col" className="px-12 pb-4">
+            <th scope="col" className="px-3 pb-1">
               <span className="sr-only">Actions</span>
             </th>
           </tr>
@@ -177,20 +177,20 @@ function DeliveryRow({
   const canRedeliver = delivery.eventType !== 'ping' && delivery.state !== 'waiting';
   return (
     <tr className="text-body text-text-primary hover:bg-surface-hover">
-      <th scope="row" className="rounded-l-6 px-12 py-6 font-normal">
+      <th scope="row" className="rounded-l-lg px-3 py-1.5 font-normal">
         {label}
         {note && <span className="block text-small text-text-tertiary">{note}</span>}
       </th>
-      <td className={cx('px-12 py-6', delivery.state === 'failed' ? 'text-danger-text' : 'text-text-secondary')}>
+      <td className={cx('px-3 py-1.5', delivery.state === 'failed' ? 'text-danger-text' : 'text-text-secondary')}>
         {outcomeText(delivery)}
       </td>
-      <td className="px-12 py-6 text-text-secondary">{durationText(delivery.durationMs)}</td>
-      <td className="px-12 py-6 text-text-secondary">
+      <td className="px-3 py-1.5 text-text-secondary">{durationText(delivery.durationMs)}</td>
+      <td className="px-3 py-1.5 text-text-secondary">
         <time dateTime={when} title={when}>
           {whenText(when)}
         </time>
       </td>
-      <td className="rounded-r-6 px-8 py-4 text-right">
+      <td className="rounded-r-lg px-2 py-1 text-right">
         {canRedeliver && (
           <Button
             type="button"

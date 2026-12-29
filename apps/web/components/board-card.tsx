@@ -55,7 +55,7 @@ function CardLabels({ issueId }: { issueId: string }) {
   const hidden = labels.length - SHOWN_LABELS;
   return (
     // One line that clips: what doesn't fit is not shown.
-    <div className="flex h-20 items-center gap-6 overflow-hidden">
+    <div className="flex h-6 items-center gap-1.5 overflow-hidden">
       {labels.slice(0, SHOWN_LABELS).map((label) => (
         <LabelChip key={label.id} color={label.color}>
           {label.name}
@@ -69,7 +69,7 @@ function CardLabels({ issueId }: { issueId: string }) {
 function CardDetails({ issue, properties }: { issue: SyncRow<'issue'>; properties: VisibleProperties }) {
   return (
     // Gone when none of them has anything to say.
-    <div className="flex h-16 items-center gap-12 overflow-hidden empty:hidden">
+    <div className="flex h-4 items-center gap-3 overflow-hidden empty:hidden">
       {properties.estimate && <EstimateDetail projectId={issue.project_id} estimate={issue.estimate} />}
       {properties.due_date && <DueDateDetail dueDate={issue.due_date} status={issue.status} />}
       <SlaBadge times={issue} running />
@@ -163,11 +163,11 @@ export const BoardCard = memo(function BoardCard({
       ref={card}
       data-issue-id={issueId}
       className={cx(
-        'group/card relative flex w-full flex-col gap-8 rounded-8 border p-12',
+        'group/card relative flex w-full flex-col gap-2 rounded-lg border p-3',
         drag === 'ghost' && 'border-dashed border-border-strong',
-        drag === 'dragging' && 'border-border-strong bg-surface-overlay shadow-overlay',
+        drag === 'dragging' && 'border-border-strong bg-surface-overlay shadow-soft-5',
         drag === 'lifted' &&
-          'border-border-strong bg-surface-overlay shadow-overlay outline-1 -outline-offset-1 outline-accent-focus',
+          'border-border-strong bg-surface-overlay shadow-soft-5 outline-1 -outline-offset-1 outline-accent-focus',
         !drag &&
           'transition-colors duration-(--motion-hover-out) ease-(--motion-hover-easing) hover:duration-(--motion-hover-in)',
         !drag &&
@@ -183,12 +183,12 @@ export const BoardCard = memo(function BoardCard({
         <span
           aria-hidden
           data-marked-bar=""
-          className="pointer-events-none absolute inset-y-8 left-4 w-2 rounded-full bg-accent-focus"
+          className="pointer-events-none absolute inset-y-2 left-1 w-0.5 rounded-full bg-accent-focus"
         />
       )}
       {/* The ghost keeps the card's size and nothing else: hidden, it is not read and not focusable either. */}
-      <div className={cx('flex flex-col gap-8', drag === 'ghost' && 'invisible')}>
-        <div className="flex h-18 items-center gap-8">
+      <div className={cx('flex flex-col gap-2', drag === 'ghost' && 'invisible')}>
+        <div className="flex h-4.5 items-center gap-2">
           {properties.priority && <PriorityIcon priority={issue.priority} className="shrink-0" />}
           {properties.status && <IssueStatusIcon issue={issue} />}
           <span className="min-w-0 flex-1 truncate text-small text-text-tertiary tabular-nums">

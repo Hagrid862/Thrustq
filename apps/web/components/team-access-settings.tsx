@@ -53,13 +53,13 @@ export function TeamAccessSettings({ teamId }: { teamId: string }) {
   };
 
   return (
-    <section aria-labelledby={headingId} className="flex flex-col gap-12 px-24 pb-24">
-      <div className="flex h-44 items-center border-border-default border-t pt-16">
+    <section aria-labelledby={headingId} className="flex flex-col gap-3 px-6 pb-6">
+      <div className="flex h-11 items-center border-border-default border-t pt-4">
         <h2 id={headingId} className="text-section text-text-primary">
           Access
         </h2>
       </div>
-      <div className="flex flex-col gap-6">
+      <div className="flex flex-col gap-1.5">
         <SegmentedControl
           label="Team access"
           options={[
@@ -132,7 +132,7 @@ function ParentPicker({
   // The parent's row is missing for someone who can't see it: the team still says it has one.
   const label = team.parent_id === null ? 'No parent team' : (parent?.name ?? 'A team you can’t see');
   return (
-    <div className="flex items-center gap-8">
+    <div className="flex items-center gap-2">
       <span className="text-body text-text-secondary">Parent team</span>
       <Picker
         label="Parent team"

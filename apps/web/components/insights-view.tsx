@@ -75,7 +75,7 @@ type ChoiceProps<T extends string> = {
 
 function Choice<T extends string>({ label, value, options, onChange }: ChoiceProps<T>) {
   return (
-    <Field label={label} className="min-w-0 flex-1 basis-160">
+    <Field label={label} className="min-w-0 flex-1 basis-40">
       <Select value={value} onChange={(event) => onChange(event.currentTarget.value as T | '')}>
         {options.map(([option, name]) => (
           <option key={option} value={option}>
@@ -162,7 +162,7 @@ export function InsightsView({ workspace }: { workspace: string }) {
         }
       />
       <ShellContent>
-        <div className="flex flex-wrap gap-8 p-12">
+        <div className="flex flex-wrap gap-2 p-3">
           <Choice<Measure>
             label="Measure"
             value={config.measure}
@@ -220,10 +220,10 @@ export function InsightsView({ workspace }: { workspace: string }) {
         {!ready ? (
           <SkeletonList />
         ) : (
-          <section aria-label={title} className="flex flex-col gap-16 p-12">
-            <div className="flex flex-wrap items-center justify-between gap-8">
+          <section aria-label={title} className="flex flex-col gap-4 p-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="m-0 text-body-medium text-text-primary">{title}</h2>
-              <div className="flex flex-wrap gap-8">
+              <div className="flex flex-wrap gap-2">
                 <Button variant="text" size="small" onClick={() => void save('csv')}>
                   Export CSV
                 </Button>

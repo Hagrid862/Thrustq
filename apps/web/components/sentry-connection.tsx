@@ -11,8 +11,9 @@ import { toast } from '../lib/toast';
 import { whenText } from '../lib/webhook/webhooks';
 import { Button } from './button';
 import { ConfirmDialog } from './confirm-dialog';
-import { Field, useFieldControl } from './field';
-import { TextInput, textControlEdge } from './text-input';
+import { Field } from './field';
+import { Select } from './select';
+import { TextInput } from './text-input';
 
 const GUIDE_URL = 'https://github.com/Hagrid862/Thrustq/blob/dev/docs/guides/sentry.md';
 
@@ -38,15 +39,15 @@ export function SentryConnection() {
   }, [attempt]);
 
   return (
-    <section aria-label="Sentry" className="flex flex-col items-start gap-12">
+    <section aria-label="Sentry" className="flex flex-col items-start gap-3">
       <h2 className="m-0 text-small-medium text-text-secondary">Sentry</h2>
-      <p className="m-0 max-w-560 text-reading text-text-secondary">
+      <p className="m-0 max-w-140 text-reading text-text-secondary">
         A Sentry alert makes an issue, once for each Sentry issue.{' '}
         <a
           href={GUIDE_URL}
           target="_blank"
           rel="noopener noreferrer"
-          className="rounded-4 text-accent-text underline outline-offset-2 focus-visible:outline-2 focus-visible:outline-accent-focus focus-visible:outline-solid"
+          className="rounded-xs text-accent-text underline outline-offset-2 focus-visible:outline-2 focus-visible:outline-accent-focus focus-visible:outline-solid"
         >
           How to set it up
         </a>
@@ -126,15 +127,15 @@ function SentryForm({
   };
 
   return (
-    <form noValidate onSubmit={submit} className="flex w-full flex-col items-start gap-12">
+    <form noValidate onSubmit={submit} className="flex w-full flex-col items-start gap-3">
       {integration?.paused && (
-        <p role="alert" className="m-0 max-w-560 text-small text-danger-text">
+        <p role="alert" className="m-0 max-w-140 text-small text-danger-text">
           Deliveries from Sentry are refused: the owner who entered the client secret is no longer an owner. Enter a new
           one.
         </p>
       )}
       {integration && (
-        <div className="flex w-full items-end gap-8">
+        <div className="flex w-full items-end gap-2">
           <Field label="Sentry webhook URL" className="min-w-0 flex-1">
             <TextInput readOnly value={integration.webhookUrl} onFocus={(event) => event.currentTarget.select()} />
           </Field>
@@ -149,11 +150,11 @@ function SentryForm({
         </div>
       )}
       {lost && chosen === null && (
-        <p role="alert" className="m-0 max-w-560 text-small text-danger-text">
+        <p role="alert" className="m-0 max-w-140 text-small text-danger-text">
           The project chosen for Sentry is archived or gone, so no issues are made. Choose another one.
         </p>
       )}
-      <Field label="Make issues in" className="w-full max-w-480">
+      <Field label="Make issues in" className="w-full max-w-120">
         <ProjectSelect
           options={projects.map((project) => ({
             id: project.id,
@@ -171,7 +172,7 @@ function SentryForm({
             : 'From the internal integration in Sentry. Nothing is accepted without it.'
         }
         error={problem}
-        className="w-full max-w-480"
+        className="w-full max-w-120"
       >
         <TextInput
           type="password"
@@ -191,7 +192,7 @@ function SentryForm({
             : 'Nothing received from Sentry yet.'}
         </p>
       )}
-      <div className="flex flex-wrap items-center gap-8">
+      <div className="flex flex-wrap items-center gap-2">
         <Button type="submit" variant="secondary" size="small" aria-disabled={busy || undefined}>
           {integration ? 'Save Sentry settings' : 'Connect Sentry'}
         </Button>
@@ -224,14 +225,8 @@ function ProjectSelect({
   value: string;
   onChange: (id: string) => void;
 }) {
-  const control = useFieldControl({});
   return (
-    <select
-      {...control}
-      value={value}
-      onChange={(event) => onChange(event.target.value)}
-      className={`h-input w-full min-w-0 cursor-pointer px-8 ${textControlEdge}`}
-    >
+    <Select value={value} onChange={(event) => onChange(event.target.value)}>
       {value === '' && (
         <option value="" disabled>
           Choose a project
@@ -242,6 +237,6 @@ function ProjectSelect({
           {option.name}
         </option>
       ))}
-    </select>
+    </Select>
   );
 }

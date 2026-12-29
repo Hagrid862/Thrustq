@@ -26,7 +26,7 @@ export function CycleProgress({ cycleId, className }: { cycleId: string; classNa
   if (progress.total === 0) return null;
   return (
     <>
-      <span aria-hidden className={className ?? 'ml-8 shrink-0 text-small text-text-tertiary tabular-nums'}>
+      <span aria-hidden className={className ?? 'ml-2 shrink-0 text-small text-text-tertiary tabular-nums'}>
         {projectProgressText(progress)}
       </span>
       <span className="sr-only">, {projectProgressLabel(progress)}</span>
@@ -50,8 +50,8 @@ export function CycleBreadcrumb({ workspace, team, cycle }: Props) {
   const today = todayOf(useNow());
   const current = cycleStage(cycle, today) === 'current';
   const link =
-    'min-w-0 truncate rounded-4 text-text-tertiary outline-offset-2 hover:text-text-secondary max-md:-mx-6 max-md:-my-12 max-md:px-6 max-md:py-12';
-  const divider = 'shrink-0 px-6 text-text-tertiary';
+    'min-w-0 truncate rounded-xs text-text-tertiary outline-offset-2 hover:text-text-secondary max-md:-mx-1.5 max-md:-my-3 max-md:px-1.5 max-md:py-3';
+  const divider = 'shrink-0 px-1.5 text-text-tertiary';
   // With cycles turned off the sidebar has no "Cycles", so this link is the only way to the past ones and stays at
   // every width; the cycle's name goes under it when they don't fit on one line.
   const off = team?.cycles_enabled === false;
@@ -89,11 +89,11 @@ export function CycleBreadcrumb({ workspace, team, cycle }: Props) {
         {cycleLabel(cycle)}
       </span>
       <span className="sr-only">, </span>
-      <span className="ml-8 shrink-0 text-small text-text-tertiary max-md:hidden">{cycleRange(cycle, today)}</span>
+      <span className="ml-2 shrink-0 text-small text-text-tertiary max-md:hidden">{cycleRange(cycle, today)}</span>
       <span className="sr-only md:hidden">{cycleRange(cycle, today)}</span>
       {current && (
         <>
-          <span aria-hidden className="ml-8 shrink-0 text-small text-accent-text max-md:hidden">
+          <span aria-hidden className="ml-2 shrink-0 text-small text-accent-text max-md:hidden">
             Current
           </span>
           <span className="sr-only">, Current</span>
@@ -102,7 +102,7 @@ export function CycleBreadcrumb({ workspace, team, cycle }: Props) {
       <CycleProgress
         cycleId={cycle.id}
         className={cx(
-          'ml-8 shrink-0 text-small text-text-tertiary tabular-nums max-[22.5rem]:hidden',
+          'ml-2 shrink-0 text-small text-text-tertiary tabular-nums max-[22.5rem]:hidden',
           off && 'max-md:hidden',
         )}
       />

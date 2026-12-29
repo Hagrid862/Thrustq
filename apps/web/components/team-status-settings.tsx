@@ -28,7 +28,7 @@ import { ConfirmDialog } from './confirm-dialog';
 import { Field } from './field';
 import { IconButton } from './icon-button';
 import { LabelDot } from './label-chip';
-import { levelThree, modalMotion, scrimClass } from './overlay';
+import { modalSurface, scrimClass } from './overlay';
 import { Picker } from './picker';
 import { StatusIcon, statusNames } from './status-icon';
 import { TextInput } from './text-input';
@@ -91,8 +91,8 @@ export function TeamStatusSettings({ teamId }: { teamId: string }) {
   };
 
   return (
-    <section aria-labelledby={headingId} className="flex flex-col gap-12 px-24 pb-24">
-      <div className="flex h-44 items-center border-border-default border-t pt-16">
+    <section aria-labelledby={headingId} className="flex flex-col gap-3 px-6 pb-6">
+      <div className="flex h-11 items-center border-border-default border-t pt-4">
         <h2 ref={heading} tabIndex={-1} id={headingId} className="text-section text-text-primary">
           Statuses
         </h2>
@@ -111,8 +111,8 @@ export function TeamStatusSettings({ teamId }: { teamId: string }) {
         const addInert = !online || full;
         const open = addable(category);
         return (
-          <div key={category} className="flex flex-col gap-4">
-            <div className="flex items-center justify-between gap-8">
+          <div key={category} className="flex flex-col gap-1">
+            <div className="flex items-center justify-between gap-2">
               <h3 className="text-small-medium text-text-tertiary">{statusNames[category]}</h3>
               {open && (
                 <IconButton
@@ -128,7 +128,7 @@ export function TeamStatusSettings({ teamId }: { teamId: string }) {
             </div>
             <ul aria-label={`${statusNames[category]} statuses`} className="flex flex-col">
               {rows.map((status, index) => (
-                <li key={status.id} className="flex h-32 items-center gap-8">
+                <li key={status.id} className="flex h-8 items-center gap-2">
                   <StatusIcon status={category} name={status.name} color={status.color} aria-hidden />
                   <span className="min-w-0 flex-1 truncate text-body text-text-primary">{status.name}</span>
                   <IconButton
@@ -242,16 +242,15 @@ function StatusFormDialog({ teamId, target, onClose }: { teamId: string; target:
         <Dialog.Popup
           aria-modal="true"
           className={cx(
-            levelThree,
-            modalMotion,
-            'fixed top-1/2 left-1/2 z-50 w-400 max-w-[calc(100vw-var(--space-16))] -translate-1/2 rounded-12 p-24',
+            modalSurface,
+            'fixed top-1/2 left-1/2 z-modal w-100 max-w-[calc(100vw-var(--space-16))] -translate-1/2 rounded-xl p-6',
             'max-h-[calc(100dvh-var(--space-16))] overflow-y-auto wrap-anywhere',
           )}
         >
           <Dialog.Title className="text-section text-text-primary">
             {existing ? 'Edit status' : `New ${statusNames[category]} status`}
           </Dialog.Title>
-          <form noValidate onSubmit={submit} className="mt-16 flex flex-col gap-16">
+          <form noValidate onSubmit={submit} className="mt-4 flex flex-col gap-4">
             <Field label="Name" error={error}>
               <TextInput
                 autoComplete="off"
@@ -288,7 +287,7 @@ function StatusFormDialog({ teamId, target, onClose }: { teamId: string; target:
                 }
               />
             </div>
-            <div className="flex flex-wrap items-center justify-end gap-8">
+            <div className="flex flex-wrap items-center justify-end gap-2">
               {!online && <p className="mr-auto text-small text-text-tertiary">{needsConnection}</p>}
               <Button variant="secondary" onClick={onClose}>
                 Cancel
@@ -360,7 +359,7 @@ function DeleteStatusDialog({
         {others.length === 1 && count > 0 && ` They go to ${target?.name}.`}
       </p>
       {others.length > 1 && target && (
-        <div className="mt-12 flex items-center gap-8">
+        <div className="mt-3 flex items-center gap-2">
           <span>Move its issues to</span>
           <Picker
             label="Move issues to"

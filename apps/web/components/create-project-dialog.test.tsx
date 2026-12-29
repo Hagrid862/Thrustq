@@ -8,6 +8,7 @@ import { ANA, BEN, OTHER_TEAM, sidebarStore, TEAM, WORKSPACE } from '../lib/stor
 import type { MutationOutcome } from '../lib/sync/engine';
 import { SyncEngineProvider, SyncIdentityProvider } from '../lib/sync/provider';
 import type { SyncStatus } from '../lib/sync/status';
+import { isChecked } from '../lib/testing/checked';
 import { CreateProjectDialog } from './create-project-dialog';
 
 const online: SyncStatus = { state: 'idle', pending: 0, stopped: null, hasCopy: true };
@@ -97,7 +98,7 @@ describe('CreateProjectDialog', () => {
 
   it('makes a public project the default, with no member list', () => {
     setup();
-    expect(screen.getByRole('radio', { name: 'Public' })).toHaveProperty('checked', true);
+    expect(isChecked(screen.getByRole('radio', { name: 'Public' }))).toBe(true);
     expect(screen.getByText('Everyone in the team can see it.')).toBeDefined();
     expect(screen.queryByRole('group', { name: 'Members' })).toBeNull();
   });

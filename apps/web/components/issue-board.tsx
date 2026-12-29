@@ -60,7 +60,7 @@ type Props = {
 function HiddenColumn({ group, onShow }: { group: DisplayGroup; onShow?: (group: DisplayGroup) => void }) {
   const name = useGroupName(group);
   return (
-    <li className="flex h-32 items-center gap-8 pl-8">
+    <li className="flex h-8 items-center gap-2 pl-2">
       <GroupIcon grouping={group.grouping} value={group.value} status={group.status} />
       <span className="min-w-0 truncate text-small text-text-secondary">{name}</span>
       <span className="text-small text-text-tertiary tabular-nums">{group.issueIds.length}</span>
@@ -251,8 +251,8 @@ export function IssueBoard({
           data-board-code=""
           // The columns end above the bulk bar while cards are selected (WCAG 2.4.11).
           className={cx(
-            'flex min-h-0 w-max min-w-full flex-1 gap-4 p-4 pointer-coarse:select-none',
-            markedIssueIds.length > 0 && 'pb-72',
+            'flex min-h-0 w-max min-w-full flex-1 gap-1 p-1 pointer-coarse:select-none',
+            markedIssueIds.length > 0 && 'pb-18',
           )}
         >
           {shownGroups.map((group) => (
@@ -277,8 +277,8 @@ export function IssueBoard({
             />
           ))}
           {hiddenGroups.length > 0 && (
-            <section aria-label="Hidden columns" className="flex w-240 shrink-0 flex-col gap-4 overflow-y-auto p-8">
-              <h2 className="m-0 flex h-32 shrink-0 items-center pl-8 text-small text-text-tertiary">Hidden columns</h2>
+            <section aria-label="Hidden columns" className="flex w-60 shrink-0 flex-col gap-1 overflow-y-auto p-2">
+              <h2 className="m-0 flex h-8 shrink-0 items-center pl-2 text-small text-text-tertiary">Hidden columns</h2>
               <ul className="m-0 flex list-none flex-col p-0">
                 {hiddenGroups.map((group) => (
                   <HiddenColumn key={group.key} group={group} onShow={onHiddenColumns && showColumn} />

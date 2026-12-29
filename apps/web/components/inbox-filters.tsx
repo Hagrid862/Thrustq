@@ -80,7 +80,7 @@ export function InboxFilterMenu({ filters, options, onChange }: Props) {
   return (
     <DropdownMenu
       // A real 44 px on phones: the 44 px hit area of a smaller button at the header's edge scrolls the page sideways.
-      trigger={<IconButton icon={IconFilter} label="Filter notifications" size="small" className="max-md:size-44" />}
+      trigger={<IconButton icon={IconFilter} label="Filter notifications" size="small" className="max-md:size-11" />}
       align="end"
       items={sections}
     />
@@ -102,7 +102,7 @@ export function InboxFilterBar({ filters, options, onChange }: Props) {
     });
   };
   return (
-    <div data-inbox-filters className="flex flex-wrap items-center gap-8 px-12 py-8">
+    <div data-inbox-filters className="flex flex-wrap items-center gap-2 px-3 py-2">
       {INBOX_FILTER_FIELDS.flatMap((field) =>
         filters[field].map((value) => (
           <FilterChip

@@ -160,8 +160,8 @@ test('the screens of a workspace have no serious or critical axe findings', asyn
   await filters.getByText('Overdue', { exact: true }).click();
   await filters.getByText('Last 7 days', { exact: true }).first().click();
   const chips = page.getByRole('list', { name: 'Filters' });
-  await expect(chips.getByRole('button', { name: /^Cycle/ })).toBeVisible();
-  // The bar shows three chips and keeps the other two (due date, created) behind "+2 more filters".
+  await expect(chips.getByRole('button', { name: /^Label/ })).toBeVisible();
+  // The bar shows the chips there is room for and keeps the others (cycle, due date, created) behind "+3 more filters".
   await expect(page.getByRole('button', { name: /^\+\d+ more filters?$/ })).toBeVisible();
   await expectNoSeriousAxeViolations(page, 'Filters panel: creator, cycle, due date and created');
   // The "+n" chip: four chips in a window too narrow for them.

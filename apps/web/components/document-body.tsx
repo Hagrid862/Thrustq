@@ -184,13 +184,13 @@ export function DocumentBody({ workspace, document }: { workspace: string; docum
     <>
       <ShellHeader
         breadcrumb={
-          <nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-8 text-body text-text-secondary">
+          <nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-2 text-body text-text-secondary">
             <Link href={routes.documents(workspace)} className="shrink-0 hover:text-text-primary">
               Documents
             </Link>
             <span aria-hidden>/</span>
             {ancestors.map((above) => (
-              <span key={above.id} className="flex min-w-0 items-center gap-8 max-md:hidden">
+              <span key={above.id} className="flex min-w-0 items-center gap-2 max-md:hidden">
                 <Link href={routes.document(workspace, above.id)} className="truncate hover:text-text-primary">
                   {above.title}
                 </Link>
@@ -210,15 +210,15 @@ export function DocumentBody({ workspace, document }: { workspace: string; docum
               align="end"
               items={items}
               trigger={
-                <IconButton icon={IconDots} label="Document actions" aria-haspopup="menu" className="max-md:size-44" />
+                <IconButton icon={IconDots} label="Document actions" aria-haspopup="menu" className="max-md:size-11" />
               }
             />
           </>
         }
       />
       <ShellContent>
-        <div className="mx-auto flex w-full max-w-800 flex-col gap-16 px-16 py-24 max-md:px-8">
-          <div className="flex px-8">
+        <div className="mx-auto flex w-full max-w-200 flex-col gap-4 px-4 py-6 max-md:px-2">
+          <div className="flex px-2">
             <DocumentIconPicker document={document} canEdit={canEdit} />
           </div>
           <EditableTitle
@@ -228,7 +228,7 @@ export function DocumentBody({ workspace, document }: { workspace: string; docum
             notReady={titleNotReady}
             save={(title, over) => void mutate('document.set_title', { document_id: id, title, base_title: over })}
           />
-          <p className="m-0 px-8 text-small text-text-tertiary">
+          <p className="m-0 px-2 text-small text-text-tertiary">
             {`In ${place} · edited ${edited} by ${editor?.name ?? 'Unknown member'}`}
             {archived && ' · This project is archived.'}
           </p>
@@ -257,8 +257,8 @@ export function DocumentBody({ workspace, document }: { workspace: string; docum
           />
           <OwnDocumentReactions document={document} open={!archived} />
           {children.length > 0 && (
-            <section aria-label="Sub-documents" className="flex flex-col gap-4">
-              <h2 className="px-8 text-body-medium text-text-primary">Sub-documents</h2>
+            <section aria-label="Sub-documents" className="flex flex-col gap-1">
+              <h2 className="px-2 text-body-medium text-text-primary">Sub-documents</h2>
               <DocumentRows
                 workspace={workspace}
                 label="Sub-documents"

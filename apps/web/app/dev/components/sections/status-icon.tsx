@@ -7,7 +7,7 @@ export default function StatusIconSection() {
     <Specimen title="Status icon">
       <Row label="14 px">
         {issueStatusSchema.options.map((status) => (
-          <span key={status} className="flex items-center gap-6">
+          <span key={status} className="flex items-center gap-1.5">
             <StatusIcon status={status} />
             <span aria-hidden>{statusNames[status]}</span>
           </span>

@@ -22,7 +22,7 @@ const columns = [
 
 /** `surface/selected` and a 1 px inner outline, which replaces the focus ring on the selected item. */
 const itemClass =
-  'flex h-row items-center rounded-6 px-8 text-body text-text-primary data-selected:bg-surface-selected data-selected:outline-1 data-selected:-outline-offset-1 data-selected:outline-accent-focus data-selected:outline-solid';
+  'flex h-row items-center rounded-md px-2 text-body text-text-primary data-selected:bg-surface-selected data-selected:outline-1 data-selected:-outline-offset-1 data-selected:outline-accent-focus data-selected:outline-solid';
 
 /** The `issue` shortcuts act on the selection: the screen binds them. */
 function useIssueAction(id: ShortcutId, issue: string | null, report: (text: string) => void) {
@@ -52,7 +52,7 @@ function Demo({ view }: { view: (typeof views)[number]['value'] }) {
   return (
     <>
       {view === 'list' ? (
-        <div role="listbox" aria-label="Example issues" className="flex w-240 flex-col">
+        <div role="listbox" aria-label="Example issues" className="flex w-60 flex-col">
           {columns
             .flatMap((column) => column.ids)
             .map((id) => (
@@ -63,11 +63,11 @@ function Demo({ view }: { view: (typeof views)[number]['value'] }) {
             ))}
         </div>
       ) : (
-        <div className="flex gap-8">
+        <div className="flex gap-2">
           {columns.map((column) => (
-            <section key={column.name} aria-label={column.name} className="flex w-col-date flex-col gap-4">
+            <section key={column.name} aria-label={column.name} className="flex w-col-date flex-col gap-1">
               <h3 className="text-small-medium text-text-tertiary">{column.name}</h3>
-              <ul className="flex flex-col gap-4">
+              <ul className="flex flex-col gap-1">
                 {column.ids.map((id) => (
                   <li
                     key={id}

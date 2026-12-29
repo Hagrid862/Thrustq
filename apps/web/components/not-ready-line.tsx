@@ -17,7 +17,7 @@ export function NotReadyLine({ message, below, className }: Props) {
     <p
       className={cx(
         'text-small text-text-secondary',
-        below && 'pointer-events-none absolute inset-x-0 top-full px-8',
+        below && 'pointer-events-none absolute inset-x-0 top-full px-2',
         className,
       )}
     >

@@ -208,7 +208,7 @@ export function BoardSpecimen({ count, refuse = false }: { count: number; refuse
   const store = useMemo(() => boardStore(count), [count]);
   const engine = useMemo(() => specimenEngine(store, refuse), [store, refuse]);
   return (
-    <div className="flex h-screen flex-col bg-surface-bg p-8">
+    <div className="flex h-screen flex-col bg-surface-bg p-2">
       <StoreProvider store={store}>
         <SyncEngineProvider value={engine}>
           <ShellContent>

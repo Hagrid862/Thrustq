@@ -25,7 +25,7 @@ export function MarkAllSeenButton({ markAll }: { markAll: MarkAllSeen }) {
       variant="text"
       size="small"
       // Below 768 px the header has room for the icon only; the words stay the button's name.
-      className="max-md:min-h-44 max-md:min-w-44 max-md:px-0!"
+      className="max-md:min-h-11 max-md:min-w-11 max-md:px-0!"
       onClick={() => {
         void markAll.run();
         focusList();

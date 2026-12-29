@@ -22,17 +22,17 @@ export function InvitationPreview({ workspaceName = 'Acme', className }: Props) 
     <div
       aria-hidden
       className={cx(
-        'flex w-284 max-w-full flex-col gap-16 rounded-12 border border-border-default bg-surface-raised p-20',
+        'flex w-71 max-w-full flex-col gap-4 rounded-xl border border-border-default bg-surface-raised p-5',
         className,
       )}
     >
-      <div className="flex items-center gap-12">
-        <span className="flex size-40 shrink-0 items-center justify-center rounded-8 bg-surface-selected text-section text-accent-text">
+      <div className="flex items-center gap-3">
+        <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-surface-selected text-section text-accent-text">
           {initial}
         </span>
         <span className="min-w-0 truncate text-section text-text-primary">{workspaceName}</span>
       </div>
-      <div className="flex -space-x-4">
+      <div className="flex -space-x-1">
         {people.map((name, index) => (
           <Avatar
             key={name}

@@ -25,6 +25,7 @@ import { type IssueScope, useNewAssignmentIssueIds, useRow } from '../lib/store'
 import { useSyncIdentity } from '../lib/sync/provider';
 import { useNoBoard } from '../lib/use-phone';
 import { useSelection } from '../lib/use-selection';
+import { Appear } from './appear';
 import { BULK_BAR_ROOM, BulkBar } from './bulk-bar';
 import { BulkBarActions } from './bulk-bar-actions';
 import { BulkIssueCommands } from './bulk-commands';
@@ -53,9 +54,9 @@ type Props = {
   create?: Omit<CreateIssueOptions, 'status'>;
 };
 
-/** The header is `h-32`, a row `h-row` (`size/row`, 36) and `max-md:h-44` on phones (layout.md): the CSS and these must agree. */
+/** The header is `h-8`, a row `h-row` (`size/row`, 40) and `max-md:h-11` on phones (layout.md): the CSS and these must agree. */
 const HEADER_HEIGHT = 32;
-const ROW_HEIGHT = 36;
+const ROW_HEIGHT = 40;
 const PHONE_ROW_HEIGHT = 44;
 
 /** The selection is remembered per list, so `Esc` from an issue brings its list back with the same row (F9). */
@@ -319,7 +320,7 @@ export function IssueList({ scope, workspace, filters, options = DEFAULT_DISPLAY
   // so itself and never draws the list, so here the filters matched completed issues only.
   if (items.length === 0) {
     return (
-      <p ref={ref} className="m-0 px-16 py-12 text-small text-text-tertiary">
+      <p ref={ref} className="m-0 px-4 py-3 text-small text-text-tertiary">
         {find ? `No issues in this view match “${find}”.` : 'Nothing to show with these display options.'}
       </p>
     );
@@ -343,7 +344,11 @@ export function IssueList({ scope, workspace, filters, options = DEFAULT_DISPLAY
         </div>
       </IssueContextMenu>
       {/* After the list, so `Tab` from a row stays in it; outside the menu's element, so a right-click here is the browser's. */}
-      {peeking && selectedIssueId && <IssuePeek issueId={selectedIssueId} workspace={workspace} onClose={closePeek} />}
+      <Appear>
+        {peeking && selectedIssueId !== null && (
+          <IssuePeek issueId={selectedIssueId} workspace={workspace} onClose={closePeek} />
+        )}
+      </Appear>
     </>
   );
 }

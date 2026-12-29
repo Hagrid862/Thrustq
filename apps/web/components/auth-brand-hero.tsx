@@ -12,15 +12,12 @@ export function AuthBrandHero({ headline, className }: Props) {
     <section
       aria-label="About Thrustq"
       className={cx(
-        'relative isolate flex h-176 flex-col justify-between overflow-hidden rounded-12 border border-border-default bg-surface-panel p-24',
+        'relative isolate flex h-44 flex-col justify-between overflow-hidden rounded-xl border border-border-default bg-surface-panel p-6',
         className,
       )}
     >
       <div aria-hidden className="auth-grid absolute inset-0 -z-10" />
-      <div
-        aria-hidden
-        className="absolute -top-120 -right-120 -z-10 size-320 rounded-full bg-surface-selected blur-3xl"
-      />
+      <div aria-hidden className="absolute -top-30 -right-30 -z-10 size-80 rounded-full bg-surface-selected blur-3xl" />
       <BrandLockup />
       <p className="text-section text-text-primary">{headline}</p>
     </section>

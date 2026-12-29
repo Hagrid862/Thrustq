@@ -16,6 +16,7 @@ export function projectSections(targets: readonly MoveTargets[], online: boolean
   const shared = sharedProjectNames(targets.flatMap(({ projects }) => projects));
   return targets.map(({ team, projects }) => ({
     id: team.id,
+    label: team.name,
     items: projects.map((p) => ({
       value: p.id,
       label: projectLabel(p, shared, team.name),

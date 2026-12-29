@@ -5,21 +5,9 @@
   --radius-*: initial;
   --shadow-*: initial;
   --text-*: initial;
-  --spacing: 1px;
 }
 
 @theme reference inline {
-  --color-accent-50: var(--accent-50);
-  --color-accent-100: var(--accent-100);
-  --color-accent-200: var(--accent-200);
-  --color-accent-300: var(--accent-300);
-  --color-accent-400: var(--accent-400);
-  --color-accent-500: var(--accent-500);
-  --color-accent-600: var(--accent-600);
-  --color-accent-700: var(--accent-700);
-  --color-accent-800: var(--accent-800);
-  --color-accent-900: var(--accent-900);
-  --color-accent-950: var(--accent-950);
   --color-accent-button: var(--accent-button);
   --color-accent-button-hover: var(--accent-button-hover);
   --color-accent-button-pressed: var(--accent-button-pressed);
@@ -80,18 +68,6 @@
   --color-text-primary: var(--text-primary);
   --color-text-secondary: var(--text-secondary);
   --color-text-tertiary: var(--text-tertiary);
-  --spacing-2: var(--space-2);
-  --spacing-4: var(--space-4);
-  --spacing-6: var(--space-6);
-  --spacing-8: var(--space-8);
-  --spacing-12: var(--space-12);
-  --spacing-16: var(--space-16);
-  --spacing-20: var(--space-20);
-  --spacing-24: var(--space-24);
-  --spacing-32: var(--space-32);
-  --spacing-40: var(--space-40);
-  --spacing-48: var(--space-48);
-  --spacing-64: var(--space-64);
   --spacing-button: var(--size-button);
   --spacing-button-sm: var(--size-button-sm);
   --spacing-col-date: var(--size-col-date);
@@ -105,11 +81,6 @@
   --spacing-row: var(--size-row);
   --spacing-sidebar: var(--size-sidebar);
   --spacing-sidebar-item: var(--size-sidebar-item);
-  --radius-4: var(--radius-4);
-  --radius-6: var(--radius-6);
-  --radius-8: var(--radius-8);
-  --radius-12: var(--radius-12);
-  --radius-full: var(--radius-full);
   --text-avatar-sm: var(--type-avatar-sm-size);
   --text-avatar-sm--line-height: var(--type-avatar-sm-line-height);
   --text-avatar-sm--letter-spacing: var(--type-avatar-sm-tracking);
@@ -150,14 +121,6 @@
   --text-small-medium--line-height: var(--type-small-medium-line-height);
   --text-small-medium--letter-spacing: var(--type-small-medium-tracking);
   --text-small-medium--font-weight: var(--type-small-medium-weight);
-}
-
-@utility shadow-card-light {
-  box-shadow: var(--shadow-card-light);
-}
-
-@utility shadow-overlay {
-  box-shadow: var(--shadow-overlay);
 }
 
 @utility text-issue-title {

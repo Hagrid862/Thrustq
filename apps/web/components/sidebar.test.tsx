@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { Sidebar as LurtSidebar } from '@lurtia/lurt';
 import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
@@ -14,6 +15,7 @@ import type { Store } from '../lib/store/store';
 import { rememberWorkspaces } from '../lib/sync/identity-hint';
 import { SyncEngineProvider, SyncIdentityProvider } from '../lib/sync/provider';
 import type { SyncStatus } from '../lib/sync/status';
+import { description } from '../lib/testing/description';
 import { setViewportWidth } from '../lib/testing/viewport';
 import { AppShell } from './app-shell';
 import { IssueJumpCommands } from './command-menu-issues';
@@ -21,7 +23,8 @@ import { CommandMenuProvider } from './command-menu-provider';
 import { CreateIssueProvider } from './create-issue-provider';
 import { ShellContent } from './shell-content';
 import { ShellHeader } from './shell-header';
-import { Sidebar } from './sidebar';
+import { Sidebar as SidebarContents } from './sidebar';
+import { currentItem } from './sidebar-item';
 
 const openWorkspacePage = vi.hoisted(() => vi.fn());
 const readUnread = vi.hoisted(() => vi.fn(async () => new Map<string, number>()));
@@ -43,6 +46,15 @@ vi.mock('./use-sign-out', () => ({ useSignOut: () => ({ start: signOut, dialog: 
 const WORKSPACE = sidebarRows.workspace[0]?.id as string;
 
 const online: SyncStatus = { state: 'idle', pending: 0, stopped: null, hasCopy: true };
+
+/** The contents in the frame `SidebarDock` gives them. */
+function Sidebar({ workspace }: { workspace: string }) {
+  return (
+    <LurtSidebar role="navigation" aria-label="Sidebar" variant="docked" value={currentItem}>
+      <SidebarContents workspace={workspace} />
+    </LurtSidebar>
+  );
+}
 
 /** A running engine that answers `team.create` with `outcome`, in the status given. */
 function fakeEngine(status: SyncStatus = online, outcome: object = { status: 'applied', result: {} }) {
@@ -80,10 +92,14 @@ function renderSidebar(userId: string, store = sidebarStore(), engine?: ReturnTy
   return { user, nav: screen.getByRole('navigation', { name: 'Sidebar' }) };
 }
 
-const labels = (list: HTMLElement) =>
-  within(list)
-    .getAllByRole('link')
-    .map((link) => link.textContent || link.getAttribute('aria-label'));
+/** What a row says: its text without the drawn parts (a project's prefix, shown as icons only). */
+function said(element: Element) {
+  const copy = element.cloneNode(true) as Element;
+  for (const drawn of copy.querySelectorAll('[aria-hidden="true"], [hidden]')) drawn.remove();
+  return element.getAttribute('aria-label') ?? copy.textContent ?? '';
+}
+
+const labels = (list: HTMLElement) => within(list).getAllByRole('link').map(said);
 
 describe('Sidebar', () => {
   beforeEach(() => {
@@ -100,7 +116,7 @@ describe('Sidebar', () => {
     expect(within(nav).getByRole('button', { name: 'Acme' })).toBeDefined();
     expect(within(nav).getByRole('button', { name: 'Create issue' }).getAttribute('aria-keyshortcuts')).toBe('C');
     expect(within(nav).getByRole('button', { name: /^Search issues…/ })).toBeDefined();
-    expect(within(nav).getByRole('heading', { level: 2, name: 'Teams' })).toBeDefined();
+    expect(within(nav).getByRole('list', { name: 'Web' })).toBeDefined();
   });
 
   it('opens the create issue form from the Create issue button', async () => {
@@ -239,7 +255,7 @@ describe('Sidebar', () => {
 
     it('has no section until a view exists', () => {
       renderSidebar(BEN);
-      expect(screen.queryByRole('heading', { name: 'Saved views' })).toBeNull();
+      expect(screen.queryByRole('list', { name: 'Saved views' })).toBeNull();
     });
 
     it('lists the person’s views by name under "Saved views", each linking to its page', () => {
@@ -248,34 +264,25 @@ describe('Sidebar', () => {
         saved_view: [view(id('f1'), 'Urgent bugs'), view(v2, 'Alpha'), view(id('f3'), 'Ana only', ANA)],
       });
       renderSidebar(BEN, store);
-      const section = screen.getByRole('region', { name: 'Saved views' });
+      const section = screen.getByRole('list', { name: 'Saved views' });
       expect(labels(section)).toEqual(['Alpha', 'Urgent bugs']);
       expect(within(section).getByRole('link', { name: 'Alpha' }).getAttribute('href')).toBe(`/acme/views/${v2}`);
       expect(screen.queryByRole('link', { name: 'Ana only' })).toBeNull();
     });
 
-    // jsdom lays nothing out, so this holds the structure that keeps Teams in sight however many views there are.
-    it('scrolls the views in a capped box of their own, with Teams outside it (#589)', () => {
-      renderSidebar(BEN, sidebarStore({ saved_view: [view(id('f1'), 'Mine')] }));
-      const box = screen.getByRole('region', { name: 'Saved views' }).parentElement as HTMLElement;
-      expect(box.className).toContain('max-h-[max(96px,30%)]');
-      expect(box.className).toContain('overflow-y-auto');
-      const teams = screen.getByRole('region', { name: 'Teams' });
-      expect(box.contains(teams)).toBe(false);
-      expect(teams.parentElement).toBe(box.parentElement);
-    });
-
     // An `sr-only` text is absolutely positioned: a scroll box that isn't positioned doesn't clip it, and it stretches
     // the whole document, which then scrolls the app off the screen. jsdom lays nothing out, so this holds the classes.
-    it('positions every scroll box, so no screen-reader text leaves it and stretches the page (#589)', () => {
+    it('scrolls all the rows in one positioned box, so no screen-reader text leaves it (#589)', () => {
       const { nav } = renderSidebar(
         BEN,
         sidebarStore({ saved_view: [{ ...view(id('f1'), 'Shared'), shared_with_team_id: TEAM, user_id: ANA }] }),
       );
-      expect(nav.querySelector('.sr-only')).not.toBeNull();
-      const boxes = [nav, ...nav.querySelectorAll('.overflow-y-auto')];
-      expect(boxes).toHaveLength(3);
-      for (const box of boxes) expect(box.classList.contains('relative'), box.outerHTML.slice(0, 120)).toBe(true);
+      const box = screen.getByRole('list', { name: 'Team views' }).closest('[role="group"]') as HTMLElement;
+      expect(nav.contains(box)).toBe(true);
+      expect(box.contains(screen.getByRole('list', { name: 'Web' }))).toBe(true);
+      expect(box.querySelector('.sr-only')).not.toBeNull();
+      expect(box.classList.contains('relative')).toBe(true);
+      expect(box.contains(screen.getByRole('button', { name: 'Create issue' }))).toBe(false);
     });
 
     it('keeps a view shared with a team out of "Saved views": it is under "Team views"', () => {
@@ -283,7 +290,7 @@ describe('Sidebar', () => {
         saved_view: [view(id('f1'), 'Mine'), { ...view(id('f2'), 'Shared by me'), shared_with_team_id: TEAM }],
       });
       renderSidebar(BEN, store);
-      expect(labels(screen.getByRole('region', { name: 'Saved views' }))).toEqual(['Mine']);
+      expect(labels(screen.getByRole('list', { name: 'Saved views' }))).toEqual(['Mine']);
     });
 
     it('marks the view being shown', () => {
@@ -316,7 +323,7 @@ describe('Sidebar', () => {
 
     it('has no section until a view is shared', () => {
       renderSidebar(BEN);
-      expect(screen.queryByRole('heading', { name: 'Team views' })).toBeNull();
+      expect(screen.queryByRole('list', { name: 'Team views' })).toBeNull();
     });
 
     it('lists the views shared with the person’s teams by name with the team, each linking to its page', () => {
@@ -329,7 +336,7 @@ describe('Sidebar', () => {
         ],
       });
       renderSidebar(BEN, store);
-      const section = screen.getByRole('region', { name: 'Team views' });
+      const section = screen.getByRole('list', { name: 'Team views' });
       expect(labels(section)).toEqual(['Alpha, Web', 'Urgent bugs, Web']);
       expect(
         within(section)
@@ -338,7 +345,7 @@ describe('Sidebar', () => {
       ).toBe(`/acme/views/${id('f2')}`);
       expect(screen.queryByRole('link', { name: /Apps only/ })).toBeNull();
       // The person's own shared view is here, not under Saved views.
-      expect(screen.queryByRole('region', { name: 'Saved views' })).toBeNull();
+      expect(screen.queryByRole('list', { name: 'Saved views' })).toBeNull();
     });
 
     it('lists the views of every team for an owner of the workspace', () => {
@@ -346,7 +353,7 @@ describe('Sidebar', () => {
         saved_view: [shared(id('f1'), 'Web view', TEAM, BEN), shared(id('f3'), 'Apps view', OTHER_TEAM, CAL)],
       });
       renderSidebar(ANA, store);
-      expect(labels(screen.getByRole('region', { name: 'Team views' }))).toEqual(['Apps view, Apps', 'Web view, Web']);
+      expect(labels(screen.getByRole('list', { name: 'Team views' }))).toEqual(['Apps view, Apps', 'Web view, Web']);
     });
 
     it('leaves out the view of a project the person cannot see', () => {
@@ -358,7 +365,7 @@ describe('Sidebar', () => {
         ],
       });
       renderSidebar(BEN, store);
-      expect(labels(screen.getByRole('region', { name: 'Team views' }))).toEqual(['Open view, Web']);
+      expect(labels(screen.getByRole('list', { name: 'Team views' }))).toEqual(['Open view, Web']);
     });
 
     it('marks the view being shown', () => {
@@ -373,12 +380,12 @@ describe('Sidebar', () => {
     it('lists the team with the projects the person can see, Triage first', () => {
       renderSidebar(BEN);
       const web = screen.getByRole('list', { name: 'Web' });
-      expect(labels(web)).toEqual(['Web', 'Triage', 'Security, private', 'Website']);
+      expect(labels(web)).toEqual(['Triage', 'Security, private', 'Website']);
+      expect(screen.getByRole('link', { name: 'Web' }).getAttribute('href')).toBe(`/acme/team/${id('b1')}`);
       const hrefs = within(web)
         .getAllByRole('link')
         .map((link) => link.getAttribute('href'));
-      expect(hrefs[0]).toBe(`/acme/team/${id('b1')}`);
-      expect(hrefs.slice(1)).toEqual(['/acme/project/WEB', '/acme/project/SEC', '/acme/project/SITE']);
+      expect(hrefs).toEqual(['/acme/project/WEB', '/acme/project/SEC', '/acme/project/SITE']);
     });
 
     it('never shows a private project the person is not in, nor an archived one', () => {
@@ -395,8 +402,6 @@ describe('Sidebar', () => {
     it('shows an owner every team and private project, still without archived ones', () => {
       renderSidebar(ANA);
       expect(labels(screen.getByRole('list', { name: 'Web' }))).toEqual([
-        'Web',
-        'Settings of Web',
         'Triage',
         'Project settings of Triage',
         'Ops, private',
@@ -406,12 +411,7 @@ describe('Sidebar', () => {
         'Website',
         'Project settings of Website',
       ]);
-      expect(labels(screen.getByRole('list', { name: 'Apps' }))).toEqual([
-        'Apps',
-        'Settings of Apps',
-        'Mobile',
-        'Project settings of Mobile',
-      ]);
+      expect(labels(screen.getByRole('list', { name: 'Apps' }))).toEqual(['Mobile', 'Project settings of Mobile']);
       expect(screen.queryByRole('link', { name: /Old/ })).toBeNull();
     });
 
@@ -465,7 +465,7 @@ describe('Sidebar', () => {
       });
       renderSidebar(BEN, store);
       const apps = screen.getByRole('list', { name: 'Apps' });
-      expect(within(apps).getByRole('link', { name: 'Apps' })).toBeDefined();
+      expect(screen.getByRole('link', { name: 'Apps' })).toBeDefined();
       expect(within(apps).getByText('No projects you can see')).toBeDefined();
       expect(within(apps).queryByRole('link', { name: /Mobile/ })).toBeNull();
     });
@@ -550,14 +550,12 @@ describe('Sidebar', () => {
       expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Invite people' }));
     });
 
-    it('stays focusable but unavailable offline, with the reason in its tooltip, and opens nothing', async () => {
+    it('stays focusable but unavailable offline, with the reason in its description, and opens nothing', async () => {
       const { user } = renderSidebar(ANA, sidebarStore(), fakeEngine({ ...online, state: 'offline' }));
       const button = screen.getByRole('button', { name: 'Invite people' });
       expect(button.getAttribute('aria-disabled')).toBe('true');
       expect((button as HTMLButtonElement).disabled).toBe(false);
-      await user.tab();
-      await user.hover(button);
-      expect(await screen.findByRole('tooltip')).toHaveProperty('textContent', 'Needs a connection');
+      expect(description(button)).toBe('Needs a connection');
       await user.click(button);
       expect(screen.queryByRole('dialog')).toBeNull();
     });
@@ -641,7 +639,7 @@ describe('Sidebar', () => {
         'API tokens',
         'Theme',
         'Keyboard shortcuts?',
-        'Leave workspace',
+        'Leave workspaceNot available yet',
         'Sign out',
       ]);
     });
@@ -669,7 +667,7 @@ describe('Sidebar', () => {
         'API tokens',
         'Theme',
         'Keyboard shortcuts?',
-        'Leave workspace',
+        'Leave workspaceNot available yet',
         'Sign out',
       ]);
     });
@@ -765,7 +763,7 @@ describe('Sidebar', () => {
       await user.tab();
       while (nav.contains(document.activeElement) && order.length < 30) {
         const el = document.activeElement as HTMLElement;
-        order.push(el.getAttribute('aria-label') ?? el.textContent ?? '');
+        order.push(said(el));
         await user.tab();
       }
       // The workspace button reads its name alone: CSS draws the avatar's initial.
@@ -779,7 +777,8 @@ describe('Sidebar', () => {
         'Initiatives',
         'Documents',
         'Insights',
-        'Create team',
+        'Members',
+        'Archive',
         'Apps',
         'Create project in Apps',
         'Settings of Apps',
@@ -796,8 +795,9 @@ describe('Sidebar', () => {
         'Project settings of Security',
         'Website',
         'Project settings of Website',
-        'Archive',
+        'Create team',
         'Invite people',
+        'Your profile, Anaana@example.com',
       ]);
     });
 
@@ -832,15 +832,11 @@ describe('Sidebar, cycles (#427)', () => {
   it('lists "Current cycle" and "Cycles" under a team with cycles on, between the team and its projects', () => {
     renderSidebar(BEN, cyclePagesStore());
     const web = screen.getByRole('list', { name: 'Web' });
-    expect(labels(web)).toEqual(['Web', 'Current cycle', 'Cycles', 'Triage', 'Security, private', 'Website']);
+    expect(labels(web)).toEqual(['Current cycle', 'Cycles', 'Triage', 'Security, private', 'Website']);
     const hrefs = within(web)
       .getAllByRole('link')
       .map((link) => link.getAttribute('href'));
-    expect(hrefs.slice(0, 3)).toEqual([
-      `/acme/team/${TEAM}`,
-      `/acme/team/${TEAM}/cycle/2`,
-      `/acme/team/${TEAM}/cycles`,
-    ]);
+    expect(hrefs.slice(0, 2)).toEqual([`/acme/team/${TEAM}/cycle/2`, `/acme/team/${TEAM}/cycles`]);
     // Apps has cycles off.
     expect(screen.queryByRole('list', { name: 'Apps' })).toBeNull();
   });
@@ -888,7 +884,7 @@ describe('Sidebar, create team', () => {
 
   const plus = (nav: HTMLElement) => within(nav).queryByRole('button', { name: 'Create team' });
 
-  it('shows the "+" next to Teams to owners only', () => {
+  it('offers it to owners only', () => {
     const owner = renderSidebar(ANA, sidebarStore(), fakeEngine());
     expect(plus(owner.nav)).not.toBeNull();
     cleanup();
@@ -925,7 +921,7 @@ describe('Sidebar, create team', () => {
     await waitFor(() => expect(document.activeElement).toBe(button));
   });
 
-  it('returns focus to the "+" when the dialog is cancelled with Esc', async () => {
+  it('returns focus to its row when the dialog is cancelled with Esc', async () => {
     const { user, nav } = renderSidebar(ANA, sidebarStore(), fakeEngine());
     const button = plus(nav) as HTMLElement;
     await user.click(button);
@@ -947,13 +943,13 @@ describe('Sidebar, create team', () => {
     expect(navigation.push).not.toHaveBeenCalled();
   });
 
-  it('is disabled offline with the reason in its tooltip, and opens nothing', async () => {
+  it('is disabled offline with the reason in its description, and opens nothing', async () => {
     const engine = fakeEngine({ ...online, state: 'offline' });
     const { user, nav } = renderSidebar(ANA, sidebarStore(), engine);
     const button = plus(nav) as HTMLElement;
     expect(button.getAttribute('aria-disabled')).toBe('true');
     button.focus();
-    expect(await screen.findByRole('tooltip')).toHaveProperty('textContent', 'Needs a connection');
+    expect(description(button)).toBe('Needs a connection');
     await user.keyboard('{Enter}');
     await user.click(button);
     expect(screen.queryByRole('dialog', { name: 'Create team' })).toBeNull();
@@ -1044,7 +1040,7 @@ describe('Sidebar in the phone drawer', () => {
     const user = userEvent.setup();
     render(
       <Providers store={sidebarStore()} userId={BEN}>
-        <AppShell sidebar={<Sidebar workspace="acme" />}>
+        <AppShell sidebar={<SidebarContents workspace="acme" />}>
           <ShellHeader title="My issues" />
           <ShellContent>List</ShellContent>
         </AppShell>
@@ -1053,7 +1049,7 @@ describe('Sidebar in the phone drawer', () => {
     await user.click(screen.getByRole('button', { name: 'Menu' }));
     const drawer = await screen.findByRole('dialog', { name: 'Sidebar' });
     const web = within(drawer).getByRole('list', { name: 'Web' });
-    expect(labels(web)).toEqual(['Web', 'Triage', 'Security, private', 'Website']);
+    expect(labels(web)).toEqual(['Triage', 'Security, private', 'Website']);
     expect(within(drawer).queryByRole('link', { name: /Ops/ })).toBeNull();
     expect(within(drawer).getByRole('button', { name: 'Acme' })).toBeDefined();
     await waitFor(() => expect(drawer.contains(document.activeElement)).toBe(true));
@@ -1064,7 +1060,7 @@ describe('Sidebar in the phone drawer', () => {
     const user = userEvent.setup();
     render(
       <Providers store={sidebarStore()} userId={ANA} engine={fakeEngine()}>
-        <AppShell sidebar={<Sidebar workspace="acme" />}>
+        <AppShell sidebar={<SidebarContents workspace="acme" />}>
           <ShellHeader title="My issues" />
           <ShellContent>List</ShellContent>
         </AppShell>
@@ -1086,7 +1082,7 @@ describe('Sidebar in the phone drawer', () => {
       <Providers store={sidebarStore()} userId={BEN}>
         <CommandMenuProvider>
           <IssueJumpCommands workspace="acme" />
-          <AppShell sidebar={<Sidebar workspace="acme" />}>
+          <AppShell sidebar={<SidebarContents workspace="acme" />}>
             <ShellHeader title="My issues" />
             <ShellContent>List</ShellContent>
           </AppShell>
@@ -1139,7 +1135,9 @@ describe('Sidebar, roles and sub-teams (#715)', () => {
   it('indents a sub-team under its parent', () => {
     const [web, apps] = sidebarRows.team as [(typeof sidebarRows.team)[number], (typeof sidebarRows.team)[number]];
     renderSidebar(ANA, sidebarStore({ team: [{ ...web, parent_id: OTHER_TEAM }, apps] }));
-    const lists = screen.getAllByRole('list').map((list) => list.getAttribute('aria-label'));
+    const lists = screen
+      .getAllByRole('list')
+      .map((list) => document.getElementById(list.getAttribute('aria-labelledby') ?? '')?.textContent);
     expect(lists.filter((name) => name === 'Apps' || name === 'Web, sub-team')).toEqual(['Apps', 'Web, sub-team']);
   });
 

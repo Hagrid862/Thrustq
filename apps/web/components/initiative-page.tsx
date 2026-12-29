@@ -108,22 +108,22 @@ function Initiative({
           <span className="flex min-w-0 items-baseline">
             <Link
               href={routes.initiatives(workspace)}
-              className="shrink-0 rounded-4 text-text-tertiary outline-offset-2 hover:text-text-secondary"
+              className="shrink-0 rounded-xs text-text-tertiary outline-offset-2 hover:text-text-secondary"
             >
               Initiatives
             </Link>
-            <span aria-hidden className="shrink-0 px-6 text-text-tertiary">
+            <span aria-hidden className="shrink-0 px-1.5 text-text-tertiary">
               /
             </span>
             {parent && (
               <>
                 <Link
                   href={routes.initiative(workspace, parent.id)}
-                  className="min-w-0 max-w-200 truncate rounded-4 text-text-tertiary outline-offset-2 hover:text-text-secondary max-md:hidden"
+                  className="min-w-0 max-w-50 truncate rounded-xs text-text-tertiary outline-offset-2 hover:text-text-secondary max-md:hidden"
                 >
                   {parent.name}
                 </Link>
-                <span aria-hidden className="shrink-0 px-6 text-text-tertiary max-md:hidden">
+                <span aria-hidden className="shrink-0 px-1.5 text-text-tertiary max-md:hidden">
                   /
                 </span>
               </>
@@ -142,8 +142,8 @@ function Initiative({
         }
       />
       <ShellContent>
-        <div className="flex w-full max-w-960 flex-col gap-32 px-24 py-24 max-md:px-16">
-          <div className="flex flex-wrap items-center gap-16">
+        <div className="flex w-full max-w-240 flex-col gap-8 px-6 py-6 max-md:px-4">
+          <div className="flex flex-wrap items-center gap-4">
             {health ? (
               <HealthBadge health={health} />
             ) : (
@@ -163,7 +163,7 @@ function Initiative({
           <SubInitiatives workspace={workspace} initiativeId={id} rows={children} />
           <InitiativeProjects workspace={workspace} initiativeId={id} userId={userId} />
           {timeline.length > 0 && (
-            <div className="flex flex-col gap-8">
+            <div className="flex flex-col gap-2">
               <h2 className="text-section text-text-primary">Timeline</h2>
               <Timeline workspace={workspace} sections={[{ key: id, projects: timeline }]} />
             </div>
@@ -242,8 +242,8 @@ function SubInitiatives({
   const [creating, setCreating] = useState(false);
   const deepest = useQuery(`initiative-depth:${initiativeId}`, (query) => selectAtDeepest(query, initiativeId));
   return (
-    <section aria-labelledby="sub-initiatives-heading" className="flex flex-col gap-8">
-      <div className="flex items-center justify-between gap-8">
+    <section aria-labelledby="sub-initiatives-heading" className="flex flex-col gap-2">
+      <div className="flex items-center justify-between gap-2">
         <h2 id="sub-initiatives-heading" className="text-section text-text-primary">
           Sub-initiatives
         </h2>
@@ -267,12 +267,12 @@ function SubInitiatives({
           {rows.map((row) => (
             <li
               key={row.initiative.id}
-              className="flex items-center gap-12 border-border-default border-b py-6 text-body"
+              className="flex items-center gap-3 border-border-default border-b py-1.5 text-body"
             >
               <ProjectGlyph project={row.initiative} />
               <Link
                 href={routes.initiative(workspace, row.initiative.id)}
-                className="min-w-0 flex-1 truncate rounded-4 text-text-primary outline-offset-2 hover:underline"
+                className="min-w-0 flex-1 truncate rounded-xs text-text-primary outline-offset-2 hover:underline"
               >
                 {row.initiative.name}
               </Link>
@@ -352,12 +352,12 @@ function Properties({
   const parents = useQuery(`initiative-parents:${initiative.id}`, (query) => selectParentChoices(query, initiative.id));
 
   return (
-    <section aria-labelledby="initiative-properties-heading" className="flex flex-col gap-8">
+    <section aria-labelledby="initiative-properties-heading" className="flex flex-col gap-2">
       <h2 id="initiative-properties-heading" className="text-section text-text-primary">
         Properties
       </h2>
       {unavailable && <p className="text-small text-text-tertiary">{unavailable}</p>}
-      <div className="grid grid-cols-2 gap-12 max-md:grid-cols-1">
+      <div className="grid grid-cols-2 gap-3 max-md:grid-cols-1">
         <NameField value={initiative.name} disabled={disabled} save={(name) => set({ name })} />
         <Field label="Status">
           <Select

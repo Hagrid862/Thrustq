@@ -28,7 +28,6 @@ describe('Toast', () => {
     const onClick = vi.fn();
     render(<Toast text="WEB-43 created" action={{ label: 'Open', onClick }} />);
     const button = screen.getByRole('button', { name: 'Open' });
-    expect(button.classList.contains('h-button-sm')).toBe(true);
     await userEvent.setup().click(button);
     expect(onClick).toHaveBeenCalledTimes(1);
   });

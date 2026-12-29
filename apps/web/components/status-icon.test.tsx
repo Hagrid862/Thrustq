@@ -37,7 +37,7 @@ describe('StatusIcon', () => {
   });
 
   it('passes layout classes and native attributes through', () => {
-    render(<StatusIcon status="todo" className="mr-4" data-testid="icon" />);
-    expect(screen.getByTestId('icon').classList.contains('mr-4')).toBe(true);
+    render(<StatusIcon status="todo" className="mr-1" data-testid="icon" />);
+    expect(screen.getByTestId('icon').classList.contains('mr-1')).toBe(true);
   });
 });

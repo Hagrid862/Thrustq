@@ -33,7 +33,7 @@ export function NewDocumentButton({ workspace, places, variant = 'primary' }: Pr
       variant={variant}
       size="small"
       // Icon only at the right edge of a phone's header: its 44 px touch target must not stick out of the window.
-      className={variant === 'primary' ? 'max-md:mr-4' : undefined}
+      className={variant === 'primary' ? 'max-md:mr-1' : undefined}
       aria-disabled={canEdit ? undefined : true}
       onClick={onClick}
     >

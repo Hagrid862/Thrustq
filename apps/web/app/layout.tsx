@@ -2,7 +2,9 @@ import type { Metadata, Viewport } from 'next';
 import { cookies } from 'next/headers';
 import type { ReactNode } from 'react';
 import '@fontsource-variable/inter/opsz.css';
+import '@fontsource-variable/jetbrains-mono';
 import './globals.css';
+import { CSPProvider } from '@lurtia/lurt';
 import { ThemeSync } from '../components/theme-sync';
 import { ToastViewport } from '../components/toast-viewport';
 import { parseThemeChoice, THEME_COOKIE, themeColorMetas } from '../lib/theme';
@@ -36,10 +38,13 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
     // `ThemeSync` may change the attribute before React has hydrated a page kept from before the choice.
     <html lang="en" data-theme={theme === 'system' ? undefined : theme} suppressHydrationWarning>
       <body>
-        {children}
-        <ThemeSync />
-        {/* Once, at the root, always mounted: its live regions must exist before a toast arrives (components.md, toast). */}
-        <ToastViewport />
+        {/* Lurt's stylesheet has the rules a few components would add as `<style>`, which the policy blocks. */}
+        <CSPProvider disableStyleElements>
+          {children}
+          <ThemeSync />
+          {/* Once, at the root, always mounted: its live regions must exist before a toast arrives (components.md, toast). */}
+          <ToastViewport />
+        </CSPProvider>
       </body>
     </html>
   );

@@ -1,9 +1,19 @@
 // @vitest-environment jsdom
+import { Sidebar, SidebarNav } from '@lurtia/lurt';
 import { IconSearch, IconUserCircle } from '@tabler/icons-react';
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, render as renderIn, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import type { ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { SidebarItem } from './sidebar-item';
+import { description } from '../lib/testing/description';
+import { CurrentFavorite, currentItem, SidebarItem } from './sidebar-item';
+
+const render = (rows: ReactNode) =>
+  renderIn(
+    <Sidebar value={currentItem}>
+      <SidebarNav>{rows}</SidebarNav>
+    </Sidebar>,
+  );
 
 describe('SidebarItem', () => {
   afterEach(cleanup);
@@ -13,7 +23,6 @@ describe('SidebarItem', () => {
     const link = screen.getByRole('link', { name: 'My issues' });
     expect(link.getAttribute('href')).toBe('/acme/my-issues');
     expect(link.getAttribute('aria-current')).toBe('page');
-    expect(link.className).toContain('bg-surface-selected');
   });
 
   it('is not current when not selected', () => {
@@ -28,7 +37,7 @@ describe('SidebarItem', () => {
     expect(onClick).toHaveBeenCalledOnce();
   });
 
-  it('stays focusable but does nothing while unavailable, and says why in a tooltip', async () => {
+  it('stays focusable but does nothing while unavailable, and says why', async () => {
     const onClick = vi.fn();
     const user = userEvent.setup();
     render(<SidebarItem icon={IconSearch} label="Invite people" unavailable="Needs a connection" onClick={onClick} />);
@@ -37,21 +46,23 @@ describe('SidebarItem', () => {
     expect((button as HTMLButtonElement).disabled).toBe(false);
     await user.tab();
     expect(document.activeElement).toBe(button);
-    expect(await screen.findByRole('tooltip')).toHaveProperty('textContent', 'Needs a connection');
+    expect(description(button)).toBe('Needs a connection');
     await user.click(button);
     expect(onClick).not.toHaveBeenCalled();
   });
 
-  it('indents projects under their team', () => {
-    render(<SidebarItem label="Web" href="/acme/project/WEB" indent />);
-    expect(screen.getByRole('link').className).toContain('ml-16');
-  });
-
-  it('outlines the selected item 1 px inside and keeps the 2 px inset ring for focus', () => {
-    render(<SidebarItem label="Web" href="/acme/project/WEB" selected />);
-    const className = screen.getByRole('link').className;
-    expect(className).toContain('-outline-offset-1');
-    expect(className).not.toMatch(/(^|\s)-outline-offset-2/);
-    expect(className).toContain('focus-visible:-outline-offset-2');
+  it('leaves the pill to the favorite of the same page, and marks both as current', () => {
+    render(
+      <CurrentFavorite value="/acme/project/WEB">
+        <SidebarItem label="Web, favorite" href="/acme/project/WEB" selected favorite />
+        <SidebarItem label="Web" href="/acme/project/WEB" selected />
+      </CurrentFavorite>,
+    );
+    const [favorite, project] = screen.getAllByRole('link') as HTMLElement[];
+    expect(favorite?.getAttribute('aria-current')).toBe('page');
+    expect(project?.getAttribute('aria-current')).toBe('page');
+    expect(favorite?.closest('li')?.hasAttribute('data-active')).toBe(true);
+    expect(project?.closest('li')?.hasAttribute('data-active')).toBe(false);
+    expect(project?.className).toContain('text-accent');
   });
 });

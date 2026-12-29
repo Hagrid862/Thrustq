@@ -81,12 +81,12 @@ export function TemplatesView() {
         ) : groups.length === 0 && online ? (
           <EmptyState kind="templates" />
         ) : (
-          <div className="flex flex-col gap-16 p-8">
-            {!online && <p className="px-8 text-small text-text-tertiary">{needsConnection}</p>}
+          <div className="flex flex-col gap-4 p-2">
+            {!online && <p className="px-2 text-small text-text-tertiary">{needsConnection}</p>}
             {groups.length === 0 && <EmptyState kind="templates" />}
             {groups.map((group) => (
               <section key={group.teamId ?? ''} aria-label={group.name} className="flex flex-col">
-                <h2 className="flex min-h-44 items-center px-8 text-body-medium text-text-primary">{group.name}</h2>
+                <h2 className="flex min-h-11 items-center px-2 text-body-medium text-text-primary">{group.name}</h2>
                 <ul aria-label={`${group.name} templates`} className="flex flex-col">
                   {group.templates.map((template) => (
                     <TemplateRow
@@ -160,7 +160,7 @@ function TemplateRow({
   const actions = `Actions for ${template.name}`;
 
   return (
-    <li className="flex min-h-44 items-center gap-8 rounded-6 px-8 hover:bg-surface-hover">
+    <li className="flex min-h-11 items-center gap-2 rounded-lg px-2 hover:bg-surface-hover">
       <div className="flex min-w-0 flex-1 flex-col">
         <span className="truncate text-body text-text-primary">{template.name}</span>
         {summary && <span className="truncate text-small text-text-tertiary">{summary}</span>}
@@ -170,7 +170,7 @@ function TemplateRow({
           label={actions}
           align="end"
           items={items}
-          trigger={<IconButton icon={IconDots} label={actions} aria-haspopup="menu" className="max-md:size-44" />}
+          trigger={<IconButton icon={IconDots} label={actions} aria-haspopup="menu" className="max-md:size-11" />}
         />
       )}
     </li>

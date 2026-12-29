@@ -13,7 +13,7 @@ import { useKeptForm } from '../lib/use-kept-form';
 import { Button } from './button';
 import { Checkbox } from './checkbox';
 import { Field } from './field';
-import { levelThree, modalMotion, scrimClass } from './overlay';
+import { modalSurface, scrimClass } from './overlay';
 import { SegmentedControl } from './segmented-control';
 import { Select } from './select';
 import { TextInput } from './text-input';
@@ -130,9 +130,8 @@ export function CreateProjectDialog({ open, onOpenChange, teamId, onCreated, ret
           aria-modal="true"
           finalFocus={returnFocus}
           className={cx(
-            levelThree,
-            modalMotion,
-            'fixed top-1/2 left-1/2 z-50 max-h-[calc(100dvh-var(--space-32))] w-400 max-w-[calc(100vw-var(--space-16))] -translate-1/2 overflow-y-auto rounded-12 p-24',
+            modalSurface,
+            'fixed top-1/2 left-1/2 z-modal max-h-[calc(100dvh-var(--space-32))] w-100 max-w-[calc(100vw-var(--space-16))] -translate-1/2 overflow-y-auto rounded-xl p-6',
           )}
         >
           <CreateProjectForm
@@ -307,10 +306,10 @@ function CreateProjectForm({
   return (
     <form noValidate onSubmit={submit} aria-busy={pending} className="flex flex-col">
       <Dialog.Title className="text-section text-text-primary">Create project</Dialog.Title>
-      <Dialog.Description className="mt-8 text-reading text-text-secondary">
+      <Dialog.Description className="mt-2 text-reading text-text-secondary">
         A project holds issues. It belongs to one team.
       </Dialog.Description>
-      <div className="mt-16 flex flex-col gap-16">
+      <div className="mt-4 flex flex-col gap-4">
         <Field label="Team" disabled={pending}>
           <TeamSelect
             teams={teams}
@@ -348,7 +347,7 @@ function CreateProjectForm({
                     <button
                       type="button"
                       onClick={() => applySuggestion(errors.suggestion as string)}
-                      className="rounded-4 text-accent-text underline outline-offset-2 focus-visible:outline-2 focus-visible:outline-accent-focus focus-visible:outline-solid"
+                      className="rounded-xs text-accent-text underline outline-offset-2 focus-visible:outline-2 focus-visible:outline-accent-focus focus-visible:outline-solid"
                     >
                       Use {errors.suggestion}
                     </button>
@@ -375,8 +374,8 @@ function CreateProjectForm({
             readOnly={pending}
           />
         </Field>
-        <fieldset disabled={pending} className="flex min-w-0 flex-col gap-6">
-          <legend className="mb-6 text-small-medium text-text-secondary">Access</legend>
+        <fieldset disabled={pending} className="flex min-w-0 flex-col gap-1.5">
+          <legend className="mb-1.5 text-small-medium text-text-secondary">Access</legend>
           <SegmentedControl
             label="Access"
             options={ACCESS_OPTIONS}
@@ -405,7 +404,7 @@ function CreateProjectForm({
           />
         )}
       </div>
-      <div className="mt-24 flex items-center justify-end gap-8">
+      <div className="mt-6 flex items-center justify-end gap-2">
         {note && (
           <p id={noteId} role={lostConnection ? 'status' : undefined} className="mr-auto text-small text-text-tertiary">
             {note}
@@ -433,7 +432,7 @@ function CreateProjectForm({
         </Button>
       </div>
       {/* Always in the page, so a screen reader announces the message as it appears. */}
-      <p role="alert" className="mt-8 text-small text-danger-text empty:hidden">
+      <p role="alert" className="mt-2 text-small text-danger-text empty:hidden">
         {errors.form}
       </p>
     </form>
@@ -465,10 +464,10 @@ function MembersField({
   const outside = self !== null && !members.some((user) => user.id === self);
   const count = picked.size + (self !== null && !outside && !picked.has(self) ? 1 : 0);
   return (
-    <fieldset disabled={disabled} aria-describedby={describedBy} className="flex min-w-0 flex-col gap-6">
-      <legend className="mb-6 text-small-medium text-text-secondary">Members</legend>
+    <fieldset disabled={disabled} aria-describedby={describedBy} className="flex min-w-0 flex-col gap-1.5">
+      <legend className="mb-1.5 text-small-medium text-text-secondary">Members</legend>
       {members.length > 0 && (
-        <ul className="flex max-h-160 flex-col gap-8 overflow-y-auto rounded-6 border border-border-default p-8">
+        <ul className="flex max-h-40 flex-col gap-2 overflow-y-auto rounded-md border border-border-default p-2">
           {members.map((user) => (
             <li key={user.id}>
               <Checkbox

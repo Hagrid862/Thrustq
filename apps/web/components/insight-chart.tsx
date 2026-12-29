@@ -21,7 +21,7 @@ type Behind = { slice: string | null; segments: readonly string[] | null; headin
 type Show = (behind: Behind) => void;
 
 /** A figure or a name that opens the issues behind it. */
-const openable = 'cursor-pointer rounded-4 underline-offset-2 hover:underline';
+const openable = 'cursor-pointer rounded-xs underline-offset-2 hover:underline';
 
 /** At least a sliver for a value above zero, so a small group still shows. */
 const share = (value: number, top: number) => (value > 0 ? `${Math.max(1, (value / top) * 100)}%` : '0%');
@@ -29,13 +29,10 @@ const share = (value: number, top: number) => (value > 0 ? `${Math.max(1, (value
 function Legend({ series }: { series: readonly Series[] }) {
   if (series.length === 0) return null;
   return (
-    <ul
-      aria-label="Legend"
-      className="m-0 flex list-none flex-wrap gap-x-16 gap-y-4 p-0 text-small text-text-secondary"
-    >
+    <ul aria-label="Legend" className="m-0 flex list-none flex-wrap gap-x-4 gap-y-1 p-0 text-small text-text-secondary">
       {series.map((each) => (
-        <li key={each.key} className="flex items-center gap-6">
-          <span aria-hidden className={cx('size-8 shrink-0 rounded-full', each.color)} />
+        <li key={each.key} className="flex items-center gap-1.5">
+          <span aria-hidden className={cx('size-2 shrink-0 rounded-full', each.color)} />
           {each.name}
         </li>
       ))}
@@ -55,32 +52,32 @@ type BarProps = {
 function Bar({ name, parts, top, value, onShow }: BarProps) {
   return (
     <>
-      <span className="w-160 shrink-0 truncate text-text-secondary max-md:w-96" title={name}>
+      <span className="w-40 shrink-0 truncate text-text-secondary max-md:w-24" title={name}>
         <button
           type="button"
           aria-label={`Show the issues of ${name}`}
-          className={cx(openable, 'max-w-full truncate max-md:min-h-44')}
+          className={cx(openable, 'max-w-full truncate max-md:min-h-11')}
           onClick={() => onShow()}
         >
           {name}
         </button>
       </span>
       {/* The pointer's way to one piece; the keyboard has the name above and the cells of "Show numbers". */}
-      <span aria-hidden className="flex h-12 min-w-0 flex-1 gap-2">
+      <span aria-hidden className="flex h-3 min-w-0 flex-1 gap-0.5">
         {parts.map((part) => (
           // biome-ignore lint/a11y/noStaticElementInteractions: hidden from assistive technology, see above
           // biome-ignore lint/a11y/useKeyWithClickEvents: the same
           <span
             key={part.key}
             data-part={part.key}
-            className={cx('h-full min-w-0 cursor-pointer last:rounded-r-4', part.color)}
+            className={cx('h-full min-w-0 cursor-pointer last:rounded-r-xs', part.color)}
             style={{ width: share(part.size, top) }}
             title={`${name}, ${part.name}: ${part.value}`}
             onClick={() => onShow(part)}
           />
         ))}
       </span>
-      <span className="w-64 shrink-0 text-right text-text-primary tabular-nums">{value}</span>
+      <span className="w-16 shrink-0 text-right text-text-primary tabular-nums">{value}</span>
     </>
   );
 }
@@ -101,10 +98,10 @@ function Bars({ result, onShow }: { result: BarsResult; onShow: Show }) {
   ];
 
   return (
-    <ul aria-label="Bars" className="m-0 flex list-none flex-col gap-6 p-0 text-small">
+    <ul aria-label="Bars" className="m-0 flex list-none flex-col gap-1.5 p-0 text-small">
       {rows.map((row) => (
-        <li key={row.key} className="flex flex-col gap-4">
-          <div className={cx('flex min-h-20 items-center gap-12', grouped && 'pt-8 text-small-medium')}>
+        <li key={row.key} className="flex flex-col gap-1">
+          <div className={cx('flex min-h-5 items-center gap-3', grouped && 'pt-2 text-small-medium')}>
             <Bar
               name={row.name}
               parts={grouped ? plain('all', row.name, row.value) : partsOf(row, series)}
@@ -120,9 +117,9 @@ function Bars({ result, onShow }: { result: BarsResult; onShow: Show }) {
             />
           </div>
           {grouped && (
-            <ul aria-label={row.name} className="m-0 flex list-none flex-col gap-4 p-0 pl-12">
+            <ul aria-label={row.name} className="m-0 flex list-none flex-col gap-1 p-0 pl-3">
               {row.cells.map((cell: Cell) => (
-                <li key={cell.key} className="flex min-h-20 items-center gap-12">
+                <li key={cell.key} className="flex min-h-5 items-center gap-3">
                   <Bar
                     name={cell.name}
                     parts={plain(cell.key, cell.name, cell.value, 'bg-label-purple')}
@@ -148,20 +145,20 @@ function Columns({ result, onShow }: { result: BarsResult; onShow: Show }) {
   const top = Math.max(1, ...rows.map((row) => row.value));
   const ticks = [...new Set([0, Math.floor((rows.length - 1) / 2), rows.length - 1])];
   return (
-    <div className="flex gap-8">
-      <div aria-hidden className="flex h-160 flex-col justify-between text-small text-text-tertiary tabular-nums">
+    <div className="flex gap-2">
+      <div aria-hidden className="flex h-40 flex-col justify-between text-small text-text-tertiary tabular-nums">
         <span>{top}</span>
         <span>0</span>
       </div>
-      <div className="flex min-w-0 flex-1 flex-col gap-4">
+      <div className="flex min-w-0 flex-1 flex-col gap-1">
         <ul
           aria-label="Columns"
-          className="m-0 flex h-160 list-none items-stretch gap-2 border-border-default border-b p-0"
+          className="m-0 flex h-40 list-none items-stretch gap-0.5 border-border-default border-b p-0"
         >
           {rows.map((row) => (
             <li
               key={row.key}
-              className="relative flex min-w-0 flex-1 flex-col-reverse gap-2"
+              className="relative flex min-w-0 flex-1 flex-col-reverse gap-0.5"
               title={`${row.name}: ${formatValue(row.value, unit)}`}
             >
               <span className="sr-only">
@@ -170,7 +167,7 @@ function Columns({ result, onShow }: { result: BarsResult; onShow: Show }) {
               <button
                 type="button"
                 aria-label={`Show the issues of ${row.name}`}
-                className="absolute inset-0 cursor-pointer rounded-4"
+                className="absolute inset-0 cursor-pointer rounded-xs"
                 onClick={() => onShow({ slice: row.key, segments: null, heading: row.name })}
               />
               {partsOf(row, series).map((part) => (
@@ -178,7 +175,7 @@ function Columns({ result, onShow }: { result: BarsResult; onShow: Show }) {
                   key={part.key}
                   aria-hidden
                   data-part={part.key}
-                  className={cx('relative w-full shrink-0 cursor-pointer last:rounded-t-4', part.color)}
+                  className={cx('relative w-full shrink-0 cursor-pointer last:rounded-t-xs', part.color)}
                   style={{ height: share(part.size, top) }}
                   onClick={() =>
                     onShow({
@@ -192,7 +189,7 @@ function Columns({ result, onShow }: { result: BarsResult; onShow: Show }) {
             </li>
           ))}
         </ul>
-        <div aria-hidden className="flex justify-between gap-8 text-small text-text-tertiary">
+        <div aria-hidden className="flex justify-between gap-2 text-small text-text-tertiary">
           {ticks.map((at) => (
             <span key={at}>{rows[at]?.name}</span>
           ))}
@@ -212,9 +209,9 @@ function Numbers({ result, slice, caption, onShow }: NumbersProps) {
   const [open, setOpen] = useState(false);
   return (
     <details className="text-small" onToggle={(event) => setOpen(event.currentTarget.open)}>
-      <summary className="min-h-24 cursor-pointer rounded-4 text-text-secondary max-md:min-h-44">Show numbers</summary>
+      <summary className="min-h-6 cursor-pointer rounded-xs text-text-secondary max-md:min-h-11">Show numbers</summary>
       {open && (
-        <div className="relative max-h-320 overflow-auto">
+        <div className="relative max-h-80 overflow-auto">
           <table className="w-full border-collapse text-left">
             <caption className="sr-only">{caption}</caption>
             <thead>
@@ -223,7 +220,7 @@ function Numbers({ result, slice, caption, onShow }: NumbersProps) {
                   (heading, at) => (
                     // Two people can share a name, so the place is the key.
                     // biome-ignore lint/suspicious/noArrayIndexKey: the columns are built anew each time
-                    <th key={at} scope="col" className="py-4 pr-12 font-normal">
+                    <th key={at} scope="col" className="py-1 pr-3 font-normal">
                       {heading}
                     </th>
                   ),
@@ -233,15 +230,15 @@ function Numbers({ result, slice, caption, onShow }: NumbersProps) {
             <tbody>
               {rows.map((row) => (
                 <tr key={row.key} className="border-border-default border-t">
-                  <th scope="row" className="py-4 pr-12 font-normal text-text-primary">
+                  <th scope="row" className="py-1 pr-3 font-normal text-text-primary">
                     {row.name}
                   </th>
-                  <td className="py-4 pr-12 tabular-nums">{row.issues}</td>
-                  {value && <td className="py-4 pr-12 tabular-nums">{formatValue(row.value, unit)}</td>}
+                  <td className="py-1 pr-3 tabular-nums">{row.issues}</td>
+                  {value && <td className="py-1 pr-3 tabular-nums">{formatValue(row.value, unit)}</td>}
                   {segments.map(({ key, name }) => {
                     const cell = row.cells.find((each) => each.key === key);
                     return (
-                      <td key={key} className="py-4 pr-12 tabular-nums">
+                      <td key={key} className="py-1 pr-3 tabular-nums">
                         {cell ? (
                           <button
                             type="button"
@@ -286,7 +283,7 @@ function Figures({ result }: { result: Pick<BarsResult, 'stats' | 'unit' | 'issu
         ]
       : [['Issues', String(issues)]];
   return (
-    <dl className="m-0 flex flex-wrap gap-x-32 gap-y-8">
+    <dl className="m-0 flex flex-wrap gap-x-8 gap-y-2">
       {figures.map(([label, figure]) => (
         <div key={label} className="flex flex-col">
           <dt className="text-small text-text-tertiary">{label}</dt>
@@ -335,7 +332,7 @@ export function InsightChart({ result, workspace, slice, title }: Props) {
   }
   if (result.issues === 0) {
     return (
-      <div className="flex flex-col gap-4">
+      <div className="flex flex-col gap-1">
         <p className="m-0 text-body text-text-tertiary">No issues to show.</p>
         <Notes notes={result.notes} />
       </div>
@@ -343,7 +340,7 @@ export function InsightChart({ result, workspace, slice, title }: Props) {
   }
   if (result.kind === 'scatter') {
     return (
-      <div className="flex flex-col gap-16">
+      <div className="flex flex-col gap-4">
         <Figures result={result} />
         <Legend series={result.series} />
         <LazyInsightScatter result={result} workspace={workspace} />
@@ -352,7 +349,7 @@ export function InsightChart({ result, workspace, slice, title }: Props) {
     );
   }
   return (
-    <div className="flex flex-col gap-16">
+    <div className="flex flex-col gap-4">
       <Figures result={result} />
       <Legend series={result.series} />
       {result.kind === 'columns' ? (

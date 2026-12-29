@@ -11,6 +11,7 @@ import { ANA, BEN, WEBSITE } from '../lib/store/sidebar-fixture';
 import type { Store } from '../lib/store/store';
 import type { SyncEngine } from '../lib/sync';
 import { SyncEngineProvider, SyncIdentityProvider } from '../lib/sync/provider';
+import { description } from '../lib/testing/description';
 import { toast } from '../lib/toast';
 import { fakeEngine, IDLE, OFFLINE } from './issue-picker-testing';
 import { IssueView } from './issue-view';
@@ -581,7 +582,7 @@ describe('IssueView', () => {
       await user.click(screen.getByRole('button', { name: 'More' }));
       const item = await screen.findByRole('menuitem', { name: 'Move to project' });
       expect(item.getAttribute('aria-disabled')).toBe('true');
-      expect(item.getAttribute('aria-description')).toBe('Needs a connection');
+      expect(description(item)).toBe('Needs a connection');
       expect(mutate).not.toHaveBeenCalled();
     });
   });

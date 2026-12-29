@@ -37,12 +37,12 @@ export function ProjectUpdateComments({
   const { unavailable } = useConnectionGuard();
   const [writing, setWriting] = useState(false);
   return (
-    <div className="flex flex-col gap-8">
+    <div className="flex flex-col gap-2">
       <UpdateReactions updateId={updateId} commentId={null} readOnly={readOnly} />
       {comments.length > 0 && (
         <ul
           aria-label={`Comments on the update by ${authorName}`}
-          className="flex flex-col gap-12 border-border-default border-t pt-12"
+          className="flex flex-col gap-3 border-border-default border-t pt-3"
         >
           {comments.map((id) => (
             <CommentRow key={id} commentId={id} readOnly={readOnly} manages={manages} />
@@ -123,8 +123,8 @@ function CommentEntry({ comment, readOnly, manages }: Rights & { comment: SyncRo
   };
 
   return (
-    <li className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-center gap-8">
+    <li className="flex flex-col gap-1">
+      <div className="flex flex-wrap items-center gap-2">
         <Avatar aria-hidden name={name} userId={comment.author_id} size={16} />
         <span className="text-body-medium text-text-primary">{name}</span>
         <time
@@ -238,7 +238,7 @@ function CommentForm({
   };
 
   return (
-    <div className="flex flex-col gap-8">
+    <div className="flex flex-col gap-2">
       <MarkdownEditor
         aria-label="Comment"
         // The form opens from a button that leaves with it: the field takes the focus, as a reply to a comment does.
@@ -248,7 +248,7 @@ function CommentForm({
         onChange={setBody}
         onSubmit={() => void submit()}
       />
-      <div className="flex items-center gap-8">
+      <div className="flex items-center gap-2">
         <Button size="small" aria-disabled={unavailable || empty ? true : undefined} onClick={() => void submit()}>
           {submitLabel}
         </Button>

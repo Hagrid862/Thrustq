@@ -32,7 +32,7 @@ import { useNeedsConnectionText } from '../lib/sync/use-needs-connection-text';
 import { toast } from '../lib/toast';
 import { Button } from './button';
 import { Field } from './field';
-import { levelThree, modalMotion, scrimClass } from './overlay';
+import { modalSurface, scrimClass } from './overlay';
 import { SegmentedControl } from './segmented-control';
 import { TextInput } from './text-input';
 import { Textarea } from './textarea';
@@ -77,9 +77,8 @@ export function InviteDialog({ open, onOpenChange, scope, returnFocus }: Props) 
           aria-modal="true"
           finalFocus={returnFocus}
           className={cx(
-            levelThree,
-            modalMotion,
-            'fixed top-1/2 left-1/2 z-50 max-h-[calc(100dvh-var(--space-16))] w-400 max-w-[calc(100vw-var(--space-16))] -translate-1/2 overflow-y-auto rounded-12 p-24',
+            modalSurface,
+            'fixed top-1/2 left-1/2 z-modal max-h-[calc(100dvh-var(--space-16))] w-100 max-w-[calc(100vw-var(--space-16))] -translate-1/2 overflow-y-auto rounded-xl p-6',
           )}
         >
           <InviteForm scope={scope} locked={locked} onClose={() => onOpenChange(false)} />
@@ -257,10 +256,10 @@ function InviteForm({
   return (
     <form noValidate onSubmit={submit} aria-busy={busy || undefined} className="flex flex-col">
       <Dialog.Title className="text-section text-text-primary">{inviteTitle(scope, workspaceName)}</Dialog.Title>
-      <Dialog.Description className="mt-8 text-reading text-text-secondary">
+      <Dialog.Description className="mt-2 text-reading text-text-secondary">
         {scopeExplanation(scope, workspaceName, role)} {EXPIRY_TEXT}
       </Dialog.Description>
-      <div className="mt-16 flex flex-col gap-16">
+      <div className="mt-4 flex flex-col gap-4">
         <Field
           label="Email addresses"
           hint="Separate addresses with commas, spaces or new lines."
@@ -290,7 +289,7 @@ function InviteForm({
             autoFocus
           />
         </Field>
-        <div className="flex flex-col gap-6">
+        <div className="flex flex-col gap-1.5">
           <span className="text-small-medium text-text-secondary">Workspace role</span>
           <SegmentedControl
             label="Workspace role"
@@ -317,8 +316,8 @@ function InviteForm({
             ))}
           </p>
         )}
-        <div className="flex flex-col gap-8 border-t border-border-default pt-16">
-          <div className="flex items-center justify-between gap-12">
+        <div className="flex flex-col gap-2 border-t border-border-default pt-4">
+          <div className="flex items-center justify-between gap-3">
             <p className="min-w-0 text-small text-text-secondary">No address yet? Share a link instead.</p>
             <Button
               icon={IconLink}
@@ -351,7 +350,7 @@ function InviteForm({
           )}
         </div>
       </div>
-      <div className="mt-24 flex items-center justify-end gap-8">
+      <div className="mt-6 flex items-center justify-end gap-2">
         {note && (
           <p id={noteId} role={lostConnection ? 'status' : undefined} className="mr-auto text-small text-text-tertiary">
             {note}

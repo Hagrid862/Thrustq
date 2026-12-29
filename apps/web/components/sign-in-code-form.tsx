@@ -70,7 +70,7 @@ export function SignInCodeForm({
   }
 
   return (
-    <form noValidate onSubmit={submit} aria-busy={pending} className="flex flex-col gap-16">
+    <form noValidate onSubmit={submit} aria-busy={pending} className="flex flex-col gap-4">
       <Field label="Sign-in code" error={fieldError}>
         <TextInput
           ref={input}
@@ -85,10 +85,10 @@ export function SignInCodeForm({
           readOnly={pending}
           autoFocus={autoFocus}
           aria-describedby={describedBy}
-          className="max-lg:h-44 [&_input]:tabular-nums"
+          className="max-lg:h-11 [&_input]:tabular-nums"
         />
       </Field>
-      <Button type="submit" variant="primary" aria-disabled={pending} className="w-full max-lg:h-44">
+      <Button type="submit" variant="primary" aria-disabled={pending} className="w-full max-lg:h-11">
         {pending ? 'Signing in…' : 'Sign in'}
       </Button>
       {/* Always in the page, so a screen reader announces the message as it appears. */}

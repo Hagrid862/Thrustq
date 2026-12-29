@@ -90,7 +90,7 @@ export function IssueProperties({ issue, workspace, className }: Props) {
       <h2 id="issue-properties-heading" className="sr-only">
         Properties
       </h2>
-      <dl className="flex flex-col gap-2">
+      <dl className="flex flex-col gap-0.5">
         <Row name="Status">
           <StatusPicker
             issueId={issue.id}
@@ -138,7 +138,7 @@ export function IssueProperties({ issue, workspace, className }: Props) {
         <DueDate issueId={issue.id} value={issue.due_date} />
         {issue.sla_breaches_at && (
           <Row name="SLA">
-            <span className="flex h-menu-item items-center px-8 max-md:h-44">
+            <span className="flex h-menu-item items-center px-2 max-md:h-11">
               <SlaBadge times={issue} />
             </span>
           </Row>
@@ -149,8 +149,8 @@ export function IssueProperties({ issue, workspace, className }: Props) {
   );
 }
 
-const rowClass = 'flex min-h-menu-item items-center gap-8 max-md:min-h-44';
-const nameClass = 'w-88 shrink-0 pl-8 text-small-medium text-text-tertiary';
+const rowClass = 'flex min-h-menu-item items-center gap-2 max-md:min-h-11';
+const nameClass = 'w-22 shrink-0 pl-2 text-small-medium text-text-tertiary';
 
 function Row({ name, children }: { name: string; children: ReactNode }) {
   return (
@@ -162,7 +162,7 @@ function Row({ name, children }: { name: string; children: ReactNode }) {
 }
 
 const valueClass =
-  'flex h-menu-item w-full min-w-0 items-center gap-8 rounded-6 max-md:h-44 px-8 text-left text-body -outline-offset-2 transition-colors duration-(--motion-hover-out) ease-(--motion-hover-easing) hover:bg-surface-hover hover:duration-(--motion-hover-in) aria-expanded:bg-surface-selected disabled:text-text-disabled';
+  'flex h-menu-item w-full min-w-0 items-center gap-2 rounded-lg max-md:h-11 px-2 text-left text-body -outline-offset-2 transition-colors duration-(--motion-hover-out) ease-(--motion-hover-easing) hover:bg-surface-hover hover:duration-(--motion-hover-in) aria-expanded:bg-surface-selected disabled:text-text-disabled';
 
 type ValueButtonProps = {
   name: string;
@@ -213,7 +213,7 @@ function LabelsButton({ issueId, ...rest }: { issueId: string }) {
       {labels.length === 0 ? (
         'No labels'
       ) : (
-        <span className="flex flex-wrap gap-4 py-4">
+        <span className="flex flex-wrap gap-1 py-1">
           {/* The space keeps the names apart in the text: "Bug UI", not "BugUI", which the button's name has (WCAG 2.5.3). */}
           {labels.map((label) => (
             <Fragment key={label.id}>
@@ -310,7 +310,7 @@ function CreatedBy({ creatorId }: { creatorId: string }) {
   return (
     <div className={rowClass}>
       <dt className={nameClass}>Created by</dt>
-      <dd className="flex min-w-0 flex-1 items-center gap-8 px-8 text-body text-text-secondary">
+      <dd className="flex min-w-0 flex-1 items-center gap-2 px-2 text-body text-text-secondary">
         <Avatar name={name} userId={creatorId} size={14} />
         <span className="truncate">{name}</span>
       </dd>
@@ -374,7 +374,7 @@ function DueDate({ issueId, value }: { issueId: string; value: string | null }) 
 
   return (
     <Row name="Due date">
-      <span className="flex items-center gap-8 px-8">
+      <span className="flex items-center gap-2 px-2">
         <Icon as={IconCalendar} className="shrink-0 text-text-secondary" />
         <input
           ref={input}
@@ -397,7 +397,7 @@ function DueDate({ issueId, value }: { issueId: string; value: string | null }) 
           }}
           onChange={(event) => change(event.currentTarget.value)}
           className={cx(
-            'h-menu-item min-w-0 flex-1 rounded-6 bg-transparent max-md:h-44 text-body -outline-offset-2 hover:bg-surface-hover disabled:text-text-disabled',
+            'h-menu-item min-w-0 flex-1 rounded-lg bg-transparent max-md:h-11 text-body -outline-offset-2 hover:bg-surface-hover disabled:text-text-disabled',
             draft ? 'text-text-primary' : 'text-text-tertiary',
           )}
         />

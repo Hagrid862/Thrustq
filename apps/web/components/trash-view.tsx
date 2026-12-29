@@ -162,8 +162,8 @@ export function TrashView({ workspace }: { workspace: string }) {
         ) : trash.items.length === 0 ? (
           <EmptyState kind="trash" />
         ) : (
-          <div className="flex flex-col gap-8 p-8">
-            <div className="flex min-h-row flex-wrap items-center gap-8 px-16">
+          <div className="flex flex-col gap-2 p-2">
+            <div className="flex min-h-row flex-wrap items-center gap-2 px-4">
               <Checkbox
                 className="mr-auto"
                 label={chosen.length === 0 ? 'Select all' : `${chosen.length} selected`}
@@ -205,7 +205,7 @@ export function TrashView({ workspace }: { workspace: string }) {
                     <input
                       type="checkbox"
                       aria-label={`Select ${issue.key}`}
-                      className="size-16 accent-accent-button"
+                      className="size-4 accent-accent-button"
                       checked={marked.has(issue.id)}
                       onChange={(event) => {
                         const { checked } = event.target;

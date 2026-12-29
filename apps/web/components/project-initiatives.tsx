@@ -48,7 +48,7 @@ export function ProjectInitiatives({
 
   if (joined.length === 0 && (readOnly || others.length === 0)) return null;
   return (
-    <section aria-labelledby="project-initiatives-heading" className="flex flex-col gap-8">
+    <section aria-labelledby="project-initiatives-heading" className="flex flex-col gap-2">
       <h2 id="project-initiatives-heading" className="text-section text-text-primary">
         Initiatives
       </h2>
@@ -57,12 +57,12 @@ export function ProjectInitiatives({
       ) : (
         <ul aria-label="Initiatives of the project" className="flex flex-col">
           {joined.map((initiative) => (
-            <li key={initiative.id} className="flex items-center gap-12 border-border-default border-b py-8">
-              <span className="flex min-w-0 flex-1 items-center gap-8">
+            <li key={initiative.id} className="flex items-center gap-3 border-border-default border-b py-2">
+              <span className="flex min-w-0 flex-1 items-center gap-2">
                 <ProjectGlyph project={initiative} />
                 <Link
                   href={routes.initiative(workspace, initiative.id)}
-                  className="truncate rounded-4 text-body text-text-primary outline-offset-2 hover:underline"
+                  className="truncate rounded-xs text-body text-text-primary outline-offset-2 hover:underline"
                 >
                   {initiative.name}
                 </Link>
@@ -83,8 +83,8 @@ export function ProjectInitiatives({
         </ul>
       )}
       {!readOnly && others.length > 0 && (
-        <div className="flex flex-wrap items-end gap-8">
-          <Field label="Add to an initiative" className="w-240">
+        <div className="flex flex-wrap items-end gap-2">
+          <Field label="Add to an initiative" className="w-60">
             <Select value={initiativeId} onChange={(event) => setChosen(event.target.value)}>
               <option value="">Choose an initiative</option>
               {others.map((initiative) => (

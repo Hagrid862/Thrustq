@@ -267,7 +267,7 @@ function ProjectSettingsPage({ workspaceId, project }: { workspaceId: string; pr
           message={renameProjectMessage}
           renamedToast="Project renamed"
         />
-        <div className="w-480 max-w-full px-24 pb-24">
+        <div className="w-120 max-w-full px-6 pb-6">
           <Field
             label="Prefix"
             hint={`Starts every issue ID, like ${project.prefix}-1. It can't be changed after the project is created.`}
@@ -276,19 +276,19 @@ function ProjectSettingsPage({ workspaceId, project }: { workspaceId: string; pr
           </Field>
         </div>
 
-        <section aria-labelledby="project-access-heading" className="flex flex-col gap-8 px-24 pb-24">
-          <div className="flex h-44 items-center justify-between gap-12 border-border-default border-t pt-16">
+        <section aria-labelledby="project-access-heading" className="flex flex-col gap-2 px-6 pb-6">
+          <div className="flex h-11 items-center justify-between gap-3 border-border-default border-t pt-4">
             <h2 id="project-access-heading" className="text-section text-text-primary">
               Access
             </h2>
           </div>
           {triage ? (
-            <p className="px-12 text-body text-text-secondary">
+            <p className="px-3 text-body text-text-secondary">
               The Triage project is always public. Everyone in {teamName} can see it.
             </p>
           ) : (
-            <div className="flex flex-col gap-8 px-12">
-              <div ref={accessGroup} className="flex items-center gap-12">
+            <div className="flex flex-col gap-2 px-3">
+              <div ref={accessGroup} className="flex items-center gap-3">
                 <fieldset disabled={unavailable !== null} className="min-w-0">
                   <SegmentedControl
                     label="Access"
@@ -315,8 +315,8 @@ function ProjectSettingsPage({ workspaceId, project }: { workspaceId: string; pr
         </section>
 
         {isPrivate && !triage && (
-          <section aria-labelledby="project-members-heading" className="flex flex-col gap-8 px-24 pb-24">
-            <div className="flex h-44 items-center justify-between gap-12 border-border-default border-t pt-16">
+          <section aria-labelledby="project-members-heading" className="flex flex-col gap-2 px-6 pb-6">
+            <div className="flex h-11 items-center justify-between gap-3 border-border-default border-t pt-4">
               <h2
                 ref={rows.headingRef}
                 tabIndex={-1}
@@ -327,15 +327,15 @@ function ProjectSettingsPage({ workspaceId, project }: { workspaceId: string; pr
               </h2>
               <AddMemberButton people={addable} unavailable={unavailable} onAdd={(userId) => void add(userId)} />
             </div>
-            <p className="px-12 text-small text-text-tertiary">Owners see every project without being listed.</p>
+            <p className="px-3 text-small text-text-tertiary">Owners see every project without being listed.</p>
             {members.length === 0 ? (
-              <p className="px-12 text-body text-text-tertiary">No one is listed. Only owners see this project.</p>
+              <p className="px-3 text-body text-text-tertiary">No one is listed. Only owners see this project.</p>
             ) : (
               <ul
                 aria-label="Project members"
                 onFocus={rows.onFocus}
                 onBlur={rows.onBlur}
-                className="-mx-12 flex flex-col"
+                className="-mx-3 flex flex-col"
               >
                 {members.map((user) => (
                   <SettingsMemberRow
@@ -360,24 +360,24 @@ function ProjectSettingsPage({ workspaceId, project }: { workspaceId: string; pr
           </section>
         )}
         {!isPrivate && !triage && (
-          <p className="px-36 pb-24 text-small text-text-tertiary">
+          <p className="px-9 pb-6 text-small text-text-tertiary">
             A public project has no member list. To take someone off it, remove them from the team or make the project
             private.
           </p>
         )}
 
-        <section aria-labelledby="project-archive-heading" className="flex flex-col gap-8 px-24 pb-24">
-          <div className="flex h-44 items-center justify-between gap-12 border-border-default border-t pt-16">
+        <section aria-labelledby="project-archive-heading" className="flex flex-col gap-2 px-6 pb-6">
+          <div className="flex h-11 items-center justify-between gap-3 border-border-default border-t pt-4">
             <h2 id="project-archive-heading" className="text-section text-text-primary">
               Archive
             </h2>
           </div>
           {archived ? (
-            <div className="flex flex-col items-start gap-8 px-12">
+            <div className="flex flex-col items-start gap-2 px-3">
               <p className="text-body text-text-secondary">
                 This project is archived. It is hidden from navigation and read-only. Its issues keep their status.
               </p>
-              <div className="flex items-center gap-12">
+              <div className="flex items-center gap-3">
                 <Button aria-disabled={unavailable !== null ? true : undefined} onClick={() => void unarchive()}>
                   Unarchive project
                 </Button>
@@ -389,10 +389,10 @@ function ProjectSettingsPage({ workspaceId, project }: { workspaceId: string; pr
               </div>
             </div>
           ) : triage ? (
-            <p className="px-12 text-body text-text-secondary">The Triage project can’t be archived.</p>
+            <p className="px-3 text-body text-text-secondary">The Triage project can’t be archived.</p>
           ) : (
-            <div className="flex flex-col items-start gap-8 px-12">
-              <div className="flex items-center gap-12">
+            <div className="flex flex-col items-start gap-2 px-3">
+              <div className="flex items-center gap-3">
                 <Button
                   ref={archiveButton}
                   aria-disabled={unavailable !== null ? true : undefined}

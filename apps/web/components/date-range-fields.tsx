@@ -46,8 +46,8 @@ export function DateRangeFields({ name, value, onChange }: Props) {
   };
 
   const field = (label: string, text: string, onText: (next: string) => void) => (
-    <label className="flex h-30 items-center gap-8 px-8 text-body text-text-secondary max-md:h-44">
-      <span className="w-32 shrink-0">{label}</span>
+    <label className="flex h-7.5 items-center gap-2 px-2 text-body text-text-secondary max-md:h-11">
+      <span className="w-8 shrink-0">{label}</span>
       <input
         type="date"
         aria-label={`${name} ${label.toLowerCase()}`}
@@ -55,7 +55,7 @@ export function DateRangeFields({ name, value, onChange }: Props) {
         value={text}
         onChange={(event) => onText(event.currentTarget.value)}
         className={cx(
-          'h-menu-item min-w-0 flex-1 rounded-6 bg-transparent text-body -outline-offset-2 hover:bg-surface-hover max-md:h-44',
+          'h-menu-item min-w-0 flex-1 rounded-lg bg-transparent text-body -outline-offset-2 hover:bg-surface-hover max-md:h-11',
           text ? 'text-text-primary' : 'text-text-tertiary',
         )}
       />
@@ -63,10 +63,10 @@ export function DateRangeFields({ name, value, onChange }: Props) {
   );
 
   return (
-    <div className="flex flex-col pt-2">
+    <div className="flex flex-col pt-0.5">
       {field('From', from, (next) => change(next, to))}
       {field('To', to, (next) => change(from, next))}
-      {backwards && <p className="m-0 px-8 py-4 text-small text-danger-text">“To” is before “From”.</p>}
+      {backwards && <p className="m-0 px-2 py-1 text-small text-danger-text">“To” is before “From”.</p>}
     </div>
   );
 }

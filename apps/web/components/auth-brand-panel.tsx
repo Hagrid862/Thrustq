@@ -27,26 +27,26 @@ export function AuthBrandPanel({ changelog, headline, body, preview, className }
     <section
       aria-label="About Thrustq"
       className={cx(
-        'relative isolate flex flex-col gap-48 overflow-hidden rounded-12 border border-border-default bg-surface-panel p-48',
+        'relative isolate flex flex-col gap-12 overflow-hidden rounded-xl border border-border-default bg-surface-panel p-12',
         className,
       )}
     >
       <div aria-hidden className="auth-grid absolute inset-0 -z-10" />
       <div
         aria-hidden
-        className="absolute -top-160 -right-160 -z-10 size-480 rounded-full bg-surface-selected blur-3xl"
+        className="absolute -top-40 -right-40 -z-10 size-120 rounded-full bg-surface-selected blur-3xl"
       />
-      <p className="flex items-center gap-8 self-start rounded-full bg-surface-raised py-4 pr-12 pl-4 text-small text-text-secondary">
-        <span className="rounded-full bg-surface-selected px-8 text-small-medium text-accent-text">New</span>
+      <p className="flex items-center gap-2 self-start rounded-full bg-surface-raised py-1 pr-3 pl-1 text-small text-text-secondary">
+        <span className="rounded-full bg-surface-selected px-2 text-small-medium text-accent-text">New</span>
         {changelog}
       </p>
       <div className="flex min-h-0 flex-1 items-center justify-center">{preview}</div>
-      <div className="flex flex-col gap-12">
+      <div className="flex flex-col gap-3">
         <h2 className="text-issue-title text-text-primary">{headline}</h2>
         <p className="text-reading text-text-secondary">{body}</p>
-        <ul className="mt-12 flex flex-wrap gap-x-24 gap-y-8">
+        <ul className="mt-3 flex flex-wrap gap-x-6 gap-y-2">
           {hints.map((id) => (
-            <li key={id} className="flex items-center gap-8 text-small text-text-secondary">
+            <li key={id} className="flex items-center gap-2 text-small text-text-secondary">
               <ShortcutKeys shortcut={id} />
               {shortcuts[id].label}
             </li>

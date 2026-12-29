@@ -93,7 +93,7 @@ export function WorkspaceFiles({ workspaceId, workspace }: { workspaceId: string
   if (state.kind === 'loading') return <SkeletonList />;
   if (state.kind === 'error') {
     return (
-      <div className="flex items-center gap-12">
+      <div className="flex items-center gap-3">
         <p role="alert" className="m-0 text-small text-text-secondary">
           {state.offline ? 'Connect to the internet to see the files.' : 'Couldn’t load the files.'}
         </p>
@@ -104,7 +104,7 @@ export function WorkspaceFiles({ workspaceId, workspace }: { workspaceId: string
     );
   }
   return (
-    <div className="flex flex-col gap-8">
+    <div className="flex flex-col gap-2">
       <p className="m-0 text-small text-text-tertiary">
         {fileSize(state.used_bytes)} of {fileSize(state.limit_bytes)} used.
       </p>
@@ -115,7 +115,7 @@ export function WorkspaceFiles({ workspaceId, workspace }: { workspaceId: string
           {state.items.map((file) => {
             const place = placeOf(workspace, file);
             return (
-              <li key={file.id} className="flex items-center gap-12 border-b border-border-default py-8">
+              <li key={file.id} className="flex items-center gap-3 border-b border-border-default py-2">
                 <div className="flex min-w-0 flex-1 flex-col">
                   <a
                     href={attachmentPath(file.id)}

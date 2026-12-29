@@ -97,16 +97,16 @@ function InvitationRow({ invitation, unavailable }: { invitation: Invitation; un
     // On a phone the address takes the first line, whole, and the buttons the second.
     <li
       data-row={invitation.id}
-      className="flex h-44 items-center gap-12 rounded-6 pr-8 pl-12 hover:bg-surface-hover max-md:h-auto max-md:min-h-44 max-md:flex-wrap max-md:gap-y-12 max-md:py-12"
+      className="flex h-11 items-center gap-3 rounded-lg pr-2 pl-3 hover:bg-surface-hover max-md:h-auto max-md:min-h-11 max-md:flex-wrap max-md:gap-y-3 max-md:py-3"
     >
       {isEmail ? (
         <Avatar name={label} userId={invitation.id} size={18} />
       ) : (
-        <span className="grid size-18 shrink-0 place-items-center rounded-full bg-surface-raised text-text-secondary">
+        <span className="grid size-4.5 shrink-0 place-items-center rounded-full bg-surface-raised text-text-secondary">
           <Icon as={IconLink} />
         </span>
       )}
-      <div className="flex min-w-0 flex-1 items-baseline gap-8 max-md:basis-[calc(100%-30px)] max-md:flex-col max-md:gap-0">
+      <div className="flex min-w-0 flex-1 items-baseline gap-2 max-md:basis-[calc(100%-30px)] max-md:flex-col max-md:gap-0">
         <span className="min-w-0 truncate text-body text-text-primary max-md:max-w-full max-md:whitespace-normal max-md:wrap-anywhere">
           {label}
         </span>
@@ -116,7 +116,7 @@ function InvitationRow({ invitation, unavailable }: { invitation: Invitation; un
             .join(' · ')}
         </span>
       </div>
-      <div className="flex shrink-0 items-center gap-12 max-md:ml-auto">
+      <div className="flex shrink-0 items-center gap-3 max-md:ml-auto">
         {isEmail && (
           <Button
             size="small"
@@ -181,12 +181,12 @@ export function PendingInvitations({ manages }: Props) {
 
   const unavailable = online ? null : needsConnection;
   return (
-    <section aria-labelledby={headingId} className="flex max-w-760 flex-col px-16 pb-16">
+    <section aria-labelledby={headingId} className="flex max-w-190 flex-col px-4 pb-4">
       <h2
         ref={rows.headingRef}
         tabIndex={-1}
         id={headingId}
-        className="px-12 pt-8 pb-4 text-small-medium text-text-tertiary"
+        className="px-3 pt-2 pb-1 text-small-medium text-text-tertiary"
       >
         Pending invitations
       </h2>
@@ -197,14 +197,14 @@ export function PendingInvitations({ manages }: Props) {
           ))}
         </ul>
       ) : state.status === 'failed' ? (
-        <p className="px-12 py-8 text-small text-text-secondary">
+        <p className="px-3 py-2 text-small text-text-secondary">
           Couldn’t load the pending invitations.{' '}
           <Button variant="text" size="small" onClick={() => setAttempt((count) => count + 1)}>
             Try again
           </Button>
         </p>
       ) : (
-        <p className="px-12 py-8 text-small text-text-tertiary">{online ? 'Loading…' : unreachable}</p>
+        <p className="px-3 py-2 text-small text-text-tertiary">{online ? 'Loading…' : unreachable}</p>
       )}
     </section>
   );

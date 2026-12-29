@@ -39,7 +39,7 @@ const TITLE = 'Integrations';
 const GUIDE_URL = 'https://github.com/Hagrid862/Thrustq/blob/dev/docs/guides/github.md';
 
 const link =
-  'rounded-4 text-accent-text underline outline-offset-2 focus-visible:outline-2 focus-visible:outline-accent-focus focus-visible:outline-solid';
+  'rounded-xs text-accent-text underline outline-offset-2 focus-visible:outline-2 focus-visible:outline-accent-focus focus-visible:outline-solid';
 
 /**
  * The "Integrations" page: GitHub and GitLab (#693, no Figma frame: built from `docs/design` with the Webhooks page): connect the workspace's
@@ -58,7 +58,7 @@ export function GithubPage() {
       <>
         <ShellHeader title={TITLE} />
         <ShellContent>
-          <div className="flex max-w-760 flex-col gap-32 p-24 pt-16">
+          <div className="flex max-w-190 flex-col gap-8 p-6 pt-4">
             <Connection />
             <BranchFormat />
             <SentryConnection />
@@ -161,7 +161,7 @@ function Connection() {
   const { integration } = state;
   const made = shown && shown.integrationId === integration?.id ? shown : null;
   const intro = (
-    <p className="m-0 max-w-560 text-reading text-text-secondary">
+    <p className="m-0 max-w-140 text-reading text-text-secondary">
       Pull requests and commits that name an issue ID link to the issue and move its status. It uses a repository
       webhook.{' '}
       <a href={GUIDE_URL} target="_blank" rel="noopener noreferrer" className={link}>
@@ -171,7 +171,7 @@ function Connection() {
   );
   if (!integration) {
     return (
-      <section aria-label="Connection" className="flex flex-col items-start gap-12">
+      <section aria-label="Connection" className="flex flex-col items-start gap-3">
         {intro}
         <Button type="button" aria-disabled={busy || undefined} onClick={() => void connect()}>
           Connect GitHub
@@ -180,36 +180,36 @@ function Connection() {
     );
   }
   return (
-    <section aria-label="Connection" className="flex flex-col gap-16">
+    <section aria-label="Connection" className="flex flex-col gap-4">
       <h2 className="m-0 text-small-medium text-text-secondary">GitHub</h2>
       {intro}
       {integration.paused && (
-        <p role="alert" className="m-0 max-w-560 text-small text-danger-text">
+        <p role="alert" className="m-0 max-w-140 text-small text-danger-text">
           Deliveries are refused: the owner who made this secret is no longer an owner. Rotate the secret and give
           GitHub or GitLab the new one.
         </p>
       )}
       <CopyRow label="Payload URL" value={integration.webhookUrl} copied="Payload URL copied" />
       {made !== null && (
-        <div className="flex flex-col gap-6">
+        <div className="flex flex-col gap-1.5">
           <CopyRow label="Secret" value={made.secret} copied="Secret copied" />
           <p className="m-0 text-small text-text-secondary">Copy it now. It is not shown again.</p>
         </div>
       )}
-      <ol className="m-0 flex max-w-560 flex-col gap-4 pl-20 text-body text-text-secondary">
+      <ol className="m-0 flex max-w-140 flex-col gap-1 pl-5 text-body text-text-secondary">
         <li>In the repository on GitHub, open Settings, then Webhooks, then Add webhook.</li>
         <li>Paste the payload URL and the secret, and set the content type to application/json.</li>
         <li>Choose “Let me select individual events”: Pull requests, Pull request reviews and Pushes.</li>
       </ol>
       <h2 className="m-0 text-small-medium text-text-secondary">GitLab</h2>
-      <p className="m-0 max-w-560 text-small text-text-secondary">
+      <p className="m-0 max-w-140 text-small text-text-secondary">
         For merge requests, add a webhook in the GitLab project or group with this URL and the secret token, for push
         events and merge request events.{' '}
         {made === null && 'The token was shown with the secret; rotate the secret to see a new one.'}
       </p>
       <CopyRow label="GitLab URL" value={integration.gitlabWebhookUrl} copied="GitLab URL copied" />
       {made !== null && (
-        <div className="flex flex-col gap-6">
+        <div className="flex flex-col gap-1.5">
           <CopyRow label="GitLab secret token" value={made.gitlabToken} copied="GitLab secret token copied" />
           <p className="m-0 text-small text-text-secondary">Copy it now. It is not shown again.</p>
         </div>
@@ -229,7 +229,7 @@ function Connection() {
         aria-disabled={busy || undefined}
         onChange={(event) => void toggleCommits(event.currentTarget.checked)}
       />
-      <div className="flex flex-wrap items-center gap-8">
+      <div className="flex flex-wrap items-center gap-2">
         <ConfirmDialog
           title="Make a new secret?"
           confirmLabel="Make new secret"
@@ -263,7 +263,7 @@ function Connection() {
 
 function CopyRow({ label, value, copied }: { label: string; value: string; copied: string }) {
   return (
-    <div className="flex items-end gap-8">
+    <div className="flex items-end gap-2">
       <Field label={label} className="min-w-0 flex-1">
         <TextInput readOnly value={value} onFocus={(event) => event.currentTarget.select()} />
       </Field>
@@ -314,12 +314,12 @@ function BranchFormat() {
   };
 
   return (
-    <form noValidate onSubmit={submit} aria-label="Branch name format" className="flex flex-col items-start gap-12">
+    <form noValidate onSubmit={submit} aria-label="Branch name format" className="flex flex-col items-start gap-3">
       <Field
         label="Branch name format"
         hint={`Used by “Copy git branch name”. {username}, {key} and {title}; the default is ${DEFAULT_GIT_BRANCH_FORMAT}.`}
         error={problem}
-        className="w-full max-w-480"
+        className="w-full max-w-120"
       >
         <TextInput
           value={value}

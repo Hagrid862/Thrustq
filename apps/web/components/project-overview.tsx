@@ -97,9 +97,9 @@ function Overview({ workspace, project, userId }: { workspace: string; project: 
         actions={<ProjectActions projectId={project.id} filterable={false} />}
       />
       <ShellContent>
-        <div className="flex w-full max-w-720 flex-col gap-32 px-24 py-24 max-md:px-16">
+        <div className="flex w-full max-w-180 flex-col gap-8 px-6 py-6 max-md:px-4">
           {archived && <ArchivedNotice projectId={project.id} manages={manages} />}
-          <div className="flex flex-wrap items-center gap-16">
+          <div className="flex flex-wrap items-center gap-4">
             {health ? (
               <HealthBadge health={health} />
             ) : (
@@ -128,7 +128,7 @@ function ArchivedNotice({ projectId, manages }: { projectId: string; manages: bo
     toast(failure ?? 'The project was unarchived.');
   };
   return (
-    <div className="flex flex-wrap items-center gap-12 rounded-8 border border-border-default p-12">
+    <div className="flex flex-wrap items-center gap-3 rounded-lg border border-border-default p-3">
       <p className="min-w-0 flex-1 text-body text-text-secondary">This project is archived. It is read-only.</p>
       {manages && (
         <Button size="small" aria-disabled={unavailable ? true : undefined} onClick={() => void unarchive()}>
@@ -153,12 +153,12 @@ function Properties({ project, readOnly }: { project: SyncRow<'project'>; readOn
   const [color, setColor] = useSent(project.color, (value) => set({ color: value }));
 
   return (
-    <section aria-labelledby="project-properties-heading" className="flex flex-col gap-8">
+    <section aria-labelledby="project-properties-heading" className="flex flex-col gap-2">
       <h2 id="project-properties-heading" className="text-section text-text-primary">
         Properties
       </h2>
       {!readOnly && unavailable && <p className="text-small text-text-tertiary">{unavailable}</p>}
-      <div className="grid grid-cols-2 gap-12 max-md:grid-cols-1">
+      <div className="grid grid-cols-2 gap-3 max-md:grid-cols-1">
         <Field label="Status">
           <Select
             value={status}

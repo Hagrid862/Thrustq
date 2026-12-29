@@ -62,7 +62,7 @@ export function TemplateStarter({ document }: { document: SyncRow<'document'> })
   };
 
   return (
-    <fieldset className="m-0 flex flex-wrap items-center gap-8 border-0 p-0 px-8">
+    <fieldset className="m-0 flex flex-wrap items-center gap-2 border-0 p-0 px-2">
       <legend className="sr-only">Start from a template</legend>
       <span aria-hidden className="text-small text-text-tertiary">
         Start from a template:
@@ -118,7 +118,7 @@ export function SaveTemplateDialog({ document, onClose }: { document: SyncRow<'d
           Only owners and admins can add a template for the whole workspace.
         </p>
       ) : (
-        <form onSubmit={(event) => void save(event)} className="flex flex-col gap-16">
+        <form onSubmit={(event) => void save(event)} className="flex flex-col gap-4">
           <Field label="Name">
             <TextInput value={name} maxLength={NAME_MAX_LENGTH} onChange={(event) => setName(event.target.value)} />
           </Field>
@@ -132,7 +132,7 @@ export function SaveTemplateDialog({ document, onClose }: { document: SyncRow<'d
             </Select>
           </Field>
           {!online && <p className="m-0 text-small text-text-tertiary">{needsConnection}</p>}
-          <div className="flex justify-end gap-8">
+          <div className="flex justify-end gap-2">
             <Button type="button" variant="secondary" onClick={onClose}>
               Cancel
             </Button>
@@ -164,7 +164,7 @@ export function DocumentTemplatesDialog({ onClose }: { onClose: () => void }) {
   };
 
   const row = (group: DocumentTemplateGroup, template: SyncRow<'document_template'>) => (
-    <li key={template.id} className="flex min-h-44 items-center gap-8">
+    <li key={template.id} className="flex min-h-11 items-center gap-2">
       <span className="min-w-0 flex-1 truncate text-body text-text-primary">{template.name}</span>
       {(admin || group.teamId !== null) &&
         (deleting === template.id ? (
@@ -254,7 +254,7 @@ function EditTemplate({ template, onDone }: { template: SyncRow<'document_templa
   };
 
   return (
-    <form onSubmit={(event) => void save(event)} className="flex flex-col gap-16">
+    <form onSubmit={(event) => void save(event)} className="flex flex-col gap-4">
       <Field label="Name">
         <TextInput value={name} maxLength={NAME_MAX_LENGTH} onChange={(event) => setName(event.target.value)} />
       </Field>
@@ -274,7 +274,7 @@ function EditTemplate({ template, onDone }: { template: SyncRow<'document_templa
         />
       </Field>
       {!online && <p className="m-0 text-small text-text-tertiary">{needsConnection}</p>}
-      <div className="flex justify-end gap-8">
+      <div className="flex justify-end gap-2">
         <Button type="button" variant="secondary" onClick={onDone}>
           Cancel
         </Button>

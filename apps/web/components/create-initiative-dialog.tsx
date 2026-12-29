@@ -13,7 +13,7 @@ import { useNeedsConnectionText } from '../lib/sync/use-needs-connection-text';
 import { toast } from '../lib/toast';
 import { Button } from './button';
 import { Field } from './field';
-import { levelThree, modalMotion, scrimClass } from './overlay';
+import { modalSurface, scrimClass } from './overlay';
 import { OwnerSelect } from './owner-select';
 import { Select } from './select';
 import { TextInput } from './text-input';
@@ -49,9 +49,8 @@ export function CreateInitiativeDialog({ open, onOpenChange, onCreated, parentId
         <Dialog.Popup
           aria-modal="true"
           className={cx(
-            levelThree,
-            modalMotion,
-            'fixed top-1/2 left-1/2 z-50 max-h-[calc(100dvh-var(--space-32))] w-400 max-w-[calc(100vw-var(--space-16))] -translate-1/2 overflow-y-auto rounded-12 p-24',
+            modalSurface,
+            'fixed top-1/2 left-1/2 z-modal max-h-[calc(100dvh-var(--space-32))] w-100 max-w-[calc(100vw-var(--space-16))] -translate-1/2 overflow-y-auto rounded-xl p-6',
           )}
         >
           <Form locked={locked} onClose={() => onOpenChange(false)} onCreated={onCreated} parentId={parentId} />
@@ -146,10 +145,10 @@ function Form({
       <Dialog.Title className="text-section text-text-primary">
         {parentId ? 'New sub-initiative' : 'New initiative'}
       </Dialog.Title>
-      <Dialog.Description className="mt-8 text-reading text-text-secondary">
+      <Dialog.Description className="mt-2 text-reading text-text-secondary">
         A goal that groups projects. Every member of the workspace sees it.
       </Dialog.Description>
-      <div className="mt-16 flex flex-col gap-16">
+      <div className="mt-4 flex flex-col gap-4">
         <Field label="Name" error={error}>
           <TextInput
             name="name"
@@ -179,7 +178,7 @@ function Form({
           <TextInput type="date" value={targetDate} onChange={(event) => setTargetDate(event.target.value)} />
         </Field>
       </div>
-      <div className="mt-24 flex items-center justify-end gap-8">
+      <div className="mt-6 flex items-center justify-end gap-2">
         {note && (
           <p role={lostConnection ? 'status' : undefined} className="mr-auto text-small text-text-tertiary">
             {note}

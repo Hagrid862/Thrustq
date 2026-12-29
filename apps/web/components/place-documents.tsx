@@ -18,8 +18,8 @@ export function ProjectDocuments({ workspace, projectId }: { workspace: string; 
     selectDocumentPlaces(query, userId).filter((place) => place.projectId === projectId),
   );
   return (
-    <section aria-labelledby={heading} className="flex flex-col gap-8">
-      <div className="flex items-center justify-between gap-8">
+    <section aria-labelledby={heading} className="flex flex-col gap-2">
+      <div className="flex items-center justify-between gap-2">
         <h2 id={heading} className="text-section text-text-primary">
           Documents
         </h2>

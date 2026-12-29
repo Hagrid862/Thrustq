@@ -280,7 +280,7 @@ export function CommentComposer({
   }, [writable, mutate, kind, issueId, parentId, owner, restore]);
 
   return (
-    <div className="flex flex-col gap-8">
+    <div className="flex flex-col gap-2">
       <MarkdownEditor
         ref={field}
         aria-label={reply ? 'Reply' : 'Add a comment'}
@@ -306,9 +306,9 @@ export function CommentComposer({
           uploading.current = next;
         }}
       />
-      <div className="flex items-center justify-end gap-12">
+      <div className="flex items-center justify-end gap-3">
         {/* Two lines on a narrow screen: the negative margin keeps the row as tall as its button, so nothing moves. */}
-        <NotReadyLine message={notReady.message} className="-my-2 min-w-0 flex-1" />
+        <NotReadyLine message={notReady.message} className="-my-0.5 min-w-0 flex-1" />
         {notice && !notReady.message && (
           <p role="status" className="min-w-0 flex-1 text-small text-text-secondary">
             {notice}

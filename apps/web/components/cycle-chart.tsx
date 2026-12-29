@@ -70,18 +70,18 @@ export function CycleChart({ days, startsOn, endsOn, today, pace = true }: Props
   const read = `${shortDate(day.date, today)}: scope ${day.scope}, started ${day.started}, completed ${day.completed}`;
 
   return (
-    <figure className="m-0 flex flex-col gap-8">
-      <figcaption className="flex flex-wrap items-center gap-x-16 gap-y-4 text-small text-text-secondary">
+    <figure className="m-0 flex flex-col gap-2">
+      <figcaption className="flex flex-wrap items-center gap-x-4 gap-y-1 text-small text-text-secondary">
         {SERIES.map((series) => (
-          <span key={series.key} className="flex items-center gap-6">
-            <span aria-hidden className={cx('h-2 w-12 shrink-0 rounded-full bg-current', series.color)} />
+          <span key={series.key} className="flex items-center gap-1.5">
+            <span aria-hidden className={cx('h-0.5 w-3 shrink-0 rounded-full bg-current', series.color)} />
             {series.label}
             <span className="text-text-primary tabular-nums">{day[series.key]}</span>
           </span>
         ))}
         <span className="ml-auto text-text-tertiary">{shortDate(day.date, today)}</span>
       </figcaption>
-      <div className="flex gap-8">
+      <div className="flex gap-2">
         <div aria-hidden className="flex flex-col justify-between text-small text-text-tertiary tabular-nums">
           <span>{top}</span>
           <span>0</span>
@@ -96,7 +96,7 @@ export function CycleChart({ days, startsOn, endsOn, today, pace = true }: Props
           aria-valuenow={index}
           aria-valuetext={read}
           // A finger dragged up or down still scrolls the dialog, and the day it picked stays when it is lifted.
-          className="min-w-0 flex-1 touch-pan-y rounded-4 outline-offset-4"
+          className="min-w-0 flex-1 touch-pan-y rounded-xs outline-offset-4"
           onPointerMove={pick}
           onPointerDown={pick}
           onPointerLeave={(event) => {
@@ -109,7 +109,7 @@ export function CycleChart({ days, startsOn, endsOn, today, pace = true }: Props
             aria-hidden
             viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
             preserveAspectRatio="none"
-            className="block h-160 w-full overflow-visible"
+            className="block h-40 w-full overflow-visible"
           >
             {[0, 0.5, 1].map((share) => (
               <line
@@ -166,7 +166,7 @@ export function CycleChart({ days, startsOn, endsOn, today, pace = true }: Props
           </svg>
         </div>
       </div>
-      <div aria-hidden className="flex justify-between pl-16 text-small text-text-tertiary">
+      <div aria-hidden className="flex justify-between pl-4 text-small text-text-tertiary">
         <span>{shortDate(startsOn, today)}</span>
         <span>{shortDate(endsOn, today)}</span>
       </div>

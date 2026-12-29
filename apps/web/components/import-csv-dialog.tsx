@@ -28,7 +28,7 @@ import { claimRollbackNotices } from '../lib/sync/rollbacks';
 import { toast } from '../lib/toast';
 import { Button } from './button';
 import { Field, useFieldControl } from './field';
-import { levelThree, modalMotion, scrimClass } from './overlay';
+import { modalSurface, scrimClass } from './overlay';
 import { Select } from './select';
 import { statusNames } from './status-icon';
 
@@ -87,13 +87,12 @@ export function ImportCsvDialog({ open, onOpenChange, project, returnFocus }: Im
           aria-modal="true"
           finalFocus={returnFocus}
           className={cx(
-            levelThree,
-            modalMotion,
-            'fixed top-1/2 left-1/2 z-50 max-h-[calc(100dvh-var(--space-32))] w-400 max-w-[calc(100vw-var(--space-16))] -translate-1/2 overflow-y-auto rounded-12 p-24',
+            modalSurface,
+            'fixed top-1/2 left-1/2 z-modal max-h-[calc(100dvh-var(--space-32))] w-100 max-w-[calc(100vw-var(--space-16))] -translate-1/2 overflow-y-auto rounded-xl p-6',
           )}
         >
           <Dialog.Title className="text-section text-text-primary">Import CSV</Dialog.Title>
-          <Dialog.Description className="mt-8 mb-16 text-reading text-text-secondary">
+          <Dialog.Description className="mt-2 mb-4 text-reading text-text-secondary">
             Makes issues in {project.name} from a CSV file, such as an export of Thrustq, Asana or Trello, with at most{' '}
             {IMPORT_MAX_ROWS} rows. Assignees and mentioned people are notified. Rows that are issues of the project
             already are skipped.
@@ -238,7 +237,7 @@ function ImportForm({ project, onClose }: { project: ImportCsvDialogProps['proje
 
   return (
     <form
-      className="flex flex-col gap-16"
+      className="flex flex-col gap-4"
       onSubmit={(event) => {
         event.preventDefault();
         void run();
@@ -249,8 +248,8 @@ function ImportForm({ project, onClose }: { project: ImportCsvDialogProps['proje
       </Field>
       {file && mapping && (
         <>
-          <fieldset className="flex flex-col gap-8">
-            <legend className="mb-8 text-small-medium text-text-secondary">Columns</legend>
+          <fieldset className="flex flex-col gap-2">
+            <legend className="mb-2 text-small-medium text-text-secondary">Columns</legend>
             {IMPORT_FIELDS.map(({ field, label }) => (
               <Field key={field} label={label}>
                 <Select value={mapping[field] ?? ''} onChange={(event) => setColumn(field, event.target.value)}>
@@ -267,8 +266,8 @@ function ImportForm({ project, onClose }: { project: ImportCsvDialogProps['proje
             ))}
           </fieldset>
           {values.length > 0 && (
-            <fieldset className="flex flex-col gap-8">
-              <legend className="mb-8 text-small-medium text-text-secondary">Statuses</legend>
+            <fieldset className="flex flex-col gap-2">
+              <legend className="mb-2 text-small-medium text-text-secondary">Statuses</legend>
               {values.map((value) => (
                 <Field key={value} label={value}>
                   <Select
@@ -291,7 +290,7 @@ function ImportForm({ project, onClose }: { project: ImportCsvDialogProps['proje
         </>
       )}
       {plan && (
-        <div role="status" className="flex flex-col gap-4 text-small text-text-secondary">
+        <div role="status" className="flex flex-col gap-1 text-small text-text-secondary">
           <p>
             {count(plan.issues.length, 'issue')}
             {plan.newLabels.length > 0 && ` and ${count(plan.newLabels.length, 'new label')}`} will be made.
@@ -307,7 +306,7 @@ function ImportForm({ project, onClose }: { project: ImportCsvDialogProps['proje
                 {plan.duplicates === 1 ? '1 row is' : `${plan.duplicates} rows are`} in this project already
                 {includeDuplicates ? '.' : ' and skipped.'}
               </p>
-              <label className="flex items-center gap-8">
+              <label className="flex items-center gap-2">
                 <input
                   type="checkbox"
                   checked={includeDuplicates}
@@ -323,7 +322,7 @@ function ImportForm({ project, onClose }: { project: ImportCsvDialogProps['proje
           ))}
         </div>
       )}
-      <div className="flex justify-end gap-8">
+      <div className="flex justify-end gap-2">
         <Button variant="secondary" onClick={onClose}>
           Cancel
         </Button>

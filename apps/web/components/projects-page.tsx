@@ -95,9 +95,9 @@ export function ProjectsPage({ workspace }: { workspace: string }) {
     <>
       <ShellHeader title={TITLE} />
       <ShellContent>
-        <div className="flex flex-col gap-16 px-24 py-16 max-md:px-16">
-          <div className="flex flex-wrap items-end gap-12">
-            <Field label="Status" className="w-160">
+        <div className="flex flex-col gap-4 px-6 py-4 max-md:px-4">
+          <div className="flex flex-wrap items-end gap-3">
+            <Field label="Status" className="w-40">
               <Select
                 value={filters.status}
                 onChange={(event) => set({ status: event.target.value as ProjectListFilters['status'] })}
@@ -110,7 +110,7 @@ export function ProjectsPage({ workspace }: { workspace: string }) {
                 ))}
               </Select>
             </Field>
-            <Field label="Health" className="w-160">
+            <Field label="Health" className="w-40">
               <Select
                 value={filters.health}
                 onChange={(event) => set({ health: event.target.value as ProjectListFilters['health'] })}
@@ -124,7 +124,7 @@ export function ProjectsPage({ workspace }: { workspace: string }) {
                 <option value="none">No updates</option>
               </Select>
             </Field>
-            <Field label="Team" className="w-160">
+            <Field label="Team" className="w-40">
               <Select value={filters.teamId} onChange={(event) => set({ teamId: event.target.value })}>
                 <option value="">Any team</option>
                 {[...teams].sort(byName).map(([id, name]) => (
@@ -134,7 +134,7 @@ export function ProjectsPage({ workspace }: { workspace: string }) {
                 ))}
               </Select>
             </Field>
-            <Field label="Lead" className="w-160">
+            <Field label="Lead" className="w-40">
               <Select value={filters.leadId} onChange={(event) => set({ leadId: event.target.value })}>
                 <option value="">Any lead</option>
                 <option value="none">No lead</option>
@@ -149,12 +149,12 @@ export function ProjectsPage({ workspace }: { workspace: string }) {
               label="Show archived"
               checked={filters.archived}
               onChange={(event) => set({ archived: event.target.checked })}
-              className="pb-6"
+              className="pb-1.5"
             />
           </div>
 
           {shown.length === 0 ? (
-            <div className="flex flex-col items-center gap-12 py-48">
+            <div className="flex flex-col items-center gap-3 py-12">
               <p role="status" className="text-reading text-text-secondary">
                 No projects match these filters.
               </p>
@@ -173,12 +173,12 @@ export function ProjectsPage({ workspace }: { workspace: string }) {
                           key={column.key}
                           scope="col"
                           aria-sort={sorted ? (sort.descending ? 'descending' : 'ascending') : undefined}
-                          className="whitespace-nowrap px-8 py-6 text-left text-small-medium text-text-tertiary"
+                          className="whitespace-nowrap px-2 py-1.5 text-left text-small-medium text-text-tertiary"
                         >
                           <button
                             type="button"
                             onClick={() => sortBy(column.key)}
-                            className="touch-target inline-flex items-center gap-4 rounded-4 outline-offset-2 hover:text-text-primary"
+                            className="touch-target inline-flex items-center gap-1 rounded-xs outline-offset-2 hover:text-text-primary"
                           >
                             {column.label}
                             {sorted && <Icon as={sort.descending ? IconArrowDown : IconArrowUp} size={14} />}
@@ -202,18 +202,18 @@ export function ProjectsPage({ workspace }: { workspace: string }) {
   );
 }
 
-const cell = 'whitespace-nowrap px-8 py-6 text-text-secondary';
+const cell = 'whitespace-nowrap px-2 py-1.5 text-text-secondary';
 
 function ProjectTableRow({ workspace, row, manages }: { workspace: string; row: ProjectListRow; manages: boolean }) {
   const { project, health } = row;
   return (
     <tr className="border-border-default border-b hover:bg-surface-hover">
-      <th scope="row" className="px-8 py-6 text-left font-normal">
-        <span className="flex items-center gap-8">
+      <th scope="row" className="px-2 py-1.5 text-left font-normal">
+        <span className="flex items-center gap-2">
           <ProjectGlyph project={project} />
           <Link
             href={routes.projectOverview(workspace, project.prefix)}
-            className="max-w-240 truncate rounded-4 text-text-primary outline-offset-2 hover:underline"
+            className="max-w-60 truncate rounded-xs text-text-primary outline-offset-2 hover:underline"
           >
             {project.name}
           </Link>
@@ -229,7 +229,7 @@ function ProjectTableRow({ workspace, row, manages }: { workspace: string; row: 
       <td className={cell}>{row.teamName}</td>
       <td className={cell}>{projectStatusNames[project.status]}</td>
       <td className={cell}>
-        <span className="inline-flex items-center gap-6">
+        <span className="inline-flex items-center gap-1.5">
           <PriorityIcon priority={project.priority} />
           <span className={project.priority === issuePrioritySchema.enum.none ? 'text-text-tertiary' : undefined}>
             {priorityNames[project.priority]}

@@ -1,21 +1,15 @@
 // The contrast pairs of docs/design/accessibility.md, checked in both modes (WCAG 2.x).
 import { describe, expect, it } from 'vitest';
-import dark from './dark.json';
-import light from './light.json';
-import { listTokens } from './list';
+import { tokenColors as modes } from './lurt-colors';
 
 const text = 4.5;
 const nonText = 3;
 
-const modes = {
-  dark: new Map(listTokens(dark).map((token) => [token.figmaName, token.value])),
-  light: new Map(listTokens(light).map((token) => [token.figmaName, token.value])),
-};
 type Mode = keyof typeof modes;
 
 function luminance(mode: Mode, name: string): number {
   const hex = modes[mode].get(name);
-  if (!hex || !/^#[0-9A-F]{6}$/i.test(hex)) throw new Error(`${name} is not an opaque ${mode} color`);
+  if (!hex || !/^#[0-9A-F]{6}$/i.test(hex)) throw new Error(`${name} is not an opaque ${mode} color: ${hex}`);
   const [r = 0, g = 0, b = 0] = [1, 3, 5].map((start) => {
     const channel = Number.parseInt(hex.slice(start, start + 2), 16) / 255;
     return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
@@ -91,17 +85,11 @@ describe.each(Object.keys(modes) as Mode[])('%s contrast', (mode) => {
 // The tightest numbers the docs quote. A changed color value shows up here even when it still passes.
 describe('documented ratios', () => {
   it.each<[Mode, string, string, number]>([
-    ['dark', 'text/tertiary', 'surface/selected', 4.85],
-    ['light', 'text/tertiary', 'surface/selected', 4.6],
-    ['light', 'accent/text', 'surface/selected', 4.84],
-    ['light', 'label/green', 'surface/selected', 3.14],
-    ['light', 'status/in-progress', 'surface/selected', 3.25],
-    ['light', 'accent/focus', 'surface/selected', 3.31],
-    ['light', 'border/input', 'surface/bg', 3.05],
-    ['dark', 'danger/text', 'surface/overlay-pressed', 4.5],
-    ['light', 'danger/text', 'surface/overlay-pressed', 4.65],
-    ['dark', 'status/canceled', 'surface/overlay-pressed', 3.0],
-    ['light', 'label/green', 'surface/overlay-pressed', 3.01],
+    ['dark', 'text/tertiary', 'surface/selected', 4.62],
+    ['light', 'text/tertiary', 'surface/hover', 4.6],
+    ['light', 'label/green', 'surface/overlay-pressed', 3.2],
+    ['light', 'status/in-progress', 'surface/overlay-pressed', 3.2],
+    ['dark', 'status/canceled', 'surface/overlay-pressed', 3.25],
   ])('%s %s on %s is %s', (mode, foreground, background, ratio) => {
     expect(contrast(mode, foreground, background)).toBeCloseTo(ratio, 1);
   });

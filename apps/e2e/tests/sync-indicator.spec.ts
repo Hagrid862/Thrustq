@@ -16,7 +16,7 @@ const STOPPED = 'Sync stopped. Reload the page.';
 const STOPPED_FIELD = 'Sync stopped. Reload the page to continue.';
 const headerLine = (page: Page) => page.getByRole('banner').locator('[data-sync-state]');
 /** The line of a stopped sync under the header, where the sidebar is out of sight. */
-const noticeLine = (page: Page) => page.locator('div:has(> main) > [data-sync-state]');
+const noticeLine = (page: Page) => page.locator('div:has(> main) > div > [data-sync-state]');
 const sidebarLine = (page: Page) =>
   page.getByRole('navigation', { name: 'Sidebar' }).locator('[data-sync-state]').getByText(OFFLINE);
 
@@ -36,11 +36,12 @@ test('going offline shows the indicator when the sidebar is collapsed, at 800 px
   await expect(sidebarLine(page)).toBeVisible();
   await expect(headerLine(page)).not.toBeVisible();
 
-  // Collapsed: the header shows it.
-  await page.getByRole('button', { name: 'Toggle sidebar' }).first().click();
+  // Hidden: the header shows it.
+  await page.getByRole('button', { name: 'Sidebar', exact: true }).click();
+  await page.getByRole('menuitemradio', { name: /^Hidden/ }).click();
   await expect(headerLine(page)).toContainText(OFFLINE);
   await expect(headerLine(page)).toBeVisible();
-  await expectNoSeriousAxeViolations(page, 'Sync indicator: sidebar collapsed, offline');
+  await expectNoSeriousAxeViolations(page, 'Sync indicator: sidebar hidden, offline');
 
   // 800 px: no sidebar at all.
   await page.setViewportSize({ width: 800, height: 900 });

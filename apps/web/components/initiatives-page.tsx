@@ -60,9 +60,9 @@ export function InitiativesPage({ workspace }: { workspace: string }) {
         }
       />
       <ShellContent>
-        <div className="px-24 py-16 max-md:px-16">
+        <div className="px-6 py-4 max-md:px-4">
           {rows.length === 0 ? (
-            <p role="status" className="py-48 text-center text-reading text-text-secondary">
+            <p role="status" className="py-12 text-center text-reading text-text-secondary">
               No initiatives yet. An initiative groups projects toward a goal.
             </p>
           ) : (
@@ -75,7 +75,7 @@ export function InitiativesPage({ workspace }: { workspace: string }) {
                       <th
                         key={column}
                         scope="col"
-                        className="whitespace-nowrap px-8 py-6 text-left text-small-medium text-text-tertiary"
+                        className="whitespace-nowrap px-2 py-1.5 text-left text-small-medium text-text-tertiary"
                       >
                         {column}
                       </th>
@@ -101,20 +101,20 @@ export function InitiativesPage({ workspace }: { workspace: string }) {
   );
 }
 
-const cell = 'whitespace-nowrap px-8 py-6 text-text-secondary';
+const cell = 'whitespace-nowrap px-2 py-1.5 text-text-secondary';
 /** A sub-initiative (#810) sits under its parent, a step further in per level. */
-const indents = ['', 'pl-24', 'pl-48', 'pl-64', 'pl-80'];
+const indents = ['', 'pl-6', 'pl-12', 'pl-16', 'pl-20'];
 
 function Row({ workspace, row }: { workspace: string; row: InitiativeListRow }) {
   const { initiative, health, depth } = row;
   return (
     <tr className="border-border-default border-b hover:bg-surface-hover">
-      <th scope="row" className="px-8 py-6 text-left font-normal">
-        <span className={cx('flex items-center gap-8', indents[depth])}>
+      <th scope="row" className="px-2 py-1.5 text-left font-normal">
+        <span className={cx('flex items-center gap-2', indents[depth])}>
           <ProjectGlyph project={initiative} />
           <Link
             href={routes.initiative(workspace, initiative.id)}
-            className="max-w-240 truncate rounded-4 text-text-primary outline-offset-2 hover:underline"
+            className="max-w-60 truncate rounded-xs text-text-primary outline-offset-2 hover:underline"
           >
             {initiative.name}
           </Link>

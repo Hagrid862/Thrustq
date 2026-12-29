@@ -9,7 +9,7 @@ import { viewNameMessage } from '../lib/saved-views/model';
 import { ConfirmDialog } from './confirm-dialog';
 import { IconButton } from './icon-button';
 import { DropdownMenu, type MenuItems, type MenuSection } from './menu';
-import { levelThree, modalMotion, scrimClass } from './overlay';
+import { modalSurface, scrimClass } from './overlay';
 import { SaveViewForm } from './save-view-form';
 
 type Props = {
@@ -56,12 +56,11 @@ function NameDialog({
           aria-modal="true"
           finalFocus={returnFocus}
           className={cx(
-            levelThree,
-            modalMotion,
-            'fixed top-1/2 left-1/2 z-50 w-400 max-w-[calc(100vw-var(--space-16))] -translate-1/2 rounded-12 p-24',
+            modalSurface,
+            'fixed top-1/2 left-1/2 z-modal w-100 max-w-[calc(100vw-var(--space-16))] -translate-1/2 rounded-xl p-6',
           )}
         >
-          <Dialog.Title className="mb-16 text-section text-text-primary">{title}</Dialog.Title>
+          <Dialog.Title className="mb-4 text-section text-text-primary">{title}</Dialog.Title>
           <SaveViewForm
             submitLabel={submitLabel}
             initialName={initialName}
@@ -160,7 +159,7 @@ export function DashboardMenu({
             label="Dashboard menu"
             aria-haspopup="menu"
             aria-disabled={disabled || undefined}
-            className="max-md:size-44"
+            className="max-md:size-11"
           />
         }
       />

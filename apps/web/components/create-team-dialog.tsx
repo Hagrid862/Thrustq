@@ -20,7 +20,7 @@ import {
 import { useKeptForm } from '../lib/use-kept-form';
 import { Button } from './button';
 import { Field } from './field';
-import { levelThree, modalMotion, scrimClass } from './overlay';
+import { modalSurface, scrimClass } from './overlay';
 import { Picker } from './picker';
 import { SegmentedControl } from './segmented-control';
 import { TextInput } from './text-input';
@@ -101,9 +101,8 @@ export function CreateTeamDialog({ open, onOpenChange, onCreated, returnFocus, r
           aria-modal="true"
           finalFocus={returnFocus}
           className={cx(
-            levelThree,
-            modalMotion,
-            'fixed top-1/2 left-1/2 z-50 max-h-[calc(100dvh-var(--space-16))] w-400 max-w-[calc(100vw-var(--space-16))] -translate-1/2 overflow-y-auto rounded-12 p-24',
+            modalSurface,
+            'fixed top-1/2 left-1/2 z-modal max-h-[calc(100dvh-var(--space-16))] w-100 max-w-[calc(100vw-var(--space-16))] -translate-1/2 overflow-y-auto rounded-xl p-6',
           )}
         >
           <CreateTeamForm
@@ -256,10 +255,10 @@ function CreateTeamForm({
   return (
     <form noValidate onSubmit={submit} aria-busy={pending} className="flex flex-col">
       <Dialog.Title className="text-section text-text-primary">Create team</Dialog.Title>
-      <Dialog.Description className="mt-8 text-reading text-text-secondary">
+      <Dialog.Description className="mt-2 text-reading text-text-secondary">
         A team groups projects and people. It starts with a Triage project.
       </Dialog.Description>
-      <div className="mt-16 flex flex-col gap-16">
+      <div className="mt-4 flex flex-col gap-4">
         <Field label="Team name" error={errors.name}>
           <TextInput
             ref={nameInput}
@@ -284,7 +283,7 @@ function CreateTeamForm({
                     <button
                       type="button"
                       onClick={() => applySuggestion(errors.suggestion as string)}
-                      className="rounded-4 text-accent-text underline outline-offset-2 focus-visible:outline-2 focus-visible:outline-accent-focus focus-visible:outline-solid"
+                      className="rounded-xs text-accent-text underline outline-offset-2 focus-visible:outline-2 focus-visible:outline-accent-focus focus-visible:outline-solid"
                     >
                       Use {errors.suggestion}
                     </button>
@@ -311,7 +310,7 @@ function CreateTeamForm({
             readOnly={pending}
           />
         </Field>
-        <div className="flex flex-col gap-6">
+        <div className="flex flex-col gap-1.5">
           <span className="text-small-medium text-text-secondary">Access</span>
           <SegmentedControl
             label="Access"
@@ -326,7 +325,7 @@ function CreateTeamForm({
           <p className="m-0 text-small text-text-tertiary">{TEAM_ACCESS_HINT[access]}</p>
         </div>
         {parents.length > 0 && (
-          <div className="flex items-center gap-8">
+          <div className="flex items-center gap-2">
             <span className="text-small-medium text-text-secondary">Parent team</span>
             <Picker
               label="Parent team"
@@ -351,7 +350,7 @@ function CreateTeamForm({
           </div>
         )}
       </div>
-      <div className="mt-24 flex items-center justify-end gap-8">
+      <div className="mt-6 flex items-center justify-end gap-2">
         {note && (
           <p id={noteId} role={lostConnection ? 'status' : undefined} className="mr-auto text-small text-text-tertiary">
             {note}
@@ -379,7 +378,7 @@ function CreateTeamForm({
         </Button>
       </div>
       {/* Always in the page, so a screen reader announces the message as it appears. */}
-      <p role="alert" className="mt-8 text-small text-danger-text empty:hidden">
+      <p role="alert" className="mt-2 text-small text-danger-text empty:hidden">
         {errors.form}
       </p>
     </form>

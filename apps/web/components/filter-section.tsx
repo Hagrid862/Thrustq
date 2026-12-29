@@ -4,6 +4,7 @@ import { IconCheck, IconChevronDown } from '@tabler/icons-react';
 import { type ReactNode, type Ref, useId } from 'react';
 import { cx } from '../lib/cx';
 import type { SectionOperator } from '../lib/filters/model';
+import { Appear } from './appear';
 import { CountBadge } from './count-badge';
 import { Icon } from './icon';
 import { SegmentedControl } from './segmented-control';
@@ -72,7 +73,7 @@ export function FilterSection({
           aria-expanded={!collapsed}
           aria-controls={bodyId}
           onClick={onToggleCollapsed}
-          className="flex h-30 w-full items-center gap-8 rounded-6 px-8 text-left text-body-medium text-text-primary outline-offset-0 transition-colors duration-(--motion-hover-out) ease-(--motion-hover-easing) hover:bg-surface-hover hover:duration-(--motion-hover-in) focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent-focus max-md:h-44"
+          className="flex h-7.5 w-full items-center gap-2 rounded-lg px-2 text-left text-body-medium text-text-primary outline-offset-0 transition-colors duration-(--motion-hover-out) ease-(--motion-hover-easing) hover:bg-surface-hover hover:duration-(--motion-hover-in) focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent-focus max-md:h-11"
         >
           <span className="min-w-0 flex-1 truncate">{name}</span>
           {collapsed && <CountBadge count={count} label="selected" />}
@@ -86,43 +87,47 @@ export function FilterSection({
           />
         </button>
       </h3>
-      {!collapsed && (
-        <fieldset id={bodyId} className="m-0 flex min-w-0 flex-col border-0 p-0 pb-4">
-          <legend className="sr-only">{name}</legend>
-          {operator && onOperatorChange && (
-            // "is" or "is not" for the values below: native radios, so the arrow keys move and choose.
-            <SegmentedControl
-              label={`${name}: is or is not`}
-              options={OPERATORS}
-              value={operator}
-              onValueChange={onOperatorChange}
-              className="mx-8 mt-2 mb-4 self-start"
-            />
-          )}
-          {options.map((option) => (
-            <label
-              key={option.value}
-              className="flex h-30 cursor-default select-none items-center gap-8 rounded-4 px-8 text-body text-text-primary transition-colors duration-(--motion-hover-out) ease-(--motion-hover-easing) hover:bg-surface-hover hover:duration-(--motion-hover-in) has-focus-visible:outline-2 has-focus-visible:-outline-offset-2 has-focus-visible:outline-accent-focus max-md:h-44"
-            >
-              <input
-                type="checkbox"
-                checked={option.checked}
-                onChange={() => onToggle(option.value)}
-                className="sr-only"
-              />
-              {option.leading && (
-                <span aria-hidden className="grid size-16 shrink-0 place-items-center">
-                  {option.leading}
-                </span>
+      <Appear>
+        {!collapsed && (
+          <div className="motion-fold">
+            <fieldset id={bodyId} className="m-0 flex min-w-0 flex-col border-0 p-0 pb-1">
+              <legend className="sr-only">{name}</legend>
+              {operator && onOperatorChange && (
+                // "is" or "is not" for the values below: native radios, so the arrow keys move and choose.
+                <SegmentedControl
+                  label={`${name}: is or is not`}
+                  options={OPERATORS}
+                  value={operator}
+                  onValueChange={onOperatorChange}
+                  className="mx-2 mt-0.5 mb-1 self-start"
+                />
               )}
-              <span className="min-w-0 flex-1 truncate">{option.label}</span>
-              {/* Checked is the check icon in `accent/text`, never a tint alone. */}
-              {option.checked && <Icon as={IconCheck} className="shrink-0 text-accent-text" />}
-            </label>
-          ))}
-          {footer}
-        </fieldset>
-      )}
+              {options.map((option) => (
+                <label
+                  key={option.value}
+                  className="flex h-7.5 cursor-default select-none items-center gap-2 rounded-lg px-2 text-body text-text-primary transition-colors duration-(--motion-hover-out) ease-(--motion-hover-easing) hover:bg-surface-hover hover:duration-(--motion-hover-in) has-focus-visible:outline-2 has-focus-visible:-outline-offset-2 has-focus-visible:outline-accent-focus max-md:h-11"
+                >
+                  <input
+                    type="checkbox"
+                    checked={option.checked}
+                    onChange={() => onToggle(option.value)}
+                    className="sr-only"
+                  />
+                  {option.leading && (
+                    <span aria-hidden className="grid size-4 shrink-0 place-items-center">
+                      {option.leading}
+                    </span>
+                  )}
+                  <span className="min-w-0 flex-1 truncate">{option.label}</span>
+                  {/* Checked is the check icon in `accent/text`, never a tint alone. */}
+                  {option.checked && <Icon as={IconCheck} className="shrink-0 text-accent-text" />}
+                </label>
+              ))}
+              {footer}
+            </fieldset>
+          </div>
+        )}
+      </Appear>
     </section>
   );
 }

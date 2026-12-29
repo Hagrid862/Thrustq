@@ -67,7 +67,7 @@ export function SignInEmailForm({
   }
 
   return (
-    <form noValidate onSubmit={submit} aria-busy={pending} className="flex flex-col gap-16">
+    <form noValidate onSubmit={submit} aria-busy={pending} className="flex flex-col gap-4">
       <Field label="Email" error={fieldError}>
         <TextInput
           ref={input}
@@ -80,10 +80,10 @@ export function SignInEmailForm({
           defaultValue={defaultEmail}
           readOnly={pending}
           autoFocus={autoFocus}
-          className="max-lg:h-44"
+          className="max-lg:h-11"
         />
       </Field>
-      <Button type="submit" variant="primary" aria-disabled={pending} className="w-full max-lg:h-44">
+      <Button type="submit" variant="primary" aria-disabled={pending} className="w-full max-lg:h-11">
         {pending ? 'Sending…' : 'Continue'}
       </Button>
       {/* Always in the page, so a screen reader announces the message as it appears. */}

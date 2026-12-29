@@ -72,10 +72,7 @@ export function DeletionNotice() {
   const role = useWorkspaceRole(identity?.userId);
   if (!workspace?.delete_after) return null;
   return (
-    <div
-      role="status"
-      className="flex shrink-0 flex-wrap items-center gap-12 border-b border-border-default px-16 py-8"
-    >
+    <div role="status" className="flex shrink-0 flex-wrap items-center gap-3 border-b border-border-default px-4 py-2">
       <p className="m-0 min-w-0 flex-1 text-small text-danger-text">
         This workspace will be deleted on {deletionDateText(workspace.delete_after)}, with its teams, projects and
         issues.
@@ -110,14 +107,14 @@ export function DeleteWorkspace({ name, deleteAfter }: { name: string; deleteAft
   }
 
   return (
-    <section aria-labelledby={headingId} className="flex w-480 max-w-full flex-col items-start gap-8 p-24 pt-8">
+    <section aria-labelledby={headingId} className="flex w-120 max-w-full flex-col items-start gap-2 p-6 pt-2">
       <h2 id={headingId} className="m-0 text-small-medium text-text-secondary">
         Delete workspace
       </h2>
       {deleteAfter ? (
         <>
           <p className="m-0 text-small text-text-tertiary">Scheduled for {deletionDateText(deleteAfter)}.</p>
-          <div className="flex flex-wrap items-center gap-8">
+          <div className="flex flex-wrap items-center gap-2">
             <KeepWorkspaceButton />
           </div>
         </>

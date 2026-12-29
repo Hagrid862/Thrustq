@@ -28,14 +28,14 @@ type Props = {
 export function ProjectMilestones({ projectId, readOnly }: Props) {
   const milestones = useMilestonesOf(projectId);
   return (
-    <section aria-labelledby="project-milestones-heading" className="flex flex-col gap-8">
+    <section aria-labelledby="project-milestones-heading" className="flex flex-col gap-2">
       <h2 id="project-milestones-heading" className="text-section text-text-primary">
         Milestones
       </h2>
       {milestones.length === 0 ? (
         <p className="text-body text-text-tertiary">No milestones.</p>
       ) : (
-        <ul aria-label="Milestones" className="flex flex-col gap-2">
+        <ul aria-label="Milestones" className="flex flex-col gap-0.5">
           {milestones.map((milestone) => (
             <MilestoneRow key={milestone.id} milestone={milestone} readOnly={readOnly} />
           ))}
@@ -68,7 +68,7 @@ function MilestoneRow({ milestone, readOnly }: { milestone: SyncRow<'milestone'>
 
   if (editing) {
     return (
-      <li className="py-6">
+      <li className="py-1.5">
         <MilestoneForm
           initial={editing}
           submitLabel="Save milestone"
@@ -92,7 +92,7 @@ function MilestoneRow({ milestone, readOnly }: { milestone: SyncRow<'milestone'>
     );
   }
   return (
-    <li className="flex flex-wrap items-center gap-12 rounded-6 py-6">
+    <li className="flex flex-wrap items-center gap-3 rounded-md py-1.5">
       <span className="min-w-0 flex-1 truncate text-body text-text-primary">{milestone.name}</span>
       <span className="text-small text-text-tertiary">{dayLabel(milestone.target_date) ?? 'No date'}</span>
       <progress
@@ -100,11 +100,11 @@ function MilestoneRow({ milestone, readOnly }: { milestone: SyncRow<'milestone'>
         aria-valuetext={progressSentence(progress)}
         max={100}
         value={percent}
-        className="h-6 w-88 overflow-hidden rounded-full accent-accent-button"
+        className="h-1.5 w-22 overflow-hidden rounded-full accent-accent-button"
       />
-      <span className="min-w-88 text-small text-text-tertiary tabular-nums">{progressSentence(progress)}</span>
+      <span className="min-w-22 text-small text-text-tertiary tabular-nums">{progressSentence(progress)}</span>
       {!readOnly && (
-        <span className="flex items-center gap-8">
+        <span className="flex items-center gap-2">
           <Button
             size="small"
             aria-label={`Edit ${milestone.name}`}
@@ -204,22 +204,22 @@ function MilestoneForm({
   };
 
   return (
-    <form onSubmit={submit} className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-center gap-8">
+    <form onSubmit={submit} className="flex flex-col gap-1">
+      <div className="flex flex-wrap items-center gap-2">
         <TextInput
           aria-label="Milestone name"
           placeholder="Milestone name"
           autoComplete="off"
           value={name}
           onChange={(event) => setName(event.target.value)}
-          className="min-w-160 flex-1"
+          className="min-w-40 flex-1"
         />
         <TextInput
           type="date"
           aria-label="Milestone target date"
           value={date}
           onChange={(event) => setDate(event.target.value)}
-          className="w-160"
+          className="w-40"
         />
         <Button type="submit" size="small" aria-disabled={unavailable ? true : undefined}>
           {submitLabel}

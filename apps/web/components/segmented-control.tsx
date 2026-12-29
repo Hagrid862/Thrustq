@@ -1,7 +1,7 @@
 'use client';
 
+import { SegmentedControl as LurtSegmentedControl, Segment } from '@lurtia/lurt';
 import type { Icon as TablerIcon } from '@tabler/icons-react';
-import { useId } from 'react';
 import { cx } from '../lib/cx';
 import { Icon } from './icon';
 
@@ -27,9 +27,8 @@ type Props<Value extends string> = {
 
 /**
  * `segmented/control` (components.md): a single-choice group with `radiogroup` semantics (accessibility.md).
- * Each segment is a native radio, so the browser does the keyboard part: `Tab` enters on the selected
- * segment and leaves the group, the arrow keys move and select (wrapping at the ends).
- * The radio is visually hidden; its segment draws the inset focus ring.
+ * Lurt's: a pill of the accent slides to the chosen segment. `Tab` enters on the chosen segment and leaves the group, the
+ * arrow keys, `Home` and `End` move and select.
  */
 export function SegmentedControl<Value extends string>({
   label,
@@ -39,46 +38,26 @@ export function SegmentedControl<Value extends string>({
   iconOnly = false,
   className,
 }: Props<Value>) {
-  const name = useId();
-
   return (
-    <div
-      role="radiogroup"
+    <LurtSegmentedControl
       aria-label={label}
-      className={cx('inline-flex h-button shrink-0 gap-2 rounded-6 border border-border-default p-2', className)}
+      size="sm"
+      value={value}
+      onValueChange={(next) => onValueChange(next as Value)}
+      className={cx('shrink-0 flex-nowrap', className)}
     >
-      {options.map((option) => {
-        const checked = option.value === value;
-        return (
-          <label
-            key={option.value}
-            className={cx(
-              'touch-target inline-flex select-none items-center justify-center gap-6 rounded-4 text-body-medium transition-colors duration-(--motion-hover-out) ease-(--motion-hover-easing) hover:duration-(--motion-hover-in)',
-              'has-focus-visible:outline-2 has-focus-visible:outline-accent-focus has-focus-visible:-outline-offset-2 has-focus-visible:outline-solid',
-              // Icon-only segments touch: the 44 px hit area keeps its height but not its width, or it covers the neighbour.
-              iconOnly ? 'aspect-square before:max-w-full' : 'px-8',
-              option.disabled
-                ? 'text-text-disabled'
-                : checked
-                  ? 'bg-surface-segment-selected text-text-primary active:bg-surface-selected'
-                  : 'text-text-tertiary hover:bg-surface-hover',
-            )}
-          >
-            <input
-              type="radio"
-              name={name}
-              value={option.value}
-              checked={checked}
-              disabled={option.disabled}
-              onChange={() => onValueChange(option.value)}
-              aria-label={iconOnly ? option.label : undefined}
-              className="sr-only"
-            />
-            {option.icon && <Icon as={option.icon} />}
-            {!iconOnly && option.label}
-          </label>
-        );
-      })}
-    </div>
+      {options.map((option) => (
+        <Segment
+          key={option.value}
+          value={option.value}
+          disabled={option.disabled}
+          aria-label={iconOnly ? option.label : undefined}
+          icon={option.icon && <Icon as={option.icon} />}
+          className={iconOnly ? 'px-2.5' : 'px-3'}
+        >
+          {iconOnly ? null : option.label}
+        </Segment>
+      ))}
+    </LurtSegmentedControl>
   );
 }

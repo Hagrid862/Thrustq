@@ -21,7 +21,7 @@ function Badge({ times, className }: { times: SlaTimes; className?: string }) {
   const { short, long } = slaText(found.state, found.msLeft);
   return (
     <span
-      className={cx('inline-flex shrink-0 items-center gap-4 text-small tabular-nums', colors[found.state], className)}
+      className={cx('inline-flex shrink-0 items-center gap-1 text-small tabular-nums', colors[found.state], className)}
     >
       <Icon as={IconFlame} aria-hidden />
       <span aria-hidden>{short}</span>

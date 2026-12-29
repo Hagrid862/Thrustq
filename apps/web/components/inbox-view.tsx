@@ -24,8 +24,8 @@ import { ListStateBody } from './list-state-body';
 import { ShellContent } from './shell-content';
 import { ShellHeader } from './shell-header';
 
-/** A row is `h-row` (`size/row`, 36) and `max-md:h-44` on phones (layout.md): the CSS and these must agree. */
-const ROW_HEIGHT = 36;
+/** A row is `h-row` (`size/row`, 40) and `max-md:h-11` on phones (layout.md): the CSS and these must agree. */
+const ROW_HEIGHT = 40;
 const PHONE_ROW_HEIGHT = 44;
 
 /** The rows are one flat run of one height: the top of row `i` is `i` times it. */

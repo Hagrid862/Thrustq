@@ -113,7 +113,7 @@ export function SignInSent({
   const waiting = wait > 0;
 
   return (
-    <div className="flex flex-col gap-24">
+    <div className="flex flex-col gap-6">
       <AuthHeading
         bodyId={bodyId}
         body={
@@ -135,13 +135,13 @@ export function SignInSent({
         autoFocus={generation === 0}
         describedBy={bodyId}
       />
-      <div className="flex flex-col gap-8">
+      <div className="flex flex-col gap-2">
         {/* Pulled out by the text buttons' padding, so their labels line up with the column. */}
-        <div className="-ml-8 flex flex-wrap items-center gap-x-8 gap-y-4">
-          <Button variant="text" onClick={resend} aria-disabled={waiting || resending} className="max-lg:h-44">
+        <div className="-ml-2 flex flex-wrap items-center gap-x-2 gap-y-1">
+          <Button variant="text" onClick={resend} aria-disabled={waiting || resending} className="max-lg:h-11">
             {resending ? 'Sending…' : waiting ? `Resend link in ${clock(wait)}` : 'Resend link'}
           </Button>
-          <Button variant="text" onClick={onChangeEmail} className="max-lg:h-44">
+          <Button variant="text" onClick={onChangeEmail} className="max-lg:h-11">
             Use a different email
           </Button>
         </div>

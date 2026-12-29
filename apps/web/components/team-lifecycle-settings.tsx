@@ -51,8 +51,8 @@ export function TeamLifecycleSettings({ teamId }: { teamId: string }) {
   };
 
   return (
-    <section aria-labelledby={headingId} className="flex flex-col gap-12 px-24 pb-24">
-      <div className="flex h-44 items-center border-border-default border-t pt-16">
+    <section aria-labelledby={headingId} className="flex flex-col gap-3 px-6 pb-6">
+      <div className="flex h-11 items-center border-border-default border-t pt-4">
         <h2 id={headingId} className="text-section text-text-primary">
           Old issues
         </h2>
@@ -60,8 +60,8 @@ export function TeamLifecycleSettings({ teamId }: { teamId: string }) {
       {ROWS.map(({ field, name, hint }) => {
         const months = team[field] ?? null;
         return (
-          <div key={field} className="flex flex-wrap items-center gap-x-24 gap-y-8">
-            <div className="flex min-w-0 flex-1 basis-240 flex-col">
+          <div key={field} className="flex flex-wrap items-center gap-x-6 gap-y-2">
+            <div className="flex min-w-0 flex-1 basis-60 flex-col">
               <span className="text-body text-text-primary">{name}</span>
               <span className="text-small text-text-tertiary">{hint}</span>
             </div>

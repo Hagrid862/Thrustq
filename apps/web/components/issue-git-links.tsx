@@ -56,7 +56,7 @@ export function IssueGitLinks({ issueId }: { issueId: string }) {
   const ordered = [...links].sort((a, b) => Number(a.kind === 'commit') - Number(b.kind === 'commit'));
 
   return (
-    <section aria-labelledby={headingId} className="flex flex-col gap-4">
+    <section aria-labelledby={headingId} className="flex flex-col gap-1">
       <h2 id={headingId} className="m-0 text-small-medium text-text-secondary">
         Pull requests and commits
       </h2>
@@ -75,7 +75,7 @@ function GitLinkRow({ link }: { link: Link }) {
   // The server takes only web addresses; a row is still not trusted to be one.
   const href = /^https?:\/\//i.test(link.url) ? link.url : undefined;
   return (
-    <li className="flex min-h-36 items-center gap-8 px-8 py-4">
+    <li className="flex min-h-9 items-center gap-2 px-2 py-1">
       <Icon
         as={iconOf(link)}
         size={16}
@@ -87,7 +87,7 @@ function GitLinkRow({ link }: { link: Link }) {
           target="_blank"
           rel="noopener noreferrer"
           // The title is cut inside the link: cutting the link itself would cut its touch target too.
-          className="touch-target block rounded-4 text-body text-text-primary hover:underline focus-visible:outline-2 focus-visible:outline-accent-focus focus-visible:outline-solid"
+          className="touch-target block rounded-xs text-body text-text-primary hover:underline focus-visible:outline-2 focus-visible:outline-accent-focus focus-visible:outline-solid"
         >
           <span className="block truncate">{link.title}</span>
         </a>

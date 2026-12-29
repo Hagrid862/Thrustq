@@ -5,6 +5,7 @@ import { type ComponentProps, useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { applyEdit, linkOnPaste } from '../lib/markdown-editing';
 import { registerShortcut } from '../lib/shortcuts/registry';
+import { isChecked } from '../lib/testing/checked';
 import { Field } from './field';
 import { Markdown } from './markdown';
 import { MarkdownEditor } from './markdown-editor';
@@ -140,16 +141,9 @@ describe('MarkdownEditor', () => {
     expect(onValue).toHaveBeenLastCalledWith('Hello **there**');
   });
 
-  it('draws the issue/description edit look: raised, input edge, radius 6, min 120, max 480', () => {
+  it('draws the issue/description edit look: the field edge of Lurt, radius 24, min 120, max 480', () => {
     render(<Host />);
-    for (const name of [
-      'bg-surface-raised',
-      'border-border-input',
-      'rounded-6',
-      'min-h-120',
-      'max-h-480',
-      'text-reading',
-    ]) {
+    for (const name of ['field-border', 'rounded-control-lg', 'min-h-30', 'max-h-120', 'text-reading']) {
       expect(field().classList.contains(name)).toBe(true);
     }
   });
@@ -449,9 +443,9 @@ describe('MarkdownEditor', () => {
         />,
       );
       const group = screen.getByRole('radiogroup', { name: 'Editor mode' });
-      expect(screen.getByRole<HTMLInputElement>('radio', { name: 'Write' }).checked).toBe(true);
+      expect(isChecked(screen.getByRole('radio', { name: 'Write' }))).toBe(true);
       await user.click(screen.getByRole('radio', { name: 'Preview' }));
-      expect(screen.getByRole<HTMLInputElement>('radio', { name: 'Preview' }).checked).toBe(true);
+      expect(isChecked(screen.getByRole('radio', { name: 'Preview' }))).toBe(true);
       const preview = screen.getByRole('region', { name: 'Preview' });
       expect(preview.querySelector('strong')?.textContent).toBe('Bold');
       expect(preview.querySelector('script, img, [onerror]')).toBeNull();

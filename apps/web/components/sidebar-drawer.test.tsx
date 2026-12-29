@@ -11,10 +11,10 @@ function Shell() {
   return (
     <AppShell
       sidebar={
-        <nav aria-label="Sidebar">
+        <>
           <button type="button">Workspace</button>
           <a href="#my-issues">My issues</a>
-        </nav>
+        </>
       }
     >
       <ShellHeader title="My issues" />
@@ -23,8 +23,8 @@ function Shell() {
   );
 }
 
-/** jsdom applies no CSS, so all three header buttons exist; these are the ones each width shows. */
-const tabletToggle = () => screen.getAllByRole('button', { name: 'Toggle sidebar' })[1] as HTMLElement;
+/** jsdom applies no CSS, so the buttons of every width exist; these are the ones each width shows. */
+const tabletToggle = () => screen.getByRole('button', { name: 'Toggle sidebar' });
 const menuButton = () => screen.getByRole('button', { name: 'Menu' });
 const drawer = () => screen.queryByRole('dialog', { name: 'Sidebar' });
 

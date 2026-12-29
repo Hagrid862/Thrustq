@@ -269,7 +269,7 @@ export function SavedMarkdown({
     // of a field that is not ready (`NotReadyLine`, 16 px).
     <section
       aria-labelledby={headingId}
-      className="relative mb-8 max-md:mb-12"
+      className="relative mb-2 max-md:mb-3"
       // Files dropped anywhere on the description; the open editor takes its own.
       onDragOver={(event) => {
         if (attachable && carriesFiles(event.dataTransfer)) event.preventDefault();
@@ -324,7 +324,7 @@ export function SavedMarkdown({
             ref={opener}
             type="button"
             onClick={start}
-            className="block w-full rounded-6 px-8 py-8 text-left text-reading text-text-tertiary hover:bg-surface-hover max-md:min-h-44"
+            className="block w-full rounded-md px-2 py-2 text-left text-reading text-text-tertiary hover:bg-surface-hover max-md:min-h-11"
           >
             {words.placeholder}
           </button>
@@ -334,7 +334,7 @@ export function SavedMarkdown({
           <p
             {...early}
             onClick={notReady.blocked ? notReady.enter : undefined}
-            className="px-8 text-reading text-text-tertiary"
+            className="px-2 text-reading text-text-tertiary"
           >
             {words.placeholder}
           </p>
@@ -345,7 +345,7 @@ export function SavedMarkdown({
         <div
           {...early}
           onClick={canEdit || notReady.blocked ? open : undefined}
-          className={cx('px-8', canEdit && 'cursor-text')}
+          className={cx('px-2', canEdit && 'cursor-text')}
         >
           <MentionMarkdown
             headingLevel={3}
@@ -362,7 +362,7 @@ export function SavedMarkdown({
               ref={opener}
               type="button"
               onClick={start}
-              className="sr-only focus-visible:not-sr-only focus-visible:absolute focus-visible:top-full focus-visible:left-8 focus-visible:z-10 focus-visible:rounded-6 focus-visible:px-8 focus-visible:py-2 focus-visible:text-body focus-visible:text-text-secondary"
+              className="sr-only focus-visible:not-sr-only focus-visible:absolute focus-visible:top-full focus-visible:left-2 focus-visible:z-10 focus-visible:rounded-md focus-visible:px-2 focus-visible:py-0.5 focus-visible:text-body focus-visible:text-text-secondary"
             >
               {words.edit}
             </button>

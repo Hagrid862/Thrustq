@@ -57,7 +57,7 @@
       "$type": "duration"
     },
     "toast-out": {
-      "$value": "150ms",
+      "$value": "200ms",
       "$type": "duration"
     },
     "toast-easing": {

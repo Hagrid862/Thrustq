@@ -175,7 +175,7 @@ export function DescriptionSection({
             The description changed while you were editing. Saving replaces the new text.
           </p>
         )}
-        <div className="flex items-center gap-8">
+        <div className="flex items-center gap-2">
           <Button size="small" aria-disabled={saving || unavailable ? true : undefined} onClick={() => void save()}>
             Save description
           </Button>
@@ -193,8 +193,8 @@ export function DescriptionSection({
   }
 
   return (
-    <section aria-labelledby={headingId} className="flex flex-col gap-8">
-      <div className="flex items-center justify-between gap-12">
+    <section aria-labelledby={headingId} className="flex flex-col gap-2">
+      <div className="flex items-center justify-between gap-3">
         <h2 id={headingId} className="text-section text-text-primary">
           Description
         </h2>

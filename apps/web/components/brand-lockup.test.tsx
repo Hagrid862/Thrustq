@@ -9,7 +9,7 @@ describe('BrandLockup', () => {
   it('is the mark and the product name, 8 apart', () => {
     const { container } = render(<BrandLockup />);
     const lockup = screen.getByText('Thrustq');
-    expect(lockup.className).toContain('gap-8');
+    expect(lockup.className).toContain('gap-2');
     expect(container.querySelector('svg[aria-hidden="true"]')).toBeTruthy();
   });
 });

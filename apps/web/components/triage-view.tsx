@@ -65,12 +65,12 @@ function TriageRow({ workspace, issue, now }: RowProps) {
     <li
       data-row={issue.id}
       onKeyDown={onRowKeys}
-      className="flex flex-wrap items-center gap-x-12 gap-y-4 rounded-6 px-16 py-6 focus-within:bg-surface-selected hover:bg-surface-hover"
+      className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg px-4 py-1.5 focus-within:bg-surface-selected hover:bg-surface-hover"
     >
       <PriorityIcon priority={issue.priority} />
       <Link
         href={routes.issue(workspace, hasIssueNumber(issue) ? key : issue.id)}
-        className="flex min-w-0 flex-1 basis-240 items-baseline gap-8 rounded-4 -outline-offset-2"
+        className="flex min-w-0 flex-1 basis-60 items-baseline gap-2 rounded-xs -outline-offset-2"
       >
         <span className="shrink-0 text-small text-text-tertiary tabular-nums">{key}</span>
         <span className="min-w-0 truncate text-body text-text-primary">{issue.title}</span>
@@ -133,11 +133,11 @@ export function TriageView({ workspace, teamId }: Props) {
             <span className="flex min-w-0 items-baseline">
               <Link
                 href={routes.team(workspace, team.id)}
-                className="min-w-0 truncate rounded-4 text-text-tertiary outline-offset-2 hover:text-text-secondary"
+                className="min-w-0 truncate rounded-xs text-text-tertiary outline-offset-2 hover:text-text-secondary"
               >
                 {team.name}
               </Link>
-              <span aria-hidden className="shrink-0 px-6 text-text-tertiary">
+              <span aria-hidden className="shrink-0 px-1.5 text-text-tertiary">
                 /
               </span>
               <span className="min-w-0 truncate">Triage queue</span>
@@ -158,7 +158,7 @@ export function TriageView({ workspace, teamId }: Props) {
       />
       <ShellContent>
         {kind === 'list' ? (
-          <ul aria-label="Issues in triage" onFocus={rows.onFocus} className="flex flex-col gap-2 py-8">
+          <ul aria-label="Issues in triage" onFocus={rows.onFocus} className="flex flex-col gap-0.5 py-2">
             {issues.map((issue) => (
               <TriageRow key={issue.id} workspace={workspace} issue={issue} now={now} />
             ))}

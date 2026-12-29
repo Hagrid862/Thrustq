@@ -98,7 +98,7 @@ export function EditableTitle({ title, placeholder, canEdit, notReady, save: sen
   return (
     // Around the heading, so the line under it is not part of the page's `h1`.
     // The margin and the page's gap make room for that line: 4 px clear of the focus ring, then its 16 px.
-    <div className="relative mb-4 max-md:mb-8">
+    <div className="relative mb-1 max-md:mb-2">
       <h1
         ref={heading}
         tabIndex={-1}
@@ -106,7 +106,7 @@ export function EditableTitle({ title, placeholder, canEdit, notReady, save: sen
         onBlur={(event) => {
           if (event.target === event.currentTarget) setResting(false);
         }}
-        className="rounded-6"
+        className="rounded-md"
       >
         <textarea
           ref={field}
@@ -142,10 +142,10 @@ export function EditableTitle({ title, placeholder, canEdit, notReady, save: sen
               heading.current?.focus();
             }
           }}
-          className="block w-full resize-none rounded-6 bg-transparent px-8 py-4 text-issue-title text-text-primary [field-sizing:content] placeholder:text-text-tertiary hover:bg-surface-hover focus-visible:bg-transparent"
+          className="block w-full resize-none rounded-md bg-transparent px-2 py-1 text-issue-title text-text-primary [field-sizing:content] placeholder:text-text-tertiary hover:bg-surface-hover focus-visible:bg-transparent"
         />
       </h1>
-      <NotReadyLine message={notReady.message} below className="mt-4" />
+      <NotReadyLine message={notReady.message} below className="mt-1" />
     </div>
   );
 }

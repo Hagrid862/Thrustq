@@ -28,7 +28,7 @@ import { ContentFilterField } from './content-filter-field';
 import { DateRangeFields } from './date-range-fields';
 import { Icon } from './icon';
 import { IconButton } from './icon-button';
-import { levelThree, modalMotion, scrimClass } from './overlay';
+import { modalSurface, scrimClass } from './overlay';
 import { Popover } from './popover';
 import { SegmentedControl } from './segmented-control';
 import { Select } from './select';
@@ -145,12 +145,12 @@ function RowValues({
         addContent(text);
       }}
       label={`${fieldName} values`}
-      className="flex max-h-[min(320px,60dvh)] w-240 flex-col overflow-y-auto p-4"
+      className="flex max-h-[min(320px,60dvh)] w-60 flex-col overflow-y-auto p-1"
       trigger={
         <button
           type="button"
           aria-label={`${fieldName} values: ${chosen || 'none chosen'}`}
-          className="flex h-input min-w-0 flex-1 cursor-pointer items-center gap-8 rounded-6 border border-border-strong pr-8 pl-8 text-left text-body outline-offset-2 hover:border-text-tertiary focus-visible:outline-2 focus-visible:outline-accent-focus max-md:h-44"
+          className="flex h-input min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-control border border-border-strong px-4 text-left text-body outline-offset-2 hover:border-text-tertiary focus-visible:outline-2 focus-visible:outline-accent-focus max-md:h-11"
         >
           <span className={cx('min-w-0 flex-1 truncate', chosen ? 'text-text-primary' : 'text-text-tertiary')}>
             {chosen || 'Choose…'}
@@ -164,11 +164,11 @@ function RowValues({
         return (
           <label
             key={option.value}
-            className="flex h-30 shrink-0 cursor-default select-none items-center gap-8 rounded-4 px-8 text-body text-text-primary hover:bg-surface-overlay-hover has-focus-visible:outline-2 has-focus-visible:-outline-offset-2 has-focus-visible:outline-accent-focus max-md:h-44"
+            className="flex h-7.5 shrink-0 cursor-default select-none items-center gap-2 rounded-lg px-2 text-body text-text-primary hover:bg-surface-overlay-hover has-focus-visible:outline-2 has-focus-visible:-outline-offset-2 has-focus-visible:outline-accent-focus max-md:h-11"
           >
             <input type="checkbox" checked={checked} onChange={() => toggle(option.value)} className="sr-only" />
             {option.leading && (
-              <span aria-hidden className="grid size-16 shrink-0 place-items-center">
+              <span aria-hidden className="grid size-4 shrink-0 place-items-center">
                 {option.leading}
               </span>
             )}
@@ -178,7 +178,7 @@ function RowValues({
         );
       })}
       {listed.length === 0 && row.field !== 'content' && (
-        <p className="m-0 px-8 py-4 text-small text-text-tertiary">Nothing to choose.</p>
+        <p className="m-0 px-2 py-1 text-small text-text-tertiary">Nothing to choose.</p>
       )}
       {row.field === 'content' && (
         <ContentFilterField
@@ -221,9 +221,9 @@ function GroupEditor({ draft, name, nested, fields, options, canAddRow, canAddGr
   const setRow = (id: number, next: Partial<Row>) =>
     onChange({ ...draft, rows: draft.rows.map((row) => (row.id === id ? { ...row, ...next } : row)) });
   return (
-    <fieldset className="m-0 flex min-w-0 flex-col gap-8 rounded-8 border border-border-default p-8">
+    <fieldset className="m-0 flex min-w-0 flex-col gap-2 rounded-lg border border-border-default p-2">
       <legend className="sr-only">{name}</legend>
-      <div className="flex items-center gap-8">
+      <div className="flex items-center gap-2">
         <SegmentedControl
           label={`${name}: match`}
           options={MATCHES}
@@ -231,16 +231,16 @@ function GroupEditor({ draft, name, nested, fields, options, canAddRow, canAddGr
           onValueChange={(match) => onChange({ ...draft, match })}
         />
         <span className="flex-1" />
-        <IconButton icon={IconX} label={`Remove ${name.toLowerCase()}`} onClick={onRemove} className="max-md:size-44" />
+        <IconButton icon={IconX} label={`Remove ${name.toLowerCase()}`} onClick={onRemove} className="max-md:size-11" />
       </div>
       {draft.rows.map((row, index) => {
         const which = `${name}, condition ${index + 1}`;
         const operators = MAY_BE_EMPTY.includes(row.field) ? ALL_OPERATORS : SET_OPERATORS;
         return (
-          <div key={row.id} className="flex flex-wrap items-center gap-8">
+          <div key={row.id} className="flex flex-wrap items-center gap-2">
             <Select
               aria-label={`${which}: field`}
-              className="w-160 max-md:w-full"
+              className="w-40 max-md:w-full"
               value={row.field}
               onChange={(event) =>
                 setRow(row.id, { field: event.target.value as FilterField, op: 'is_any_of', values: [] })
@@ -254,7 +254,7 @@ function GroupEditor({ draft, name, nested, fields, options, canAddRow, canAddGr
             </Select>
             <Select
               aria-label={`${which}: operator`}
-              className="w-128"
+              className="w-32"
               value={row.op}
               onChange={(event) => setRow(row.id, { op: event.target.value as IssueFilterOperator })}
             >
@@ -272,7 +272,7 @@ function GroupEditor({ draft, name, nested, fields, options, canAddRow, canAddGr
             <IconButton
               icon={IconX}
               label={`Remove ${which.toLowerCase()}`}
-              className="max-md:size-44"
+              className="max-md:size-11"
               onClick={() => onChange({ ...draft, rows: draft.rows.filter((other) => other.id !== row.id) })}
             />
           </div>
@@ -294,7 +294,7 @@ function GroupEditor({ draft, name, nested, fields, options, canAddRow, canAddGr
           onRemove={() => onChange({ ...draft, groups: draft.groups.filter((other) => other.id !== child.id) })}
         />
       ))}
-      <div className="flex flex-wrap gap-8">
+      <div className="flex flex-wrap gap-2">
         <Button
           variant="text"
           size="small"
@@ -346,7 +346,7 @@ function Editor({ state, scope, onOpenChange }: Omit<Props, 'open'>) {
 
   return (
     <>
-      <div className="flex min-h-0 flex-1 flex-col gap-12 overflow-y-auto">
+      <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto">
         {drafts.map((draft, index) => (
           <GroupEditor
             key={draft.id}
@@ -372,7 +372,7 @@ function Editor({ state, scope, onOpenChange }: Omit<Props, 'open'>) {
           Add group
         </Button>
       </div>
-      <div className="mt-16 flex shrink-0 justify-end gap-8">
+      <div className="mt-4 flex shrink-0 justify-end gap-2">
         <Button variant="secondary" onClick={() => onOpenChange(false)}>
           Cancel
         </Button>
@@ -402,13 +402,12 @@ export function FilterGroupsDialog({ open, ...props }: Props) {
         <Dialog.Popup
           aria-modal="true"
           className={cx(
-            levelThree,
-            modalMotion,
-            'fixed top-1/2 left-1/2 z-50 flex max-h-[calc(100dvh-var(--space-16))] w-640 max-w-[calc(100vw-var(--space-16))] -translate-1/2 flex-col rounded-12 p-24',
+            modalSurface,
+            'fixed top-1/2 left-1/2 z-modal flex max-h-[calc(100dvh-var(--space-16))] w-160 max-w-[calc(100vw-var(--space-16))] -translate-1/2 flex-col rounded-xl p-6',
           )}
         >
           <Dialog.Title className="m-0 text-section text-text-primary">Filter groups</Dialog.Title>
-          <Dialog.Description className="mt-8 mb-16 text-body text-text-secondary">
+          <Dialog.Description className="mt-2 mb-4 text-body text-text-secondary">
             Each group counts as one condition beside the others of this page’s filters.
           </Dialog.Description>
           <Editor {...props} />

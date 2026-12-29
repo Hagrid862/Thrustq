@@ -58,7 +58,7 @@ export function DocumentsView({ workspace }: { workspace: string }) {
               size="small"
               aria-haspopup="dialog"
               // With the icon-only "New document" this keeps the title whole on a 360 px phone.
-              className="max-md:px-2!"
+              className="max-md:px-0.5!"
               onClick={() => setDialog('templates')}
             >
               Templates
@@ -68,7 +68,7 @@ export function DocumentsView({ workspace }: { workspace: string }) {
               size="small"
               aria-haspopup="dialog"
               // With the icon-only "New document" this keeps the title whole on a 360 px phone.
-              className="max-md:px-2!"
+              className="max-md:px-0.5!"
               onClick={() => setDialog('trash')}
             >
               Deleted
@@ -83,12 +83,12 @@ export function DocumentsView({ workspace }: { workspace: string }) {
         ) : groups.length === 0 ? (
           <EmptyState kind="documents" />
         ) : (
-          <div className="flex flex-col gap-16 p-8">
+          <div className="flex flex-col gap-4 p-2">
             {groups.map((group) => (
               <section key={group.key} aria-label={group.name} className="flex flex-col">
-                <h2 className="flex min-h-32 items-center px-8 text-body-medium text-text-primary">
+                <h2 className="flex min-h-8 items-center px-2 text-body-medium text-text-primary">
                   {group.name}
-                  {group.archived && <span className="ml-8 text-small text-text-tertiary">Archived</span>}
+                  {group.archived && <span className="ml-2 text-small text-text-tertiary">Archived</span>}
                 </h2>
                 <DocumentRows workspace={workspace} nodes={group.nodes} label={`${group.name} documents`} />
               </section>

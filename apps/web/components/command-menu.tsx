@@ -23,7 +23,7 @@ import { HighlightedText } from './highlighted-text';
 import { Icon } from './icon';
 import { IconButton } from './icon-button';
 import { Kbd } from './kbd';
-import { commandItemClass, levelThree, modalMotion, scrimClass } from './overlay';
+import { modalSurface, overlayItemClass, scrimClass } from './overlay';
 import { ShortcutKeys } from './shortcut-keys';
 
 type Props = {
@@ -39,7 +39,7 @@ type Props = {
  * edges and from the keyboard (`interactiveWidget` in the layout resizes the page), sliding up instead of scaling.
  */
 const commandSheet = cx(
-  'max-md:inset-x-8 max-md:top-auto max-md:bottom-8 max-md:max-h-[calc(100dvh-16px)] max-md:w-auto max-md:max-w-none max-md:translate-x-0',
+  'max-md:inset-x-2 max-md:top-auto max-md:bottom-2 max-md:max-h-[calc(100dvh-16px)] max-md:w-auto max-md:max-w-none max-md:translate-x-0',
   'max-md:transition-[translate,opacity] max-md:data-ending-style:scale-100 max-md:data-ending-style:translate-y-full max-md:data-starting-style:scale-100 max-md:data-starting-style:translate-y-full',
 );
 
@@ -76,13 +76,13 @@ function Item({
       onPointerMove={onActivate}
       onClick={onRun}
       data-disabled={command.disabledReason ? '' : undefined}
-      className={commandItemClass}
+      className={overlayItemClass}
     >
       {command.leading ? (
-        <span className="grid size-16 shrink-0 place-items-center">{command.leading}</span>
+        <span className="grid size-4 shrink-0 place-items-center">{command.leading}</span>
       ) : (
         command.icon && (
-          <span aria-hidden className="grid size-16 shrink-0 place-items-center text-text-secondary">
+          <span aria-hidden className="grid size-4 shrink-0 place-items-center text-text-secondary">
             <Icon as={command.icon} />
           </span>
         )
@@ -98,7 +98,7 @@ function Item({
           <HighlightedText text={shownNote} ranges={command.disabledReason ? undefined : command.descriptionRanges} />
         </span>
       )}
-      <span className={cx('flex shrink-0 items-center gap-4', !shownNote && 'ml-auto')}>
+      <span className={cx('flex shrink-0 items-center gap-1', !shownNote && 'ml-auto')}>
         {command.opensStep && !command.disabledReason && (
           <Icon aria-hidden as={IconChevronRight} className="text-text-tertiary" />
         )}
@@ -111,7 +111,7 @@ function Item({
 /** The key hints of the footer: decorative, the keys do the same everywhere. */
 function Hint({ keycap, children }: { keycap: ReactNode; children: string }) {
   return (
-    <span className="flex items-center gap-4">
+    <span className="flex items-center gap-1">
       {keycap}
       {children}
     </span>
@@ -236,14 +236,13 @@ export function CommandMenu({ registry, initialStep, open, onOpenChange }: Props
           aria-modal="true"
           initialFocus={input}
           className={cx(
-            levelThree,
-            modalMotion,
-            'fixed top-[18%] left-1/2 z-50 flex max-h-[min(480px,70dvh)] w-640 max-w-[calc(100vw-var(--space-16))] -translate-x-1/2 flex-col rounded-12',
+            modalSurface,
+            'fixed top-[18%] left-1/2 z-modal flex max-h-[min(480px,70dvh)] w-160 max-w-[calc(100vw-var(--space-16))] -translate-x-1/2 flex-col rounded-xl',
             commandSheet,
           )}
         >
           <Dialog.Title className="sr-only">Command menu</Dialog.Title>
-          <div className="flex h-command-input shrink-0 items-center gap-12 border-border-default border-b px-16">
+          <div className="flex h-command-input shrink-0 items-center gap-3 border-border-default border-b px-4">
             <Icon as={IconSearch} className="shrink-0 text-text-tertiary" />
             {step && canGoBack && (
               <button
@@ -251,7 +250,7 @@ export function CommandMenu({ registry, initialStep, open, onOpenChange }: Props
                 // The name starts with the visible step title (axe `label-content-name-mismatch`, #477).
                 aria-label={`${step.title}, back`}
                 onClick={back}
-                className="flex h-24 shrink-0 items-center gap-4 rounded-4 bg-surface-overlay-hover pr-4 pl-8 text-small-medium text-text-secondary outline-none hover:bg-surface-overlay-pressed hover:text-text-primary active:bg-border-strong active:text-text-primary focus-visible:outline-2 focus-visible:outline-accent-focus focus-visible:outline-offset-2 focus-visible:outline-solid"
+                className="flex h-6 shrink-0 items-center gap-1 rounded-xs bg-surface-overlay-hover pr-1 pl-2 text-small-medium text-text-secondary outline-none hover:bg-surface-overlay-pressed hover:text-text-primary active:bg-border-strong active:text-text-primary focus-visible:outline-2 focus-visible:outline-accent-focus focus-visible:outline-offset-2 focus-visible:outline-solid"
               >
                 {step.title}
                 <Icon as={IconX} size={14} />
@@ -286,7 +285,7 @@ export function CommandMenu({ registry, initialStep, open, onOpenChange }: Props
             id={`${baseId}-list`}
             role="listbox"
             aria-label={step?.title ?? 'Commands'}
-            className="min-h-0 flex-1 overflow-y-auto p-8"
+            className="min-h-0 flex-1 overflow-y-auto p-2"
             hidden={results.flat.length === 0}
           >
             {results.groups.map((group) => (
@@ -295,7 +294,7 @@ export function CommandMenu({ registry, initialStep, open, onOpenChange }: Props
               <div key={group.id} role="group" aria-labelledby={labelId(group.id)} className="flex flex-col">
                 <div
                   id={labelId(group.id)}
-                  className="flex h-28 shrink-0 items-center px-8 pt-8 pb-4 text-small-medium text-text-tertiary"
+                  className="flex h-7 shrink-0 items-center px-2 pt-2 pb-1 text-small-medium text-text-tertiary"
                 >
                   {group.label}
                 </div>
@@ -316,7 +315,7 @@ export function CommandMenu({ registry, initialStep, open, onOpenChange }: Props
           <div
             role="status"
             aria-live="polite"
-            className={cx(results.empty && 'flex h-command-item items-center px-16')}
+            className={cx(results.empty && 'flex h-command-item items-center px-4')}
           >
             {results.empty && (
               <span className="text-body text-text-tertiary">{loading ? STILL_LOADING_NOTICE : 'No results'}</span>
@@ -331,7 +330,7 @@ export function CommandMenu({ registry, initialStep, open, onOpenChange }: Props
 
           <div
             aria-hidden
-            className="flex h-35 shrink-0 items-center gap-16 border-border-default border-t px-16 text-small text-text-tertiary max-md:hidden"
+            className="flex h-8.75 shrink-0 items-center gap-4 border-border-default border-t px-4 text-small text-text-tertiary max-md:hidden"
           >
             <Hint keycap={<Kbd>{'↑↓'}</Kbd>}>Navigate</Hint>
             <Hint keycap={<Kbd>{'Enter'}</Kbd>}>Select</Hint>

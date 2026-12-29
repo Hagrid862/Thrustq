@@ -28,14 +28,14 @@ type Props = {
 };
 
 /**
- * The two Shell C cards share this look: `surface/panel`, 1 px `border/default`, radius 12, the light card shadow.
- * Below 768 px they are full bleed: no radius, border or shadow (layout.md, "Breakpoints (web)").
+ * The two Shell C cards share this look: `surface/panel`, 24 px corners and Lurt's soft shadow, no border.
+ * Below 768 px they are full bleed: no radius or shadow (layout.md, "Breakpoints (web)").
  */
 export const shellCard =
-  'rounded-12 border border-border-default bg-surface-panel shadow-card-light max-md:rounded-none max-md:border-0 max-md:shadow-none';
+  'rounded-xl bg-surface-panel shadow-soft-4 max-md:rounded-none max-md:shadow-none forced-colors:border';
 
 /**
- * The header card (layout.md): 44 high (`size/header`), the sidebar button and the page title on the left, its
+ * The header card (layout.md): 56 high (`size/header`), the sidebar button and the page title on the left, its
  * actions on the right, and the sync indicator before them while the sidebar is out of sight (`ShellSyncIndicator`;
  * a stopped sync has its own line under the card, `ShellSyncNotice`).
  * On phones it is the 48 px `mobile/header` with the menu button and the search button (the command menu), divided from the list by a 1 px `border/default`
@@ -52,9 +52,9 @@ export function ShellHeader({ title, breadcrumb, pages, views, actions, classNam
     <Root
       className={cx(
         shellCard,
-        'flex h-header shrink-0 items-center gap-12 pr-12 pl-16 max-md:gap-4 max-md:border-b max-md:px-4 max-md:py-2',
-        pages || wraps ? 'max-md:h-auto max-md:flex-wrap' : 'max-md:h-48',
-        wraps && 'max-md:min-h-48',
+        'flex h-header shrink-0 items-center gap-3 pr-3 pl-3 max-md:gap-1 max-md:border-border-default max-md:border-b max-md:px-1 max-md:py-0.5',
+        pages || wraps ? 'max-md:h-auto max-md:flex-wrap' : 'max-md:h-12',
+        wraps && 'max-md:min-h-12',
         className,
       )}
     >
@@ -62,7 +62,7 @@ export function ShellHeader({ title, breadcrumb, pages, views, actions, classNam
       {/* With `pages`, phones lay the header's parts out themselves, so that some can go to the second line. */}
       <div
         className={cx(
-          'flex min-w-0 flex-1 items-center gap-12 max-md:gap-4',
+          'flex min-w-0 flex-1 items-center gap-3 max-md:gap-1',
           Boolean(pages) && 'max-md:contents',
           // Sized by the title to decide the wrap, and capped so the menu and search buttons stay on its line.
           wraps && 'max-md:max-w-[calc(100%-8rem)] max-md:flex-auto',
@@ -71,7 +71,7 @@ export function ShellHeader({ title, breadcrumb, pages, views, actions, classNam
         <div className={cx('min-w-0', Boolean(pages) && 'max-md:flex-1')}>
           {/* On phones the padding (offset by the margin) gives a link inside, the breadcrumb's team, room for a 44 px hit area. */}
           {title && (
-            <h1 className="truncate text-header-title text-text-primary max-md:-my-14 max-md:py-14">{title}</h1>
+            <h1 className="truncate text-header-title text-text-primary max-md:-my-3.5 max-md:py-3.5">{title}</h1>
           )}
           {breadcrumb}
         </div>
@@ -81,7 +81,7 @@ export function ShellHeader({ title, breadcrumb, pages, views, actions, classNam
             <div className="shrink-0 max-md:order-1 md:hidden">{search}</div>
             {/* Ends the first line on phones. */}
             <span aria-hidden className="hidden max-md:order-1 max-md:block max-md:w-full" />
-            <div className="flex shrink-0 max-md:order-2 max-md:flex-1 max-md:pl-8">{pages}</div>
+            <div className="flex shrink-0 max-md:order-2 max-md:flex-1 max-md:pl-2">{pages}</div>
           </>
         )}
         {/* The second line on phones too (a narrow window with a mouse draws the switch there). */}
@@ -93,11 +93,11 @@ export function ShellHeader({ title, breadcrumb, pages, views, actions, classNam
       {actions && (
         <div
           className={cx(
-            'flex shrink-0 items-center gap-12 max-md:gap-4',
+            'flex shrink-0 items-center gap-3 max-md:gap-1',
             Boolean(pages) && 'max-md:order-2',
             (Boolean(pages) || wraps) && 'max-md:ml-auto',
             // A second line is as tall as its touch targets, also where the buttons are lower.
-            wraps && 'max-md:min-h-44',
+            wraps && 'max-md:min-h-11',
           )}
         >
           {actions}
@@ -108,7 +108,7 @@ export function ShellHeader({ title, breadcrumb, pages, views, actions, classNam
   return (
     <>
       {header}
-      <ShellSyncNotice className={cx(shellCard, 'shrink-0 px-8 py-4 max-md:border-b')} />
+      <ShellSyncNotice className={cx(shellCard, 'shrink-0 px-2 py-1 max-md:border-border-default max-md:border-b')} />
     </>
   );
 }

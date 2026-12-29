@@ -28,9 +28,9 @@ export default async function ComponentsPage() {
   const sections = await loadSections();
 
   return (
-    <main className="mx-auto flex max-w-5xl flex-col gap-8 p-8">
-      <h1 className="p-8 text-issue-title text-text-primary">Components</h1>
-      <p className="px-8">
+    <main className="mx-auto flex max-w-5xl flex-col gap-2 p-2">
+      <h1 className="p-2 text-issue-title text-text-primary">Components</h1>
+      <p className="px-2">
         Hover, press and Tab through them. Tokens are on <a href="/dev/design">/dev/design</a>.
       </p>
       {sections.map(({ name, Section }) => (

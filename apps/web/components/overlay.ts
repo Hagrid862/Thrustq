@@ -1,72 +1,38 @@
 import { cx } from '../lib/cx';
 
 /**
- * The shared look of every overlay (tokens.md "Elevation" and "Motion"): popovers, pickers, menus,
- * tooltips and dialogs. Behavior (focus trap, `Esc`, focus return, dismissal) is Base UI's, inside
- * each component's own file; these are the classes they share so the layer looks the same everywhere.
+ * The shared look of the overlays that Lurt has no component for: the dialogs of the app's own forms, the editor's
+ * suggestions, the command menu, the panels. Popovers, menus, pickers, tooltips and confirmations are Lurt's components
+ * (`popover`, `menu`, `picker`, `tooltip`, `confirm-dialog`); these classes are the same surface, corners, shadows and
+ * motion. Behavior (focus trap, `Esc`, focus return, dismissal) is Base UI's.
  */
 
-/**
- * Level 3 without a radius (tokens.md "Elevation"): `surface/overlay`, 1 px `border/strong`,
- * `shadow/overlay` (the token switches to the light shadow in light mode). Tooltips add `radius/6`,
- * dialogs `radius/12`.
- */
-export const levelThree = 'border border-border-strong bg-surface-overlay shadow-overlay outline-none';
+/** A floating surface without its corners: panels at the edge of the page, bars over the content. */
+export const levelThree =
+  'bg-surface-overlay text-text-primary shadow-soft-5 outline-hidden forced-colors:outline-1 forced-colors:outline-[CanvasText] forced-colors:outline-solid';
+
+/** What stands at an anchor, a popover or a list of suggestions: 24 px corners. Width and padding are the component's own. */
+export const overlaySurface = `rounded-xl ${levelThree}`;
 
 /**
- * The level-3 surface every popover, menu and picker shares (components.md): level 3 with
- * `radius/8`. Width and padding are the component's own.
+ * A dialog on the scrim: the surface, its shadow, and how it comes and goes. Add the place, the width and `rounded-xl`.
+ * `starting:` repeats where `motion-dialog` starts from: Base UI gives a dialog that is mounted already open (create
+ * issue, the command menu) no `data-starting-style`, and it would be there at once.
  */
-export const overlaySurface = `rounded-8 ${levelThree}`;
+export const modalSurface =
+  'bg-surface-overlay text-text-primary shadow-elevation-6 outline-hidden motion-dialog starting:transform-[translateY(8px)_scale(0.96)] starting:opacity-0 forced-colors:outline-1 forced-colors:outline-[CanvasText] forced-colors:outline-solid';
+
+/** The page behind a dialog, a drawer or the command menu, dimmed. Decorative (Base UI renders it `role="presentation"`). */
+export const scrimClass = 'fixed inset-0 z-modal bg-overlay-scrim motion-backdrop starting:opacity-0';
 
 /**
- * Enter and exit of menus, pickers and popovers (tokens.md, Motion): opacity and scale .98 → 1,
- * 140 ms in with the menu easing, 100 ms out with ease-in. Transitions on Base UI's
- * `data-starting-style` / `data-ending-style`, never keyframes, so reduced motion keeps the fade only.
- */
-export const overlayMotion =
-  'origin-(--transform-origin) transition-[opacity,scale] duration-(--motion-menu-in) ease-(--motion-menu-in-easing) data-ending-style:duration-(--motion-menu-out) data-ending-style:ease-(--motion-menu-out-easing) data-starting-style:scale-98 data-starting-style:opacity-0 data-ending-style:scale-98 data-ending-style:opacity-0';
-
-/**
- * Enter and exit of the modal overlays on the scrim (dialogs; later the command menu): opacity and
- * scale .98 → 1, 160 ms in, 100 ms out, with the command menu's easing. tokens.md gives dialogs no row
- * of their own; they share the command menu's, the other overlay on the scrim.
- */
-export const modalMotion =
-  'transition-[opacity,scale] duration-(--motion-command-in) ease-(--motion-command-easing) data-ending-style:duration-(--motion-command-out) data-starting-style:scale-98 data-starting-style:opacity-0 data-ending-style:scale-98 data-ending-style:opacity-0';
-
-/**
- * `overlay/scrim` over the whole window, behind dialogs and the command menu. Decorative (Base UI
- * renders it `role="presentation"`); it fades linearly with the same timing as its overlay.
- */
-export const scrimClass =
-  'fixed inset-0 z-50 bg-overlay-scrim transition-opacity duration-(--motion-command-in) ease-(--motion-scrim-easing) data-ending-style:duration-(--motion-command-out) data-starting-style:opacity-0 data-ending-style:opacity-0';
-
-/**
- * `picker/item` (components.md): the 32 px row of every list on `surface/overlay` (pickers and
- * menus), `radius/4`, `space/8` padding and gap, `type/body`. Hover `surface/overlay-hover`, pressed
- * `surface/overlay-pressed`; the active (keyboard-highlighted) row adds a 1 px `accent/focus` inner
- * outline to the hover fill, so it never depends on the tint alone. Disabled is `text/disabled`.
+ * One row of a list on an overlay, as in Lurt's menus and pickers: 40 px, 16 px corners inside the 24 px ones. The
+ * active row is filled, and while the keyboard moves it (the pointer is not over it) it has a ring too, so it never
+ * depends on the tint alone.
  */
 export const overlayItemClass = cx(
-  'group/item flex h-menu-item max-md:h-44 cursor-default select-none items-center gap-8 rounded-4 px-8 text-body text-text-primary outline-none',
+  'group/item relative flex min-h-menu-item max-md:min-h-11 shrink-0 cursor-pointer select-none items-center gap-2.5 rounded-lg px-3.5 py-1.5 text-body-md text-text-primary outline-hidden motion-state',
   'not-data-disabled:hover:bg-surface-overlay-hover not-data-disabled:active:bg-surface-overlay-pressed',
-  'data-highlighted:bg-surface-overlay-hover data-highlighted:outline-1 data-highlighted:outline-accent-focus data-highlighted:-outline-offset-1 data-highlighted:outline-solid',
-  'data-disabled:text-text-disabled',
+  'data-highlighted:bg-surface-overlay-hover data-highlighted:not-hover:inset-ring-1 data-highlighted:not-hover:inset-ring-accent-focus',
+  'data-disabled:cursor-not-allowed data-disabled:text-text-disabled',
 );
-
-/**
- * The command menu's row (components.md): a `picker/item` at 36 px (`size/command-item`) instead of the menus' 32,
- * everything else the same.
- */
-export const commandItemClass = overlayItemClass.replace('h-menu-item', 'h-command-item');
-
-/**
- * Phone web (components.md, "Mobile navigation"): a picker opens as a floating bottom sheet, 8 px from the edges and
- * from the keyboard, `radius/12` on all four corners, level 3, on the scrim. Never edge to edge.
- */
-export const sheetSurface = `fixed inset-x-8 bottom-8 z-50 flex max-h-[calc(100dvh-16px)] flex-col rounded-12 p-4 ${levelThree}`;
-
-/** The sheet slides up from the bottom edge in 200 ms; reduced motion fades only (globals.css). */
-export const sheetMotion =
-  'transition-[translate,opacity] duration-(--motion-sidebar) ease-(--motion-sidebar-easing) data-ending-style:translate-y-full data-ending-style:opacity-0 data-starting-style:translate-y-full data-starting-style:opacity-0';

@@ -263,7 +263,7 @@ function Anchor({ href, title, children }: { href?: string; title?: string; chil
     // A chip (P9): `@Name` on `surface/selected` in `accent/text` (9.15 / 4.84), as the "New" chip. Not focusable: it goes
     // nowhere. Its accessible name is its text, "@Ada Lovelace" (or "@Unknown person").
     return (
-      <span className="rounded-4 bg-surface-selected px-4 py-px font-medium text-accent-text [box-decoration-break:clone]">
+      <span className="rounded-xs bg-surface-selected px-1 py-px font-medium text-accent-text [box-decoration-break:clone]">
         {children}
       </span>
     );
@@ -295,14 +295,14 @@ function IssueLink({
     <Link
       href={href}
       title={title}
-      className="whitespace-nowrap rounded-4 bg-surface-raised px-4 py-px font-medium text-accent-text hover:underline"
+      className="whitespace-nowrap rounded-xs bg-surface-raised px-1 py-px font-medium text-accent-text hover:underline"
     >
       {Object.hasOwn(statusNames, status) && (
         <StatusIcon
           status={status as keyof typeof statusNames}
           name={statusName}
           color={statusColor}
-          className="mr-4 inline-block align-[-2px]"
+          className="mr-1 inline-block align-[-2px]"
         />
       )}
       {children}
@@ -331,7 +331,7 @@ function TaskBox({ checked, offset, label }: { checked: boolean; offset?: number
         const next = event.target.checked;
         if (able && toggle(offset, next)) setTicked({ on: markdown, checked: next });
       }}
-      className="mr-6 accent-accent-button enabled:cursor-pointer"
+      className="mr-1.5 accent-accent-button enabled:cursor-pointer"
     />
   );
 }
@@ -374,7 +374,7 @@ const baseComponents: Components = {
         alt={alt ?? ''}
         loading="lazy"
         draggable={false}
-        className="inline-block h-auto max-h-480 max-w-full rounded-6"
+        className="inline-block h-auto max-h-120 max-w-full rounded-md"
       />
     );
     if (node?.properties.dataLinked) return image;
@@ -387,7 +387,7 @@ const baseComponents: Components = {
   code: ({ className, children }) => (
     <code
       className={cx(
-        'rounded-4 border border-border-default bg-surface-raised px-4 font-mono text-small',
+        'rounded-xs border border-border-default bg-surface-raised px-1 font-mono text-small',
         // The `language-*` class from a fence, which the highlighter reads. Nothing else from the input.
         /^language-[\w+-]+$/.test(className ?? '') && className,
       )}
@@ -408,30 +408,28 @@ const baseComponents: Components = {
   },
   details: ({ children }) => <details className="group/details flex flex-col">{children}</details>,
   // The blocks of a section have the gap of the text between them, under its title.
-  summary: ({ children }) => (
-    <summary className="cursor-pointer font-medium [&~*]:mt-12 [&~*]:ml-16">{children}</summary>
-  ),
+  summary: ({ children }) => <summary className="cursor-pointer font-medium [&~*]:mt-3 [&~*]:ml-4">{children}</summary>,
   blockquote: ({ children }) => (
-    <blockquote className="flex flex-col gap-8 border-border-strong border-l-2 pl-12 text-text-secondary">
+    <blockquote className="flex flex-col gap-2 border-border-strong border-l-2 pl-3 text-text-secondary">
       {children}
     </blockquote>
   ),
   ul: ({ children, className }) => (
     <ul
       className={cx(
-        'space-y-4 [&_ol]:mt-4 [&_ul]:mt-4',
-        className === 'contains-task-list' ? 'list-none pl-4' : 'list-disc pl-24',
+        'space-y-1 [&_ol]:mt-1 [&_ul]:mt-1',
+        className === 'contains-task-list' ? 'list-none pl-1' : 'list-disc pl-6',
       )}
     >
       {children}
     </ul>
   ),
   ol: ({ children, start }) => (
-    <ol start={start} className="list-decimal space-y-4 pl-24 [&_ol]:mt-4 [&_ul]:mt-4">
+    <ol start={start} className="list-decimal space-y-1 pl-6 [&_ol]:mt-1 [&_ul]:mt-1">
       {children}
     </ol>
   ),
-  li: ({ children }) => <li className="pl-4">{children}</li>,
+  li: ({ children }) => <li className="pl-1">{children}</li>,
   // GFM task list items: read-only unless the text is given a way to change them (`onToggleTask`).
   input: ({ type, checked, node }) =>
     type === 'checkbox' ? (
@@ -454,12 +452,12 @@ const baseComponents: Components = {
   tbody: ({ children }) => <tbody>{children}</tbody>,
   tr: ({ children }) => <tr>{children}</tr>,
   th: ({ children, style }) => (
-    <th style={cellAlign(style) || undefined} className="border border-border-default px-8 py-4 text-left font-medium">
+    <th style={cellAlign(style) || undefined} className="border border-border-default px-2 py-1 text-left font-medium">
       {children}
     </th>
   ),
   td: ({ children, style }) => (
-    <td style={cellAlign(style) || undefined} className="border border-border-default px-8 py-4">
+    <td style={cellAlign(style) || undefined} className="border border-border-default px-2 py-1">
       {children}
     </td>
   ),
@@ -588,7 +586,7 @@ export function Markdown({ children, mentions, issues = noRefs, onToggleTask, he
       aria-busy={pending || undefined}
       className={cx(
         'min-w-0 break-words text-reading text-text-primary',
-        rendered === null ? 'whitespace-pre-wrap' : 'flex flex-col gap-12',
+        rendered === null ? 'whitespace-pre-wrap' : 'flex flex-col gap-3',
         pending && rendered === null && late !== children && 'invisible',
         className,
       )}

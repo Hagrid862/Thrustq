@@ -1,9 +1,9 @@
 'use client';
 
+import { cn } from '@lurtia/lurt';
 import type { NotificationType } from '@thrustq/shared';
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
-import { cx } from '../lib/cx';
 import {
   type UnsubscribeOutcome,
   unsubscribeMessage,
@@ -12,7 +12,7 @@ import {
   unsubscribeTokenFromHash,
 } from '../lib/notification/unsubscribe';
 import { AuthHeading } from './auth-heading';
-import { Button, buttonBase, buttonTones } from './button';
+import { Button, buttonClass } from './button';
 
 type State =
   /** Before the fragment is read (the server render and the first paint). */
@@ -43,15 +43,7 @@ const what = (scope: NotificationType | 'all') =>
 
 function HomeLink({ children }: { children: string }) {
   return (
-    <Link
-      href="/"
-      className={cx(
-        buttonBase,
-        'h-button w-full px-12 max-lg:h-44',
-        buttonTones.secondary.enabled,
-        'border border-border-strong',
-      )}
-    >
+    <Link href="/" className={cn(buttonClass('secondary'), 'w-full max-lg:h-11')}>
       {children}
     </Link>
   );
@@ -103,7 +95,7 @@ export function NotificationUnsubscribe({ send = unsubscribeNow }: Props) {
   switch (state.kind) {
     case 'invalid-link':
       return (
-        <div className="flex flex-col gap-24">
+        <div className="flex flex-col gap-6">
           <AuthHeading
             focusOnMount
             body="Open the link from the email again. If you copied it, copy all of it. You can also change your emails in the notification preferences."
@@ -115,7 +107,7 @@ export function NotificationUnsubscribe({ send = unsubscribeNow }: Props) {
       );
     case 'done':
       return (
-        <div className="flex flex-col gap-24">
+        <div className="flex flex-col gap-6">
           <AuthHeading focusOnMount body="You can turn them back on in your notification preferences.">
             {`You won't get ${what(state.scope)} any more`}
           </AuthHeading>
@@ -126,12 +118,12 @@ export function NotificationUnsubscribe({ send = unsubscribeNow }: Props) {
       const pending = state.kind === 'reading' || state.pending;
       const scope = state.kind === 'ready' ? unsubscribeScopeOfToken(state.token) : 'all';
       return (
-        <div className="flex flex-col gap-24">
+        <div className="flex flex-col gap-6">
           <AuthHeading body="Your notifications stay in Thrustq. Only the emails stop. This takes one click, and you don't need to sign in.">
             {`Stop ${what(scope)}?`}
           </AuthHeading>
-          <div aria-busy={pending} className="flex flex-col gap-16">
-            <Button variant="primary" onClick={turnOff} aria-disabled={pending} className="w-full max-lg:h-44">
+          <div aria-busy={pending} className="flex flex-col gap-4">
+            <Button variant="primary" onClick={turnOff} aria-disabled={pending} className="w-full max-lg:h-11">
               {state.kind === 'ready' && state.pending ? 'Turning off…' : 'Turn off these emails'}
             </Button>
             {/* Always in the page, so a screen reader announces the message as it appears. */}

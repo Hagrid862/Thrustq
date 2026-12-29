@@ -36,8 +36,8 @@ describe('RootLayout', () => {
       const { themeColor } = await generateViewport();
       return Array.isArray(themeColor) ? themeColor.map((entry) => entry.color) : [];
     };
-    expect(await colors()).toEqual(['#F4F6F5', '#0B0D0D']);
+    expect(await colors()).toEqual(['#f5f6f8', '#020203']);
     jar.set('thrustq-theme', 'dark');
-    expect(await colors()).toEqual(['#0B0D0D', '#0B0D0D']);
+    expect(await colors()).toEqual(['#020203', '#020203']);
   });
 });

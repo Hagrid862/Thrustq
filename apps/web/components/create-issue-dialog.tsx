@@ -92,7 +92,7 @@ import { LabelDot } from './label-chip';
 import { labelItems, nextLabelColor } from './labels-picker';
 import { MarkdownEditor, type MarkdownEditorFiles } from './markdown-editor';
 import { milestoneSections, NO_MILESTONE } from './milestone-picker';
-import { levelThree, modalMotion, scrimClass } from './overlay';
+import { modalSurface, scrimClass } from './overlay';
 import { Picker } from './picker';
 import { PriorityIcon, priorityNames } from './priority-icon';
 import { priorityItems } from './priority-picker';
@@ -472,7 +472,7 @@ export function CreateIssueDialog({ open, onOpenChange, initial, restored, onOpe
       size="small"
       icon={IconSquareRounded}
       aria-label={chipName('Project', project?.name ?? '')}
-      className="min-w-0 max-w-200"
+      className="min-w-0 max-w-50"
     >
       <span className="truncate">{project?.name ?? 'Project'}</span>
     </Button>
@@ -506,13 +506,12 @@ export function CreateIssueDialog({ open, onOpenChange, initial, restored, onOpe
             aria-modal="true"
             initialFocus={titleRef}
             className={cx(
-              levelThree,
-              modalMotion,
-              'fixed top-[18%] left-1/2 z-50 flex w-640 max-w-[calc(100vw-var(--space-16))] -translate-x-1/2 flex-col gap-12 rounded-12 p-16 max-md:top-16',
+              modalSurface,
+              'fixed top-[18%] left-1/2 z-modal flex w-160 max-w-[calc(100vw-var(--space-16))] -translate-x-1/2 flex-col gap-3 rounded-xl p-4 max-md:top-4',
             )}
           >
             <Dialog.Title className="sr-only">Create issue</Dialog.Title>
-            <div className="flex flex-col gap-8">
+            <div className="flex flex-col gap-2">
               <label htmlFor={titleId} className="sr-only">
                 Issue title
               </label>
@@ -527,7 +526,7 @@ export function CreateIssueDialog({ open, onOpenChange, initial, restored, onOpe
                 autoFocus
                 placeholder="Issue title"
                 autoComplete="off"
-                className="h-20 w-full bg-transparent text-header-title text-text-primary outline-none placeholder:text-text-tertiary"
+                className="h-5 w-full bg-transparent text-header-title text-text-primary outline-none placeholder:text-text-tertiary"
               />
               {expanded && (
                 <MarkdownEditor
@@ -551,7 +550,7 @@ export function CreateIssueDialog({ open, onOpenChange, initial, restored, onOpe
             </div>
 
             {/* biome-ignore lint/a11y/noStaticElementInteractions: the keys are handled for the chip buttons inside, which bubble here. */}
-            <div onKeyDown={onChipKeyDown} className="flex flex-wrap items-center gap-8">
+            <div onKeyDown={onChipKeyDown} className="flex flex-wrap items-center gap-2">
               <Picker
                 label="Project"
                 placeholder="Find a project…"
@@ -579,7 +578,7 @@ export function CreateIssueDialog({ open, onOpenChange, initial, restored, onOpe
                       icon={IconTemplate}
                       aria-label={chipName('Template', template?.name ?? 'none')}
                     >
-                      <span className="max-w-160 truncate">{template?.name ?? 'Template'}</span>
+                      <span className="max-w-40 truncate">{template?.name ?? 'Template'}</span>
                     </Button>
                   }
                   {...picker('template')}
@@ -779,13 +778,13 @@ export function CreateIssueDialog({ open, onOpenChange, initial, restored, onOpe
                   <RelationChips value={draft.relations} onChange={(relations) => set({ relations })} />
                 </>
               )}
-              <div className="ml-auto flex items-center gap-8">
+              <div className="ml-auto flex items-center gap-2">
                 {expanded && (
                   <Toggle
                     label="Create more"
                     checked={createMore}
                     onChange={(event) => setCreateMore(event.target.checked)}
-                    className="mr-4"
+                    className="mr-1"
                   />
                 )}
                 {!expanded && (

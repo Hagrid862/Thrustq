@@ -15,7 +15,6 @@ describe('development design page', () => {
       ['surface/bg', '--surface-bg'],
       ['avatar/16', '--avatar-16'],
       ['space/8', '--space-8'],
-      ['radius/full', '--radius-full'],
       ['size/col-id', '--size-col-id'],
       ['motion/menu-in', '--motion-menu-in'],
     ] as const) {

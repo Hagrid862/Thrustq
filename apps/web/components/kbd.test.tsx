@@ -6,13 +6,10 @@ import { Kbd } from './kbd';
 describe('Kbd', () => {
   afterEach(cleanup);
 
-  it('renders the key as a kbd element with the keycap look', () => {
+  it('renders the key as a kbd element', () => {
     render(<Kbd>C</Kbd>);
     const key = screen.getByText('C');
     expect(key.tagName).toBe('KBD');
-    for (const name of ['h-18', 'text-micro', 'border-border-strong', 'rounded-4']) {
-      expect(key.classList.contains(name)).toBe(true);
-    }
   });
 
   it('adds layout classes and passes other props through', () => {

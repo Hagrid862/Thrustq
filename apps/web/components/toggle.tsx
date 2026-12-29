@@ -11,9 +11,8 @@ type Props = Omit<ComponentPropsWithRef<'input'>, 'type' | 'role' | 'children'> 
 
 /**
  * An on/off setting that applies at once: a native checkbox with `role="switch"`, so screen readers
- * say "on" and "off" and `Space` toggles it. The 32 × 16 track has a 1 px `border/input` edge (3:1)
- * and a `text/tertiary` knob when off; on, it is `accent/button` with the knob in `accent/on-button`
- * moved to the end, so position shows the state, not only color. Use `Checkbox` for a choice that
+ * say "on" and "off" and `Space` toggles it. The track is Lurt's, 28 × 16: `line-input` (3:1) with a white
+ * knob when off; on, the accent with the knob moved to the end, so position shows the state, not only color. Use `Checkbox` for a choice that
  * is submitted with a form.
  *
  * Native attributes and `ref` go to the `<input>`, `className` (layout only) to the outer box.
@@ -46,14 +45,14 @@ export function Toggle({ label, description, className, id, 'aria-describedby': 
           <span
             aria-hidden
             className={cx(
-              'flex h-16 w-32 items-center rounded-full bg-surface-raised p-2 inset-ring inset-ring-border-input transition-colors duration-(--motion-hover-out) ease-(--motion-hover-easing) hover:duration-(--motion-hover-in)',
-              'peer-enabled:peer-not-checked:hover:inset-ring-text-tertiary',
-              'peer-checked:bg-accent-button peer-checked:inset-ring-accent-button peer-enabled:peer-checked:hover:bg-accent-button-hover peer-enabled:peer-checked:hover:inset-ring-accent-button-hover',
-              'peer-disabled:bg-surface-hover peer-disabled:inset-ring-border-default',
-              'peer-focus-visible:outline-2 peer-focus-visible:outline-accent-focus peer-focus-visible:outline-offset-2 peer-focus-visible:outline-solid',
-              // The knob: a 12 px circle that slides 16 px; the slide becomes instant under reduced motion.
-              'after:size-12 after:rounded-full after:bg-text-tertiary after:transition-[translate] after:duration-(--motion-optimistic) after:ease-(--motion-optimistic-easing)',
-              'peer-checked:after:translate-x-16 peer-checked:after:bg-accent-on-button peer-disabled:after:bg-text-disabled',
+              'flex h-4 w-7 cursor-pointer items-center rounded-full bg-line-input p-0.5 motion-state',
+              'peer-enabled:peer-not-checked:group-hover/choice:bg-text-muted',
+              'peer-checked:bg-accent peer-enabled:peer-checked:group-hover/choice:bg-accent-hover',
+              'peer-disabled:cursor-not-allowed peer-disabled:bg-disabled-bg',
+              'peer-focus-visible:shadow-focus-accent',
+              // The knob: a 12 px circle that slides 12 px; the slide becomes instant under reduced motion.
+              'after:size-3 after:rounded-full after:bg-knob after:transition-[translate,background-color] after:duration-(--lurt-duration-base) after:ease-(--lurt-ease-standard)',
+              'peer-checked:after:translate-x-3 peer-disabled:after:bg-disabled-text',
             )}
           />
         </>

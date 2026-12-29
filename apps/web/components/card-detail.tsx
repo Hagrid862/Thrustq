@@ -15,7 +15,7 @@ export function CardDetail({ icon, text, reading, tone }: Props) {
   return (
     <span
       className={cx(
-        'inline-flex shrink-0 items-center gap-4 text-small',
+        'inline-flex shrink-0 items-center gap-1 text-small',
         tone === 'danger' ? 'text-danger-text' : 'text-text-tertiary',
       )}
     >

@@ -17,7 +17,7 @@ export default function KbdSection() {
           {ids
             .filter((id) => shortcuts[id].scope === scope)
             .map((id) => (
-              <span key={id} className="inline-flex items-center gap-6 text-small text-text-secondary">
+              <span key={id} className="inline-flex items-center gap-1.5 text-small text-text-secondary">
                 {shortcuts[id].label} <ShortcutKeys shortcut={id} />
               </span>
             ))}

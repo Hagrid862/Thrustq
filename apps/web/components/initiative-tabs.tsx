@@ -9,14 +9,14 @@ export function InitiativeTabs({ workspace, current }: { workspace: string; curr
     { id: 'timeline', label: 'Timeline', href: routes.timeline(workspace) },
   ] as const;
   return (
-    <nav aria-label="Initiative pages" className="flex shrink-0 items-center gap-2">
+    <nav aria-label="Initiative pages" className="flex shrink-0 items-center gap-0.5">
       {tabs.map((tab) => (
         <Link
           key={tab.id}
           href={tab.href}
           aria-current={tab.id === current ? 'page' : undefined}
           className={cx(
-            'touch-target rounded-6 px-8 py-4 text-body-medium outline-offset-2',
+            'touch-target rounded-md px-2 py-1 text-body-medium outline-offset-2',
             tab.id === current
               ? 'bg-surface-selected text-text-primary'
               : 'text-text-tertiary hover:bg-surface-hover hover:text-text-secondary',

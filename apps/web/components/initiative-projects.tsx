@@ -27,7 +27,7 @@ export function InitiativeProjects({ workspace, initiativeId, userId }: Props) {
     selectInitiativeProjects(query, initiativeId, userId),
   );
   return (
-    <section aria-labelledby="initiative-projects-heading" className="flex flex-col gap-8">
+    <section aria-labelledby="initiative-projects-heading" className="flex flex-col gap-2">
       <h2 id="initiative-projects-heading" className="text-section text-text-primary">
         Projects
       </h2>
@@ -67,12 +67,12 @@ function ProjectRow({
     if (failure) toast(failure);
   };
   return (
-    <li className="flex flex-wrap items-center gap-12 border-border-default border-b py-8">
-      <span className="flex min-w-160 flex-1 items-center gap-8">
+    <li className="flex flex-wrap items-center gap-3 border-border-default border-b py-2">
+      <span className="flex min-w-40 flex-1 items-center gap-2">
         <ProjectGlyph project={project} />
         <Link
           href={routes.projectOverview(workspace, project.prefix)}
-          className="truncate rounded-4 text-body text-text-primary outline-offset-2 hover:underline"
+          className="truncate rounded-xs text-body text-text-primary outline-offset-2 hover:underline"
         >
           {label}
         </Link>
@@ -121,8 +121,8 @@ function AddProject({ initiativeId, userId }: { initiativeId: string; userId: st
 
   if (addable.length === 0) return null;
   return (
-    <div className="flex flex-wrap items-end gap-8">
-      <Field label="Add a project" className="w-240">
+    <div className="flex flex-wrap items-end gap-2">
+      <Field label="Add a project" className="w-60">
         <Select value={projectId} onChange={(event) => setChosen(event.target.value)}>
           <option value="">Choose a project</option>
           {addable.map((project) => (

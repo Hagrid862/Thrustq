@@ -30,13 +30,11 @@ describe('Toggle', () => {
     expect(onChange).toHaveBeenCalledTimes(3);
   });
 
-  it('shows on by the knob position as well as the color, and draws the focus ring on the track', () => {
+  it('shows on by the knob position, not only the color', () => {
     render(<Toggle label="Email notifications" defaultChecked />);
     const track = screen.getByRole('switch', { name: 'Email notifications' }).nextElementSibling as HTMLElement;
     expect(track.getAttribute('aria-hidden')).toBe('true');
-    expect(track.classList.contains('peer-checked:after:translate-x-16')).toBe(true);
-    expect(track.classList.contains('peer-checked:bg-accent-button')).toBe(true);
-    expect(track.classList.contains('peer-focus-visible:outline-offset-2')).toBe(true);
+    expect(track.classList.contains('peer-checked:after:translate-x-3')).toBe(true);
   });
 
   it('disabled: leaves the tab order and ignores Space and clicks', async () => {

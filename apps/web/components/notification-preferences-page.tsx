@@ -71,8 +71,8 @@ function Preferences({ userId, workspaceId }: { userId: string; workspaceId: str
     <>
       <ShellHeader title={TITLE} />
       <ShellContent>
-        <div className="flex max-w-760 flex-col gap-16 p-24 pt-16">
-          <div className="flex max-w-560 flex-col gap-8">
+        <div className="flex max-w-190 flex-col gap-4 p-6 pt-4">
+          <div className="flex max-w-140 flex-col gap-2">
             <p className="m-0 text-reading text-text-secondary">
               Choose what reaches you{workspace ? ` in ${workspace.name}` : ''}. “In-app” puts it in your Inbox. “Email”
               sends a digest of what is still unread after 15 minutes, at most one email every 15 minutes. With both
@@ -132,9 +132,9 @@ function TypeRow({ type, inApp, email, inert, noteId, onChange }: RowProps) {
         aria-labelledby={nameId}
         aria-describedby={descriptionId}
         data-notification-type={type}
-        className="m-0 flex min-w-0 flex-wrap items-center justify-between gap-x-24 gap-y-12 border-0 p-0 py-16"
+        className="m-0 flex min-w-0 flex-wrap items-center justify-between gap-x-6 gap-y-3 border-0 p-0 py-4"
       >
-        <div className="flex min-w-0 flex-1 basis-[240px] flex-col gap-2">
+        <div className="flex min-w-0 flex-1 basis-[240px] flex-col gap-0.5">
           <h2 id={nameId} className="m-0 text-body-medium text-text-primary">
             {name}
           </h2>
@@ -142,7 +142,7 @@ function TypeRow({ type, inApp, email, inert, noteId, onChange }: RowProps) {
             {description}
           </p>
         </div>
-        <div className="flex items-center gap-24">
+        <div className="flex items-center gap-6">
           <Toggle
             label="In-app"
             checked={inApp}

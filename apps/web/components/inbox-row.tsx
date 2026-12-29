@@ -14,8 +14,10 @@ import { fullDate } from '../lib/list/format-date';
 import { routes } from '../lib/routes';
 import { personLabel, useIssue, useRow, useUser } from '../lib/store';
 import type { SelectionItemProps } from '../lib/use-selection';
+import { Appear } from './appear';
 import { Avatar } from './avatar';
 import { Icon } from './icon';
+import { listRow } from './list-heading';
 
 type Props = {
   notificationId: string;
@@ -91,23 +93,26 @@ export const InboxRow = memo(function InboxRow({ notificationId, workspace, now,
       aria-label={summary}
       aria-current={item['data-selected'] === undefined ? undefined : 'true'}
       data-notification-id={notificationId}
+      data-motion-key={notificationId}
       data-unread={unread ? '' : undefined}
       className={cx(
-        'group/row @container relative flex h-row items-center gap-3 rounded-lg px-4 outline-none max-md:h-11',
+        'group/row @container h-row outline-none max-md:h-11',
+        listRow,
         // Two lines on a phone: who did what and when, then the title under them.
         'max-md:grid max-md:grid-cols-[minmax(0,1fr)_auto] max-md:content-center max-md:gap-y-0',
-        'transition-colors duration-(--motion-hover-out) ease-(--motion-hover-easing) hover:bg-surface-hover hover:duration-(--motion-hover-in)',
         'data-selected:bg-surface-selected data-selected:outline-1 data-selected:-outline-offset-1 data-selected:outline-accent-focus data-selected:outline-solid',
       )}
     >
-      {unread && (
-        // `New` (components.md): 6 px, `accent/text`, centred in the 16 px left padding.
-        <span
-          aria-hidden
-          data-unread-dot=""
-          className="pointer-events-none absolute top-1/2 left-1.25 size-1.5 -translate-y-1/2 rounded-full bg-accent-text"
-        />
-      )}
+      <Appear>
+        {unread && (
+          // `New` (components.md): 6 px, `accent/text`, centred in the 16 px left padding.
+          <span
+            aria-hidden
+            data-unread-dot=""
+            className="pointer-events-none absolute top-1/2 left-1.25 size-1.5 -translate-y-1/2 rounded-full bg-accent-text motion-pop"
+          />
+        )}
+      </Appear>
       <span className="flex max-w-[45%] shrink-0 items-center gap-2 text-body max-md:col-start-1 max-md:row-start-1 max-md:min-w-0 max-md:max-w-none">
         {actor && <Avatar name={who} userId={actor.id} size={18} />}
         {system && (

@@ -1,22 +1,25 @@
 'use client';
 
 import { TRASH_PURGE_MAX, type TrashedIssue } from '@thrustq/shared';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { announce } from '../lib/announce';
 import { issuesText } from '../lib/issue/bulk';
 import { fetchTrash, purgeTrash, trashNote } from '../lib/issue/trash';
 import { useBulkChange } from '../lib/issue/use-bulk-change';
 import { useIssueMutation } from '../lib/issue/use-issue-mutation';
+import { useListMotion } from '../lib/list/use-list-motion';
 import { useWorkspaceRole } from '../lib/store';
 import { useSyncIdentity, useSyncStatus } from '../lib/sync/provider';
 import { useNeedsConnectionText } from '../lib/sync/use-needs-connection-text';
 import { toast } from '../lib/toast';
+import { Appear } from './appear';
 import { Button } from './button';
 import { Checkbox } from './checkbox';
 import { ConfirmDialog } from './confirm-dialog';
 import { EmptyState } from './empty-state';
 import { KeptIssueRow } from './kept-issue-row';
 import { KeptIssuesHeader } from './kept-issues-header';
+import { ListHeading, stateArrival } from './list-heading';
 import { ShellContent } from './shell-content';
 import { SkeletonList } from './skeleton-list';
 
@@ -47,6 +50,14 @@ export function TrashView({ workspace }: { workspace: string }) {
   const [attempt, setAttempt] = useState(0);
   const [marked, setMarked] = useState<ReadonlySet<string>>(new Set());
   const [purging, setPurging] = useState<Purging | null>(null);
+  // Apart from what is purged, which the dialog still names while it closes.
+  const [asking, setAsking] = useState(false);
+  const askPurge = (target: Purging) => {
+    setPurging(target);
+    setAsking(true);
+  };
+  const list = useRef<HTMLUListElement>(null);
+  useListMotion(list, trash.kind === 'ready' ? trash.items.map((item) => item.id) : null);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: `pushed`, `online` and `attempt` say when to read again.
   useEffect(() => {
@@ -160,52 +171,73 @@ export function TrashView({ workspace }: { workspace: string }) {
         ) : trash.kind === 'error' ? (
           <EmptyState kind="load-error" action="Try again" onReload={() => setAttempt((n) => n + 1)} />
         ) : trash.items.length === 0 ? (
-          <EmptyState kind="trash" />
+          <EmptyState kind="trash" className={stateArrival} />
         ) : (
-          <div className="flex flex-col gap-2 p-2">
-            <div className="flex min-h-row flex-wrap items-center gap-2 px-4">
-              <Checkbox
-                className="mr-auto"
-                label={chosen.length === 0 ? 'Select all' : `${chosen.length} selected`}
-                checked={chosen.length === items.length}
-                onChange={(event) => setMarked(new Set(event.target.checked ? items.map((item) => item.id) : []))}
-              />
-              {chosen.length > 0 && (
-                <Button
-                  variant="secondary"
-                  size="small"
-                  {...inert}
-                  onClick={() => {
-                    if (!unavailable) void restoreChosen();
+          <div className="flex flex-col gap-1">
+            <ListHeading
+              title={
+                <Checkbox
+                  label={chosen.length === 0 ? 'Select all' : `${chosen.length} selected`}
+                  ref={(box) => {
+                    if (box) box.indeterminate = chosen.length > 0 && chosen.length < items.length;
                   }}
-                >
-                  Restore selected
-                </Button>
-              )}
-              {isOwner && chosen.length > 0 && (
-                <Button variant="secondary" size="small" {...inert} onClick={() => setPurging({ ids: chosen })}>
-                  Delete for good
-                </Button>
-              )}
-              {isOwner && (
-                <Button variant="secondary" size="small" {...inert} onClick={() => setPurging('all')}>
-                  Empty trash
-                </Button>
-              )}
-            </div>
-            <ul aria-label="Deleted issues" className="flex flex-col">
+                  checked={chosen.length === items.length}
+                  onChange={(event) => setMarked(new Set(event.target.checked ? items.map((item) => item.id) : []))}
+                />
+              }
+              className="py-0.5"
+            >
+              <span className="ml-auto flex flex-wrap items-center justify-end gap-x-2">
+                <Appear>
+                  {chosen.length > 0 && (
+                    <span className="motion-item [--collapse-gap:--spacing(2)]">
+                      <span className="flex">
+                        <Button
+                          variant="text"
+                          size="small"
+                          {...inert}
+                          onClick={() => {
+                            if (!unavailable) void restoreChosen();
+                          }}
+                        >
+                          Restore selected
+                        </Button>
+                      </span>
+                    </span>
+                  )}
+                </Appear>
+                <Appear>
+                  {isOwner && chosen.length > 0 && (
+                    <span className="motion-item [--collapse-gap:--spacing(2)]">
+                      <span className="flex">
+                        <Button variant="text" size="small" {...inert} onClick={() => askPurge({ ids: chosen })}>
+                          Delete for good
+                        </Button>
+                      </span>
+                    </span>
+                  )}
+                </Appear>
+                {isOwner && (
+                  <Button variant="text" size="small" {...inert} onClick={() => askPurge('all')}>
+                    Empty trash
+                  </Button>
+                )}
+              </span>
+            </ListHeading>
+            <ul ref={list} aria-label="Deleted issues" className="relative flex flex-col">
               {trash.items.map((issue) => (
                 <KeptIssueRow
                   key={issue.id}
+                  motionKey={issue.id}
                   issueKey={issue.key}
                   title={issue.title}
                   issue={{ project_id: issue.project.id, status: issue.status, status_id: issue.status_id }}
                   note={trashNote(issue)}
                   select={
-                    <input
-                      type="checkbox"
-                      aria-label={`Select ${issue.key}`}
-                      className="size-4 accent-accent-button"
+                    <Checkbox
+                      // Named for a screen reader only: the row beside it says which issue.
+                      className="-mr-2"
+                      label={<span className="sr-only">Select {issue.key}</span>}
                       checked={marked.has(issue.id)}
                       onChange={(event) => {
                         const { checked } = event.target;
@@ -234,19 +266,23 @@ export function TrashView({ workspace }: { workspace: string }) {
                 />
               ))}
             </ul>
-            {trash.cursor !== null && (
-              <Button variant="secondary" className="self-center" onClick={() => void more()}>
-                Show more
-              </Button>
-            )}
+            <Appear>
+              {trash.cursor !== null && (
+                <div className="motion-fold">
+                  <div className="flex justify-center py-1">
+                    <Button variant="secondary" onClick={() => void more()}>
+                      Show more
+                    </Button>
+                  </div>
+                </div>
+              )}
+            </Appear>
           </div>
         )}
       </ShellContent>
       <ConfirmDialog
-        open={purging !== null}
-        onOpenChange={(open) => {
-          if (!open) setPurging(null);
-        }}
+        open={asking}
+        onOpenChange={setAsking}
         tone="danger"
         title={purgeTitle}
         confirmLabel={purging === 'all' || purging === null ? 'Empty trash' : 'Delete for good'}

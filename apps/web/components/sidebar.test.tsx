@@ -25,6 +25,7 @@ import { ShellContent } from './shell-content';
 import { ShellHeader } from './shell-header';
 import { Sidebar as SidebarContents } from './sidebar';
 import { currentItem } from './sidebar-item';
+import { SidebarLandmark } from './sidebar-landmark';
 
 const openWorkspacePage = vi.hoisted(() => vi.fn());
 const readUnread = vi.hoisted(() => vi.fn(async () => new Map<string, number>()));
@@ -50,8 +51,10 @@ const online: SyncStatus = { state: 'idle', pending: 0, stopped: null, hasCopy: 
 /** The contents in the frame `SidebarDock` gives them. */
 function Sidebar({ workspace }: { workspace: string }) {
   return (
-    <LurtSidebar role="navigation" aria-label="Sidebar" variant="docked" value={currentItem}>
-      <SidebarContents workspace={workspace} />
+    <LurtSidebar role="none" variant="docked" value={currentItem}>
+      <SidebarLandmark>
+        <SidebarContents workspace={workspace} />
+      </SidebarLandmark>
     </LurtSidebar>
   );
 }
@@ -277,7 +280,7 @@ describe('Sidebar', () => {
         BEN,
         sidebarStore({ saved_view: [{ ...view(id('f1'), 'Shared'), shared_with_team_id: TEAM, user_id: ANA }] }),
       );
-      const box = screen.getByRole('list', { name: 'Team views' }).closest('[role="group"]') as HTMLElement;
+      const box = screen.getByRole('list', { name: 'Team views' }).closest('nav') as HTMLElement;
       expect(nav.contains(box)).toBe(true);
       expect(box.contains(screen.getByRole('list', { name: 'Web' }))).toBe(true);
       expect(box.querySelector('.sr-only')).not.toBeNull();

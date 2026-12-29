@@ -2,7 +2,7 @@
 
 import { hasIssueNumber, type SyncRow } from '@thrustq/shared';
 import Link from 'next/link';
-import { type KeyboardEvent, useState } from 'react';
+import { type KeyboardEvent, useMemo, useState } from 'react';
 import { timeLabel } from '../lib/inbox/times';
 import { issueKey } from '../lib/issue/issue-key';
 import { useNow } from '../lib/issue/use-now';
@@ -20,7 +20,9 @@ import {
 import { useSyncIdentity, useSyncStatus } from '../lib/sync/provider';
 import { isSnoozed } from '../lib/triage/model';
 import { useFocusAfterRemoval } from '../lib/use-focus-after-removal';
+import { Appear } from './appear';
 import { EmptyState } from './empty-state';
+import { FoldList } from './fold-list';
 import { PriorityIcon } from './priority-icon';
 import { ShellContent } from './shell-content';
 import { ShellHeader } from './shell-header';
@@ -41,7 +43,10 @@ function onRowKeys(event: KeyboardEvent<HTMLLIElement>) {
   const key = event.key.toLowerCase();
   const step = key === 'j' || key === 'arrowdown' ? 1 : key === 'k' || key === 'arrowup' ? -1 : 0;
   if (step !== 0) {
-    const sibling = step === 1 ? row.nextElementSibling : row.previousElementSibling;
+    // Past a row that is folding away: it can't take focus.
+    let sibling = step === 1 ? row.nextElementSibling : row.previousElementSibling;
+    while (sibling?.matches('[inert]'))
+      sibling = step === 1 ? sibling.nextElementSibling : sibling.previousElementSibling;
     const link = sibling?.querySelector('a');
     if (link) {
       event.preventDefault();
@@ -62,11 +67,8 @@ function TriageRow({ workspace, issue, now }: RowProps) {
   if (!project) return null;
   const key = issueKey(project.prefix, issue);
   return (
-    <li
-      data-row={issue.id}
-      onKeyDown={onRowKeys}
-      className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg px-4 py-1.5 focus-within:bg-surface-selected hover:bg-surface-hover"
-    >
+    // As tall and as round as a row of a list; two lines where the buttons don't fit beside the title.
+    <div className="flex min-h-row flex-wrap items-center gap-x-3 gap-y-1 rounded-lg px-4 py-1.5 motion-state group-focus-within/triage:bg-surface-selected hover:bg-surface-hover">
       <PriorityIcon priority={issue.priority} />
       <Link
         href={routes.issue(workspace, hasIssueNumber(issue) ? key : issue.id)}
@@ -82,8 +84,12 @@ function TriageRow({ workspace, issue, now }: RowProps) {
         </span>
       )}
       {creator && <span className="shrink-0 text-small text-text-tertiary max-md:hidden">{personLabel(creator)}</span>}
-      <TriageActions issueId={issue.id} />
-    </li>
+      {/* A line of its own on a phone, kept while the row folds and its buttons are gone. */}
+      <div className="flex min-h-7 items-center max-md:min-h-11 max-md:w-full">
+        {/* On a phone the four buttons fit one line without their icons, as in the bulk bar. */}
+        <TriageActions issueId={issue.id} className="max-sm:[&_button]:px-3 max-sm:[&_svg]:hidden" />
+      </div>
+    </div>
   );
 }
 
@@ -110,7 +116,10 @@ export function TriageView({ workspace, teamId }: Props) {
   const now = useNow();
   const [showSnoozed, setShowSnoozed] = useState(false);
   const snoozed = all.filter((issue) => isSnoozed(issue, now)).length;
-  const issues = showSnoozed ? all : all.filter((issue) => !isSnoozed(issue, now));
+  const issues = useMemo(
+    () => (showSnoozed ? all : all.filter((issue) => !isSnoozed(issue, now))),
+    [all, now, showSnoozed],
+  );
 
   // Accepting or declining takes the row away: focus goes on to the next one, so the keys keep working.
   const rows = useFocusAfterRemoval(identity && team ? issues.map((issue) => issue.id) : null);
@@ -147,22 +156,32 @@ export function TriageView({ workspace, teamId }: Props) {
           )
         }
         actions={
-          (snoozed > 0 || showSnoozed) && (
-            <Toggle
-              label={`Show snoozed (${snoozed})`}
-              checked={showSnoozed}
-              onChange={(event) => setShowSnoozed(event.target.checked)}
-            />
-          )
+          <Appear>
+            {(snoozed > 0 || showSnoozed) && (
+              <span className="motion-item">
+                <span className="flex">
+                  <Toggle
+                    label={`Show snoozed (${snoozed})`}
+                    checked={showSnoozed}
+                    onChange={(event) => setShowSnoozed(event.target.checked)}
+                  />
+                </span>
+              </span>
+            )}
+          </Appear>
         }
       />
       <ShellContent>
         {kind === 'list' ? (
-          <ul aria-label="Issues in triage" onFocus={rows.onFocus} className="flex flex-col gap-0.5 py-2">
-            {issues.map((issue) => (
-              <TriageRow key={issue.id} workspace={workspace} issue={issue} now={now} />
-            ))}
-          </ul>
+          <FoldList
+            aria-label="Issues in triage"
+            onFocus={rows.onFocus}
+            items={issues}
+            keyOf={(issue) => issue.id}
+            rowProps={(issue) => ({ 'data-row': issue.id, onKeyDown: onRowKeys, className: 'group/triage' })}
+          >
+            {(issue) => <TriageRow workspace={workspace} issue={issue} now={now} />}
+          </FoldList>
         ) : kind === 'empty' ? (
           <EmptyState kind="triage" />
         ) : kind === 'offline' ? (

@@ -12,8 +12,9 @@ import { useId, useMemo } from 'react';
 import { cx } from '../lib/cx';
 import { useQuery } from '../lib/store';
 import { Appear } from './appear';
+import { CountPill } from './count-pill';
 import { Icon } from './icon';
-import { BlockHeader, CountPill, FoldList } from './issue-block';
+import { BlockHeader, FoldList } from './issue-block';
 
 type Link = SyncRow<'issue_git_link'>;
 

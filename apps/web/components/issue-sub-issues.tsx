@@ -16,7 +16,8 @@ import { toast } from '../lib/toast';
 import { Appear } from './appear';
 import { Button } from './button';
 import { useOpenCommandStep } from './command-menu-provider';
-import { BlockHeader, blockRowClass, CountPill, FoldList } from './issue-block';
+import { CountPill } from './count-pill';
+import { BlockHeader, blockRowClass, FoldList } from './issue-block';
 import { useParentSteps } from './issue-parent-commands';
 import { IssueStatusIcon } from './issue-status-icon';
 

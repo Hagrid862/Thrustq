@@ -4,15 +4,6 @@ import { cx } from '../lib/cx';
 import { useEverPresent } from '../lib/use-ever-present';
 import { Appear } from './appear';
 
-/** How many there are, in a pill, as in the header of a list's group. */
-export function CountPill({ children }: { children: ReactNode }) {
-  return (
-    <span className="inline-flex h-6 min-w-7 shrink-0 items-center justify-center rounded-full bg-neutral-soft px-2 text-small-medium text-text-primary tabular-nums">
-      {children}
-    </span>
-  );
-}
-
 type HeaderProps = {
   /** The id of the heading, for the block's `aria-labelledby`. */
   id: string;
@@ -33,14 +24,14 @@ export function BlockHeader({ id, title, count, children }: HeaderProps) {
   return (
     <div
       className={cx(
-        'flex min-h-9 flex-wrap items-center gap-x-2 gap-y-1 rounded-lg py-0.5 motion-state max-md:min-h-11 max-md:py-1',
-        title !== undefined && 'bg-surface-group-header pr-1 pl-3',
+        'flex min-h-8 flex-wrap items-center gap-x-2 gap-y-1 rounded-lg py-0.5 motion-state max-md:min-h-11 max-md:py-1',
+        title !== undefined && 'bg-surface-group-header pr-1 pl-4',
       )}
     >
       <Appear>
         {title !== undefined && (
           // As tall as the bar inside its padding, so the line keeps its place when the buttons wrap under it.
-          <div className="flex h-8 items-center gap-2 motion-fade max-md:h-9">
+          <div className="flex h-7 items-center gap-2 motion-fade max-md:h-9">
             <h2 id={id} className="m-0 text-body-medium font-semibold text-text-primary">
               {title}
             </h2>

@@ -14,8 +14,9 @@ import { type IssueRelationEntry, useIssueRelations, useRow } from '../lib/store
 import { useSyncIdentity } from '../lib/sync/provider';
 import { useEverPresent } from '../lib/use-ever-present';
 import { Appear } from './appear';
+import { CountPill } from './count-pill';
 import { IconButton } from './icon-button';
-import { BlockHeader, blockRowClass, CountPill, FoldList } from './issue-block';
+import { BlockHeader, blockRowClass, FoldList } from './issue-block';
 import { IssueStatusIcon } from './issue-status-icon';
 
 type Props = {

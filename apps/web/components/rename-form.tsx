@@ -5,6 +5,7 @@ import { useConnectionGuard, useSyncEngine } from '../lib/sync/provider';
 import { useNeedsConnectionText } from '../lib/sync/use-needs-connection-text';
 import { toast } from '../lib/toast';
 import type { RenameOutcome } from '../lib/workspace/rename-workspace';
+import { Appear, Fold } from './appear';
 import { Button } from './button';
 import { Field } from './field';
 import { TextInput } from './text-input';
@@ -88,7 +89,7 @@ export function RenameForm({ label, hint, name, rename, message, renamedToast, a
   );
 
   return (
-    <form noValidate onSubmit={submit} aria-busy={pending} className="flex w-120 max-w-full flex-col gap-4 p-6">
+    <form noValidate onSubmit={submit} aria-busy={pending} className="flex max-w-120 flex-col">
       <Field label={label} error={fieldError} hint={hint}>
         <TextInput
           ref={input}
@@ -102,18 +103,20 @@ export function RenameForm({ label, hint, name, rename, message, renamedToast, a
           readOnly={pending}
         />
       </Field>
-      <div className="flex items-center gap-3">
+      <div className="flex items-center gap-3 pt-3">
         {offline ? <Tooltip label={needsConnection}>{save}</Tooltip> : save}
-        {offline && (
-          <p id={noteId} className="text-small text-text-tertiary">
-            {needsConnection}
-          </p>
-        )}
+        <Appear>
+          {offline && (
+            <p id={noteId} className="m-0 text-small text-text-tertiary motion-fade">
+              {needsConnection}
+            </p>
+          )}
+        </Appear>
       </div>
       {/* Always in the page, so a screen reader announces the message as it appears. */}
-      <p role="alert" className="text-small text-danger-text empty:hidden">
-        {formError}
-      </p>
+      <div role="alert" className="text-small text-danger-text">
+        <Fold className="pt-3">{formError}</Fold>
+      </div>
     </form>
   );
 }

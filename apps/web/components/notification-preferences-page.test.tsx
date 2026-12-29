@@ -52,7 +52,7 @@ describe('the Notifications page (#442)', () => {
     open();
     expect(screen.getByRole('heading', { level: 1, name: 'Notifications' })).toBeTruthy();
     expect(screen.getAllByRole('group')).toHaveLength(8);
-    expect(screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent)).toEqual([
+    expect(screen.getAllByRole('heading', { level: 3 }).map((heading) => heading.textContent)).toEqual([
       'Assigned to you',
       'Mentions',
       'New comments',

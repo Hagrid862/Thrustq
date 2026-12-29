@@ -6,8 +6,10 @@ import { type PictureTarget, removePicture, uploadPicture } from '../lib/picture
 import { useConnectionGuard, useSyncEngine } from '../lib/sync/provider';
 import { useNeedsConnectionText } from '../lib/sync/use-needs-connection-text';
 import { toast } from '../lib/toast';
+import { Appear } from './appear';
 import { Avatar } from './avatar';
 import { Button } from './button';
+import { SettingsMessage } from './settings-section';
 
 type Props = {
   /** The visible label ("Picture", "Logo"). */
@@ -71,10 +73,10 @@ export function PictureField({
   const inert = busy || !connected;
 
   return (
-    <section aria-labelledby={labelId} className="flex w-120 max-w-full flex-col gap-2 px-6 pt-6">
-      <h2 id={labelId} className="m-0 text-small-medium text-text-secondary">
+    <section aria-labelledby={labelId} className="flex max-w-120 flex-col gap-3">
+      <h3 id={labelId} className="m-0 text-small-medium text-text-secondary">
         {label}
-      </h2>
+      </h3>
       <div className="flex items-center gap-3">
         <Avatar
           name={name}
@@ -83,7 +85,7 @@ export function PictureField({
           size={64}
           aria-hidden
         />
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center">
           <Button
             variant="secondary"
             aria-disabled={inert ? true : undefined}
@@ -95,18 +97,25 @@ export function PictureField({
           >
             {pictureId ? 'Change picture' : 'Upload picture'}
           </Button>
-          {pictureId && (
-            <Button
-              variant="secondary"
-              aria-disabled={inert ? true : undefined}
-              aria-describedby={offline ? noteId : undefined}
-              onClick={() => {
-                if (!inert) void send(() => remove(target), 'Picture removed');
-              }}
-            >
-              Remove
-            </Button>
-          )}
+          {/* Comes and goes with the picture, opening its own width. */}
+          <Appear>
+            {Boolean(pictureId) && (
+              <span className="motion-item">
+                <span className="pl-2">
+                  <Button
+                    variant="secondary"
+                    aria-disabled={inert ? true : undefined}
+                    aria-describedby={offline ? noteId : undefined}
+                    onClick={() => {
+                      if (!inert) void send(() => remove(target), 'Picture removed');
+                    }}
+                  >
+                    Remove
+                  </Button>
+                </span>
+              </span>
+            )}
+          </Appear>
         </div>
         <input
           ref={input}
@@ -124,16 +133,10 @@ export function PictureField({
         />
       </div>
       <p className="m-0 text-small text-text-tertiary">{hint}</p>
-      {offline && (
-        <p id={noteId} className="m-0 text-small text-text-tertiary">
-          {needsConnection}
-        </p>
-      )}
-      {error && (
-        <p role="alert" className="m-0 text-small text-danger-text">
-          {error}
-        </p>
-      )}
+      <SettingsMessage id={noteId}>{offline && needsConnection}</SettingsMessage>
+      <SettingsMessage role="alert" tone="danger">
+        {error}
+      </SettingsMessage>
     </section>
   );
 }

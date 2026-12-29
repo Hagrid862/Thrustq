@@ -680,8 +680,8 @@ export function Sidebar({ workspace }: Props) {
         }}
       />
 
-      {/* A group: the whole sidebar is the navigation. */}
-      <SidebarNav role="group" aria-label={undefined} className="flex-auto">
+      {/* A `nav` in the sidebar's own: it can't be a mere group (ARIA in HTML). */}
+      <SidebarNav aria-label="Pages" className="flex-auto">
         <SidebarGroup key="pages">
           {collapsed && <SidebarItem key="create" icon={IconEdit} label="Create issue" onClick={create} />}
           <SidebarItem

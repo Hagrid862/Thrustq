@@ -13,6 +13,7 @@ import { SyncEngineProvider, SyncIdentityProvider } from '../lib/sync/provider';
 import { SyncStatusTracker } from '../lib/sync/status';
 import { setViewportWidth } from '../lib/testing/viewport';
 import { Sidebar } from './sidebar';
+import { SidebarLandmark } from './sidebar-landmark';
 import { DeletionNotice } from './workspace-deletion';
 import { EXPORT_COOLDOWN_MS, WorkspaceSettings } from './workspace-settings';
 
@@ -436,8 +437,10 @@ describe('WorkspaceSettings', () => {
       view.rerender(
         wrap(
           <>
-            <LurtSidebar role="navigation" aria-label="Sidebar">
-              <Sidebar workspace="acme" />
+            <LurtSidebar role="none">
+              <SidebarLandmark>
+                <Sidebar workspace="acme" />
+              </SidebarLandmark>
             </LurtSidebar>
             <WorkspaceSettings />
           </>,

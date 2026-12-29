@@ -9,6 +9,7 @@ import { type Person, personLabel } from '../lib/store';
 import { Avatar } from './avatar';
 import { Button } from './button';
 import { IconButton } from './icon-button';
+import { listRow } from './list-heading';
 import { DropdownMenu, type MenuItem, type MenuItems, type MenuSection } from './menu';
 
 type Props = {
@@ -62,7 +63,7 @@ function roleItems({ person, role, viewerRole, soleOwner, unavailable, onSetRole
 }
 
 /**
- * `member/row` (components.md): 44 px, the avatar, the name (`type/body`) over nothing else but the email
+ * `member/row` (components.md): 40 px (44 on phones, taller with two lines), the avatar, the name (`type/body`) over nothing else but the email
  * (`type/small`, `text/tertiary`) beside it, a small secondary button for the role and "⋯". The button opens the
  * roles the viewer may give; the "⋯" menu has Change role (a submenu) and, behind a divider, Remove in the danger tone (`menu` `member`).
  * Without the right to manage the person, the role is plain text with no menu. Both menus are `DropdownMenu`s: `Enter` or `Space` opens, the
@@ -101,7 +102,11 @@ export function MemberRow(props: Props) {
   ];
 
   return (
-    <li data-row={person.user.id} className="flex h-11 items-center gap-3 rounded-lg pr-2 pl-3 hover:bg-surface-hover">
+    <li
+      data-row={person.user.id}
+      data-motion-key={person.user.id}
+      className={cx(listRow, 'h-row pr-2 max-md:h-auto max-md:min-h-11 max-md:py-1')}
+    >
       <Avatar name={name} userId={person.user.id} size={18} />
       {/* A phone has no room for both on one line: the address goes under the name. */}
       <div className="flex min-w-0 flex-1 items-baseline gap-2 max-md:flex-wrap max-md:gap-y-0">
@@ -135,7 +140,7 @@ export function MemberRow(props: Props) {
           />
         </>
       ) : (
-        <span className={cx('shrink-0 text-small text-text-secondary')}>{roleLabel[role]}</span>
+        <span className="shrink-0 pr-2 text-small text-text-secondary">{roleLabel[role]}</span>
       )}
     </li>
   );

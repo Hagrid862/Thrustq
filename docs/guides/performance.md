@@ -591,6 +591,8 @@ The pages built on issue lists ([#846](https://github.com/Hagrid862/Thrustq/pull
 
 The redesign of the settings pages ([#849](https://github.com/Hagrid862/Thrustq/pull/849)) raised `total` to 1307 kB (1,338,368 B): their rows that come, go and fold, and the dialogs that stay until they have closed, add about 9 kB across the settings routes. `route` did not need to move.
 
+The planning pages (cycles, initiatives and the timeline) raised `total` from 1307 to 1352 kB (1,384,448 B). Lurt's `LineChart` (the burn-up of a cycle and of Insights, in place of our own SVG) and its `Select` take about 36 kB, to 1343.9 kB in a local build, which measures about 4 kB less than CI. No route is over `route`: the initiative page is at 591.1 kB, the cycle page at 602.8 kB.
+
 | Change | Effect |
 | --- | --- |
 | `@thrustq/shared` says it has no side effects (`sideEffects: false`), so the build drops the modules a page doesn't use. A module of it that does something on import must be listed there | about 4.5 kB off every first load; `total` grew by about 16 kB, as the chunks split differently |

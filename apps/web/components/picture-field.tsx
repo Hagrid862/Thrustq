@@ -67,7 +67,9 @@ export function PictureField({
     void engine?.pull();
   }
 
-  const shown = picked && picked.over === (pictureId ?? null) ? picked.file : pictureId ? picturePath(pictureId) : null;
+  // Forgotten once it has been replaced, or it would come back when the picture is taken away somewhere else.
+  if (picked && picked.over !== (pictureId ?? null)) setPicked(undefined);
+  const shown = picked ? picked.file : pictureId ? picturePath(pictureId) : null;
 
   return (
     <section aria-labelledby={labelId} className="flex max-w-120 flex-col gap-3">

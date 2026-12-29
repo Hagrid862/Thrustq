@@ -58,6 +58,28 @@ describe('PictureField (#700)', () => {
     expect(pull).toHaveBeenCalled();
   });
 
+  it('does not bring back a sent file once its picture is gone', async () => {
+    const field = (pictureId: string | null) => (
+      <PictureField
+        label="Picture"
+        hint=""
+        name="Ana"
+        target={{ kind: 'avatar' }}
+        pictureId={pictureId}
+        upload={upload}
+      />
+    );
+    const upload = vi.fn().mockResolvedValue({ kind: 'done' });
+    const { container, rerender } = render(field(null));
+    await userEvent.upload(container.querySelector('input[type="file"]') as HTMLInputElement, file);
+    await waitFor(() => expect(toast).toHaveBeenCalled());
+    expect(screen.getByRole('button', { name: 'Change picture' })).toBeTruthy();
+    rerender(field(PICTURE));
+    // Taken away on another device.
+    rerender(field(null));
+    expect(screen.getByRole('button', { name: 'Upload picture' })).toBeTruthy();
+  });
+
   it('removes the picture there is', async () => {
     const { remove, user } = setup(PICTURE);
     expect(screen.getByRole('button', { name: 'Change picture' })).toBeTruthy();

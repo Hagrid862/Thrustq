@@ -89,6 +89,20 @@ The Inbox, Projects, Teams, Members, the Archive and the Trash are drawn like th
 | Projects on a phone | No table: a row per project with two lines, and the sort is a menu of the header. |
 | Motion | `lib/list/use-list-motion`: a row that comes fades in, one that goes fades out where it was, and the others slide to their places. It also covers the windowed Inbox, where `motion-fold` can't. |
 
+## Planning pages
+
+Cycles, initiatives and the timeline.
+
+| Part | Now |
+| --- | --- |
+| Lists of cycles | Sections "Current", "Upcoming" and "Past" under a `ListHeading` with its count, and `listRow` rows. |
+| Cycle details | The numbers are filled tiles. The burn-up is Lurt's `LineChart`, here and on Insights: it reads a day under the pointer and with the arrow keys, and says it in words above the lines. |
+| Initiatives | A table drawn like the projects' one (`components/table-look`), on a phone a row of two lines each. "List \| Timeline" are pills that are links. |
+| An initiative | Laid out like a project's overview; the properties are a `PropertiesTile`, which the project's overview uses too. |
+| Fields of these pages | Lurt's `Select` (`components/dropdown-select`; a bottom sheet on a phone) and date picker. |
+| Timeline | Still the app's own drawing: a filled bar for the axis, rows with a hover fill, thinner bars that grow in. On a phone the names take at most half of the screen. |
+| Coming and going | A sub-initiative or a project opens its height and folds away; so does the velocity line. Rows of the lists and the timeline slide to their places; loaded content and empty states fade in; the description and its editor swap with a fade. |
+
 ## Kept as it was
 
 The Markdown renderer, the editor, the board's drag and windowing, the timeline and the list's windowing are the app's own. They take the theme, not Lurt's components.

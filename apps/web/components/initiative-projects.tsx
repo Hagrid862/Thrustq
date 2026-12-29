@@ -76,22 +76,25 @@ function ProjectRow({
     if (failure) toast(failure);
   };
   return (
-    <div className="flex min-h-menu-item flex-wrap items-center gap-x-3 gap-y-1 rounded-lg px-2 py-1 motion-state hover:bg-surface-hover">
-      <span className="flex min-w-40 flex-1 items-center gap-2">
-        <ProjectGlyph project={project} />
-        <Link
-          href={routes.projectOverview(workspace, project.prefix)}
-          className="truncate rounded-xs text-body text-text-primary outline-offset-2 hover:underline"
-        >
-          {label}
-        </Link>
-        {project.archived_at !== null && <span className="text-small text-text-tertiary">Archived</span>}
-      </span>
-      {health ? <HealthBadge health={health} /> : <span className="text-small text-text-tertiary">No updates</span>}
-      <span className="text-small text-text-tertiary tabular-nums">{progressSentence(row)}</span>
-      {project.target_date && (
-        <span className="text-small text-text-tertiary">Target {dayLabel(project.target_date)}</span>
-      )}
+    <div className="flex min-h-menu-item items-center gap-3 rounded-lg px-2 py-1 motion-state hover:bg-surface-hover">
+      {/* On a phone what doesn't fit beside the name goes under it, and "Remove" keeps its place at the end. */}
+      <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1">
+        <span className="flex min-w-32 flex-1 items-center gap-2">
+          <ProjectGlyph project={project} />
+          <Link
+            href={routes.projectOverview(workspace, project.prefix)}
+            className="truncate rounded-xs text-body text-text-primary outline-offset-2 hover:underline"
+          >
+            {label}
+          </Link>
+          {project.archived_at !== null && <span className="text-small text-text-tertiary">Archived</span>}
+        </span>
+        {health ? <HealthBadge health={health} /> : <span className="text-small text-text-tertiary">No updates</span>}
+        <span className="text-small text-text-tertiary tabular-nums">{progressSentence(row)}</span>
+        {project.target_date && (
+          <span className="text-small text-text-tertiary">Target {dayLabel(project.target_date)}</span>
+        )}
+      </div>
       <Button
         size="small"
         variant="text"
@@ -146,7 +149,12 @@ function AddProject({ initiativeId, userId }: { initiativeId: string; userId: st
               }))}
             />
           </Field>
-          <Button aria-disabled={unavailable || !projectId ? true : undefined} onClick={() => void add()}>
+          {/* Lower than the field: on its middle line. */}
+          <Button
+            className="my-1 max-md:my-1.5"
+            aria-disabled={unavailable || !projectId ? true : undefined}
+            onClick={() => void add()}
+          >
             Add project
           </Button>
           {unavailable && <p className="text-small text-text-tertiary">{unavailable}</p>}

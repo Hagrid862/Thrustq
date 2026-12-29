@@ -80,7 +80,8 @@ function Choice<T extends string>({ label, value, options, onChange, shown = tru
     <Appear>
       {shown && (
         <div className="motion-item [--collapse-gap:--spacing(2)]">
-          <div className="w-44 max-md:w-[calc(50vw-1.75rem)] max-[22.5rem]:w-[calc(100vw-3rem)]">
+          {/* Four fit in a line beside the sidebar of a laptop, for a little less width each. */}
+          <div className="w-[clamp(10rem,calc(25cqw-0.375rem),11rem)] max-md:w-[calc(50vw-1.75rem)] max-[22.5rem]:w-[calc(100vw-3rem)]">
             <Field label={label}>
               <DropdownSelect
                 value={value}
@@ -169,7 +170,7 @@ export function InsightsView({ workspace }: { workspace: string }) {
         <FilterBar state={filterState} onOpenPanel={panel.show} />
         <div className="flex flex-col gap-2">
           {/* The fields are filled with the card's colour, as on a tile of properties. */}
-          <div className="flex flex-wrap gap-2 rounded-lg bg-surface-group-header px-4 py-3 forced-colors:border [&_[data-field-control]]:bg-surface-panel">
+          <div className="@container flex flex-wrap gap-2 rounded-lg bg-surface-group-header px-4 py-3 forced-colors:border [&_[data-field-control]]:bg-surface-panel">
             <Choice<Measure>
               label="Measure"
               value={config.measure}

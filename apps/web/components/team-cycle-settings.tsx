@@ -2,7 +2,6 @@
 
 import { IconChevronDown } from '@tabler/icons-react';
 import {
-  addDays,
   CYCLE_COOLDOWN_WEEKS_MAX,
   CYCLE_DATES_MAX_DAYS_AHEAD,
   CYCLE_LENGTH_WEEKS_MAX,
@@ -47,6 +46,7 @@ import { nameProblem } from '../lib/workspace/rename-workspace';
 import { Fold } from './appear';
 import { Button } from './button';
 import { ConfirmDialog } from './confirm-dialog';
+import { DateInput, fromDay, toDay } from './date-input';
 import { Picker } from './picker';
 import { arrival, SettingRow, SettingsMessage, SettingsSection, settingsRow } from './settings-section';
 import { TextInput } from './text-input';
@@ -159,8 +159,8 @@ export function TeamCycleSettings({ teamId }: { teamId: string }) {
         checked={enabled}
         aria-disabled={inert || undefined}
         aria-describedby={online ? undefined : noteId}
-        onChange={(event) => {
-          if (!inert) change({ cycles_enabled: event.currentTarget.checked });
+        onCheckedChange={(next) => {
+          if (!inert) change({ cycles_enabled: next });
         }}
       />
       <div className="flex flex-col gap-1">
@@ -198,8 +198,8 @@ export function TeamCycleSettings({ teamId }: { teamId: string }) {
         checked={autoAdd}
         aria-disabled={inert || undefined}
         aria-describedby={online ? undefined : noteId}
-        onChange={(event) => {
-          if (!inert) changeOptions({ auto_add: event.currentTarget.checked });
+        onCheckedChange={(next) => {
+          if (!inert) changeOptions({ auto_add: next });
         }}
       />
       <SettingsMessage id={noteId}>{!online && needsConnection}</SettingsMessage>
@@ -423,6 +423,8 @@ function CycleDatesForm({ cycle, today, onDone }: { cycle: SyncRow<'cycle'>; tod
 
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
     if (event.key !== 'Escape') return;
+    // With a calendar open, `Esc` is the field's own.
+    if (event.currentTarget.getAttribute('aria-expanded') === 'true') return;
     event.preventDefault();
     event.stopPropagation();
     onDone();
@@ -433,26 +435,25 @@ function CycleDatesForm({ cycle, today, onDone }: { cycle: SyncRow<'cycle'>; tod
     id: string,
     value: string,
     set: (value: string) => void,
-    min: string,
     ref?: Ref<HTMLInputElement>,
   ) => (
     <div className="flex items-center gap-1.5">
       <label htmlFor={id} className="text-small text-text-secondary">
         {name}
       </label>
-      <TextInput
+      <DateInput
         id={id}
         ref={ref}
-        type="date"
-        min={min}
-        value={value}
+        // No `min`: the field empties itself of a day it refuses, and the form could not say what is wrong with it.
+        value={toDay(value || null)}
         readOnly={pending}
         aria-describedby={problem ? errorId : undefined}
-        onChange={(event) => {
-          set(event.target.value);
+        onValueChange={(day) => {
+          set(day ? fromDay(day) : '');
           setProblem(undefined);
         }}
         onKeyDown={onKeyDown}
+        className="w-52"
       />
     </div>
   );
@@ -465,8 +466,8 @@ function CycleDatesForm({ cycle, today, onDone }: { cycle: SyncRow<'cycle'>; tod
       aria-busy={pending}
       className={cx(arrival, 'flex min-w-0 flex-1 flex-wrap items-center gap-2')}
     >
-      {field('First day', `${errorId}-first`, startsOn, setStartsOn, addDays(today, 1), first)}
-      {field('Last day', `${errorId}-last`, endsOn, setEndsOn, startsOn)}
+      {field('First day', `${errorId}-first`, startsOn, setStartsOn, first)}
+      {field('Last day', `${errorId}-last`, endsOn, setEndsOn)}
       <Button type="submit" variant="primary" size="small" aria-disabled={pending || undefined}>
         {pending ? 'Saving…' : 'Save'}
       </Button>

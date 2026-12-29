@@ -34,7 +34,7 @@ import { SegmentedControl } from './segmented-control';
 import { arrival, SettingsColumn, SettingsSection } from './settings-section';
 import { ShellContent } from './shell-content';
 import { ShellHeader } from './shell-header';
-import { TextInput, textControlEdge } from './text-input';
+import { TextInput } from './text-input';
 
 type State = { status: 'loading' } | { status: 'failed' } | { status: 'ready'; tokens: ApiToken[] };
 
@@ -387,7 +387,7 @@ function Reveal({ fresh, onDone }: { fresh: Fresh; onDone: () => void }) {
         Copy it now. You won’t be able to see it again.
       </Dialog.Description>
       <div className="mt-4 flex items-center gap-2">
-        <input
+        <TextInput
           ref={field}
           readOnly
           aria-label="Token"
@@ -395,7 +395,7 @@ function Reveal({ fresh, onDone }: { fresh: Fresh; onDone: () => void }) {
           spellCheck={false}
           autoComplete="off"
           onFocus={(event) => event.currentTarget.select()}
-          className={cx('h-input min-w-0 flex-1 rounded-control px-4 font-mono text-small', textControlEdge)}
+          className="min-w-0 flex-1 [&_input]:font-mono [&_input]:text-small"
         />
         <Button type="button" variant="secondary" icon={copied ? IconCheck : IconCopy} onClick={() => void copy()}>
           {copied ? 'Copied' : 'Copy'}

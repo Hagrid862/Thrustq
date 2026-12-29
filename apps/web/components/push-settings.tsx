@@ -73,7 +73,7 @@ export function PushSettings({ userId }: { userId: string }) {
               description="What reaches your Inbox is also shown by this device, even when Thrustq is closed."
               checked={shown.status === 'on'}
               aria-disabled={busy || undefined}
-              onChange={(event) => void change(event.currentTarget.checked)}
+              onCheckedChange={(next) => void change(next)}
             />
           )}
         </SettingsSection>

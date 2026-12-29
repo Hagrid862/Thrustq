@@ -44,7 +44,6 @@ export function ProfileSettings({ save = setOwnName }: Props) {
               label="Picture"
               hint="Shown beside your name. The middle square of the file is used."
               name={user.name ?? user.email}
-              colorKey={user.id}
               target={{ kind: 'avatar' }}
               pictureId={user.avatar_id}
             />

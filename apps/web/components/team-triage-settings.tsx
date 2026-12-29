@@ -57,8 +57,7 @@ export function TeamTriageSettings({ teamId }: { teamId: string }) {
         description="Issues from people outside the team and from integrations wait there until someone accepts them."
         checked={team.triage_enabled}
         disabled={inert}
-        onChange={(event) => {
-          const enabled = event.target.checked;
+        onCheckedChange={(enabled) => {
           if (engine) void change(() => setTriage(engine, teamId, enabled));
         }}
       />

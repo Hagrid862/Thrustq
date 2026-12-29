@@ -51,6 +51,7 @@ import { assigneeOfValue, assigneeSections } from './assignee-picker';
 import { Avatar } from './avatar';
 import { Button } from './button';
 import { DateInput } from './date-input';
+import { DropdownSelect, NONE } from './dropdown-select';
 import { EstimateChoice } from './estimate-picker';
 import { Field } from './field';
 import { Icon } from './icon';
@@ -60,7 +61,6 @@ import { formDialog, scrimClass } from './overlay';
 import { Picker } from './picker';
 import { PriorityIcon, priorityNames } from './priority-icon';
 import { priorityItems } from './priority-picker';
-import { Select } from './select';
 import { StatusIcon, statusNames } from './status-icon';
 import { statusPicker } from './status-picker';
 import { TextInput } from './text-input';
@@ -211,26 +211,22 @@ function Editor({
       </Field>
       {!template && (
         <Field label="For">
-          <Select
-            value={form.teamId ?? ''}
-            onChange={(event) =>
+          <DropdownSelect
+            value={form.teamId ?? NONE}
+            onValueChange={(next) => {
+              const teamId = next === NONE ? null : next;
               // Another team may read the same number as another size.
               set({
-                teamId: event.target.value || null,
+                teamId,
                 projectId: null,
                 repeats: false,
                 estimate: null,
                 statusId: null,
                 subIssues: form.subIssues.map((sub) => ({ ...sub, estimate: null, statusId: null })),
-              })
-            }
-          >
-            {places.map((place) => (
-              <option key={place.teamId ?? ''} value={place.teamId ?? ''}>
-                {place.name}
-              </option>
-            ))}
-          </Select>
+              });
+            }}
+            options={places.map((place) => ({ value: place.teamId ?? NONE, label: place.name }))}
+          />
         </Field>
       )}
       <Field label="Issue title" hint="Optional. The template’s name is used by a repeat without one.">
@@ -353,7 +349,7 @@ function Editor({
             label="Repeat"
             description="Creates the issue on a schedule, at the start of the day (UTC). Needs a project."
             checked={form.repeats}
-            onChange={(event) => set({ repeats: event.currentTarget.checked })}
+            onCheckedChange={(repeats) => set({ repeats })}
           />
           <Fold outer="-mt-2" className="pt-2">
             {form.repeats && (
@@ -368,16 +364,12 @@ function Editor({
                   />
                 </Field>
                 <Field label="Unit">
-                  <Select
+                  <DropdownSelect
                     value={form.unit}
-                    onChange={(event) => set({ unit: repeatUnitSchema.parse(event.target.value) })}
-                  >
-                    {repeatUnitSchema.options.map((unit) => (
-                      <option key={unit} value={unit}>
-                        {UNITS[unit]}
-                      </option>
-                    ))}
-                  </Select>
+                    onValueChange={(unit) => set({ unit: repeatUnitSchema.parse(unit) })}
+                    options={repeatUnitSchema.options.map((unit) => ({ value: unit, label: UNITS[unit] }))}
+                    className="w-28"
+                  />
                 </Field>
                 <Field label="Starting">
                   <DateInput

@@ -1,5 +1,6 @@
 'use client';
 
+import { Checkbox } from '@lurtia/lurt';
 import type { LabelColor } from '@thrustq/shared';
 import { isAttachmentPath, isMentionUserId, MENTION_SCHEME, parseMentions } from '@thrustq/shared';
 import type { Root } from 'mdast';
@@ -29,7 +30,6 @@ import {
   type Tree,
   treeNow,
 } from '../lib/markdown/trees';
-import { checkboxClass } from './checkbox';
 import { CodeBlock } from './code-block';
 import { StatusIcon, statusNames } from './status-icon';
 
@@ -272,12 +272,11 @@ const summaryClass = cx(
   '[details[open]>&]:before:rotate-45',
 );
 
-/** A box of a task and the check over it once it is ticked, drawn by CSS: a text stays made of HTML elements only. */
-const markClass = cx(
-  'relative mr-2 inline-grid size-4 align-[-3px]',
-  'after:pointer-events-none after:absolute after:top-[3px] after:left-[5.5px] after:h-2 after:w-[5px] after:rotate-45 after:border-on-accent after:border-r-2 after:border-b-2 after:opacity-0 after:transition-opacity',
-  'has-checked:after:opacity-100 has-disabled:after:border-text-secondary',
-);
+/**
+ * A box of a task, level with its line. One that can't be ticked still says whether the task is done: it keeps an edge,
+ * also on a panel.
+ */
+const taskBoxClass = 'mr-2 align-[-3px] [&_[data-disabled]:not([data-checked])]:border-line-input';
 
 const cellAlign = (style: ComponentPropsWithoutRef<'td'>['style']) =>
   style?.textAlign && { textAlign: style.textAlign };
@@ -350,20 +349,15 @@ function TaskBox({ checked, offset, label }: { checked: boolean; offset?: number
   if (ticked && ticked.on !== markdown) setTicked(null);
   const able = toggle !== undefined && offset !== undefined;
   return (
-    <span className={markClass}>
-      <input
-        type="checkbox"
-        checked={ticked?.on === markdown ? ticked.checked : checked}
-        disabled={!able}
-        aria-label={label}
-        onChange={(event) => {
-          const next = event.target.checked;
-          if (able && toggle(offset, next)) setTicked({ on: markdown, checked: next });
-        }}
-        // A box that can't be ticked still says whether the task is done: it keeps its edge, also on a panel.
-        className={cx(checkboxClass, 'm-0 disabled:border-line-input!')}
-      />
-    </span>
+    <Checkbox
+      checked={ticked?.on === markdown ? ticked.checked : checked}
+      disabled={!able}
+      aria-label={label}
+      onCheckedChange={(next) => {
+        if (able && toggle(offset, next)) setTicked({ on: markdown, checked: next });
+      }}
+      className={taskBoxClass}
+    />
   );
 }
 

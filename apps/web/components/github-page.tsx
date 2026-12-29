@@ -244,7 +244,7 @@ function Connection() {
             description="A pushed commit with a magic word and an issue ID, such as “fixes WEB-42”, links to the issue."
             checked={integration.linkCommits}
             aria-disabled={busy || undefined}
-            onChange={(event) => void toggleCommits(event.currentTarget.checked)}
+            onCheckedChange={(next) => void toggleCommits(next)}
           />
           <div className="flex flex-wrap items-center gap-2">
             <Button

@@ -3,71 +3,58 @@ import { cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Checkbox } from './checkbox';
+import { Field } from './field';
 
 describe('Checkbox', () => {
   afterEach(cleanup);
 
-  it('is named by its label and described by its description', () => {
+  it('is a checkbox named by its label and described by its description', () => {
     render(<Checkbox label="Todo" description="Not started yet" />);
-    const checkbox = screen.getByRole('checkbox', { name: 'Todo' });
-    expect(checkbox).toHaveProperty('checked', false);
-    expect(checkbox.getAttribute('aria-describedby')).toBe(screen.getByText('Not started yet').id);
+    const control = screen.getByRole('checkbox', { name: 'Todo' });
+    expect(control.getAttribute('aria-checked')).toBe('false');
+    expect(control.getAttribute('aria-describedby')).toBe(screen.getByText('Not started yet').closest('[id]')?.id);
   });
 
-  it('toggles with Space and with a click on the label', async () => {
+  it('flips with Space and with a click on the label', async () => {
     const user = userEvent.setup();
-    const onChange = vi.fn();
-    render(<Checkbox label="Todo" onChange={onChange} />);
-    const checkbox = screen.getByRole('checkbox', { name: 'Todo' });
+    const onCheckedChange = vi.fn();
+    render(<Checkbox label="Todo" onCheckedChange={onCheckedChange} />);
+    const control = screen.getByRole('checkbox', { name: 'Todo' });
     await user.tab();
-    expect(document.activeElement).toBe(checkbox);
+    expect(document.activeElement).toBe(control);
     await user.keyboard(' ');
-    expect(checkbox).toHaveProperty('checked', true);
+    expect(control.getAttribute('aria-checked')).toBe('true');
     await user.keyboard(' ');
-    expect(checkbox).toHaveProperty('checked', false);
+    expect(control.getAttribute('aria-checked')).toBe('false');
     await user.click(screen.getByText('Todo'));
-    expect(checkbox).toHaveProperty('checked', true);
-    expect(onChange).toHaveBeenCalledTimes(3);
+    expect(control.getAttribute('aria-checked')).toBe('true');
+    expect(onCheckedChange.mock.calls.map(([checked]) => checked)).toEqual([true, false, true]);
   });
 
-  it('shows checked with the check icon, not color alone', () => {
-    render(<Checkbox label="Done" defaultChecked />);
-    const checkbox = screen.getByRole('checkbox', { name: 'Done' });
-    const icon = checkbox.parentElement?.querySelector('svg');
-    expect(icon?.getAttribute('aria-hidden')).toBe('true');
-    expect(icon?.classList.contains('peer-checked:opacity-100')).toBe(true);
-  });
-
-  it('disabled: leaves the tab order and ignores Space and clicks', async () => {
+  it('disabled: leaves the tab order and ignores clicks', async () => {
     const user = userEvent.setup();
+    const onCheckedChange = vi.fn();
     render(
       <>
-        <Checkbox label="Todo" disabled />
+        <Checkbox label="Todo" disabled onCheckedChange={onCheckedChange} />
         <button type="button">After</button>
       </>,
     );
-    const checkbox = screen.getByRole('checkbox', { name: 'Todo' });
     await user.tab();
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'After' }));
     await user.click(screen.getByText('Todo'));
-    expect(checkbox).toHaveProperty('checked', false);
-    expect(screen.getByText('Todo').classList.contains('group-has-disabled:text-text-disabled')).toBe(true);
+    expect(onCheckedChange).not.toHaveBeenCalled();
   });
 
-  it('error: aria-invalid turns the edge red and keeps a passed description', () => {
-    render(<Checkbox label="I understand" aria-invalid aria-describedby="terms-error" />);
-    const checkbox = screen.getByRole('checkbox', { name: 'I understand' });
-    expect(checkbox.getAttribute('aria-invalid')).toBe('true');
-    expect(checkbox.getAttribute('aria-describedby')).toBe('terms-error');
-    expect(checkbox.classList.contains('aria-invalid:border-danger')).toBe(true);
-  });
-
-  it('passes the ref, name and value to the input and className to the label', () => {
-    const ref = { current: null as HTMLInputElement | null };
-    render(<Checkbox ref={ref} label="Todo" name="status" value="todo" className="w-full" />);
-    const checkbox = screen.getByRole('checkbox', { name: 'Todo' });
-    expect(ref.current).toBe(checkbox);
-    expect(checkbox.getAttribute('value')).toBe('todo');
-    expect(checkbox.closest('div')?.classList.contains('w-full')).toBe(true);
+  it('takes its name, description and state from a `Field` around it', () => {
+    render(
+      <Field label="Field name" error="Something is wrong" disabled>
+        <Checkbox />
+      </Field>,
+    );
+    const control = screen.getByRole('checkbox', { name: 'Field name' });
+    expect(control.getAttribute('aria-invalid')).toBe('true');
+    expect(control.getAttribute('aria-describedby')).toBe(screen.getByText('Something is wrong').id);
+    expect(control.hasAttribute('data-disabled')).toBe(true);
   });
 });

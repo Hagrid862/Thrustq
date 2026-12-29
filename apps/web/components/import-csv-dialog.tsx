@@ -1,8 +1,9 @@
 'use client';
 
 import { Dialog } from '@base-ui/react/dialog';
+import { FileUpload } from '@lurtia/lurt';
 import { type IssueStatus, issueStatusSchema, type SyncRow } from '@thrustq/shared';
-import { type ChangeEvent, type RefObject, useEffect, useMemo, useRef, useState } from 'react';
+import { type RefObject, useEffect, useMemo, useRef, useState } from 'react';
 import {
   type CsvFile,
   guessMapping,
@@ -28,9 +29,10 @@ import { claimRollbackNotices } from '../lib/sync/rollbacks';
 import { toast } from '../lib/toast';
 import { Appear } from './appear';
 import { Button } from './button';
-import { Field, useFieldControl } from './field';
+import { Checkbox } from './checkbox';
+import { DropdownSelect, NONE } from './dropdown-select';
+import { Field } from './field';
 import { modalSurface, scrimClass } from './overlay';
-import { Select } from './select';
 import { statusNames } from './status-icon';
 
 export type ImportCsvDialogProps = {
@@ -145,8 +147,7 @@ function ImportForm({ project, onClose }: { project: ImportCsvDialogProps['proje
   );
   const values = useMemo(() => (file && mapping ? statusValues(file, mapping) : []), [file, mapping]);
 
-  const choose = async (event: ChangeEvent<HTMLInputElement>) => {
-    const chosen = event.target.files?.[0];
+  const choose = async (chosen: File | undefined) => {
     setFile(null);
     setMapping(null);
     setChoices({});
@@ -246,9 +247,15 @@ function ImportForm({ project, onClose }: { project: ImportCsvDialogProps['proje
     >
       {/* One box: what the file brings folds in under the field, with its space, and nothing jumps first. */}
       <div>
-        <Field label="CSV file" error={problem}>
-          <FileInput onChange={(event) => void choose(event)} />
-        </Field>
+        <FileUpload
+          role="group"
+          aria-label="CSV file"
+          accept=".csv,text/csv"
+          title="Drop a CSV file here"
+          browseLabel="Choose file"
+          error={problem ?? undefined}
+          onValueChange={(files) => void choose(files[0])}
+        />
         <Appear>
           {file && mapping && (
             <div className="motion-fold motion-fold-bleed">
@@ -258,16 +265,21 @@ function ImportForm({ project, onClose }: { project: ImportCsvDialogProps['proje
                     <legend className="mb-2 text-small-medium text-text-secondary">Columns</legend>
                     {IMPORT_FIELDS.map(({ field, label }) => (
                       <Field key={field} label={label}>
-                        <Select value={mapping[field] ?? ''} onChange={(event) => setColumn(field, event.target.value)}>
-                          <option value="">Not in the file</option>
-                          {file.headers.map((header, index) => (
+                        <DropdownSelect
+                          value={
+                            mapping[field] === null || mapping[field] === undefined ? NONE : String(mapping[field])
+                          }
+                          onValueChange={(value) => setColumn(field, value === NONE ? '' : value)}
+                          searchable={file.headers.length > 10}
+                          options={[
+                            { value: NONE, label: 'Not in the file' },
                             // Two columns can have one name, and the place is the column.
-                            // biome-ignore lint/suspicious/noArrayIndexKey: the headers never reorder.
-                            <option key={index} value={index}>
-                              {header || `Column ${index + 1}`}
-                            </option>
-                          ))}
-                        </Select>
+                            ...file.headers.map((header, index) => ({
+                              value: String(index),
+                              label: header || `Column ${index + 1}`,
+                            })),
+                          ]}
+                        />
                       </Field>
                     ))}
                   </fieldset>
@@ -280,19 +292,17 @@ function ImportForm({ project, onClose }: { project: ImportCsvDialogProps['proje
                               <legend className="mb-2 text-small-medium text-text-secondary">Statuses</legend>
                               {values.map((value) => (
                                 <Field key={value} label={value}>
-                                  <Select
+                                  <DropdownSelect
                                     value={statusOf(value, choices)}
-                                    onChange={(event) => {
-                                      const status = issueStatusSchema.parse(event.target.value);
+                                    onValueChange={(next) => {
+                                      const status = issueStatusSchema.parse(next);
                                       setChoices((now) => ({ ...now, [value]: status }));
                                     }}
-                                  >
-                                    {issueStatusSchema.options.map((status) => (
-                                      <option key={status} value={status}>
-                                        {statusNames[status]}
-                                      </option>
-                                    ))}
-                                  </Select>
+                                    options={issueStatusSchema.options.map((status) => ({
+                                      value: status,
+                                      label: statusNames[status],
+                                    }))}
+                                  />
                                 </Field>
                               ))}
                             </fieldset>
@@ -321,14 +331,11 @@ function ImportForm({ project, onClose }: { project: ImportCsvDialogProps['proje
                               already
                               {includeDuplicates ? '.' : ' and skipped.'}
                             </p>
-                            <label className="flex items-center gap-2">
-                              <input
-                                type="checkbox"
-                                checked={includeDuplicates}
-                                onChange={(event) => setIncludeDuplicates(event.target.checked)}
-                              />
-                              Import them again
-                            </label>
+                            <Checkbox
+                              label="Import them again"
+                              checked={includeDuplicates}
+                              onCheckedChange={setIncludeDuplicates}
+                            />
                           </>
                         )}
                         {needsConnection && (
@@ -360,10 +367,4 @@ function ImportForm({ project, onClose }: { project: ImportCsvDialogProps['proje
       </div>
     </form>
   );
-}
-
-/** A file input inside a `Field`, so its label names it and an error is tied to it. */
-function FileInput({ onChange }: { onChange: (event: ChangeEvent<HTMLInputElement>) => void }) {
-  const control = useFieldControl({});
-  return <input {...control} type="file" accept=".csv,text/csv" className="text-small" onChange={onChange} />;
 }

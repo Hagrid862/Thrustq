@@ -2,6 +2,7 @@
 import { cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { isChecked } from '../lib/testing/checked';
 import { FilterSection, type FilterSectionOption } from './filter-section';
 
 const options: FilterSectionOption[] = [
@@ -35,8 +36,8 @@ describe('FilterSection', () => {
     expect(header.getAttribute('aria-expanded')).toBe('true');
     const group = screen.getByRole('group', { name: 'Status' });
     expect(header.getAttribute('aria-controls')).toBe(group.id);
-    expect((within(group).getByRole('checkbox', { name: 'Todo' }) as HTMLInputElement).checked).toBe(true);
-    expect((within(group).getByRole('checkbox', { name: 'Done' }) as HTMLInputElement).checked).toBe(false);
+    expect(isChecked(within(group).getByRole('checkbox', { name: 'Todo' }))).toBe(true);
+    expect(isChecked(within(group).getByRole('checkbox', { name: 'Done' }))).toBe(false);
   });
 
   it('toggles with Enter and with Space on the header', async () => {

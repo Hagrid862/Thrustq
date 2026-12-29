@@ -7,7 +7,7 @@ import { invitationTokenFor } from '../lib/invitation/pending';
 import { Button } from './button';
 import { Field } from './field';
 import { FormMessage } from './form-message';
-import { authFieldClass, TextInput } from './text-input';
+import { TextInput } from './text-input';
 
 type Props = {
   /** The page to open after sign-in, already `safeReturnTo`. */
@@ -83,7 +83,7 @@ export function SignInEmailForm({
           defaultValue={defaultEmail}
           readOnly={pending}
           autoFocus={autoFocus}
-          className={authFieldClass}
+          size="lg"
         />
       </Field>
       <Button type="submit" variant="primary" size="large" aria-disabled={pending} className="w-full">

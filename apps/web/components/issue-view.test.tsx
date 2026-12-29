@@ -12,6 +12,7 @@ import type { Store } from '../lib/store/store';
 import type { SyncEngine } from '../lib/sync';
 import { SyncEngineProvider, SyncIdentityProvider } from '../lib/sync/provider';
 import { description } from '../lib/testing/description';
+import { typeDay } from '../lib/testing/fields';
 import { toast } from '../lib/toast';
 import { fakeEngine, IDLE, OFFLINE } from './issue-picker-testing';
 import { IssueView } from './issue-view';
@@ -416,26 +417,20 @@ describe('IssueView', () => {
 
     it('sets and clears the due date with the date input', async () => {
       const { user, mutate } = setup();
-      const input = screen.getByLabelText('Due date') as HTMLInputElement;
-      await user.type(input, '2026-12-24');
+      await typeDay(user, screen.getByRole('combobox', { name: 'Due date' }), 'December 24, 2026');
       expect(mutate).toHaveBeenLastCalledWith('issue.set_due_date', { issue_id: ISSUE, due_date: '2026-12-24' });
     });
 
     it('sends a due date only once the year has four digits', async () => {
       const { user, mutate } = setup();
-      const input = screen.getByLabelText('Due date') as HTMLInputElement;
-      fireEvent.change(input, { target: { value: '0002-12-24' } });
-      fireEvent.change(input, { target: { value: '0202-12-24' } });
-      fireEvent.change(input, { target: { value: '20271-12-24' } });
+      const input = screen.getByRole('combobox', { name: 'Due date' });
+      await typeDay(user, input, 'December 24, 202');
       expect(mutate).not.toHaveBeenCalled();
-      expect(input.value).toBe('20271-12-24');
-      fireEvent.change(input, { target: { value: '2027-12-24' } });
-      expect(mutate).toHaveBeenCalledTimes(1);
-      expect(mutate).toHaveBeenCalledWith('issue.set_due_date', { issue_id: ISSUE, due_date: '2027-12-24' });
-      expect(user).toBeDefined();
+      await typeDay(user, input, 'December 24, 2027');
+      expect(mutate).toHaveBeenCalledExactlyOnceWith('issue.set_due_date', { issue_id: ISSUE, due_date: '2027-12-24' });
     });
 
-    it('clears the due date by sending null', () => {
+    it('clears the due date by sending null', async () => {
       const store = issueStore();
       store.batch((tx) =>
         tx.replaceConfirmed({
@@ -443,8 +438,8 @@ describe('IssueView', () => {
           issue: [{ ...rows.issue(ISSUE, WEB, 42), title: 'Fix the login', due_date: '2026-12-24' }],
         }),
       );
-      const { mutate } = setup({ store });
-      fireEvent.change(screen.getByLabelText('Due date'), { target: { value: '' } });
+      const { user, mutate } = setup({ store });
+      await user.click(screen.getByRole('button', { name: 'Clear due date' }));
       expect(mutate).toHaveBeenCalledWith('issue.set_due_date', { issue_id: ISSUE, due_date: null });
     });
 
@@ -499,7 +494,7 @@ describe('IssueView', () => {
     it('disables the properties while sync cannot take a change', () => {
       setup({ engine: null });
       expect((screen.getByRole('button', { name: 'Status: Todo' }) as HTMLButtonElement).disabled).toBe(true);
-      expect((screen.getByLabelText('Due date') as HTMLInputElement).disabled).toBe(true);
+      expect((screen.getByRole('combobox', { name: 'Due date' }) as HTMLInputElement).disabled).toBe(true);
     });
   });
 

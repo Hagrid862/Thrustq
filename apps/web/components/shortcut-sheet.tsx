@@ -107,7 +107,7 @@ export function ShortcutSheet({ open, onOpenChange, returnFocus }: Props) {
               label="Single-key shortcuts"
               description="Letters and symbols pressed on their own, like C, J or S. Shortcuts with ⌘ or Ctrl, the arrows, Enter and Esc always work. Saved in this browser."
               checked={enabled}
-              onChange={(event) => setSingleKeyShortcuts(event.currentTarget.checked)}
+              onCheckedChange={setSingleKeyShortcuts}
             />
             <div className="flex justify-end">
               <Button onClick={() => onOpenChange(false)}>Done</Button>

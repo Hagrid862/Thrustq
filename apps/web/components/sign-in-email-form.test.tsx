@@ -69,7 +69,7 @@ describe('SignInEmailForm', () => {
     const message = await screen.findByText('Enter a valid email address, like name@example.com.');
     expect(request).toHaveBeenCalledWith('ana@', '/acme/my-issues');
     expect(input.getAttribute('aria-invalid')).toBe('true');
-    expect(input.getAttribute('aria-describedby')).toBe(message.id);
+    expect(input.getAttribute('aria-describedby')?.split(' ')).toContain(message.id);
     expect(document.activeElement).toBe(input);
     // Typing again doesn't re-check.
     await user.type(input, 'example.com');

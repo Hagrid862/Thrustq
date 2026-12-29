@@ -13,8 +13,8 @@ import { whenText } from '../lib/webhook/webhooks';
 import { Appear, Fold } from './appear';
 import { Button } from './button';
 import { ConfirmDialog } from './confirm-dialog';
+import { DropdownSelect } from './dropdown-select';
 import { Field } from './field';
-import { Select } from './select';
 import { arrival, besideField, SettingsSection } from './settings-section';
 import { TextInput } from './text-input';
 
@@ -255,17 +255,12 @@ function ProjectSelect({
   onChange: (id: string) => void;
 }) {
   return (
-    <Select value={value} onChange={(event) => onChange(event.target.value)}>
-      {value === '' && (
-        <option value="" disabled>
-          Choose a project
-        </option>
-      )}
-      {options.map((option) => (
-        <option key={option.id} value={option.id}>
-          {option.name}
-        </option>
-      ))}
-    </Select>
+    <DropdownSelect
+      value={value || null}
+      onValueChange={onChange}
+      placeholder="Choose a project"
+      searchable={options.length > 10}
+      options={options.map((option) => ({ value: option.id, label: option.name }))}
+    />
   );
 }

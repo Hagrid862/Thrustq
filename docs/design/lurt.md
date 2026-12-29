@@ -24,8 +24,9 @@ Two values moved for contrast on Lurt's surfaces: light `accent/text` is `#0B746
 Sign-in, the sign-in link, invitations, unsubscribe, the start page and the full-window notices (not found, app error, local copy).
 
 - The screen sits in one card (`AuthCard`): 424 wide, `rounded-xl`, `shadow-soft-4`, padding 32 (24 on phones). The footer line is inside it, under a divider.
-- Fields and buttons there are 48 high (`authFieldClass`, `Button size="large"`), buttons across the card.
+- Fields and buttons there are 48 high (`TextInput size="lg"`, `Button size="large"`), buttons across the card.
 - Beside it from 1024 px, `auth/brand-panel`: a `surface/selected` card with no border, grid or glow, the fact about the step in an accent pill, and preview cards that look like board cards. A low window drops one preview card, a lower one the whole preview.
+- Narrower than 1024 px, `auth/brand-hero` stands above the card and is as wide as the card.
 - A notice with no brand panel is `StandalonePage`: the lockup top left and the same card in the middle.
 - A screen that goes through steps wraps them in `StepSwap` (the old one fades out, the new one in, the card eases to its height; at other times it follows its content). A message under a button is `FormMessage`, which folds open and closed with the gap above it (`gap`).
 
@@ -35,7 +36,7 @@ Sign-in, the sign-in link, invitations, unsubscribe, the start page and the full
 | --- | --- |
 | Header | "Insights" with "Chart \| Dashboard" as pill links (`components/page-tabs`), like a project's pages. |
 | Settings of a chart | Lurt's `Select` (`components/dropdown-select`; a bottom sheet on a phone) in one filled tile. A setting the measure doesn't have closes its width and opens it again. |
-| A chart | A filled tile (`components/insight-tile`) with its title and buttons; the figures, the drawing and the numbers are panels in it. A dashboard is a grid of the same tiles, which slide to their places. |
+| A chart | A filled tile (`components/insight-tile`) with its title and buttons; the figures, the drawing and the numbers are panels in it. A dashboard is a grid of the same tiles, which slide to their places; the tiles of a row are as high as its highest, and a line chart in it takes the height that is over. Its figures stand in one line, or two and two in a narrow tile. |
 | Bars, columns, scatter | Lurt's `BarChart` and `ScatterChart`, teal where there is one series. They read with the pointer and the arrow keys; `Enter` opens what is picked. Laid over Lurt's lying bars, the app adds each bar's value at the end of its line and a button on its name, for a screen reader and the Tab key. The exact numbers are under "Show numbers", a Lurt `Collapsible` with a `NativeTable`. |
 | Where the app overrides Lurt | Lurt rings each dot in the surface's colour, which paints out the dot before it on a dense plot: only the picked dot keeps the ring. A segment of a time, one bar under its slice, is coloured by its key, as Lurt colours by series. |
 | Dialogs | The issues behind a bar are a Lurt `Modal` (a bottom sheet on a phone). |
@@ -55,6 +56,7 @@ Sign-in, the sign-in link, invitations, unsubscribe, the start page and the full
 - An overlay Lurt has no component for takes `overlaySurface`, `modalSurface` and `scrimClass` from `components/overlay.ts`.
 - A form in a dialog takes `formDialog` from the same file: 400 px in the middle, a bottom sheet on a phone. A dialog with a shape of its own adds `phoneSheet` for that.
 - Pickers are all 312 px wide, as the calendar is. A date in a form is a `DateInput` (typed, or picked from a calendar), not the browser's own field.
+- Every form field is Lurt's, through the app's part for it: `TextInput`, `Textarea`, `Checkbox`, `Toggle`, `DropdownSelect` (or Lurt's `Select` where several are picked), `DateInput`, `DateRangeFields`, `EditableTitle` and `PictureField`; `TimeField`, `TagsInput` and `FileUpload` are used as they are. No native date input, select, checkbox or radio. Two things stay the browser's: the text area of the markdown editor ([why](#kept-as-it-was)) and the hidden file inputs behind a button.
 - On a filled tile (`bg-surface-group-header`) secondary and disabled buttons take a lighter or darker fill of their own, set once in `app/globals.css`: the usual one is the tile's color.
 - Cancel in a dialog is the secondary button, in `ConfirmDialog` too.
 - Join classes with `cx`. Use Lurt's `cn` only where a caller's class must win over the look it overlaps, as `Button` does.
@@ -158,7 +160,12 @@ The menu (`⌘K`) is Lurt's `CommandPalette` (`apps/web/components/command-menu.
 
 The Markdown renderer, the editor, the board's drag and windowing, the timeline and the list's windowing are the app's own. They take the theme, not Lurt's components.
 
-The renderer and the editor are drawn like Lurt's, without its components, which would lose issue links, `+++` sections, the pickers and the worker parsing:
+The renderer and the editor are drawn like Lurt's, without its components:
+
+- Lurt's `Markdown` has no issue links, `+++` sections or parsing in a worker.
+- Lurt's `MarkdownEditor` (0.2.0) could take our pickers (`mentions`, `triggers`, `commands`) and our preview (`renderPreview`). It has no place for the host's buttons inside the field, takes no files from outside it (`actionsRef` only opens the file dialog), and its toolbar always stands over the text or is off, where ours comes with a selection. Look at it again when a Lurt upgrade closes these.
+
+What they take from Lurt's look:
 
 - The editor is one field: the Write / Preview switch, the text and the host's buttons (`footer`) share one edge, 24 px corners.
 - In a text, code, quotes and tables have no border (with forced colors, where fills are gone, they get one). What is filled takes `row`, and the page's surface inside a `+++` section, which is a tile that eases open.
@@ -170,7 +177,7 @@ The renderer and the editor are drawn like Lurt's, without its components, which
 | Part | Now |
 | --- | --- |
 | Layout | The text column (760) is centred in what the properties leave. From 1024 px they are a 300 px filled tile at the right edge of the content card, which stays in view while the page scrolls; below, the tile stands under the title. No divider. |
-| Properties | Its own heading, 40 px rows (44 for touch) with 8 px corners inside the tile's 16. Label chips are filled with the panel color. The due date's own calendar button shows once the field is pointed at or focused. |
+| Properties | Its own heading, 40 px rows (44 for touch) with 8 px corners inside the tile's 16. Label chips are filled with the panel color. The due date is a `DateInput` that looks like the other rows: its border shows once it is focused or refuses what was typed. |
 | Blocks | Sub-issues, Relations, Pull requests and commits, and Activity each have a filled header bar like a list's group header (32 px, 44 on phones), with the count in a pill and the block's buttons at its end, or on a second line where there is no room. Rows below are like a list's rows. While an issue has no sub-issues, the two buttons stand alone, with no bar. |
 | Under the description | The reactions and "Attach a file" share one line. |
 | Coming and going | A sub-issue, relation or link opens its height and folds away (`components/fold-list.tsx`); so do the blocks, the parent line, the archived notice, the triage buttons and the properties that depend on a team's settings. |

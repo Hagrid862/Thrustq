@@ -249,7 +249,7 @@ function TypedText({ label, text, of }: { label: string; text: string; of: strin
           Copy
         </Button>
       </div>
-      <Textarea id={id} readOnly value={text} rows={2} className="max-h-40 text-reading text-text-primary" />
+      <Textarea id={id} readOnly value={text} rows={2} className="[&_textarea]:max-h-40 [&_textarea]:text-reading" />
     </div>
   );
 }

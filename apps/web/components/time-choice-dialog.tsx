@@ -1,13 +1,13 @@
 'use client';
 
 import { Dialog } from '@base-ui/react/dialog';
+import { SheetOnPhonesProvider, TimeField } from '@lurtia/lurt';
 import { useState } from 'react';
 import { cx } from '../lib/cx';
 import { timeChoices, timeLabel, toLocalInput } from '../lib/inbox/times';
 import { Button } from './button';
 import { DateInput } from './date-input';
 import { formDialog, overlayItemClass, scrimClass } from './overlay';
-import { TextInput } from './text-input';
 
 export type TimeChoiceDialogProps = {
   /** What is being timed: "Snooze until", "Remind me". */
@@ -82,7 +82,15 @@ function Choices({ onPick, onClose, current }: Pick<TimeChoiceDialogProps, 'onPi
         <div className="col-span-2">
           <DateInput aria-label="Date" min={now} value={day} onValueChange={setDay} />
         </div>
-        <TextInput type="time" aria-label="Time" value={time} onChange={(event) => setTime(event.target.value)} />
+        <SheetOnPhonesProvider>
+          <TimeField
+            size="md"
+            locale="en-US"
+            aria-label="Time"
+            value={time || null}
+            onValueChange={(next) => setTime(next ?? '')}
+          />
+        </SheetOnPhonesProvider>
         <Button type="submit" variant="secondary" aria-disabled={!valid || undefined}>
           Set
         </Button>

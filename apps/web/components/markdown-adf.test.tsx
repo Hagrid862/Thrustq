@@ -33,6 +33,8 @@ describe('Markdown shows the output of the Jira ADF converter', () => {
     const { container } = render(<Markdown>{adfToMarkdown(fixture.adf).markdown}</Markdown>);
     expect((container.textContent ?? '').replace(/\s+/g, ' ').trim()).toBe(fixture.visible);
     for (const element of container.querySelectorAll('*')) {
+      // A task's box is the app's own checkbox, with its mark drawn inside; nothing of the text gets in there.
+      if (element.parentElement?.closest('[role="checkbox"]')) continue;
       expect(allowedTags, `<${element.localName}>`).toContain(element.localName);
     }
     for (const link of container.querySelectorAll('a')) {

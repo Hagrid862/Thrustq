@@ -1,7 +1,7 @@
 'use client';
 
 import { Dialog } from '@base-ui/react/dialog';
-import { IconCheck, IconChevronDown, IconCopy } from '@tabler/icons-react';
+import { IconCheck, IconCopy } from '@tabler/icons-react';
 import type { Webhook, WebhookEvent, WebhookFormat, WebhookWithSecret } from '@thrustq/shared';
 import { type FormEvent, type RefObject, useEffect, useRef, useState } from 'react';
 import { cx } from '../lib/cx';
@@ -23,12 +23,12 @@ import {
 import { Fold } from './appear';
 import { Button } from './button';
 import { Checkbox } from './checkbox';
-import { Field, useFieldControl } from './field';
-import { Icon } from './icon';
+import { DropdownSelect } from './dropdown-select';
+import { Field } from './field';
 import { formDialog, scrimClass } from './overlay';
 import { SegmentedControl } from './segmented-control';
 import { arrival } from './settings-section';
-import { TextInput, textControlEdge } from './text-input';
+import { TextInput } from './text-input';
 
 /** What the dialog is for. `edit` and `rotate` name the webhook. */
 export type WebhookDialogState =
@@ -149,44 +149,6 @@ const SCOPE_OPTIONS = [
   { value: 'workspace', label: 'Whole workspace' },
   { value: 'team', label: 'One team' },
 ] as const;
-
-/** A native `select` drawn like `input`, as the one of the create project dialog: it has a real label and every browser's picker. */
-function TeamSelect({
-  teams,
-  value,
-  onChange,
-  disabled,
-}: {
-  teams: readonly { id: string; name: string }[];
-  value: string;
-  onChange: (id: string) => void;
-  disabled: boolean;
-}) {
-  const control = useFieldControl({ disabled });
-  return (
-    <span className="relative flex">
-      <select
-        {...control}
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
-        className={cx(
-          'h-input w-full min-w-0 cursor-pointer appearance-none rounded-control pr-10 pl-4',
-          textControlEdge,
-        )}
-      >
-        {teams.map((team) => (
-          <option key={team.id} value={team.id}>
-            {team.name}
-          </option>
-        ))}
-      </select>
-      <Icon
-        as={IconChevronDown}
-        className="pointer-events-none absolute top-1/2 right-4 -translate-y-1/2 text-text-tertiary"
-      />
-    </span>
-  );
-}
 
 function WebhookForm({
   webhook,
@@ -335,7 +297,7 @@ function WebhookForm({
                   label={choice.label}
                   description={choice.hint}
                   checked={events.includes(choice.value)}
-                  onChange={(event) => toggle(choice.value, event.target.checked)}
+                  onCheckedChange={(checked) => toggle(choice.value, checked)}
                 />
               ))}
             </fieldset>
@@ -360,7 +322,13 @@ function WebhookForm({
           <Fold outer="-mt-1.5" className="pt-1.5">
             {scope === 'team' ? (
               <Field label="Team">
-                <TeamSelect teams={teams} value={chosenTeam} onChange={setTeamId} disabled={busy} />
+                <DropdownSelect
+                  value={chosenTeam || null}
+                  onValueChange={setTeamId}
+                  options={teams.map((team) => ({ value: team.id, label: team.name }))}
+                  searchable={teams.length > 10}
+                  disabled={busy}
+                />
               </Field>
             ) : null}
           </Fold>
@@ -370,7 +338,7 @@ function WebhookForm({
             label="Include private projects"
             description="Titles and text from private projects and private teams are posted to the channel too."
             checked={includePrivate}
-            onChange={(event) => setIncludePrivate(event.target.checked)}
+            onCheckedChange={setIncludePrivate}
           />
         )}
       </div>
@@ -486,7 +454,7 @@ function Reveal({ fresh, rotated, onDone }: { fresh: WebhookWithSecret; rotated:
         Copy it now. You won’t be able to see it again. The receiver uses it to check that a request came from Thrustq.
       </Dialog.Description>
       <div className="mt-4 flex items-center gap-2">
-        <input
+        <TextInput
           ref={field}
           readOnly
           aria-label="Signing secret"
@@ -494,7 +462,7 @@ function Reveal({ fresh, rotated, onDone }: { fresh: WebhookWithSecret; rotated:
           spellCheck={false}
           autoComplete="off"
           onFocus={(event) => event.currentTarget.select()}
-          className={cx('h-input min-w-0 flex-1 rounded-control px-4 font-mono text-small', textControlEdge)}
+          className="min-w-0 flex-1 [&_input]:font-mono [&_input]:text-small"
         />
         <Button type="button" variant="secondary" icon={copied ? IconCheck : IconCopy} onClick={() => void copy()}>
           {copied ? 'Copied' : 'Copy'}

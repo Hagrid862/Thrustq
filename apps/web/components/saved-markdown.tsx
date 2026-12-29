@@ -244,7 +244,7 @@ export function SavedMarkdown({
 
   const open = (event: MouseEvent) => {
     // A link opens, a box is ticked, a section opens, selected text is copied: none of them starts an edit.
-    if ((event.target as Element).closest('a, input, summary')) return;
+    if ((event.target as Element).closest('a, input, summary, [role="checkbox"]')) return;
     if (window.getSelection()?.toString()) return;
     // No edit can start: the line says why.
     if (notReady.blocked) notReady.enter();

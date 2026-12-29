@@ -36,6 +36,6 @@ describe('Textarea', () => {
     const textarea = screen.getByRole('textbox', { name: 'Description' });
     await user.type(textarea, 'x');
     expect(textarea).toHaveProperty('value', 'Locked');
-    expect(textarea.classList.contains('disabled:text-text-disabled')).toBe(true);
+    expect(textarea).toHaveProperty('disabled', true);
   });
 });

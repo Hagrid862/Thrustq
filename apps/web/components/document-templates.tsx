@@ -32,8 +32,8 @@ import { toast } from '../lib/toast';
 import { foldAway, useFadeBack } from '../lib/writing-motion';
 import { Button } from './button';
 import { Frame, useDialogExit } from './document-dialogs';
+import { DropdownSelect, NONE } from './dropdown-select';
 import { Field } from './field';
-import { Select } from './select';
 import { TextInput } from './text-input';
 import { Textarea } from './textarea';
 
@@ -132,13 +132,11 @@ export function SaveTemplateDialog({ document, onClose }: { document: SyncRow<'d
             <TextInput value={name} maxLength={NAME_MAX_LENGTH} onChange={(event) => setName(event.target.value)} />
           </Field>
           <Field label="For">
-            <Select value={place?.value ?? ''} onChange={(event) => setChosen(event.target.value)}>
-              {places.map((option) => (
-                <option key={option.value} value={option.value}>
-                  {option.name}
-                </option>
-              ))}
-            </Select>
+            <DropdownSelect
+              value={place ? place.value || NONE : null}
+              onValueChange={(next) => setChosen(next === NONE ? '' : next)}
+              options={places.map((option) => ({ value: option.value || NONE, label: option.name }))}
+            />
           </Field>
           {!online && <p className="m-0 text-small text-text-tertiary">{needsConnection}</p>}
           <div className="flex justify-end gap-2">

@@ -90,6 +90,9 @@ describe('IssueProperties: due date from the keyboard (#775)', () => {
     const field = screen.getByLabelText('Due date', { selector: 'input' });
     await user.keyboard('{Shift>}D{/Shift}');
     expect(document.activeElement).toBe(field);
+    // The first `Esc` closes the calendar, the second leaves the field.
+    await user.keyboard('{Escape}');
+    expect(document.activeElement).toBe(field);
     await user.keyboard('{Escape}');
     expect(document.activeElement).not.toBe(field);
     await user.keyboard('{Shift>}D{/Shift}');

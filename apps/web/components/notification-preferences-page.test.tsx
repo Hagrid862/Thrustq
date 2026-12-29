@@ -8,6 +8,7 @@ import { listRows } from '../lib/store/list-fixture';
 import { Store } from '../lib/store/store';
 import type { TableRows } from '../lib/store/tables';
 import type { SyncStatus } from '../lib/sync/status';
+import { isChecked } from '../lib/testing/checked';
 import { setViewportWidth } from '../lib/testing/viewport';
 import { fakeEngine, ListProviders, pulled } from './list-view-testing';
 import { NotificationPreferencesPage } from './notification-preferences-page';
@@ -67,14 +68,14 @@ describe('the Notifications page (#442)', () => {
 
   it('shows the defaults of P11 before anything is set: in-app on, email on for assigned and mentioned only', () => {
     open();
-    expect(toggle('Assigned to you', 'In-app').checked).toBe(true);
-    expect(toggle('Assigned to you', 'Email').checked).toBe(true);
-    expect(toggle('Mentions', 'In-app').checked).toBe(true);
-    expect(toggle('Mentions', 'Email').checked).toBe(true);
-    expect(toggle('New comments', 'In-app').checked).toBe(true);
-    expect(toggle('New comments', 'Email').checked).toBe(false);
-    expect(toggle('Status changes', 'In-app').checked).toBe(true);
-    expect(toggle('Status changes', 'Email').checked).toBe(false);
+    expect(isChecked(toggle('Assigned to you', 'In-app'))).toBe(true);
+    expect(isChecked(toggle('Assigned to you', 'Email'))).toBe(true);
+    expect(isChecked(toggle('Mentions', 'In-app'))).toBe(true);
+    expect(isChecked(toggle('Mentions', 'Email'))).toBe(true);
+    expect(isChecked(toggle('New comments', 'In-app'))).toBe(true);
+    expect(isChecked(toggle('New comments', 'Email'))).toBe(false);
+    expect(isChecked(toggle('Status changes', 'In-app'))).toBe(true);
+    expect(isChecked(toggle('Status changes', 'Email'))).toBe(false);
   });
 
   it('shows the person’s own row, not another person’s', () => {
@@ -86,9 +87,9 @@ describe('the Notifications page (#442)', () => {
         ],
       },
     });
-    expect(toggle('New comments', 'In-app').checked).toBe(false);
-    expect(toggle('New comments', 'Email').checked).toBe(true);
-    expect(toggle('Assigned to you', 'In-app').checked).toBe(true);
+    expect(isChecked(toggle('New comments', 'In-app'))).toBe(false);
+    expect(isChecked(toggle('New comments', 'Email'))).toBe(true);
+    expect(isChecked(toggle('Assigned to you', 'In-app'))).toBe(true);
   });
 
   it('sends only the switch that was turned, with Space and no mouse', async () => {
@@ -115,9 +116,9 @@ describe('the Notifications page (#442)', () => {
     toggle('Assigned to you', 'In-app').focus();
     for (let step = 0; step < 10; step += 1) {
       if (step > 0) await user.tab();
-      const input = document.activeElement as HTMLInputElement;
+      const control = document.activeElement as HTMLElement;
       seen.push(
-        `${input.closest('fieldset')?.getAttribute('data-notification-type')}:${input.labels?.[0]?.textContent}`,
+        `${control.closest('fieldset')?.getAttribute('data-notification-type')}:${control.closest('label')?.textContent}`,
       );
     }
     expect(seen).toEqual([

@@ -162,11 +162,7 @@ export function TriageView({ workspace, teamId }: Props) {
                 {/* On a phone the header leaves 4 px beside its last button, which has room of its own; a label has none.
                     Taken from the gap before it: 4 px more would put it on a second line. */}
                 <span className="flex max-md:-ml-1 max-md:pr-1">
-                  <Toggle
-                    label={`Show snoozed (${snoozed})`}
-                    checked={showSnoozed}
-                    onChange={(event) => setShowSnoozed(event.target.checked)}
-                  />
+                  <Toggle label={`Show snoozed (${snoozed})`} checked={showSnoozed} onCheckedChange={setShowSnoozed} />
                 </span>
               </span>
             )}

@@ -179,7 +179,7 @@ function PickStep({
                   label={personLabel(user)}
                   checked={picked.has(user.id)}
                   disabled={user.id === self}
-                  onChange={(event) => onToggle(user.id, event.target.checked)}
+                  onCheckedChange={(checked) => onToggle(user.id, checked)}
                 />
               </li>
             ))}

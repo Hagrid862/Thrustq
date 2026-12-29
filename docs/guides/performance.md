@@ -581,7 +581,9 @@ On 2026-12-29, on the redesign's integration branch (`redesign/lurt`), `route` w
 
 The same day, the redesign of the writing surfaces raised `route` from 624 to 629 kB (644,096 B) and `total` from 1218 to 1232 kB (1,261,568 B). The issue page takes Lurt's `TagGroup` for reactions and its `CollapsiblePanel` for a resolved thread, and measures 628.1 kB in CI; all client JavaScript grew to 1230.4 kB. A local build on macOS measures about 2 and 4 kB less, so set these from CI. The issue lists and the board ([#841](https://github.com/Hagrid862/Thrustq/pull/841)) then raised `total` to 1235 kB (1,264,640 B), for the motion of groups, filter chips and board columns: they add about 4 kB.
 
-The redesign of the issue page raised `route` from 629 to 630 kB (645,120 B). The page grew by 1.0 kB in a local build (626.4 to 627.4 kB: its blocks' header bars and the rows that fold in and out), which CI measures at about 629.1 kB. `total` grew by the same and was left as it was.
+Also that day, the creation dialogs and pickers ([#842](https://github.com/Hagrid862/Thrustq/pull/842)) raised `route` to 635 kB (650,240 B) and `total` to 1283 kB (1,313,792 B), on top of the lists and the board. Lurt's date picker (a typed date and a themed calendar, in place of the browser's own) takes about 44 kB of `total`, in dialogs that are fetched or opened on demand. About 3 kB of the issue page comes with it and with the motion of the create form. The time of a reminder is still the browser's own field: Lurt's `TimeField` would have added 29 kB more.
+
+The redesign of the issue page ([#844](https://github.com/Hagrid862/Thrustq/pull/844)) raised `route` to 636 kB (651,264 B) and `total` to 1284 kB (1,314,816 B): the header bars of its blocks and the rows that fold in and out add about 1 kB to each.
 
 | Change | Effect |
 | --- | --- |
@@ -595,8 +597,8 @@ Tried and left alone: `experimental.turbopackChunking`. The one setting that low
 | Number | Measured | Budget |
 | --- | --- | --- |
 | `shared` | 168.9 kB (2026-12-24) | 175 kB (179,200 B) |
-| `route` | about 629.1 kB (2026-12-29, 1.0 kB above the 628.1 kB CI measured before), `/[workspace]/issue/[issue]` | 630 kB (645,120 B) |
-| `total` | about 1234 kB (2026-12-29, 1230.1 kB in a local build) | 1235 kB (1,264,640 B) |
+| `route` | about 635 kB (2026-12-29, 633.2 kB in a local build), `/[workspace]/issue/[issue]` | 636 kB (651,264 B) |
+| `total` | about 1283 kB (2026-12-29, 1279.5 kB in a local build) | 1284 kB (1,314,816 B) |
 | `chunk` | 72.2 kB (2026-12-24) | 76 kB (77,824 B) |
 
 The routes that sit well under the limit (the sign-in screens load 220 to 261 kB) share it, so a growth on those screens is caught only when it is large. The route limit is one number on purpose; a per-route table can come when a route has a reason for its own limit.

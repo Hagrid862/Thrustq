@@ -16,6 +16,7 @@ import {
 } from '@thrustq/shared';
 import { type FormEvent, type ReactNode, type RefObject, useId, useMemo, useRef, useState } from 'react';
 import { cx } from '../lib/cx';
+import { toLocalInput } from '../lib/inbox/times';
 import { assigneeAfterMove } from '../lib/issue/create-issue';
 import { estimateName } from '../lib/issue/estimate';
 import { pickedLabels } from '../lib/issue/label-groups';
@@ -44,15 +45,17 @@ import {
   type TemplateProblems,
 } from '../lib/template/form';
 import { sendTemplateChange } from '../lib/template/templates';
+import { Appear, Fold, useLeaving } from './appear';
 import { assigneeOfValue, assigneeSections } from './assignee-picker';
 import { Avatar } from './avatar';
 import { Button } from './button';
+import { DateInput } from './date-input';
 import { EstimateChoice } from './estimate-picker';
 import { Field } from './field';
 import { Icon } from './icon';
 import { IconButton } from './icon-button';
 import { labelItems } from './labels-picker';
-import { modalSurface, scrimClass } from './overlay';
+import { formDialog, scrimClass } from './overlay';
 import { Picker } from './picker';
 import { PriorityIcon, priorityNames } from './priority-icon';
 import { priorityItems } from './priority-picker';
@@ -96,6 +99,7 @@ export function TemplateDialog({ template, places, onClose, returnFocus }: Props
   const [pending, setPending] = useState(false);
   const sending = useRef(false);
   const nextKey = useRef(form.subIssues.length);
+  const subRows = useLeaving(form.subIssues, (sub) => String(sub.key));
   const subHeadingId = useId();
 
   const viewers = useProjectViewers(form.projectId ?? '');
@@ -166,15 +170,7 @@ export function TemplateDialog({ template, places, onClose, returnFocus }: Props
     <Dialog.Root open onOpenChange={(open) => !open && onClose()} disablePointerDismissal>
       <Dialog.Portal>
         <Dialog.Backdrop className={scrimClass} />
-        <Dialog.Popup
-          aria-modal="true"
-          finalFocus={returnFocus}
-          className={cx(
-            modalSurface,
-            'fixed top-1/2 left-1/2 z-modal w-160 max-w-[calc(100vw-var(--space-16))] -translate-1/2 rounded-xl p-6',
-            'max-h-[calc(100dvh-var(--space-16))] overflow-y-auto wrap-anywhere',
-          )}
-        >
+        <Dialog.Popup aria-modal="true" finalFocus={returnFocus} className={cx(formDialog, 'md:w-160')}>
           <Dialog.Title className="text-section text-text-primary">
             {template ? 'Edit template' : 'New template'}
           </Dialog.Title>
@@ -246,7 +242,7 @@ export function TemplateDialog({ template, places, onClose, returnFocus }: Props
               )}
               <PresetChips name="" preset={form} onChange={set} {...chips} />
             </div>
-            {problems.project && <Problem>{problems.project}</Problem>}
+            <Problem outer="-mt-4">{problems.project}</Problem>
             <Field
               label="Due in days"
               hint="Optional. Counted from the day the issue is made."
@@ -265,38 +261,55 @@ export function TemplateDialog({ template, places, onClose, returnFocus }: Props
               <h3 id={subHeadingId} className="text-small-medium text-text-secondary">
                 Sub-issues
               </h3>
-              {form.subIssues.map((sub, index) => (
-                <div key={sub.key} className="flex flex-col gap-2 rounded-md border border-border-default p-2">
-                  <div className="flex items-center gap-2">
-                    <TextInput
-                      aria-label={`Sub-issue ${index + 1} title`}
-                      placeholder="Sub-issue title"
-                      autoComplete="off"
-                      // A row just added takes the cursor; the ones the template came with don't.
-                      autoFocus={sub.key > (template?.sub_issues.length ?? 0)}
-                      maxLength={ISSUE_TITLE_MAX_LENGTH}
-                      value={sub.title}
-                      onChange={(event) => setSub(sub.key, { title: event.target.value })}
-                      className="min-w-0 flex-1"
-                    />
-                    <IconButton
-                      type="button"
-                      icon={IconX}
-                      label={`Remove sub-issue ${index + 1}`}
-                      onClick={() => set({ subIssues: form.subIssues.filter((entry) => entry.key !== sub.key) })}
-                    />
-                  </div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <PresetChips
-                      name={`Sub-issue ${index + 1} `}
-                      preset={sub}
-                      onChange={(change) => setSub(sub.key, change)}
-                      {...chips}
-                    />
-                  </div>
-                </div>
-              ))}
-              {problems.subIssues && <Problem>{problems.subIssues}</Problem>}
+              {subRows.map(({ key, item: sub }) => {
+                const index = sub ? form.subIssues.indexOf(sub) : 0;
+                return (
+                  <Appear key={key}>
+                    {sub && (
+                      <div className="-mt-2 motion-fold motion-fold-bleed [--fold-bleed:100vmax]">
+                        <div>
+                          <div className="animate-appear pt-2">
+                            <div className="flex flex-col gap-2 rounded-lg border border-border-default p-3">
+                              <div className="flex items-center gap-2">
+                                <TextInput
+                                  aria-label={`Sub-issue ${index + 1} title`}
+                                  placeholder="Sub-issue title"
+                                  autoComplete="off"
+                                  // A row just added takes the cursor; the ones the template came with don't.
+                                  autoFocus={sub.key > (template?.sub_issues.length ?? 0)}
+                                  maxLength={ISSUE_TITLE_MAX_LENGTH}
+                                  value={sub.title}
+                                  onChange={(event) => setSub(sub.key, { title: event.target.value })}
+                                  className="min-w-0 flex-1"
+                                />
+                                <IconButton
+                                  type="button"
+                                  icon={IconX}
+                                  label={`Remove sub-issue ${index + 1}`}
+                                  onClick={() =>
+                                    set({ subIssues: form.subIssues.filter((entry) => entry.key !== sub.key) })
+                                  }
+                                />
+                              </div>
+                              <div className="flex flex-wrap items-center gap-2">
+                                <PresetChips
+                                  name={`Sub-issue ${index + 1} `}
+                                  preset={sub}
+                                  onChange={(change) => setSub(sub.key, change)}
+                                  {...chips}
+                                />
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    )}
+                  </Appear>
+                );
+              })}
+              <Problem outer="-mt-2" inner="pt-2">
+                {problems.subIssues}
+              </Problem>
               {form.subIssues.length < TEMPLATE_SUB_ISSUE_LIMIT && (
                 <Button
                   type="button"
@@ -322,44 +335,47 @@ export function TemplateDialog({ template, places, onClose, returnFocus }: Props
                   checked={form.repeats}
                   onChange={(event) => set({ repeats: event.currentTarget.checked })}
                 />
-                {form.repeats && (
-                  <div className="flex flex-wrap items-end gap-2">
-                    <Field label="Every">
-                      <TextInput
-                        inputMode="numeric"
-                        autoComplete="off"
-                        value={form.every}
-                        onChange={(event) => set({ every: event.target.value })}
-                        className="w-16"
-                      />
-                    </Field>
-                    <Field label="Unit">
-                      <Select
-                        value={form.unit}
-                        onChange={(event) => set({ unit: repeatUnitSchema.parse(event.target.value) })}
-                      >
-                        {repeatUnitSchema.options.map((unit) => (
-                          <option key={unit} value={unit}>
-                            {UNITS[unit]}
-                          </option>
-                        ))}
-                      </Select>
-                    </Field>
-                    <Field label="Starting">
-                      <TextInput
-                        type="date"
-                        min={TEMPLATE_REPEAT_FROM_MIN}
-                        value={form.from}
-                        onChange={(event) => set({ from: event.target.value })}
-                      />
-                    </Field>
-                  </div>
-                )}
-                {problems.repeat && <Problem>{problems.repeat}</Problem>}
+                <Fold outer="-mt-2" className="pt-2">
+                  {form.repeats && (
+                    <div className="flex flex-wrap items-end gap-2">
+                      <Field label="Every">
+                        <TextInput
+                          inputMode="numeric"
+                          autoComplete="off"
+                          value={form.every}
+                          onChange={(event) => set({ every: event.target.value })}
+                          className="w-16"
+                        />
+                      </Field>
+                      <Field label="Unit">
+                        <Select
+                          value={form.unit}
+                          onChange={(event) => set({ unit: repeatUnitSchema.parse(event.target.value) })}
+                        >
+                          {repeatUnitSchema.options.map((unit) => (
+                            <option key={unit} value={unit}>
+                              {UNITS[unit]}
+                            </option>
+                          ))}
+                        </Select>
+                      </Field>
+                      <Field label="Starting">
+                        <DateInput
+                          min={localDay(TEMPLATE_REPEAT_FROM_MIN)}
+                          value={localDay(form.from) ?? null}
+                          onValueChange={(day) => set({ from: day ? toLocalInput(day).slice(0, 10) : '' })}
+                        />
+                      </Field>
+                    </div>
+                  )}
+                </Fold>
+                <Problem outer="-mt-2" inner="pt-2">
+                  {problems.repeat}
+                </Problem>
               </div>
             )}
 
-            {error && <Problem>{error}</Problem>}
+            <Problem outer="-mt-4">{error}</Problem>
             <div className="mt-2 flex flex-wrap items-center justify-end gap-2">
               {!online && <p className="mr-auto text-small text-text-tertiary">{needsConnection}</p>}
               <Button type="button" variant="secondary" onClick={onClose}>
@@ -381,11 +397,19 @@ export function TemplateDialog({ template, places, onClose, returnFocus }: Props
   );
 }
 
-function Problem({ children }: { children: ReactNode }) {
+/** The form keeps a day as `2026-12-31`; the field takes it as that day here, `null` while there is none. */
+const localDay = (day: string) => (day ? new Date(`${day}T00:00`) : undefined);
+
+/** What keeps the form from being sent, folding in where it belongs. The margins are those of the gap around it. */
+function Problem({ children, outer, inner = 'pt-4' }: { children: ReactNode; outer: string; inner?: string }) {
   return (
-    <p role="alert" className="text-small text-danger-text">
-      {children}
-    </p>
+    <Fold outer={outer} className={inner}>
+      {children && (
+        <p role="alert" className="text-small text-danger-text">
+          {children}
+        </p>
+      )}
+    </Fold>
   );
 }
 

@@ -73,17 +73,14 @@ export function FilterSection({
           aria-expanded={!collapsed}
           aria-controls={bodyId}
           onClick={onToggleCollapsed}
-          className="flex h-7.5 w-full items-center gap-2 rounded-lg px-2 text-left text-body-medium text-text-primary outline-offset-0 transition-colors duration-(--motion-hover-out) ease-(--motion-hover-easing) hover:bg-surface-hover hover:duration-(--motion-hover-in) focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent-focus max-md:h-11"
+          className="flex h-7.5 w-full items-center gap-2 rounded-lg px-2 text-left text-body-medium text-text-primary outline-offset-0 motion-state hover:bg-surface-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent-focus max-md:h-11"
         >
           <span className="min-w-0 flex-1 truncate">{name}</span>
           {collapsed && <CountBadge count={count} label="selected" />}
           <Icon
             as={IconChevronDown}
             size={14}
-            className={cx(
-              'shrink-0 text-text-tertiary transition-transform duration-(--motion-chevron) ease-(--motion-chevron-easing)',
-              collapsed && '-rotate-90',
-            )}
+            className={cx('shrink-0 text-text-tertiary motion-state', collapsed && '-rotate-90')}
           />
         </button>
       </h3>
@@ -105,7 +102,7 @@ export function FilterSection({
               {options.map((option) => (
                 <label
                   key={option.value}
-                  className="flex h-7.5 cursor-default select-none items-center gap-2 rounded-lg px-2 text-body text-text-primary transition-colors duration-(--motion-hover-out) ease-(--motion-hover-easing) hover:bg-surface-hover hover:duration-(--motion-hover-in) has-focus-visible:outline-2 has-focus-visible:-outline-offset-2 has-focus-visible:outline-accent-focus max-md:h-11"
+                  className="flex h-7.5 cursor-default select-none items-center gap-2 rounded-lg px-2 text-body text-text-primary motion-state hover:bg-surface-hover has-focus-visible:outline-2 has-focus-visible:-outline-offset-2 has-focus-visible:outline-accent-focus max-md:h-11"
                 >
                   <input
                     type="checkbox"

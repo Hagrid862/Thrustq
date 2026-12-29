@@ -21,6 +21,7 @@ import type { DisplayState } from '../lib/display/use-display-options';
 import { useEstimatesInUse } from '../lib/issue/use-estimate-scale';
 import { useShortcut } from '../lib/shortcuts/hooks';
 import { useNoBoard } from '../lib/use-phone';
+import { Appear } from './appear';
 import { Button } from './button';
 import { useRegisterCommands } from './command-menu-provider';
 import { Icon } from './icon';
@@ -106,7 +107,7 @@ function Properties({ display, kind, layout }: Props) {
             aria-pressed={visible[property]}
             onClick={() => toggle(property)}
             className={cx(
-              'touch-target h-6 rounded-full border px-2 text-small outline-none',
+              'touch-target h-6 rounded-control border px-2.5 text-small outline-none motion-state',
               'focus-visible:outline-2 focus-visible:outline-accent-focus focus-visible:outline-solid',
               visible[property]
                 ? 'border-border-strong bg-surface-selected text-text-primary'
@@ -178,12 +179,23 @@ function DisplayPanel({ display, kind, layout, onLayoutChange }: Props) {
           onChange={(event) => update({ show_empty_groups: event.target.checked })}
         />
       )}
-      <Properties display={display} kind={kind} layout={layout} />
-      {display.changed && (
-        <Button variant="text" size="small" className="self-start" onClick={display.reset}>
-          Reset to default
-        </Button>
-      )}
+      {/* One box, so the button folds in below the properties without the panel's gap jumping in first. */}
+      <div>
+        <Properties display={display} kind={kind} layout={layout} />
+        <Appear>
+          {display.changed && (
+            <div className="motion-fold motion-fold-bleed">
+              <div>
+                <div className="pt-3">
+                  <Button variant="text" size="small" onClick={display.reset}>
+                    Reset to default
+                  </Button>
+                </div>
+              </div>
+            </div>
+          )}
+        </Appear>
+      </div>
     </div>
   );
 }

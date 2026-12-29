@@ -4,7 +4,7 @@ import type { ReactNode } from 'react';
 import { cx } from '../lib/cx';
 import { Appear } from './appear';
 import { Button } from './button';
-import { overlaySurface } from './overlay';
+import { levelThree } from './overlay';
 
 type Props = {
   /** How many issues are selected (bulk edit, #453). The bar is not drawn for none. */
@@ -32,14 +32,15 @@ export function BulkBar({ count, onClear, actions, className }: Props) {
         <div
           data-bulk-bar
           className={cx(
-            overlaySurface,
-            'fixed bottom-4 left-1/2 z-20 flex -translate-x-1/2 motion-from-bottom items-center gap-3 py-2 pr-2 pl-4 text-body',
+            levelThree,
+            'fixed bottom-4 left-1/2 z-20 flex h-12 -translate-x-1/2 motion-from-bottom items-center gap-1 whitespace-nowrap rounded-control pr-2 pl-5 text-body',
             className,
           )}
         >
-          <span className="whitespace-nowrap tabular-nums">{count} selected</span>
+          <span className="pr-2 text-body-medium tabular-nums">{count} selected</span>
           {actions}
-          <Button variant="text" size="small" shortcut="close" onClick={onClear}>
+          <span aria-hidden className="mx-1 h-5 w-px bg-border-strong" />
+          <Button variant="text" shortcut="close" onClick={onClear}>
             Clear selection
           </Button>
         </div>
@@ -48,5 +49,5 @@ export function BulkBar({ count, onClear, actions, className }: Props) {
   );
 }
 
-/** The space the bar needs under the content: its height (the 28 px button and 8 px padding) and its 16 px offset, with room to spare. */
+/** The space the bar needs under the content: its 48 px height and its 16 px offset, with room to spare. */
 export const BULK_BAR_ROOM = 72;

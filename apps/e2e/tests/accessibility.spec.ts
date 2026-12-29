@@ -89,7 +89,8 @@ test('the unsubscribe page has no serious or critical axe findings in each state
 });
 
 test('the screens of a workspace have no serious or critical axe findings', async ({ page }) => {
-  test.setTimeout(120_000);
+  // It takes 80 to 110 s in CI, and a slow runner took longer than two minutes.
+  test.setTimeout(180_000);
   await firstRun(page, newAddress('ada'), 'Acme Rockets');
   // The workspace is named by its slug until the first sync ends; creating anything before that is refused.
   await expect(page.getByRole('button', { name: 'Acme Rockets' }).first()).toBeVisible();

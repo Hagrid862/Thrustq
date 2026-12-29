@@ -97,7 +97,7 @@ Cycles, initiatives and the timeline.
 | --- | --- |
 | Lists of cycles | Sections "Current", "Upcoming" and "Past" under a `ListHeading` with its count, and `listRow` rows. |
 | Cycle details | The numbers are filled tiles. The burn-up is Lurt's `LineChart`, here and on Insights: it reads a day under the pointer and with the arrow keys, and says it in words above the lines. |
-| Initiatives | A table drawn like the projects' one (`components/table-look`), on a phone a row of two lines each. "List \| Timeline" are pills that are links. |
+| Initiatives | A table drawn like the projects' one (`components/table-look`), on a phone a row of two lines each. "List \| Timeline" look like the List \| Board switch, and are links; on a phone they have a second line of the header, with the actions. |
 | An initiative | Laid out like a project's overview; the properties are a `PropertiesTile`, which the project's overview uses too. |
 | Fields of these pages | Lurt's `Select` (`components/dropdown-select`; a bottom sheet on a phone) and date picker. |
 | Timeline | Still the app's own drawing: a filled bar for the axis, rows with a hover fill, thinner bars that grow in. On a phone the names take at most half of the screen. |

@@ -60,7 +60,7 @@ export function TimelinePage({ workspace }: { workspace: string }) {
 
   return (
     <>
-      <ShellHeader title={TITLE} views={<InitiativeTabs workspace={workspace} current="timeline" />} />
+      <ShellHeader title={TITLE} pages={<InitiativeTabs workspace={workspace} current="timeline" />} />
       <ShellContent className="flex flex-col">
         {sections.length === 0 ? (
           <p

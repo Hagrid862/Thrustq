@@ -58,7 +58,7 @@ export function InitiativesPage({ workspace }: { workspace: string }) {
     <>
       <ShellHeader
         title={TITLE}
-        views={<InitiativeTabs workspace={workspace} current="initiatives" />}
+        pages={<InitiativeTabs workspace={workspace} current="initiatives" />}
         actions={
           <Button size="small" icon={IconPlus} aria-haspopup="dialog" onClick={() => setCreating(true)}>
             {/* A phone header has room for the icon only; the name stays. */}

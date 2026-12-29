@@ -1,15 +1,18 @@
 'use client';
 
-import { IconArrowDown, IconArrowUp } from '@tabler/icons-react';
+import { IconArrowDown, IconArrowsSort, IconArrowUp } from '@tabler/icons-react';
 import { issuePrioritySchema, isWorkspaceAdmin, type SyncRow } from '@thrustq/shared';
 import Link from 'next/link';
-import { useMemo, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
+import { cx } from '../lib/cx';
+import { useListMotion } from '../lib/list/use-list-motion';
 import { dayLabel, progressSentence } from '../lib/project/format';
 import { healthNames } from '../lib/project/health';
 import {
   filterProjects,
   NO_FILTERS,
   type ProjectListFilters,
+  type ProjectSort,
   type ProjectSortKey,
   sortProjects,
 } from '../lib/project/list';
@@ -24,14 +27,18 @@ import { routes } from '../lib/routes';
 import { type ProjectListRow, useProjectList, useStoreStatus, useWorkspaceRole } from '../lib/store';
 import { useConnectionGuard, useSyncEngine, useSyncIdentity, useSyncStatus } from '../lib/sync/provider';
 import { toast } from '../lib/toast';
+import { usePhone } from '../lib/use-phone';
+import { Appear } from './appear';
 import { Button } from './button';
-import { Checkbox } from './checkbox';
-import { Field } from './field';
+import { FilterChipsBar } from './filter-chips-bar';
+import { FilterMenuButton } from './filter-menu-button';
 import { HealthBadge } from './health-badge';
 import { Icon } from './icon';
+import { IconButton } from './icon-button';
+import { listRow, stateArrival } from './list-heading';
+import { DropdownMenu, type MenuSection } from './menu';
 import { PriorityIcon, priorityNames } from './priority-icon';
 import { ProjectGlyph } from './project-icon';
-import { Select } from './select';
 import { ShellContent } from './shell-content';
 import { ShellHeader } from './shell-header';
 import { ShellPlaceholder } from './shell-placeholder';
@@ -49,10 +56,17 @@ const columns: readonly { key: ProjectSortKey; label: string }[] = [
   { key: 'progress', label: 'Progress' },
 ];
 
+type FieldKey = 'status' | 'health' | 'teamId' | 'leadId';
+
+/** One filter of the page: its name and what can be chosen, the first being "anything". */
+type FilterField = { key: FieldKey; name: string; options: readonly { value: string; label: string }[] };
+
 /**
  * Every project the person can see (#696), `/{workspace}/projects`: a table sorted by a column and narrowed by status,
- * health, team and lead. Archived projects are left out until asked for; an owner or admin unarchives one from its row.
- * It reads the local copy, so it works offline. The sort and filters are remembered.
+ * health, team and lead, which the header's "Filter" sets and the chips over the table take off. Archived projects are
+ * left out until asked for; an owner or admin unarchives one from its row. A phone has no room for the table: there
+ * each project is a row of two lines and the sort is a menu of the header. It reads the local copy, so it works
+ * offline. The sort and filters are remembered.
  */
 export function ProjectsPage({ workspace }: { workspace: string }) {
   const identity = useSyncIdentity();
@@ -60,141 +74,175 @@ export function ProjectsPage({ workspace }: { workspace: string }) {
   const sync = useSyncStatus();
   const rows = useProjectList(identity?.userId);
   const manages = isWorkspaceAdmin(useWorkspaceRole(identity?.userId));
+  const phone = usePhone();
   // Remembered per browser and workspace (#775): what was stored, until something is changed here.
   const workspaceId = identity?.workspaceId;
   const stored = useMemo(() => (workspaceId ? readProjectsView(workspaceId) : DEFAULT_PROJECTS_VIEW), [workspaceId]);
   const [changed, setChanged] = useState<{ workspaceId: string; view: ProjectsView } | null>(null);
   const view = changed && changed.workspaceId === workspaceId ? changed.view : stored;
 
+  const fields = useMemo((): readonly FilterField[] => {
+    const byName = (a: [string, string | null], b: [string, string | null]) => (a[1] ?? '').localeCompare(b[1] ?? '');
+    const teams = new Map(rows.map((row) => [row.project.team_id, row.teamName]));
+    const leads = new Map(rows.flatMap((row) => (row.project.lead_id ? [[row.project.lead_id, row.leadName]] : [])));
+    return [
+      {
+        key: 'status',
+        name: 'Status',
+        options: [
+          { value: '', label: 'Any status' },
+          ...PROJECT_STATUSES.map((value) => ({ value, label: projectStatusNames[value] })),
+        ],
+      },
+      {
+        key: 'health',
+        name: 'Health',
+        options: [
+          { value: '', label: 'Any health' },
+          ...PROJECT_HEALTHS.map((value) => ({ value, label: healthNames[value] })),
+          { value: 'none', label: 'No updates' },
+        ],
+      },
+      {
+        key: 'teamId',
+        name: 'Team',
+        options: [
+          { value: '', label: 'Any team' },
+          ...[...teams].sort(byName).map(([value, label]) => ({ value, label: label ?? '' })),
+        ],
+      },
+      {
+        key: 'leadId',
+        name: 'Lead',
+        options: [
+          { value: '', label: 'Any lead' },
+          { value: 'none', label: 'No lead' },
+          ...[...leads].sort(byName).map(([value, label]) => ({ value, label: label ?? 'Someone' })),
+        ],
+      },
+    ];
+  }, [rows]);
+
+  // A remembered team or lead that no project has any more narrows nothing: its menu could not show it.
+  const filters = useMemo((): ProjectListFilters => {
+    const known = (key: FieldKey) =>
+      fields.find((field) => field.key === key)?.options.some((option) => option.value === view.filters[key]) === true;
+    return {
+      ...view.filters,
+      teamId: known('teamId') ? view.filters.teamId : '',
+      leadId: known('leadId') ? view.filters.leadId : '',
+    };
+  }, [fields, view.filters]);
+
+  const { sort } = view;
+  const remember = useCallback(
+    (next: ProjectsView) => {
+      if (!workspaceId) return;
+      setChanged({ workspaceId, view: next });
+      writeProjectsView(workspaceId, next);
+    },
+    [workspaceId],
+  );
+  const set = useCallback(
+    (change: Partial<ProjectListFilters>) => remember({ sort, filters: { ...filters, ...change } }),
+    [remember, sort, filters],
+  );
+  const chips = useMemo(
+    () => [
+      ...fields.flatMap((field) =>
+        filters[field.key] === ''
+          ? []
+          : [
+              {
+                key: field.key,
+                field: field.name,
+                value: field.options.find((option) => option.value === filters[field.key])?.label ?? '',
+                onRemove: () => set({ [field.key]: '' }),
+              },
+            ],
+      ),
+      ...(filters.archived
+        ? [{ key: 'archived', field: 'Show', value: 'Archived', onRemove: () => set({ archived: false }) }]
+        : []),
+    ],
+    [fields, filters, set],
+  );
+
+  const shown = sortProjects(filterProjects(rows, filters), sort);
+  const ready = Boolean(identity) && status === 'ready' && (rows.length > 0 || sync.hasCopy);
+  const list = useRef<HTMLDivElement>(null);
+  useListMotion(list, ready ? shown.map((row) => row.project.id) : null);
+
   // A copy that has not had its first pull holds no project yet: not "no projects".
-  if (!identity || status !== 'ready' || (rows.length === 0 && !sync.hasCopy)) {
+  if (!ready) {
     return <ShellPlaceholder title={TITLE} />;
   }
 
-  const teams = new Map(rows.map((row) => [row.project.team_id, row.teamName]));
-  const leads = new Map(rows.flatMap((row) => (row.project.lead_id ? [[row.project.lead_id, row.leadName]] : [])));
-  const { sort } = view;
-  // A remembered team or lead that no project has any more narrows nothing: its picker could not show it.
-  const { teamId, leadId } = view.filters;
-  const filters: ProjectListFilters = {
-    ...view.filters,
-    teamId: teams.has(teamId) ? teamId : '',
-    leadId: leadId === 'none' || leads.has(leadId) ? leadId : '',
-  };
-  const remember = (next: ProjectsView) => {
-    setChanged({ workspaceId: identity.workspaceId, view: next });
-    writeProjectsView(identity.workspaceId, next);
-  };
-  const shown = sortProjects(filterProjects(rows, filters), sort);
-  const set = (change: Partial<ProjectListFilters>) => remember({ sort, filters: { ...filters, ...change } });
   const sortBy = (key: ProjectSortKey) =>
     remember({ filters: view.filters, sort: { key, descending: sort.key === key && !sort.descending } });
-  const byName = (a: [string, string | null], b: [string, string | null]) => (a[1] ?? '').localeCompare(b[1] ?? '');
 
   return (
     <>
-      <ShellHeader title={TITLE} />
+      <ShellHeader
+        title={TITLE}
+        actions={
+          <>
+            {phone && <SortMenu sort={sort} onChange={(next) => remember({ filters: view.filters, sort: next })} />}
+            <FilterMenu fields={fields} filters={filters} onChange={set} />
+          </>
+        }
+      />
       <ShellContent>
-        <div className="flex flex-col gap-4 px-6 py-4 max-md:px-4">
-          <div className="flex flex-wrap items-end gap-3">
-            <Field label="Status" className="w-40">
-              <Select
-                value={filters.status}
-                onChange={(event) => set({ status: event.target.value as ProjectListFilters['status'] })}
-              >
-                <option value="">Any status</option>
-                {PROJECT_STATUSES.map((value) => (
-                  <option key={value} value={value}>
-                    {projectStatusNames[value]}
-                  </option>
-                ))}
-              </Select>
-            </Field>
-            <Field label="Health" className="w-40">
-              <Select
-                value={filters.health}
-                onChange={(event) => set({ health: event.target.value as ProjectListFilters['health'] })}
-              >
-                <option value="">Any health</option>
-                {PROJECT_HEALTHS.map((value) => (
-                  <option key={value} value={value}>
-                    {healthNames[value]}
-                  </option>
-                ))}
-                <option value="none">No updates</option>
-              </Select>
-            </Field>
-            <Field label="Team" className="w-40">
-              <Select value={filters.teamId} onChange={(event) => set({ teamId: event.target.value })}>
-                <option value="">Any team</option>
-                {[...teams].sort(byName).map(([id, name]) => (
-                  <option key={id} value={id}>
-                    {name}
-                  </option>
-                ))}
-              </Select>
-            </Field>
-            <Field label="Lead" className="w-40">
-              <Select value={filters.leadId} onChange={(event) => set({ leadId: event.target.value })}>
-                <option value="">Any lead</option>
-                <option value="none">No lead</option>
-                {[...leads].sort(byName).map(([id, name]) => (
-                  <option key={id} value={id}>
-                    {name ?? 'Someone'}
-                  </option>
-                ))}
-              </Select>
-            </Field>
-            <Checkbox
-              label="Show archived"
-              checked={filters.archived}
-              onChange={(event) => set({ archived: event.target.checked })}
-              className="pb-1.5"
-            />
+        <FilterChipsBar chips={chips} onClear={() => remember({ sort, filters: NO_FILTERS })} />
+        {shown.length === 0 ? (
+          <div className={cx(stateArrival, 'flex flex-col items-center gap-4 px-6 py-12 text-center')}>
+            <p role="status" className="text-reading text-text-secondary">
+              No projects match these filters.
+            </p>
+            <Button onClick={() => remember({ sort, filters: NO_FILTERS })}>Clear filters</Button>
           </div>
-
-          {shown.length === 0 ? (
-            <div className="flex flex-col items-center gap-3 py-12">
-              <p role="status" className="text-reading text-text-secondary">
-                No projects match these filters.
-              </p>
-              <Button onClick={() => remember({ sort, filters: NO_FILTERS })}>Clear filters</Button>
-            </div>
+        ) : null}
+        {/* Always there, so the last rows are seen to leave. */}
+        <div ref={list} className={cx('relative', !phone && 'overflow-x-auto')}>
+          {shown.length === 0 ? null : phone ? (
+            <ul aria-label={TITLE} className="flex flex-col">
+              {shown.map((row) => (
+                <ProjectListItem key={row.project.id} workspace={workspace} row={row} manages={manages} />
+              ))}
+            </ul>
           ) : (
-            <div className="relative overflow-x-auto">
-              <table className="w-full border-collapse text-body">
-                <caption className="sr-only">Projects</caption>
-                <thead>
-                  <tr className="border-border-default border-b">
-                    {columns.map((column) => {
-                      const sorted = sort.key === column.key;
-                      return (
-                        <th
-                          key={column.key}
-                          scope="col"
-                          aria-sort={sorted ? (sort.descending ? 'descending' : 'ascending') : undefined}
-                          className="whitespace-nowrap px-2 py-1.5 text-left text-small-medium text-text-tertiary"
+            <table className="w-full border-separate border-spacing-0 text-body">
+              <caption className="sr-only">Projects</caption>
+              <thead>
+                <tr>
+                  {columns.map((column, index) => {
+                    const sorted = sort.key === column.key;
+                    return (
+                      <th
+                        key={column.key}
+                        scope="col"
+                        aria-sort={sorted ? (sort.descending ? 'descending' : 'ascending') : undefined}
+                        className={cx(headCell, index === 0 && 'sticky left-0 z-10')}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => sortBy(column.key)}
+                          className="touch-target inline-flex items-center gap-1 rounded-xs outline-offset-2 motion-state hover:text-text-primary"
                         >
-                          <button
-                            type="button"
-                            onClick={() => sortBy(column.key)}
-                            className="touch-target inline-flex items-center gap-1 rounded-xs outline-offset-2 hover:text-text-primary"
-                          >
-                            {column.label}
-                            {sorted && <Icon as={sort.descending ? IconArrowDown : IconArrowUp} size={14} />}
-                          </button>
-                        </th>
-                      );
-                    })}
-                  </tr>
-                </thead>
-                <tbody>
-                  {shown.map((row) => (
-                    <ProjectTableRow key={row.project.id} workspace={workspace} row={row} manages={manages} />
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                          {column.label}
+                          {sorted && <Icon as={sort.descending ? IconArrowDown : IconArrowUp} size={14} />}
+                        </button>
+                      </th>
+                    );
+                  })}
+                </tr>
+              </thead>
+              <tbody>
+                {shown.map((row) => (
+                  <ProjectTableRow key={row.project.id} workspace={workspace} row={row} manages={manages} />
+                ))}
+              </tbody>
+            </table>
           )}
         </div>
       </ShellContent>
@@ -202,28 +250,125 @@ export function ProjectsPage({ workspace }: { workspace: string }) {
   );
 }
 
-const cell = 'whitespace-nowrap px-2 py-1.5 text-text-secondary';
+/** The header's "Filter": a submenu per field, then whether archived projects show. */
+function FilterMenu({
+  fields,
+  filters,
+  onChange,
+}: {
+  fields: readonly FilterField[];
+  filters: ProjectListFilters;
+  onChange: (change: Partial<ProjectListFilters>) => void;
+}) {
+  const sections: MenuSection[] = [
+    {
+      id: 'fields',
+      items: fields.map((field) => ({
+        id: field.key,
+        label: field.name,
+        submenu: field.options.map((option) => ({
+          id: `${field.key}:${option.value}`,
+          label: option.label,
+          checked: filters[field.key] === option.value,
+          exclusive: true,
+          onSelect: () => onChange({ [field.key]: option.value }),
+        })),
+      })),
+    },
+    {
+      id: 'switches',
+      items: [
+        {
+          id: 'archived',
+          label: 'Show archived',
+          checked: filters.archived,
+          onSelect: () => onChange({ archived: !filters.archived }),
+        },
+      ],
+    },
+  ];
+  return <DropdownMenu trigger={<FilterMenuButton label="Filter projects" />} align="end" items={sections} />;
+}
 
-function ProjectTableRow({ workspace, row, manages }: { workspace: string; row: ProjectListRow; manages: boolean }) {
-  const { project, health } = row;
+/** A phone's sort, where there are no column headers to press. */
+function SortMenu({ sort, onChange }: { sort: ProjectSort; onChange: (sort: ProjectSort) => void }) {
+  const sections: MenuSection[] = [
+    {
+      id: 'columns',
+      label: 'Sort by',
+      items: columns.map((column) => ({
+        id: column.key,
+        label: column.label,
+        checked: sort.key === column.key,
+        exclusive: true,
+        onSelect: () => onChange({ ...sort, key: column.key }),
+      })),
+    },
+    {
+      id: 'direction',
+      items: [
+        {
+          id: 'descending',
+          label: 'Descending',
+          checked: sort.descending,
+          onSelect: () => onChange({ ...sort, descending: !sort.descending }),
+        },
+      ],
+    },
+  ];
   return (
-    <tr className="border-border-default border-b hover:bg-surface-hover">
-      <th scope="row" className="px-2 py-1.5 text-left font-normal">
-        <span className="flex items-center gap-2">
-          <ProjectGlyph project={project} />
-          <Link
-            href={routes.projectOverview(workspace, project.prefix)}
-            className="max-w-60 truncate rounded-xs text-text-primary outline-offset-2 hover:underline"
-          >
-            {project.name}
-          </Link>
-          {project.access === 'private' && <span className="sr-only">, private</span>}
-          {project.archived_at !== null && (
-            <>
+    <DropdownMenu
+      trigger={<IconButton icon={IconArrowsSort} label="Sort projects" size="small" className="size-11" />}
+      align="end"
+      items={sections}
+    />
+  );
+}
+
+const headCell =
+  'h-8 whitespace-nowrap bg-surface-group-header px-3 text-left text-small-medium text-text-tertiary first:rounded-l-lg first:pl-4 last:rounded-r-lg last:pr-4';
+const bodyCell =
+  'h-row whitespace-nowrap px-3 motion-state first:rounded-l-lg first:pl-4 last:rounded-r-lg last:pr-4 group-hover/row:bg-surface-hover';
+const cell = cx(bodyCell, 'text-text-secondary');
+
+type RowProps = { workspace: string; row: ProjectListRow; manages: boolean };
+
+/** The project's name as its link, with what is said about it: private, and archived with the way back. */
+function ProjectName({ workspace, row, manages, className }: RowProps & { className?: string }) {
+  const { project } = row;
+  return (
+    <>
+      <Link
+        href={routes.projectOverview(workspace, project.prefix)}
+        className={cx('truncate rounded-xs text-text-primary outline-offset-2', className)}
+      >
+        {project.name}
+      </Link>
+      {project.access === 'private' && <span className="sr-only">, private</span>}
+      <Appear>
+        {project.archived_at !== null && (
+          <span className="motion-item [--collapse-gap:--spacing(2)]">
+            {/* Over a phone row's link, which is stretched over it. */}
+            <span className="relative flex items-center gap-2">
               <span className="text-small text-text-tertiary">Archived</span>
               {manages && <Unarchive project={project} />}
-            </>
-          )}
+            </span>
+          </span>
+        )}
+      </Appear>
+    </>
+  );
+}
+
+function ProjectTableRow({ workspace, row, manages }: RowProps) {
+  const { project, health } = row;
+  return (
+    <tr data-motion-key={project.id} className="group/row">
+      {/* It stays while the other columns scroll under it. */}
+      <th scope="row" className={cx(bodyCell, 'sticky left-0 z-10 bg-surface-panel text-left font-normal')}>
+        <span className="flex items-center gap-2">
+          <ProjectGlyph project={project} />
+          <ProjectName workspace={workspace} row={row} manages={manages} className="max-w-60 hover:underline" />
         </span>
       </th>
       <td className={cell}>{row.teamName}</td>
@@ -241,8 +386,49 @@ function ProjectTableRow({ workspace, row, manages }: { workspace: string; row: 
       </td>
       <td className={cell}>{row.leadName ?? <span className="text-text-tertiary">No lead</span>}</td>
       <td className={cell}>{dayLabel(project.target_date) ?? <span className="text-text-tertiary">No date</span>}</td>
-      <td className={`${cell} tabular-nums`}>{progressSentence(row)}</td>
+      <td className={cx(cell, 'tabular-nums')}>{progressSentence(row)}</td>
     </tr>
+  );
+}
+
+/** A phone's row: the name and the health, under them what the table's other columns hold, on as many lines as it takes. */
+function ProjectListItem({ workspace, row, manages }: RowProps) {
+  const { project, health } = row;
+  const facts = [
+    row.teamName,
+    projectStatusNames[project.status],
+    project.priority === issuePrioritySchema.enum.none ? null : `${priorityNames[project.priority]} priority`,
+    row.leadName,
+    dayLabel(project.target_date),
+    progressSentence(row),
+  ].filter(Boolean);
+  return (
+    <li data-motion-key={project.id} className={cx(listRow, 'min-h-11 items-start py-2')}>
+      <span className="flex h-5 shrink-0 items-center">
+        <ProjectGlyph project={project} />
+      </span>
+      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <div className="flex min-w-0 items-center gap-2">
+          {/* Stretched over the row, so a tap anywhere opens the project. */}
+          <ProjectName
+            workspace={workspace}
+            row={row}
+            manages={manages}
+            className="min-w-0 text-body after:absolute after:inset-0"
+          />
+          <span className="flex-1" />
+          {health && <HealthBadge health={health} />}
+        </div>
+        <p className="m-0 flex flex-wrap gap-x-1 text-small text-text-tertiary">
+          {facts.map((fact, index) => (
+            <span key={fact}>
+              {fact}
+              {index < facts.length - 1 && <span aria-hidden> ·</span>}
+            </span>
+          ))}
+        </p>
+      </div>
+    </li>
   );
 }
 

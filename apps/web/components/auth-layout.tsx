@@ -35,7 +35,7 @@ export function AuthLayout({ panel, heroHeadline, footer, children }: Props) {
             <main className="flex justify-center">
               <div className="w-90 max-w-full">{children}</div>
             </main>
-            <footer className="mt-5 border-border-default border-t pt-4 text-center text-small text-text-tertiary">
+            <footer className="mt-5 border-border-default border-t pt-4 text-balance text-center text-small text-text-tertiary">
               {footer}
             </footer>
           </AuthCard>

@@ -26,6 +26,10 @@ export const currentItem = 'current';
  */
 export const CurrentFavorite = createContext<string | null>(null);
 
+/** How long a row that became current is kept in sight, and how far from the edge of the box. */
+const REVEAL_MS = 500;
+const REVEAL_ROOM = 4;
+
 type Common = {
   /** The leading icon, 16 px. */
   icon?: TablerIcon;
@@ -114,10 +118,22 @@ export function SidebarItem({
     children: label,
   };
 
-  // The current page's row in sight: the rows scroll on their own, and may come after the page (the local copy opens).
+  // The current page's row in sight: the rows scroll on their own. For a moment, as rows that just came are still opening.
   const link = useRef<HTMLAnchorElement>(null);
   useEffect(() => {
-    if (filled) link.current?.scrollIntoView?.({ block: 'nearest' });
+    if (!filled) return;
+    const end = performance.now() + REVEAL_MS;
+    let frame = requestAnimationFrame(function reveal() {
+      const box = link.current?.closest('[data-scrolls]');
+      const row = link.current?.getBoundingClientRect();
+      if (box && row) {
+        const { top, bottom } = box.getBoundingClientRect();
+        if (row.bottom > bottom - REVEAL_ROOM) box.scrollTop += row.bottom - bottom + REVEAL_ROOM;
+        else if (row.top < top + REVEAL_ROOM) box.scrollTop -= top + REVEAL_ROOM - row.top;
+      }
+      if (performance.now() < end) frame = requestAnimationFrame(reveal);
+    });
+    return () => cancelAnimationFrame(frame);
   }, [filled]);
 
   if (target.href !== undefined) {

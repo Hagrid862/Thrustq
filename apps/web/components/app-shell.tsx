@@ -36,7 +36,8 @@ type Props = {
 export function AppShell({ sidebar, children, sidebarMode = 'expanded', sidebarWidth = null, className }: Props) {
   return (
     <SidebarProvider initialMode={sidebarMode} initialWidth={sidebarWidth}>
-      <SidebarLayout className={cx('h-dvh md:py-2 md:pr-2 md:max-lg:pl-2', className)}>
+      {/* Clipped, or a panel sliding in from the right would let focus scroll the page sideways. */}
+      <SidebarLayout className={cx('h-dvh overflow-clip md:py-2 md:pr-2 md:max-lg:pl-2', className)}>
         <SkipLink href={`#${contentId}`} />
         <SidebarDock>{sidebar}</SidebarDock>
         <SidebarDrawer>{sidebar}</SidebarDrawer>

@@ -47,6 +47,8 @@ export function SidebarDock({ children }: Props) {
       {mode === 'expanded' && (
         <ResizeHandle
           aria-label="Resize sidebar"
+          // With a mouse the grip shows under the pointer, on focus and while dragged; on touch it is always there.
+          className="pointer-fine:not-hover:not-focus-visible:not-data-resizing:*:bg-transparent"
           aria-controls={sidebarPanelId}
           value={value}
           onValueChange={(next) => setWidth(next)}

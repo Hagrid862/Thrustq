@@ -599,7 +599,7 @@ Tried and left alone: `experimental.turbopackChunking`. The one setting that low
 | Number | Measured | Budget |
 | --- | --- | --- |
 | `shared` | 168.9 kB (2026-12-24) | 175 kB (179,200 B) |
-| `route` | about 635 kB (2026-12-29, 633.2 kB in a local build), `/[workspace]/issue/[issue]` | 636 kB (651,264 B) |
+| `route` | 636.2 kB (2026-12-29, a local build), `/[workspace]/issue/[issue]` | 637 kB (652,288 B) |
 | `total` | 1295.7 kB in CI (2026-12-29, 1291.7 kB in a local build) | 1296 kB (1,327,104 B) |
 | `chunk` | 72.2 kB (2026-12-24) | 76 kB (77,824 B) |
 

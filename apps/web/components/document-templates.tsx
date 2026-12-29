@@ -4,6 +4,7 @@
  * Document templates (#810): starting an empty document from one, saving a document as one, and the list to change and
  * delete them. Loaded when first needed, so no page carries it.
  */
+import { Presence } from '@lurtia/lurt';
 import {
   ISSUE_TITLE_MAX_LENGTH,
   isWorkspaceAdmin,
@@ -36,13 +37,14 @@ import { Select } from './select';
 import { TextInput } from './text-input';
 import { Textarea } from './textarea';
 
-/** Buttons that fill an empty document from a template. Nothing where there is none to use. */
-export function TemplateStarter({ document }: { document: SyncRow<'document'> }) {
+/**
+ * Buttons that fill an empty document from a template. Nothing where there is none to use. They fold in once their
+ * code is here, and away once the document has text (`show`).
+ */
+export function TemplateStarter({ document, show }: { document: SyncRow<'document'>; show: boolean }) {
   const id = document.id;
   const templates = useQuery(`document-usable-templates:${id}`, (query) => selectUsableDocumentTemplates(query, id));
   const mutate = useIssueMutate();
-  if (templates.length === 0) return null;
-
   const start = async (template: SyncRow<'document_template'>) => {
     await mutate('document.set_content', {
       document_id: id,
@@ -64,17 +66,21 @@ export function TemplateStarter({ document }: { document: SyncRow<'document'> })
   };
 
   return (
-    <fieldset className="m-0 flex flex-wrap items-center gap-2 border-0 p-0 px-2">
-      <legend className="sr-only">Start from a template</legend>
-      <span aria-hidden className="text-small text-text-tertiary">
-        Start from a template:
-      </span>
-      {templates.map((template) => (
-        <Button key={template.id} size="small" onClick={() => void start(template)}>
-          {template.name}
-        </Button>
-      ))}
-    </fieldset>
+    <Presence appear present={show && templates.length > 0}>
+      <div className="motion-reflow [--collapse-gap:--spacing(4)]">
+        <fieldset className="m-0 flex flex-wrap items-center gap-2 border-0 p-0 px-2">
+          <legend className="sr-only">Start from a template</legend>
+          <span aria-hidden className="text-small text-text-tertiary max-md:w-full">
+            Start from a template:
+          </span>
+          {templates.map((template) => (
+            <Button key={template.id} size="small" onClick={() => void start(template)}>
+              {template.name}
+            </Button>
+          ))}
+        </fieldset>
+      </div>
+    </Presence>
   );
 }
 

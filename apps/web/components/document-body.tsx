@@ -19,6 +19,7 @@ import { useRouter } from 'next/navigation';
 import { useCallback, useState } from 'react';
 import { useAttach } from '../lib/attachment/use-attach';
 import { useDocumentMentionPeople } from '../lib/comment/use-subject';
+import { cx } from '../lib/cx';
 import {
   descendantIds,
   placeOf,
@@ -40,6 +41,7 @@ import { useNeedsConnectionText } from '../lib/sync/use-needs-connection-text';
 import { useNotReady } from '../lib/sync/use-not-ready';
 import { toast } from '../lib/toast';
 import { useDocumentTitle } from '../lib/use-document-title';
+import { Appear } from './appear';
 import { ConfirmDialog } from './confirm-dialog';
 import { DocumentComments } from './document-comments';
 import { DocumentIconPicker } from './document-icon-picker';
@@ -68,6 +70,9 @@ const TemplateStarter = dynamic(() => import('./document-templates').then((modul
 const SaveTemplateDialog = dynamic(() => import('./document-templates').then((module) => module.SaveTemplateDialog), {
   ssr: false,
 });
+
+/** A crumb of the breadcrumb that is a link. */
+const crumb = 'rounded-xs motion-state hover:text-text-primary';
 
 const WORDS = { name: 'Text', placeholder: 'Start writing…', edit: 'Edit text' };
 
@@ -99,6 +104,10 @@ export function DocumentBody({ workspace, document }: { workspace: string; docum
   const textNotReady = useNotReady(archived, 'Text');
   const titleNotReady = useNotReady(archived, 'Title');
   const [dialog, setDialog] = useState<'move' | 'versions' | 'template' | 'delete' | null>(null);
+  // The templates are asked for only by a document that was empty, and stay drawn so they can fold away once used.
+  const starting = canEdit && document.content === '';
+  const [starter, setStarter] = useState(starting);
+  if (starting && !starter) setStarter(true);
   const engine = useSyncEngine();
   const subscribed = useQuery(`document-subscribed:${userId}:${id}`, (query) =>
     selectDocumentSubscribed(query, userId ?? '', id),
@@ -185,13 +194,13 @@ export function DocumentBody({ workspace, document }: { workspace: string; docum
       <ShellHeader
         breadcrumb={
           <nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-2 text-body text-text-secondary">
-            <Link href={routes.documents(workspace)} className="shrink-0 hover:text-text-primary">
+            <Link href={routes.documents(workspace)} className={cx(crumb, 'shrink-0')}>
               Documents
             </Link>
             <span aria-hidden>/</span>
             {ancestors.map((above) => (
               <span key={above.id} className="flex min-w-0 items-center gap-2 max-md:hidden">
-                <Link href={routes.document(workspace, above.id)} className="truncate hover:text-text-primary">
+                <Link href={routes.document(workspace, above.id)} className={cx(crumb, 'truncate')}>
                   {above.title}
                 </Link>
                 <span aria-hidden>/</span>
@@ -218,7 +227,8 @@ export function DocumentBody({ workspace, document }: { workspace: string; docum
       />
       <ShellContent>
         <div className="mx-auto flex w-full max-w-200 flex-col gap-4 px-4 py-6 max-md:px-2">
-          <div className="flex px-2">
+          {/* The 20 px glyph in its round button stands over the first letter of the title. */}
+          <div className="flex pl-0.5">
             <DocumentIconPicker document={document} canEdit={canEdit} />
           </div>
           <EditableTitle
@@ -232,7 +242,7 @@ export function DocumentBody({ workspace, document }: { workspace: string; docum
             {`In ${place} · edited ${edited} by ${editor?.name ?? 'Unknown member'}`}
             {archived && ' · This project is archived.'}
           </p>
-          {canEdit && document.content === '' && <TemplateStarter document={document} />}
+          {starter && <TemplateStarter document={document} show={starting} />}
           <SavedMarkdown
             id={id}
             value={document.content}
@@ -256,36 +266,42 @@ export function DocumentBody({ workspace, document }: { workspace: string; docum
             words={WORDS}
           />
           <OwnDocumentReactions document={document} open={!archived} />
-          {children.length > 0 && (
-            <section aria-label="Sub-documents" className="flex flex-col gap-1">
-              <h2 className="px-2 text-body-medium text-text-primary">Sub-documents</h2>
-              <DocumentRows
-                workspace={workspace}
-                label="Sub-documents"
-                nodes={children.map((child) => ({ document: child, depth: 0 }))}
-              />
-            </section>
-          )}
-          <DocumentComments documentId={id} open={!archived} />
+          <Appear>
+            {children.length > 0 && (
+              <div className="motion-reflow [--collapse-gap:--spacing(4)]">
+                <section aria-label="Sub-documents" className="flex flex-col gap-1">
+                  <h2 className="px-2 text-section text-text-primary">Sub-documents</h2>
+                  <DocumentRows
+                    workspace={workspace}
+                    label="Sub-documents"
+                    nodes={children.map((child) => ({ document: child, depth: 0 }))}
+                  />
+                </section>
+              </div>
+            )}
+          </Appear>
+          {/* The heading and the composer's edge keep to the text's column. */}
+          <div className="px-2">
+            <DocumentComments documentId={id} open={!archived} />
+          </div>
         </div>
       </ShellContent>
       {dialog === 'move' && <MoveDocumentDialog document={document} onClose={close} />}
       {dialog === 'template' && <SaveTemplateDialog document={document} onClose={close} />}
       {dialog === 'versions' && <DocumentVersionsDialog document={document} canEdit={canEdit} onClose={close} />}
-      {dialog === 'delete' && (
-        <ConfirmDialog
-          tone="danger"
-          open
-          onOpenChange={(next) => !next && close()}
-          title={`Delete “${document.title}”?`}
-          confirmLabel="Delete document"
-          onConfirm={remove}
-        >
-          {below > 0
-            ? `It and the ${below === 1 ? 'document' : `${below} documents`} under it are deleted. You can restore them for 30 days.`
-            : 'You can restore it for 30 days.'}
-        </ConfirmDialog>
-      )}
+      {/* Always drawn, so it closes with its motion. */}
+      <ConfirmDialog
+        tone="danger"
+        open={dialog === 'delete'}
+        onOpenChange={(next) => !next && close()}
+        title={`Delete “${document.title}”?`}
+        confirmLabel="Delete document"
+        onConfirm={remove}
+      >
+        {below > 0
+          ? `It and the ${below === 1 ? 'document' : `${below} documents`} under it are deleted. You can restore them for 30 days.`
+          : 'You can restore it for 30 days.'}
+      </ConfirmDialog>
     </>
   );
 }

@@ -10,7 +10,7 @@ import { Popover } from './popover';
 import { projectIconColors, projectIcons } from './project-icon';
 
 const choice =
-  'touch-target flex size-button items-center justify-center rounded-md hover:bg-surface-overlay-hover focus-visible:outline-1 focus-visible:outline-accent-focus focus-visible:outline-solid';
+  'touch-target flex size-button items-center justify-center rounded-control motion-state hover:bg-surface-overlay-hover focus-visible:outline-1 focus-visible:outline-accent-focus focus-visible:outline-solid';
 
 const colorName = (color: string) => `${color.charAt(0).toUpperCase()}${color.slice(1)}`;
 
@@ -20,14 +20,20 @@ export function DocumentIconPicker({ document, canEdit }: { document: SyncRow<'d
   const set = (change: { icon?: (typeof projectIconSchema.options)[number] | null; color?: typeof document.color }) =>
     void mutate('document.set_appearance', { document_id: document.id, ...change });
 
-  if (!canEdit) return <DocumentGlyph document={document} />;
+  if (!canEdit) {
+    return (
+      <span className="flex size-button items-center justify-center">
+        <DocumentGlyph document={document} size={20} />
+      </span>
+    );
+  }
   return (
     <Popover
       label="Icon and color"
       className="flex w-50 flex-col gap-2 p-2"
       trigger={
         <button type="button" aria-label="Change icon and color" title="Change icon and color" className={choice}>
-          <DocumentGlyph document={document} />
+          <DocumentGlyph document={document} size={20} />
         </button>
       }
     >

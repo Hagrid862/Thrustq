@@ -27,7 +27,7 @@ import {
 import { AuthBrandPanel } from './auth-brand-panel';
 import { AuthHeading } from './auth-heading';
 import { AuthLayout } from './auth-layout';
-import { Button, buttonBase, buttonTones } from './button';
+import { Button, buttonClass } from './button';
 import { InvitationDetailsCard } from './invitation-details-card';
 import { InvitationPreview } from './invitation-preview';
 import { signInHeadline } from './sign-in-layout';
@@ -73,15 +73,7 @@ const replace = (path: string) => window.location.replace(path);
 /** Opens another page: it navigates, so it is a link that looks like a button, 44 px on phones. */
 function ButtonLink({ href, variant, children }: { href: string; variant: 'primary' | 'secondary'; children: string }) {
   return (
-    <Link
-      href={href}
-      className={cx(
-        buttonBase,
-        'h-button w-full px-3 max-lg:h-11',
-        buttonTones[variant].enabled,
-        variant === 'secondary' && 'border border-border-strong',
-      )}
-    >
+    <Link href={href} className={cx(buttonClass(variant), 'w-full max-lg:h-11')}>
       {children}
     </Link>
   );

@@ -46,7 +46,7 @@ export function SentryConnection() {
           href={GUIDE_URL}
           target="_blank"
           rel="noopener noreferrer"
-          className="rounded-4 text-accent-text underline outline-offset-2 focus-visible:outline-2 focus-visible:outline-accent-focus focus-visible:outline-solid"
+          className="rounded-xs text-accent-text underline outline-offset-2 focus-visible:outline-2 focus-visible:outline-accent-focus focus-visible:outline-solid"
         >
           How to set it up
         </a>
@@ -230,7 +230,7 @@ function ProjectSelect({
       {...control}
       value={value}
       onChange={(event) => onChange(event.target.value)}
-      className={`h-input w-full min-w-0 cursor-pointer px-2 ${textControlEdge}`}
+      className={`h-input w-full min-w-0 cursor-pointer rounded-control px-4 ${textControlEdge}`}
     >
       {value === '' && (
         <option value="" disabled>

@@ -2,6 +2,7 @@
 import { cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it } from 'vitest';
+import { isChecked } from '../lib/testing/checked';
 import { readThemeChoice, setThemeChoice } from '../lib/theme';
 import { AppearanceDialog } from './appearance-dialog';
 import { themeCommand } from './theme-command';
@@ -15,12 +16,12 @@ describe('the theme dialog', () => {
   it('shows the current choice and applies another at once', async () => {
     const user = userEvent.setup();
     render(<AppearanceDialog open onOpenChange={() => {}} />);
-    const radio = (name: string) => screen.getByRole<HTMLInputElement>('radio', { name });
-    expect(radio('System').checked).toBe(true);
+    const radio = (name: string) => screen.getByRole('radio', { name });
+    expect(isChecked(radio('System'))).toBe(true);
 
     await user.click(radio('Light'));
 
-    expect(radio('Light').checked).toBe(true);
+    expect(isChecked(radio('Light'))).toBe(true);
     expect(document.documentElement.dataset.theme).toBe('light');
     expect(readThemeChoice()).toBe('light');
   });

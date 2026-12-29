@@ -6,9 +6,9 @@ import { Icon } from './icon';
 /** Figma `filter/chip` `Kind`. */
 export type FilterChipKind = 'filter' | 'add' | 'overflow';
 
-// 24 px (the filter bar's chips; `chip/label` is the 20 px one), `surface/raised` with a decorative edge; hover fills with `surface/chip-hover` and a stronger edge.
+// 28 px (the filter bar's chips; `chip/label` is the 24 px one): a pill with Lurt's row fill, darker on hover.
 const chip =
-  'inline-flex h-6 shrink-0 select-none items-center whitespace-nowrap rounded-6 border border-border-default bg-surface-raised text-small-medium transition-colors duration-(--motion-hover-out) ease-(--motion-hover-easing) hover:border-border-strong hover:bg-surface-chip-hover hover:duration-(--motion-hover-in)';
+  'inline-flex h-7 shrink-0 cursor-pointer select-none items-center whitespace-nowrap rounded-control border border-transparent bg-row text-small-medium outline-hidden motion-state hover:bg-row-hover focus-visible:shadow-focus-accent';
 
 type ButtonProps = Omit<ComponentPropsWithRef<'button'>, 'children' | 'value'>;
 
@@ -51,7 +51,7 @@ export function FilterChip(props: Props) {
         type={type}
         className={cx(
           chip,
-          'touch-target gap-1 border-dashed pr-2 pl-1.5 text-text-secondary active:bg-surface-selected',
+          'touch-target gap-1 border-border-strong border-dashed bg-transparent pr-3 pl-2 text-text-secondary active:bg-surface-pressed',
           className,
         )}
         {...rest}
@@ -69,7 +69,7 @@ export function FilterChip(props: Props) {
         type={type}
         // The name starts with the visible text, "+2" (WCAG 2.5.3).
         aria-label={`+${count} more ${count === 1 ? 'filter' : 'filters'}`}
-        className={cx(chip, 'touch-target px-2 text-text-secondary active:bg-surface-selected', className)}
+        className={cx(chip, 'touch-target px-3 text-text-secondary active:bg-surface-pressed', className)}
         {...rest}
       >
         +{count}
@@ -84,15 +84,15 @@ export function FilterChip(props: Props) {
       className={cx(
         chip,
         'max-w-full',
-        'has-[>[data-chip-body]:active]:bg-surface-selected',
-        'has-[>[data-chip-body]:focus-visible]:outline-2 has-[>[data-chip-body]:focus-visible]:outline-accent-focus has-[>[data-chip-body]:focus-visible]:outline-offset-2 has-[>[data-chip-body]:focus-visible]:outline-solid',
+        'has-[>[data-chip-body]:active]:bg-surface-pressed',
+        'has-[>[data-chip-body]:focus-visible]:shadow-focus-accent',
         className,
       )}
     >
       <button
         type={type}
         data-chip-body
-        className="touch-target h-full min-w-0 pr-1 pl-2 focus-visible:outline-none max-md:pr-3"
+        className="touch-target h-full min-w-0 cursor-pointer pr-1 pl-3 outline-hidden max-md:pr-3"
         {...rest}
       >
         {/* The ellipsis is on a box of its own: `overflow` on the button would clip its 44 px hit area. */}
@@ -104,12 +104,12 @@ export function FilterChip(props: Props) {
           <span className="text-text-primary">{value}</span>
         </span>
       </button>
-      {/* A 24 × 24 segment after a 1 px divider (the chip's `remove`; the negative margin spans the chip's border, so the button itself is 24 px, which axe sees and a `::before` it does not), 44 × 44 to hit on phones. */}
+      {/* The chip's `remove`, 28 × 28 (the negative margin spans the chip's border), 44 × 44 to hit on phones. */}
       <button
         type="button"
         aria-label={`Remove ${field} filter`}
         onClick={onRemove}
-        className="relative -my-px inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-r-6 border-border-default border-l text-text-tertiary before:absolute before:-inset-y-px before:-right-0.25 before:left-0 hover:text-text-primary max-md:before:-inset-3.5"
+        className="relative -my-px inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-control text-text-tertiary outline-hidden motion-state before:absolute before:inset-0 hover:text-text-primary focus-visible:shadow-focus-accent max-md:before:-inset-3.5"
       >
         <Icon as={IconX} size={14} />
       </button>

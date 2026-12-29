@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { cx } from '../lib/cx';
-import { Button, buttonBase, buttonTones } from './button';
+import { Button, buttonClass } from './button';
 
 /** Each Figma `error/page` `Kind`, with what its action needs. */
 type Props = { className?: string } & (
@@ -52,10 +52,7 @@ export function ErrorPage(props: Props) {
       </div>
       {props.kind === 'not-found' && (
         // It navigates, so it is a link that looks like the secondary button.
-        <Link
-          href={props.myIssuesHref ?? '/'}
-          className={cx(buttonBase, 'h-button px-3', buttonTones.secondary.enabled)}
-        >
+        <Link href={props.myIssuesHref ?? '/'} className={buttonClass('secondary')}>
           Go to My issues
         </Link>
       )}

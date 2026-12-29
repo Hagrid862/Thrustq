@@ -7,7 +7,7 @@ import { signInRoute } from '../lib/auth/return-to';
 import { confirmWithToken, signInConfirmMessage, tokenFromHash } from '../lib/auth/sign-in-confirm';
 import { cx } from '../lib/cx';
 import { AuthHeading } from './auth-heading';
-import { Button, buttonBase, buttonTones } from './button';
+import { Button, buttonClass } from './button';
 
 type State =
   /** Before the fragment is read (the server render and the first paint). */
@@ -29,10 +29,7 @@ const replace = (path: string) => window.location.replace(path);
 /** Back to `[SIGNIN]`: it navigates, so it is a link that looks like the primary button, 44 px on phones. */
 function SignInLink({ children }: { children: string }) {
   return (
-    <Link
-      href={signInRoute}
-      className={cx(buttonBase, 'h-button w-full px-3 max-lg:h-11', buttonTones.primary.enabled)}
-    >
+    <Link href={signInRoute} className={cx(buttonClass('primary'), 'w-full max-lg:h-11')}>
       {children}
     </Link>
   );

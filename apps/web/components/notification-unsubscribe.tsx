@@ -12,7 +12,7 @@ import {
   unsubscribeTokenFromHash,
 } from '../lib/notification/unsubscribe';
 import { AuthHeading } from './auth-heading';
-import { Button, buttonBase, buttonTones } from './button';
+import { Button, buttonClass } from './button';
 
 type State =
   /** Before the fragment is read (the server render and the first paint). */
@@ -43,15 +43,7 @@ const what = (scope: NotificationType | 'all') =>
 
 function HomeLink({ children }: { children: string }) {
   return (
-    <Link
-      href="/"
-      className={cx(
-        buttonBase,
-        'h-button w-full px-3 max-lg:h-11',
-        buttonTones.secondary.enabled,
-        'border border-border-strong',
-      )}
-    >
+    <Link href="/" className={cx(buttonClass('secondary'), 'w-full max-lg:h-11')}>
       {children}
     </Link>
   );

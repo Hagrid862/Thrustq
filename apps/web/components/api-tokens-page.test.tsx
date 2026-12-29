@@ -6,6 +6,7 @@ import type { ApiToken } from '@thrustq/shared';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { api } from '../lib/api/client';
 import { ApiRequestError } from '../lib/api/error';
+import { isChecked } from '../lib/testing/checked';
 import { setViewportWidth } from '../lib/testing/viewport';
 import { toast } from '../lib/toast';
 import { ApiTokensPage } from './api-tokens-page';
@@ -182,13 +183,13 @@ describe('ApiTokensPage', () => {
     it('defaults to Read only and 30 days, and sends the name, access and expiry chosen', async () => {
       const { user } = setup();
       const box = await openDialog(user);
-      expect((within(box).getByRole('radio', { name: 'Read only' }) as HTMLInputElement).checked).toBe(true);
-      expect((within(box).getByRole('radio', { name: '30 days' }) as HTMLInputElement).checked).toBe(true);
+      expect(isChecked(within(box).getByRole('radio', { name: 'Read only' }))).toBe(true);
+      expect(isChecked(within(box).getByRole('radio', { name: '30 days' }))).toBe(true);
       expect(
         within(box)
           .getAllByRole('radio')
-          .map((radio) => (radio as HTMLInputElement).value),
-      ).toEqual(['read', 'read_write', '7', '30', '90', '365']);
+          .map((radio) => radio.textContent),
+      ).toEqual(['Read only', 'Read and write', '7 days', '30 days', '90 days', '365 days']);
       await user.type(within(box).getByRole('textbox', { name: 'Name' }), '  Claude on my laptop ');
       await user.click(within(box).getByRole('radio', { name: 'Read and write' }));
       await user.click(within(box).getByRole('radio', { name: '365 days' }));

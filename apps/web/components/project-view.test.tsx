@@ -11,6 +11,7 @@ import { ANA, BEN, OPS, SECURITY, sidebarRows, TEAM, WEBSITE } from '../lib/stor
 import { Store } from '../lib/store/store';
 import { SyncEngineProvider, SyncIdentityProvider } from '../lib/sync/provider';
 import type { SyncStatus } from '../lib/sync/status';
+import { isChecked } from '../lib/testing/checked';
 import { setViewportWidth } from '../lib/testing/viewport';
 import { loadIssueBoard } from './lazy-issue-board';
 import { ProjectBody, ProjectView } from './project-view';
@@ -155,7 +156,7 @@ describe('ProjectView', () => {
     it('has the List | Board switch on the list, and a Filter toggle that opens the panel', () => {
       open('WEB');
       const group = screen.getByRole('radiogroup', { name: 'View' });
-      expect((within(group).getByRole('radio', { name: 'List' }) as HTMLInputElement).checked).toBe(true);
+      expect(isChecked(within(group).getByRole('radio', { name: 'List' }))).toBe(true);
       expect((within(group).getByRole('radio', { name: 'Board' }) as HTMLInputElement).disabled).toBe(false);
       const filter = screen.getByRole('button', { name: 'Filter' });
       expect(filter.getAttribute('aria-pressed')).toBe('false');
@@ -196,7 +197,7 @@ describe('ProjectView', () => {
       expect(board()).toHaveLength(0);
       await choose('Board');
       expect(board()).toHaveLength(6);
-      expect((screen.getByRole('radio', { name: 'Board' }) as HTMLInputElement).checked).toBe(true);
+      expect(isChecked(screen.getByRole('radio', { name: 'Board' }))).toBe(true);
       expect(screen.queryByRole('button', { name: /^In Progress, \d+ issues?$/ })).toBeNull();
       await choose('List');
       expect(board()).toHaveLength(0);
@@ -210,11 +211,11 @@ describe('ProjectView', () => {
       cleanup();
       open('WEB');
       expect(board()).toHaveLength(6);
-      expect((screen.getByRole('radio', { name: 'Board' }) as HTMLInputElement).checked).toBe(true);
+      expect(isChecked(screen.getByRole('radio', { name: 'Board' }))).toBe(true);
       cleanup();
       open('SEC');
       expect(board()).toHaveLength(0);
-      expect((screen.getByRole('radio', { name: 'List' }) as HTMLInputElement).checked).toBe(true);
+      expect(isChecked(screen.getByRole('radio', { name: 'List' }))).toBe(true);
     });
 
     it('shows the list on a phone, which has no board, and keeps the choice for a larger window', async () => {

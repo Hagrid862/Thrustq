@@ -3,15 +3,15 @@ import { IconDots, IconPlus } from '@tabler/icons-react';
 import { cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { iconButtonClass } from './button';
 import { IconButton } from './icon-button';
 
 describe('IconButton', () => {
   afterEach(cleanup);
 
-  it('is named by its label and draws a decorative 16 px icon in a 28 px square', () => {
+  it('is named by its label and draws a decorative 16 px icon', () => {
     render(<IconButton icon={IconDots} label="More" />);
     const button = screen.getByRole('button', { name: 'More' });
-    expect(button.classList.contains('size-button')).toBe(true);
     const svg = button.querySelector('svg');
     expect(svg?.getAttribute('width')).toBe('16');
     expect(svg?.getAttribute('aria-hidden')).toBe('true');
@@ -20,8 +20,7 @@ describe('IconButton', () => {
   it('has the primary variant and the small size', () => {
     render(<IconButton icon={IconPlus} label="Create issue" variant="primary" size="small" aria-keyshortcuts="C" />);
     const button = screen.getByRole('button', { name: 'Create issue' });
-    expect(button.classList.contains('bg-accent-button')).toBe(true);
-    expect(button.classList.contains('size-button-sm')).toBe(true);
+    expect(button.className).toContain(iconButtonClass('primary', 'small'));
     expect(button.getAttribute('aria-keyshortcuts')).toBe('C');
   });
 

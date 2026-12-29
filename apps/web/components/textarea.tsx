@@ -3,7 +3,7 @@
 import type { ComponentPropsWithRef } from 'react';
 import { cx } from '../lib/cx';
 import { useFieldControl } from './field';
-import { textControlEdge } from './text-input';
+import { isInvalid, textControlEdge } from './text-input';
 
 type Props = ComponentPropsWithRef<'textarea'>;
 
@@ -16,12 +16,11 @@ export function Textarea({ className, ...rest }: Props) {
 
   return (
     <textarea
+      data-invalid={isInvalid(textarea['aria-invalid']) ? '' : undefined}
       className={cx(
-        'block min-h-16 w-full resize-y px-2 py-1.5 field-sizing-content placeholder:text-text-tertiary',
+        // Lurt's edge gives a textarea a 9 px border below, which counts as its bottom padding.
+        'block min-h-20 w-full resize-none rounded-control-lg px-4 pt-3 pb-1 field-sizing-content placeholder:text-text-tertiary disabled:placeholder:text-text-disabled',
         textControlEdge,
-        'enabled:not-aria-invalid:hover:border-text-tertiary',
-        'aria-invalid:border-danger-text',
-        'disabled:border-border-default disabled:text-text-disabled disabled:placeholder:text-text-disabled',
         className,
       )}
       {...textarea}

@@ -1,7 +1,5 @@
-import { IconCheck } from '@tabler/icons-react';
 import { type ComponentPropsWithRef, type ReactNode, useId } from 'react';
 import { cx } from '../lib/cx';
-import { Icon } from './icon';
 
 type Props = Omit<ComponentPropsWithRef<'input'>, 'type' | 'children'> & {
   /** The visible label after the box; it is also the accessible name. */
@@ -34,7 +32,7 @@ export function ChoiceFrame({
   labelClassName?: string;
 }) {
   return (
-    <div className={cx('group inline-flex flex-col text-body', className)}>
+    <div className={cx('group group/choice inline-flex flex-col text-body', className)}>
       <label htmlFor={controlId} className={cx('flex items-start gap-2', labelClassName)}>
         <span className="grid h-5 shrink-0 place-items-center">{control}</span>
         <span className="text-text-primary group-has-disabled:text-text-disabled">{label}</span>
@@ -51,9 +49,8 @@ export function ChoiceFrame({
 
 /**
  * A native checkbox with its label (accessibility.md: the filter options, settings). `Space`
- * toggles it, the whole label is the click target. The box is 16 px, `radius/4`, a `border/input`
- * edge (3:1) on `surface/raised`; checked is `accent/button` with the `icon/check` in
- * `accent/on-button`, so the state never depends on color alone. `aria-invalid` turns the edge
+ * toggles it, the whole label is the click target. The box is Lurt's, 16 px with a 1.5 px edge (3:1);
+ * checked is the accent with a mark that draws itself, so the state never depends on color alone. `aria-invalid` turns the edge
  * `danger/text`; show the message next to it.
  *
  * Native attributes and `ref` go to the `<input>`, `className` (layout only) to the outer box.
@@ -77,19 +74,27 @@ export function Checkbox({ label, description, className, id, 'aria-describedby'
             type="checkbox"
             aria-describedby={cx(description ? descriptionId : undefined, describedBy) || undefined}
             className={cx(
-              'peer col-start-1 row-start-1 size-4 appearance-none rounded-4 border border-border-input bg-surface-raised transition-colors duration-(--motion-hover-out) ease-(--motion-hover-easing) hover:duration-(--motion-hover-in)',
-              'enabled:not-checked:not-aria-invalid:hover:border-text-tertiary',
-              'checked:border-accent-button checked:bg-accent-button enabled:checked:hover:border-accent-button-hover enabled:checked:hover:bg-accent-button-hover',
-              'aria-invalid:border-danger-text',
-              'disabled:border-border-default disabled:bg-surface-hover',
+              'peer col-start-1 row-start-1 size-4 cursor-pointer appearance-none rounded-[0.3125rem] border-[1.5px] border-line-input bg-surface outline-hidden motion-state focus-visible:shadow-focus-accent',
+              'enabled:not-checked:group-hover/choice:bg-surface-hover',
+              'checked:border-accent checked:bg-accent enabled:checked:group-hover/choice:border-accent-hover enabled:checked:group-hover/choice:bg-accent-hover',
+              'aria-invalid:border-danger',
+              'disabled:cursor-not-allowed disabled:border-line disabled:bg-disabled-bg',
             )}
             {...rest}
           />
-          <Icon
-            as={IconCheck}
-            size={14}
-            className="pointer-events-none invisible col-start-1 row-start-1 text-accent-on-button peer-checked:visible peer-disabled:text-text-disabled"
-          />
+          {/* The mark draws itself as the box is checked, as Lurt's does, and is taken back when it is cleared. */}
+          <svg
+            aria-hidden="true"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth={3.5}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            className="pointer-events-none col-start-1 row-start-1 size-2.5 text-on-accent opacity-0 transition-[stroke-dashoffset,opacity] duration-(--lurt-duration-quick) [stroke-dasharray:1_2] [stroke-dashoffset:1.01] peer-checked:opacity-100 peer-checked:[stroke-dashoffset:0] peer-disabled:text-disabled-text"
+          >
+            <path d="M4 12l5 5L20 6" pathLength={1} />
+          </svg>
         </>
       }
     />

@@ -9,14 +9,14 @@ const overlays = '[role="dialog"], [role="alertdialog"], [role="menu"]';
 const WAIT_MS = 50;
 const MAX_WAITS = 1200;
 
-/** Nowhere the person can use: `body`, a node that left the page, or a popup on its way out. */
+/** Nowhere the person can use: `body`, a node that left the page, or a popup or a row (`inert`) on its way out. */
 export function isFocusLost(): boolean {
   const active = document.activeElement;
   return (
     !active ||
     active === document.body ||
     !active.isConnected ||
-    active.closest('[data-closed], [data-ending-style]') !== null
+    active.closest('[data-closed], [data-ending-style], [inert]') !== null
   );
 }
 

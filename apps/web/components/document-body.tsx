@@ -264,8 +264,8 @@ export function DocumentBody({ workspace, document }: { workspace: string; docum
             attach={attach}
             mentionPeople={mentionPeople}
             words={WORDS}
+            footer={<OwnDocumentReactions document={document} open={!archived} />}
           />
-          <OwnDocumentReactions document={document} open={!archived} />
           <Appear>
             {children.length > 0 && (
               <div className="motion-reflow [--collapse-gap:--spacing(4)]">

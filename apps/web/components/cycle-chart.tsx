@@ -24,6 +24,15 @@ const clearRing = cx(
   '[&_[role=slider]:focus-visible]:outline-solid [&_[role=slider]:focus-visible]:outline-accent-focus',
 );
 
+/**
+ * The plot takes the height its tile has over (on a dashboard that is as high as the highest of its row). Lurt gives it
+ * a fixed one, which stays the least; a line chart places everything by percentages, so it only stretches.
+ */
+const fills = cx(
+  'grow [&>:has([data-slot=chart-plot])]:grid [&>:has([data-slot=chart-plot])]:grow',
+  '[&_:has(>[data-slot=chart-plot])]:h-auto! [&_:has(>[data-slot=chart-plot])]:min-h-50',
+);
+
 type Props = {
   /** The days up to today, the first one the cycle's first. */
   days: readonly CycleDay[];
@@ -66,7 +75,7 @@ export function CycleChart({ days, startsOn, endsOn, today, pace = true }: Props
   });
 
   return (
-    <div className={cx('flex flex-col gap-2', clearRing)}>
+    <div className={cx('flex grow flex-col gap-2', clearRing)}>
       <p className="m-0 text-small text-text-secondary">
         {shortDate(latest.date, today)}: {latest.scope} in scope, {latest.started} started, {latest.completed} completed
       </p>
@@ -76,6 +85,7 @@ export function CycleChart({ days, startsOn, endsOn, today, pace = true }: Props
         data={data}
         series={paced ? [...SERIES, PACE] : SERIES}
         height={200}
+        className={fills}
         formatValue={count}
         // Nobody counts one and a half issues: the axis marks whole numbers only.
         formatTick={(value) => (Number.isInteger(value) ? String(value) : '')}

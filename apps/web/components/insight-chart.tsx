@@ -317,7 +317,10 @@ type Figure = { key: string; label: string; figure: string };
 
 const figureKey = (figure: Figure) => figure.key;
 
-/** The numbers above a chart, each in a tile of its own. The ones a measure doesn't have close and open. */
+/**
+ * The numbers above a chart, each in a tile of its own. The ones a measure doesn't have close and open. The four of a
+ * time stand in one line, or two and two where a tile is too narrow for that: never three and one.
+ */
 function Figures({ result }: { result: Pick<BarsResult, 'stats' | 'unit' | 'issues'> & { total?: number } }) {
   const { stats, unit, total, issues } = result;
   const figures = useMemo((): Figure[] => {
@@ -336,17 +339,24 @@ function Figures({ result }: { result: Pick<BarsResult, 'stats' | 'unit' | 'issu
   }, [stats, unit, total, issues]);
   const entries = useEverPresent(figures, figureKey);
   return (
-    <div className="-mr-2 -mb-2 flex flex-wrap">
-      {entries.map(({ key, item, present, added }) => (
-        <Presence key={key} present={present} appear={added}>
-          <div className="motion-item mr-2 pb-2 [--collapse-gap:--spacing(2)]">
-            <dl className={cx(insightPanel, 'm-0 flex w-32 flex-col gap-0.5 px-3 py-2 max-md:w-[calc(50vw-1.25rem)]')}>
-              <dt className="text-small text-text-tertiary">{item.label}</dt>
-              <dd className="m-0 text-section text-text-primary tabular-nums">{item.figure}</dd>
-            </dl>
-          </div>
-        </Presence>
-      ))}
+    <div className="@container">
+      <div className="-mr-2 -mb-2 flex flex-wrap">
+        {entries.map(({ key, item, present, added }) => (
+          <Presence key={key} present={present} appear={added}>
+            <div className="motion-item mr-2 pb-2 [--collapse-gap:--spacing(2)]">
+              <dl
+                className={cx(
+                  insightPanel,
+                  'm-0 flex w-[calc(50cqw-0.25rem)] flex-col gap-0.5 px-3 py-2 @min-[28rem]:w-[min(8rem,calc(25cqw-0.375rem))]',
+                )}
+              >
+                <dt className="text-small text-text-tertiary">{item.label}</dt>
+                <dd className="m-0 text-section text-text-primary tabular-nums">{item.figure}</dd>
+              </dl>
+            </div>
+          </Presence>
+        ))}
+      </div>
     </div>
   );
 }
@@ -431,7 +441,7 @@ function ChartBody({ result, workspace, slice, title, onShow }: Props & { onShow
         {result.issues === 0 || !first ? (
           <Nothing />
         ) : (
-          <div className={cx(insightPanel, 'flex-1 p-3')}>
+          <div className={cx(insightPanel, 'flex flex-1 flex-col p-3')}>
             <CycleChart
               days={result.days}
               startsOn={first.date}

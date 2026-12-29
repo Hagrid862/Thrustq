@@ -11,11 +11,12 @@ import { StoreProvider } from '../lib/store/hooks';
 import { ISSUE, issueStore } from '../lib/store/issue-fixture';
 import { ANA } from '../lib/store/sidebar-fixture';
 import { SyncEngineProvider, SyncIdentityProvider } from '../lib/sync/provider';
+import { commandTitles } from '../lib/testing/command-menu';
 import { setViewportWidth } from '../lib/testing/viewport';
 import { clearSelectionMemory } from '../lib/use-selection';
 import { WorkspaceCommands } from './command-menu-navigation';
 import { CommandMenuProvider } from './command-menu-provider';
-import { fakeEngine, optionTexts } from './issue-picker-testing';
+import { fakeEngine } from './issue-picker-testing';
 import { IssueView } from './issue-view';
 import { ProjectIssueList } from './project-issue-list';
 
@@ -54,7 +55,7 @@ const open = async (user: ReturnType<typeof userEvent.setup>) => {
   await screen.findByRole('dialog', { name: 'Command menu' });
   await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('combobox')));
 };
-const titles = () => optionTexts(screen.getByRole('listbox'));
+const titles = commandTitles;
 
 beforeEach(() => {
   setViewportWidth(1440);
@@ -75,7 +76,7 @@ describe('issue actions in the command menu, by context', () => {
     const { user, mutate } = setup('list');
     await user.keyboard('j');
     await open(user);
-    expect(titles()[0]).toBe('WEB-42Set status…');
+    expect(titles()[0]).toBe('WEB-42 Set status…');
     await user.keyboard('priority{Enter}high{Enter}');
     expect(mutate).toHaveBeenCalledWith('issue.set_priority', { issue_id: ISSUE, priority: 'high' });
     // Focus is back on the row it came from.
@@ -87,28 +88,28 @@ describe('issue actions in the command menu, by context', () => {
     await open(user);
     // The issue's actions come first, then what every page has.
     expect(titles().slice(0, 24)).toEqual([
-      'WEB-42Set status…',
-      'WEB-42Set priority…',
-      'WEB-42Assign to…',
-      'WEB-42Assign to me',
-      'WEB-42Add labels…',
-      'WEB-42Set due date…',
-      'WEB-42Move to project…',
-      'WEB-42Unsubscribe',
-      'WEB-42Remind me…',
-      'WEB-42Mark as blocked by…',
-      'WEB-42Mark as blocking…',
-      'WEB-42Relate to…',
-      'WEB-42Mark as duplicate of…',
-      'WEB-42Set parent…',
-      'WEB-42Duplicate issue',
-      'WEB-42Archive issue',
-      'WEB-42Delete issue…',
-      'WEB-42Copy issue ID',
-      'WEB-42Copy link',
-      'WEB-42Copy git branch name',
-      'WEB-42Copy as Markdown',
-      'WEB-42Copy prompt',
+      'WEB-42 Set status…',
+      'WEB-42 Set priority…',
+      'WEB-42 Assign to…',
+      'WEB-42 Assign to me',
+      'WEB-42 Add labels…',
+      'WEB-42 Set due date…',
+      'WEB-42 Move to project…',
+      'WEB-42 Unsubscribe',
+      'WEB-42 Remind me…',
+      'WEB-42 Mark as blocked by…',
+      'WEB-42 Mark as blocking…',
+      'WEB-42 Relate to…',
+      'WEB-42 Mark as duplicate of…',
+      'WEB-42 Set parent…',
+      'WEB-42 Duplicate issue',
+      'WEB-42 Archive issue',
+      'WEB-42 Delete issue…',
+      'WEB-42 Copy issue ID',
+      'WEB-42 Copy link',
+      'WEB-42 Copy git branch name',
+      'WEB-42 Copy as Markdown',
+      'WEB-42 Copy prompt',
       'Comment',
       'Create issue',
     ]);

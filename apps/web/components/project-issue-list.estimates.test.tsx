@@ -7,6 +7,7 @@ import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { resetAnnouncements } from '../lib/announce';
 import { rows, useFreshIndexedDb, WEB } from '../lib/local-db/testing';
+import { rowText } from '../lib/testing/command-menu';
 import { setViewportWidth } from '../lib/testing/viewport';
 import { clearToasts } from '../lib/toast';
 import { clearSelectionMemory } from '../lib/use-selection';
@@ -47,10 +48,7 @@ async function menu(user: User, typed: string) {
   if (typed) await user.keyboard(typed);
 }
 
-const options = () =>
-  within(screen.getByRole('listbox'))
-    .getAllByRole('option')
-    .map((option) => option.textContent ?? '');
+const options = () => within(screen.getByRole('listbox')).getAllByRole('option').map(rowText);
 
 const estimate = (store: Awaited<ReturnType<typeof open>>['store'], n: number) =>
   store.row('issue', issueId(n))?.estimate;

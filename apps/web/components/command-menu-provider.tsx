@@ -97,6 +97,15 @@ export function useRegisterCommands(source: CommandSource | null) {
 }
 
 /**
+ * Keeps what has focus as the place to give it back to. Focus inside a menu (open, or fading out when it is opened
+ * again) is not such a place: the one noted before stays.
+ */
+function noteOrigin(origin: { current: Element | null }) {
+  const active = document.activeElement;
+  if (!active?.closest('[data-command-menu]')) origin.current = active;
+}
+
+/**
  * The command menu of the workspace (F12, #193): `⌘K` opens it from anywhere, also while typing, and closes it again.
  * It shows what screens registered with `useRegisterCommands`. The menu is mounted anew for every opening, so it starts
  * at the first level with an empty query.
@@ -106,17 +115,21 @@ export function CommandMenuProvider({ children }: { children: ReactNode }) {
   const searchStep = useRef<CommandStep | null>(null);
   const [session, setSession] = useState<{ id: number; open: boolean; step?: CommandStep }>({ id: 0, open: false });
 
-  const open = useCallback(
-    (options?: OpenOptions) =>
-      setSession((current) => (current.open ? current : { id: current.id + 1, open: true, step: options?.step })),
-    [],
-  );
+  const origin = useRef<Element | null>(null);
+
+  const open = useCallback((options?: OpenOptions) => {
+    noteOrigin(origin);
+    setSession((current) => (current.open ? current : { id: current.id + 1, open: true, step: options?.step }));
+  }, []);
   const close = useCallback(() => setSession((current) => ({ ...current, open: false })), []);
 
   // `⌘K` again closes the menu: it is the one shortcut that works over the menu itself.
   useShortcut(
     'command-menu',
-    () => setSession((current) => (current.open ? { ...current, open: false } : { id: current.id + 1, open: true })),
+    () => {
+      noteOrigin(origin);
+      setSession((current) => (current.open ? { ...current, open: false } : { id: current.id + 1, open: true }));
+    },
     {
       inOverlay: (overlay) => overlay.hasAttribute('data-command-menu'),
     },
@@ -132,6 +145,7 @@ export function CommandMenuProvider({ children }: { children: ReactNode }) {
           key={session.id}
           registry={registry}
           initialStep={session.step}
+          origin={origin}
           open={session.open}
           onOpenChange={(next) => (next ? open() : close())}
         />

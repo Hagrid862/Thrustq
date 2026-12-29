@@ -10,9 +10,10 @@ import { ISSUE } from '../lib/store/issue-fixture';
 import { ANA } from '../lib/store/sidebar-fixture';
 import type { Store } from '../lib/store/store';
 import { SyncEngineProvider, SyncIdentityProvider } from '../lib/sync/provider';
+import { commandTitles } from '../lib/testing/command-menu';
 import { CommandMenuProvider } from './command-menu-provider';
 import { IssueCommands } from './issue-commands';
-import { fakeEngine, optionTexts } from './issue-picker-testing';
+import { fakeEngine } from './issue-picker-testing';
 
 // The "⋯" menu and `⌘K` can leave the page (deleting and duplicating an issue), so they ask for the router.
 vi.mock('next/navigation', async (importOriginal) => ({
@@ -44,7 +45,7 @@ const open = async (user: ReturnType<typeof userEvent.setup>) => {
   await screen.findByRole('dialog', { name: 'Command menu' });
   await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('combobox')));
 };
-const titles = () => optionTexts(screen.getByRole('listbox'));
+const titles = commandTitles;
 
 describe('IssueCommands: cycles', () => {
   beforeEach(() => {
@@ -60,8 +61,8 @@ describe('IssueCommands: cycles', () => {
   it('lists "Add to cycle…" for an issue in no cycle, and no "Remove from cycle"', async () => {
     const { user } = setup();
     await open(user);
-    expect(titles()).toContain('WEB-42Add to cycle…');
-    expect(titles()).not.toContain('WEB-42Remove from cycle');
+    expect(titles()).toContain('WEB-42 Add to cycle…');
+    expect(titles()).not.toContain('WEB-42 Remove from cycle');
   });
 
   it('adds the issue to a cycle through a step of the cycles it is not in, from the keyboard', async () => {
@@ -82,7 +83,7 @@ describe('IssueCommands: cycles', () => {
   it('lists "Remove from cycle" for an issue in a cycle, and leaves that cycle out of "Add to cycle…"', async () => {
     const { user, mutate } = setup(cycleStore({ cycle_id: CURRENT_CYCLE }));
     await open(user);
-    expect(titles()).toContain('WEB-42Remove from cycle');
+    expect(titles()).toContain('WEB-42 Remove from cycle');
     await user.keyboard('remove from{Enter}');
     expect(mutate).toHaveBeenCalledWith('issue.set_cycle', { issue_id: ISSUE, cycle_id: null });
     expect(getAnnouncements().map((entry) => entry.text)).toContain('Removed from cycle');
@@ -106,6 +107,6 @@ describe('IssueCommands: cycles', () => {
     const off = { team: cycleRows.team.map((team) => ({ ...team, cycles_enabled: false })) };
     const { user } = setup(cycleStore({ cycle_id: CURRENT_CYCLE }, off));
     await open(user);
-    expect(titles().filter((title) => /cycle/i.test(title))).toEqual(['WEB-42Remove from cycle']);
+    expect(titles().filter((title) => /cycle/i.test(title))).toEqual(['WEB-42 Remove from cycle']);
   });
 });

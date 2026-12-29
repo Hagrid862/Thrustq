@@ -99,6 +99,19 @@ The Inbox, Projects, Teams, Members, the Archive and the Trash are drawn like th
 | Projects on a phone | No table: a row per project with two lines, and the sort is a menu of the header. |
 | Motion | `lib/list/use-list-motion`: a row that comes fades in, one that goes fades out where it was, and the others slide to their places. It also covers the windowed Inbox, where `motion-fold` can't. |
 
+## Command menu
+
+The menu (`⌘K`) is Lurt's `CommandPalette` (`apps/web/components/command-menu.tsx`). What it lists, in which order and in which steps is the app's (`apps/web/lib/command-menu/`); the library draws it. It replaces the `command menu` frame for size and layout; what [components.md](components.md) and [accessibility.md](accessibility.md#menus-and-command-menu) say about contents and keys holds, `Home` and `End` added.
+
+| Part | Now |
+| --- | --- |
+| Panel | The library's, near the top of the window, but 640 wide (the library's is 440), so that the titles of issues fit on a line. No footer on phones. |
+| Rows | Icon, title, then the second line under it: the description, or why the command is unavailable. A title longer than the panel wraps and is not cut. The highlighted row shows `↵` in place of its shortcut. |
+| Reference | An issue's ID, or "3 issues", is the start of the title: a row has no slot of its own for it. |
+| Phones | A bottom sheet under 640 px. Its button says "Close", not "esc". |
+| Nothing typed | A step that searches (`/`) shows the field alone, not "No results". |
+| Focus | Back to what had it when the menu opened. If that is gone (a row left behind by "Go to Inbox"), it stays on the page: the library's own return, which would pick another control, is off. |
+
 ## Kept as it was
 
 The Markdown renderer, the editor, the board's drag and windowing, the timeline and the list's windowing are the app's own. They take the theme, not Lurt's components.

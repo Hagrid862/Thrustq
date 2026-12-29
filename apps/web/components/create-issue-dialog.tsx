@@ -102,6 +102,7 @@ import { projectSections } from './project-sections';
 import { RefusedChangeLine } from './refused-change';
 import { StatusIcon, statusNames } from './status-icon';
 import { statusPicker } from './status-picker';
+import { TextInput } from './text-input';
 import { Toggle } from './toggle';
 
 type Props = {
@@ -518,18 +519,17 @@ export function CreateIssueDialog({ open, onOpenChange, initial, restored, onOpe
               <label htmlFor={titleId} className="sr-only">
                 Issue title
               </label>
-              <input
+              <TextInput
                 id={titleId}
                 ref={titleRef}
                 value={draft.title}
                 onChange={(event) => set({ title: event.target.value })}
                 onKeyDown={onTitleKeyDown}
                 // The dialog opens on this field (F6 step 1); `initialFocus` alone lands a frame late.
-                // biome-ignore lint/a11y/noAutofocus: the person asked for this dialog, which is made for the title.
                 autoFocus
+                size="lg"
                 placeholder="Issue title"
                 autoComplete="off"
-                className="h-5 w-full bg-transparent text-header-title text-text-primary outline-none placeholder:text-text-tertiary"
               />
               {/* A long text scrolls in its field, which leaves the chips and the actions room in a low window too. */}
               <Fold className="pt-2 max-md:[&_textarea]:max-h-[min(40dvh,100dvh-316px)] md:[&_textarea]:max-h-[min(40dvh,82dvh-228px)]">
@@ -817,7 +817,7 @@ export function CreateIssueDialog({ open, onOpenChange, initial, restored, onOpe
                       <Toggle
                         label="Create more"
                         checked={createMore}
-                        onChange={(event) => setCreateMore(event.target.checked)}
+                        onCheckedChange={setCreateMore}
                         className="mr-1"
                       />
                     )}

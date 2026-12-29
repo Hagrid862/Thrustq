@@ -1,8 +1,9 @@
 'use client';
 
-import { IconAdjustmentsHorizontal, IconChevronDown } from '@tabler/icons-react';
+import { Toggle as LurtToggle } from '@lurtia/lurt';
+import { IconAdjustmentsHorizontal } from '@tabler/icons-react';
 import { DISPLAY_ORDERINGS, DISPLAY_PROPERTIES, type DisplayOptions, type DisplayProperty } from '@thrustq/shared';
-import { useMemo, useState } from 'react';
+import { useId, useMemo, useState } from 'react';
 import type { CommandSource } from '../lib/command-menu/commands';
 import { cx } from '../lib/cx';
 import {
@@ -24,12 +25,11 @@ import { useNoBoard } from '../lib/use-phone';
 import { Appear } from './appear';
 import { Button } from './button';
 import { useRegisterCommands } from './command-menu-provider';
-import { Icon } from './icon';
+import { DropdownSelect } from './dropdown-select';
 import { Popover } from './popover';
 import { layoutOptions } from './project-header';
 import { SegmentedControl } from './segmented-control';
 import { headerLabel } from './shell-header';
-import { textControlEdge } from './text-input';
 import { Toggle } from './toggle';
 
 type Props = {
@@ -53,28 +53,21 @@ function Choice<Value extends string>({
   options: readonly (readonly [Value, string])[];
   onChange: (value: Value) => void;
 }) {
+  const labelId = useId();
   return (
-    <label className="flex items-center justify-between gap-3">
-      <span className="text-small text-text-secondary">{label}</span>
-      <span className="relative flex">
-        <select
-          value={value}
-          onChange={(event) => onChange(event.target.value as Value)}
-          className={cx('h-button w-40 cursor-pointer appearance-none rounded-control pr-8 pl-3', textControlEdge)}
-        >
-          {options.map(([option, name]) => (
-            <option key={option} value={option}>
-              {name}
-            </option>
-          ))}
-        </select>
-        <Icon
-          as={IconChevronDown}
-          size={14}
-          className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-text-tertiary"
-        />
+    <div className="flex items-center justify-between gap-3">
+      <span id={labelId} className="text-small text-text-secondary">
+        {label}
       </span>
-    </label>
+      <DropdownSelect
+        size="sm"
+        aria-labelledby={labelId}
+        value={value}
+        onValueChange={(next) => onChange(next as Value)}
+        options={options.map(([option, name]) => ({ value: option, label: name }))}
+        className="w-40 shrink-0"
+      />
+    </div>
   );
 }
 
@@ -102,21 +95,16 @@ function Properties({ display, kind, layout }: Props) {
       <legend className="mb-2 p-0 text-small text-text-secondary">Properties</legend>
       <div className="flex flex-wrap gap-1.5">
         {DISPLAY_PROPERTIES.filter((property) => property !== 'estimate' || estimates).map((property) => (
-          <button
+          <LurtToggle
             key={property}
-            type="button"
-            aria-pressed={visible[property]}
-            onClick={() => toggle(property)}
-            className={cx(
-              'touch-target h-6 rounded-control border px-2.5 text-small outline-none motion-state',
-              'focus-visible:outline-2 focus-visible:outline-accent-focus focus-visible:outline-solid',
-              visible[property]
-                ? 'border-border-strong bg-surface-selected text-text-primary'
-                : 'border-border-default text-text-tertiary hover:bg-surface-hover',
-            )}
+            variant="outline"
+            size="xs"
+            pressed={visible[property]}
+            onPressedChange={() => toggle(property)}
+            className="touch-target"
           >
             {PROPERTY_NAMES[property]}
-          </button>
+          </LurtToggle>
         ))}
       </div>
     </fieldset>
@@ -171,13 +159,13 @@ function DisplayPanel({ display, kind, layout, onLayoutChange }: Props) {
       <Toggle
         label="Show completed"
         checked={options.show_completed}
-        onChange={(event) => update({ show_completed: event.target.checked })}
+        onCheckedChange={(show_completed) => update({ show_completed })}
       />
       {grouping !== 'none' && (
         <Toggle
           label={layout === 'board' ? 'Show empty columns' : 'Show empty groups'}
           checked={showsEmptyGroups(options, grouping)}
-          onChange={(event) => update({ show_empty_groups: event.target.checked })}
+          onCheckedChange={(show_empty_groups) => update({ show_empty_groups })}
         />
       )}
       {/* One box, so the button folds in below the properties without the panel's gap jumping in first. */}

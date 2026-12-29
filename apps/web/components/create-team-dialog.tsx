@@ -1,10 +1,8 @@
 'use client';
 
 import { Dialog } from '@base-ui/react/dialog';
-import { IconChevronDown } from '@tabler/icons-react';
 import type { TeamAccess } from '@thrustq/shared';
 import { type FormEvent, type RefObject, useEffect, useId, useRef, useState } from 'react';
-import { cx } from '../lib/cx';
 import { selectVisibleTeams, usePrefixHolder, useQuery } from '../lib/store';
 import { useConnectionGuard, useSyncEngine, useSyncIdentity } from '../lib/sync/provider';
 import { useNeedsConnectionText } from '../lib/sync/use-needs-connection-text';
@@ -20,12 +18,11 @@ import {
 import { useKeptForm } from '../lib/use-kept-form';
 import { Fold } from './appear';
 import { Button } from './button';
+import { DropdownSelect } from './dropdown-select';
 import { Field } from './field';
-import { Icon } from './icon';
 import { formDialog, scrimClass } from './overlay';
-import { Picker } from './picker';
 import { SegmentedControl } from './segmented-control';
-import { TextInput, textControlEdge } from './text-input';
+import { TextInput } from './text-input';
 
 type Props = {
   open: boolean;
@@ -326,33 +323,20 @@ function CreateTeamForm({
         {parents.length > 0 && (
           <div className="flex flex-col gap-1.5">
             <span className="text-small-medium text-text-secondary">Parent team</span>
-            <Picker
-              label="Parent team"
-              placeholder="Find a team…"
-              items={[
+            <DropdownSelect
+              aria-label="Parent team"
+              value={parent?.id ?? NO_PARENT}
+              onValueChange={(value) => {
+                setParentId(value === NO_PARENT ? null : value);
+                setErrors({});
+              }}
+              options={[
                 { value: NO_PARENT, label: 'No parent team' },
                 ...parents.map((team) => ({ value: team.id, label: team.name })),
               ]}
-              value={parent?.id ?? NO_PARENT}
-              onValueChange={(value) => {
-                if (value !== null) setParentId(value === NO_PARENT ? null : value);
-                setErrors({});
-              }}
+              searchable
+              searchPlaceholder="Find a team…"
               disabled={pending}
-              trigger={
-                // Drawn as the fields above it, since it holds one value of the form.
-                <button
-                  type="button"
-                  aria-label={`Parent team: ${parent?.name ?? 'No parent team'}`}
-                  className={cx(
-                    'flex h-input w-full min-w-0 cursor-pointer items-center gap-2 rounded-control px-4 max-md:h-11',
-                    textControlEdge,
-                  )}
-                >
-                  <span className="min-w-0 flex-1 truncate text-left">{parent?.name ?? 'No parent team'}</span>
-                  <Icon as={IconChevronDown} className="shrink-0 text-text-tertiary" />
-                </button>
-              }
             />
           </div>
         )}

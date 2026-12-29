@@ -1,6 +1,6 @@
 'use client';
 
-import { IconCalendar, IconFlag, IconRefresh, IconTriangle, IconUser } from '@tabler/icons-react';
+import { IconFlag, IconRefresh, IconTriangle, IconUser, IconX } from '@tabler/icons-react';
 import { cycleLabel, dateSchema, type SyncRow } from '@thrustq/shared';
 import Link from 'next/link';
 import { type ComponentPropsWithRef, Fragment, type ReactNode, useEffect, useRef, useState } from 'react';
@@ -21,8 +21,10 @@ import { Appear } from './appear';
 import { AssigneePicker } from './assignee-picker';
 import { Avatar } from './avatar';
 import { CyclePicker, useCycleChoices } from './cycle-picker';
+import { DateInput, fromDay, toDay } from './date-input';
 import { EstimatePicker } from './estimate-picker';
 import { Icon } from './icon';
+import { IconButton } from './icon-button';
 import type { IssuePickerProps } from './issue-picker';
 import { IssueStatusIcon } from './issue-status-icon';
 import { LabelChip } from './label-chip';
@@ -359,76 +361,76 @@ function ProjectRow({ projectId, workspace }: { projectId: string; workspace: st
 }
 
 /**
- * The due date, the browser's date input: the picker isn't drawn (components.md, "Issue view gaps"). A date is sent at
- * once (`issue.set_due_date`, works offline); clearing the field sends `null`. A browser fires a change for each digit
- * typed into the year (`0002`, `0020`, `0202`, `2027`), so the field keeps what is typed and sends only a date whose
- * year has four digits (the date schema decides; a fifth digit is not sent either).
+ * The due date: a `DateInput`, typed or picked from a calendar. A date is sent at once (`issue.set_due_date`, works
+ * offline); emptying the field, or "Clear due date" where typing is awkward (a phone), sends `null`.
  */
 function DueDate({ issueId, value }: { issueId: string; value: string | null }) {
   const { canEdit, mutate } = useIssueEditing(issueId);
-  const [draft, setDraft] = useState(value ?? '');
-  const [editing, setEditing] = useState(false);
+  const [open, setOpen] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   // Where the focus came from: `Esc` gives it back, as closing a picker does, so the issue's keys work again.
   const cameFrom = useRef<EventTarget | null>(null);
   const dueKeys = useAriaKeyShortcuts('issue.set-due-date');
-  // `⇧D` goes to the field and opens the browser's calendar (#775).
+  // `⇧D` goes to the field and opens its calendar (#775).
   useShortcut(
     'issue.set-due-date',
     () => {
+      cameFrom.current = document.activeElement;
       input.current?.focus();
-      try {
-        input.current?.showPicker();
-      } catch {
-        // Not every browser opens it from a key: the field has the focus, to type in.
-      }
+      setOpen(true);
     },
     { enabled: canEdit },
   );
 
-  // Not typing: follow the stored date (a pull, a rollback).
-  useEffect(() => {
-    if (!editing) setDraft(value ?? '');
-  }, [value, editing]);
-
-  const change = (next: string) => {
-    setDraft(next);
-    if (next !== '' && !(Number(next.slice(0, 4)) >= 1000 && dateSchema.safeParse(next).success)) return;
-    if ((next || null) === value) return;
-    void mutate('issue.set_due_date', { issue_id: issueId, due_date: next || null });
+  const change = (day: Date | null) => {
+    const next = day ? fromDay(day) : null;
+    // The column holds a year of four digits.
+    if (next !== null && !(Number(next.slice(0, 4)) >= 1000 && dateSchema.safeParse(next).success)) return;
+    if (next === value) return;
+    void mutate('issue.set_due_date', { issue_id: issueId, due_date: next });
   };
 
   return (
     <Row name="Due date">
-      <span className="group/due flex items-center gap-2 rounded-md px-2 motion-state focus-within:bg-surface-pressed hover:bg-surface-pressed">
-        <Icon as={IconCalendar} className="shrink-0 text-text-secondary" />
-        <input
+      <span className="flex min-w-0 flex-1 items-center">
+        <DateInput
           ref={input}
-          type="date"
+          size="sm"
           aria-label="Due date"
           aria-keyshortcuts={dueKeys}
-          value={draft}
+          placeholder="No due date"
+          value={toDay(value)}
           disabled={!canEdit}
-          onFocus={(event) => {
-            cameFrom.current = event.relatedTarget;
-            setEditing(true);
-          }}
-          onBlur={() => setEditing(false)}
+          open={open}
+          onOpenChange={setOpen}
+          onValueChange={change}
           onKeyDown={(event) => {
-            if (event.key !== 'Escape') return;
+            // With the calendar open, `Esc` is the field's own: it closes the calendar.
+            if (event.key !== 'Escape' || event.currentTarget.getAttribute('aria-expanded') === 'true') return;
             event.preventDefault();
             event.stopPropagation();
             event.currentTarget.blur();
             if (cameFrom.current instanceof HTMLElement) cameFrom.current.focus();
           }}
-          onChange={(event) => change(event.currentTarget.value)}
-          className={cx(
-            'h-menu-item min-w-0 flex-1 rounded-md bg-transparent text-body -outline-offset-2 disabled:text-text-disabled max-md:h-11',
-            // The browser's own button to its calendar, beside our icon: there once the field is pointed at or in.
-            '[&::-webkit-calendar-picker-indicator]:opacity-0 group-focus-within/due:[&::-webkit-calendar-picker-indicator]:opacity-100 group-hover/due:[&::-webkit-calendar-picker-indicator]:opacity-100 pointer-coarse:[&::-webkit-calendar-picker-indicator]:opacity-100',
-            draft ? 'text-text-primary' : 'text-text-tertiary',
-          )}
+          className="min-w-0 flex-1"
         />
+        <Appear>
+          {value !== null && canEdit && (
+            <span className="motion-item">
+              <span className="pl-1">
+                <IconButton
+                  icon={IconX}
+                  size="small"
+                  label="Clear due date"
+                  onClick={() => {
+                    change(null);
+                    input.current?.focus();
+                  }}
+                />
+              </span>
+            </span>
+          )}
+        </Appear>
       </span>
     </Row>
   );

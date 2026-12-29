@@ -21,6 +21,7 @@ import { FoldList } from './fold-list';
 import { BlockHeader, blockRowClass } from './issue-block';
 import { useParentSteps } from './issue-parent-commands';
 import { IssueStatusIcon } from './issue-status-icon';
+import { TextInput } from './text-input';
 
 type Props = {
   issue: Pick<SyncRow<'issue'>, 'id' | 'project_id' | 'parent_id'>;
@@ -240,15 +241,10 @@ function AddSubIssue({
   };
 
   return (
-    <div
-      className={cx(
-        blockRowClass,
-        'focus-within:outline-2 focus-within:-outline-offset-2 focus-within:outline-accent-focus',
-      )}
-    >
-      <input
-        // biome-ignore lint/a11y/noAutofocus: the person pressed "Add sub-issue" to type here.
+    <div className="flex items-center py-0.5">
+      <TextInput
         autoFocus
+        size="sm"
         aria-label="Sub-issue title"
         placeholder="Sub-issue title"
         autoComplete="off"
@@ -257,7 +253,7 @@ function AddSubIssue({
         onKeyDown={onKeyDown}
         // Leaving the field empty is leaving the form; text that was typed stays until `Esc`.
         onBlur={() => title.trim() === '' && close(false)}
-        className="min-w-0 flex-1 bg-transparent text-body text-text-primary outline-none placeholder:text-text-tertiary"
+        className="min-w-0 flex-1"
       />
     </div>
   );

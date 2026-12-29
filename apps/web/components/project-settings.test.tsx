@@ -195,7 +195,7 @@ describe('ProjectSettings', () => {
           .getAllByRole('checkbox')
           .map((box) => box.getAttribute('aria-label') ?? box.closest('label')?.textContent),
       ).toEqual(['Ben', 'Cal']);
-      for (const box of within(dialog).getAllByRole('checkbox')) expect((box as HTMLInputElement).checked).toBe(false);
+      for (const box of within(dialog).getAllByRole('checkbox')) expect(isChecked(box)).toBe(false);
       expect(within(dialog).getByText('Nobody picked: only owners will see the project.')).toBeDefined();
       // The toggle did not change anything yet.
       expect(mutate).not.toHaveBeenCalled();
@@ -235,7 +235,7 @@ describe('ProjectSettings', () => {
       await screen.findByRole('dialog', { name: 'Make Website private?' });
       await user.click(screen.getByRole('button', { name: 'Back' }));
       const again = await screen.findByRole('dialog', { name: 'Make Website private' });
-      expect(within(again).getByRole('checkbox', { name: 'Ben' })).toHaveProperty('checked', true);
+      expect(isChecked(within(again).getByRole('checkbox', { name: 'Ben' }))).toBe(true);
     });
 
     it('does not make it private before the numbers are in, nor when they could not be loaded', async () => {

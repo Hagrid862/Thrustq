@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { resetAnnouncements } from '../lib/announce';
@@ -7,6 +7,7 @@ import { resetCollapsedForTests } from '../lib/filters/panel-sections';
 import { id, rows, TEAM } from '../lib/local-db/testing';
 import { KEYS, LOGIN, listStore } from '../lib/store/list-fixture';
 import { BEN } from '../lib/store/sidebar-fixture';
+import { chooseOption, typeDay } from '../lib/testing/fields';
 import { setViewportWidth } from '../lib/testing/viewport';
 import { fakeEngine, ListProviders, pulled } from './list-view-testing';
 import { TeamView } from './team-view';
@@ -38,9 +39,7 @@ const titles = (...wanted: string[]) =>
   expect(rowTitles().map((text) => wanted.find((title) => text.includes(title)) ?? text)).toEqual(wanted);
 /** Ticks `value` in the values popover of one condition. */
 async function choose(user: ReturnType<typeof userEvent.setup>, field: RegExp, value: string) {
-  await user.click(within(dialog()).getByRole('button', { name: field }));
-  const popover = await screen.findByRole('dialog', { name: / values$/ });
-  await user.click(within(popover).getByRole('checkbox', { name: value }));
+  await chooseOption(user, within(dialog()).getByRole('combobox', { name: field }), value);
   await user.keyboard('{Escape}');
 }
 
@@ -60,9 +59,11 @@ describe('the filter groups dialog', () => {
     await screen.findByRole('dialog', { name: 'Filter groups' }); // The dialog's code is loaded on first use.
     await choose(user, /^Status values/, 'In Progress');
     await user.click(within(dialog()).getByRole('button', { name: 'Add condition' }));
-    fireEvent.change(within(dialog()).getByRole('combobox', { name: 'Group 1, condition 2: field' }), {
-      target: { value: 'relation' },
-    });
+    await chooseOption(
+      user,
+      within(dialog()).getByRole('combobox', { name: 'Group 1, condition 2: field' }),
+      'Relation',
+    );
     await choose(user, /^Relation values/, 'Blocking');
     await user.click(within(dialog()).getByRole('button', { name: 'Apply' }));
 
@@ -76,25 +77,24 @@ describe('the filter groups dialog', () => {
     expect(rowTitles().length).toBeGreaterThan(2);
   });
 
-  it('keeps the text typed for “Contains” when its popover is closed without Enter', async () => {
+  it('keeps the text typed for “Contains” when the field is left without Enter', async () => {
     const user = open();
     await user.click(toggle());
     await user.click(within(panel()).getByRole('button', { name: 'Add filter group' }));
     await screen.findByRole('dialog', { name: 'Filter groups' });
-    fireEvent.change(within(dialog()).getByRole('combobox', { name: 'Group 1, condition 1: field' }), {
-      target: { value: 'content' },
-    });
-    const type = async (text: string) => {
-      await user.click(within(dialog()).getByRole('button', { name: / values:/ }));
-      await user.type(await screen.findByRole('textbox', { name: 'Title or description contains' }), text);
-    };
+    await chooseOption(
+      user,
+      within(dialog()).getByRole('combobox', { name: 'Group 1, condition 1: field' }),
+      'Content',
+    );
+    const type = (text: string) =>
+      user.type(within(dialog()).getByRole('textbox', { name: 'Title or description contains' }), text);
     await type('rotate');
-    await user.keyboard('{Escape}');
-    expect(within(dialog()).getByRole('button', { name: / values: rotate$/ })).toBeTruthy();
-    // Straight to “Apply”, with the popover still open.
+    await user.tab();
+    expect(within(dialog()).getByRole('button', { name: 'Remove rotate' })).toBeTruthy();
+    // Straight to “Apply”, with the text still in the field.
     await type('login');
-    // (The open popover hides the rest from the accessibility tree; a pointer still reaches it.)
-    await user.click(screen.getByRole('button', { name: 'Apply', hidden: true }));
+    await user.click(within(dialog()).getByRole('button', { name: 'Apply' }));
     expect(new URLSearchParams(window.location.search).get('g')).toContain('["rotate","login"]');
   });
 
@@ -109,8 +109,8 @@ describe('the filter groups dialog', () => {
     await user.click(toggle());
     await user.click(within(panel()).getByRole('button', { name: 'Edit filter groups (1)' }));
     await screen.findByRole('dialog', { name: 'Filter groups' });
-    expect(within(dialog()).getByRole('button', { name: 'Relation values: Blocked' })).toBeTruthy();
-    expect(within(dialog()).getByRole('button', { name: 'Status values: In Progress' })).toBeTruthy();
+    expect(within(dialog()).getByRole('combobox', { name: 'Relation values' }).textContent).toContain('Blocked');
+    expect(within(dialog()).getByRole('combobox', { name: 'Status values' }).textContent).toContain('In Progress');
     await user.click(within(dialog()).getByRole('button', { name: 'Remove group 1' }));
     await user.click(within(dialog()).getByRole('button', { name: 'Cancel' }));
     titles('Fix the login');
@@ -133,13 +133,13 @@ describe('the filter groups dialog', () => {
     const user = open();
     await user.click(toggle());
     await user.click(within(panel()).getByRole('button', { name: 'Created' }));
-    fireEvent.change(within(panel()).getByLabelText('Created from'), { target: { value: '2999-01-01' } });
+    await typeDay(user, within(panel()).getByRole('combobox', { name: 'Created from' }), 'January 1, 2999');
     expect(rowTitles()).toEqual([]);
     expect(new URLSearchParams(window.location.search).get('f')).toBe('created:in:2999-01-01..');
-    fireEvent.change(within(panel()).getByLabelText('Created to'), { target: { value: '2000-01-01' } });
+    await typeDay(user, within(panel()).getByRole('combobox', { name: 'Created to' }), 'January 1, 2000');
     expect(within(panel()).getByText('“To” is before “From”.')).toBeTruthy();
     expect(new URLSearchParams(window.location.search).get('f')).toBe('created:in:2999-01-01..');
-    fireEvent.change(within(panel()).getByLabelText('Created from'), { target: { value: '' } });
+    await typeDay(user, within(panel()).getByRole('combobox', { name: 'Created from' }), '');
     expect(new URLSearchParams(window.location.search).get('f')).toBe('created:in:..2000-01-01');
   });
 });

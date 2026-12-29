@@ -35,10 +35,10 @@ import { foldAway } from '../lib/writing-motion';
 import { Appear } from './appear';
 import { Button } from './button';
 import { Delayed, useDelay } from './delayed';
+import { DropdownSelect, NONE } from './dropdown-select';
 import { Field } from './field';
 import { MentionMarkdown } from './mention-markdown';
 import { formDialog, scrimClass } from './overlay';
-import { Select } from './select';
 
 /** A dialog closes with its motion first and is taken away after: `close` starts it, the frame's `onClosed` ends it. */
 export function useDialogExit() {
@@ -173,29 +173,29 @@ export function MoveDocumentDialog({ document, onClose }: { document: SyncRow<'d
   return (
     <Frame title="Move document" open={open} onClose={close} onClosed={onClose}>
       <Field label="Place">
-        <Select
+        <DropdownSelect
           value={place}
-          onChange={(event) => {
-            setPlace(event.target.value);
+          onValueChange={(next) => {
+            setPlace(next);
             setParent('');
           }}
-        >
-          {places.map((option) => (
-            <option key={option.key} value={option.key}>
-              {option.name}
-            </option>
-          ))}
-        </Select>
+          options={places.map((option) => ({ value: option.key, label: option.name }))}
+          searchable={places.length > 10}
+        />
       </Field>
       <Field label="Under">
-        <Select value={parent} onChange={(event) => setParent(event.target.value)}>
-          <option value="">Nothing: at the top</option>
-          {parents.map((node) => (
-            <option key={node.document.id} value={node.document.id}>
-              {`${'— '.repeat(node.depth)}${node.document.title}`}
-            </option>
-          ))}
-        </Select>
+        <DropdownSelect
+          value={parent || NONE}
+          onValueChange={(next) => setParent(next === NONE ? '' : next)}
+          options={[
+            { value: NONE, label: 'Nothing: at the top' },
+            ...parents.map((node) => ({
+              value: node.document.id,
+              label: `${'— '.repeat(node.depth)}${node.document.title}`,
+            })),
+          ]}
+          searchable={parents.length > 10}
+        />
       </Field>
       <p className="m-0 text-small text-text-tertiary">
         {online ? 'Everything under the document moves with it.' : needsConnection}

@@ -41,7 +41,7 @@ function Choice({ action, label, description }: (typeof CHOICES)[number]) {
       label={label}
       description={description}
       checked={checked}
-      onChange={(event) => setBranchCopyDoes(action, event.currentTarget.checked)}
+      onCheckedChange={(next) => setBranchCopyDoes(action, next)}
     />
   );
 }

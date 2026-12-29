@@ -5,7 +5,7 @@ import { createWorkspace, createWorkspaceMessage, namePreview } from '../lib/wor
 import { Button } from './button';
 import { Field } from './field';
 import { FormMessage } from './form-message';
-import { authFieldClass, TextInput } from './text-input';
+import { TextInput } from './text-input';
 
 type Props = {
   /** Created: open `to`, the first-run list of the Triage project. */
@@ -82,7 +82,7 @@ export function WorkspaceCreateForm({ onCreated, onInviteOnly, create = createWo
           }}
           readOnly={pending}
           autoFocus
-          className={authFieldClass}
+          size="lg"
         />
       </Field>
       <Button type="submit" variant="primary" size="large" aria-disabled={pending} className="w-full">

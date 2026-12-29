@@ -15,6 +15,7 @@ import type { Store } from '../lib/store/store';
 import { rememberWorkspaces } from '../lib/sync/identity-hint';
 import { SyncEngineProvider, SyncIdentityProvider } from '../lib/sync/provider';
 import type { SyncStatus } from '../lib/sync/status';
+import { isChecked } from '../lib/testing/checked';
 import { description } from '../lib/testing/description';
 import { setViewportWidth } from '../lib/testing/viewport';
 import { AppShell } from './app-shell';
@@ -736,10 +737,10 @@ describe('Sidebar', () => {
       await user.click(screen.getByRole('menuitem', { name: 'Keyboard shortcuts' }));
       const box = await screen.findByRole('dialog', { name: 'Keyboard shortcuts' });
       const toggle = within(box).getByRole('switch', { name: /Single-key shortcuts/ }) as HTMLInputElement;
-      expect(toggle.checked).toBe(true);
+      expect(isChecked(toggle)).toBe(true);
 
       await user.click(toggle);
-      expect(toggle.checked).toBe(false);
+      expect(isChecked(toggle)).toBe(false);
       expect(window.localStorage.getItem('thrustq-single-key-shortcuts')).toBe('off');
       await user.click(within(box).getByRole('button', { name: 'Done' }));
       await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
@@ -998,7 +999,7 @@ describe('Sidebar, create project', () => {
     button.focus();
     await user.keyboard('{Enter}');
     const dialog = await screen.findByRole('dialog', { name: 'Create project' });
-    expect(within(dialog).getByRole('combobox', { name: 'Team' })).toHaveProperty('value', OTHER_TEAM);
+    expect(within(dialog).getByRole('combobox', { name: 'Team' }).textContent).toContain('Apps');
     await user.keyboard('Billing{Enter}');
     await waitFor(() => expect(navigation.push).toHaveBeenCalledWith('/acme/project/BIL'));
     expect(engine.mutate).toHaveBeenCalledWith(
@@ -1013,10 +1014,9 @@ describe('Sidebar, create project', () => {
     const { user, nav } = renderSidebar(ANA, sidebarStore(), fakeEngine());
     const button = plus(nav, 'Web') as HTMLElement;
     await user.click(button);
-    expect(within(await screen.findByRole('dialog', { name: 'Create project' })).getByRole('combobox')).toHaveProperty(
-      'value',
-      TEAM,
-    );
+    expect(
+      within(await screen.findByRole('dialog', { name: 'Create project' })).getByRole('combobox').textContent,
+    ).toContain('Web');
     await user.keyboard('{Escape}');
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Create project' })).toBeNull());
     await waitFor(() => expect(document.activeElement).toBe(button));

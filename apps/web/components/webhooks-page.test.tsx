@@ -18,6 +18,8 @@ import { ANA, BEN, sidebarStore, TEAM } from '../lib/store/sidebar-fixture';
 import { Store } from '../lib/store/store';
 import { SyncEngineProvider, SyncIdentityProvider } from '../lib/sync/provider';
 import { SyncStatusTracker } from '../lib/sync/status';
+import { isChecked } from '../lib/testing/checked';
+import { chooseOption } from '../lib/testing/fields';
 import { setViewportWidth } from '../lib/testing/viewport';
 import { toast } from '../lib/toast';
 import { DELIVERY_POLL_MS } from './webhook-deliveries';
@@ -384,7 +386,7 @@ describe('WebhooksPage', () => {
       await user.type(within(box).getByRole('textbox', { name: 'URL' }), URL_A);
       await user.click(within(box).getByRole('checkbox', { name: /^Issue moved/ }));
       await user.click(within(box).getByRole('radio', { name: 'One team' }));
-      await user.selectOptions(within(box).getByRole('combobox', { name: 'Team' }), 'Apps');
+      await chooseOption(user, within(box).getByRole('combobox', { name: 'Team' }), 'Apps');
       await user.click(within(box).getByRole('button', { name: 'Create webhook' }));
       await within(box).findByRole('textbox', { name: 'Signing secret' });
       expect(calls('post')[0]?.[2]).toMatchObject({ body: { teamId: id('b2') } });
@@ -463,8 +465,8 @@ describe('WebhooksPage', () => {
       await user.click(await screen.findByRole('button', { name: `Edit ${URL_A}` }));
       const box = await dialog();
       expect((within(box).getByRole('textbox', { name: 'URL' }) as HTMLInputElement).value).toBe(URL_A);
-      expect((within(box).getByRole('checkbox', { name: /^Issue created/ }) as HTMLInputElement).checked).toBe(true);
-      expect((within(box).getByRole('checkbox', { name: /^Issue moved/ }) as HTMLInputElement).checked).toBe(false);
+      expect(isChecked(within(box).getByRole('checkbox', { name: /^Issue created/ }))).toBe(true);
+      expect(isChecked(within(box).getByRole('checkbox', { name: /^Issue moved/ }))).toBe(false);
       await user.clear(within(box).getByRole('textbox', { name: 'URL' }));
       await user.type(within(box).getByRole('textbox', { name: 'URL' }), URL_B);
       await user.click(within(box).getByRole('checkbox', { name: /^Issue moved/ }));
@@ -886,7 +888,7 @@ describe('WebhooksPage', () => {
       await user.tab();
       expect(document.activeElement).toBe(within(box).getByRole('checkbox', { name: /^Issue created/ }));
       await user.keyboard(' ');
-      expect((document.activeElement as HTMLInputElement).checked).toBe(true);
+      expect(isChecked(document.activeElement as HTMLElement)).toBe(true);
       await user.keyboard('{Enter}');
       expect(await within(box).findByRole('textbox', { name: 'Signing secret' })).toBeDefined();
       expect(document.activeElement).toBe(within(box).getByRole('textbox', { name: 'Signing secret' }));

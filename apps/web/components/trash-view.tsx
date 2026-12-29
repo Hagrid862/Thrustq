@@ -178,11 +178,9 @@ export function TrashView({ workspace }: { workspace: string }) {
               title={
                 <Checkbox
                   label={chosen.length === 0 ? 'Select all' : `${chosen.length} selected`}
-                  ref={(box) => {
-                    if (box) box.indeterminate = chosen.length > 0 && chosen.length < items.length;
-                  }}
+                  indeterminate={chosen.length > 0 && chosen.length < items.length}
                   checked={chosen.length === items.length}
-                  onChange={(event) => setMarked(new Set(event.target.checked ? items.map((item) => item.id) : []))}
+                  onCheckedChange={(checked) => setMarked(new Set(checked ? items.map((item) => item.id) : []))}
                 />
               }
               className="py-0.5"
@@ -239,8 +237,7 @@ export function TrashView({ workspace }: { workspace: string }) {
                       className="-mr-2"
                       label={<span className="sr-only">Select {issue.key}</span>}
                       checked={marked.has(issue.id)}
-                      onChange={(event) => {
-                        const { checked } = event.target;
+                      onCheckedChange={(checked) => {
                         setMarked((current) => {
                           const next = new Set(current);
                           if (checked) next.add(issue.id);

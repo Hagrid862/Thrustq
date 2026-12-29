@@ -1,5 +1,6 @@
 'use client';
 
+import { Toggle } from '@lurtia/lurt';
 import { labelColorSchema, projectIconSchema, type SyncRow } from '@thrustq/shared';
 import { cx } from '../lib/cx';
 import { useIssueMutate } from '../lib/issue/use-issue-mutation';
@@ -40,33 +41,29 @@ export function DocumentIconPicker({ document, canEdit }: { document: SyncRow<'d
       <fieldset className="m-0 grid grid-cols-4 gap-1 border-0 p-0">
         <legend className="sr-only">Icon</legend>
         {projectIconSchema.options.map((value) => (
-          <button
+          <Toggle
             key={value}
-            type="button"
+            size="sm"
             aria-label={projectIcons[value].name}
             title={projectIcons[value].name}
-            aria-pressed={document.icon === value}
-            onClick={() => set({ icon: value })}
-            className={cx(choice, document.icon === value && 'bg-surface-selected')}
-          >
-            <Icon as={projectIcons[value].icon} />
-          </button>
+            pressed={document.icon === value}
+            onPressedChange={() => set({ icon: value })}
+            icon={<Icon as={projectIcons[value].icon} />}
+          />
         ))}
       </fieldset>
       <fieldset className="m-0 flex justify-between border-0 p-0">
         <legend className="sr-only">Color</legend>
         {labelColorSchema.options.map((value) => (
-          <button
+          <Toggle
             key={value}
-            type="button"
+            size="sm"
             aria-label={colorName(value)}
             title={colorName(value)}
-            aria-pressed={document.color === value}
-            onClick={() => set({ color: value })}
-            className={cx(choice, document.color === value && 'bg-surface-selected')}
-          >
-            <span aria-hidden className={cx('size-3 rounded-full bg-current', projectIconColors[value])} />
-          </button>
+            pressed={document.color === value}
+            onPressedChange={() => set({ color: value })}
+            icon={<span aria-hidden className={cx('size-3 rounded-full bg-current', projectIconColors[value])} />}
+          />
         ))}
       </fieldset>
       <Button

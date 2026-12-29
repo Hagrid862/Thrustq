@@ -148,8 +148,8 @@ function TypeRow({ type, inApp, email, inert, noteId, onChange }: RowProps) {
             checked={inApp}
             aria-disabled={inert || undefined}
             aria-describedby={describedBy}
-            onChange={(event) => {
-              if (!inert) onChange('in_app', event.currentTarget.checked);
+            onCheckedChange={(next) => {
+              if (!inert) onChange('in_app', next);
             }}
           />
           <Toggle
@@ -157,8 +157,8 @@ function TypeRow({ type, inApp, email, inert, noteId, onChange }: RowProps) {
             checked={email}
             aria-disabled={inert || undefined}
             aria-describedby={describedBy}
-            onChange={(event) => {
-              if (!inert) onChange('email', event.currentTarget.checked);
+            onCheckedChange={(next) => {
+              if (!inert) onChange('email', next);
             }}
           />
         </div>

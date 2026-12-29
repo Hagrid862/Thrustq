@@ -12,10 +12,10 @@ import { useKeptForm } from '../lib/use-kept-form';
 import { Fold } from './appear';
 import { Button } from './button';
 import { Checkbox } from './checkbox';
+import { DropdownSelect } from './dropdown-select';
 import { Field } from './field';
 import { formDialog, scrimClass } from './overlay';
 import { SegmentedControl } from './segmented-control';
-import { Select } from './select';
 import { TextInput } from './text-input';
 
 type Props = {
@@ -58,29 +58,6 @@ function formMessage(outcome: CreateProjectOutcome): string | undefined {
     return 'Someone you picked is no longer in this team. Check the list and try again.';
   if (outcome.kind === 'failed') return "Couldn't create the project. Try again.";
   return undefined;
-}
-
-/** The team the project goes to. */
-function TeamSelect({
-  teams,
-  value,
-  onChange,
-  disabled,
-}: {
-  teams: readonly { id: string; name: string }[];
-  value: string;
-  onChange: (id: string) => void;
-  disabled: boolean;
-}) {
-  return (
-    <Select value={value} disabled={disabled} onChange={(event) => onChange(event.target.value)}>
-      {teams.map((team) => (
-        <option key={team.id} value={team.id}>
-          {team.name}
-        </option>
-      ))}
-    </Select>
-  );
 }
 
 /**
@@ -308,15 +285,16 @@ function CreateProjectForm({
       </Dialog.Description>
       <div className="mt-4 flex flex-col gap-4">
         <Field label="Team" disabled={pending}>
-          <TeamSelect
-            teams={teams}
-            value={teamId}
-            onChange={(id) => {
+          <DropdownSelect
+            value={teamId || null}
+            onValueChange={(id) => {
               setPickedTeam(id);
               // The list belongs to the team: starting it empty again is what "a subset of the team" asks for.
               setPicked({ teamId: id, ids: new Set() });
               setErrors({});
             }}
+            options={teams.map((team) => ({ value: team.id, label: team.name }))}
+            searchable={teams.length > 10}
             disabled={pending}
           />
         </Field>
@@ -473,7 +451,7 @@ function MembersField({
                 label={personLabel(user)}
                 checked={picked.has(user.id) || user.id === self}
                 disabled={user.id === self}
-                onChange={(event) => onToggle(user.id, event.target.checked)}
+                onCheckedChange={(checked) => onToggle(user.id, checked)}
               />
             </li>
           ))}

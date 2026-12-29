@@ -30,6 +30,7 @@ import { toast } from '../lib/toast';
 import { usePhone } from '../lib/use-phone';
 import { Appear } from './appear';
 import { Button } from './button';
+import { EmptyState } from './empty-state';
 import { FilterChipsBar } from './filter-chips-bar';
 import { FilterMenuButton } from './filter-menu-button';
 import { HealthBadge } from './health-badge';
@@ -192,58 +193,61 @@ export function ProjectsPage({ workspace }: { workspace: string }) {
           </>
         }
       />
-      <ShellContent>
+      <ShellContent className="flex flex-col">
         <FilterChipsBar chips={chips} onClear={() => remember({ sort, filters: NO_FILTERS })} />
-        {shown.length === 0 ? (
-          <div className={cx(stateArrival, 'flex flex-col items-center gap-4 px-6 py-12 text-center')}>
-            <p role="status" className="text-reading text-text-secondary">
-              No projects match these filters.
-            </p>
-            <Button onClick={() => remember({ sort, filters: NO_FILTERS })}>Clear filters</Button>
-          </div>
-        ) : null}
-        {/* Always there, so the last rows are seen to leave. */}
-        <div ref={list} className={cx('relative', !phone && 'overflow-x-auto')}>
-          {shown.length === 0 ? null : phone ? (
-            <ul aria-label={TITLE} className="flex flex-col">
-              {shown.map((row) => (
-                <ProjectListItem key={row.project.id} workspace={workspace} row={row} manages={manages} />
-              ))}
-            </ul>
-          ) : (
-            <table className="w-full border-separate border-spacing-0 text-body">
-              <caption className="sr-only">Projects</caption>
-              <thead>
-                <tr>
-                  {columns.map((column, index) => {
-                    const sorted = sort.key === column.key;
-                    return (
-                      <th
-                        key={column.key}
-                        scope="col"
-                        aria-sort={sorted ? (sort.descending ? 'descending' : 'ascending') : undefined}
-                        className={cx(headCell, index === 0 && 'sticky left-0 z-10')}
-                      >
-                        <button
-                          type="button"
-                          onClick={() => sortBy(column.key)}
-                          className="touch-target inline-flex items-center gap-1 rounded-xs outline-offset-2 motion-state hover:text-text-primary"
-                        >
-                          {column.label}
-                          {sorted && <Icon as={sort.descending ? IconArrowDown : IconArrowUp} size={14} />}
-                        </button>
-                      </th>
-                    );
-                  })}
-                </tr>
-              </thead>
-              <tbody>
-                {shown.map((row) => (
-                  <ProjectTableRow key={row.project.id} workspace={workspace} row={row} manages={manages} />
-                ))}
-              </tbody>
-            </table>
+        <div className="relative flex min-h-48 flex-1 flex-col">
+          {/* Over the list, so the rows on their way out fade where they were. */}
+          {shown.length === 0 && (
+            <EmptyState
+              kind="no-results"
+              sentence="No projects match these filters."
+              onClearFilters={() => remember({ sort, filters: NO_FILTERS })}
+              className={cx(stateArrival, 'absolute inset-0')}
+            />
           )}
+          {/* Always there, so the last rows are seen to leave. */}
+          <div ref={list} className={cx('relative shrink-0', !phone && 'overflow-x-auto')}>
+            {shown.length === 0 ? null : phone ? (
+              <ul aria-label={TITLE} className="flex flex-col">
+                {shown.map((row) => (
+                  <ProjectListItem key={row.project.id} workspace={workspace} row={row} manages={manages} />
+                ))}
+              </ul>
+            ) : (
+              <table className="w-full border-separate border-spacing-0 text-body">
+                <caption className="sr-only">Projects</caption>
+                <thead>
+                  <tr>
+                    {columns.map((column, index) => {
+                      const sorted = sort.key === column.key;
+                      return (
+                        <th
+                          key={column.key}
+                          scope="col"
+                          aria-sort={sorted ? (sort.descending ? 'descending' : 'ascending') : undefined}
+                          className={cx(headCell, index === 0 && 'sticky left-0 z-10')}
+                        >
+                          <button
+                            type="button"
+                            onClick={() => sortBy(column.key)}
+                            className="touch-target inline-flex items-center gap-1 rounded-xs outline-offset-2 motion-state hover:text-text-primary"
+                          >
+                            {column.label}
+                            {sorted && <Icon as={sort.descending ? IconArrowDown : IconArrowUp} size={14} />}
+                          </button>
+                        </th>
+                      );
+                    })}
+                  </tr>
+                </thead>
+                <tbody>
+                  {shown.map((row) => (
+                    <ProjectTableRow key={row.project.id} workspace={workspace} row={row} manages={manages} />
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </div>
         </div>
       </ShellContent>
     </>
@@ -374,7 +378,7 @@ function ProjectTableRow({ workspace, row, manages }: RowProps) {
       <td className={cell}>{row.teamName}</td>
       <td className={cell}>{projectStatusNames[project.status]}</td>
       <td className={cell}>
-        <span className="inline-flex items-center gap-1.5">
+        <span className="flex items-center gap-1.5">
           <PriorityIcon priority={project.priority} />
           <span className={project.priority === issuePrioritySchema.enum.none ? 'text-text-tertiary' : undefined}>
             {priorityNames[project.priority]}
@@ -404,7 +408,8 @@ function ProjectListItem({ workspace, row, manages }: RowProps) {
   ].filter(Boolean);
   return (
     <li data-motion-key={project.id} className={cx(listRow, 'min-h-11 items-start py-2')}>
-      <span className="flex h-5 shrink-0 items-center">
+      {/* As high as the line of the name, which "Unarchive" makes higher. */}
+      <span className={cx('flex shrink-0 items-center', manages && project.archived_at !== null ? 'h-7' : 'h-5')}>
         <ProjectGlyph project={project} />
       </span>
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
@@ -421,7 +426,8 @@ function ProjectListItem({ workspace, row, manages }: RowProps) {
         </div>
         <p className="m-0 flex flex-wrap gap-x-1 text-small text-text-tertiary">
           {facts.map((fact, index) => (
-            <span key={fact}>
+            // biome-ignore lint/suspicious/noArrayIndexKey: plain text in a fixed order, and a team and its lead can share a name
+            <span key={index}>
               {fact}
               {index < facts.length - 1 && <span aria-hidden> ·</span>}
             </span>

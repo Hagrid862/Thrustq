@@ -18,8 +18,9 @@ export function Textarea({ className, ...rest }: Props) {
     <textarea
       data-invalid={isInvalid(textarea['aria-invalid']) ? '' : undefined}
       className={cx(
+        // A browser that can't grow it with its text gets the handle.
         // Lurt's edge gives a textarea a 9 px border below, which counts as its bottom padding.
-        'block min-h-20 w-full resize-none rounded-control-lg px-4 pt-3 pb-1 field-sizing-content placeholder:text-text-tertiary disabled:placeholder:text-text-disabled',
+        'block min-h-20 w-full resize-none not-supports-[field-sizing:content]:resize-y rounded-control-lg px-4 pt-3 pb-1 field-sizing-content placeholder:text-text-tertiary disabled:placeholder:text-text-disabled',
         textControlEdge,
         className,
       )}

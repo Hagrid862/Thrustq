@@ -471,7 +471,7 @@ function Reveal({ fresh, rotated, onDone }: { fresh: WebhookWithSecret; rotated:
           spellCheck={false}
           autoComplete="off"
           onFocus={(event) => event.currentTarget.select()}
-          className="h-input min-w-0 flex-1 rounded-md border border-border-input bg-surface-raised px-2 font-mono text-small text-text-primary"
+          className="h-input min-w-0 flex-1 rounded-control border border-border-input bg-surface-raised px-4 font-mono text-small text-text-primary"
         />
         <Button type="button" variant="secondary" icon={copied ? IconCheck : IconCopy} onClick={() => void copy()}>
           {copied ? 'Copied' : 'Copy'}

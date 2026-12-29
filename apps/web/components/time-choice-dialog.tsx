@@ -78,7 +78,7 @@ function Choices({ onPick, onClose, current }: Pick<TimeChoiceDialogProps, 'onPi
           min={toLocalInput(now)}
           value={own}
           onChange={(event) => setOwn(event.target.value)}
-          className="min-w-0 flex-1 rounded-md border border-border-default bg-transparent px-2 py-1 text-body text-text-primary"
+          className="min-w-0 flex-1 rounded-control border border-border-default bg-transparent px-4 py-1 text-body text-text-primary"
         />
         <Button type="submit" variant="secondary" aria-disabled={!valid || undefined}>
           Set

@@ -141,16 +141,9 @@ describe('MarkdownEditor', () => {
     expect(onValue).toHaveBeenLastCalledWith('Hello **there**');
   });
 
-  it('draws the issue/description edit look: raised, input edge, radius 6, min 120, max 480', () => {
+  it('draws the issue/description edit look: the field edge of Lurt, radius 24, min 120, max 480', () => {
     render(<Host />);
-    for (const name of [
-      'bg-surface-raised',
-      'border-border-input',
-      'rounded-md',
-      'min-h-30',
-      'max-h-120',
-      'text-reading',
-    ]) {
+    for (const name of ['field-border', 'rounded-control-lg', 'min-h-30', 'max-h-120', 'text-reading']) {
       expect(field().classList.contains(name)).toBe(true);
     }
   });

@@ -42,6 +42,7 @@ import type { MarkdownHeadingLevel } from './markdown';
 import { SegmentedControl } from './segmented-control';
 import { StatusIcon } from './status-icon';
 import { type Suggestion, SuggestionList, suggestionOptionId } from './suggestion-list';
+import { isInvalid } from './text-input';
 
 export type MarkdownEditorMode = 'write' | 'preview';
 
@@ -690,6 +691,7 @@ export function MarkdownEditor({
       <div className="relative">
         <textarea
           {...textarea}
+          data-invalid={isInvalid(textarea['aria-invalid']) ? '' : undefined}
           // While the list is open the field is the combobox of the pattern (aria-practices): it names the list and the
           // active option. Closed it is a plain textbox, as it always was.
           {...(open && {
@@ -746,11 +748,10 @@ export function MarkdownEditor({
             addFiles(Array.from(event.dataTransfer.files));
           }}
           className={cx(
-            'block max-h-120 min-h-30 w-full resize-none overflow-y-auto px-3 py-2 field-sizing-content',
-            'rounded-md border border-border-input bg-surface-raised text-reading text-text-primary placeholder:text-text-tertiary',
-            'transition-colors duration-(--motion-hover-out) ease-(--motion-hover-easing) hover:duration-(--motion-hover-in)',
-            'enabled:not-aria-invalid:hover:border-text-tertiary aria-invalid:border-danger-text',
-            'disabled:border-border-default disabled:text-text-disabled disabled:placeholder:text-text-disabled',
+            'block max-h-120 min-h-30 w-full resize-none overflow-y-auto rounded-control-lg px-4 pt-3 pb-1 field-sizing-content',
+            // Lurt's edge, as on `Textarea`; its 9 px border below counts as bottom padding.
+            'field-border motion-state text-reading text-text-primary placeholder:text-text-tertiary',
+            'disabled:text-text-disabled disabled:placeholder:text-text-disabled',
           )}
         />
         {open && anchor && trigger && (
@@ -800,7 +801,7 @@ export function MarkdownEditor({
         <section
           id={previewId}
           aria-label="Preview"
-          className="max-h-120 min-h-30 overflow-y-auto rounded-md border border-border-default px-3 py-2"
+          className="max-h-120 min-h-30 overflow-y-auto rounded-control-lg border border-border-default px-4 py-3"
         >
           {value.trim() ? (
             <Preview headingLevel={headingLevel} onToggleTask={editable ? toggleTask : undefined}>

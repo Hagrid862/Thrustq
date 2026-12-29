@@ -11,8 +11,9 @@ import { toast } from '../lib/toast';
 import { whenText } from '../lib/webhook/webhooks';
 import { Button } from './button';
 import { ConfirmDialog } from './confirm-dialog';
-import { Field, useFieldControl } from './field';
-import { TextInput, textControlEdge } from './text-input';
+import { Field } from './field';
+import { Select } from './select';
+import { TextInput } from './text-input';
 
 const GUIDE_URL = 'https://github.com/Hagrid862/Thrustq/blob/dev/docs/guides/sentry.md';
 
@@ -224,14 +225,8 @@ function ProjectSelect({
   value: string;
   onChange: (id: string) => void;
 }) {
-  const control = useFieldControl({});
   return (
-    <select
-      {...control}
-      value={value}
-      onChange={(event) => onChange(event.target.value)}
-      className={`h-input w-full min-w-0 cursor-pointer rounded-control px-4 ${textControlEdge}`}
-    >
+    <Select value={value} onChange={(event) => onChange(event.target.value)}>
       {value === '' && (
         <option value="" disabled>
           Choose a project
@@ -242,6 +237,6 @@ function ProjectSelect({
           {option.name}
         </option>
       ))}
-    </select>
+    </Select>
   );
 }

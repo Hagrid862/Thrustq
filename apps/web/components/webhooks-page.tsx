@@ -1,5 +1,6 @@
 'use client';
 
+import { IconPlus } from '@tabler/icons-react';
 import { WEBHOOK_EDITOR_NOT_OWNER_REASON, type Webhook } from '@thrustq/shared';
 import { type RefObject, useEffect, useRef, useState } from 'react';
 import { cx } from '../lib/cx';
@@ -112,7 +113,13 @@ function Webhooks({ userId }: { userId: string }) {
       <ShellHeader
         title={TITLE}
         actions={
-          <Button type="button" onClick={(event) => open({ kind: 'create' }, event)}>
+          <Button
+            type="button"
+            variant="primary"
+            size="small"
+            icon={IconPlus}
+            onClick={(event) => open({ kind: 'create' }, event)}
+          >
             Create webhook
           </Button>
         }

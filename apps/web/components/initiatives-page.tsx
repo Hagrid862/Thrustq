@@ -60,7 +60,13 @@ export function InitiativesPage({ workspace }: { workspace: string }) {
         title={TITLE}
         pages={<InitiativeTabs workspace={workspace} current="initiatives" />}
         actions={
-          <Button size="small" icon={IconPlus} aria-haspopup="dialog" onClick={() => setCreating(true)}>
+          <Button
+            variant="primary"
+            size="small"
+            icon={IconPlus}
+            aria-haspopup="dialog"
+            onClick={() => setCreating(true)}
+          >
             {/* A phone header has room for the icon only; the name stays. */}
             <span className="max-md:sr-only">New initiative</span>
           </Button>

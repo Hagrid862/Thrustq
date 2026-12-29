@@ -597,6 +597,8 @@ The redesign of the pages outside the shell ([#845](https://github.com/Hagrid862
 
 The command menu on Lurt's `CommandPalette` ([#850](https://github.com/Hagrid862/Thrustq/pull/850)) raised `route` to 639 kB (654,336 B): it adds about 3 kB to the issue page. `total` fell by about 17 kB, as the chunks split differently again, and its limit was left as it was.
 
+The component catalog (`/dev/components`) redrawn on Lurt raised `total` from 1316 to 1340 kB (1,372,160 B): a local build goes from 1295.4 to 1332.2 kB. Nobody downloads the growth: `shared` is unchanged and the largest route grows by 0.8 kB. The catalog now imports the app's shared parts, so the build splits them into more chunks, and most of those are named by no manifest, which the script counts.
+
 | Change | Effect |
 | --- | --- |
 | `@thrustq/shared` says it has no side effects (`sideEffects: false`), so the build drops the modules a page doesn't use. A module of it that does something on import must be listed there | about 4.5 kB off every first load; `total` grew by about 16 kB, as the chunks split differently |
@@ -610,7 +612,7 @@ Tried and left alone: `experimental.turbopackChunking`. The one setting that low
 | --- | --- | --- |
 | `shared` | 168.9 kB (2026-12-24) | 175 kB (179,200 B) |
 | `route` | about 638 kB in CI (2026-12-29, 636.3 kB in a local build), `/[workspace]/issue/[issue]` | 639 kB (654,336 B) |
-| `total` | about 1299 kB in CI (2026-12-29, 1295.4 kB in a local build) | 1316 kB (1,347,584 B) |
+| `total` | 1332.2 kB (2026-12-29, a local build; CI measures about 4 kB more) | 1340 kB (1,372,160 B) |
 | `chunk` | 72.2 kB (2026-12-24) | 76 kB (77,824 B) |
 
 The routes that sit well under the limit (the sign-in screens load 220 to 261 kB) share it, so a growth on those screens is caught only when it is large. The route limit is one number on purpose; a per-route table can come when a route has a reason for its own limit.

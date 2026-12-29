@@ -2,6 +2,7 @@
 
 import { LineChart, type LineChartSeries } from '@lurtia/lurt';
 import { addDays, daysBetween } from '@thrustq/shared';
+import { cx } from '../lib/cx';
 import { shortDate } from '../lib/cycle/cycles';
 import type { CycleDay } from '../lib/cycle/history';
 
@@ -15,6 +16,13 @@ const PACE: LineChartSeries = { key: 'pace', name: 'Even pace', color: 'var(--te
 
 /** A count; the even pace falls between two. */
 const count = (value: number) => String(Math.round(value * 10) / 10);
+
+/** The outermost labels reach past the chart's box, so its focus ring stands further out, where it crosses none. */
+const clearRing = cx(
+  '[&_[role=slider]:focus-visible]:rounded-md [&_[role=slider]:focus-visible]:shadow-none',
+  '[&_[role=slider]:focus-visible]:outline-2 [&_[role=slider]:focus-visible]:outline-offset-6',
+  '[&_[role=slider]:focus-visible]:outline-solid [&_[role=slider]:focus-visible]:outline-accent-focus',
+);
 
 type Props = {
   /** The days up to today, the first one the cycle's first. */
@@ -58,7 +66,7 @@ export function CycleChart({ days, startsOn, endsOn, today, pace = true }: Props
   });
 
   return (
-    <div className="flex flex-col gap-2">
+    <div className={cx('flex flex-col gap-2', clearRing)}>
       <p className="m-0 text-small text-text-secondary">
         {shortDate(latest.date, today)}: {latest.scope} in scope, {latest.started} started, {latest.completed} completed
       </p>

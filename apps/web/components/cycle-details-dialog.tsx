@@ -61,7 +61,7 @@ export function CycleDetailsDialog({ cycle, open, onOpenChange }: Props) {
           {/* The margin and the padding leave the focus rings inside what is clipped while the height moves. */}
           <div
             ref={viewport}
-            className="-m-1 box-content overflow-clip p-1 transition-[height] duration-(--lurt-duration-base) ease-(--lurt-ease-standard)"
+            className="-m-2 box-content overflow-clip p-2 transition-[height] duration-(--lurt-duration-base) ease-(--lurt-ease-standard)"
           >
             <div ref={content} className="flex flex-col gap-6">
               <Details cycle={cycle} unsaved={unsaved} />

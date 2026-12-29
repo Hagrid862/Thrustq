@@ -8,10 +8,13 @@ import {
   IconGitPullRequestDraft,
 } from '@tabler/icons-react';
 import type { SyncRow } from '@thrustq/shared';
-import { useId } from 'react';
+import { useId, useMemo } from 'react';
 import { cx } from '../lib/cx';
 import { useQuery } from '../lib/store';
+import { Appear } from './appear';
+import { CountPill } from './count-pill';
 import { Icon } from './icon';
+import { BlockHeader, FoldList } from './issue-block';
 
 type Link = SyncRow<'issue_git_link'>;
 
@@ -52,20 +55,34 @@ export function IssueGitLinks({ issueId }: { issueId: string }) {
   const links = useQuery(`git-links:${issueId}`, (query) =>
     query.ids('gitLinksByIssue', issueId).flatMap((id) => query.row('issue_git_link', id) ?? []),
   );
-  if (links.length === 0) return null;
-  const ordered = [...links].sort((a, b) => Number(a.kind === 'commit') - Number(b.kind === 'commit'));
+  const ordered = useMemo(
+    () => [...links].sort((a, b) => Number(a.kind === 'commit') - Number(b.kind === 'commit')),
+    [links],
+  );
 
   return (
-    <section aria-labelledby={headingId} className="flex flex-col gap-1">
-      <h2 id={headingId} className="m-0 text-small-medium text-text-secondary">
-        Pull requests and commits
-      </h2>
-      <ul className="m-0 flex list-none flex-col p-0">
-        {ordered.map((link) => (
-          <GitLinkRow key={link.id} link={link} />
-        ))}
-      </ul>
-    </section>
+    <Appear>
+      {links.length > 0 && (
+        <div className="motion-fold motion-fold-bleed">
+          <div className="pt-4">
+            <section aria-labelledby={headingId} className="flex flex-col">
+              <BlockHeader
+                id={headingId}
+                title="Pull requests and commits"
+                count={<CountPill>{links.length}</CountPill>}
+              />
+              <FoldList items={ordered} keyOf={(link) => link.id}>
+                {(link) => (
+                  <div className="pt-0.5">
+                    <GitLinkRow link={link} />
+                  </div>
+                )}
+              </FoldList>
+            </section>
+          </div>
+        </div>
+      )}
+    </Appear>
   );
 }
 
@@ -75,7 +92,7 @@ function GitLinkRow({ link }: { link: Link }) {
   // The server takes only web addresses; a row is still not trusted to be one.
   const href = /^https?:\/\//i.test(link.url) ? link.url : undefined;
   return (
-    <li className="flex min-h-9 items-center gap-2 px-2 py-1">
+    <div className="flex min-h-menu-item items-center gap-2 px-2 py-1">
       <Icon
         as={iconOf(link)}
         size={16}
@@ -93,7 +110,9 @@ function GitLinkRow({ link }: { link: Link }) {
         </a>
         <span className="truncate text-small text-text-tertiary">{details}</span>
       </div>
-      <span className="shrink-0 text-small text-text-secondary">{STATE_NAMES[link.state]}</span>
-    </li>
+      <span className="inline-flex h-6 shrink-0 items-center rounded-control border border-border-strong px-2.5 text-small text-text-secondary">
+        {STATE_NAMES[link.state]}
+      </span>
+    </div>
   );
 }

@@ -15,6 +15,7 @@ import { useRegisterCommands } from './command-menu-provider';
 import { CommentComposer } from './comment-composer';
 import { CommentThread } from './comment-thread';
 import { IssueActivity } from './issue-activity';
+import { BlockHeader } from './issue-block';
 
 type Props = { issue: Pick<SyncRow<'issue'>, 'id' | 'project_id'> };
 
@@ -154,9 +155,7 @@ export function IssueComments({ issue }: Props) {
 
   return (
     <section ref={section} aria-labelledby="issue-comments-heading" className="flex flex-col gap-2">
-      <h2 id="issue-comments-heading" className="text-header-title text-text-primary">
-        Activity
-      </h2>
+      <BlockHeader id="issue-comments-heading" title="Activity" />
       {partial && <p className="m-0 text-small text-text-tertiary">Loading…</p>}
       {!partial && thread.length > 0 && (
         <ul aria-busy={drawing || undefined} className="m-0 flex list-none flex-col gap-2 p-0">

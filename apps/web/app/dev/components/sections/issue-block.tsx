@@ -2,6 +2,7 @@
 
 import { IconPlus } from '@tabler/icons-react';
 import { useState } from 'react';
+import { Appear } from '../../../../components/appear';
 import { Button } from '../../../../components/button';
 import { CountPill } from '../../../../components/count-pill';
 import { FoldList } from '../../../../components/fold-list';
@@ -31,11 +32,15 @@ export default function IssueBlockSection() {
           >
             Add sub-issue
           </Button>
-          {rows.length > 0 && (
-            <Button size="small" variant="text" onClick={() => setRows([])}>
-              Remove all
-            </Button>
-          )}
+          <Appear>
+            {rows.length > 0 && (
+              <span className="flex motion-item [--collapse-gap:--spacing(2)]">
+                <Button size="small" variant="text" onClick={() => setRows([])}>
+                  Remove all
+                </Button>
+              </span>
+            )}
+          </Appear>
         </BlockHeader>
         <FoldList items={rows} keyOf={keyOf} aria-label="Sub-issues">
           {(id) => <div className={blockRowClass}>WEB-{42 + id}</div>}

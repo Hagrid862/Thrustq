@@ -13,6 +13,8 @@
   --color-accent-button-pressed: var(--accent-button-pressed);
   --color-accent-focus: var(--accent-focus);
   --color-accent-on-button: var(--accent-on-button);
+  --color-accent-soft-hover: var(--accent-soft-hover);
+  --color-accent-soft-pressed: var(--accent-soft-pressed);
   --color-accent-text: var(--accent-text);
   --color-avatar-01: var(--avatar-01);
   --color-avatar-02: var(--avatar-02);

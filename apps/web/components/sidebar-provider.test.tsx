@@ -2,27 +2,20 @@
 import { act, cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { saveSidebarCollapsed } from '../lib/sidebar-state';
+import { type SidebarMode, saveSidebarMode } from '../lib/sidebar-state';
 import { setViewportWidth } from '../lib/testing/viewport';
 import { SidebarProvider, useSidebar } from './sidebar-provider';
 
 function State() {
   const sidebar = useSidebar();
-  return (
-    <>
-      <output>{`collapsed ${sidebar?.collapsed}, drawer ${sidebar?.drawerOpen}, peeking ${sidebar?.peeking}`}</output>
-      <button type="button" onClick={() => sidebar?.setPeeking(true)}>
-        Peek
-      </button>
-    </>
-  );
+  return <output>{`${sidebar?.mode}, drawer ${sidebar?.drawerOpen}`}</output>;
 }
 
 const state = () => screen.getByRole('status').textContent;
 
-function renderProvider(collapsed = false) {
+function renderProvider(mode: SidebarMode = 'expanded') {
   return render(
-    <SidebarProvider initialCollapsed={collapsed} initialWidth={null}>
+    <SidebarProvider initialMode={mode} initialWidth={null}>
       <State />
     </SidebarProvider>,
   );
@@ -33,12 +26,12 @@ describe('SidebarProvider', () => {
   afterEach(() => {
     cleanup();
     vi.restoreAllMocks();
-    saveSidebarCollapsed(false);
+    saveSidebarMode('expanded');
   });
 
   it('is null outside the shell', () => {
     render(<State />);
-    expect(state()).toBe('collapsed undefined, drawer undefined, peeking undefined');
+    expect(state()).toBe('undefined, drawer undefined');
   });
 
   it('takes ⌘\\ on Apple platforms and not Ctrl \\', async () => {
@@ -46,14 +39,14 @@ describe('SidebarProvider', () => {
     renderProvider();
     const user = userEvent.setup();
     await user.keyboard('{Control>}\\{/Control}');
-    expect(state()).toBe('collapsed false, drawer false, peeking false');
+    expect(state()).toBe('expanded, drawer false');
     await user.keyboard('{Meta>}\\{/Meta}');
-    expect(state()).toBe('collapsed true, drawer false, peeking false');
+    expect(state()).toBe('hidden, drawer false');
   });
 
   it('toggles from inside a field', async () => {
     render(
-      <SidebarProvider initialCollapsed={false} initialWidth={null}>
+      <SidebarProvider initialMode="expanded" initialWidth={null}>
         <State />
         <textarea aria-label="Comment" />
       </SidebarProvider>,
@@ -61,32 +54,32 @@ describe('SidebarProvider', () => {
     const user = userEvent.setup();
     await user.click(screen.getByRole('textbox', { name: 'Comment' }));
     await user.keyboard('{Control>}\\{/Control}');
-    expect(state()).toBe('collapsed true, drawer false, peeking false');
+    expect(state()).toBe('hidden, drawer false');
   });
 
-  it('hides the peeking sidebar on Esc', async () => {
-    renderProvider(true);
-    const user = userEvent.setup();
-    await user.click(screen.getByRole('button', { name: 'Peek' }));
-    await user.keyboard('{Escape}');
-    expect(state()).toBe('collapsed true, drawer false, peeking false');
-  });
-
-  it('collapses from 1024 px and opens the drawer below', async () => {
+  it('hides the docked one from 1024 px and opens the drawer below', async () => {
     renderProvider();
     const user = userEvent.setup();
     await user.keyboard('{Control>}\\{/Control}');
-    expect(state()).toBe('collapsed true, drawer false, peeking false');
+    expect(state()).toBe('hidden, drawer false');
     act(() => setViewportWidth(800));
     await user.keyboard('{Control>}\\{/Control}');
-    expect(state()).toBe('collapsed true, drawer true, peeking false');
+    expect(state()).toBe('hidden, drawer true');
   });
 
-  it('stops peeking when the window narrows below 1024 px', async () => {
-    renderProvider(true);
-    await userEvent.setup().click(screen.getByRole('button', { name: 'Peek' }));
-    expect(state()).toBe('collapsed true, drawer false, peeking true');
+  it('brings the icons back when it was hidden from icons only', async () => {
+    renderProvider('rail');
+    const user = userEvent.setup();
+    await user.keyboard('{Control>}\\{/Control}');
+    expect(state()).toBe('hidden, drawer false');
+    await user.keyboard('{Control>}\\{/Control}');
+    expect(state()).toBe('rail, drawer false');
+  });
+
+  it('does not change with the width of the window', () => {
+    renderProvider('rail');
     act(() => setViewportWidth(800));
-    expect(state()).toBe('collapsed true, drawer false, peeking false');
+    act(() => setViewportWidth(1440));
+    expect(state()).toBe('rail, drawer false');
   });
 });

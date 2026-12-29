@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { Sidebar as LurtSidebar } from '@lurtia/lurt';
 import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
@@ -435,7 +436,9 @@ describe('WorkspaceSettings', () => {
       view.rerender(
         wrap(
           <>
-            <Sidebar workspace="acme" />
+            <LurtSidebar role="navigation" aria-label="Sidebar">
+              <Sidebar workspace="acme" />
+            </LurtSidebar>
             <WorkspaceSettings />
           </>,
         ),

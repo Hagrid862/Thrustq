@@ -5,7 +5,7 @@ import { existsSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { act, cleanup, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { SIDEBAR_COLLAPSED_COOKIE, SIDEBAR_WIDTH_COOKIE } from '../../../lib/sidebar-state';
+import { SIDEBAR_MODE_COOKIE, SIDEBAR_WIDTH_COOKIE } from '../../../lib/sidebar-state';
 import { setViewportWidth } from '../../../lib/testing/viewport';
 import RouteError from '../../error';
 import UnknownPage from './[...rest]/page';
@@ -55,19 +55,19 @@ describe('workspace routes', () => {
     expect(screen.getByRole('link', { name: 'Go to My issues' }).getAttribute('href')).toBe('/acme/my-issues');
   });
 
-  it('renders the sidebar collapsed and at the width remembered in the cookies', async () => {
-    jar.set(SIDEBAR_COLLAPSED_COOKIE, '1');
+  it('renders the sidebar hidden and at the width remembered in the cookies', async () => {
+    jar.set(SIDEBAR_MODE_COOKIE, '1');
     jar.set(SIDEBAR_WIDTH_COOKIE, '280');
     await renderLayout('acme', <WorkspaceNotFound />);
     const panel = document.getElementById('sidebar-panel') as HTMLElement;
-    expect(panel.hasAttribute('inert')).toBe(true);
-    expect(panel.parentElement?.style.getPropertyValue('--sidebar-width')).toBe('280px');
+    expect(panel.inert).toBe(true);
+    expect(panel.style.getPropertyValue('--sidebar-width')).toBe('280px');
   });
 
-  it('announces offline from the shell while the sidebar is collapsed and inert', async () => {
-    jar.set(SIDEBAR_COLLAPSED_COOKIE, '1');
+  it('announces offline from the shell while the sidebar is hidden and inert', async () => {
+    jar.set(SIDEBAR_MODE_COOKIE, '1');
     await renderLayout('acme', <WorkspaceNotFound />);
-    expect(document.getElementById('sidebar-panel')?.hasAttribute('inert')).toBe(true);
+    expect(document.getElementById('sidebar-panel')?.inert).toBe(true);
     Object.defineProperty(navigator, 'onLine', { value: false, configurable: true });
     act(() => {
       window.dispatchEvent(new Event('offline'));
@@ -77,7 +77,7 @@ describe('workspace routes', () => {
         .getAllByRole('status')
         .filter((region) => region.textContent === 'Offline, changes will sync');
       expect(regions).toHaveLength(1);
-      expect(regions[0]?.closest('[inert]')).toBeNull();
+      expect(regions[0]?.closest('#sidebar-panel')).toBeNull();
     } finally {
       Object.defineProperty(navigator, 'onLine', { value: true, configurable: true });
     }

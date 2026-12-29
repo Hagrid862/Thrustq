@@ -9,13 +9,7 @@ import { ShellHeader } from './shell-header';
 
 function Shell() {
   return (
-    <AppShell
-      sidebar={
-        <nav aria-label="Sidebar">
-          <a href="/acme/my-issues">My issues</a>
-        </nav>
-      }
-    >
+    <AppShell sidebar={<a href="/acme/my-issues">My issues</a>}>
       <ShellHeader title="My issues" actions={<button type="button">Filter</button>} />
       <ShellContent>
         <button type="button">First row</button>
@@ -49,7 +43,7 @@ describe('AppShell', () => {
       'Skip to content',
       'My issues',
       'Resize sidebar',
-      'Toggle sidebar',
+      'Sidebar',
       'Toggle sidebar',
       'Menu',
       'Filter',

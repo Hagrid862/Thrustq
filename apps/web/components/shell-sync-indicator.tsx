@@ -4,12 +4,13 @@ import { cx } from '../lib/cx';
 import { useSyncStatus } from '../lib/sync/provider';
 import { needsReload } from '../lib/sync/status';
 import { useRefusedChange } from '../lib/sync/use-refused-change';
+import { Appear } from './appear';
 import { useSidebar } from './sidebar-provider';
 import { SyncIndicator } from './sync-indicator';
 
 /**
  * The sync indicator in the header card (#441, F17, layout.md "Header contents") for every width at which the
- * sidebar's own line is out of sight: the sidebar collapsed, and below 1024 px, where the sidebar is an overlay or a
+ * sidebar's own line is out of sight: the sidebar hidden or icons only, and below 1024 px, where the sidebar is an overlay or a
  * drawer. From 1024 px with the sidebar open the sidebar footer shows it, so this one is hidden by CSS: the server
  * renders the right one from the remembered collapse, and nothing changes on hydration.
  *
@@ -22,8 +23,21 @@ export function ShellSyncIndicator() {
   const sidebar = useSidebar();
   const { state, stopped } = useSyncStatus();
   const refused = useRefusedChange();
-  if (!sidebar || state === 'idle' || needsReload(stopped) || refused) return null;
-  return <SyncIndicator state={state} compact className={cx('shrink-0', !sidebar.collapsed && 'lg:hidden')} />;
+  if (!sidebar) return null;
+  return (
+    <Appear>
+      {state !== 'idle' && !needsReload(stopped) && !refused && (
+        <div
+          className={cx(
+            'shrink-0 motion-item [--collapse-gap:--spacing(3)] max-md:[--collapse-gap:--spacing(1)]',
+            sidebar.mode === 'expanded' && 'lg:hidden',
+          )}
+        >
+          <SyncIndicator state={state} compact />
+        </div>
+      )}
+    </Appear>
+  );
 }
 
 /**
@@ -34,13 +48,19 @@ export function ShellSyncNotice({ className }: { className?: string }) {
   const sidebar = useSidebar();
   const { stopped } = useSyncStatus();
   const refused = useRefusedChange();
-  if (!sidebar || !(needsReload(stopped) || refused)) return null;
+  if (!sidebar) return null;
   return (
-    <SyncIndicator
-      state="error"
-      stopped={needsReload(stopped)}
-      refused={refused}
-      className={cx(className, !sidebar.collapsed && 'lg:hidden')}
-    />
+    <Appear>
+      {(needsReload(stopped) || refused) && (
+        <div
+          className={cx(
+            'shrink-0 motion-reflow md:[--collapse-gap:--spacing(2)]',
+            sidebar.mode === 'expanded' && 'lg:hidden',
+          )}
+        >
+          <SyncIndicator state="error" stopped={needsReload(stopped)} refused={refused} className={className} />
+        </div>
+      )}
+    </Appear>
   );
 }

@@ -1,137 +1,189 @@
+import { SidebarItem as LurtItem, SidebarAction } from '@lurtia/lurt';
 import type { Icon as TablerIcon } from '@tabler/icons-react';
 import Link from 'next/link';
-import type { ReactNode, Ref } from 'react';
+import {
+  type ComponentPropsWithRef,
+  createContext,
+  type ReactNode,
+  type Ref,
+  useContext,
+  useEffect,
+  useRef,
+} from 'react';
 import { cx } from '../lib/cx';
 import type { ShortcutId } from '../lib/shortcuts/definitions';
 import { useAriaKeyShortcuts } from '../lib/shortcuts/hooks';
+import { inertProps } from './button';
 import { Icon } from './icon';
-import { ShortcutKeys } from './shortcut-keys';
 import { Tooltip } from './tooltip';
 
+/** The `value` of the Lurt sidebar around the items and of the item that is current, so its pill lies under that one. */
+export const currentItem = 'current';
+
+/**
+ * The address of the favorite being shown, if one is. Its row under Favorites holds the pill, and the same page's row
+ * further down is marked only by its color: there is one pill.
+ */
+export const CurrentFavorite = createContext<string | null>(null);
+
 type Common = {
-  /** The 16 px leading icon. A team row has none: its chevron comes after the name. */
+  /** The leading icon, 16 px. */
   icon?: TablerIcon;
   /** In the icon's place, for one that isn't a Tabler icon: a favorite issue's status. */
   leading?: ReactNode;
   /** The icon's color while the item isn't selected: a project's own. */
   iconClassName?: string;
+  /** Up to about four letters in the icon's place while the sidebar shows icons only: a project's prefix. */
+  mark?: string;
   label: string;
-  /** Something after the label: a count or a chevron. */
+  /** Something after the label: a count, a lock, a team's name. Leave it out when there is none, so it animates away. */
   trailing?: ReactNode;
-  /** The action's shortcut in the registry (`search`, "/"): a keycap after the label and `aria-keyshortcuts`. */
+  /** The action's shortcut in the registry, as `aria-keyshortcuts`. */
   shortcut?: ShortcutId;
-  /** One indent step (16 px): projects under their team. The row, and so its highlight, starts 16 px in. */
-  indent?: boolean;
+  /** Buttons at the end of the row, beside the link: `SidebarRowAction`s. */
+  action?: ReactNode;
   className?: string;
 };
 
 type Props = Common &
   (
-    | {
+    | ({
         href: string;
         /** The page being shown. Marked with `aria-current="page"`. */
         selected?: boolean;
+        /** A row under Favorites (`CurrentFavorite`). */
+        favorite?: boolean;
         onClick?: never;
         unavailable?: never;
         ref?: never;
-      }
+      } & Pick<ComponentPropsWithRef<'a'>, 'draggable' | 'onDragStart' | 'onDragOver' | 'onDrop' | 'onDragEnd'>)
     | {
         href?: never;
         selected?: never;
+        favorite?: never;
         onClick?: () => void;
-        /**
-         * Why the action can't run right now ("Needs a connection"). The button stays focusable but `aria-disabled`,
-         * and a tooltip gives the reason (accessibility.md, "Disabled actions"). The click does nothing.
-         */
+        /** Why the action can't run right now ("Needs a connection"): it stays focusable and says so. */
         unavailable?: string;
         /** The button, for a dialog it opens to return focus to. */
         ref?: Ref<HTMLButtonElement>;
       }
   );
 
-/**
- * Shared by the item and the sidebar's own rows (the workspace menu): 28 high, radius 6, inset focus ring. 44 high
- * on phones, where the sidebar is the drawer and rows are touch targets (layout.md, "Breakpoints (web)").
- */
-export const sidebarRow =
-  'flex h-sidebar-item min-w-0 max-md:h-11 items-center gap-2 rounded-md pr-1.5 pl-2 text-body focus-visible:-outline-offset-2 transition-colors duration-(--motion-hover-out) ease-(--motion-hover-easing) hover:duration-(--motion-hover-in)';
+/** The icon, and the letters that take its place in the rail. Both are there, so one fades into the other. */
+function ItemIcon({ icon, iconClassName, leading, mark }: Pick<Common, 'icon' | 'iconClassName' | 'leading' | 'mark'>) {
+  const drawn = icon ? <Icon as={icon} className={iconClassName} /> : leading;
+  if (!mark) return drawn;
+  return (
+    <span className="grid place-items-center *:col-start-1 *:row-start-1">
+      <span className="motion-state in-data-collapsed:opacity-0">{drawn}</span>
+      <span className="font-semibold text-[10px] uppercase leading-none opacity-0 motion-state in-data-collapsed:opacity-100">
+        {mark}
+      </span>
+    </span>
+  );
+}
 
 /**
- * For the containers that show the sidebar at level 3 (peek, overlay, drawer): `surface/selected` is invisible on
- * the dark `surface/overlay` (1.04:1, tokens.md), so the selected item takes `surface/overlay-hover` there, like
- * the active item of a menu.
- */
-export const sidebarOnOverlay = '[&_[aria-current=page]]:bg-surface-overlay-hover';
-
-/**
- * `sidebar/item` (components.md): 28 px (`size/sidebar-item`), a 16 px icon and the label. `Selected`:
- * `surface/selected`, `text/primary` label, `accent/text` icon. A link to a page, or a button for an action
- * (Search issues, Invite people).
- *
- * Icons are props, so this renders inside a client component (the `Sidebar`): Tabler icons can't cross the
- * server to client boundary.
+ * `sidebar/item` (components.md): Lurt's sidebar row, 30 px (44 on touch), an icon and the label. The selected one lies on
+ * the accent pill, which slides to it. A link to a page, or a button for an action (Invite people). As icons only it
+ * shows the icon or `mark`, and the label on hover and focus.
  */
 export function SidebarItem({
   icon,
   iconClassName,
   leading,
+  mark,
   label,
   trailing,
   shortcut,
-  indent,
+  action,
   className,
-  ref,
   ...target
 }: Props) {
   const keyShortcuts = useAriaKeyShortcuts(shortcut);
-  const selected = 'href' in target && target.selected;
-  const classes = cx(
-    sidebarRow,
-    selected
-      ? 'bg-surface-selected text-text-primary outline-1 -outline-offset-1 outline-accent-focus outline-solid focus-visible:outline-2 focus-visible:-outline-offset-2'
-      : 'text-text-secondary hover:bg-surface-hover',
-    indent && 'ml-4',
-    className,
-  );
-  const content = (
-    <>
-      {icon && <Icon as={icon} className={selected ? 'text-accent-text' : iconClassName} />}
-      {leading}
-      <span className="min-w-0 flex-1 truncate text-left">{label}</span>
-      {trailing}
-      {shortcut && <ShortcutKeys shortcut={shortcut} aria-hidden />}
-    </>
-  );
+  const favoriteHref = useContext(CurrentFavorite);
+  const selected = target.href !== undefined && target.selected === true;
+  // One pill: the favorite's own row has it.
+  const filled = selected && (target.favorite === true || favoriteHref !== target.href);
+  const shared = {
+    icon: <ItemIcon icon={icon} iconClassName={filled ? undefined : iconClassName} leading={leading} mark={mark} />,
+    badge: trailing,
+    action,
+    actionVisibility: 'hover' as const,
+    'aria-keyshortcuts': keyShortcuts,
+    children: label,
+  };
+
+  // The current page's row in sight: the rows scroll on their own, and may come after the page (the local copy opens).
+  const link = useRef<HTMLAnchorElement>(null);
+  useEffect(() => {
+    if (filled) link.current?.scrollIntoView?.({ block: 'nearest' });
+  }, [filled]);
 
   if (target.href !== undefined) {
+    const { href, selected: _selected, favorite: _favorite, ...drag } = target;
     return (
-      <Link
-        href={target.href}
-        aria-current={selected ? 'page' : undefined}
-        aria-keyshortcuts={keyShortcuts}
-        className={classes}
-      >
-        {content}
-      </Link>
+      <LurtItem
+        {...shared}
+        {...drag}
+        ref={link}
+        href={href}
+        render={<Link href={href} />}
+        value={filled ? currentItem : `${href}#${label}`}
+        {...(selected && { 'aria-current': 'page' as const })}
+        className={cx(selected && !filled && 'text-accent', className)}
+      />
     );
   }
-  const button = (
-    <button
-      ref={ref}
-      type="button"
-      onClick={target.unavailable ? undefined : target.onClick}
-      aria-disabled={target.unavailable ? true : undefined}
-      aria-keyshortcuts={keyShortcuts}
-      className={cx(classes, 'w-full', target.unavailable && 'text-text-disabled')}
+  const { onClick, unavailable, ref } = target;
+  return (
+    <LurtItem
+      {...shared}
+      ref={ref as Ref<HTMLElement> as Ref<HTMLAnchorElement>}
+      value={`action:${label}`}
+      unavailable={unavailable}
+      onClick={onClick}
+      className={className}
+    />
+  );
+}
+
+/** Quiet words after the label: the team of a view. Read as part of the row's name. */
+export function SidebarDetail({ children }: { children: ReactNode }) {
+  return (
+    <span className="max-w-24 truncate text-small opacity-70">
+      <span className="sr-only">, </span>
+      {children}
+    </span>
+  );
+}
+
+type RowActionProps = Omit<ComponentPropsWithRef<'button'>, 'children' | 'aria-label'> & {
+  icon: TablerIcon;
+  /** The accessible name and the tooltip. */
+  label: string;
+  /** Replaces the label in the tooltip: why it is `aria-disabled`. */
+  tooltip?: string;
+  /** Makes it a link. */
+  href?: string;
+  current?: boolean;
+};
+
+/** A round button or link at the end of a sidebar row or a group's heading: "+", settings, "⋯". */
+export function SidebarRowAction({ icon, label, tooltip, href, current, onClick, ...rest }: RowActionProps) {
+  const { props } = inertProps({ onClick, 'aria-disabled': rest['aria-disabled'] });
+  const action = href ? (
+    <SidebarAction
+      render={<Link href={href} aria-current={current ? 'page' : undefined} />}
+      aria-label={label}
+      className={cx(current && 'text-accent')}
     >
-      {content}
-    </button>
-  );
-  return target.unavailable ? (
-    <Tooltip label={target.unavailable} side="right">
-      {button}
-    </Tooltip>
+      <Icon as={icon} />
+    </SidebarAction>
   ) : (
-    button
+    <SidebarAction aria-label={label} {...rest} {...props}>
+      <Icon as={icon} />
+    </SidebarAction>
   );
+  return <Tooltip label={tooltip ?? label}>{action}</Tooltip>;
 }

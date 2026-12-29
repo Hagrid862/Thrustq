@@ -70,7 +70,7 @@ function Providers({
     <StoreProvider store={store}>
       <SyncIdentityProvider value={{ userId, workspaceId: WORKSPACE }}>
         <SyncEngineProvider value={engine}>
-          <AppShell sidebar={null} sidebarCollapsed={false} sidebarWidth={null}>
+          <AppShell sidebar={null} sidebarMode="expanded" sidebarWidth={null}>
             {children}
           </AppShell>
         </SyncEngineProvider>

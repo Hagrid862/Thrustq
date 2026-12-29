@@ -28,14 +28,14 @@ type Props = {
 };
 
 /**
- * The two Shell C cards share this look: `surface/panel`, 1 px `border/default`, radius 12, the light card shadow.
- * Below 768 px they are full bleed: no radius, border or shadow (layout.md, "Breakpoints (web)").
+ * The two Shell C cards share this look: `surface/panel`, 24 px corners and Lurt's soft shadow, no border.
+ * Below 768 px they are full bleed: no radius or shadow (layout.md, "Breakpoints (web)").
  */
 export const shellCard =
-  'rounded-xl border border-border-default bg-surface-panel shadow-soft-1 max-md:rounded-none max-md:border-0 max-md:shadow-none';
+  'rounded-xl bg-surface-panel shadow-soft-4 max-md:rounded-none max-md:shadow-none forced-colors:border';
 
 /**
- * The header card (layout.md): 44 high (`size/header`), the sidebar button and the page title on the left, its
+ * The header card (layout.md): 56 high (`size/header`), the sidebar button and the page title on the left, its
  * actions on the right, and the sync indicator before them while the sidebar is out of sight (`ShellSyncIndicator`;
  * a stopped sync has its own line under the card, `ShellSyncNotice`).
  * On phones it is the 48 px `mobile/header` with the menu button and the search button (the command menu), divided from the list by a 1 px `border/default`
@@ -52,7 +52,7 @@ export function ShellHeader({ title, breadcrumb, pages, views, actions, classNam
     <Root
       className={cx(
         shellCard,
-        'flex h-header shrink-0 items-center gap-3 pr-3 pl-4 max-md:gap-1 max-md:border-b max-md:px-1 max-md:py-0.5',
+        'flex h-header shrink-0 items-center gap-3 pr-3 pl-3 max-md:gap-1 max-md:border-border-default max-md:border-b max-md:px-1 max-md:py-0.5',
         pages || wraps ? 'max-md:h-auto max-md:flex-wrap' : 'max-md:h-12',
         wraps && 'max-md:min-h-12',
         className,
@@ -108,7 +108,7 @@ export function ShellHeader({ title, breadcrumb, pages, views, actions, classNam
   return (
     <>
       {header}
-      <ShellSyncNotice className={cx(shellCard, 'shrink-0 px-2 py-1 max-md:border-b')} />
+      <ShellSyncNotice className={cx(shellCard, 'shrink-0 px-2 py-1 max-md:border-border-default max-md:border-b')} />
     </>
   );
 }

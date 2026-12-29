@@ -2,11 +2,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   clampSidebarWidth,
-  parseSidebarCollapsed,
+  parseSidebarMode,
   parseSidebarWidth,
-  SIDEBAR_COLLAPSED_COOKIE,
+  SIDEBAR_MODE_COOKIE,
   SIDEBAR_WIDTH_COOKIE,
-  saveSidebarCollapsed,
+  saveSidebarMode,
   saveSidebarWidth,
 } from './sidebar-state';
 
@@ -19,7 +19,7 @@ function cookie(name: string) {
 
 describe('sidebar state', () => {
   afterEach(() => {
-    saveSidebarCollapsed(false);
+    saveSidebarMode('expanded');
     saveSidebarWidth(null);
   });
 
@@ -30,9 +30,10 @@ describe('sidebar state', () => {
   });
 
   it('reads only the values it writes', () => {
-    expect(parseSidebarCollapsed('1')).toBe(true);
-    expect(parseSidebarCollapsed(undefined)).toBe(false);
-    expect(parseSidebarCollapsed('true')).toBe(false);
+    expect(parseSidebarMode('1')).toBe('hidden');
+    expect(parseSidebarMode('rail')).toBe('rail');
+    expect(parseSidebarMode(undefined)).toBe('expanded');
+    expect(parseSidebarMode('true')).toBe('expanded');
     expect(parseSidebarWidth('260')).toBe(260);
     expect(parseSidebarWidth('999')).toBe(320);
     expect(parseSidebarWidth(undefined)).toBeNull();
@@ -40,14 +41,16 @@ describe('sidebar state', () => {
     expect(parseSidebarWidth('-40')).toBeNull();
   });
 
-  it('remembers collapse and width in cookies and forgets the defaults', () => {
-    saveSidebarCollapsed(true);
+  it('remembers the mode and the width in cookies and forgets the defaults', () => {
+    saveSidebarMode('hidden');
     saveSidebarWidth(410);
-    expect(cookie(SIDEBAR_COLLAPSED_COOKIE)).toBe('1');
+    expect(cookie(SIDEBAR_MODE_COOKIE)).toBe('1');
     expect(cookie(SIDEBAR_WIDTH_COOKIE)).toBe('320');
-    saveSidebarCollapsed(false);
+    saveSidebarMode('rail');
+    expect(cookie(SIDEBAR_MODE_COOKIE)).toBe('rail');
+    saveSidebarMode('expanded');
     saveSidebarWidth(null);
-    expect(cookie(SIDEBAR_COLLAPSED_COOKIE)).toBeUndefined();
+    expect(cookie(SIDEBAR_MODE_COOKIE)).toBeUndefined();
     expect(cookie(SIDEBAR_WIDTH_COOKIE)).toBeUndefined();
   });
 

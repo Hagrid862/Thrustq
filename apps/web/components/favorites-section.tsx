@@ -1,5 +1,6 @@
 'use client';
 
+import { SidebarGroup } from '@lurtia/lurt';
 import {
   IconChevronDown,
   IconChevronUp,
@@ -10,15 +11,14 @@ import {
   IconStarOff,
 } from '@tabler/icons-react';
 import { usePathname } from 'next/navigation';
-import { useId, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import type { FavoriteEntry } from '../lib/favorite/select';
 import { useFavoriteActions, useFavorites } from '../lib/favorite/use-favorites';
 import { restoreLostFocus } from '../lib/focus';
 import { documentIconOf } from './document-glyph';
-import { IconButton } from './icon-button';
 import { DropdownMenu, type MenuItems } from './menu';
 import { projectIconColors, projectIconOf } from './project-icon';
-import { SidebarItem } from './sidebar-item';
+import { SidebarDetail, SidebarItem, SidebarRowAction } from './sidebar-item';
 import { StatusIcon } from './status-icon';
 
 const icons = { view: IconFilter2, cycle: IconRefresh };
@@ -38,18 +38,17 @@ function iconOf({ kind, triage, look }: FavoriteEntry) {
  */
 export function FavoritesSection({ workspace }: { workspace: string }) {
   const pathname = usePathname();
-  const heading = useId();
   const favorites = useFavorites(workspace);
   const { canEdit, move, remove } = useFavoriteActions();
   const [dragged, setDragged] = useState<string | null>(null);
-  const list = useRef<HTMLUListElement>(null);
+  const list = useRef<HTMLDivElement>(null);
   if (favorites.length === 0) return null;
 
   /** Takes a row out from its menu: focus, which leaves with it, goes to the row that takes its place. */
   const takeOut = (entry: FavoriteEntry, index: number) => {
     remove(entry.kind, entry.targetId);
     restoreLostFocus(() => {
-      const links = list.current?.querySelectorAll<HTMLElement>('a');
+      const links = list.current?.querySelectorAll<HTMLElement>('li:not([data-ending-style]) > a');
       (links?.[index] ?? links?.[index - 1])?.focus();
     });
   };
@@ -86,79 +85,54 @@ export function FavoritesSection({ workspace }: { workspace: string }) {
   ];
 
   return (
-    <section aria-labelledby={heading} className="flex shrink-0 flex-col gap-0.5">
-      <h2
-        id={heading}
-        className="flex h-sidebar-item items-center px-2 text-small-medium text-text-tertiary max-md:h-11"
-      >
-        Favorites
-      </h2>
-      <ul ref={list} className="flex flex-col gap-0.5">
-        {favorites.map((entry, index) => (
-          <li
-            key={entry.targetId}
-            draggable={canEdit}
-            onDragStart={(event) => {
-              event.dataTransfer.effectAllowed = 'move';
-              setDragged(entry.targetId);
-            }}
-            onDragOver={(event) => {
-              // Only another favorite may be dropped here: a dragged file or text keeps the browser's own answer.
-              if (dragged) event.preventDefault();
-            }}
-            onDrop={(event) => {
-              if (!dragged) return;
-              event.preventDefault();
-              moveTo(
-                favorites.findIndex((favorite) => favorite.targetId === dragged),
-                index,
-              );
-              setDragged(null);
-            }}
-            onDragEnd={() => setDragged(null)}
-            className="group/row relative flex flex-col"
-          >
-            <SidebarItem
-              icon={iconOf(entry)}
-              iconClassName={entry.look?.color ? projectIconColors[entry.look.color] : undefined}
-              leading={
-                entry.status ? (
-                  <StatusIcon status={entry.status} name={entry.statusName} color={entry.statusColor} />
-                ) : undefined
-              }
-              label={entry.label}
-              href={entry.href}
-              selected={pathname === entry.href}
-              className={canEdit ? 'pr-8 max-md:pr-11' : undefined}
-              trailing={
-                entry.detail ? (
-                  <span className="max-w-[40%] shrink-0 truncate text-small text-text-tertiary">
-                    <span className="sr-only">, </span>
-                    {entry.detail}
-                  </span>
-                ) : undefined
-              }
-            />
-            {canEdit && (
-              <span className="absolute top-1/2 right-1 -translate-y-1/2 max-md:right-0 md:opacity-0 md:has-[[data-popup-open]]:opacity-100 md:group-focus-within/row:opacity-100 md:group-hover/row:opacity-100">
-                <DropdownMenu
-                  label={`Favorite ${entry.label}`}
-                  align="end"
-                  items={menuOf(entry, index)}
-                  trigger={
-                    <IconButton
-                      icon={IconDots}
-                      label={`Options of the favorite ${entry.label}`}
-                      size="small"
-                      className="max-md:size-11"
-                    />
-                  }
-                />
-              </span>
-            )}
-          </li>
-        ))}
-      </ul>
-    </section>
+    <SidebarGroup ref={list} label="Favorites">
+      {favorites.map((entry, index) => (
+        <SidebarItem
+          key={entry.targetId}
+          favorite
+          draggable={canEdit}
+          onDragStart={(event) => {
+            event.dataTransfer.effectAllowed = 'move';
+            setDragged(entry.targetId);
+          }}
+          onDragOver={(event) => {
+            // Only another favorite may be dropped here: a dragged file or text keeps the browser's own answer.
+            if (dragged) event.preventDefault();
+          }}
+          onDrop={(event) => {
+            if (!dragged) return;
+            event.preventDefault();
+            moveTo(
+              favorites.findIndex((favorite) => favorite.targetId === dragged),
+              index,
+            );
+            setDragged(null);
+          }}
+          onDragEnd={() => setDragged(null)}
+          icon={iconOf(entry)}
+          iconClassName={entry.look?.color ? projectIconColors[entry.look.color] : undefined}
+          leading={
+            entry.status ? (
+              <StatusIcon status={entry.status} name={entry.statusName} color={entry.statusColor} />
+            ) : undefined
+          }
+          label={entry.label}
+          href={entry.href}
+          selected={pathname === entry.href}
+          trailing={entry.detail ? <SidebarDetail>{entry.detail}</SidebarDetail> : undefined}
+          action={
+            canEdit ? (
+              <DropdownMenu
+                key="options"
+                label={`Favorite ${entry.label}`}
+                align="end"
+                items={menuOf(entry, index)}
+                trigger={<SidebarRowAction icon={IconDots} label={`Options of the favorite ${entry.label}`} />}
+              />
+            ) : undefined
+          }
+        />
+      ))}
+    </SidebarGroup>
   );
 }

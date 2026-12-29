@@ -30,7 +30,7 @@ type Props = {
 };
 
 /**
- * One notification of the Inbox (P7, #436), drawn like a row of the issue list (`list/issue-row`, 36 px, 44 on
+ * One notification of the Inbox (P7, #436), drawn like a row of the issue list (`list/issue-row`, 40 px, 44 on
  * phones): who did it (avatar and name), what ("commented", "assigned you", "mentioned you", "Status: In Review"),
  * the issue ID and title (or "Initiative" or "Document" and its name, #810), and the time on the right. No Figma frame exists, so this follows the list row.
  *

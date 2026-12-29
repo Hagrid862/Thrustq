@@ -62,7 +62,7 @@ const LIST_PROPERTIES = visibleProperties(DEFAULT_DISPLAY_OPTIONS, {
 
 /**
  * `list/issue-row` (components.md, layout.md "List row columns"): priority, ID, status, title, labels, assignee (the
- * project in My issues, F10) and date, unless the display options say otherwise (#694), 36 px high (44 on phones, which keep only priority, ID, status and title). The title is the row's link, stretched
+ * project in My issues, F10) and date, unless the display options say otherwise (#694), 40 px high (44 on phones, which keep only priority, ID, status and title). The title is the row's link, stretched
  * over the whole row (to the issue's UUID until the server has numbered it, like the issue page); priority, status,
  * labels and assignee are buttons above it that open their picker (F8, #109). It reads its own issue, so a change to
  * one issue re-renders one row.

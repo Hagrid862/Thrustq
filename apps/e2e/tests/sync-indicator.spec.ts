@@ -36,11 +36,12 @@ test('going offline shows the indicator when the sidebar is collapsed, at 800 px
   await expect(sidebarLine(page)).toBeVisible();
   await expect(headerLine(page)).not.toBeVisible();
 
-  // Collapsed: the header shows it.
-  await page.getByRole('button', { name: 'Toggle sidebar' }).first().click();
+  // Hidden: the header shows it.
+  await page.getByRole('button', { name: 'Sidebar', exact: true }).click();
+  await page.getByRole('menuitemradio', { name: /^Hidden/ }).click();
   await expect(headerLine(page)).toContainText(OFFLINE);
   await expect(headerLine(page)).toBeVisible();
-  await expectNoSeriousAxeViolations(page, 'Sync indicator: sidebar collapsed, offline');
+  await expectNoSeriousAxeViolations(page, 'Sync indicator: sidebar hidden, offline');
 
   // 800 px: no sidebar at all.
   await page.setViewportSize({ width: 800, height: 900 });

@@ -39,7 +39,7 @@ function Providers({
   children: ReactNode;
 }) {
   return (
-    <SidebarProvider initialCollapsed={false} initialWidth={null}>
+    <SidebarProvider initialMode="expanded" initialWidth={null}>
       <StoreProvider store={store}>
         <SyncEngineProvider value={engine as never}>
           <SyncIdentityProvider value={{ userId, workspaceId: WORKSPACE }}>{children}</SyncIdentityProvider>

@@ -213,7 +213,7 @@ describe('the dashboard', () => {
   it('switches to a dashboard a teammate shared, which can only be read', async () => {
     const user = open('dashboard', '', boards(mine(), theirs()));
     await drawn();
-    await user.selectOptions(screen.getByRole('combobox', { name: 'Dashboard' }), id('d2'));
+    await choose(user, 'Dashboard', 'Flow (Web)');
     expect(window.location.search).toBe(`?view=dashboard&d=${id('d2')}`);
     expect(names()).toEqual(['Throughput by time, last 12 weeks']);
     expect(screen.queryByRole('button', { name: /^Remove/ })).toBeNull();

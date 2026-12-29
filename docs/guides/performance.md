@@ -564,7 +564,7 @@ All sizes are **gzip level 9 bytes** of the files the browser downloads, read fr
 | --- | --- | --- |
 | `shared` | The polyfill and main chunks in `build-manifest.json`: loaded by every page | A growing runtime hurts every screen |
 | `route` | For each route, the shared files plus the chunks of the root layout and of the page (its `page_client-reference-manifest.js`), each file once. The limit is for **every** route, so the largest is the one that counts | The first visit to a screen |
-| `total` | about 1299.4 kB (2026-12-29, 1295.4 kB in a local build) | 1300 kB (1,331,200 B) |
+| `total` | Every `.js` file in `.next/static/chunks`, less those only the `/dev/*` pages can load | The whole app, including lazy chunks nobody loads at once |
 | `chunk` | The largest single file | A big dependency landing in one chunk |
 
 The `/dev/*` pages (design catalogue, test boards) and the error pages are left out of `route`: nobody loads them. Source maps are not JavaScript the browser downloads, so they are not counted.
@@ -602,7 +602,7 @@ Tried and left alone: `experimental.turbopackChunking`. The one setting that low
 | --- | --- | --- |
 | `shared` | 168.9 kB (2026-12-24) | 175 kB (179,200 B) |
 | `route` | about 635 kB (2026-12-29, 633.2 kB in a local build), `/[workspace]/issue/[issue]` | 636 kB (651,264 B) |
-| `total` | 1295.7 kB in CI (2026-12-29, 1291.7 kB in a local build) | 1296 kB (1,327,104 B) |
+| `total` | about 1299.4 kB (2026-12-29, 1295.4 kB in a local build) | 1300 kB (1,331,200 B) |
 | `chunk` | 72.2 kB (2026-12-24) | 76 kB (77,824 B) |
 
 The routes that sit well under the limit (the sign-in screens load 220 to 261 kB) share it, so a growth on those screens is caught only when it is large. The route limit is one number on purpose; a per-route table can come when a route has a reason for its own limit.

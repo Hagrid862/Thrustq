@@ -27,7 +27,7 @@ From the Design system page, section 01.
 | **Dense** | 36 px rows, 13 px body text, 28 px controls. Whitespace comes from rhythm, not big paddings. |
 | **Keyboard-first** | Every action has a shortcut and a visible focus. The selected row is always obvious (1 px accent outline). |
 | **Dark-first, light equal** | Designed in dark, shipped with an equal light theme. Same tokens, two modes, following the system. |
-| **One accent** | One brand color (Lurt's blue in the web app): selection, focus, primary action. Statuses never use it. |
+| **One accent** | One brand color (teal; see [lurt.md](lurt.md#the-accent)): selection, focus, primary action. Statuses never use it. |
 | **Never color alone** | Statuses have shapes, priorities have bars, labels show names. Color only reinforces. |
 
 ## Chosen shell: Shell C

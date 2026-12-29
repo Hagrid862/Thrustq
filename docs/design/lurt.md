@@ -6,12 +6,18 @@ The web app is drawn with the UI library [Lurt](https://www.npmjs.com/package/@l
 
 | Part | Now |
 | --- | --- |
-| Colors | Our names (`surface/panel`, `text/secondary`, …) take their values from Lurt's theme (`apps/web/tokens/lurt-colors.ts`, `apps/web/app/globals.css`). The accent is Lurt's blue, not teal. Status, priority, label and avatar colors are ours. |
+| Colors | Our names (`surface/panel`, `text/secondary`, …) take their values from Lurt's theme (`apps/web/tokens/lurt-colors.ts`, `apps/web/app/globals.css`). The accent is our teal, not Lurt's blue (below). Status, priority, label and avatar colors are ours. |
 | Corners | Cards, menus, popovers and dialogs 24 px (`rounded-xl`); rows, group headers, board columns and items inside them 16 (`rounded-lg`), which is 24 less the 8 px around them; board cards 8 (`rounded-md`), which is 16 less the column's 8; keycaps 6 (`rounded-xs`). Buttons, fields, chips and sidebar rows are pills (`rounded-control`). |
 | Shadows | The two shell cards `shadow-soft-4`; board cards `shadow-soft-2`, `soft-4` under the pointer; what floats (menus, popovers, panels, bars, toasts) `shadow-soft-5`; dialogs `shadow-elevation-6`. No borders on cards. |
 | Spacing | Tailwind's scale: 1 is 4 px (`p-2` is 8 px). It was 1 px per step. |
 | Layers | `z-dropdown` 100, `z-sticky` 200, `z-modal` 400, `z-toast` 500. |
 | Page | Header card 56 high, content card, 8 px gaps and margins; the content card has 8 px padding. Rows 40 (44 for touch). |
+
+## The accent
+
+Teal, with the values it had before Lurt. They are the `accent/*` tokens and `surface/selected` in `apps/web/tokens/{light,dark}.json`; one `:root:root` block in `app/globals.css` gives them to Lurt's variables (accent, its text, tints, selected rows, focus ring, first chart series and `info`, which Lurt draws blue). No component is changed. `tokens/lurt-accent.test.ts` fails when a Lurt upgrade adds an accent variable the block doesn't set.
+
+Two values moved for contrast on Lurt's surfaces: light `accent/text` is `#0B7461` (was `#0B7663`, 4.40 on the pressed fill) and dark `surface/selected` is `#18211F` (was `#1E2826`, which put `text/tertiary` at 4.19). `accent/soft-hover` and `accent/soft-pressed` are new: Lurt's tinted controls need them.
 
 ## Pages outside the shell
 

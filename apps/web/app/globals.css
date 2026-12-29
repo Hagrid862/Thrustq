@@ -32,6 +32,33 @@
   }
 }
 
+/*
+ * The accent is Thrustq's teal, not Lurt's blue. Lurt's variables take our tokens here, and nowhere else; the values are
+ * in tokens/{light,dark}.json. Not in a layer, and `:root` twice, so that it wins over Lurt's own light, dark and
+ * system blocks. tokens/lurt-accent.test.ts fails when Lurt gets an accent variable that is missing here.
+ */
+:root:root {
+  --lurt-accent: var(--accent-button);
+  --lurt-accent-hover: var(--accent-button-hover);
+  --lurt-accent-pressed: var(--accent-button-pressed);
+  --lurt-on-accent: var(--accent-on-button);
+  --lurt-accent-soft: var(--surface-selected);
+  --lurt-accent-soft-hover: var(--accent-soft-hover);
+  --lurt-accent-soft-pressed: var(--accent-soft-pressed);
+  --lurt-accent-text: var(--accent-text);
+  --lurt-accent-text-hover: var(--accent-button-hover);
+  --lurt-accent-text-pressed: var(--accent-button-pressed);
+  --lurt-row-selected: var(--surface-selected);
+  --lurt-row-selected-hover: var(--accent-soft-hover);
+  --lurt-focus-ring: var(--accent-focus);
+  --lurt-shadow-focus-accent: var(--accent-focus);
+  --lurt-chart-1: var(--accent-button);
+  /* Lurt's "info" is a blue too. Thrustq has no color of its own for it. */
+  --lurt-info: var(--accent-text);
+  --lurt-info-soft: var(--surface-selected);
+  --lurt-alert-info: var(--surface-selected);
+}
+
 @layer base {
   /* The skeleton highlight. The themes themselves, and `color-scheme`, are Lurt's (`data-theme` or the system). */
   :root {

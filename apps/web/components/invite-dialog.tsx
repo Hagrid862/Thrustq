@@ -29,6 +29,7 @@ import { useWorkspace, useWorkspaceMembers, useWorkspaceRole } from '../lib/stor
 import { useConnectionGuard, useSyncEngine, useSyncIdentity } from '../lib/sync/provider';
 import { useNeedsConnectionText } from '../lib/sync/use-needs-connection-text';
 import { toast } from '../lib/toast';
+import { Fold } from './appear';
 import { Button } from './button';
 import { Field } from './field';
 import { formDialog, scrimClass } from './overlay';
@@ -297,18 +298,22 @@ function InviteForm({
             className="self-start"
           />
           <p className="m-0 text-small text-text-tertiary">{ROLE_EXPLANATION[role]}</p>
-          {noTeam && <p className="m-0 text-small text-text-secondary">{GUEST_NEEDS_TEAM_TEXT}</p>}
+          <Fold outer="-mt-1.5" className="pt-1.5">
+            {noTeam && <p className="m-0 text-small text-text-secondary">{GUEST_NEEDS_TEAM_TEXT}</p>}
+          </Fold>
         </div>
-        {notes.length > 0 && (
-          <p role="status" className="text-small text-text-secondary">
-            {notes.map((line) => (
-              <span key={line.key} className="block">
-                {line.text}
-              </span>
-            ))}
-          </p>
-        )}
-        <div className="flex flex-col gap-2 border-t border-border-default pt-4">
+        <Fold outer="-mt-4" className="pt-4">
+          {notes.length > 0 && (
+            <p role="status" className="text-small text-text-secondary">
+              {notes.map((line) => (
+                <span key={line.key} className="block">
+                  {line.text}
+                </span>
+              ))}
+            </p>
+          )}
+        </Fold>
+        <div className="flex flex-col border-t border-border-default pt-4">
           <div className="flex items-center justify-between gap-3">
             <p className="min-w-0 text-small text-text-secondary">No address yet? Share a link instead.</p>
             <Button
@@ -321,25 +326,29 @@ function InviteForm({
               Copy invitation link
             </Button>
           </div>
-          {linkOff && (
-            <p id={linkNoteId} className="m-0 text-small text-text-tertiary">
-              {LINK_IS_MEMBER_TEXT}
-            </p>
-          )}
-          {manualLink && (
-            <Field
-              label="Invitation link"
-              hint="Your browser blocked copying. Copy this link now: it works once and is shown only here."
-            >
-              <TextInput
-                ref={linkField}
-                readOnly
-                value={manualLink}
-                onFocus={(event) => event.currentTarget.select()}
-                spellCheck={false}
-              />
-            </Field>
-          )}
+          <Fold className="pt-2">
+            {linkOff && (
+              <p id={linkNoteId} className="m-0 text-small text-text-tertiary">
+                {LINK_IS_MEMBER_TEXT}
+              </p>
+            )}
+          </Fold>
+          <Fold className="pt-2">
+            {manualLink && (
+              <Field
+                label="Invitation link"
+                hint="Your browser blocked copying. Copy this link now: it works once and is shown only here."
+              >
+                <TextInput
+                  ref={linkField}
+                  readOnly
+                  value={manualLink}
+                  onFocus={(event) => event.currentTarget.select()}
+                  spellCheck={false}
+                />
+              </Field>
+            )}
+          </Fold>
         </div>
       </div>
       <div className="mt-6 flex items-center justify-end gap-2">

@@ -14,6 +14,7 @@ import { sendLabelChange } from '../lib/labels/actions';
 import { uuid7 } from '../lib/local-db/uuid7';
 import { useConnectionGuard, useSyncEngine } from '../lib/sync/provider';
 import { useNeedsConnectionText } from '../lib/sync/use-needs-connection-text';
+import { Fold } from './appear';
 import { Button } from './button';
 import { Field } from './field';
 import { LabelDot } from './label-chip';
@@ -209,11 +210,13 @@ export function LabelFormDialog({
             />
           )}
         </div>
-        {error && (
-          <p role="alert" className="text-small text-danger-text">
-            {error}
-          </p>
-        )}
+        <Fold outer="-mt-4" className="pt-4">
+          {error && (
+            <p role="alert" className="text-small text-danger-text">
+              {error}
+            </p>
+          )}
+        </Fold>
         <Actions
           verb={existing ? 'Save' : `Create ${noun}`}
           pending={pending}
@@ -293,11 +296,13 @@ export function MergeLabelDialog({
             </Button>
           }
         />
-        {error && (
-          <p role="alert" className="text-small text-danger-text">
-            {error}
-          </p>
-        )}
+        <Fold outer="-mt-4" className="pt-4">
+          {error && (
+            <p role="alert" className="text-small text-danger-text">
+              {error}
+            </p>
+          )}
+        </Fold>
         <Actions verb="Merge" pending={pending} note={online ? undefined : needsConnection} onCancel={onClose} />
       </form>
     </LabelDialog>

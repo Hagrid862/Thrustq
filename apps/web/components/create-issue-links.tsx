@@ -13,7 +13,7 @@ import { type RelationAction, relationActions } from '../lib/issue/relations';
 import { ISSUE_JUMP_LIMIT, searchIssues } from '../lib/issue/search';
 import { canSeeProject, Query, selectWorkspaceRole, useQuery, useStore } from '../lib/store';
 import { useSyncIdentity } from '../lib/sync/provider';
-import { Appear } from './appear';
+import { Appear, useLeaving } from './appear';
 import { Button } from './button';
 import { Icon } from './icon';
 import { parentIcons } from './issue-parent-commands';
@@ -167,30 +167,24 @@ export function RelationChips({ value, onChange }: RelationsProps) {
   // Which choice this is: the search of an earlier one, still on its way out, is not taken over.
   const [round, setRound] = useState(0);
   const kindTrigger = useRef<HTMLButtonElement>(null);
-  // A chip that was taken off stays in this list, so that it can fold away.
-  const [seen, setSeen] = useState(value);
-  const added = value.filter((relation) => !seen.some((other) => chipKey(other) === chipKey(relation)));
-  if (added.length > 0) setSeen([...seen, ...added]);
+  const chips = useLeaving(value, chipKey);
   return (
     <>
-      {seen.map((old) => {
-        const relation = value.find((other) => chipKey(other) === chipKey(old));
-        return (
-          <Appear key={chipKey(old)}>
-            {relation && (
-              <div className={chipSlot}>
-                <RelationChip
-                  relation={relation}
-                  onRemove={() => {
-                    onChange(value.filter((other) => other !== relation));
-                    kindTrigger.current?.focus();
-                  }}
-                />
-              </div>
-            )}
-          </Appear>
-        );
-      })}
+      {chips.map(({ key, item: relation }) => (
+        <Appear key={key}>
+          {relation && (
+            <div className={chipSlot}>
+              <RelationChip
+                relation={relation}
+                onRemove={() => {
+                  onChange(value.filter((other) => other !== relation));
+                  kindTrigger.current?.focus();
+                }}
+              />
+            </div>
+          )}
+        </Appear>
+      ))}
       <Picker
         label="Add relation"
         placeholder="Add relation…"

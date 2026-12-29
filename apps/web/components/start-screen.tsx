@@ -15,8 +15,10 @@ import { AuthHeading } from './auth-heading';
 import { Button } from './button';
 import { Delayed } from './delayed';
 import { FirstRunLayout } from './first-run-layout';
+import { FormMessage } from './form-message';
 import { SignInInviteOnly } from './sign-in-invite-only';
 import { SignInLayout } from './sign-in-layout';
+import { StandalonePage } from './standalone-page';
 import { useSignOut } from './use-sign-out';
 import { WorkspaceCreateForm } from './workspace-create-form';
 
@@ -102,11 +104,7 @@ export function StartScreen({
   }, [load, navigate, attempt]);
 
   // Always in the page, so a screen reader announces the message as it appears.
-  const lost = (
-    <p role="alert" className="text-small text-danger-text empty:hidden">
-      {discarded > 0 && discardedText(discarded)}
-    </p>
-  );
+  const lost = (gap: 2 | 4) => <FormMessage gap={gap}>{discarded > 0 && discardedText(discarded)}</FormMessage>;
 
   switch (state.kind) {
     case 'create':
@@ -139,11 +137,11 @@ export function StartScreen({
                 </Link>
               ) : (
                 // Pulled out by the text button's padding, so its label lines up with the column.
-                <Button variant="text" onClick={changeEmail} className="-ml-2 self-start max-lg:h-11">
+                <Button variant="text" onClick={changeEmail} className="-ml-3 self-start max-lg:h-11">
                   Use a different email
                 </Button>
               )}
-              {lost}
+              {lost(2)}
             </div>
           </div>
           {dialog}
@@ -154,15 +152,15 @@ export function StartScreen({
         <SignInLayout>
           <div className="flex flex-col gap-4">
             <SignInInviteOnly email={state.email} onChangeEmail={changeEmail} />
-            {lost}
+            {lost(4)}
           </div>
           {dialog}
         </SignInLayout>
       );
     case 'unreachable':
       return (
-        <main className="flex min-h-dvh items-center justify-center bg-surface-bg p-4">
-          <div role="alert" className="flex w-90 max-w-full flex-col items-center gap-4 text-center">
+        <StandalonePage>
+          <div role="alert" className="flex flex-col items-center gap-6 text-center">
             <div className="flex flex-col gap-2">
               <h1 className="text-section text-text-primary">
                 {state.offline ? "Can't reach Thrustq" : 'Something went wrong'}
@@ -172,7 +170,8 @@ export function StartScreen({
               </p>
             </div>
             <Button
-              className="max-lg:h-11"
+              size="large"
+              className="w-full"
               onClick={() => {
                 setState({ kind: 'checking' });
                 setAttempt((value) => value + 1);
@@ -181,14 +180,17 @@ export function StartScreen({
               Try again
             </Button>
           </div>
-        </main>
+        </StandalonePage>
       );
     default:
       return (
         <main aria-busy className="flex min-h-dvh items-center justify-center bg-surface-bg">
           <h1 className="sr-only">Thrustq</h1>
           <Delayed>
-            <p role="status" className="text-body text-text-secondary">
+            <p
+              role="status"
+              className="text-body text-text-secondary transition-opacity duration-(--lurt-duration-slow) starting:opacity-0"
+            >
               Loading…
             </p>
           </Delayed>

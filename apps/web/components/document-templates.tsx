@@ -4,6 +4,7 @@
  * Document templates (#810): starting an empty document from one, saving a document as one, and the list to change and
  * delete them. Loaded when first needed, so no page carries it.
  */
+import { Presence } from '@lurtia/lurt';
 import {
   ISSUE_TITLE_MAX_LENGTH,
   isWorkspaceAdmin,
@@ -12,7 +13,8 @@ import {
   projectIconSchema,
   type SyncRow,
 } from '@thrustq/shared';
-import { type FormEvent, useState } from 'react';
+import { type FormEvent, useRef, useState } from 'react';
+import { cx } from '../lib/cx';
 import { UNTITLED } from '../lib/document/documents';
 import {
   type DocumentTemplateGroup,
@@ -27,20 +29,22 @@ import { useQuery, useWorkspaceRole } from '../lib/store';
 import { useConnectionGuard, useSyncEngine, useSyncIdentity } from '../lib/sync/provider';
 import { useNeedsConnectionText } from '../lib/sync/use-needs-connection-text';
 import { toast } from '../lib/toast';
+import { foldAway, useFadeBack } from '../lib/writing-motion';
 import { Button } from './button';
-import { Frame } from './document-dialogs';
+import { Frame, useDialogExit } from './document-dialogs';
 import { Field } from './field';
 import { Select } from './select';
 import { TextInput } from './text-input';
 import { Textarea } from './textarea';
 
-/** Buttons that fill an empty document from a template. Nothing where there is none to use. */
-export function TemplateStarter({ document }: { document: SyncRow<'document'> }) {
+/**
+ * Buttons that fill an empty document from a template. Nothing where there is none to use. They fold in once their
+ * code is here, and away once the document has text (`show`).
+ */
+export function TemplateStarter({ document, show }: { document: SyncRow<'document'>; show: boolean }) {
   const id = document.id;
   const templates = useQuery(`document-usable-templates:${id}`, (query) => selectUsableDocumentTemplates(query, id));
   const mutate = useIssueMutate();
-  if (templates.length === 0) return null;
-
   const start = async (template: SyncRow<'document_template'>) => {
     await mutate('document.set_content', {
       document_id: id,
@@ -62,17 +66,21 @@ export function TemplateStarter({ document }: { document: SyncRow<'document'> })
   };
 
   return (
-    <fieldset className="m-0 flex flex-wrap items-center gap-2 border-0 p-0 px-2">
-      <legend className="sr-only">Start from a template</legend>
-      <span aria-hidden className="text-small text-text-tertiary">
-        Start from a template:
-      </span>
-      {templates.map((template) => (
-        <Button key={template.id} size="small" onClick={() => void start(template)}>
-          {template.name}
-        </Button>
-      ))}
-    </fieldset>
+    <Presence appear present={show && templates.length > 0}>
+      <div className="motion-reflow [--collapse-gap:--spacing(4)]">
+        <fieldset className="m-0 flex flex-wrap items-center gap-2 border-0 p-0 px-2">
+          <legend className="sr-only">Start from a template</legend>
+          <span aria-hidden className="text-small text-text-tertiary max-md:w-full">
+            Start from a template:
+          </span>
+          {templates.map((template) => (
+            <Button key={template.id} size="small" onClick={() => void start(template)}>
+              {template.name}
+            </Button>
+          ))}
+        </fieldset>
+      </div>
+    </Presence>
   );
 }
 
@@ -92,6 +100,7 @@ export function SaveTemplateDialog({ document, onClose }: { document: SyncRow<'d
   const [chosen, setChosen] = useState<string | null>(null);
   const place = places.find((option) => option.value === chosen) ?? places[0];
   const [pending, setPending] = useState(false);
+  const { open, close } = useDialogExit();
 
   const save = async (event: FormEvent) => {
     event.preventDefault();
@@ -108,11 +117,11 @@ export function SaveTemplateDialog({ document, onClose }: { document: SyncRow<'d
     });
     setPending(false);
     toast(problem ?? 'Template saved.');
-    if (problem === null) onClose();
+    if (problem === null) close();
   };
 
   return (
-    <Frame title="Save as template" onClose={onClose}>
+    <Frame title="Save as template" open={open} onClose={close} onClosed={onClose}>
       {places.length === 0 ? (
         <p className="m-0 text-body text-text-secondary">
           Only owners and admins can add a template for the whole workspace.
@@ -133,7 +142,7 @@ export function SaveTemplateDialog({ document, onClose }: { document: SyncRow<'d
           </Field>
           {!online && <p className="m-0 text-small text-text-tertiary">{needsConnection}</p>}
           <div className="flex justify-end gap-2">
-            <Button type="button" variant="secondary" onClick={onClose}>
+            <Button type="button" variant="secondary" onClick={close}>
               Cancel
             </Button>
             <Button type="submit" variant="primary" aria-disabled={!online || pending || undefined}>
@@ -146,6 +155,9 @@ export function SaveTemplateDialog({ document, onClose }: { document: SyncRow<'d
   );
 }
 
+/** What takes the place of a row's buttons fades in. */
+const swapped = 'transition-opacity duration-(--lurt-duration-base) starting:opacity-0';
+
 /** The templates of the workspace and of the person's teams: change or delete them. */
 export function DocumentTemplatesDialog({ onClose }: { onClose: () => void }) {
   const userId = useSyncIdentity()?.userId ?? null;
@@ -156,11 +168,23 @@ export function DocumentTemplatesDialog({ onClose }: { onClose: () => void }) {
   const needsConnection = useNeedsConnectionText();
   const [editing, setEditing] = useState<SyncRow<'document_template'> | null>(null);
   const [deleting, setDeleting] = useState<string | null>(null);
+  const { open, close } = useDialogExit();
+  // The list fades back in after the form, not when the dialog opens with it.
+  const back = useFadeBack(editing !== null);
+  /** The rows on their way out: a second press on one sends nothing. */
+  const leaving = useRef(new Set<string>());
 
-  const remove = async (id: string) => {
-    setDeleting(null);
+  const remove = async (id: string, row: HTMLElement | null) => {
+    if (leaving.current.has(id)) return;
+    leaving.current.add(id);
+    // The row keeps what was pressed while it folds.
+    const unfold = await foldAway(row);
     const problem = await sendDocumentChange(engine, 'document_template.delete', { template_id: id });
-    if (problem) toast(problem);
+    leaving.current.delete(id);
+    setDeleting((current) => (current === id ? null : current));
+    if (!problem) return;
+    unfold();
+    toast(problem);
   };
 
   const row = (group: DocumentTemplateGroup, template: SyncRow<'document_template'>) => (
@@ -169,10 +193,17 @@ export function DocumentTemplatesDialog({ onClose }: { onClose: () => void }) {
       {(admin || group.teamId !== null) &&
         (deleting === template.id ? (
           <>
-            <Button size="small" variant="danger" onClick={() => void remove(template.id)}>
-              Delete “{template.name}”
+            <Button
+              size="small"
+              variant="danger"
+              // The name stands beside it, and a long one in the button would push "Keep" out of the dialog.
+              aria-label={`Delete “${template.name}”`}
+              className={swapped}
+              onClick={(event) => void remove(template.id, event.currentTarget.closest('li'))}
+            >
+              Delete
             </Button>
-            <Button size="small" variant="secondary" onClick={() => setDeleting(null)}>
+            <Button size="small" variant="secondary" className={swapped} onClick={() => setDeleting(null)}>
               Keep
             </Button>
           </>
@@ -202,11 +233,13 @@ export function DocumentTemplatesDialog({ onClose }: { onClose: () => void }) {
   );
 
   return (
-    <Frame title={editing ? 'Edit template' : 'Document templates'} onClose={onClose}>
+    <Frame title={editing ? 'Edit template' : 'Document templates'} open={open} onClose={close} onClosed={onClose}>
       {editing ? (
-        <EditTemplate template={editing} onDone={() => setEditing(null)} />
+        <div className="transition-opacity duration-(--lurt-duration-base) starting:opacity-0">
+          <EditTemplate template={editing} onDone={() => setEditing(null)} />
+        </div>
       ) : (
-        <>
+        <div className={cx('flex flex-col gap-4', back)}>
           {!online && <p className="m-0 text-small text-text-tertiary">{needsConnection}</p>}
           {groups.length === 0 && (
             <p className="m-0 text-body text-text-secondary">
@@ -221,7 +254,12 @@ export function DocumentTemplatesDialog({ onClose }: { onClose: () => void }) {
               </ul>
             </section>
           ))}
-        </>
+          <div className="flex justify-end">
+            <Button variant="secondary" onClick={close}>
+              Close
+            </Button>
+          </div>
+        </div>
       )}
     </Frame>
   );

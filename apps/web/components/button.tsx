@@ -9,8 +9,8 @@ import { ShortcutHint } from './shortcut-hint';
 
 /** What the button is for. Each is drawn as a Lurt variant (`look` below). */
 export type ButtonVariant = 'primary' | 'secondary' | 'text' | 'danger' | 'danger-text';
-/** 32 px (`size/button`) or 28 px (`size/button-sm`): Lurt's `sm` and `xs`. */
-export type ButtonSize = 'default' | 'small';
+/** 32 px (`size/button`), 28 px (`size/button-sm`) or 48 px on the pages outside the shell: Lurt's `sm`, `xs`, `lg`. */
+export type ButtonSize = 'default' | 'small' | 'large';
 
 const look = {
   primary: 'primary',
@@ -19,7 +19,7 @@ const look = {
   danger: 'danger',
   'danger-text': 'ghost-danger',
 } as const satisfies Record<ButtonVariant, LurtVariant>;
-const sizes = { default: 'sm', small: 'xs' } as const;
+const sizes = { default: 'sm', small: 'xs', large: 'lg' } as const;
 
 /**
  * The classes of a labeled button, for a link that should look like one. The button's own disabled look follows

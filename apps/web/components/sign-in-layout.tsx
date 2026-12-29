@@ -7,7 +7,7 @@ import { AuthProductPreview } from './auth-product-preview';
 export const signInHeadline = 'Issue tracking at the speed of your keyboard';
 
 /**
- * The "New" strip: a fact about the step, true on a public page today (prototypes.md, #29, point 11). Not a feature
+ * The pill on top of the panel: a fact about the step, true on a public page today (prototypes.md, #29, point 11). Not a feature
  * that isn't built yet.
  */
 export const signInChangelog = 'No password: one email brings a sign-in link and code';

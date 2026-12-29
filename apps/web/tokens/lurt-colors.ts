@@ -4,7 +4,8 @@ import dark from './dark.json';
 import light from './light.json';
 import { listTokens } from './list';
 
-// For the tests: the neutral, accent and danger colors are Lurt's variables: `var(--lurt-text)`, read from its own stylesheet.
+// For the tests: the neutral and danger colors are Lurt's variables: `var(--lurt-text)`, read from its own stylesheet.
+// The accent is ours (tokens/{dark,light}.json); app/globals.css gives it to Lurt.
 const lurtCss = readFileSync(
   path.join(import.meta.dirname, '../node_modules/@lurtia/lurt/dist/styles/tokens.css'),
   'utf8',

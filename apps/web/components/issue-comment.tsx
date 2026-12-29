@@ -63,7 +63,7 @@ function CommentEditor({
   ...props
 }: { subject: CommentSubject } & Pick<
   ComponentProps<typeof MarkdownEditor>,
-  'ref' | 'value' | 'onChange' | 'onSubmit' | 'filesRef' | 'onUploadingChange'
+  'ref' | 'value' | 'onChange' | 'onSubmit' | 'filesRef' | 'onUploadingChange' | 'footer'
 >) {
   const { attach, mentionPeople } = useCommentEditing(subject);
   const findIssues = useFindIssues();
@@ -315,34 +315,33 @@ export function IssueComment({ comment, myId, open, onReply, onResolve, replies 
           )}
         </header>
         {editing ? (
-          <div className="flex flex-col gap-2">
-            <CommentEditor
-              ref={field}
-              subject={subjectOf(comment)}
-              value={draft}
-              onChange={setDraft}
-              onSubmit={save}
-              filesRef={files}
-              onUploadingChange={(next) => {
-                uploading.current = next;
-              }}
-            />
-            <div className="flex items-center gap-2">
-              <Button variant="primary" size="small" aria-disabled={!unchanged && draft.trim() === ''} onClick={save}>
-                Save comment
-              </Button>
-              <Button variant="text" size="small" onClick={stopEditing}>
-                Cancel
-              </Button>
-              <IconButton
-                size="small"
-                icon={IconPaperclip}
-                label="Attach a file"
-                className="ml-auto"
-                onClick={() => files.current?.choose()}
-              />
-            </div>
-          </div>
+          <CommentEditor
+            ref={field}
+            subject={subjectOf(comment)}
+            value={draft}
+            onChange={setDraft}
+            onSubmit={save}
+            filesRef={files}
+            onUploadingChange={(next) => {
+              uploading.current = next;
+            }}
+            footer={
+              <>
+                <IconButton
+                  size="small"
+                  icon={IconPaperclip}
+                  label="Attach a file"
+                  onClick={() => files.current?.choose()}
+                />
+                <Button variant="text" size="small" onClick={stopEditing}>
+                  Cancel
+                </Button>
+                <Button variant="primary" size="small" aria-disabled={!unchanged && draft.trim() === ''} onClick={save}>
+                  Save comment
+                </Button>
+              </>
+            }
+          />
         ) : (
           <div ref={body}>
             <MentionMarkdown

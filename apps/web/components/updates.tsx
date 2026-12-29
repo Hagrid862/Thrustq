@@ -170,18 +170,20 @@ function UpdateForm({
         value={body}
         onChange={setBody}
         onSubmit={() => void submit()}
+        footer={
+          <>
+            {unavailable && <p className="min-w-0 flex-1 pl-2 text-small text-text-tertiary">{unavailable}</p>}
+            {onCancel && (
+              <Button size="small" variant="text" onClick={onCancel}>
+                Cancel
+              </Button>
+            )}
+            <Button size="small" aria-disabled={unavailable || empty ? true : undefined} onClick={() => void submit()}>
+              {submitLabel}
+            </Button>
+          </>
+        }
       />
-      <div className="flex items-center gap-2">
-        <Button size="small" aria-disabled={unavailable || empty ? true : undefined} onClick={() => void submit()}>
-          {submitLabel}
-        </Button>
-        {onCancel && (
-          <Button size="small" variant="text" onClick={onCancel}>
-            Cancel
-          </Button>
-        )}
-        {unavailable && <p className="text-small text-text-tertiary">{unavailable}</p>}
-      </div>
     </div>
   );
 }

@@ -238,25 +238,25 @@ function CommentForm({
   };
 
   return (
-    <div className="flex flex-col gap-2">
-      <MarkdownEditor
-        aria-label="Comment"
-        // The form opens from a button that leaves with it: the field takes the focus, as a reply to a comment does.
-        autoFocus
-        placeholder="Leave a comment"
-        value={body}
-        onChange={setBody}
-        onSubmit={() => void submit()}
-      />
-      <div className="flex items-center gap-2">
-        <Button size="small" aria-disabled={unavailable || empty ? true : undefined} onClick={() => void submit()}>
-          {submitLabel}
-        </Button>
-        <Button size="small" variant="text" onClick={onCancel}>
-          Cancel
-        </Button>
-        {unavailable && <p className="text-small text-text-tertiary">{unavailable}</p>}
-      </div>
-    </div>
+    <MarkdownEditor
+      aria-label="Comment"
+      // The form opens from a button that leaves with it: the field takes the focus, as a reply to a comment does.
+      autoFocus
+      placeholder="Leave a comment"
+      value={body}
+      onChange={setBody}
+      onSubmit={() => void submit()}
+      footer={
+        <>
+          {unavailable && <p className="min-w-0 flex-1 pl-2 text-small text-text-tertiary">{unavailable}</p>}
+          <Button size="small" variant="text" onClick={onCancel}>
+            Cancel
+          </Button>
+          <Button size="small" aria-disabled={unavailable || empty ? true : undefined} onClick={() => void submit()}>
+            {submitLabel}
+          </Button>
+        </>
+      }
+    />
   );
 }

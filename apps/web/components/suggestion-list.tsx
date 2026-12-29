@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import type { ComponentPropsWithRef, ReactNode } from 'react';
 import { cx } from '../lib/cx';
 import { overlayItemClass, overlaySurface } from './overlay';
 
@@ -13,7 +13,8 @@ export type Suggestion = {
   leading?: ReactNode;
 };
 
-type Props = {
+/** The rest, with `ref`, goes to the list: `Appear` marks it while it comes and goes. */
+type Props = Omit<ComponentPropsWithRef<'div'>, 'id' | 'style' | 'children'> & {
   /** The list's id, for the editor's `aria-controls`. */
   id: string;
   /** What it lists: its accessible name. */
@@ -35,15 +36,21 @@ export const suggestionOptionId = (listId: string, index: number) => `${listId}-
  * active option with `aria-activedescendant`, so the keys and the text go on working. A press on an option does not take
  * focus either, or the field would blur (and a description would close).
  */
-export function SuggestionList({ id, label, items, active, onActiveChange, onPick, style }: Props) {
+export function SuggestionList({ id, label, items, active, onActiveChange, onPick, style, className, ...rest }: Props) {
   return (
     <div
+      {...rest}
       id={id}
+      data-side={style.bottom === undefined ? 'bottom' : 'top'}
       role="listbox"
       aria-label={label}
       onMouseDown={(event) => event.preventDefault()}
       style={style}
-      className={cx(overlaySurface, 'absolute z-10 flex max-h-68 w-70 max-w-full flex-col overflow-y-auto p-2')}
+      className={cx(
+        overlaySurface,
+        'absolute z-10 flex max-h-68 w-70 max-w-full flex-col overflow-y-auto p-2 motion-pop',
+        className,
+      )}
     >
       {items.map((item, index) => (
         // biome-ignore lint/a11y/useKeyWithClickEvents: the keys are the field's (arrows and Enter); a press is for the mouse.

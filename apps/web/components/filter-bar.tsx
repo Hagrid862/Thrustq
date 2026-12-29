@@ -216,9 +216,9 @@ export function FilterBar({ state, scope, onOpenPanel, actions, keepWithoutChips
                   // chips on every side, and the negative margin keeps them where they were.
                   'flex min-w-0 items-center gap-1.5 -mx-1 px-1',
                   // One line, the rest wrapped out of sight and counted; or all in one line that scrolls.
-                  // On phones the 44 px box is as high as the bar: the first line sits where the chips were, 10 px down.
+                  // On phones the 44 px box is as high as the bar: the first line sits where the chips were, 8 px down.
                   onOpenPanel
-                    ? 'flex-wrap overflow-hidden md:-my-1 md:h-8 md:py-1 max-md:h-11 max-md:content-start max-md:pt-2.5'
+                    ? 'flex-wrap overflow-hidden md:-my-1 md:h-9 md:py-1 max-md:h-11 max-md:content-start max-md:pt-2'
                     : 'overflow-x-auto md:-my-1 md:py-1 max-md:h-11',
                 )}
               >

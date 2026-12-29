@@ -33,7 +33,7 @@ Sign-in, the sign-in link, invitations, unsubscribe, the start page and the full
 
 | Part | Now |
 | --- | --- |
-| Header | "Insights" with "Chart \| Dashboard" as pill links (`components/insight-tabs`), like a project's pages. |
+| Header | "Insights" with "Chart \| Dashboard" as pill links (`components/page-tabs`), like a project's pages. |
 | Settings of a chart | Lurt's `Select` (`components/dropdown-select`; a bottom sheet on a phone) in one filled tile. A setting the measure doesn't have closes its width and opens it again. |
 | A chart | A filled tile (`components/insight-tile`) with its title and buttons; the figures, the drawing and the numbers are panels in it. A dashboard is a grid of the same tiles, which slide to their places. |
 | Bars, columns, scatter | Lurt's `BarChart` and `ScatterChart`, teal where there is one series. They read with the pointer and the arrow keys; `Enter` opens what is picked. Laid over Lurt's lying bars, the app adds each bar's value at the end of its line and a button on its name, for a screen reader and the Tab key. The exact numbers are under "Show numbers", a Lurt `Collapsible` with a `NativeTable`. |
@@ -42,12 +42,21 @@ Sign-in, the sign-in link, invitations, unsubscribe, the start page and the full
 | Kept the app's own | The tiles (Lurt has no figure tile), the header pills and the empty sentence, as on the other redesigned pages. |
 | Coming and going | Figures and settings open and close their width, notes fold, a chart fades in as it takes another's place, and dialogs close with motion. |
 
+## Page headers
+
+- The button that makes something new is the primary one, 28 px with a plus, at the right end: "New initiative", "New label", "New template", "Create token", "Create webhook".
+- Pages of one thing are `PageTabs`: pill links, the current one tinted. A choice of how to draw a list is a `SegmentedControl`: its chosen segment is filled with the accent.
+- A header card under 896 px (a laptop's window beside the sidebar) shows Filter, Display and List \| Board as icons (`headerLabel` in `components/shell-header`), so that the page's name is not cut away. A cycle's dates show from 1024 px.
+- On a phone the second line is as high as its touch targets on every page.
+
 ## Building a screen
 
 - Use the app's own parts in `apps/web/components/` (`Button`, `IconButton`, `TextInput`, `DropdownMenu`, `Picker`, `Popover`, `ConfirmDialog`, `SidebarItem`, …). They wrap Lurt and add shortcuts, tooltips and offline reasons.
 - An overlay Lurt has no component for takes `overlaySurface`, `modalSurface` and `scrimClass` from `components/overlay.ts`.
 - A form in a dialog takes `formDialog` from the same file: 400 px in the middle, a bottom sheet on a phone. A dialog with a shape of its own adds `phoneSheet` for that.
 - Pickers are all 312 px wide, as the calendar is. A date in a form is a `DateInput` (typed, or picked from a calendar), not the browser's own field.
+- On a filled tile (`bg-surface-group-header`) secondary and disabled buttons take a lighter or darker fill of their own, set once in `app/globals.css`: the usual one is the tile's color.
+- Cancel in a dialog is the secondary button, in `ConfirmDialog` too.
 - Join classes with `cx`. Use Lurt's `cn` only where a caller's class must win over the look it overlaps, as `Button` does.
 - **Nothing appears or disappears abruptly.** Write `<Appear>{condition && <div className="motion-fold">…</div>}</Appear>` instead of `condition && <div>`. Take one of Lurt's classes:
 
@@ -98,20 +107,20 @@ Motion: rows come, go and slide with `useListMotion`; blocks fold with `Fold`; w
 
 | Part | Now |
 | --- | --- |
-| Project "Issues \| Overview" | Pills, like the List \| Board switch beside them. |
-| Project overview | The text on the left; from 1024 px the properties are a 300 px filled tile at the right edge of the content card, which stays in view while the page scrolls, and below that the tile stands above the text. In the tile each field is a row: name, then control. |
+| Project "Issues \| Overview" | Pills (`components/page-tabs`), the same as on Insights and the Archive. |
+| Project overview | The text on the left; from 1024 px the properties are a 300 px filled tile at the right edge of the content card, which stays in view while the page scrolls, and below that the tile stands above the text. In the tile each field is a row: name, then control, the same controls as on an initiative (`components/property-fields`). |
 | Initiatives and milestones | Rows like a list's, with a hover fill. |
 | Triage queue | Rows like a list's. On a phone the four buttons have no icons and fit one line. |
 | Coming and going | An initiative, a milestone or a queued issue opens its height and folds away (`components/fold-list.tsx`); the description and its editor, a milestone and its form swap with a fade; "Mark all as seen", "Update view" and "Show snoozed" open their width; an empty state fades in. |
 
 ## Simple list pages
 
-The Inbox, Projects, Teams, Members, the Archive and the Trash are drawn like the issue list.
+The Inbox, Projects, Teams, Members, Labels, Templates, Search, the Archive and the Trash are drawn like the issue list.
 
 | Part | Now |
 | --- | --- |
 | Rows | `listRow` (`components/list-heading`): 40 px (44 on phones), 16 px corners, a fill under the pointer. They span the content card's 8 px padding, with no width of their own. |
-| Bar over a list | `ListHeading`, the look of the group header: "Members", "Pending invitations", the Trash's "Select all" and its buttons. The projects table's column headers are filled the same way. |
+| Bar over a list | `ListHeading`, the look of the group header: "Members", "Pending invitations", a label group, a team's templates, a kind of search result, the Trash's "Select all" and its buttons. The projects table's column headers are filled the same way. |
 | Filters | The header's "Filter" opens a menu, and the set ones are chips over the list (`FilterChipsBar`), as on the issue lists. On the projects page each field takes one value, and "Show archived" is in the same menu. |
 | Nothing matches | The same sentence and "Clear filters" as on the issue lists, in the middle of the card. Focus then moves to the page. |
 | Trash | "Select all" shows a dash while only some are selected. |

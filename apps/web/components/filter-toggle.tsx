@@ -6,6 +6,7 @@ import { cx } from '../lib/cx';
 import { Appear } from './appear';
 import { Button } from './button';
 import { filtersToggleAttribute } from './filters-toggle-attribute';
+import { headerLabel } from './shell-header';
 
 type Props = Omit<ComponentPropsWithRef<'button'>, 'children' | 'aria-pressed'> & {
   /** The filters panel is open, or filters are set: `surface/selected` and the `accent/focus` outline. */
@@ -28,14 +29,14 @@ export function FilterToggle({ active = false, pressed = active, count = 0, clas
       aria-pressed={pressed}
       {...{ [filtersToggleAttribute]: '' }}
       className={cx(
-        'pr-2! max-[400px]:min-w-11 max-[400px]:justify-center',
+        'pr-2! @max-[56rem]/header:pl-2! max-[400px]:min-w-11 max-[400px]:justify-center',
         active && 'border-accent-focus! bg-surface-selected',
         className,
       )}
       {...rest}
     >
       {/* The narrowest phones have the icon only: the header also holds the menu, Search and Create (#447). */}
-      <span className="max-[400px]:sr-only">Filter</span>
+      <span className={cx('max-[400px]:sr-only', headerLabel)}>Filter</span>
       <Appear>
         {count > 0 && (
           <span className="motion-item [--collapse-gap:--spacing(2)]">

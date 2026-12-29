@@ -316,7 +316,7 @@ describe('ProjectInitiatives', () => {
     expect(list.getAllByRole('link').map((entry) => entry.textContent)).toEqual(['Grow']);
     await user.click(screen.getByRole('button', { name: 'Remove from Grow' }));
     expect(mutate).toHaveBeenLastCalledWith('initiative.remove_project', { initiative_id: GROW, project_id: WEBSITE });
-    await user.selectOptions(screen.getByRole('combobox', { name: 'Add to an initiative' }), LATER);
+    await choose(user, 'Add to an initiative', 'Later');
     await user.click(screen.getByRole('button', { name: 'Add to initiative' }));
     expect(mutate).toHaveBeenLastCalledWith('initiative.add_project', { initiative_id: LATER, project_id: WEBSITE });
   });

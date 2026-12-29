@@ -1,7 +1,7 @@
 'use client';
 
 import { Dialog } from '@base-ui/react/dialog';
-import { IconCheck, IconCopy } from '@tabler/icons-react';
+import { IconCheck, IconCopy, IconPlus } from '@tabler/icons-react';
 import type { ApiToken, ApiTokenScope } from '@thrustq/shared';
 import { type FormEvent, type RefObject, useEffect, useRef, useState } from 'react';
 import {
@@ -104,7 +104,7 @@ export function ApiTokensPage() {
       <ShellHeader
         title={TITLE}
         actions={
-          <Button type="button" onClick={open}>
+          <Button type="button" variant="primary" size="small" icon={IconPlus} onClick={open}>
             Create token
           </Button>
         }

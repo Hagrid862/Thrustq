@@ -14,6 +14,7 @@ import { sendLabelChange } from '../lib/labels/actions';
 import { uuid7 } from '../lib/local-db/uuid7';
 import { useConnectionGuard, useSyncEngine } from '../lib/sync/provider';
 import { useNeedsConnectionText } from '../lib/sync/use-needs-connection-text';
+import { useKeptDialog } from '../lib/use-kept-dialog';
 import { Fold } from './appear';
 import { Button } from './button';
 import { Field } from './field';
@@ -26,28 +27,56 @@ import { TextInput } from './text-input';
 /** What the dialog makes or changes. */
 export type LabelFormTarget = { kind: 'new-label' } | { kind: 'new-group' } | { kind: 'edit'; label: SyncRow<'label'> };
 
+/** A label another can be merged into, with the name a picker shows. No group: a group is on no issue. */
+type LabelChoice = { label: SyncRow<'label'>; name: string };
+
 /** The choice of the group picker that leaves the label in no group. */
 const NO_GROUP = 'none';
 
 const colorName = (color: LabelColor) => `${color[0]?.toUpperCase()}${color.slice(1)}`;
 
-type DialogProps = {
+const labelDialogTitle = (state: LabelDialogState) => {
+  if (state.dialog === 'merge') return `Merge “${state.label.name}”`;
+  const { target } = state;
+  if (target.kind === 'edit') return target.label.is_group ? 'Edit group' : 'Edit label';
+  return target.kind === 'new-group' ? 'New group' : 'New label';
+};
+
+/** What the dialog is open for: a form, or "Merge into…". */
+export type LabelDialogState =
+  | { dialog: 'form'; target: LabelFormTarget }
+  | { dialog: 'merge'; label: SyncRow<'label'>; choices: readonly LabelChoice[] };
+
+/** The dialog of the forms below, open while there is a `state`. What it showed stays until it has left. */
+export function LabelDialog({
+  state,
+  labels,
+  onClose,
+  returnFocus,
+}: {
+  state: LabelDialogState | null;
+  /** Every label and group of the workspace. */
+  labels: readonly SyncRow<'label'>[];
   onClose: () => void;
   /** Where focus goes on close: the button that opened it may be a menu item that is gone by then. */
   returnFocus?: RefObject<HTMLElement | null>;
-  title: string;
-  children: React.ReactNode;
-};
-
-/** A modal that is open while it is mounted. */
-function LabelDialog({ onClose, returnFocus, title, children }: DialogProps) {
+}) {
+  const { target, open, opening } = useKeptDialog(state);
   return (
-    <Dialog.Root open onOpenChange={(open) => !open && onClose()} disablePointerDismissal>
+    <Dialog.Root open={open} onOpenChange={(next) => !next && onClose()} disablePointerDismissal>
       <Dialog.Portal>
         <Dialog.Backdrop className={scrimClass} />
         <Dialog.Popup aria-modal="true" finalFocus={returnFocus} className={formDialog}>
-          <Dialog.Title className="text-section text-text-primary">{title}</Dialog.Title>
-          {children}
+          {target && (
+            <>
+              <Dialog.Title className="text-section text-text-primary">{labelDialogTitle(target)}</Dialog.Title>
+              {target.dialog === 'form' ? (
+                <LabelForm key={opening} target={target.target} labels={labels} onClose={onClose} />
+              ) : (
+                <MergeForm key={opening} label={target.label} choices={target.choices} onClose={onClose} />
+              )}
+            </>
+          )}
         </Dialog.Popup>
       </Dialog.Portal>
     </Dialog.Root>
@@ -80,17 +109,14 @@ function Actions({
 }
 
 /** New label, New group and Edit (#697): one form. Online only; it stays open with the reason when refused. */
-export function LabelFormDialog({
+function LabelForm({
   target,
   labels,
   onClose,
-  returnFocus,
 }: {
   target: LabelFormTarget;
-  /** Every label and group of the workspace. */
   labels: readonly SyncRow<'label'>[];
   onClose: () => void;
-  returnFocus?: RefObject<HTMLElement | null>;
 }) {
   const engine = useSyncEngine();
   const { online } = useConnectionGuard();
@@ -107,7 +133,6 @@ export function LabelFormDialog({
   const sending = useRef(false);
   const groups = labels.filter((label) => label.is_group);
   const noun = group ? 'group' : 'label';
-  const title = existing ? `Edit ${noun}` : `New ${noun}`;
 
   const send = () => {
     if (!engine) return null;
@@ -152,94 +177,89 @@ export function LabelFormDialog({
   };
 
   return (
-    <LabelDialog title={title} onClose={onClose} returnFocus={returnFocus}>
-      <form noValidate onSubmit={submit} className="mt-4 flex flex-col gap-4">
-        <Field label="Name" error={nameError}>
-          <TextInput
-            autoComplete="off"
-            autoFocus
-            value={name}
-            onChange={(event) => {
-              setName(event.target.value);
-              setNameError(undefined);
-              setError(undefined);
-            }}
-          />
-        </Field>
-        <Field label="Description" hint="Optional">
-          <TextInput
-            autoComplete="off"
-            maxLength={LABEL_DESCRIPTION_MAX_LENGTH}
-            value={description}
-            onChange={(event) => setDescription(event.target.value)}
-          />
-        </Field>
-        <div className="flex flex-wrap gap-2">
+    <form noValidate onSubmit={submit} className="mt-4 flex flex-col gap-4">
+      <Field label="Name" error={nameError}>
+        <TextInput
+          autoComplete="off"
+          autoFocus
+          value={name}
+          onChange={(event) => {
+            setName(event.target.value);
+            setNameError(undefined);
+            setError(undefined);
+          }}
+        />
+      </Field>
+      <Field label="Description" hint="Optional">
+        <TextInput
+          autoComplete="off"
+          maxLength={LABEL_DESCRIPTION_MAX_LENGTH}
+          value={description}
+          onChange={(event) => setDescription(event.target.value)}
+        />
+      </Field>
+      <div className="flex flex-wrap gap-2">
+        <Picker
+          label="Color"
+          items={labelColorSchema.options.map((value) => ({
+            value,
+            label: colorName(value),
+            leading: <LabelDot color={value} />,
+          }))}
+          value={color}
+          onValueChange={(value) => value && setColor(labelColorSchema.parse(value))}
+          trigger={
+            <Button variant="secondary" aria-label={`Color: ${colorName(color)}`}>
+              <LabelDot color={color} />
+              {colorName(color)}
+              <IconChevronDown size={16} aria-hidden />
+            </Button>
+          }
+        />
+        {!group && (groups.length > 0 || parentId) && (
           <Picker
-            label="Color"
-            items={labelColorSchema.options.map((value) => ({
-              value,
-              label: colorName(value),
-              leading: <LabelDot color={value} />,
-            }))}
-            value={color}
-            onValueChange={(value) => value && setColor(labelColorSchema.parse(value))}
+            label="Group"
+            items={[
+              { value: NO_GROUP, label: 'No group' },
+              ...groups.map((entry) => ({ value: entry.id, label: entry.name })),
+            ]}
+            value={parentId ?? NO_GROUP}
+            onValueChange={(value) => setParentId(value === NO_GROUP ? null : value)}
             trigger={
-              <Button variant="secondary" aria-label={`Color: ${colorName(color)}`}>
-                <LabelDot color={color} />
-                {colorName(color)}
+              <Button variant="secondary">
+                Group: {groups.find((entry) => entry.id === parentId)?.name ?? 'none'}
                 <IconChevronDown size={16} aria-hidden />
               </Button>
             }
           />
-          {!group && (groups.length > 0 || parentId) && (
-            <Picker
-              label="Group"
-              items={[
-                { value: NO_GROUP, label: 'No group' },
-                ...groups.map((entry) => ({ value: entry.id, label: entry.name })),
-              ]}
-              value={parentId ?? NO_GROUP}
-              onValueChange={(value) => setParentId(value === NO_GROUP ? null : value)}
-              trigger={
-                <Button variant="secondary">
-                  Group: {groups.find((entry) => entry.id === parentId)?.name ?? 'none'}
-                  <IconChevronDown size={16} aria-hidden />
-                </Button>
-              }
-            />
-          )}
-        </div>
-        <Fold outer="-mt-4" className="pt-4">
-          {error && (
-            <p role="alert" className="text-small text-danger-text">
-              {error}
-            </p>
-          )}
-        </Fold>
-        <Actions
-          verb={existing ? 'Save' : `Create ${noun}`}
-          pending={pending}
-          note={online ? undefined : needsConnection}
-          onCancel={onClose}
-        />
-      </form>
-    </LabelDialog>
+        )}
+      </div>
+      <Fold outer="-mt-4" className="pt-4">
+        {error && (
+          <p role="alert" className="text-small text-danger-text">
+            {error}
+          </p>
+        )}
+      </Fold>
+      <Actions
+        verb={existing ? 'Save' : `Create ${noun}`}
+        pending={pending}
+        note={online ? undefined : needsConnection}
+        onCancel={onClose}
+      />
+    </form>
   );
 }
 
 /** "Merge into…" (#697, owners): every issue of this label gets the chosen one, and this label is deleted. */
-export function MergeLabelDialog({
+function MergeForm({
   label,
   choices,
   onClose,
-  returnFocus,
 }: {
   label: SyncRow<'label'>;
-  /** The other labels, with the names a picker shows. No group: a group is on no issue. */
-  choices: readonly { label: SyncRow<'label'>; name: string }[];
+  choices: readonly LabelChoice[];
   onClose: () => void;
-  returnFocus?: RefObject<HTMLElement | null>;
 }) {
   const engine = useSyncEngine();
   const { online } = useConnectionGuard();
@@ -271,7 +291,7 @@ export function MergeLabelDialog({
   };
 
   return (
-    <LabelDialog title={`Merge “${label.name}”`} onClose={onClose} returnFocus={returnFocus}>
+    <>
       <Dialog.Description className="mt-2 text-reading text-text-secondary">
         Every issue with “{label.name}” gets the label you choose, and “{label.name}” is deleted. This can’t be undone.
       </Dialog.Description>
@@ -305,6 +325,6 @@ export function MergeLabelDialog({
         </Fold>
         <Actions verb="Merge" pending={pending} note={online ? undefined : needsConnection} onCancel={onClose} />
       </form>
-    </LabelDialog>
+    </>
   );
 }

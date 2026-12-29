@@ -3,10 +3,8 @@
 import {
   issuePrioritySchema,
   isWorkspaceAdmin,
-  labelColorSchema,
   type ParsedMutationArgs,
   type ProjectIcon,
-  projectIconSchema,
   type SyncRow,
 } from '@thrustq/shared';
 import { progressSentence } from '../lib/project/format';
@@ -27,19 +25,19 @@ import {
 import { useConnectionGuard, useSyncEngine, useSyncIdentity, useSyncStatus } from '../lib/sync/provider';
 import { toast } from '../lib/toast';
 import { Appear } from './appear';
+import { Avatar } from './avatar';
 import { Button } from './button';
+import { DropdownSelect, NONE } from './dropdown-select';
 import { Field } from './field';
 import { HealthBadge } from './health-badge';
 import { ProjectDocuments } from './place-documents';
-import { priorityNames } from './priority-icon';
+import { PriorityIcon, priorityNames } from './priority-icon';
 import { ProjectActions, ProjectBreadcrumb, ProjectTabs } from './project-header';
-import { projectIcons } from './project-icon';
 import { ProjectInitiatives } from './project-initiatives';
 import { ProjectMilestones } from './project-milestones';
 import { ProjectUpdates } from './project-updates';
 import { PropertiesTile } from './properties-tile';
-import { DateField, DescriptionSection, useSent } from './property-fields';
-import { Select } from './select';
+import { ColorSelect, DateField, DescriptionSection, IconSelect, useSent } from './property-fields';
 import { ShellContent } from './shell-content';
 import { ShellHeader } from './shell-header';
 import { ShellNotFound } from './shell-not-found';
@@ -172,6 +170,8 @@ function Properties({
   const disabled = readOnly || Boolean(unavailable);
   const viewers = useProjectViewers(project.id);
   const lead = useUser(project.lead_id);
+  // A lead the list doesn't hold (not yet pulled) is still shown as the value.
+  const people = lead && !viewers.some((user) => user.id === lead.id) ? [lead, ...viewers] : viewers;
 
   const [status, setStatus] = useSent(project.status, (value) => set({ status: value }));
   const [priority, setPriority] = useSent(project.priority, (value) => set({ priority: value }));
@@ -186,38 +186,39 @@ function Properties({
       className={className}
     >
       <Field label="Status">
-        <Select value={status} disabled={disabled} onChange={(event) => setStatus(event.target.value as typeof status)}>
-          {PROJECT_STATUSES.map((value) => (
-            <option key={value} value={value}>
-              {projectStatusNames[value]}
-            </option>
-          ))}
-        </Select>
+        <DropdownSelect
+          value={status}
+          disabled={disabled}
+          onValueChange={(value) => setStatus(value as typeof status)}
+          options={PROJECT_STATUSES.map((value) => ({ value, label: projectStatusNames[value] }))}
+        />
       </Field>
       <Field label="Priority">
-        <Select
+        <DropdownSelect
           value={priority}
           disabled={disabled}
-          onChange={(event) => setPriority(event.target.value as typeof priority)}
-        >
-          {issuePrioritySchema.options.map((value) => (
-            <option key={value} value={value}>
-              {priorityNames[value]}
-            </option>
-          ))}
-        </Select>
+          onValueChange={(value) => setPriority(value as typeof priority)}
+          options={issuePrioritySchema.options.map((value) => ({
+            value,
+            label: priorityNames[value],
+            leading: <PriorityIcon aria-hidden priority={value} />,
+          }))}
+        />
       </Field>
       <Field label="Lead">
-        <Select value={leadId ?? ''} disabled={disabled} onChange={(event) => setLead(event.target.value || null)}>
-          <option value="">No lead</option>
-          {/* A lead the list doesn't hold (not yet pulled) is still shown as the value. */}
-          {lead && !viewers.some((user) => user.id === lead.id) && <option value={lead.id}>{personLabel(lead)}</option>}
-          {viewers.map((user) => (
-            <option key={user.id} value={user.id}>
-              {personLabel(user)}
-            </option>
-          ))}
-        </Select>
+        <DropdownSelect
+          value={leadId ?? NONE}
+          disabled={disabled}
+          onValueChange={(value) => setLead(value === NONE ? null : value)}
+          options={[
+            { value: NONE, label: 'No lead' },
+            ...people.map((user) => ({
+              value: user.id,
+              label: personLabel(user),
+              leading: <Avatar aria-hidden name={personLabel(user)} userId={user.id} size={16} />,
+            })),
+          ]}
+        />
       </Field>
       <DateField
         label="Start date"
@@ -231,30 +232,8 @@ function Properties({
         disabled={disabled}
         save={(value) => set({ target_date: value })}
       />
-      <Field label="Icon">
-        <Select value={icon ?? ''} disabled={disabled} onChange={(event) => setIcon(event.target.value || null)}>
-          <option value="">Default</option>
-          {projectIconSchema.options.map((value) => (
-            <option key={value} value={value}>
-              {projectIcons[value].name}
-            </option>
-          ))}
-        </Select>
-      </Field>
-      <Field label="Color">
-        <Select
-          value={color ?? ''}
-          disabled={disabled}
-          onChange={(event) => setColor((event.target.value || null) as typeof color)}
-        >
-          <option value="">Default</option>
-          {labelColorSchema.options.map((value) => (
-            <option key={value} value={value}>
-              {`${value.charAt(0).toUpperCase()}${value.slice(1)}`}
-            </option>
-          ))}
-        </Select>
-      </Field>
+      <IconSelect value={icon} disabled={disabled} onChange={setIcon} />
+      <ColorSelect value={color} disabled={disabled} onChange={setColor} />
     </PropertiesTile>
   );
 }

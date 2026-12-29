@@ -22,6 +22,8 @@ type Props<Value extends string> = {
   onValueChange: (value: Value) => void;
   /** Figma `Style=icon-only`: icons only, the label becomes each segment's accessible name. */
   iconOnly?: boolean;
+  /** Classes of each label, for one that a narrow place leaves to screen readers. */
+  labelClassName?: string;
   className?: string;
 };
 
@@ -36,6 +38,7 @@ export function SegmentedControl<Value extends string>({
   value,
   onValueChange,
   iconOnly = false,
+  labelClassName,
   className,
 }: Props<Value>) {
   return (
@@ -44,7 +47,7 @@ export function SegmentedControl<Value extends string>({
       size="sm"
       value={value}
       onValueChange={(next) => onValueChange(next as Value)}
-      className={cx('shrink-0 flex-nowrap', className)}
+      className={cx('shrink-0 flex-nowrap whitespace-nowrap', className)}
     >
       {options.map((option) => (
         <Segment
@@ -55,7 +58,7 @@ export function SegmentedControl<Value extends string>({
           icon={option.icon && <Icon as={option.icon} />}
           className={iconOnly ? 'px-2.5' : 'px-3'}
         >
-          {iconOnly ? null : option.label}
+          {iconOnly ? null : labelClassName ? <span className={labelClassName}>{option.label}</span> : option.label}
         </Segment>
       ))}
     </LurtSegmentedControl>

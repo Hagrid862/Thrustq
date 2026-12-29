@@ -28,6 +28,12 @@ type Props = {
 };
 
 /**
+ * The label of a header button that also has an icon. In a header card under 896 px (a laptop's window beside the
+ * sidebar) only the icon shows, as on phones: the page's title would else be cut away. The label stays its name.
+ */
+export const headerLabel = '@max-[56rem]/header:sr-only';
+
+/**
  * The two Shell C cards share this look: `surface/panel`, 24 px corners and Lurt's soft shadow, no border.
  * Below 768 px they are full bleed: no radius or shadow (layout.md, "Breakpoints (web)").
  */
@@ -52,7 +58,8 @@ export function ShellHeader({ title, breadcrumb, pages, views, actions, classNam
     <Root
       className={cx(
         shellCard,
-        'flex h-header shrink-0 items-center gap-3 pr-3 pl-3 max-md:gap-1 max-md:border-border-default max-md:border-b max-md:px-1 max-md:py-0.5',
+        // Its buttons keep only their icons where the card itself is narrow (`headerLabel`), so the title keeps its room.
+        '@container/header flex h-header shrink-0 items-center gap-3 pr-3 pl-3 max-md:gap-1 max-md:border-border-default max-md:border-b max-md:px-1 max-md:py-0.5',
         pages || wraps ? 'max-md:h-auto max-md:flex-wrap' : 'max-md:h-12',
         wraps && 'max-md:min-h-12',
         className,
@@ -81,7 +88,10 @@ export function ShellHeader({ title, breadcrumb, pages, views, actions, classNam
             <div className="shrink-0 max-md:order-1 md:hidden">{search}</div>
             {/* Ends the first line on phones. */}
             <span aria-hidden className="hidden max-md:order-1 max-md:block max-md:w-full" />
-            <div className="flex shrink-0 max-md:order-2 max-md:flex-1 max-md:pl-2">{pages}</div>
+            {/* As high as the touch targets beside them, also where there are none: the line is the same on every page. */}
+            <div className="flex shrink-0 max-md:order-2 max-md:min-h-11 max-md:flex-1 max-md:items-center max-md:pl-2">
+              {pages}
+            </div>
           </>
         )}
         {/* The second line on phones too (a narrow window with a mouse draws the switch there). */}

@@ -127,7 +127,14 @@ export function MyIssuesView({ workspace }: { workspace: string }) {
       <ShellContent className={layout === 'board' ? 'flex flex-col' : undefined}>
         {/* Level with the group headers under it; the padding keeps the focus ring inside what clips. */}
         <div className="-m-1 flex shrink-0 overflow-x-auto p-1 pb-3">
-          <SegmentedControl label="Which issues" options={MY_ISSUES_TABS} value={tab} onValueChange={setTab} />
+          <SegmentedControl
+            label="Which issues"
+            options={MY_ISSUES_TABS}
+            value={tab}
+            onValueChange={setTab}
+            // On the narrowest phones it scrolls sideways.
+            className="max-w-none"
+          />
         </div>
         <ListStateBody
           // A board that nothing matches keeps its columns, each saying "No issues" (F9).

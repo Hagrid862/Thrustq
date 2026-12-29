@@ -1,20 +1,10 @@
 'use client';
 
-import { ColorDot } from '@lurtia/lurt';
-import {
-  isWorkspaceAdmin,
-  labelColorSchema,
-  nameSchema,
-  type ParsedMutationArgs,
-  type ProjectIcon,
-  projectIconSchema,
-  type SyncRow,
-} from '@thrustq/shared';
+import { isWorkspaceAdmin, nameSchema, type ParsedMutationArgs, type ProjectIcon, type SyncRow } from '@thrustq/shared';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import { cx } from '../lib/cx';
-import { toLocalInput } from '../lib/inbox/times';
 import { sendInitiativeMutation } from '../lib/initiative/initiative-mutations';
 import {
   type InitiativeListRow,
@@ -37,20 +27,18 @@ import { toast } from '../lib/toast';
 import { Appear, Fold } from './appear';
 import { Button } from './button';
 import { ConfirmDialog } from './confirm-dialog';
-import { DateInput } from './date-input';
 import { DropdownSelect, NONE } from './dropdown-select';
 import { FavoriteButton } from './favorite-button';
 import { Field } from './field';
 import { FoldList } from './fold-list';
 import { HealthBadge } from './health-badge';
-import { Icon } from './icon';
 import { InitiativeProjects } from './initiative-projects';
 import { LazyCreateInitiativeDialog } from './lazy-create-initiative-dialog';
 import { stateArrival } from './list-heading';
 import { OwnerSelect } from './owner-select';
-import { ProjectGlyph, projectIcons } from './project-icon';
+import { ProjectGlyph } from './project-icon';
 import { PropertiesTile } from './properties-tile';
-import { DescriptionSection, useSent } from './property-fields';
+import { ColorSelect, DateField, DescriptionSection, IconSelect, useSent } from './property-fields';
 import { ShellContent } from './shell-content';
 import { ShellHeader } from './shell-header';
 import { ShellNotFound } from './shell-not-found';
@@ -399,7 +387,12 @@ function Properties({
       <Field label="Owner">
         <OwnerSelect value={ownerId} disabled={disabled} onChange={setOwner} />
       </Field>
-      <TargetDate value={initiative.target_date} disabled={disabled} save={(value) => set({ target_date: value })} />
+      <DateField
+        label="Target date"
+        value={initiative.target_date}
+        disabled={disabled}
+        save={(value) => set({ target_date: value })}
+      />
       <Field label="Part of">
         <DropdownSelect
           value={parentId ?? NONE}
@@ -411,73 +404,9 @@ function Properties({
           ]}
         />
       </Field>
-      <Field label="Icon">
-        <DropdownSelect
-          value={icon ?? NONE}
-          disabled={disabled}
-          onValueChange={(value) => setIcon(value === NONE ? null : value)}
-          options={[
-            { value: NONE, label: 'Default' },
-            ...projectIconSchema.options.map((value) => ({
-              value,
-              label: projectIcons[value].name,
-              leading: <Icon as={projectIcons[value].icon} />,
-            })),
-          ]}
-        />
-      </Field>
-      <Field label="Color">
-        <DropdownSelect
-          value={color ?? NONE}
-          disabled={disabled}
-          onValueChange={(value) => setColor(value === NONE ? null : (value as typeof color))}
-          options={[
-            { value: NONE, label: 'Default' },
-            ...labelColorSchema.options.map((value) => ({
-              value,
-              label: `${value.charAt(0).toUpperCase()}${value.slice(1)}`,
-              leading: <ColorDot color={`var(--label-${value})`} />,
-            })),
-          ]}
-        />
-      </Field>
+      <IconSelect value={icon} disabled={disabled} onChange={setIcon} />
+      <ColorSelect value={color} disabled={disabled} onChange={setColor} />
     </PropertiesTile>
-  );
-}
-
-/**
- * The target date, typed or picked from a calendar. It is sent when it is picked, or when what was typed is left or
- * confirmed: half a date is never saved, and text that is no date gives way to the saved one, with a word about it.
- */
-function TargetDate({
-  value,
-  disabled,
-  save,
-}: {
-  value: string | null;
-  disabled: boolean;
-  save: (value: string | null) => Promise<boolean>;
-}) {
-  const [sent, send] = useSent(value, save);
-  const input = useRef<HTMLInputElement>(null);
-  const [year, month, day] = (sent ?? '').split('-').map(Number);
-  return (
-    <Field label="Target date">
-      <DateInput
-        ref={input}
-        disabled={disabled}
-        value={year && month && day ? new Date(year, month - 1, day) : null}
-        onValueChange={(date) => {
-          // `null` comes for an emptied field, and also for text that is no date: that one clears nothing.
-          if (!date) {
-            if (!input.current?.value.trim()) send(null);
-            // With no date saved the field keeps the text and marks it itself.
-            else if (sent) toast('Type the target date like "March 31, 2027".');
-          } else if (date.getFullYear() < 1000) toast('Enter a full year for the target date.');
-          else send(toLocalInput(date).slice(0, 10));
-        }}
-      />
-    </Field>
   );
 }
 

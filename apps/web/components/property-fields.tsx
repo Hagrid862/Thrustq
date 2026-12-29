@@ -2,17 +2,26 @@
 
 /** The controls of a properties page (a project's overview, an initiative) that send an online change (#696, #709). */
 
-import { dateSchema, MARKDOWN_MAX_LENGTH } from '@thrustq/shared';
+import { ColorDot } from '@lurtia/lurt';
+import {
+  type LabelColor,
+  labelColorSchema,
+  MARKDOWN_MAX_LENGTH,
+  type ProjectIcon,
+  projectIconSchema,
+} from '@thrustq/shared';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { cx } from '../lib/cx';
-import { dayLabel } from '../lib/project/format';
 import { toast } from '../lib/toast';
 import { useFadeBack } from '../lib/writing-motion';
 import { Button } from './button';
+import { DateInput, fromDay, toDay } from './date-input';
+import { DropdownSelect, NONE } from './dropdown-select';
 import { Field } from './field';
+import { Icon } from './icon';
 import { LazyMarkdown } from './lazy-markdown';
 import { MarkdownEditor } from './markdown-editor';
-import { TextInput } from './text-input';
+import { projectIcons } from './project-icon';
 
 /**
  * The value a control shows: what the person chose until the pull brings the row (the mutation is online, so the row
@@ -33,57 +42,85 @@ export function useSent<T>(stored: T, send: (value: T) => Promise<boolean>): [T,
   return [shown, change];
 }
 
+type FieldProps<T> = { value: T; disabled: boolean };
+
+/** The icon of a project or an initiative; "Default" sends `null`. */
+export function IconSelect({
+  value,
+  disabled,
+  onChange,
+}: FieldProps<string | null> & { onChange: (icon: ProjectIcon | null) => void }) {
+  return (
+    <Field label="Icon">
+      <DropdownSelect
+        value={value ?? NONE}
+        disabled={disabled}
+        onValueChange={(next) => onChange(next === NONE ? null : (next as ProjectIcon))}
+        options={[
+          { value: NONE, label: 'Default' },
+          ...projectIconSchema.options.map((icon) => ({
+            value: icon,
+            label: projectIcons[icon].name,
+            leading: <Icon as={projectIcons[icon].icon} />,
+          })),
+        ]}
+      />
+    </Field>
+  );
+}
+
+/** The color of its icon; "Default" sends `null`. */
+export function ColorSelect({
+  value,
+  disabled,
+  onChange,
+}: FieldProps<string | null> & { onChange: (color: LabelColor | null) => void }) {
+  return (
+    <Field label="Color">
+      <DropdownSelect
+        value={value ?? NONE}
+        disabled={disabled}
+        onValueChange={(next) => onChange(next === NONE ? null : (next as LabelColor))}
+        options={[
+          { value: NONE, label: 'Default' },
+          ...labelColorSchema.options.map((color) => ({
+            value: color,
+            label: `${color.charAt(0).toUpperCase()}${color.slice(1)}`,
+            leading: <ColorDot color={`var(--label-${color})`} />,
+          })),
+        ]}
+      />
+    </Field>
+  );
+}
+
 /**
- * A date property, the browser's date input. A browser fires a change for every digit typed into the day, the
- * month or the year, so what is typed is sent only when the field is left or Enter is pressed: half a date is never
- * saved. A date picked without the keyboard is sent at once. Only a whole date is sent, and clearing it sends `null`.
+ * A date property, typed or picked from a calendar. It is sent when it is picked, or when what was typed is left or
+ * confirmed: half a date is never saved, and text that is no date gives way to the saved one, with a word about it.
  */
 export function DateField({
   label,
   value,
   disabled,
   save,
-}: {
-  label: string;
-  value: string | null;
-  disabled: boolean;
-  save: (value: string | null) => Promise<boolean>;
-}) {
-  // Compared with the date last sent, not with the row's, which doesn't change until the pull brings it.
+}: FieldProps<string | null> & { label: string; save: (value: string | null) => Promise<boolean> }) {
   const [sent, send] = useSent(value, save);
-  const [typed, setTyped] = useState<string | null>(null);
-  const typing = useRef(false);
-
-  const commit = (text: string) => {
-    const whole = text === '' || (Number(text.slice(0, 4)) >= 1000 && dateSchema.safeParse(text).success);
-    if (!whole) return;
-    setTyped(null);
-    send(text || null);
-  };
-
+  const input = useRef<HTMLInputElement>(null);
+  const name = label.toLowerCase();
   return (
-    <Field label={label} hint={dayLabel(value) ?? undefined}>
-      <TextInput
-        type="date"
-        value={typed ?? sent ?? ''}
+    <Field label={label}>
+      <DateInput
+        ref={input}
         disabled={disabled}
-        onPointerDown={() => {
-          typing.current = false;
-        }}
-        onKeyDown={(event) => {
-          if (event.key !== 'Enter') typing.current = true;
-          else if (typed !== null) commit(typed);
-        }}
-        onChange={(event) => {
-          setTyped(event.target.value);
-          if (!typing.current) commit(event.target.value);
-        }}
-        onBlur={() => {
-          typing.current = false;
-          if (typed === null) return;
-          // Half a date is dropped: the field shows the date it has again.
-          setTyped(null);
-          commit(typed);
+        value={toDay(sent)}
+        onValueChange={(date) => {
+          // `null` comes for an emptied field, and also for text that is no date: that one clears nothing.
+          if (!date) {
+            if (!input.current?.value.trim()) send(null);
+            // With no date saved the field keeps the text and marks it itself.
+            else if (sent) toast(`Type the ${name} like "March 31, 2027".`);
+          } else if (date.getFullYear() < 1000) toast(`Enter a full year for the ${name}.`);
+          else send(fromDay(date));
         }}
       />
     </Field>

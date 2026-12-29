@@ -11,10 +11,10 @@ import { useConnectionGuard, useSyncEngine } from '../lib/sync/provider';
 import { toast } from '../lib/toast';
 import { Appear } from './appear';
 import { Button } from './button';
+import { DropdownSelect } from './dropdown-select';
 import { Field } from './field';
 import { FoldList } from './fold-list';
 import { ProjectGlyph } from './project-icon';
-import { Select } from './select';
 
 /**
  * The initiatives a project is in (#709), on its overview: whoever sees the project adds it to one and takes it out,
@@ -96,14 +96,16 @@ export function ProjectInitiatives({
       {!readOnly && others.length > 0 && (
         <div className="flex flex-wrap items-end gap-2">
           <Field label="Add to an initiative" className="w-60">
-            <Select value={initiativeId} onChange={(event) => setChosen(event.target.value)}>
-              <option value="">Choose an initiative</option>
-              {others.map((initiative) => (
-                <option key={initiative.id} value={initiative.id}>
-                  {initiative.name}
-                </option>
-              ))}
-            </Select>
+            <DropdownSelect
+              value={initiativeId || null}
+              placeholder="Choose an initiative"
+              onValueChange={setChosen}
+              options={others.map((initiative) => ({
+                value: initiative.id,
+                label: initiative.name,
+                leading: <ProjectGlyph project={initiative} />,
+              }))}
+            />
           </Field>
           {/* Lower than the field: on its middle line. */}
           <Button

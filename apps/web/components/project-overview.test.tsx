@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { SyncRow } from '@thrustq/shared';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -111,7 +111,13 @@ function setup({
   return { user, store, mutate: fake.mutate };
 }
 
-const combobox = (name: string) => screen.getByRole('combobox', { name }) as HTMLSelectElement;
+const combobox = (name: string) => screen.getByRole<HTMLButtonElement>('combobox', { name });
+
+/** Opens one of the property selects and picks an option. */
+async function choose(user: ReturnType<typeof userEvent.setup>, select: string, option: string) {
+  await user.click(combobox(select));
+  await user.click(await screen.findByRole('option', { name: option }));
+}
 
 describe('ProjectOverview', () => {
   beforeEach(() => setViewportWidth(1440));
@@ -144,16 +150,18 @@ describe('ProjectOverview', () => {
 
   it('sends a changed property, offering as lead only who can see the project', async () => {
     const { user, mutate } = setup();
-    await user.selectOptions(combobox('Status'), 'in_progress');
+    await choose(user, 'Status', 'In Progress');
     expect(mutate).toHaveBeenLastCalledWith('project.set_overview', { project_id: WEBSITE, status: 'in_progress' });
     // The row has not come back with the pull yet: the choice stays on screen.
-    expect(combobox('Status').value).toBe('in_progress');
-    expect([...combobox('Lead').options].map((option) => option.text)).toEqual(['No lead', 'Ana', 'Ben']);
-    await user.selectOptions(combobox('Lead'), BEN);
+    expect(combobox('Status').textContent).toBe('In Progress');
+    await user.click(combobox('Lead'));
+    await screen.findByRole('option', { name: 'Ben' });
+    expect(screen.getAllByRole('option').map((option) => option.textContent)).toEqual(['No lead', 'Ana', 'Ben']);
+    await user.click(screen.getByRole('option', { name: 'Ben' }));
     expect(mutate).toHaveBeenLastCalledWith('project.set_overview', { project_id: WEBSITE, lead_id: BEN });
-    await user.selectOptions(combobox('Priority'), 'high');
-    await user.selectOptions(combobox('Icon'), 'rocket');
-    await user.selectOptions(combobox('Color'), 'blue');
+    await choose(user, 'Priority', 'High');
+    await choose(user, 'Icon', 'Rocket');
+    await choose(user, 'Color', 'Blue');
     expect(mutate.mock.calls.slice(-3).map(([, args]) => args)).toEqual([
       { project_id: WEBSITE, priority: 'high' },
       { project_id: WEBSITE, icon: 'rocket' },
@@ -163,44 +171,50 @@ describe('ProjectOverview', () => {
 
   it('puts the value back and says why when the server refuses it', async () => {
     const { user } = setup({ answer: rejected('assignee_no_access') });
-    await user.selectOptions(combobox('Lead'), BEN);
+    await choose(user, 'Lead', 'Ben');
     await waitFor(() => expect(toast).toHaveBeenCalledWith('That person can’t see this project.'));
-    expect(combobox('Lead').value).toBe('');
+    expect(combobox('Lead').textContent).toBe('No lead');
   });
 
-  it('sends a date only once its year is whole, and clears it with null', () => {
-    const { mutate } = setup();
-    const target = screen.getByLabelText('Target date');
-    fireEvent.change(target, { target: { value: '0002-01-05' } });
+  it('sends a typed date when it is confirmed or left, only with a whole year, and clears it with null', async () => {
+    const { user, mutate } = setup();
+    const target = screen.getByLabelText<HTMLInputElement>('Target date');
+    await user.type(target, 'December 31, 2026');
     expect(mutate).not.toHaveBeenCalled();
-    fireEvent.change(target, { target: { value: '2027-01-05' } });
+    await user.keyboard('{Enter}');
+    expect(mutate).toHaveBeenCalledTimes(1);
+    expect(mutate).toHaveBeenLastCalledWith('project.set_overview', { project_id: WEBSITE, target_date: '2026-12-31' });
+
+    await user.clear(target);
+    await user.type(target, 'soon{Enter}');
+    expect(toast).toHaveBeenCalledWith('Type the target date like "March 31, 2027".');
+    expect(target.value).toBe('December 31, 2026');
+    expect(mutate).toHaveBeenCalledTimes(1);
+
+    await user.clear(target);
+    await user.type(target, 'January 5, 2027');
+    await user.tab();
     expect(mutate).toHaveBeenLastCalledWith('project.set_overview', { project_id: WEBSITE, target_date: '2027-01-05' });
+    await user.clear(target);
+    await user.tab();
+    expect(mutate).toHaveBeenLastCalledWith('project.set_overview', { project_id: WEBSITE, target_date: null });
   });
 
-  it('sends a typed date when the field is left, not digit by digit', () => {
-    const { mutate } = setup();
-    const target = screen.getByLabelText('Target date') as HTMLInputElement;
-    // The 31st, typed: the first digit alone already reads as the 3rd.
-    fireEvent.keyDown(target, { key: '3' });
-    fireEvent.change(target, { target: { value: '2026-12-03' } });
-    fireEvent.keyDown(target, { key: '1' });
-    fireEvent.change(target, { target: { value: '2026-12-31' } });
+  it('adds a milestone with a typed date, and asks again for text that is no date', async () => {
+    const { user, mutate } = setup();
+    await user.type(screen.getByRole('textbox', { name: 'Milestone name' }), 'Beta');
+    const date = screen.getByLabelText('Milestone target date');
+    await user.type(date, 'soon');
+    await user.click(screen.getByRole('button', { name: 'Add milestone' }));
+    expect(screen.getByText('Type the target date like "March 31, 2027".')).toBeDefined();
     expect(mutate).not.toHaveBeenCalled();
-    fireEvent.blur(target);
-    expect(mutate).toHaveBeenCalledTimes(1);
-    expect(mutate).toHaveBeenLastCalledWith('project.set_overview', { project_id: WEBSITE, target_date: '2026-12-31' });
-
-    fireEvent.keyDown(target, { key: '5' });
-    fireEvent.change(target, { target: { value: '2026-12-05' } });
-    expect(mutate).toHaveBeenCalledTimes(1);
-    fireEvent.keyDown(target, { key: 'Enter' });
-    expect(mutate).toHaveBeenCalledTimes(2);
-
-    // Picked, not typed: sent at once. The row has neither date yet, so it is compared with the one last sent.
-    fireEvent.pointerDown(target);
-    fireEvent.change(target, { target: { value: '2026-12-31' } });
-    expect(mutate).toHaveBeenCalledTimes(3);
-    expect(mutate).toHaveBeenLastCalledWith('project.set_overview', { project_id: WEBSITE, target_date: '2026-12-31' });
+    await user.clear(date);
+    await user.type(date, 'March 31, 2027');
+    await user.click(screen.getByRole('button', { name: 'Add milestone' }));
+    expect(mutate).toHaveBeenLastCalledWith(
+      'milestone.create',
+      expect.objectContaining({ name: 'Beta', target_date: '2027-03-31' }),
+    );
   });
 
   it('does not send a description nobody changed', async () => {

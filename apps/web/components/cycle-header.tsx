@@ -44,7 +44,7 @@ type Props = {
  * "Team / Cycles / Cycle 5" with the cycle's dates ("Dec 14 – Dec 27", "Current" while it runs) and its progress after
  * it (#427, layout.md, header contents). It is the page's `h1`: the team links to its list, "Cycles" to the cycles
  * page, the cycle is the page itself. One flex row, like a project's breadcrumb, so on a narrow header the names shorten
- * and the dates and the progress keep their place; the dates leave below `md`, where the header is 48 px of buttons.
+ * and the dates and the progress keep their place; the dates leave a header card under 1024 px.
  */
 export function CycleBreadcrumb({ workspace, team, cycle }: Props) {
   const today = todayOf(useNow());
@@ -67,15 +67,14 @@ export function CycleBreadcrumb({ workspace, team, cycle }: Props) {
           <span aria-hidden className={cx(divider, 'max-[25rem]:hidden')}>
             /
           </span>
-          <Link
-            href={routes.cycles(workspace, team.id)}
-            className={cx(link, off ? 'max-[22.5rem]:text-small' : 'max-md:hidden')}
-          >
-            Cycles
-          </Link>
-          {/* Below 400 px the name is on the next line, so no slash is needed (and one would take a third line). */}
-          <span aria-hidden className={cx(divider, off ? 'max-[25rem]:hidden' : 'max-md:hidden')}>
-            /
+          {/* One piece, so that a name on the next line leaves the slash with "Cycles". */}
+          <span className={cx('flex min-w-0 items-baseline', !off && 'max-md:hidden')}>
+            <Link href={routes.cycles(workspace, team.id)} className={cx(link, off && 'max-[22.5rem]:text-small')}>
+              Cycles
+            </Link>
+            <span aria-hidden className={divider}>
+              /
+            </span>
           </span>
         </>
       )}
@@ -89,11 +88,13 @@ export function CycleBreadcrumb({ workspace, team, cycle }: Props) {
         {cycleLabel(cycle)}
       </span>
       <span className="sr-only">, </span>
-      <span className="ml-2 shrink-0 text-small text-text-tertiary max-md:hidden">{cycleRange(cycle, today)}</span>
-      <span className="sr-only md:hidden">{cycleRange(cycle, today)}</span>
+      <span className="ml-2 shrink-0 text-small text-text-tertiary @max-[64rem]/header:hidden">
+        {cycleRange(cycle, today)}
+      </span>
+      <span className="sr-only @min-[64rem]/header:hidden">{cycleRange(cycle, today)}</span>
       {current && (
         <>
-          <span aria-hidden className="ml-2 shrink-0 text-small text-accent-text max-md:hidden">
+          <span aria-hidden className="ml-2 shrink-0 text-small text-accent-text @max-[64rem]/header:hidden">
             Current
           </span>
           <span className="sr-only">, Current</span>

@@ -126,7 +126,7 @@ export function Button({
       {shortcut && (
         <ShortcutHint
           shortcut={shortcut}
-          className={cx('text-small', inert ? 'text-text-disabled' : shortcutTones[variant])}
+          className={cx('text-small @max-[56rem]/header:hidden', inert ? 'text-text-disabled' : shortcutTones[variant])}
         />
       )}
     </Element>

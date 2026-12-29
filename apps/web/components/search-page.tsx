@@ -5,6 +5,7 @@ import { hasIssueNumber } from '@thrustq/shared';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { type KeyboardEvent, type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
+import { cx } from '../lib/cx';
 import { type DocumentHit, searchDocuments } from '../lib/document/documents';
 import { filtersKey } from '../lib/filters/model';
 import { useFiltersPanel } from '../lib/filters/use-filters-panel';
@@ -32,6 +33,7 @@ import { HighlightedText } from './highlighted-text';
 import { Icon } from './icon';
 import { IconButton } from './icon-button';
 import { IssueStatusIcon } from './issue-status-icon';
+import { ListHeading, listRow, stateArrival } from './list-heading';
 import { ListStateBody } from './list-state-body';
 import { ProjectGlyph } from './project-icon';
 import { ShellContent } from './shell-content';
@@ -84,8 +86,7 @@ function useSearchText(): [string, (text: string) => void, () => void] {
 /** How many documents the page lists: more, and the person types on. */
 const DOCUMENT_LIMIT = 10;
 
-const resultLink =
-  'flex min-h-row w-full items-center gap-2 rounded-lg px-3 py-1.5 text-body text-text-primary -outline-offset-2 hover:bg-surface-hover max-md:min-h-11';
+const resultLink = cx(listRow, 'min-h-row w-full py-1.5 text-body text-text-primary -outline-offset-2 max-md:min-h-11');
 
 function IssueResult({ hit, workspace, onOpen }: { hit: IssueHit; workspace: string; onOpen: () => void }) {
   const { issue, project, key, movedFrom, match, titleRanges } = hit;
@@ -161,13 +162,22 @@ function DocumentResult({ hit, workspace, onOpen }: { hit: DocumentHit; workspac
   );
 }
 
-function Section({ title, action, children }: { title: string; action?: ReactNode; children: ReactNode }) {
+function Section({
+  title,
+  count,
+  action,
+  children,
+}: {
+  title: string;
+  count?: number;
+  action?: ReactNode;
+  children: ReactNode;
+}) {
   return (
-    <section aria-label={title} className="flex flex-col pt-2">
-      <div className="flex min-h-8 items-center justify-between gap-2 px-3">
-        <h2 className="m-0 text-small text-text-tertiary">{title}</h2>
+    <section aria-label={title} className={cx('flex flex-col', stateArrival)}>
+      <ListHeading heading title={title} count={count} className={action ? 'justify-between' : undefined}>
         {action}
-      </div>
+      </ListHeading>
       <ul className="m-0 flex list-none flex-col p-0">{children}</ul>
     </section>
   );
@@ -184,7 +194,7 @@ function RecentSearches({ owner, onChoose, onRemoved }: RecentProps) {
   const recent = useRecentSearches(owner);
   if (recent.length === 0) {
     return (
-      <p className="m-0 px-3 py-3 text-body text-text-tertiary">
+      <p className={cx('mx-auto my-0 max-w-120 px-6 py-12 text-center text-reading text-text-secondary', stateArrival)}>
         Search issues and projects by title, ID, description or comment, or filter the issues.
       </p>
     );
@@ -327,7 +337,7 @@ export function SearchPage({ workspace }: { workspace: string }) {
       <ShellContent>
         {/* biome-ignore lint/a11y/noStaticElementInteractions: the arrows move focus between the controls inside. */}
         <div onKeyDown={onKeyDown}>
-          <div className="p-2">
+          <div className="pb-2">
             <TextInput
               ref={input}
               type="search"
@@ -366,39 +376,39 @@ export function SearchPage({ workspace }: { workspace: string }) {
                     />
                   )
                 ) : nothing ? (
-                  <p className="m-0 px-3 py-3 text-body text-text-secondary">
+                  <p className={cx('m-0 px-6 py-12 text-center text-reading text-text-secondary', stateArrival)}>
                     {text.trim() ? `Nothing found for “${text.trim()}”.` : 'No issues match these filters.'}
                   </p>
                 ) : (
-                  <>
+                  <div className="flex flex-col gap-1">
                     {projects.length > 0 && (
-                      <Section title="Projects">
+                      <Section title="Projects" count={projectTotal}>
                         {projects.map((hit) => (
                           <ProjectResult key={hit.project.id} hit={hit} workspace={workspace} onOpen={remember} />
                         ))}
                         {projectTotal > projects.length && (
-                          <li className="px-3 py-1.5 text-small text-text-tertiary">
+                          <li className="px-4 py-1.5 text-small text-text-tertiary">
                             {projectTotal - projects.length} more. Type more to narrow the projects.
                           </li>
                         )}
                       </Section>
                     )}
                     {documents.length > 0 && (
-                      <Section title="Documents">
+                      <Section title="Documents" count={documents.length}>
                         {documents.map((hit) => (
                           <DocumentResult key={hit.document.id} hit={hit} workspace={workspace} onOpen={remember} />
                         ))}
                       </Section>
                     )}
                     {issues.length > 0 && (
-                      <Section title="Issues" action={<span className="text-small text-text-tertiary">{count}</span>}>
+                      <Section title="Issues" count={total}>
                         {issues.map((hit) => (
                           <IssueResult key={hit.issue.id} hit={hit} workspace={workspace} onOpen={remember} />
                         ))}
                       </Section>
                     )}
                     {total > issues.length && (
-                      <div className="px-3 py-2">
+                      <div className="px-4 py-2">
                         <Button
                           variant="secondary"
                           onClick={() => {
@@ -411,7 +421,7 @@ export function SearchPage({ workspace }: { workspace: string }) {
                         </Button>
                       </div>
                     )}
-                  </>
+                  </div>
                 )
               }
             />

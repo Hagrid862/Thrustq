@@ -1,23 +1,30 @@
 'use client';
 
-import { IconDots, IconPencil, IconTrash } from '@tabler/icons-react';
+import { IconDots, IconPencil, IconPlus, IconTrash } from '@tabler/icons-react';
 import type { SyncRow } from '@thrustq/shared';
 import { isWorkspaceAdmin } from '@thrustq/shared';
 import { useRef, useState } from 'react';
+import { cx } from '../lib/cx';
+import { useListMotion } from '../lib/list/use-list-motion';
 import { useQuery, useSidebarTeams, useStoreStatus, useWorkspaceRole } from '../lib/store';
 import { useConnectionGuard, useSyncEngine, useSyncIdentity } from '../lib/sync/provider';
 import { useNeedsConnectionText } from '../lib/sync/use-needs-connection-text';
 import { selectTemplateGroups, sendTemplateChange, templateSummary } from '../lib/template/templates';
 import { toast } from '../lib/toast';
+import { useKeptDialog } from '../lib/use-kept-dialog';
 import { Button } from './button';
 import { ConfirmDialog } from './confirm-dialog';
 import { EmptyState } from './empty-state';
 import { IconButton } from './icon-button';
+import { ListHeading, listRow, stateArrival } from './list-heading';
 import { DropdownMenu, type MenuItems } from './menu';
 import { ShellContent } from './shell-content';
 import { ShellHeader } from './shell-header';
 import { SkeletonList } from './skeleton-list';
 import { TemplateDialog } from './template-dialog';
+
+/** The motion key of the workspace's own group. */
+const WORKSPACE_GROUP = 'workspace';
 
 type Open = { dialog: 'form' | 'delete'; template: SyncRow<'issue_template'> | null } | null;
 
@@ -38,11 +45,21 @@ export function TemplatesView() {
   const [open, setOpen] = useState<Open>(null);
   const opener = useRef<HTMLElement | null>(null);
   const close = () => setOpen(null);
+  const deletion = useKeptDialog(open?.dialog === 'delete' ? open.template : null);
+  const deleted = deletion.target;
   const unavailable = online ? undefined : needsConnection;
   const places = [
     ...(manages ? [{ teamId: null, name: 'The whole workspace' }] : []),
     ...teams.map((team) => ({ teamId: team.id, name: team.name })),
   ];
+
+  const list = useRef<HTMLDivElement>(null);
+  useListMotion(
+    list,
+    ready
+      ? groups.flatMap((group) => [group.teamId ?? WORKSPACE_GROUP, ...group.templates.map((template) => template.id)])
+      : null,
+  );
 
   const show = (next: Open) => {
     opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -67,6 +84,7 @@ export function TemplatesView() {
             <Button
               variant="primary"
               size="small"
+              icon={IconPlus}
               aria-disabled={online ? undefined : true}
               onClick={() => online && show({ dialog: 'form', template: null })}
             >
@@ -79,43 +97,52 @@ export function TemplatesView() {
         {!ready ? (
           <SkeletonList />
         ) : groups.length === 0 && online ? (
-          <EmptyState kind="templates" />
+          <EmptyState kind="templates" className={stateArrival} />
         ) : (
-          <div className="flex flex-col gap-4 p-2">
-            {!online && <p className="px-2 text-small text-text-tertiary">{needsConnection}</p>}
+          <div ref={list} className={cx('relative flex flex-col gap-1', stateArrival)}>
+            {!online && <p className="m-0 px-4 py-2 text-small text-text-tertiary">{needsConnection}</p>}
             {groups.length === 0 && <EmptyState kind="templates" />}
-            {groups.map((group) => (
-              <section key={group.teamId ?? ''} aria-label={group.name} className="flex flex-col">
-                <h2 className="flex min-h-11 items-center px-2 text-body-medium text-text-primary">{group.name}</h2>
-                <ul aria-label={`${group.name} templates`} className="flex flex-col">
-                  {group.templates.map((template) => (
-                    <TemplateRow
-                      key={template.id}
-                      template={template}
-                      editable={manages || template.team_id !== null}
-                      unavailable={unavailable}
-                      show={show}
-                    />
-                  ))}
-                </ul>
-              </section>
-            ))}
+            {groups.map((group) => {
+              const key = group.teamId ?? WORKSPACE_GROUP;
+              return (
+                <section key={key} aria-label={group.name} className="flex flex-col">
+                  <div data-motion-key={key}>
+                    <ListHeading heading title={group.name} count={group.templates.length} />
+                  </div>
+                  <ul aria-label={`${group.name} templates`} className="flex flex-col">
+                    {group.templates.map((template) => (
+                      <TemplateRow
+                        key={template.id}
+                        template={template}
+                        editable={manages || template.team_id !== null}
+                        unavailable={unavailable}
+                        show={show}
+                      />
+                    ))}
+                  </ul>
+                </section>
+              );
+            })}
           </div>
         )}
       </ShellContent>
-      {open?.dialog === 'form' && (
-        <TemplateDialog template={open.template} places={places} onClose={close} returnFocus={opener} />
-      )}
-      {open?.dialog === 'delete' && open.template && (
+      <TemplateDialog
+        state={open?.dialog === 'form' ? open : null}
+        places={places}
+        onClose={close}
+        returnFocus={opener}
+      />
+      {deleted && (
         <ConfirmDialog
+          key={deletion.opening}
           tone="danger"
-          title={`Delete “${open.template.name}”?`}
+          title={`Delete “${deleted.name}”?`}
           confirmLabel="Delete template"
-          open
+          open={deletion.open}
           onOpenChange={(next) => !next && close()}
           returnFocus={opener}
           unavailable={unavailable}
-          onConfirm={() => remove(open.template as SyncRow<'issue_template'>)}
+          onConfirm={() => remove(deleted)}
         >
           Issues made from it stay. A repeat stops.
         </ConfirmDialog>
@@ -160,7 +187,7 @@ function TemplateRow({
   const actions = `Actions for ${template.name}`;
 
   return (
-    <li className="flex min-h-11 items-center gap-2 rounded-lg px-2 hover:bg-surface-hover">
+    <li data-motion-key={template.id} className={cx(listRow, 'min-h-row py-1.5 pr-2 max-md:min-h-11 max-md:py-1')}>
       <div className="flex min-w-0 flex-1 flex-col">
         <span className="truncate text-body text-text-primary">{template.name}</span>
         {summary && <span className="truncate text-small text-text-tertiary">{summary}</span>}

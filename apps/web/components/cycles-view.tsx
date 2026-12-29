@@ -92,7 +92,11 @@ function CycleRow({
         </span>
       )}
       {counted && (
-        <span aria-hidden className="w-10 shrink-0 text-right text-small text-text-tertiary tabular-nums">
+        // The narrowest phones leave the room to the name.
+        <span
+          aria-hidden
+          className="w-10 shrink-0 text-right text-small text-text-tertiary tabular-nums max-[22.5rem]:hidden"
+        >
           {projectProgressText(progress)}
         </span>
       )}

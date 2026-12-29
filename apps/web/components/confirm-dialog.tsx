@@ -2,6 +2,7 @@
 
 import { AlertDialog, AlertDialogContent, AlertDialogTrigger } from '@lurtia/lurt';
 import { type ReactElement, type ReactNode, type RefObject, useId, useRef } from 'react';
+import { buttonClass } from './button';
 
 /** `default` is the Figma `Kind=confirm` dialog; `danger` is `Kind=destructive`. */
 export type ConfirmDialogTone = 'default' | 'danger';
@@ -113,6 +114,8 @@ export function ConfirmDialog({
         confirmLabel={confirmLabel}
         onConfirm={confirm}
         confirmProps={{ ref: confirmRef, unavailable }}
+        // Lurt draws Cancel as text in the accent; here it is the secondary button the app's other dialogs have.
+        cancelProps={{ className: buttonClass('secondary') }}
         finalFocus={returnFocus}
         aria-describedby={bodyId}
         sheetOnPhones

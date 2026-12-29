@@ -36,7 +36,7 @@ export function TriageActions({
 }: {
   issueId: string;
   className?: string;
-  /** The row opens its height as the issue enters triage and folds as it leaves (the issue page). */
+  /** The row opens its height as the issue enters triage and folds as it leaves. */
   fold?: boolean;
 }) {
   const issue = useIssue(issueId);

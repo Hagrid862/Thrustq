@@ -314,6 +314,23 @@ describe('the issues behind a chart (#777)', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   });
 
+  it('has a button on each name, and the value at the end of the bar', async () => {
+    const user = open('insights', '?slice=assignee&segment=status');
+    const lines = within(screen.getByRole('list', { name: 'Bars' })).getAllByRole('listitem');
+    expect(lines.map((line) => line.textContent)).toEqual(['3', '1', '1']);
+    await user.click(screen.getByRole('button', { name: 'Show the issues of Ben' }));
+    expect((await dialog()).getByRole('heading', { name: 'Ben' })).toBeTruthy();
+    expect(await issuesIn()).toHaveLength(3);
+  });
+
+  it('opens a whole column from the numbers', async () => {
+    const issue = listRows.issue.map((each) => ({ ...each, status: 'done' as const }));
+    const user = open('insights', '?measure=throughput&range=all', listStore({ issue }));
+    await user.click(screen.getByText('Show numbers'));
+    await user.click((await numbers()).getByRole('button', { name: /^Show the issues of Dec 2026/ }));
+    expect((await dialog()).getByRole('heading', { name: 'Dec 2026' })).toBeTruthy();
+  });
+
   it('opens one segment from the numbers', async () => {
     const user = open('insights', '?slice=assignee&segment=status');
     await user.click(screen.getByText('Show numbers'));

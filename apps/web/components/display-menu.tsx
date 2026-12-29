@@ -28,6 +28,7 @@ import { Icon } from './icon';
 import { Popover } from './popover';
 import { layoutOptions } from './project-header';
 import { SegmentedControl } from './segmented-control';
+import { headerLabel } from './shell-header';
 import { textControlEdge } from './text-input';
 import { Toggle } from './toggle';
 
@@ -243,12 +244,12 @@ export function DisplayButton({ display, kind, layout, onLayoutChange }: Props) 
           icon={IconAdjustmentsHorizontal}
           shortcut="view.display"
           className={cx(
-            'pr-2! max-md:min-w-11 max-md:justify-center',
+            'pr-2! @max-[56rem]/header:pl-2! max-md:min-w-11 max-md:justify-center',
             display.changed && 'border-accent-focus! bg-surface-selected',
           )}
         >
           {/* Narrow headers have the icon only, as the Filter button does (#447). */}
-          <span className="max-md:sr-only">Display</span>
+          <span className={cx('max-md:sr-only', headerLabel)}>Display</span>
         </Button>
       }
     >

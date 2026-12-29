@@ -15,7 +15,7 @@ import { Button } from './button';
 import { ConfirmDialog } from './confirm-dialog';
 import { Field } from './field';
 import { Select } from './select';
-import { arrival, SettingsSection } from './settings-section';
+import { arrival, besideField, SettingsSection } from './settings-section';
 import { TextInput } from './text-input';
 
 const GUIDE_URL = 'https://github.com/Hagrid862/Thrustq/blob/dev/docs/guides/sentry.md';
@@ -154,6 +154,7 @@ function SentryForm({
             <Button
               type="button"
               variant="secondary"
+              className={besideField}
               aria-label="Copy Sentry webhook URL"
               onClick={() => void copyWithToast(integration.webhookUrl, 'Webhook URL copied')}
             >

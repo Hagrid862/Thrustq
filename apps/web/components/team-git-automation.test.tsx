@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { DEFAULT_GIT_AUTOMATION } from '@thrustq/shared';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -27,6 +27,27 @@ afterEach(() => {
 });
 
 describe('TeamGitAutomation', () => {
+  it('keeps the focus in the settings when a branch rule goes', async () => {
+    const user = userEvent.setup();
+    render(<TeamGitAutomation teamId={TEAM} />);
+    await user.click(await screen.findByRole('button', { name: 'Add branch rule' }));
+    await user.click(screen.getByRole('button', { name: 'Add branch rule' }));
+    await user.click(screen.getByRole('button', { name: 'Remove branch rule 1' }));
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('textbox', { name: 'Branch of rule 1' })));
+    await user.click(screen.getByRole('button', { name: 'Remove branch rule 1' }));
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Pull request automations' })),
+    );
+  });
+
+  it('says why nothing can be saved offline', async () => {
+    const { rerender } = render(<TeamGitAutomation teamId={TEAM} />);
+    await screen.findByRole('button', { name: 'Save automations' });
+    connection.online = false;
+    rerender(<TeamGitAutomation teamId={TEAM} />);
+    expect(screen.getByText('Needs a connection')).toBeTruthy();
+  });
+
   it('shows the team’s rules and saves a branch rule with them', async () => {
     const user = userEvent.setup();
     render(<TeamGitAutomation teamId={TEAM} />);

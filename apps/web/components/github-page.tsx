@@ -22,6 +22,7 @@ import {
 import { copyWithToast } from '../lib/issue/copy';
 import { useQuery, useStoreStatus, useWorkspaceRole } from '../lib/store';
 import { useConnectionGuard, useSyncIdentity, useSyncStatus } from '../lib/sync/provider';
+import { useNeedsConnectionText } from '../lib/sync/use-needs-connection-text';
 import { toast } from '../lib/toast';
 import { whenText } from '../lib/webhook/webhooks';
 import { Fold } from './appear';
@@ -29,7 +30,7 @@ import { Button } from './button';
 import { ConfirmDialog } from './confirm-dialog';
 import { Field } from './field';
 import { SentryConnection } from './sentry-connection';
-import { arrival, SettingsColumn, SettingsSection } from './settings-section';
+import { arrival, besideField, SettingsColumn, SettingsMessage, SettingsSection } from './settings-section';
 import { ShellContent } from './shell-content';
 import { ShellHeader } from './shell-header';
 import { ShellNotFound } from './shell-not-found';
@@ -306,6 +307,7 @@ function CopyRow({ label, value, copied }: { label: string; value: string; copie
       <Button
         type="button"
         variant="secondary"
+        className={besideField}
         aria-label={`Copy ${label.toLowerCase()}`}
         onClick={() => void copyWithToast(value, copied)}
       >
@@ -320,6 +322,7 @@ const SAMPLE = { key: 'WEB-42', title: 'Filter chips', name: 'Kim Doe', email: '
 function BranchFormat() {
   const stored = useQuery('git-branch-format', selectBranchFormat);
   const { online } = useConnectionGuard();
+  const needsConnection = useNeedsConnectionText();
   const [typed, setTyped] = useState<string | null>(null);
   /** What was saved, until the pull brings it. */
   const [saved, setSaved] = useState<{ format: string; replaces: string } | null>(null);
@@ -376,6 +379,7 @@ function BranchFormat() {
         <Button type="submit" variant="secondary" size="small" aria-disabled={pending || !online || undefined}>
           {pending ? 'Saving…' : 'Save'}
         </Button>
+        <SettingsMessage>{!online && needsConnection}</SettingsMessage>
       </form>
     </SettingsSection>
   );

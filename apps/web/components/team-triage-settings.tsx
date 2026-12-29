@@ -65,32 +65,34 @@ export function TeamTriageSettings({ teamId }: { teamId: string }) {
       <p className="m-0 max-w-140 text-small text-text-secondary">
         SLA: how long an issue may take, by its priority. It applies to issues created or changed from now on.
       </p>
-      {PRIORITIES.map((priority) => {
-        const hours = slaHoursOf(team, priority);
-        const name = `${priorityNames[priority]} SLA`;
-        return (
-          <SettingRow key={priority} name={priorityNames[priority]}>
-            <Picker
-              label={name}
-              placeholder="Find a time…"
-              items={HOUR_ITEMS}
-              value={String(hours ?? 'off')}
-              onValueChange={(value) => {
-                const next = value === 'off' ? null : Number(value);
-                if (value === null || inert || next === hours || !engine) return;
-                void change(() => setSlaRules(engine, teamId, { [priority]: next } as SlaRulesChange));
-              }}
-              disabled={inert}
-              trigger={
-                <Button aria-label={`${name}: ${hoursLabel(hours)}`} aria-disabled={inert || undefined}>
-                  {hoursLabel(hours)}
-                  <IconChevronDown aria-hidden size={14} />
-                </Button>
-              }
-            />
-          </SettingRow>
-        );
-      })}
+      <div className="flex flex-col gap-1">
+        {PRIORITIES.map((priority) => {
+          const hours = slaHoursOf(team, priority);
+          const name = `${priorityNames[priority]} SLA`;
+          return (
+            <SettingRow key={priority} name={priorityNames[priority]}>
+              <Picker
+                label={name}
+                placeholder="Find a time…"
+                items={HOUR_ITEMS}
+                value={String(hours ?? 'off')}
+                onValueChange={(value) => {
+                  const next = value === 'off' ? null : Number(value);
+                  if (value === null || inert || next === hours || !engine) return;
+                  void change(() => setSlaRules(engine, teamId, { [priority]: next } as SlaRulesChange));
+                }}
+                disabled={inert}
+                trigger={
+                  <Button aria-label={`${name}: ${hoursLabel(hours)}`} aria-disabled={inert || undefined}>
+                    {hoursLabel(hours)}
+                    <IconChevronDown aria-hidden size={14} />
+                  </Button>
+                }
+              />
+            </SettingRow>
+          );
+        })}
+      </div>
       <SettingsMessage>{!online && needsConnection}</SettingsMessage>
       <SettingsMessage role="alert" tone="danger">
         {error}

@@ -17,6 +17,7 @@ import { useListMotion } from '../lib/list/use-list-motion';
 import { useConnectionGuard } from '../lib/sync/provider';
 import { useNeedsConnectionText } from '../lib/sync/use-needs-connection-text';
 import { toast } from '../lib/toast';
+import { useFocusAfterRemoval } from '../lib/use-focus-after-removal';
 import { Button } from './button';
 import { Picker } from './picker';
 import { arrival, SettingRow, SettingsMessage, SettingsSection } from './settings-section';
@@ -63,7 +64,9 @@ export function TeamGitAutomation({ teamId }: { teamId: string }) {
   const [error, setError] = useState<string>();
   const headingId = useId();
   const list = useRef<HTMLDivElement>(null);
-  useListMotion(list, state.status === 'ready' ? branches.map((rule) => String(rule.key)) : null);
+  const ids = state.status === 'ready' ? branches.map((rule) => String(rule.key)) : null;
+  useListMotion(list, ids);
+  const rows = useFocusAfterRemoval(ids);
   // Read once, when there is a connection: reading it again would drop what was typed.
   const unread = state.status !== 'ready' && online;
 
@@ -113,6 +116,7 @@ export function TeamGitAutomation({ teamId }: { teamId: string }) {
     <SettingsSection
       title="Pull request automations"
       headingId={headingId}
+      headingRef={rows.headingRef}
       description="The status an issue gets when its GitHub pull request reaches a step. With several pull requests it moves when the last one gets there."
     >
       {state.status === 'loading' && (
@@ -140,9 +144,15 @@ export function TeamGitAutomation({ teamId }: { teamId: string }) {
             ))}
           </div>
           {/* The gap is each rule's own, so the box is nothing while there are none. */}
-          <div ref={list} className="relative -mt-3 flex flex-col">
+          {/* biome-ignore lint/a11y/noStaticElementInteractions: it only notes which rule had the focus. */}
+          <div ref={list} onFocus={rows.onFocus} onBlur={rows.onBlur} className="relative -mt-3 flex flex-col">
             {branches.map((rule, index) => (
-              <fieldset key={rule.key} data-motion-key={rule.key} className="m-0 min-w-0 border-0 p-0 pt-3">
+              <fieldset
+                key={rule.key}
+                data-row={rule.key}
+                data-motion-key={rule.key}
+                className="m-0 min-w-0 border-0 p-0 pt-3"
+              >
                 <legend className="sr-only">Branch rule {index + 1}</legend>
                 <div className="flex flex-col gap-2 rounded-md bg-surface-panel p-3 forced-colors:border">
                   <span aria-hidden className="text-small-medium text-text-secondary">
@@ -168,18 +178,20 @@ export function TeamGitAutomation({ teamId }: { teamId: string }) {
                       Remove
                     </Button>
                   </div>
-                  {gitAutomationEvents.map((event) => (
-                    <RulePicker
-                      key={event}
-                      label={EVENT_LABELS[event]}
-                      name={`${EVENT_LABELS[event]}, branch rule ${index + 1}`}
-                      items={RULE_ITEMS}
-                      value={rule[event] ?? TEAM}
-                      onChange={(value) =>
-                        change(rule.key, { [event]: value === TEAM ? null : (value as GitStatusRule) })
-                      }
-                    />
-                  ))}
+                  <div className="flex flex-col gap-1">
+                    {gitAutomationEvents.map((event) => (
+                      <RulePicker
+                        key={event}
+                        label={EVENT_LABELS[event]}
+                        name={`${EVENT_LABELS[event]}, branch rule ${index + 1}`}
+                        items={RULE_ITEMS}
+                        value={rule[event] ?? TEAM}
+                        onChange={(value) =>
+                          change(rule.key, { [event]: value === TEAM ? null : (value as GitStatusRule) })
+                        }
+                      />
+                    ))}
+                  </div>
                 </div>
               </fieldset>
             ))}
@@ -211,6 +223,7 @@ export function TeamGitAutomation({ teamId }: { teamId: string }) {
               {pending ? 'Saving…' : 'Save automations'}
             </Button>
           </div>
+          <SettingsMessage>{!online && needsConnection}</SettingsMessage>
           <SettingsMessage role="alert" tone="danger">
             {error}
           </SettingsMessage>

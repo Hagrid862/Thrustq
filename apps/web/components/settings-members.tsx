@@ -63,8 +63,8 @@ export function AddMemberButton({
 }
 
 /**
- * `member/row` (components.md): 40 px (44 on phones), the avatar, the name over nothing but the email beside it, the person's role in
- * the workspace as text, and "⋯" with Remove in the danger tone. Offline the item is disabled with "Needs a
+ * `member/row` (components.md): 40 px (44 on phones), the avatar, the name over nothing but the email beside it, the
+ * person's role in the workspace as text, and "⋯" with Remove in the danger tone. Offline the item is disabled with "Needs a
  * connection". Shared by the team and project settings pages.
  */
 export function SettingsMemberRow({

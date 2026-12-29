@@ -9,6 +9,9 @@ export const arrival = 'transition-opacity duration-(--lurt-duration-base) start
 export const settingsRow =
   'flex min-h-menu-item items-center gap-3 rounded-md px-2 motion-state hover:bg-surface-pressed max-md:min-h-11';
 
+/** A button beside a labelled field: in the middle of the field's height, which is 44 px under a finger. */
+export const besideField = 'mb-1 pointer-coarse:mb-1.5';
+
 /** The column of a settings page: 760 wide in the middle of the content card, its tiles 8 px apart. */
 export function SettingsColumn({ children }: { children: ReactNode }) {
   return <div className={cx(arrival, 'relative mx-auto flex w-full max-w-190 flex-col gap-2')}>{children}</div>;
@@ -101,7 +104,7 @@ export function SettingsMessage({
 export function SettingRow({ name, hint, children }: { name: ReactNode; hint?: ReactNode; children: ReactNode }) {
   return (
     <div className="flex min-h-8 flex-wrap items-center justify-between gap-x-6 gap-y-1">
-      <div className="flex min-w-0 flex-1 basis-48 flex-col">
+      <div className="flex min-w-0 flex-1 basis-40 flex-col">
         <span className="text-body text-text-primary">{name}</span>
         {hint && <span className="text-small text-text-tertiary">{hint}</span>}
       </div>

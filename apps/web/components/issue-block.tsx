@@ -2,6 +2,7 @@ import { Presence } from '@lurtia/lurt';
 import type { ReactElement, ReactNode } from 'react';
 import { cx } from '../lib/cx';
 import { useEverPresent } from '../lib/use-ever-present';
+import { Appear } from './appear';
 
 /** How many there are, in a pill, as in the header of a list's group. */
 export function CountPill({ children }: { children: ReactNode }) {
@@ -32,16 +33,21 @@ export function BlockHeader({ id, title, count, children }: HeaderProps) {
   return (
     <div
       className={cx(
-        'flex flex-wrap items-center gap-x-2 gap-y-1 rounded-lg motion-state max-md:gap-y-4',
-        title !== undefined && 'min-h-9 bg-surface-group-header py-0.5 pr-1 pl-3 max-md:min-h-11',
+        'flex min-h-9 flex-wrap items-center gap-x-2 gap-y-1 rounded-lg py-0.5 motion-state max-md:min-h-11 max-md:py-1',
+        title !== undefined && 'bg-surface-group-header pr-1 pl-3',
       )}
     >
-      {title !== undefined && (
-        <h2 id={id} className="m-0 text-body-medium font-semibold text-text-primary">
-          {title}
-        </h2>
-      )}
-      {count}
+      <Appear>
+        {title !== undefined && (
+          // As tall as the bar inside its padding, so the line keeps its place when the buttons wrap under it.
+          <div className="flex h-8 items-center gap-2 motion-fade max-md:h-9">
+            <h2 id={id} className="m-0 text-body-medium font-semibold text-text-primary">
+              {title}
+            </h2>
+            {count}
+          </div>
+        )}
+      </Appear>
       {children}
     </div>
   );

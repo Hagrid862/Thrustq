@@ -105,7 +105,10 @@ export function IssueProperties({ issue, workspace, className }: Props) {
             {...picker('status')}
             trigger={
               <ValueButton name="Status" text={status.name} shortcut="issue.set-status">
-                <IssueStatusIcon issue={issue} />
+                {/* 14 px in the 16 of the other icons, so the values stand in one line. */}
+                <span className="flex w-4 shrink-0 justify-center">
+                  <IssueStatusIcon issue={issue} />
+                </span>
                 {status.name}
               </ValueButton>
             }

@@ -162,7 +162,11 @@ export function IssueSubIssues({ issue, workspace }: Props) {
  * 2 px ring. The link's name reads the status, the ID and the title (accessibility.md).
  */
 function SubIssueRow({ issueId, workspace }: { issueId: string; workspace: string }) {
-  const issue = useIssue(issueId);
+  const current = useIssue(issueId);
+  // A deleted sub-issue is gone from the store at once; the row keeps it to fold away with its text.
+  const [kept, setKept] = useState(current);
+  if (current && current !== kept) setKept(current);
+  const issue = current ?? kept;
   const project = useRow('project', issue?.project_id);
   if (!issue || !project) return null;
   const key = issueKey(project.prefix, issue);

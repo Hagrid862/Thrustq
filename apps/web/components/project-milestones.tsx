@@ -2,14 +2,18 @@
 
 import { MARKDOWN_MAX_LENGTH, nameSchema, type SyncRow } from '@thrustq/shared';
 import { type FormEvent, useRef, useState } from 'react';
+import { cx } from '../lib/cx';
 import { uuid7 } from '../lib/local-db/uuid7';
 import { dayLabel, progressSentence } from '../lib/project/format';
 import { sendOverviewMutation } from '../lib/project/overview';
 import { useMilestoneProgress, useMilestonesOf } from '../lib/store';
 import { useConnectionGuard, useSyncEngine } from '../lib/sync/provider';
 import { toast } from '../lib/toast';
+import { useFadeBack } from '../lib/writing-motion';
+import { Appear } from './appear';
 import { Button } from './button';
 import { ConfirmDialog } from './confirm-dialog';
+import { FoldList } from './fold-list';
 import { LazyMarkdown } from './lazy-markdown';
 import { MarkdownEditor } from './markdown-editor';
 import { TextInput } from './text-input';
@@ -32,15 +36,17 @@ export function ProjectMilestones({ projectId, readOnly }: Props) {
       <h2 id="project-milestones-heading" className="text-section text-text-primary">
         Milestones
       </h2>
-      {milestones.length === 0 ? (
-        <p className="text-body text-text-tertiary">No milestones.</p>
-      ) : (
-        <ul aria-label="Milestones" className="flex flex-col gap-0.5">
-          {milestones.map((milestone) => (
-            <MilestoneRow key={milestone.id} milestone={milestone} readOnly={readOnly} />
-          ))}
-        </ul>
-      )}
+      <Appear>
+        {milestones.length === 0 && (
+          <div className="motion-fold">
+            <p className="text-body text-text-tertiary">No milestones.</p>
+          </div>
+        )}
+      </Appear>
+      {/* Out to the edge of the column, so the text of a row lines up with the heading and its hover fill has room. */}
+      <FoldList aria-label="Milestones" className="-mx-2" items={milestones} keyOf={(milestone) => milestone.id}>
+        {(milestone) => <MilestoneRow milestone={milestone} readOnly={readOnly} />}
+      </FoldList>
       {!readOnly && <AddMilestone projectId={projectId} />}
     </section>
   );
@@ -51,6 +57,14 @@ function nameProblem(name: string): string | null {
   return nameSchema.safeParse(name).success ? null : 'Enter a name of 80 characters or fewer.';
 }
 
+/** A filled pill as far along as the milestone, in every browser's own `progress`. */
+const progressBar = cx(
+  'h-1.5 w-22 appearance-none overflow-hidden rounded-full border-0 bg-neutral-soft forced-colors:appearance-auto',
+  '[&::-webkit-progress-bar]:bg-neutral-soft [&::-webkit-progress-value]:rounded-full [&::-webkit-progress-value]:bg-accent-button',
+  '[&::-webkit-progress-value]:[transition:width_var(--lurt-duration-base)]',
+  '[&::-moz-progress-bar]:rounded-full [&::-moz-progress-bar]:bg-accent-button',
+);
+
 function MilestoneRow({ milestone, readOnly }: { milestone: SyncRow<'milestone'>; readOnly: boolean }) {
   const engine = useSyncEngine();
   const { unavailable } = useConnectionGuard();
@@ -58,6 +72,7 @@ function MilestoneRow({ milestone, readOnly }: { milestone: SyncRow<'milestone'>
   // The values the edit form opened with; `null` while the row is not being edited.
   const [editing, setEditing] = useState<{ name: string; date: string; description: string } | null>(null);
   const percent = progress.total === 0 ? 0 : Math.round((progress.done / progress.total) * 100);
+  const back = useFadeBack(editing !== null);
 
   const remove = async () => {
     const failure = await sendOverviewMutation(engine, 'milestone.delete', { milestone_id: milestone.id });
@@ -68,7 +83,7 @@ function MilestoneRow({ milestone, readOnly }: { milestone: SyncRow<'milestone'>
 
   if (editing) {
     return (
-      <li className="py-1.5">
+      <div key="edit" className="px-2 py-1.5 transition-opacity duration-(--lurt-duration-quick) starting:opacity-0">
         <MilestoneForm
           initial={editing}
           submitLabel="Save milestone"
@@ -88,25 +103,38 @@ function MilestoneRow({ milestone, readOnly }: { milestone: SyncRow<'milestone'>
             return failure;
           }}
         />
-      </li>
+      </div>
     );
   }
   return (
-    <li className="flex flex-wrap items-center gap-3 rounded-md py-1.5">
-      <span className="min-w-0 flex-1 truncate text-body text-text-primary">{milestone.name}</span>
-      <span className="text-small text-text-tertiary">{dayLabel(milestone.target_date) ?? 'No date'}</span>
+    <div
+      key="view"
+      className={cx(
+        'flex min-h-menu-item flex-wrap items-center gap-x-3 gap-y-1 rounded-lg px-2 py-1 motion-state hover:bg-surface-hover',
+        back,
+      )}
+    >
+      {/* The name keeps its room: what doesn’t fit beside it goes to the next line, on a phone all of the rest. */}
+      <span className="min-w-0 flex-1 basis-40 truncate text-body text-text-primary max-md:basis-full">
+        {milestone.name}
+      </span>
+      <span className="min-w-24 text-right text-small text-text-tertiary max-md:min-w-0 max-md:text-left">
+        {dayLabel(milestone.target_date) ?? 'No date'}
+      </span>
       <progress
         aria-label={`Progress of ${milestone.name}`}
         aria-valuetext={progressSentence(progress)}
         max={100}
         value={percent}
-        className="h-1.5 w-22 overflow-hidden rounded-full accent-accent-button"
+        className={progressBar}
       />
-      <span className="min-w-22 text-small text-text-tertiary tabular-nums">{progressSentence(progress)}</span>
+      {/* Wide enough for "180 of 180 done (100%)", so the bars and dates of the rows line up. */}
+      <span className="min-w-36 text-small text-text-tertiary tabular-nums">{progressSentence(progress)}</span>
       {!readOnly && (
-        <span className="flex items-center gap-2">
+        <span className="ml-auto flex items-center gap-2">
           <Button
             size="small"
+            variant="text"
             aria-label={`Edit ${milestone.name}`}
             onClick={() =>
               setEditing({
@@ -139,7 +167,7 @@ function MilestoneRow({ milestone, readOnly }: { milestone: SyncRow<'milestone'>
           <LazyMarkdown>{milestone.description}</LazyMarkdown>
         </div>
       )}
-    </li>
+    </div>
   );
 }
 

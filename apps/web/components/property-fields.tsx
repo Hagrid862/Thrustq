@@ -4,8 +4,10 @@
 
 import { dateSchema, MARKDOWN_MAX_LENGTH } from '@thrustq/shared';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { cx } from '../lib/cx';
 import { dayLabel } from '../lib/project/format';
 import { toast } from '../lib/toast';
+import { useFadeBack } from '../lib/writing-motion';
 import { Button } from './button';
 import { Field } from './field';
 import { LazyMarkdown } from './lazy-markdown';
@@ -119,6 +121,8 @@ export function DescriptionSection({
   const [saved, setSaved] = useState<{ text: string; replaces: string } | null>(null);
   if (saved && stored !== saved.replaces) setSaved(null);
   const shown = saved && stored === saved.replaces ? saved.text : stored;
+  // The text and its editor take each other's place with a fade; a description nobody has opened is simply there.
+  const swap = useFadeBack(draft !== null);
   const editButton = useRef<HTMLButtonElement>(null);
   const returnFocus = useRef(false);
   // "Save" and "Cancel" go away with the editor: focus goes back to "Edit" once it is drawn again.
@@ -212,7 +216,9 @@ export function DescriptionSection({
           </Button>
         )}
       </div>
-      {body}
+      <div key={draft === null ? 'read' : 'edit'} className={cx('flex flex-col gap-2', swap)}>
+        {body}
+      </div>
     </section>
   );
 }

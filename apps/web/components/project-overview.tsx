@@ -9,6 +9,7 @@ import {
   projectIconSchema,
   type SyncRow,
 } from '@thrustq/shared';
+import { cx } from '../lib/cx';
 import { progressSentence } from '../lib/project/format';
 import { PROJECT_STATUSES, projectStatusNames, sendOverviewMutation } from '../lib/project/overview';
 import { pointsLabel } from '../lib/project/progress';
@@ -26,6 +27,7 @@ import {
 } from '../lib/store';
 import { useConnectionGuard, useSyncEngine, useSyncIdentity, useSyncStatus } from '../lib/sync/provider';
 import { toast } from '../lib/toast';
+import { Appear } from './appear';
 import { Button } from './button';
 import { Field } from './field';
 import { HealthBadge } from './health-badge';
@@ -97,23 +99,40 @@ function Overview({ workspace, project, userId }: { workspace: string; project: 
         actions={<ProjectActions projectId={project.id} filterable={false} />}
       />
       <ShellContent>
-        <div className="flex w-full max-w-180 flex-col gap-8 px-6 py-6 max-md:px-4">
-          {archived && <ArchivedNotice projectId={project.id} manages={manages} />}
-          <div className="flex flex-wrap items-center gap-4">
-            {health ? (
-              <HealthBadge health={health} />
-            ) : (
-              <span className="text-small text-text-tertiary">No updates</span>
-            )}
-            <span className="text-small text-text-tertiary">{progressSentence(progress)}</span>
-            {points && <span className="text-small text-text-tertiary">{pointsLabel(points)}</span>}
+        {/* As on the issue page (lurt.md): the text on the left, the properties in a tile at the right edge of the card,
+            which stays in view while the page scrolls. Below 1024 px one column, with the tile above the text. */}
+        <div className="grid grid-cols-[minmax(0,1fr)] content-start gap-y-6 lg:grid-cols-[minmax(0,1fr)_18.75rem] lg:grid-rows-[auto_1fr] lg:gap-x-4">
+          <div className="flex min-w-0 flex-col gap-4 px-4 pt-4 max-md:px-2">
+            <Appear>
+              {archived && (
+                <div className="motion-fold">
+                  <ArchivedNotice projectId={project.id} manages={manages} />
+                </div>
+              )}
+            </Appear>
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+              {health ? (
+                <HealthBadge health={health} />
+              ) : (
+                <span className="text-small text-text-tertiary">No updates</span>
+              )}
+              <span className="text-small text-text-tertiary">{progressSentence(progress)}</span>
+              {points && <span className="text-small text-text-tertiary">{pointsLabel(points)}</span>}
+            </div>
           </div>
-          <Properties project={project} readOnly={archived} />
-          <Description project={project} readOnly={archived} />
-          <ProjectInitiatives workspace={workspace} projectId={project.id} readOnly={archived} />
-          <ProjectMilestones projectId={project.id} readOnly={archived} />
-          <ProjectUpdates projectId={project.id} readOnly={archived} manages={manages} />
-          <ProjectDocuments workspace={workspace} projectId={project.id} />
+          <Properties
+            project={project}
+            readOnly={archived}
+            // Under 1024 px no wider than the text below it.
+            className="self-start max-lg:max-w-190 lg:sticky lg:top-0 lg:col-start-2 lg:row-span-2 lg:row-start-1"
+          />
+          <div className="flex min-w-0 max-w-190 flex-col gap-8 px-4 pb-6 max-md:px-2">
+            <Description project={project} readOnly={archived} />
+            <ProjectInitiatives workspace={workspace} projectId={project.id} readOnly={archived} />
+            <ProjectMilestones projectId={project.id} readOnly={archived} />
+            <ProjectUpdates projectId={project.id} readOnly={archived} manages={manages} />
+            <ProjectDocuments workspace={workspace} projectId={project.id} />
+          </div>
         </div>
       </ShellContent>
     </>
@@ -128,7 +147,7 @@ function ArchivedNotice({ projectId, manages }: { projectId: string; manages: bo
     toast(failure ?? 'The project was unarchived.');
   };
   return (
-    <div className="flex flex-wrap items-center gap-3 rounded-lg border border-border-default p-3">
+    <div className="flex flex-wrap items-center gap-3 rounded-lg bg-surface-group-header py-2 pr-2 pl-4 forced-colors:border">
       <p className="min-w-0 flex-1 text-body text-text-secondary">This project is archived. It is read-only.</p>
       {manages && (
         <Button size="small" aria-disabled={unavailable ? true : undefined} onClick={() => void unarchive()}>
@@ -139,7 +158,15 @@ function ArchivedNotice({ projectId, manages }: { projectId: string; manages: bo
   );
 }
 
-function Properties({ project, readOnly }: { project: SyncRow<'project'>; readOnly: boolean }) {
+function Properties({
+  project,
+  readOnly,
+  className,
+}: {
+  project: SyncRow<'project'>;
+  readOnly: boolean;
+  className?: string;
+}) {
   const set = useSetOverview(project.id);
   const { unavailable } = useConnectionGuard();
   const disabled = readOnly || Boolean(unavailable);
@@ -153,12 +180,24 @@ function Properties({ project, readOnly }: { project: SyncRow<'project'>; readOn
   const [color, setColor] = useSent(project.color, (value) => set({ color: value }));
 
   return (
-    <section aria-labelledby="project-properties-heading" className="flex flex-col gap-2">
-      <h2 id="project-properties-heading" className="text-section text-text-primary">
+    <section
+      aria-labelledby="project-properties-heading"
+      className={cx('flex flex-col rounded-lg bg-surface-group-header p-2 forced-colors:border', className)}
+    >
+      <h2
+        id="project-properties-heading"
+        className="flex h-8 shrink-0 items-center px-2 text-body-medium font-semibold text-text-primary"
+      >
         Properties
       </h2>
-      {!readOnly && unavailable && <p className="text-small text-text-tertiary">{unavailable}</p>}
-      <div className="grid grid-cols-2 gap-3 max-md:grid-cols-1">
+      <Appear>
+        {!readOnly && Boolean(unavailable) && (
+          <div className="motion-fold">
+            <p className="px-2 pb-2 text-small text-text-tertiary">{unavailable}</p>
+          </div>
+        )}
+      </Appear>
+      <div className={propertyRows}>
         <Field label="Status">
           <Select
             value={status}
@@ -239,6 +278,19 @@ function Properties({ project, readOnly }: { project: SyncRow<'project'>; readOn
     </section>
   );
 }
+
+/**
+ * Each field of the tile as a row, like the properties of an issue: its name on the left, its control beside it and what
+ * the field says under the control. On the tile the controls are filled with the card's color.
+ */
+const propertyRows = cx(
+  'flex flex-col gap-1',
+  '[&>div]:grid [&>div]:grid-cols-[5.5rem_minmax(0,1fr)] [&>div]:items-center [&>div]:gap-x-2 [&>div]:gap-y-0.5',
+  // The label has no line of its own here, so no space under it either; the message is what `Field` folds in.
+  '[&>div>label]:mb-0 [&>div>label]:self-center [&>div>label]:pl-2',
+  '[&>div>.motion-fold]:col-start-2 [&>div>.motion-fold]:pl-4 [&>div>.motion-fold>div>div]:pt-0',
+  '[&_input]:bg-surface-panel [&_select]:bg-surface-panel',
+);
 
 /** The project's description. */
 function Description({ project, readOnly }: { project: SyncRow<'project'>; readOnly: boolean }) {

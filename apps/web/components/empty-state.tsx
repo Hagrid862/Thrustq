@@ -83,6 +83,8 @@ export function EmptyState(props: Props) {
         // Fills the content card and centers on both axes; under the filter bar (one line or two) it fills what is left
         // of the column `ListStateBody` puts them in.
         'mx-auto flex w-full flex-col items-center justify-center gap-4 px-6 py-12 text-center',
+        // It takes the place of a list, or of its placeholder: it fades in there.
+        'transition-opacity duration-(--lurt-duration-base) starting:opacity-0',
         props.kind === 'no-results' ? 'flex-1' : 'min-h-full',
         props.className,
       )}

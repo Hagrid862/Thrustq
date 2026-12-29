@@ -54,6 +54,16 @@ Two values moved for contrast on Lurt's surfaces: light `accent/text` is `#0B746
 | Filter chips, board columns | Each comes and goes on its own (`motion-item`), with `lib/use-ever-present` keeping what left until it has gone. "+ Filter" is a chip with no fill until it is hovered, not a dashed one. |
 | Bulk bar | A floating pill: the count, the actions with their icons, "Clear selection". Under 640 px wide it has no icons, and scrolls if it still doesn't fit. |
 
+## Pages built on issue lists
+
+| Part | Now |
+| --- | --- |
+| Project "Issues \| Overview" | Pills, like the List \| Board switch beside them. |
+| Project overview | The text on the left; from 1024 px the properties are a 300 px filled tile at the right edge of the content card, which stays in view while the page scrolls, and below that the tile stands above the text. In the tile each field is a row: name, then control. |
+| Initiatives and milestones | Rows like a list's, with a hover fill. |
+| Triage queue | Rows like a list's. On a phone the four buttons have no icons and fit one line. |
+| Coming and going | An initiative, a milestone or a queued issue opens its height and folds away (`components/fold-list.tsx`); the description and its editor, a milestone and its form swap with a fade; "Mark all as seen", "Update view" and "Show snoozed" open their width; an empty state fades in. |
+
 ## Simple list pages
 
 The Inbox, Projects, Teams, Members, the Archive and the Trash are drawn like the issue list.
@@ -100,5 +110,5 @@ The renderer and the editor are drawn like Lurt's, without its components, which
 | Properties | Its own heading, 40 px rows (44 for touch) with 8 px corners inside the tile's 16. Label chips are filled with the panel color. The due date's own calendar button shows once the field is pointed at or focused. |
 | Blocks | Sub-issues, Relations, Pull requests and commits, and Activity each have a filled header bar like a list's group header (32 px, 44 on phones), with the count in a pill and the block's buttons at its end, or on a second line where there is no room. Rows below are like a list's rows. While an issue has no sub-issues, the two buttons stand alone, with no bar. |
 | Under the description | The reactions and "Attach a file" share one line. |
-| Coming and going | A sub-issue, relation or link opens its height and folds away (`FoldList` in `components/issue-block.tsx`); so do the blocks, the parent line, the archived notice, the triage buttons and the properties that depend on a team's settings. |
+| Coming and going | A sub-issue, relation or link opens its height and folds away (`components/fold-list.tsx`); so do the blocks, the parent line, the archived notice, the triage buttons and the properties that depend on a team's settings. |
 | Peek | No lines: the properties are pills like a label's, "Open issue" is a button, and the counts stand in a filled bar at the bottom, 8 px inside the panel. |

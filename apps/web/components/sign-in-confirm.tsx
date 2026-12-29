@@ -1,11 +1,11 @@
 'use client';
 
+import { cn } from '@lurtia/lurt';
 import { SIGN_IN_EXPIRES_IN_MINUTES } from '@thrustq/shared';
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import { signInRoute } from '../lib/auth/return-to';
 import { confirmWithToken, signInConfirmMessage, tokenFromHash } from '../lib/auth/sign-in-confirm';
-import { cx } from '../lib/cx';
 import { AuthHeading } from './auth-heading';
 import { Button, buttonClass } from './button';
 
@@ -29,7 +29,7 @@ const replace = (path: string) => window.location.replace(path);
 /** Back to `[SIGNIN]`: it navigates, so it is a link that looks like the primary button, 44 px on phones. */
 function SignInLink({ children }: { children: string }) {
   return (
-    <Link href={signInRoute} className={cx(buttonClass('primary'), 'w-full max-lg:h-11')}>
+    <Link href={signInRoute} className={cn(buttonClass('primary'), 'w-full max-lg:h-11')}>
       {children}
     </Link>
   );

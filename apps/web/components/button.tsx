@@ -1,4 +1,4 @@
-import { buttonVariants, iconButtonVariants, type ButtonVariant as LurtVariant } from '@lurtia/lurt';
+import { buttonVariants, cn, iconButtonVariants, type ButtonVariant as LurtVariant } from '@lurtia/lurt';
 import type { Icon as TablerIcon } from '@tabler/icons-react';
 import type { ComponentPropsWithRef, MouseEvent, ReactNode } from 'react';
 import { cx } from '../lib/cx';
@@ -117,7 +117,8 @@ export function Button({
       {...props}
       {...(shortcut ? { shortcut } : {})}
       aria-keyshortcuts={keyShortcuts}
-      className={cx('group', buttonClass(variant, size), className)}
+      // `cn`, so a `className` wins over the look it overlaps (`absolute` over the button's own `relative`).
+      className={cn('group', buttonClass(variant, size), className)}
       {...rest}
     >
       {icon && <Icon as={icon} className={inert ? undefined : iconTones[variant]} />}

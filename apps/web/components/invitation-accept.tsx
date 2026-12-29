@@ -1,12 +1,12 @@
 'use client';
 
+import { cn } from '@lurtia/lurt';
 import { INVITATION_EXPIRES_IN_DAYS, type InvitationDetails } from '@thrustq/shared';
 import Link from 'next/link';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { signInPath } from '../lib/auth/return-to';
 import { formatWait } from '../lib/auth/sign-in-request';
 import { signOut as signOutNow } from '../lib/auth/sign-out';
-import { cx } from '../lib/cx';
 import {
   type AcceptOutcome,
   acceptInvitation,
@@ -73,7 +73,7 @@ const replace = (path: string) => window.location.replace(path);
 /** Opens another page: it navigates, so it is a link that looks like a button, 44 px on phones. */
 function ButtonLink({ href, variant, children }: { href: string; variant: 'primary' | 'secondary'; children: string }) {
   return (
-    <Link href={href} className={cx(buttonClass(variant), 'w-full max-lg:h-11')}>
+    <Link href={href} className={cn(buttonClass(variant), 'w-full max-lg:h-11')}>
       {children}
     </Link>
   );

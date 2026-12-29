@@ -1,6 +1,6 @@
+import { cn } from '@lurtia/lurt';
 import type { Icon as TablerIcon } from '@tabler/icons-react';
 import type { ComponentPropsWithRef } from 'react';
-import { cx } from '../lib/cx';
 import type { ShortcutId } from '../lib/shortcuts/definitions';
 import { type ButtonSize, iconButtonClass, inertProps } from './button';
 import { Icon } from './icon';
@@ -57,7 +57,7 @@ export function IconButton({
       title={plain ? (tooltip ?? label) : undefined}
       aria-label={label}
       aria-keyshortcuts={keyShortcuts}
-      className={cx(iconButtonClass(variant === 'primary' ? 'primary' : 'text', size), className)}
+      className={cn(iconButtonClass(variant === 'primary' ? 'primary' : 'text', size), className)}
       {...rest}
     >
       <Icon as={icon} />

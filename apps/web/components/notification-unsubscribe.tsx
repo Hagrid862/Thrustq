@@ -1,9 +1,9 @@
 'use client';
 
+import { cn } from '@lurtia/lurt';
 import type { NotificationType } from '@thrustq/shared';
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
-import { cx } from '../lib/cx';
 import {
   type UnsubscribeOutcome,
   unsubscribeMessage,
@@ -43,7 +43,7 @@ const what = (scope: NotificationType | 'all') =>
 
 function HomeLink({ children }: { children: string }) {
   return (
-    <Link href="/" className={cx(buttonClass('secondary'), 'w-full max-lg:h-11')}>
+    <Link href="/" className={cn(buttonClass('secondary'), 'w-full max-lg:h-11')}>
       {children}
     </Link>
   );

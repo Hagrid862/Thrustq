@@ -53,7 +53,7 @@ type Props = {
   create?: Omit<CreateIssueOptions, 'status'>;
 };
 
-/** The header is `h-32`, a row `h-row` (`size/row`, 36) and `max-md:h-44` on phones (layout.md): the CSS and these must agree. */
+/** The header is `h-8`, a row `h-row` (`size/row`, 36) and `max-md:h-11` on phones (layout.md): the CSS and these must agree. */
 const HEADER_HEIGHT = 32;
 const ROW_HEIGHT = 36;
 const PHONE_ROW_HEIGHT = 44;
@@ -319,7 +319,7 @@ export function IssueList({ scope, workspace, filters, options = DEFAULT_DISPLAY
   // so itself and never draws the list, so here the filters matched completed issues only.
   if (items.length === 0) {
     return (
-      <p ref={ref} className="m-0 px-16 py-12 text-small text-text-tertiary">
+      <p ref={ref} className="m-0 px-4 py-3 text-small text-text-tertiary">
         {find ? `No issues in this view match “${find}”.` : 'Nothing to show with these display options.'}
       </p>
     );

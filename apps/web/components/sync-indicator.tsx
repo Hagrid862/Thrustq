@@ -26,7 +26,7 @@ type Props = {
   className?: string;
 };
 
-const line = 'flex min-w-0 items-center gap-8 px-8 text-small text-text-secondary';
+const line = 'flex min-w-0 items-center gap-2 px-2 text-small text-text-secondary';
 const row = cx(line, 'h-sidebar-item');
 
 /**
@@ -65,7 +65,7 @@ export function SyncIndicator({ state, stopped: halted = false, refused, compact
       )}
       {stopped && (
         // Never cut off: the words say what to do. They wrap where the sidebar is narrow.
-        <p className={cx(line, 'min-h-sidebar-item py-4')}>
+        <p className={cx(line, 'min-h-sidebar-item py-1')}>
           <Icon as={IconCloudOff} className="shrink-0" />
           <span className="min-w-0">{STOPPED_TEXT}</span>
         </p>

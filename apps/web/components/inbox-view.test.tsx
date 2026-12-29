@@ -432,7 +432,7 @@ describe('phone width', () => {
     setViewportWidth(390);
     open();
     expect(rows()).toHaveLength(3);
-    expect(row(N1).className).toContain('max-md:h-44');
+    expect(row(N1).className).toContain('max-md:h-11');
     expect(screen.getByRole('button', { name: 'Mark all as read' })).toBeTruthy();
   });
 });

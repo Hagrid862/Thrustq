@@ -170,8 +170,8 @@ describe('Markdown', () => {
   });
 
   it('adds layout classes', () => {
-    const container = render(<Markdown className="mt-8">text</Markdown>).container;
-    expect(container.firstElementChild?.classList.contains('mt-8')).toBe(true);
+    const container = render(<Markdown className="mt-2">text</Markdown>).container;
+    expect(container.firstElementChild?.classList.contains('mt-2')).toBe(true);
   });
 });
 

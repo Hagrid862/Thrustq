@@ -129,8 +129,8 @@ function Files({ workspaceId }: { workspaceId: string }) {
   const [shown, setShown] = useState(false);
   const headingId = useId();
   return (
-    <section aria-labelledby={headingId} className="flex w-480 max-w-full flex-col gap-12 p-24 pt-8">
-      <div className="flex flex-col gap-4">
+    <section aria-labelledby={headingId} className="flex w-120 max-w-full flex-col gap-3 p-6 pt-2">
+      <div className="flex flex-col gap-1">
         <h2 id={headingId} className="m-0 text-body-medium text-text-primary">
           Files
         </h2>
@@ -186,8 +186,8 @@ function ExportData({ workspaceId, exportData }: { workspaceId: string; exportDa
   );
 
   return (
-    <section aria-labelledby={headingId} className="flex w-480 max-w-full flex-col gap-12 p-24 pt-8">
-      <div className="flex flex-col gap-4">
+    <section aria-labelledby={headingId} className="flex w-120 max-w-full flex-col gap-3 p-6 pt-2">
+      <div className="flex flex-col gap-1">
         <h2 id={headingId} className="m-0 text-body-medium text-text-primary">
           Export data
         </h2>
@@ -196,7 +196,7 @@ function ExportData({ workspaceId, exportData }: { workspaceId: string; exportDa
           with its comments and Activity, and the attached files.
         </p>
       </div>
-      <div className="flex items-center gap-12">
+      <div className="flex items-center gap-3">
         {unavailable ? <Tooltip label={unavailable}>{button}</Tooltip> : button}
         {unavailable && (
           <p id={noteId} className="m-0 text-small text-text-tertiary">

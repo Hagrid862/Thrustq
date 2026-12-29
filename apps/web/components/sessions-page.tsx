@@ -64,8 +64,8 @@ export function SessionsPage({
     <>
       <ShellHeader title={TITLE} />
       <ShellContent>
-        <div className="flex max-w-760 flex-col gap-16 p-24 pt-16">
-          <p className="m-0 max-w-560 text-reading text-text-secondary">
+        <div className="flex max-w-190 flex-col gap-4 p-6 pt-4">
+          <p className="m-0 max-w-140 text-reading text-text-secondary">
             Where you’re signed in. A session you end stops working at once. API tokens are separate and keep working.
           </p>
           <SessionList
@@ -96,10 +96,10 @@ function SessionList({
   onEnded: (id: string) => void;
 }) {
   const rows = useFocusAfterRemoval(state.status === 'ready' ? state.sessions.map((session) => session.id) : null);
-  if (state.status === 'loading') return <p className="m-0 py-8 text-small text-text-tertiary">Loading…</p>;
+  if (state.status === 'loading') return <p className="m-0 py-2 text-small text-text-tertiary">Loading…</p>;
   if (state.status === 'failed') {
     return (
-      <p className="m-0 py-8 text-small text-text-secondary">
+      <p className="m-0 py-2 text-small text-text-secondary">
         {unavailable ?? 'Couldn’t load your sessions.'}{' '}
         <Button variant="text" size="small" onClick={onRetry}>
           Try again
@@ -108,7 +108,7 @@ function SessionList({
     );
   }
   return (
-    <ul aria-label="Your sessions" onFocus={rows.onFocus} onBlur={rows.onBlur} className="flex flex-col gap-2">
+    <ul aria-label="Your sessions" onFocus={rows.onFocus} onBlur={rows.onBlur} className="flex flex-col gap-0.5">
       {state.sessions.map((session) => (
         <SessionRow key={session.id} session={session} unavailable={unavailable} onEnded={() => onEnded(session.id)} />
       ))}
@@ -141,7 +141,7 @@ function SessionRow({
   return (
     <li
       data-row={session.id}
-      className="flex min-h-44 items-center gap-12 rounded-6 py-4 pr-8 pl-12 hover:bg-surface-hover"
+      className="flex min-h-11 items-center gap-3 rounded-6 py-1 pr-2 pl-3 hover:bg-surface-hover"
     >
       <div className="flex min-w-0 flex-1 flex-col">
         <span className="truncate text-body text-text-primary" title={session.userAgent ?? undefined}>
@@ -244,12 +244,12 @@ function SignOutEverywhere({
   return (
     <section
       aria-labelledby={headingId}
-      className="flex flex-col items-start gap-8 border-t border-border-default pt-16"
+      className="flex flex-col items-start gap-2 border-t border-border-default pt-4"
     >
       <h2 id={headingId} className="m-0 text-body-medium text-text-primary">
         Sign out everywhere
       </h2>
-      <p className="m-0 max-w-480 text-small text-text-secondary">
+      <p className="m-0 max-w-120 text-small text-text-secondary">
         Ends every session, this one too. Use it when a device is lost or someone else may be signed in as you. What
         another device has already downloaded stays on it, and API tokens keep working.
       </p>

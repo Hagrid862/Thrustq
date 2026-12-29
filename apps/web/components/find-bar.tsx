@@ -66,7 +66,7 @@ export function FindBar() {
       aria-label="Find in view"
       className={cx(
         levelThree,
-        'absolute top-64 right-12 z-20 flex w-320 max-w-[calc(100%-var(--space-24))] items-center gap-8 rounded-8 p-4',
+        'absolute top-16 right-3 z-20 flex w-80 max-w-[calc(100%-var(--space-24))] items-center gap-2 rounded-8 p-1',
         // The peek panel takes the top right corner: the bar stands beside it, or over it where there is no room.
         'group-has-[[data-peek]]/find:fixed group-has-[[data-peek]]/find:z-50 group-has-[[data-peek]]/find:right-[max(12px,min(504px,calc(100vw-332px)))]',
       )}
@@ -90,7 +90,7 @@ export function FindBar() {
       <span role="status" className="shrink-0 text-small text-text-tertiary tabular-nums">
         {said}
       </span>
-      <IconButton icon={IconX} label="Close find" className="max-md:size-44" onClick={close} />
+      <IconButton icon={IconX} label="Close find" className="max-md:size-11" onClick={close} />
     </search>
   );
 }

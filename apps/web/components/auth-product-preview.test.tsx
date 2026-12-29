@@ -22,9 +22,9 @@ describe('AuthProductPreview', () => {
       const card = screen.getByText(id).closest('.rounded-8');
       // 12 + 20 (priority row) + 8 + 20 (title) + 8 + 16 (details) + 8 + 20 (labels) + 12 = 124. jsdom has no layout,
       // so the parts of that sum are what is pinned.
-      expect(card?.className).toContain('p-12');
-      expect(card?.className).toContain('gap-8');
-      expect(card?.querySelectorAll('.h-16 svg').length).toBeGreaterThan(0);
+      expect(card?.className).toContain('p-3');
+      expect(card?.className).toContain('gap-2');
+      expect(card?.querySelectorAll('.h-4 svg').length).toBeGreaterThan(0);
     }
     expect(screen.getByText('Dec 12')).toBeTruthy();
     expect(screen.getByText('2/5')).toBeTruthy();

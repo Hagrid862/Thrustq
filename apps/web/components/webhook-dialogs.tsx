@@ -73,7 +73,7 @@ export function WebhookDialog({ state, onClose, onChanged, returnFocus }: Props)
           className={cx(
             levelThree,
             modalMotion,
-            'fixed top-1/2 left-1/2 z-50 max-h-[calc(100dvh-var(--space-16))] w-400 max-w-[calc(100vw-var(--space-16))] -translate-1/2 overflow-y-auto rounded-12 p-24',
+            'fixed top-1/2 left-1/2 z-50 max-h-[calc(100dvh-var(--space-16))] w-100 max-w-[calc(100vw-var(--space-16))] -translate-1/2 overflow-y-auto rounded-12 p-6',
           )}
         >
           {state && (
@@ -162,7 +162,7 @@ function TeamSelect({
         value={value}
         onChange={(event) => onChange(event.target.value)}
         className={cx(
-          'h-input w-full min-w-0 cursor-pointer appearance-none pr-32 pl-8',
+          'h-input w-full min-w-0 cursor-pointer appearance-none pr-8 pl-2',
           textControlEdge,
           'hover:border-text-tertiary disabled:cursor-default disabled:border-border-default disabled:text-text-disabled',
           'focus-visible:outline-2 focus-visible:outline-accent-focus focus-visible:outline-offset-2 focus-visible:outline-solid',
@@ -176,7 +176,7 @@ function TeamSelect({
       </select>
       <Icon
         as={IconChevronDown}
-        className="pointer-events-none absolute top-1/2 right-8 -translate-y-1/2 text-text-tertiary"
+        className="pointer-events-none absolute top-1/2 right-2 -translate-y-1/2 text-text-tertiary"
       />
     </span>
   );
@@ -274,14 +274,14 @@ function WebhookForm({
       <Dialog.Title className="text-section text-text-primary">
         {editing ? 'Edit webhook' : 'Create webhook'}
       </Dialog.Title>
-      <Dialog.Description className="mt-8 text-reading text-text-secondary">
+      <Dialog.Description className="mt-2 text-reading text-text-secondary">
         {chat
           ? 'Thrustq posts a short message to the channel when something happens. Everyone in the channel reads it.'
           : 'Thrustq sends a signed request to this address when something happens. It acts with the visibility of the owner who made it.'}
       </Dialog.Description>
-      <div className="mt-16 flex flex-col gap-16">
+      <div className="mt-4 flex flex-col gap-4">
         {!editing && (
-          <div className="flex flex-col gap-6">
+          <div className="flex flex-col gap-1.5">
             <span className="text-small-medium text-text-secondary">Format</span>
             <SegmentedControl
               label="Format"
@@ -318,11 +318,11 @@ function WebhookForm({
             }}
           />
         </Field>
-        <fieldset className="m-0 flex min-w-0 flex-col gap-8 border-0 p-0">
-          <legend className="mb-6 p-0 text-small-medium text-text-secondary">Events</legend>
+        <fieldset className="m-0 flex min-w-0 flex-col gap-2 border-0 p-0">
+          <legend className="mb-1.5 p-0 text-small-medium text-text-secondary">Events</legend>
           {EVENT_GROUPS.map((group) => (
-            <fieldset key={group} className="m-0 flex min-w-0 flex-col gap-8 border-0 p-0">
-              <legend className="mb-6 p-0 text-small text-text-tertiary">{group}</legend>
+            <fieldset key={group} className="m-0 flex min-w-0 flex-col gap-2 border-0 p-0">
+              <legend className="mb-1.5 p-0 text-small text-text-tertiary">{group}</legend>
               {EVENT_CHOICES.filter((choice) => choice.group === group).map((choice) => (
                 <Checkbox
                   key={choice.value}
@@ -340,7 +340,7 @@ function WebhookForm({
             </p>
           )}
         </fieldset>
-        <div className="flex flex-col gap-6">
+        <div className="flex flex-col gap-1.5">
           <span className="text-small-medium text-text-secondary">Send</span>
           <SegmentedControl
             label="Send"
@@ -365,11 +365,11 @@ function WebhookForm({
         )}
       </div>
       {note && (
-        <p role="alert" className="mt-16 mb-0 text-small text-danger-text">
+        <p role="alert" className="mt-4 mb-0 text-small text-danger-text">
           {note}
         </p>
       )}
-      <div className="mt-24 flex items-center justify-end gap-8">
+      <div className="mt-6 flex items-center justify-end gap-2">
         <Button type="button" variant="secondary" onClick={onCancel} aria-disabled={busy}>
           Cancel
         </Button>
@@ -418,16 +418,16 @@ function RotateStep({
       <Dialog.Title className="text-section text-text-primary">
         Rotate the secret of {hostOf(webhook.url)}?
       </Dialog.Title>
-      <Dialog.Description className="mt-8 text-reading text-text-secondary">
+      <Dialog.Description className="mt-2 text-reading text-text-secondary">
         The current secret stops signing at once, also for an event that is being retried. Change it at the receiver
         right after you copy the new one.
       </Dialog.Description>
       {note && (
-        <p role="alert" className="mt-16 mb-0 text-small text-danger-text">
+        <p role="alert" className="mt-4 mb-0 text-small text-danger-text">
           {note}
         </p>
       )}
-      <div className="mt-24 flex items-center justify-end gap-8">
+      <div className="mt-6 flex items-center justify-end gap-2">
         <Button type="button" variant="secondary" onClick={onCancel} aria-disabled={busy} autoFocus>
           Cancel
         </Button>
@@ -462,10 +462,10 @@ function Reveal({ fresh, rotated, onDone }: { fresh: WebhookWithSecret; rotated:
       <Dialog.Title className="text-section text-text-primary">
         {rotated ? 'New secret for' : 'Secret for'} {hostOf(fresh.webhook.url)}
       </Dialog.Title>
-      <Dialog.Description className="mt-8 text-reading text-text-secondary">
+      <Dialog.Description className="mt-2 text-reading text-text-secondary">
         Copy it now. You won’t be able to see it again. The receiver uses it to check that a request came from Thrustq.
       </Dialog.Description>
-      <div className="mt-16 flex items-center gap-8">
+      <div className="mt-4 flex items-center gap-2">
         <input
           ref={field}
           readOnly
@@ -474,18 +474,18 @@ function Reveal({ fresh, rotated, onDone }: { fresh: WebhookWithSecret; rotated:
           spellCheck={false}
           autoComplete="off"
           onFocus={(event) => event.currentTarget.select()}
-          className="h-input min-w-0 flex-1 rounded-6 border border-border-input bg-surface-raised px-8 font-mono text-small text-text-primary"
+          className="h-input min-w-0 flex-1 rounded-6 border border-border-input bg-surface-raised px-2 font-mono text-small text-text-primary"
         />
         <Button type="button" variant="secondary" icon={copied ? IconCheck : IconCopy} onClick={() => void copy()}>
           {copied ? 'Copied' : 'Copy'}
         </Button>
       </div>
       {refused && (
-        <p role="status" className="mt-8 mb-0 text-small text-text-secondary">
+        <p role="status" className="mt-2 mb-0 text-small text-text-secondary">
           Your browser blocked copying. Copy the secret above by hand.
         </p>
       )}
-      <div className="mt-24 flex justify-end">
+      <div className="mt-6 flex justify-end">
         <Button type="button" onClick={onDone}>
           Done
         </Button>

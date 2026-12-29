@@ -54,7 +54,7 @@ const cards: Card[] = [
 const looks: Record<Card['state'], string> = {
   default: 'border-border-default bg-surface-raised',
   selected: 'border-border-default bg-surface-selected outline-1 outline-accent-focus -outline-offset-1 outline-solid',
-  dragging: 'translate-x-24 border-border-strong bg-surface-overlay shadow-overlay',
+  dragging: 'translate-x-6 border-border-strong bg-surface-overlay shadow-overlay',
 };
 
 /**
@@ -63,16 +63,16 @@ const looks: Record<Card['state'], string> = {
  */
 export function AuthProductPreview({ className }: { className?: string }) {
   return (
-    <div aria-hidden className={cx('flex w-284 max-w-full flex-col gap-8', className)}>
+    <div aria-hidden className={cx('flex w-71 max-w-full flex-col gap-2', className)}>
       {cards.map((card) => (
-        <div key={card.id} className={cx('flex flex-col gap-8 rounded-8 border p-12', looks[card.state])}>
-          <div className="flex items-center gap-8">
+        <div key={card.id} className={cx('flex flex-col gap-2 rounded-8 border p-3', looks[card.state])}>
+          <div className="flex items-center gap-2">
             <PriorityIcon priority={card.priority} />
             <span className="text-small text-text-tertiary">{card.id}</span>
             <Avatar name={card.person.name} userId={card.person.name} color={card.person.color} className="ml-auto" />
           </div>
           <p className="text-body text-text-primary">{card.title}</p>
-          <div className="flex h-16 items-center gap-12 overflow-hidden">
+          <div className="flex h-4 items-center gap-3 overflow-hidden">
             {card.details.due && <CardDetail icon={IconCalendar} text={card.details.due} reading="Due date" />}
             {card.details.subIssues && (
               <CardDetail icon={IconSubtask} text={card.details.subIssues} reading="Sub-issues" />
@@ -84,7 +84,7 @@ export function AuthProductPreview({ className }: { className?: string }) {
           </div>
         </div>
       ))}
-      <p className="flex items-center gap-6 self-end text-small text-text-tertiary">
+      <p className="flex items-center gap-1.5 self-end text-small text-text-tertiary">
         <ShortcutKeys shortcut="board.right" aria-hidden /> to move to the next status
       </p>
     </div>

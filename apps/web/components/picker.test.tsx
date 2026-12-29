@@ -476,7 +476,7 @@ describe('Picker', () => {
     const { user } = renderPicker({ defaultValue: 'todo' });
     await openPicker(user, 'Status');
     const dialog = screen.getByRole('dialog');
-    for (const token of ['bg-surface-overlay', 'border-border-strong', 'rounded-8', 'shadow-overlay', 'w-240', 'p-4']) {
+    for (const token of ['bg-surface-overlay', 'border-border-strong', 'rounded-8', 'shadow-overlay', 'w-60', 'p-1']) {
       expect(dialog.classList.contains(token)).toBe(true);
     }
     expect(dialog.className).toContain('data-starting-style:opacity-0');
@@ -506,13 +506,13 @@ describe('Picker on a phone', () => {
     await openPicker(user, 'Status');
     const sheet = screen.getByRole('dialog', { name: 'Change status' });
     expect(sheet.getAttribute('aria-modal')).toBe('true');
-    for (const token of ['fixed', 'inset-x-8', 'bottom-8', 'rounded-12', 'bg-surface-overlay', 'shadow-overlay']) {
+    for (const token of ['fixed', 'inset-x-2', 'bottom-2', 'rounded-12', 'bg-surface-overlay', 'shadow-overlay']) {
       expect(sheet.classList.contains(token)).toBe(true);
     }
-    expect(sheet.classList.contains('w-240')).toBe(false);
+    expect(sheet.classList.contains('w-60')).toBe(false);
     expect(document.querySelector('[class*="bg-overlay-scrim"]')).toBeTruthy();
     const row = screen.getByRole('option', { name: /Unassigned/ });
-    expect(row.className).toContain('max-md:h-44');
+    expect(row.className).toContain('max-md:h-11');
     // The keycap of "Assign to me" is there for a keyboard, and hidden with the CSS below 768 px.
     expect(screen.getByRole('option', { name: /Assign to me/ }).querySelector('kbd')?.className).toContain(
       'max-md:hidden',
@@ -566,7 +566,7 @@ describe('Picker on a phone', () => {
   it('stays a popover on a wide window', async () => {
     const { user } = renderPicker();
     await openPicker(user, 'Status');
-    expect(screen.getByRole('dialog').classList.contains('w-240')).toBe(true);
+    expect(screen.getByRole('dialog').classList.contains('w-60')).toBe(true);
     expect(document.querySelector('[class*="bg-overlay-scrim"]')).toBeNull();
   });
 });

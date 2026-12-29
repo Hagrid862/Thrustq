@@ -128,7 +128,7 @@ export function Button({
         'group touch-target',
         buttonBase,
         // Figma pads the variants 8 / 10 and 6 / 8 whether or not the leading icon is shown.
-        size === 'default' ? 'h-button gap-6 pr-10 pl-8' : 'h-button-sm gap-4 pr-8 pl-6',
+        size === 'default' ? 'h-button gap-1.5 pr-2.5 pl-2' : 'h-button-sm gap-1 pr-2 pl-1.5',
         inert ? tone.disabled : tone.enabled,
         className,
       )}

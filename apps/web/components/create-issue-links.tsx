@@ -245,7 +245,7 @@ function RelationChip({ relation, onRemove }: { relation: DraftRelation; onRemov
       onClick={onRemove}
     >
       {text}
-      <Icon as={IconX} size={14} className="ml-4 text-text-tertiary" />
+      <Icon as={IconX} size={14} className="ml-1 text-text-tertiary" />
     </Button>
   );
 }

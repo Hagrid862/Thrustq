@@ -40,7 +40,7 @@ describe('Popover', () => {
   it('opens from its trigger as a named dialog and closes on Esc, returning focus', async () => {
     const user = userEvent.setup();
     render(
-      <Popover trigger={<Button>Filter</Button>} label="Filters" className="w-240 p-4">
+      <Popover trigger={<Button>Filter</Button>} label="Filters" className="w-60 p-1">
         <Panel />
       </Popover>,
     );
@@ -52,7 +52,7 @@ describe('Popover', () => {
     const popup = screen.getByRole('dialog', { name: 'Filters' });
     expect(trigger.getAttribute('aria-expanded')).toBe('true');
     expect(popup.className).toContain('bg-surface-overlay');
-    expect(popup.className).toContain('w-240');
+    expect(popup.className).toContain('w-60');
     await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Status' })));
 
     await user.keyboard('{Escape}');

@@ -150,13 +150,13 @@ export function IssueComments({ issue }: Props) {
   useRegisterCommands(source);
 
   return (
-    <section ref={section} aria-labelledby="issue-comments-heading" className="flex flex-col gap-8">
+    <section ref={section} aria-labelledby="issue-comments-heading" className="flex flex-col gap-2">
       <h2 id="issue-comments-heading" className="text-header-title text-text-primary">
         Activity
       </h2>
       {partial && <p className="m-0 text-small text-text-tertiary">Loading…</p>}
       {!partial && thread.length > 0 && (
-        <ul aria-busy={drawing || undefined} className="m-0 flex list-none flex-col gap-8 p-0">
+        <ul aria-busy={drawing || undefined} className="m-0 flex list-none flex-col gap-2 p-0">
           {rows.map((row) =>
             'height' in row ? (
               <li key={row.key} aria-hidden className="[overflow-anchor:none]" style={{ height: row.height }} />

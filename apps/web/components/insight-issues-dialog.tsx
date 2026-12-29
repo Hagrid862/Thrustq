@@ -60,11 +60,11 @@ export function InsightIssuesDialog({ workspace, heading, unit, issues, onClose 
           className={cx(
             levelThree,
             modalMotion,
-            'fixed top-1/2 left-1/2 z-50 flex w-640 max-w-[calc(100vw-var(--space-16))] -translate-1/2 flex-col gap-12',
-            'max-h-[calc(100dvh-var(--space-16))] rounded-12 p-24 wrap-anywhere',
+            'fixed top-1/2 left-1/2 z-50 flex w-160 max-w-[calc(100vw-var(--space-16))] -translate-1/2 flex-col gap-3',
+            'max-h-[calc(100dvh-var(--space-16))] rounded-12 p-6 wrap-anywhere',
           )}
         >
-          <div className="flex flex-col gap-4">
+          <div className="flex flex-col gap-1">
             <Dialog.Title className="text-section text-text-primary">{heading}</Dialog.Title>
             <Dialog.Description className="text-body text-text-secondary">{count}</Dialog.Description>
           </div>
@@ -74,7 +74,7 @@ export function InsightIssuesDialog({ workspace, heading, unit, issues, onClose 
               The first {ISSUES_SHOWN} of {issues.length}. The CSV file has all of them.
             </p>
           )}
-          <div className="flex flex-wrap justify-end gap-8">
+          <div className="flex flex-wrap justify-end gap-2">
             {issues.length > 0 && (
               <Button variant="secondary" onClick={exportCsv}>
                 Export CSV
@@ -123,7 +123,7 @@ function Rows({
           <Link
             href={routes.issue(workspace, row.address)}
             onClick={onOpen}
-            className="flex min-h-32 items-center gap-8 rounded-4 px-4 py-4 hover:bg-surface-hover max-md:min-h-44"
+            className="flex min-h-8 items-center gap-2 rounded-4 px-1 py-1 hover:bg-surface-hover max-md:min-h-11"
           >
             <StatusIcon status={row.status} />
             <span className="shrink-0 text-text-tertiary tabular-nums">{row.key}</span>

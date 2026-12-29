@@ -51,8 +51,7 @@ function theme(shared: TransformedToken[], modes: TransformedToken[]): string {
 
   const aliases = [
     ...modes.filter((token) => token.$type === 'color').map((token) => alias(`color-${token.name}`, token)),
-    // `p-8` is space/8 and `h-row` is size/row.
-    ...group(shared, 'space').map((token) => alias(`spacing-${token.path[1]}`, token)),
+    // `h-row` is size/row. A number is a step of 0.25rem, as in Tailwind and in Lurt: `p-2` is space/8.
     ...group(shared, 'size').map((token) => alias(`spacing-${token.path[1]}`, token)),
     ...group(shared, 'radius').map((token) => alias(token.name, token)),
     ...textStyles.flatMap((style) => [
@@ -74,14 +73,7 @@ function theme(shared: TransformedToken[], modes: TransformedToken[]): string {
   return [
     header,
     // Only token values exist: Tailwind's own palette, radii, shadows and text sizes are removed.
-    // A bare spacing number is pixels, so `h-18` is 18 px, in line with `p-8` = space/8.
-    block('@theme', [
-      '--color-*: initial;',
-      '--radius-*: initial;',
-      '--shadow-*: initial;',
-      '--text-*: initial;',
-      '--spacing: 1px;',
-    ]),
+    block('@theme', ['--color-*: initial;', '--radius-*: initial;', '--shadow-*: initial;', '--text-*: initial;']),
     // `reference inline`: utilities read the CSS variables directly, and nothing is declared twice.
     block('@theme reference inline', aliases),
     ...utilities,

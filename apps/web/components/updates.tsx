@@ -70,7 +70,7 @@ export function Updates({
   ...field
 }: Props) {
   return (
-    <section aria-labelledby={headingId} className="flex flex-col gap-8">
+    <section aria-labelledby={headingId} className="flex flex-col gap-2">
       <h2 id={headingId} className="text-section text-text-primary">
         Updates
       </h2>
@@ -78,7 +78,7 @@ export function Updates({
       {updates.length === 0 ? (
         <p className="text-body text-text-tertiary">No updates yet.</p>
       ) : (
-        <ul aria-label={listLabel} className="flex flex-col gap-12">
+        <ul aria-label={listLabel} className="flex flex-col gap-3">
           {updates.map((update) => (
             <UpdateEntry
               key={update.id}
@@ -162,7 +162,7 @@ function UpdateForm({
   };
 
   return (
-    <div className="flex flex-col gap-8">
+    <div className="flex flex-col gap-2">
       <SegmentedControl label="Health" options={healthOptions} value={health} onValueChange={setHealth} />
       <MarkdownEditor
         aria-label={label}
@@ -171,7 +171,7 @@ function UpdateForm({
         onChange={setBody}
         onSubmit={() => void submit()}
       />
-      <div className="flex items-center gap-8">
+      <div className="flex items-center gap-2">
         <Button size="small" aria-disabled={unavailable || empty ? true : undefined} onClick={() => void submit()}>
           {submitLabel}
         </Button>
@@ -222,8 +222,8 @@ function UpdateEntry({
   };
 
   return (
-    <li className="flex flex-col gap-8 rounded-8 border border-border-default p-12">
-      <div className="flex flex-wrap items-center gap-8">
+    <li className="flex flex-col gap-2 rounded-8 border border-border-default p-3">
+      <div className="flex flex-wrap items-center gap-2">
         <Avatar aria-hidden name={name} userId={update.author_id} size={18} />
         <span className="text-body-medium text-text-primary">{name}</span>
         <HealthBadge health={update.health} />

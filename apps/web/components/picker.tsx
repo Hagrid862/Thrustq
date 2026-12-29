@@ -108,7 +108,7 @@ function ItemContent({ item, checked }: { item: PickerItem; checked: boolean }) 
   return (
     <>
       {item.leading && (
-        <span aria-hidden className="grid size-16 shrink-0 place-items-center">
+        <span aria-hidden className="grid size-4 shrink-0 place-items-center">
           {item.leading}
         </span>
       )}
@@ -127,7 +127,7 @@ function ItemContent({ item, checked }: { item: PickerItem; checked: boolean }) 
 function CreateContent({ text }: { text: string }) {
   return (
     <>
-      <span className="grid size-16 shrink-0 place-items-center text-text-secondary group-data-disabled/item:text-text-disabled">
+      <span className="grid size-4 shrink-0 place-items-center text-text-secondary group-data-disabled/item:text-text-disabled">
         <Icon as={IconPlus} />
       </span>
       <span className="min-w-0 flex-1 truncate">{text}</span>
@@ -255,10 +255,10 @@ export function Picker(props: PickerProps) {
     : [props.value !== undefined ? props.value : singleState];
 
   const list = (
-    <Combobox.List aria-label={label} className="max-h-320 scroll-py-4 overflow-y-auto empty:hidden">
+    <Combobox.List aria-label={label} className="max-h-80 scroll-py-1 overflow-y-auto empty:hidden">
       {sections.map((section, index) => (
         <Combobox.Group key={section.id} className="flex flex-col">
-          {index > 0 && <Combobox.Separator className="-mx-4 my-4 h-px bg-border-default" />}
+          {index > 0 && <Combobox.Separator className="-mx-1 my-1 h-px bg-border-default" />}
           {section.items.map((item) => (
             <Option key={item.value} item={item} checked={selected.includes(item.value)} />
           ))}
@@ -279,7 +279,7 @@ export function Picker(props: PickerProps) {
 
   const body = (
     <>
-      <div className="flex h-menu-item shrink-0 items-center gap-8 px-8 max-md:h-44">
+      <div className="flex h-menu-item shrink-0 items-center gap-2 px-2 max-md:h-11">
         <Icon as={IconSearch} className="shrink-0 text-text-tertiary" />
         <Combobox.Input
           ref={inputRef}
@@ -289,16 +289,16 @@ export function Picker(props: PickerProps) {
           className="h-full min-w-0 flex-1 bg-transparent text-body text-text-primary outline-none placeholder:text-text-tertiary"
         />
       </div>
-      <div className="-mx-4 my-4 h-px shrink-0 bg-border-default" />
+      <div className="-mx-1 my-1 h-px shrink-0 bg-border-default" />
       {list}
       {showCreate && create.unavailable && (
-        <p id={`${statusId}-create`} className="px-8 py-4 text-small text-text-tertiary">
+        <p id={`${statusId}-create`} className="px-2 py-1 text-small text-text-tertiary">
           {create.unavailable}
         </p>
       )}
-      {footnote && <p className="px-8 py-4 text-small text-text-tertiary">{footnote}</p>}
+      {footnote && <p className="px-2 py-1 text-small text-text-tertiary">{footnote}</p>}
       {/* Polite live region, always mounted so the change is announced (accessibility.md). */}
-      <div role="status" aria-live="polite" className={cx(empty && 'flex h-menu-item items-center px-8')}>
+      <div role="status" aria-live="polite" className={cx(empty && 'flex h-menu-item items-center px-2')}>
         {empty && <span className="text-body text-text-tertiary">No results</span>}
       </div>
     </>
@@ -403,7 +403,7 @@ export function Picker(props: PickerProps) {
             aria-label={label}
             initialFocus={inputRef}
             finalFocus={finalFocus}
-            className={cx(overlaySurface, overlayMotion, 'flex w-240 flex-col p-4')}
+            className={cx(overlaySurface, overlayMotion, 'flex w-60 flex-col p-1')}
           >
             {combobox}
           </Popover.Popup>

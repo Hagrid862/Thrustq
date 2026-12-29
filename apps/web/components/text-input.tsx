@@ -46,7 +46,7 @@ export function TextInput({ type = 'text', icon, shortcut, className, placeholde
   return (
     <span
       className={cx(
-        'group flex h-input min-w-0 items-center gap-8 px-8',
+        'group flex h-input min-w-0 items-center gap-2 px-2',
         textControlEdge,
         'not-has-disabled:not-has-aria-invalid:hover:border-text-tertiary',
         'has-aria-invalid:border-danger-text',

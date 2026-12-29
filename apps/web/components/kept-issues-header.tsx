@@ -16,14 +16,14 @@ export function KeptIssuesHeader({ workspace, page }: { workspace: string; page:
       title="Archive"
       actions={
         <nav aria-label="Archive">
-          <ul className="flex items-center gap-4 text-body">
+          <ul className="flex items-center gap-1 text-body">
             {pages.map(({ id, name, href }) => (
               <li key={id}>
                 <Link
                   href={href}
                   aria-current={id === page ? 'page' : undefined}
                   className={cx(
-                    'rounded-6 px-8 py-4 hover:bg-surface-hover max-md:py-12',
+                    'rounded-6 px-2 py-1 hover:bg-surface-hover max-md:py-3',
                     id === page ? 'bg-surface-selected text-text-primary' : 'text-text-secondary',
                   )}
                 >

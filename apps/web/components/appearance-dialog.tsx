@@ -40,21 +40,21 @@ export function AppearanceDialog({ open, onOpenChange, returnFocus }: Props) {
           className={cx(
             levelThree,
             modalMotion,
-            'fixed top-1/2 left-1/2 z-50 w-400 max-w-[calc(100vw-var(--space-16))] -translate-1/2 rounded-12 p-24',
+            'fixed top-1/2 left-1/2 z-50 w-100 max-w-[calc(100vw-var(--space-16))] -translate-1/2 rounded-12 p-6',
           )}
         >
           <Dialog.Title className="text-section text-text-primary">Theme</Dialog.Title>
-          <Dialog.Description className="mt-8 text-body text-text-secondary">
+          <Dialog.Description className="mt-2 text-body text-text-secondary">
             System follows this device. Saved in this browser.
           </Dialog.Description>
           <SegmentedControl
             label="Theme"
-            className="mt-16"
+            className="mt-4"
             options={options}
             value={choice}
             onValueChange={setThemeChoice}
           />
-          <div className="mt-24 flex justify-end">
+          <div className="mt-6 flex justify-end">
             <Button onClick={() => onOpenChange(false)}>Done</Button>
           </div>
         </Dialog.Popup>

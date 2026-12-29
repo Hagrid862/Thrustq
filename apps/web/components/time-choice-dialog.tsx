@@ -36,7 +36,7 @@ export function TimeChoiceDialog({ title, open, onClose, onPick, current }: Time
           className={cx(
             levelThree,
             modalMotion,
-            'fixed top-1/2 left-1/2 z-50 w-400 max-w-[calc(100vw-var(--space-16))] -translate-1/2 rounded-12 p-24',
+            'fixed top-1/2 left-1/2 z-50 w-100 max-w-[calc(100vw-var(--space-16))] -translate-1/2 rounded-12 p-6',
             'max-h-[calc(100dvh-var(--space-16))] overflow-y-auto',
           )}
         >
@@ -59,7 +59,7 @@ function Choices({ onPick, onClose, current }: Pick<TimeChoiceDialogProps, 'onPi
     onClose();
   };
   return (
-    <div className="mt-12 flex flex-col gap-4">
+    <div className="mt-3 flex flex-col gap-1">
       {timeChoices(now).map((choice) => (
         <Button key={choice.id} variant="text" className="w-full justify-between" onClick={() => pick(choice.at)}>
           <span>{choice.label}</span>
@@ -67,7 +67,7 @@ function Choices({ onPick, onClose, current }: Pick<TimeChoiceDialogProps, 'onPi
         </Button>
       ))}
       <form
-        className="mt-8 flex items-center gap-8"
+        className="mt-2 flex items-center gap-2"
         onSubmit={(event) => {
           event.preventDefault();
           if (at && valid) pick(at);
@@ -79,14 +79,14 @@ function Choices({ onPick, onClose, current }: Pick<TimeChoiceDialogProps, 'onPi
           min={toLocalInput(now)}
           value={own}
           onChange={(event) => setOwn(event.target.value)}
-          className="min-w-0 flex-1 rounded-6 border border-border-default bg-transparent px-8 py-4 text-body text-text-primary"
+          className="min-w-0 flex-1 rounded-6 border border-border-default bg-transparent px-2 py-1 text-body text-text-primary"
         />
         <Button type="submit" variant="secondary" aria-disabled={!valid || undefined}>
           Set
         </Button>
       </form>
       {current && (
-        <div className="mt-8 flex items-center justify-between gap-8">
+        <div className="mt-2 flex items-center justify-between gap-2">
           <span className="text-small text-text-tertiary">Now {timeLabel(new Date(current.at), now)}</span>
           <Button
             variant="text"

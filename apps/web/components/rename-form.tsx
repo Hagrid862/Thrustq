@@ -88,7 +88,7 @@ export function RenameForm({ label, hint, name, rename, message, renamedToast, a
   );
 
   return (
-    <form noValidate onSubmit={submit} aria-busy={pending} className="flex w-480 max-w-full flex-col gap-16 p-24">
+    <form noValidate onSubmit={submit} aria-busy={pending} className="flex w-120 max-w-full flex-col gap-4 p-6">
       <Field label={label} error={fieldError} hint={hint}>
         <TextInput
           ref={input}
@@ -102,7 +102,7 @@ export function RenameForm({ label, hint, name, rename, message, renamedToast, a
           readOnly={pending}
         />
       </Field>
-      <div className="flex items-center gap-12">
+      <div className="flex items-center gap-3">
         {offline ? <Tooltip label={needsConnection}>{save}</Tooltip> : save}
         {offline && (
           <p id={noteId} className="text-small text-text-tertiary">

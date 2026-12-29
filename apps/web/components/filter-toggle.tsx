@@ -27,7 +27,7 @@ export function FilterToggle({ active = false, pressed = active, count = 0, clas
       aria-pressed={pressed}
       {...{ [filtersToggleAttribute]: '' }}
       className={cx(
-        'pr-8! max-[400px]:min-w-44 max-[400px]:justify-center',
+        'pr-2! max-[400px]:min-w-11 max-[400px]:justify-center',
         active && 'border-accent-focus! bg-surface-selected',
         className,
       )}
@@ -39,7 +39,7 @@ export function FilterToggle({ active = false, pressed = active, count = 0, clas
         <>
           <span
             aria-hidden
-            className="inline-flex h-18 min-w-18 items-center justify-center rounded-full bg-surface-raised px-6 text-micro text-accent-text tabular-nums"
+            className="inline-flex h-4.5 min-w-4.5 items-center justify-center rounded-full bg-surface-raised px-1.5 text-micro text-accent-text tabular-nums"
           >
             {count}
           </span>

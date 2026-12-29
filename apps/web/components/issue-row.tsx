@@ -119,7 +119,7 @@ export const IssueRow = memo(function IssueRow({
       data-issue-id={issueId}
       data-item-key={itemKey}
       className={cx(
-        'group/row @container relative flex h-row items-center gap-12 rounded-6 px-16 outline-none max-md:h-44',
+        'group/row @container relative flex h-row items-center gap-3 rounded-6 px-4 outline-none max-md:h-11',
         'transition-colors duration-(--motion-hover-out) ease-(--motion-hover-easing) hover:bg-surface-hover hover:duration-(--motion-hover-in)',
         'data-marked:bg-surface-selected data-selected:bg-surface-selected data-selected:outline-1 data-selected:-outline-offset-1 data-selected:outline-accent-focus data-selected:outline-solid',
       )}
@@ -129,7 +129,7 @@ export const IssueRow = memo(function IssueRow({
         <span
           aria-hidden
           data-marked-bar=""
-          className="pointer-events-none absolute inset-y-6 left-4 w-2 rounded-full bg-accent-focus"
+          className="pointer-events-none absolute inset-y-1.5 left-1 w-0.5 rounded-full bg-accent-focus"
         />
       )}
       {isNew && (
@@ -137,7 +137,7 @@ export const IssueRow = memo(function IssueRow({
         <span
           aria-hidden
           data-new-assignment=""
-          className="pointer-events-none absolute top-1/2 left-5 size-6 -translate-y-1/2 rounded-full bg-accent-text"
+          className="pointer-events-none absolute top-1/2 left-1.25 size-1.5 -translate-y-1/2 rounded-full bg-accent-text"
         />
       )}
       {properties.priority && (
@@ -158,7 +158,7 @@ export const IssueRow = memo(function IssueRow({
       </Link>
       {blocked && <BlockedMark />}
       {(properties.sub_issues || properties.comments) && (
-        <span className="flex shrink-0 gap-12 empty:hidden max-md:hidden">
+        <span className="flex shrink-0 gap-3 empty:hidden max-md:hidden">
           {properties.sub_issues && <SubIssuesDetail issueId={issueId} />}
           {properties.comments && <CommentsDetail issueId={issueId} />}
         </span>
@@ -174,11 +174,11 @@ export const IssueRow = memo(function IssueRow({
         <DueDateCell issue={issue} picker={cellPicker(picker, 'due_date', change, row, targets)} />
       )}
       {properties.project && (
-        <span className="w-72 shrink-0 truncate text-small text-text-tertiary max-md:hidden">{project.name}</span>
+        <span className="w-18 shrink-0 truncate text-small text-text-tertiary max-md:hidden">{project.name}</span>
       )}
       {properties.cycle && (
         // The column keeps its width without a cycle, so the ones after it line up.
-        <span className="w-72 shrink-0 truncate text-small text-text-tertiary max-md:hidden">
+        <span className="w-18 shrink-0 truncate text-small text-text-tertiary max-md:hidden">
           <CycleDetail cycleId={issue.cycle_id} />
         </span>
       )}

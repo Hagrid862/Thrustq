@@ -11,11 +11,11 @@ export type AvatarSize = 14 | 16 | 18 | 20 | 64;
 
 // 18 and 20 px use `type/micro`; the smaller ones `type/avatar-sm`.
 const sizes: Record<AvatarSize, string> = {
-  14: 'size-14 text-avatar-sm',
-  16: 'size-16 text-avatar-sm',
-  18: 'size-18 text-micro',
-  20: 'size-20 text-micro',
-  64: 'size-64 text-section',
+  14: 'size-3.5 text-avatar-sm',
+  16: 'size-4 text-avatar-sm',
+  18: 'size-4.5 text-micro',
+  20: 'size-5 text-micro',
+  64: 'size-16 text-section',
 };
 
 const swatches: Record<AvatarColor, string> = {

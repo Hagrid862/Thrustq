@@ -49,7 +49,7 @@ export function SidebarToggle() {
         aria-expanded={drawerOpen}
         aria-haspopup="dialog"
         onClick={() => setDrawerOpen(!drawerOpen)}
-        className="max-md:size-44 md:hidden"
+        className="max-md:size-11 md:hidden"
       />
     </>
   );

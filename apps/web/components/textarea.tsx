@@ -17,7 +17,7 @@ export function Textarea({ className, ...rest }: Props) {
   return (
     <textarea
       className={cx(
-        'block min-h-64 w-full resize-y px-8 py-6 field-sizing-content placeholder:text-text-tertiary',
+        'block min-h-16 w-full resize-y px-2 py-1.5 field-sizing-content placeholder:text-text-tertiary',
         textControlEdge,
         'enabled:not-aria-invalid:hover:border-text-tertiary',
         'aria-invalid:border-danger-text',

@@ -50,7 +50,7 @@ export function TriageActions({ issueId, className }: { issueId: string; classNa
 
   return (
     // biome-ignore lint/a11y/useSemanticElements: a named group of buttons, not a form control group (a `fieldset`).
-    <div role="group" aria-label={`Triage ${name}`} className={cx('flex flex-wrap items-center gap-4', className)}>
+    <div role="group" aria-label={`Triage ${name}`} className={cx('flex flex-wrap items-center gap-1', className)}>
       <Button
         size="small"
         className={button}
@@ -153,12 +153,12 @@ function DeclineDialog({
           className={cx(
             levelThree,
             modalMotion,
-            'fixed top-1/2 left-1/2 z-50 w-400 max-w-[calc(100vw-var(--space-16))] -translate-1/2 rounded-12 p-24',
+            'fixed top-1/2 left-1/2 z-50 w-100 max-w-[calc(100vw-var(--space-16))] -translate-1/2 rounded-12 p-6',
             'max-h-[calc(100dvh-var(--space-16))] overflow-y-auto wrap-anywhere',
           )}
         >
           <Dialog.Title className="text-section text-text-primary">Decline {name}?</Dialog.Title>
-          <form noValidate onSubmit={submit} className="mt-16 flex flex-col gap-16">
+          <form noValidate onSubmit={submit} className="mt-4 flex flex-col gap-4">
             <Field label="Reason (optional)">
               <Textarea
                 autoFocus
@@ -169,7 +169,7 @@ function DeclineDialog({
                 }}
               />
             </Field>
-            <div className="flex justify-end gap-8">
+            <div className="flex justify-end gap-2">
               <Button variant="secondary" onClick={onClose}>
                 Cancel
               </Button>

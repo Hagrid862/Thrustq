@@ -22,7 +22,7 @@ export function DocumentComments({ documentId, open }: { documentId: string; ope
     ),
   ]);
   return (
-    <section aria-labelledby={heading} className="flex flex-col gap-8">
+    <section aria-labelledby={heading} className="flex flex-col gap-2">
       <h2 id={heading} className="text-section text-text-primary">
         Comments
       </h2>

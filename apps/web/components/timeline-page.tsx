@@ -34,7 +34,7 @@ export function TimelinePage({ workspace }: { workspace: string }) {
     key: initiative?.id ?? 'none',
     projects,
     heading: (
-      <h2 className="sticky left-0 flex w-max items-baseline gap-8 pt-16 pb-4 text-section text-text-primary">
+      <h2 className="sticky left-0 flex w-max items-baseline gap-2 pt-4 pb-1 text-section text-text-primary">
         {initiative ? (
           <>
             <Link
@@ -58,9 +58,9 @@ export function TimelinePage({ workspace }: { workspace: string }) {
     <>
       <ShellHeader title={TITLE} views={<InitiativeTabs workspace={workspace} current="timeline" />} />
       <ShellContent>
-        <div className="px-24 py-16 max-md:px-16">
+        <div className="px-6 py-4 max-md:px-4">
           {sections.length === 0 ? (
-            <p role="status" className="py-48 text-center text-reading text-text-secondary">
+            <p role="status" className="py-12 text-center text-reading text-text-secondary">
               No projects to show.
             </p>
           ) : (

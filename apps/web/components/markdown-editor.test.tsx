@@ -146,8 +146,8 @@ describe('MarkdownEditor', () => {
       'bg-surface-raised',
       'border-border-input',
       'rounded-6',
-      'min-h-120',
-      'max-h-480',
+      'min-h-30',
+      'max-h-120',
       'text-reading',
     ]) {
       expect(field().classList.contains(name)).toBe(true);

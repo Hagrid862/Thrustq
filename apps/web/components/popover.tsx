@@ -21,7 +21,7 @@ type Props = {
   /** What gets focus on open; the first tabbable element inside by default. */
   initialFocus?: RefObject<HTMLElement | null>;
   disabled?: boolean;
-  /** Layout of the panel: its width and padding (`w-320 p-8`). Not colors. */
+  /** Layout of the panel: its width and padding (`w-80 p-2`). Not colors. */
   className?: string;
 };
 

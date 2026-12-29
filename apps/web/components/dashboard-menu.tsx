@@ -58,10 +58,10 @@ function NameDialog({
           className={cx(
             levelThree,
             modalMotion,
-            'fixed top-1/2 left-1/2 z-50 w-400 max-w-[calc(100vw-var(--space-16))] -translate-1/2 rounded-12 p-24',
+            'fixed top-1/2 left-1/2 z-50 w-100 max-w-[calc(100vw-var(--space-16))] -translate-1/2 rounded-12 p-6',
           )}
         >
-          <Dialog.Title className="mb-16 text-section text-text-primary">{title}</Dialog.Title>
+          <Dialog.Title className="mb-4 text-section text-text-primary">{title}</Dialog.Title>
           <SaveViewForm
             submitLabel={submitLabel}
             initialName={initialName}
@@ -160,7 +160,7 @@ export function DashboardMenu({
             label="Dashboard menu"
             aria-haspopup="menu"
             aria-disabled={disabled || undefined}
-            className="max-md:size-44"
+            className="max-md:size-11"
           />
         }
       />

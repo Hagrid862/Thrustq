@@ -24,14 +24,14 @@ export function DocumentIconPicker({ document, canEdit }: { document: SyncRow<'d
   return (
     <Popover
       label="Icon and color"
-      className="flex w-200 flex-col gap-8 p-8"
+      className="flex w-50 flex-col gap-2 p-2"
       trigger={
         <button type="button" aria-label="Change icon and color" title="Change icon and color" className={choice}>
           <DocumentGlyph document={document} />
         </button>
       }
     >
-      <fieldset className="m-0 grid grid-cols-4 gap-4 border-0 p-0">
+      <fieldset className="m-0 grid grid-cols-4 gap-1 border-0 p-0">
         <legend className="sr-only">Icon</legend>
         {projectIconSchema.options.map((value) => (
           <button
@@ -59,7 +59,7 @@ export function DocumentIconPicker({ document, canEdit }: { document: SyncRow<'d
             onClick={() => set({ color: value })}
             className={cx(choice, document.color === value && 'bg-surface-selected')}
           >
-            <span aria-hidden className={cx('size-12 rounded-full bg-current', projectIconColors[value])} />
+            <span aria-hidden className={cx('size-3 rounded-full bg-current', projectIconColors[value])} />
           </button>
         ))}
       </fieldset>

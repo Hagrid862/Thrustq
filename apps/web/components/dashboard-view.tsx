@@ -55,8 +55,8 @@ function Card({ workspace, chart, title, onRemove }: CardProps) {
   const result = useInsight(config, filters);
 
   return (
-    <section aria-label={title} className="flex min-w-0 flex-col gap-12 rounded-12 border border-border-default p-12">
-      <div className="flex items-center gap-8">
+    <section aria-label={title} className="flex min-w-0 flex-col gap-3 rounded-12 border border-border-default p-3">
+      <div className="flex items-center gap-2">
         <h2 className="m-0 min-w-0 flex-1 text-body-medium text-text-primary">{title}</h2>
         <Link
           data-dashboard-open
@@ -242,7 +242,7 @@ export function DashboardView({ workspace }: { workspace: string }) {
         ) : (
           <>
             {several && (
-              <div className="flex px-12 pt-12">
+              <div className="flex px-3 pt-3">
                 <Field label="Dashboard">
                   <Select value={dashboard?.id ?? ''} onChange={(event) => select(event.target.value || null)}>
                     {own.length === 0 && <option value="">{FIRST_DASHBOARD_NAME}</option>}
@@ -269,14 +269,14 @@ export function DashboardView({ workspace }: { workspace: string }) {
               </div>
             )}
             {charts.length === 0 ? (
-              <div className="flex flex-col items-center gap-12 p-32 text-center">
+              <div className="flex flex-col items-center gap-3 p-8 text-center">
                 <p className="m-0 text-body text-text-secondary">
                   {mine ? 'No charts here. Add one from Insights.' : 'No charts here.'}
                 </p>
                 {canChange && dashboard && <Button onClick={() => void restore()}>Add the usual charts</Button>}
               </div>
             ) : (
-              <div className="grid gap-12 p-12 lg:grid-cols-2">
+              <div className="grid gap-3 p-3 lg:grid-cols-2">
                 {charts.map((chart, at) => (
                   <Card
                     key={chart}
@@ -288,7 +288,7 @@ export function DashboardView({ workspace }: { workspace: string }) {
                 ))}
               </div>
             )}
-            <p className="m-0 px-12 pb-12 text-small text-text-tertiary">{note}</p>
+            <p className="m-0 px-3 pb-3 text-small text-text-tertiary">{note}</p>
           </>
         )}
       </ShellContent>

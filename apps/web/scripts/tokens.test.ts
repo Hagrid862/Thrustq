@@ -93,7 +93,7 @@ describe('Tailwind theme', () => {
     ['bg-surface-bg', 'background-color: var(--surface-bg);'],
     ['text-text-secondary', 'color: var(--text-secondary);'],
     ['bg-accent-600', 'background-color: var(--accent-600);'],
-    ['p-8', 'padding: var(--space-8);'],
+    ['p-2', 'padding: calc(var(--spacing) * 2);'],
     ['rounded-6', 'border-radius: var(--radius-6);'],
     ['rounded-full', 'border-radius: var(--radius-full);'],
     ['h-row', 'height: var(--size-row);'],
@@ -103,7 +103,7 @@ describe('Tailwind theme', () => {
     ['text-issue-title', "font-variation-settings: 'opsz' 32;"],
     ['shadow-card-light', 'box-shadow: var(--shadow-card-light);'],
     ['shadow-overlay', 'box-shadow: var(--shadow-overlay);'],
-    ['h-18', 'height: calc(var(--spacing) * 18);'],
+    ['h-4.5', 'height: calc(var(--spacing) * 4.5);'],
   ])('%s sets %s', async (utility, declaration) => {
     expect(await build([utility])).toContain(declaration);
   });

@@ -61,7 +61,7 @@ export function SignInScreen({ returnTo, check = checkSession, navigate = replac
       return <SignInInviteOnly email={step.email} onChangeEmail={changeEmail(step.email)} />;
     default:
       return (
-        <div className="flex flex-col gap-24">
+        <div className="flex flex-col gap-6">
           <AuthHeading body="Enter your email address. We'll send you a link and a code to sign in.">
             Sign in to Thrustq
           </AuthHeading>

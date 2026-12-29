@@ -20,7 +20,7 @@ export function Select({ className, children, ...rest }: Props) {
       <select
         {...control}
         className={cx(
-          'h-input w-full min-w-0 cursor-pointer appearance-none pr-32 pl-8 max-md:h-44',
+          'h-input w-full min-w-0 cursor-pointer appearance-none pr-8 pl-2 max-md:h-11',
           textControlEdge,
           'enabled:hover:border-text-tertiary disabled:cursor-default disabled:border-border-default disabled:text-text-disabled',
           'focus-visible:outline-2 focus-visible:outline-accent-focus focus-visible:outline-offset-2 focus-visible:outline-solid',
@@ -30,7 +30,7 @@ export function Select({ className, children, ...rest }: Props) {
       </select>
       <Icon
         as={IconChevronDown}
-        className="pointer-events-none absolute top-1/2 right-8 -translate-y-1/2 text-text-tertiary"
+        className="pointer-events-none absolute top-1/2 right-2 -translate-y-1/2 text-text-tertiary"
       />
     </span>
   );

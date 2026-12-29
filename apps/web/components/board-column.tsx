@@ -155,7 +155,7 @@ function CardSlot({
       aria-current={selected ? 'true' : undefined}
       aria-roledescription={canDragIn(group.grouping) ? 'draggable issue' : 'issue'}
       // The gap between cards (`space/8`) is the slot's own padding, so a slot's height is its stride.
-      className="pb-8 outline-none"
+      className="pb-2 outline-none"
       aria-posinset={index + 1}
       aria-setsize={count}
     >
@@ -206,7 +206,7 @@ function InsertionLine({
     <li
       aria-hidden
       data-insertion-line
-      className="pointer-events-none absolute inset-x-0 h-2 rounded-full bg-accent-focus"
+      className="pointer-events-none absolute inset-x-0 h-0.5 rounded-full bg-accent-focus"
       style={{ top: y }}
     />
   );
@@ -277,19 +277,19 @@ export function BoardColumn({
       role="group"
       aria-labelledby={headingId}
       className={cx(
-        'flex h-full w-300 shrink-0 flex-col gap-8 rounded-8 p-8 transition-colors duration-(--motion-hover-out)',
+        'flex h-full w-75 shrink-0 flex-col gap-2 rounded-8 p-2 transition-colors duration-(--motion-hover-out)',
         targeted && 'bg-surface-selected',
       )}
       data-status={grouping === 'status' ? (group.status?.category ?? value) : undefined}
       data-column={group.key}
       data-drop-target={targeted || undefined}
     >
-      <header className="flex h-32 shrink-0 items-center gap-8 pl-8">
+      <header className="flex h-8 shrink-0 items-center gap-2 pl-2">
         <GroupIcon grouping={grouping} value={value} status={status} />
         <h2
           id={headingId}
           aria-label={groupLabel(name, issueIds.length)}
-          className="m-0 flex min-w-0 items-center gap-8"
+          className="m-0 flex min-w-0 items-center gap-2"
         >
           <span className="truncate text-body-medium text-text-primary">{name}</span>
           <span className="text-small text-text-tertiary tabular-nums">{issueIds.length}</span>
@@ -308,9 +308,9 @@ export function BoardColumn({
         )}
       </header>
       {/* The 4 px around the cards keep their focus ring from being clipped by the scroll area. */}
-      <div className="-m-4 min-h-0 flex-1 overflow-y-auto p-4">
+      <div className="-m-1 min-h-0 flex-1 overflow-y-auto p-1">
         {issueIds.length === 0 ? (
-          <p className="m-0 px-4 py-8 text-small text-text-tertiary">No issues</p>
+          <p className="m-0 px-1 py-2 text-small text-text-tertiary">No issues</p>
         ) : (
           <ul ref={ref} aria-labelledby={headingId} className="relative m-0 list-none p-0">
             {runs.flatMap((run, runIndex) => [

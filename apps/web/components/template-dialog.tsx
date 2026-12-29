@@ -172,14 +172,14 @@ export function TemplateDialog({ template, places, onClose, returnFocus }: Props
           className={cx(
             levelThree,
             modalMotion,
-            'fixed top-1/2 left-1/2 z-50 w-640 max-w-[calc(100vw-var(--space-16))] -translate-1/2 rounded-12 p-24',
+            'fixed top-1/2 left-1/2 z-50 w-160 max-w-[calc(100vw-var(--space-16))] -translate-1/2 rounded-12 p-6',
             'max-h-[calc(100dvh-var(--space-16))] overflow-y-auto wrap-anywhere',
           )}
         >
           <Dialog.Title className="text-section text-text-primary">
             {template ? 'Edit template' : 'New template'}
           </Dialog.Title>
-          <form noValidate onSubmit={submit} className="mt-16 flex flex-col gap-16">
+          <form noValidate onSubmit={submit} className="mt-4 flex flex-col gap-4">
             <Field label="Template name" error={problems.name}>
               <TextInput
                 autoComplete="off"
@@ -227,7 +227,7 @@ export function TemplateDialog({ template, places, onClose, returnFocus }: Props
                 onChange={(event) => set({ description: event.target.value })}
               />
             </Field>
-            <div className="flex flex-wrap items-center gap-8">
+            <div className="flex flex-wrap items-center gap-2">
               {form.teamId !== null && (
                 <Picker
                   label="Project"
@@ -240,7 +240,7 @@ export function TemplateDialog({ template, places, onClose, returnFocus }: Props
                   onValueChange={pickProject}
                   trigger={
                     <Button size="small" icon={IconSquareRounded} aria-label={`Project: ${projectName ?? 'none'}`}>
-                      <span className="max-w-200 truncate">{projectName ?? 'Project'}</span>
+                      <span className="max-w-50 truncate">{projectName ?? 'Project'}</span>
                     </Button>
                   }
                 />
@@ -258,17 +258,17 @@ export function TemplateDialog({ template, places, onClose, returnFocus }: Props
                 autoComplete="off"
                 value={form.dueInDays}
                 onChange={(event) => set({ dueInDays: event.target.value })}
-                className="max-w-120"
+                className="max-w-30"
               />
             </Field>
 
-            <section aria-labelledby={subHeadingId} className="flex flex-col gap-8">
+            <section aria-labelledby={subHeadingId} className="flex flex-col gap-2">
               <h3 id={subHeadingId} className="text-small-medium text-text-secondary">
                 Sub-issues
               </h3>
               {form.subIssues.map((sub, index) => (
-                <div key={sub.key} className="flex flex-col gap-8 rounded-6 border border-border-default p-8">
-                  <div className="flex items-center gap-8">
+                <div key={sub.key} className="flex flex-col gap-2 rounded-6 border border-border-default p-2">
+                  <div className="flex items-center gap-2">
                     <TextInput
                       aria-label={`Sub-issue ${index + 1} title`}
                       placeholder="Sub-issue title"
@@ -287,7 +287,7 @@ export function TemplateDialog({ template, places, onClose, returnFocus }: Props
                       onClick={() => set({ subIssues: form.subIssues.filter((entry) => entry.key !== sub.key) })}
                     />
                   </div>
-                  <div className="flex flex-wrap items-center gap-8">
+                  <div className="flex flex-wrap items-center gap-2">
                     <PresetChips
                       name={`Sub-issue ${index + 1} `}
                       preset={sub}
@@ -316,7 +316,7 @@ export function TemplateDialog({ template, places, onClose, returnFocus }: Props
             </section>
 
             {form.teamId !== null && (
-              <div className="flex flex-col gap-8">
+              <div className="flex flex-col gap-2">
                 <Toggle
                   label="Repeat"
                   description="Creates the issue on a schedule, at the start of the day (UTC). Needs a project."
@@ -324,14 +324,14 @@ export function TemplateDialog({ template, places, onClose, returnFocus }: Props
                   onChange={(event) => set({ repeats: event.currentTarget.checked })}
                 />
                 {form.repeats && (
-                  <div className="flex flex-wrap items-end gap-8">
+                  <div className="flex flex-wrap items-end gap-2">
                     <Field label="Every">
                       <TextInput
                         inputMode="numeric"
                         autoComplete="off"
                         value={form.every}
                         onChange={(event) => set({ every: event.target.value })}
-                        className="w-64"
+                        className="w-16"
                       />
                     </Field>
                     <Field label="Unit">
@@ -361,7 +361,7 @@ export function TemplateDialog({ template, places, onClose, returnFocus }: Props
             )}
 
             {error && <Problem>{error}</Problem>}
-            <div className="mt-8 flex flex-wrap items-center justify-end gap-8">
+            <div className="mt-2 flex flex-wrap items-center justify-end gap-2">
               {!online && <p className="mr-auto text-small text-text-tertiary">{needsConnection}</p>}
               <Button type="button" variant="secondary" onClick={onClose}>
                 Cancel
@@ -488,7 +488,7 @@ function PresetChips({
             ) : (
               <Icon as={IconUser} className="text-text-secondary" />
             )}
-            <span className="max-w-160 truncate">{assignee ? personLabel(assignee) : 'Assignee'}</span>
+            <span className="max-w-40 truncate">{assignee ? personLabel(assignee) : 'Assignee'}</span>
           </Button>
         }
       />
@@ -502,7 +502,7 @@ function PresetChips({
         trigger={
           <Button size="small" aria-label={chip('Labels', chosen.length === 0 ? 'none' : labelText)}>
             <Icon as={IconTag} className="text-text-secondary" />
-            <span className="max-w-160 truncate">{labelText}</span>
+            <span className="max-w-40 truncate">{labelText}</span>
           </Button>
         }
       />

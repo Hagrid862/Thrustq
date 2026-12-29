@@ -67,8 +67,8 @@ export function TeamEstimateSettings({ teamId }: { teamId: string }) {
   };
 
   return (
-    <section aria-labelledby={headingId} className="flex flex-col gap-12 px-24 pb-24">
-      <div className="flex h-44 items-center border-border-default border-t pt-16">
+    <section aria-labelledby={headingId} className="flex flex-col gap-3 px-6 pb-6">
+      <div className="flex h-11 items-center border-border-default border-t pt-4">
         <h2 id={headingId} className="text-section text-text-primary">
           Estimates
         </h2>
@@ -76,7 +76,7 @@ export function TeamEstimateSettings({ teamId }: { teamId: string }) {
       <p className="text-body text-text-secondary">
         Size issues on a scale of your choice. Changing the scale or turning estimates off keeps the ones already set.
       </p>
-      <div className="flex items-center gap-8">
+      <div className="flex items-center gap-2">
         <span className="text-body text-text-secondary">Scale</span>
         <Picker
           label="Estimate scale"

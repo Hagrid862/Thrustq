@@ -29,7 +29,7 @@ export function BulkBar({ count, onClear, actions, className }: Props) {
     <div
       data-bulk-bar
       className={cx(
-        'fixed bottom-16 left-1/2 z-20 flex -translate-x-1/2 items-center gap-12 rounded-8 border border-border-strong bg-surface-overlay py-6 pr-6 pl-12 text-body text-text-primary shadow-overlay',
+        'fixed bottom-4 left-1/2 z-20 flex -translate-x-1/2 items-center gap-3 rounded-8 border border-border-strong bg-surface-overlay py-1.5 pr-1.5 pl-3 text-body text-text-primary shadow-overlay',
         className,
       )}
     >

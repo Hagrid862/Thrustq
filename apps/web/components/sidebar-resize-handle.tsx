@@ -103,11 +103,11 @@ export function SidebarResizeHandle({ onResizingChange }: Props) {
       onLostPointerCapture={endDrag}
       onDoubleClick={() => setWidth(null, true)}
       onKeyDown={onKeyDown}
-      className="group/handle absolute top-8 -right-4 bottom-8 z-10 flex w-8 cursor-col-resize touch-none justify-center outline-none"
+      className="group/handle absolute top-2 -right-1 bottom-2 z-10 flex w-2 cursor-col-resize touch-none justify-center outline-none"
     >
       <span
         aria-hidden
-        className="h-full w-2 rounded-full transition-colors duration-(--motion-hover-out) group-hover/handle:bg-border-strong group-focus-visible/handle:bg-accent-focus group-active/handle:bg-border-strong"
+        className="h-full w-0.5 rounded-full transition-colors duration-(--motion-hover-out) group-hover/handle:bg-border-strong group-focus-visible/handle:bg-accent-focus group-active/handle:bg-border-strong"
       />
     </div>
   );

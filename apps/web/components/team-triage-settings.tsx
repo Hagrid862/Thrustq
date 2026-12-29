@@ -50,8 +50,8 @@ export function TeamTriageSettings({ teamId }: { teamId: string }) {
   };
 
   return (
-    <section aria-labelledby={headingId} className="flex flex-col gap-12 px-24 pb-24">
-      <div className="flex h-44 items-center border-border-default border-t pt-16">
+    <section aria-labelledby={headingId} className="flex flex-col gap-3 px-6 pb-6">
+      <div className="flex h-11 items-center border-border-default border-t pt-4">
         <h2 id={headingId} className="text-section text-text-primary">
           Triage and SLA
         </h2>
@@ -73,8 +73,8 @@ export function TeamTriageSettings({ teamId }: { teamId: string }) {
         const hours = slaHoursOf(team, priority);
         const name = `${priorityNames[priority]} SLA`;
         return (
-          <div key={priority} className="flex flex-wrap items-center gap-x-24 gap-y-8">
-            <span className="min-w-0 flex-1 basis-240 text-body text-text-primary">{priorityNames[priority]}</span>
+          <div key={priority} className="flex flex-wrap items-center gap-x-6 gap-y-2">
+            <span className="min-w-0 flex-1 basis-60 text-body text-text-primary">{priorityNames[priority]}</span>
             <Picker
               label={name}
               placeholder="Find a time…"

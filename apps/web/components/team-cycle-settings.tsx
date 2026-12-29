@@ -120,8 +120,8 @@ export function TeamCycleSettings({ teamId }: { teamId: string }) {
   };
 
   return (
-    <section aria-labelledby={headingId} className="flex flex-col gap-16 px-24 pb-24">
-      <div className="flex h-44 items-center border-border-default border-t pt-16">
+    <section aria-labelledby={headingId} className="flex flex-col gap-4 px-6 pb-6">
+      <div className="flex h-11 items-center border-border-default border-t pt-4">
         <h2 id={headingId} className="text-section text-text-primary">
           Cycles
         </h2>
@@ -136,7 +136,7 @@ export function TeamCycleSettings({ teamId }: { teamId: string }) {
           if (!inert) change({ cycles_enabled: event.currentTarget.checked });
         }}
       />
-      <div className="flex flex-wrap items-center gap-x-24 gap-y-12">
+      <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
         <SettingPicker
           caption="Length"
           label="Cycle length"
@@ -187,7 +187,7 @@ export function TeamCycleSettings({ teamId }: { teamId: string }) {
         </p>
       )}
       {live.length > 0 && (
-        <ul aria-label="Current and upcoming cycles" className="-mx-12 flex flex-col">
+        <ul aria-label="Current and upcoming cycles" className="-mx-3 flex flex-col">
           {live.map((cycle) => (
             <CycleListRow key={cycle.id} cycle={cycle} today={today} online={online} enabled={enabled} />
           ))}
@@ -217,7 +217,7 @@ function SettingPicker({
 }) {
   const shown = items.find((item) => item.value === String(value))?.label ?? String(value);
   return (
-    <div className="flex items-center gap-8">
+    <div className="flex items-center gap-2">
       <span className="text-body text-text-secondary">{caption}</span>
       <Picker
         label={label}
@@ -286,7 +286,7 @@ function CycleListRow({
   };
 
   return (
-    <li className="flex min-h-44 flex-wrap items-center gap-x-12 gap-y-4 rounded-6 px-12 py-4 hover:bg-surface-hover">
+    <li className="flex min-h-11 flex-wrap items-center gap-x-3 gap-y-1 rounded-6 px-3 py-1 hover:bg-surface-hover">
       {editing === 'name' && engine ? (
         <CycleNameForm cycle={cycle} onDone={close} />
       ) : editing === 'dates' && engine ? (
@@ -410,7 +410,7 @@ function CycleDatesForm({ cycle, today, onDone }: { cycle: SyncRow<'cycle'>; tod
     min: string,
     ref?: Ref<HTMLInputElement>,
   ) => (
-    <div className="flex items-center gap-6">
+    <div className="flex items-center gap-1.5">
       <label htmlFor={id} className="text-small text-text-secondary">
         {name}
       </label>
@@ -437,7 +437,7 @@ function CycleDatesForm({ cycle, today, onDone }: { cycle: SyncRow<'cycle'>; tod
       onSubmit={submit}
       aria-label={`Dates of ${cycleLabel(cycle)}`}
       aria-busy={pending}
-      className="flex min-w-0 flex-1 flex-wrap items-center gap-8"
+      className="flex min-w-0 flex-1 flex-wrap items-center gap-2"
     >
       {field('First day', `${errorId}-first`, startsOn, setStartsOn, addDays(today, 1), first)}
       {field('Last day', `${errorId}-last`, endsOn, setEndsOn, startsOn)}
@@ -502,7 +502,7 @@ function CycleNameForm({ cycle, onDone }: { cycle: SyncRow<'cycle'>; onDone: () 
   };
 
   return (
-    <form noValidate onSubmit={submit} aria-busy={pending} className="flex min-w-0 flex-1 flex-wrap items-center gap-8">
+    <form noValidate onSubmit={submit} aria-busy={pending} className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
       <TextInput
         ref={input}
         aria-label={`Name of Cycle ${cycle.number}`}
@@ -517,7 +517,7 @@ function CycleNameForm({ cycle, onDone }: { cycle: SyncRow<'cycle'>; onDone: () 
           setProblem(undefined);
         }}
         onKeyDown={onKeyDown}
-        className="min-w-160 flex-1"
+        className="min-w-40 flex-1"
       />
       <Button type="submit" variant="primary" size="small" aria-disabled={pending || undefined}>
         {pending ? 'Saving…' : 'Save'}

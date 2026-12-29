@@ -112,7 +112,7 @@ export function StartScreen({
     case 'create':
       return (
         <FirstRunLayout email={state.email}>
-          <div className="flex flex-col gap-24">
+          <div className="flex flex-col gap-6">
             <AuthHeading
               body={
                 state.another
@@ -129,17 +129,17 @@ export function StartScreen({
                 state.another ? navigate('/') : setState({ kind: 'invite-only', email: state.email })
               }
             />
-            <div className="flex flex-col gap-8">
+            <div className="flex flex-col gap-2">
               {state.another ? (
                 <Link
                   href="/"
-                  className="self-start rounded-4 text-small text-accent-text underline outline-offset-2 focus-visible:outline-2 focus-visible:outline-accent-focus focus-visible:outline-solid max-lg:flex max-lg:h-44 max-lg:items-center"
+                  className="self-start rounded-4 text-small text-accent-text underline outline-offset-2 focus-visible:outline-2 focus-visible:outline-accent-focus focus-visible:outline-solid max-lg:flex max-lg:h-11 max-lg:items-center"
                 >
                   Cancel
                 </Link>
               ) : (
                 // Pulled out by the text button's padding, so its label lines up with the column.
-                <Button variant="text" onClick={changeEmail} className="-ml-8 self-start max-lg:h-44">
+                <Button variant="text" onClick={changeEmail} className="-ml-2 self-start max-lg:h-11">
                   Use a different email
                 </Button>
               )}
@@ -152,7 +152,7 @@ export function StartScreen({
     case 'invite-only':
       return (
         <SignInLayout>
-          <div className="flex flex-col gap-16">
+          <div className="flex flex-col gap-4">
             <SignInInviteOnly email={state.email} onChangeEmail={changeEmail} />
             {lost}
           </div>
@@ -161,9 +161,9 @@ export function StartScreen({
       );
     case 'unreachable':
       return (
-        <main className="flex min-h-dvh items-center justify-center bg-surface-bg p-16">
-          <div role="alert" className="flex w-360 max-w-full flex-col items-center gap-16 text-center">
-            <div className="flex flex-col gap-8">
+        <main className="flex min-h-dvh items-center justify-center bg-surface-bg p-4">
+          <div role="alert" className="flex w-90 max-w-full flex-col items-center gap-4 text-center">
+            <div className="flex flex-col gap-2">
               <h1 className="text-section text-text-primary">
                 {state.offline ? "Can't reach Thrustq" : 'Something went wrong'}
               </h1>
@@ -172,7 +172,7 @@ export function StartScreen({
               </p>
             </div>
             <Button
-              className="max-lg:h-44"
+              className="max-lg:h-11"
               onClick={() => {
                 setState({ kind: 'checking' });
                 setAttempt((value) => value + 1);

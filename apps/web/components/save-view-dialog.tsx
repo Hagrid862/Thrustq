@@ -51,11 +51,11 @@ export function SaveViewDialog({
           className={cx(
             levelThree,
             modalMotion,
-            'fixed top-1/2 left-1/2 z-50 w-400 max-w-[calc(100vw-var(--space-16))] -translate-1/2 rounded-12 p-24',
+            'fixed top-1/2 left-1/2 z-50 w-100 max-w-[calc(100vw-var(--space-16))] -translate-1/2 rounded-12 p-6',
           )}
         >
           <Dialog.Title className="text-section text-text-primary">Save as new view</Dialog.Title>
-          <Dialog.Description className="mt-8 mb-16 text-reading text-text-secondary">
+          <Dialog.Description className="mt-2 mb-4 text-reading text-text-secondary">
             Keeps the filters and layout you see now. The view you are on stays as it was.
           </Dialog.Description>
           <SaveViewForm

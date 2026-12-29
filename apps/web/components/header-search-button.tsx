@@ -19,7 +19,7 @@ export function HeaderSearchButton({ className }: { className?: string }) {
       shortcut="command-menu"
       aria-haspopup="dialog"
       onClick={open}
-      className={cx('shrink-0 max-md:size-44 md:hidden', className)}
+      className={cx('shrink-0 max-md:size-11 md:hidden', className)}
     />
   );
 }

@@ -81,7 +81,7 @@ export function EmptyState(props: Props) {
       className={cx(
         // Fills the content card and centers on both axes; under the filter bar (one line or two) it fills what is left
         // of the column `ListStateBody` puts them in.
-        'mx-auto flex w-full flex-col items-center justify-center gap-16 px-24 py-48 text-center',
+        'mx-auto flex w-full flex-col items-center justify-center gap-4 px-6 py-12 text-center',
         props.kind === 'no-results' ? 'flex-1' : 'min-h-full',
         props.className,
       )}
@@ -95,7 +95,7 @@ export function EmptyState(props: Props) {
         </Button>
       )}
       {props.kind === 'first-run' && (
-        <div className="flex flex-wrap justify-center gap-8">
+        <div className="flex flex-wrap justify-center gap-2">
           <Button shortcut="create-issue" onClick={props.onCreateIssue}>
             Create issue
           </Button>

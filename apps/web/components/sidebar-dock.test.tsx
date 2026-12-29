@@ -43,7 +43,7 @@ describe('SidebarDock', () => {
   it('is open by default at 240 from 1280 px and 220 below, and hidden below 1024 px', () => {
     render(<Shell />);
     expect(slot().className).toContain('w-(--sidebar-width)');
-    expect(slot().className).toContain('[--sidebar-width:--spacing(220)] xl:[--sidebar-width:var(--size-sidebar)]');
+    expect(slot().className).toContain('[--sidebar-width:220px] xl:[--sidebar-width:var(--size-sidebar)]');
     expect(slot().className).toContain('max-lg:hidden');
     expect(isHidden()).toBe(false);
     expect(dockToggle().getAttribute('aria-expanded')).toBe('true');
@@ -53,7 +53,7 @@ describe('SidebarDock', () => {
   it('collapses to the 8 px margin with the header button, hides the sidebar and remembers it', async () => {
     render(<Shell />);
     await userEvent.setup().click(dockToggle());
-    expect(slot().className).toContain('w-8');
+    expect(slot().className).toContain('w-2');
     expect(isHidden()).toBe(true);
     expect(dockToggle().getAttribute('aria-expanded')).toBe('false');
     expect(document.cookie).toContain(`${SIDEBAR_COLLAPSED_COOKIE}=1`);
@@ -61,7 +61,7 @@ describe('SidebarDock', () => {
 
   it('renders collapsed from the remembered state on the first render', () => {
     render(<Shell collapsed />);
-    expect(slot().className).toContain('w-8');
+    expect(slot().className).toContain('w-2');
     expect(isHidden()).toBe(true);
     expect(dockToggle().getAttribute('aria-expanded')).toBe('false');
   });

@@ -64,7 +64,7 @@ export function SaveViewForm({
   }
 
   return (
-    <form noValidate onSubmit={submit} aria-busy={pending} className="flex flex-col gap-12">
+    <form noValidate onSubmit={submit} aria-busy={pending} className="flex flex-col gap-3">
       <Field label="Name" error={error}>
         <TextInput
           ref={input}
@@ -80,7 +80,7 @@ export function SaveViewForm({
           autoFocus
         />
       </Field>
-      <div className="flex justify-end gap-8">
+      <div className="flex justify-end gap-2">
         <Button variant="secondary" size="small" onClick={onCancel} disabled={pending}>
           Cancel
         </Button>

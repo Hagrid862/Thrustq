@@ -152,7 +152,7 @@ export default function MenuSpecimen() {
           {/* A stand-in issue row: right-click it, or focus it and press Shift+F10. */}
           <button
             type="button"
-            className="flex h-row w-320 items-center gap-8 rounded-4 px-8 text-left text-body text-text-primary outline-none hover:bg-surface-hover focus-visible:outline-2 focus-visible:outline-accent-focus"
+            className="flex h-row w-80 items-center gap-2 rounded-4 px-2 text-left text-body text-text-primary outline-none hover:bg-surface-hover focus-visible:outline-2 focus-visible:outline-accent-focus"
           >
             <StatusIcon status="in_progress" />
             <span className="text-text-tertiary">WEB-42</span>

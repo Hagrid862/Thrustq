@@ -19,8 +19,8 @@ const textStyles = Object.keys(type.type);
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <section className="rounded-12 border border-border-default bg-surface-panel p-16 shadow-card-light">
-      <h2 className="mb-12 text-section text-text-primary">{title}</h2>
+    <section className="rounded-12 border border-border-default bg-surface-panel p-4 shadow-card-light">
+      <h2 className="mb-3 text-section text-text-primary">{title}</h2>
       {children}
     </section>
   );
@@ -29,9 +29,9 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 /** One row per token: a sample, its Figma name, its CSS variable and its value. */
 function Rows({ tokens, sample }: { tokens: Token[]; sample?: (token: Token) => CSSProperties }) {
   return (
-    <ul className="flex flex-col gap-4">
+    <ul className="flex flex-col gap-1">
       {tokens.map((token) => (
-        <li key={token.cssName} className="flex flex-wrap items-center gap-12">
+        <li key={token.cssName} className="flex flex-wrap items-center gap-3">
           {sample && <span aria-hidden className="shrink-0 bg-accent-focus" style={sample(token)} />}
           <span className="w-sidebar text-text-primary">{token.figmaName}</span>
           <code className="w-sidebar">{token.cssName}</code>
@@ -47,17 +47,17 @@ export default function DesignPage() {
   if (process.env.NODE_ENV === 'production') notFound();
 
   return (
-    <main className="mx-auto flex max-w-5xl flex-col gap-8 p-8">
-      <h1 className="p-8 text-issue-title text-text-primary">Design system</h1>
+    <main className="mx-auto flex max-w-5xl flex-col gap-2 p-2">
+      <h1 className="p-2 text-issue-title text-text-primary">Design system</h1>
 
       <Section title="Colors">
-        <p className="mb-12">The swatch follows the system theme. Values are dark, then light.</p>
-        <ul className="flex flex-col gap-4">
+        <p className="mb-3">The swatch follows the system theme. Values are dark, then light.</p>
+        <ul className="flex flex-col gap-1">
           {colors.map((token) => (
-            <li key={token.cssName} className="flex flex-wrap items-center gap-12">
+            <li key={token.cssName} className="flex flex-wrap items-center gap-3">
               <span
                 aria-hidden
-                className="size-24 shrink-0 rounded-6 border border-border-strong"
+                className="size-6 shrink-0 rounded-6 border border-border-strong"
                 style={{ background: `var(${token.cssName})` }}
               />
               <span className="w-sidebar text-text-primary">{token.figmaName}</span>
@@ -71,9 +71,9 @@ export default function DesignPage() {
       </Section>
 
       <Section title="Typography">
-        <ul className="flex flex-col gap-12">
+        <ul className="flex flex-col gap-3">
           {textStyles.map((style) => (
-            <li key={style} className="flex flex-wrap items-baseline gap-12">
+            <li key={style} className="flex flex-wrap items-baseline gap-3">
               <code className="w-sidebar">text-{style}</code>
               <span
                 className="text-text-primary"
@@ -107,11 +107,11 @@ export default function DesignPage() {
       </Section>
 
       <Section title="Shadows">
-        <ul className="flex flex-wrap gap-24 p-12">
+        <ul className="flex flex-wrap gap-6 p-3">
           {inGroup(modes, 'shadow').map((token) => (
             <li
               key={token.cssName}
-              className="rounded-8 border border-border-strong bg-surface-overlay p-16"
+              className="rounded-8 border border-border-strong bg-surface-overlay p-4"
               style={{ boxShadow: `var(${token.cssName})` }}
             >
               {token.figmaName}

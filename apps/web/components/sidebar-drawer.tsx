@@ -46,7 +46,7 @@ export function SidebarDrawer({ children }: Props) {
           className={cx(
             levelThree,
             sidebarOnOverlay,
-            'fixed top-8 bottom-8 left-8 z-50 flex w-[85%] max-w-320 overflow-hidden rounded-12 pb-8 md:w-sidebar md:max-w-none lg:hidden',
+            'fixed top-2 bottom-2 left-2 z-50 flex w-[85%] max-w-80 overflow-hidden rounded-12 pb-2 md:w-sidebar md:max-w-none lg:hidden',
             'transition-[translate,opacity] duration-(--motion-sidebar) ease-(--motion-sidebar-easing)',
             'data-ending-style:-translate-x-full data-ending-style:opacity-0 data-starting-style:-translate-x-full data-starting-style:opacity-0',
           )}

@@ -51,7 +51,7 @@ export function Tooltip({ children, label, shortcut, side = 'bottom' }: Props) {
             role="tooltip"
             className={cx(
               levelThree,
-              'flex items-center gap-6 rounded-6 px-6 py-4 text-small text-text-primary transition-opacity duration-(--motion-menu-in) data-ending-style:duration-(--motion-menu-out) data-instant:transition-none data-starting-style:opacity-0 data-ending-style:opacity-0',
+              'flex items-center gap-1.5 rounded-6 px-1.5 py-1 text-small text-text-primary transition-opacity duration-(--motion-menu-in) data-ending-style:duration-(--motion-menu-out) data-instant:transition-none data-starting-style:opacity-0 data-ending-style:opacity-0',
             )}
           >
             {label}

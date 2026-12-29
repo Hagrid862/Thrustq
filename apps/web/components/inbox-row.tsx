@@ -93,7 +93,7 @@ export const InboxRow = memo(function InboxRow({ notificationId, workspace, now,
       data-notification-id={notificationId}
       data-unread={unread ? '' : undefined}
       className={cx(
-        'group/row @container relative flex h-row items-center gap-12 rounded-6 px-16 outline-none max-md:h-44',
+        'group/row @container relative flex h-row items-center gap-3 rounded-6 px-4 outline-none max-md:h-11',
         // Two lines on a phone: who did what and when, then the title under them.
         'max-md:grid max-md:grid-cols-[minmax(0,1fr)_auto] max-md:content-center max-md:gap-y-0',
         'transition-colors duration-(--motion-hover-out) ease-(--motion-hover-easing) hover:bg-surface-hover hover:duration-(--motion-hover-in)',
@@ -105,10 +105,10 @@ export const InboxRow = memo(function InboxRow({ notificationId, workspace, now,
         <span
           aria-hidden
           data-unread-dot=""
-          className="pointer-events-none absolute top-1/2 left-5 size-6 -translate-y-1/2 rounded-full bg-accent-text"
+          className="pointer-events-none absolute top-1/2 left-1.25 size-1.5 -translate-y-1/2 rounded-full bg-accent-text"
         />
       )}
-      <span className="flex max-w-[45%] shrink-0 items-center gap-8 text-body max-md:col-start-1 max-md:row-start-1 max-md:min-w-0 max-md:max-w-none">
+      <span className="flex max-w-[45%] shrink-0 items-center gap-2 text-body max-md:col-start-1 max-md:row-start-1 max-md:min-w-0 max-md:max-w-none">
         {actor && <Avatar name={who} userId={actor.id} size={18} />}
         {system && (
           <Icon
@@ -116,7 +116,7 @@ export const InboxRow = memo(function InboxRow({ notificationId, workspace, now,
             className="shrink-0 text-text-secondary"
           />
         )}
-        <span className="flex min-w-0 items-baseline gap-4 whitespace-nowrap">
+        <span className="flex min-w-0 items-baseline gap-1 whitespace-nowrap">
           {!system && (
             <span className={cx('truncate', unread ? 'text-text-primary' : 'text-text-secondary')}>{who}</span>
           )}

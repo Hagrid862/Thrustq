@@ -5,7 +5,6 @@
   --radius-*: initial;
   --shadow-*: initial;
   --text-*: initial;
-  --spacing: 1px;
 }
 
 @theme reference inline {
@@ -80,18 +79,6 @@
   --color-text-primary: var(--text-primary);
   --color-text-secondary: var(--text-secondary);
   --color-text-tertiary: var(--text-tertiary);
-  --spacing-2: var(--space-2);
-  --spacing-4: var(--space-4);
-  --spacing-6: var(--space-6);
-  --spacing-8: var(--space-8);
-  --spacing-12: var(--space-12);
-  --spacing-16: var(--space-16);
-  --spacing-20: var(--space-20);
-  --spacing-24: var(--space-24);
-  --spacing-32: var(--space-32);
-  --spacing-40: var(--space-40);
-  --spacing-48: var(--space-48);
-  --spacing-64: var(--space-64);
   --spacing-button: var(--size-button);
   --spacing-button-sm: var(--size-button-sm);
   --spacing-col-date: var(--size-col-date);

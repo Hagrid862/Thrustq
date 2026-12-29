@@ -105,8 +105,8 @@ export function ApiTokensPage() {
         }
       />
       <ShellContent>
-        <div className="flex max-w-760 flex-col gap-16 p-24 pt-16">
-          <p className="m-0 max-w-560 text-reading text-text-secondary">
+        <div className="flex max-w-190 flex-col gap-4 p-6 pt-4">
+          <p className="m-0 max-w-140 text-reading text-text-secondary">
             A token acts as you, in the workspace you make it in. Treat tokens like passwords.
           </p>
           <TokenList
@@ -164,7 +164,7 @@ function CreateTokenDialog({ open, onOpenChange, onCreated, onUnknown, returnFoc
           className={cx(
             levelThree,
             modalMotion,
-            'fixed top-1/2 left-1/2 z-50 w-400 max-w-[calc(100vw-var(--space-16))] -translate-1/2 rounded-12 p-24',
+            'fixed top-1/2 left-1/2 z-50 w-100 max-w-[calc(100vw-var(--space-16))] -translate-1/2 rounded-12 p-6',
             'max-h-[calc(100dvh-var(--space-16))] overflow-y-auto',
           )}
         >
@@ -299,10 +299,10 @@ function CreateForm({
   return (
     <form noValidate onSubmit={(event) => void submit(event)} aria-busy={busy || undefined} className="flex flex-col">
       <Dialog.Title className="text-section text-text-primary">Create token</Dialog.Title>
-      <Dialog.Description className="mt-8 text-reading text-text-secondary">
+      <Dialog.Description className="mt-2 text-reading text-text-secondary">
         A token lets a script or an AI agent use Thrustq as you, in this workspace.
       </Dialog.Description>
-      <div className="mt-16 flex flex-col gap-16">
+      <div className="mt-4 flex flex-col gap-4">
         <Field label="Name" error={error} hint="What it is for, for example “Claude on my laptop”.">
           <TextInput
             ref={nameField}
@@ -317,7 +317,7 @@ function CreateForm({
             }}
           />
         </Field>
-        <div className="flex flex-col gap-6">
+        <div className="flex flex-col gap-1.5">
           <span className="text-small-medium text-text-secondary">Access</span>
           <SegmentedControl
             label="Access"
@@ -328,7 +328,7 @@ function CreateForm({
           />
           <p className="m-0 text-small text-text-tertiary">{hint}</p>
         </div>
-        <div className="flex flex-col gap-6">
+        <div className="flex flex-col gap-1.5">
           <span className="text-small-medium text-text-secondary">Expires in</span>
           <SegmentedControl
             label="Expires in"
@@ -340,11 +340,11 @@ function CreateForm({
         </div>
       </div>
       {note && (
-        <p role="alert" className="mt-16 mb-0 text-small text-danger-text">
+        <p role="alert" className="mt-4 mb-0 text-small text-danger-text">
           {note}
         </p>
       )}
-      <div className="mt-24 flex items-center justify-end gap-8">
+      <div className="mt-6 flex items-center justify-end gap-2">
         <Button type="button" variant="secondary" onClick={onCancel} aria-disabled={busy && !stalled}>
           Cancel
         </Button>
@@ -378,10 +378,10 @@ function Reveal({ fresh, onDone }: { fresh: Fresh; onDone: () => void }) {
   return (
     <div className="flex flex-col">
       <Dialog.Title className="text-section text-text-primary">Copy “{fresh.token.name}” now</Dialog.Title>
-      <Dialog.Description className="mt-8 text-reading text-text-secondary">
+      <Dialog.Description className="mt-2 text-reading text-text-secondary">
         Copy it now. You won’t be able to see it again.
       </Dialog.Description>
-      <div className="mt-16 flex items-center gap-8">
+      <div className="mt-4 flex items-center gap-2">
         <input
           ref={field}
           readOnly
@@ -390,18 +390,18 @@ function Reveal({ fresh, onDone }: { fresh: Fresh; onDone: () => void }) {
           spellCheck={false}
           autoComplete="off"
           onFocus={(event) => event.currentTarget.select()}
-          className="h-input min-w-0 flex-1 rounded-6 border border-border-input bg-surface-raised px-8 font-mono text-small text-text-primary"
+          className="h-input min-w-0 flex-1 rounded-6 border border-border-input bg-surface-raised px-2 font-mono text-small text-text-primary"
         />
         <Button type="button" variant="secondary" icon={copied ? IconCheck : IconCopy} onClick={() => void copy()}>
           {copied ? 'Copied' : 'Copy'}
         </Button>
       </div>
       {refused && (
-        <p role="status" className="mt-8 mb-0 text-small text-text-secondary">
+        <p role="status" className="mt-2 mb-0 text-small text-text-secondary">
           Your browser blocked copying. Copy the token above by hand.
         </p>
       )}
-      <div className="mt-24 flex justify-end">
+      <div className="mt-6 flex justify-end">
         <Button type="button" onClick={onDone}>
           Done
         </Button>
@@ -425,10 +425,10 @@ function TokenList({
   onCreate: () => void;
 }) {
   const rows = useFocusAfterRemoval(state.status === 'ready' ? state.tokens.map((token) => token.id) : null);
-  if (state.status === 'loading') return <p className="m-0 py-8 text-small text-text-tertiary">Loading…</p>;
+  if (state.status === 'loading') return <p className="m-0 py-2 text-small text-text-tertiary">Loading…</p>;
   if (state.status === 'failed') {
     return (
-      <p className="m-0 py-8 text-small text-text-secondary">
+      <p className="m-0 py-2 text-small text-text-secondary">
         Couldn’t load your tokens.{' '}
         <Button variant="text" size="small" onClick={onRetry}>
           Try again
@@ -438,11 +438,11 @@ function TokenList({
   }
   if (state.tokens.length === 0) {
     return (
-      <div className="flex flex-col items-start gap-12 py-8">
-        <p className="m-0 max-w-480 text-reading text-text-secondary">
+      <div className="flex flex-col items-start gap-3 py-2">
+        <p className="m-0 max-w-120 text-reading text-text-secondary">
           No API tokens yet. Create one to let a script or an AI agent use Thrustq as you.
         </p>
-        <div className="flex items-center gap-12">
+        <div className="flex items-center gap-3">
           <Button type="button" onClick={onCreate}>
             Create token
           </Button>
@@ -465,11 +465,11 @@ function TokenList({
         <thead>
           <tr className="text-small-medium text-text-tertiary">
             {['Name', 'Workspace', 'Access', 'Created', 'Last used', 'Expires'].map((heading) => (
-              <th key={heading} scope="col" className="px-12 pb-4 font-normal">
+              <th key={heading} scope="col" className="px-3 pb-1 font-normal">
                 {heading}
               </th>
             ))}
-            <th scope="col" className={cx('px-12 pb-4', stickyActions)}>
+            <th scope="col" className={cx('px-3 pb-1', stickyActions)}>
               <span className="sr-only">Actions</span>
             </th>
           </tr>
@@ -499,19 +499,19 @@ function TokenRow({ token, onRevoked }: { token: ApiToken; onRevoked: () => void
 
   return (
     <tr data-row={token.id} className="text-body text-text-primary hover:bg-surface-hover">
-      <th scope="row" className="max-w-240 truncate rounded-l-6 px-12 py-8 font-normal max-md:max-w-160">
+      <th scope="row" className="max-w-60 truncate rounded-l-6 px-3 py-2 font-normal max-md:max-w-40">
         {token.name}
       </th>
-      <td className="max-w-160 truncate px-12 py-8 text-text-secondary">
+      <td className="max-w-40 truncate px-3 py-2 text-text-secondary">
         {token.workspace?.name ?? 'No longer a member'}
       </td>
-      <td className="px-12 py-8 text-text-secondary">{scopeLabel(token.scope)}</td>
-      <td className="px-12 py-8 text-text-secondary">{dateText(token.createdAt)}</td>
-      <td className="px-12 py-8 text-text-secondary">{lastUsedText(token.lastUsedAt)}</td>
-      <td className={cx('px-12 py-8', expired ? 'text-text-tertiary' : 'text-text-secondary')}>
+      <td className="px-3 py-2 text-text-secondary">{scopeLabel(token.scope)}</td>
+      <td className="px-3 py-2 text-text-secondary">{dateText(token.createdAt)}</td>
+      <td className="px-3 py-2 text-text-secondary">{lastUsedText(token.lastUsedAt)}</td>
+      <td className={cx('px-3 py-2', expired ? 'text-text-tertiary' : 'text-text-secondary')}>
         {expiresText(token.expiresAt)}
       </td>
-      <td className={cx('rounded-r-6 px-8 py-4 text-right', stickyActions)}>
+      <td className={cx('rounded-r-6 px-2 py-1 text-right', stickyActions)}>
         <ConfirmDialog
           tone="danger"
           title={`Revoke “${token.name}”?`}

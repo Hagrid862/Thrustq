@@ -31,7 +31,7 @@ function SignInLink({ children }: { children: string }) {
   return (
     <Link
       href={signInRoute}
-      className={cx(buttonBase, 'h-button w-full px-12 max-lg:h-44', buttonTones.primary.enabled)}
+      className={cx(buttonBase, 'h-button w-full px-3 max-lg:h-11', buttonTones.primary.enabled)}
     >
       {children}
     </Link>
@@ -88,7 +88,7 @@ export function SignInConfirm({ confirm = confirmWithToken, navigate = replace }
   switch (state.kind) {
     case 'expired':
       return (
-        <div className="flex flex-col gap-24">
+        <div className="flex flex-col gap-6">
           <AuthHeading
             focusOnMount
             body={`Send a new one to sign in. A sign-in link works once, for ${SIGN_IN_EXPIRES_IN_MINUTES} minutes.`}
@@ -100,7 +100,7 @@ export function SignInConfirm({ confirm = confirmWithToken, navigate = replace }
       );
     case 'invalid-link':
       return (
-        <div className="flex flex-col gap-24">
+        <div className="flex flex-col gap-6">
           <AuthHeading
             focusOnMount
             body="Open the link from the email again, or send a new one. If you copied it, copy all of it."
@@ -112,7 +112,7 @@ export function SignInConfirm({ confirm = confirmWithToken, navigate = replace }
       );
     case 'invite-only':
       return (
-        <div className="flex flex-col gap-24">
+        <div className="flex flex-col gap-6">
           <AuthHeading focusOnMount body="Ask someone to invite you, then sign in with the address they invited.">
             Thrustq is invite-only for now
           </AuthHeading>
@@ -122,12 +122,12 @@ export function SignInConfirm({ confirm = confirmWithToken, navigate = replace }
     default: {
       const pending = state.kind === 'reading' || state.pending;
       return (
-        <div className="flex flex-col gap-24">
+        <div className="flex flex-col gap-6">
           <AuthHeading body="You opened a sign-in link. Sign in to continue to Thrustq on this device.">
             Sign in to Thrustq
           </AuthHeading>
-          <div aria-busy={pending} className="flex flex-col gap-16">
-            <Button variant="primary" onClick={signIn} aria-disabled={pending} className="w-full max-lg:h-44">
+          <div aria-busy={pending} className="flex flex-col gap-4">
+            <Button variant="primary" onClick={signIn} aria-disabled={pending} className="w-full max-lg:h-11">
               {state.kind === 'ready' && state.pending ? 'Signing in…' : 'Sign in'}
             </Button>
             {/* Always in the page, so a screen reader announces the message as it appears. */}

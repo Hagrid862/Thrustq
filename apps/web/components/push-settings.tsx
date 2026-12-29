@@ -50,7 +50,7 @@ export function PushSettings({ userId }: { userId: string }) {
   };
 
   return (
-    <section aria-labelledby={headingId} className="flex max-w-560 flex-col gap-8">
+    <section aria-labelledby={headingId} className="flex max-w-140 flex-col gap-2">
       <h2 id={headingId} className="m-0 text-body-medium text-text-primary">
         This browser
       </h2>

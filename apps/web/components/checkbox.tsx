@@ -35,13 +35,13 @@ export function ChoiceFrame({
 }) {
   return (
     <div className={cx('group inline-flex flex-col text-body', className)}>
-      <label htmlFor={controlId} className={cx('flex items-start gap-8', labelClassName)}>
-        <span className="grid h-20 shrink-0 place-items-center">{control}</span>
+      <label htmlFor={controlId} className={cx('flex items-start gap-2', labelClassName)}>
+        <span className="grid h-5 shrink-0 place-items-center">{control}</span>
         <span className="text-text-primary group-has-disabled:text-text-disabled">{label}</span>
       </label>
       {description && (
         // Indented by the control (16) and the gap (8), under the label text.
-        <span id={descriptionId} className="pl-24 text-small text-text-tertiary group-has-disabled:text-text-disabled">
+        <span id={descriptionId} className="pl-6 text-small text-text-tertiary group-has-disabled:text-text-disabled">
           {description}
         </span>
       )}
@@ -77,7 +77,7 @@ export function Checkbox({ label, description, className, id, 'aria-describedby'
             type="checkbox"
             aria-describedby={cx(description ? descriptionId : undefined, describedBy) || undefined}
             className={cx(
-              'peer col-start-1 row-start-1 size-16 appearance-none rounded-4 border border-border-input bg-surface-raised transition-colors duration-(--motion-hover-out) ease-(--motion-hover-easing) hover:duration-(--motion-hover-in)',
+              'peer col-start-1 row-start-1 size-4 appearance-none rounded-4 border border-border-input bg-surface-raised transition-colors duration-(--motion-hover-out) ease-(--motion-hover-easing) hover:duration-(--motion-hover-in)',
               'enabled:not-checked:not-aria-invalid:hover:border-text-tertiary',
               'checked:border-accent-button checked:bg-accent-button enabled:checked:hover:border-accent-button-hover enabled:checked:hover:bg-accent-button-hover',
               'aria-invalid:border-danger-text',

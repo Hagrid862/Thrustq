@@ -17,7 +17,7 @@ export function ShellContent({ children, className }: Props) {
     <main
       id={contentId}
       tabIndex={-1}
-      className={cx(shellCard, 'relative min-h-0 flex-1 overflow-auto p-4', className)}
+      className={cx(shellCard, 'relative min-h-0 flex-1 overflow-auto p-1', className)}
     >
       <WaitingNotice />
       {children}

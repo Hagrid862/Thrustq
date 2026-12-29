@@ -71,11 +71,11 @@ export function PictureField({
   const inert = busy || !connected;
 
   return (
-    <section aria-labelledby={labelId} className="flex w-480 max-w-full flex-col gap-8 px-24 pt-24">
+    <section aria-labelledby={labelId} className="flex w-120 max-w-full flex-col gap-2 px-6 pt-6">
       <h2 id={labelId} className="m-0 text-small-medium text-text-secondary">
         {label}
       </h2>
-      <div className="flex items-center gap-12">
+      <div className="flex items-center gap-3">
         <Avatar
           name={name}
           userId={colorKey}
@@ -83,7 +83,7 @@ export function PictureField({
           size={64}
           aria-hidden
         />
-        <div className="flex flex-wrap items-center gap-8">
+        <div className="flex flex-wrap items-center gap-2">
           <Button
             variant="secondary"
             aria-disabled={inert ? true : undefined}

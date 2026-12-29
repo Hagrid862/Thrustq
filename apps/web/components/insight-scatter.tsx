@@ -106,8 +106,8 @@ export function InsightScatter({ result, workspace }: { result: ScatterResult; w
   };
 
   return (
-    <figure className="m-0 flex flex-col gap-8">
-      <div className="flex gap-8">
+    <figure className="m-0 flex flex-col gap-2">
+      <div className="flex gap-2">
         <div aria-hidden className="flex flex-col justify-between text-small text-text-tertiary tabular-nums">
           <span>{formatDays(top)}</span>
           <span>0</span>
@@ -121,12 +121,12 @@ export function InsightScatter({ result, workspace }: { result: ScatterResult; w
           aria-valuemax={latest}
           aria-valuenow={index}
           aria-valuetext={read}
-          className="min-w-0 flex-1 touch-pan-y rounded-4 px-4 py-4 outline-offset-4"
+          className="min-w-0 flex-1 touch-pan-y rounded-4 px-1 py-1 outline-offset-4"
           onPointerMove={hover}
           onPointerDown={press}
           onKeyDown={onKeyDown}
         >
-          <div aria-hidden className="relative h-192 border-border-default border-b">
+          <div aria-hidden className="relative h-48 border-border-default border-b">
             {[
               ['median', result.stats.median],
               ['p75', result.stats.p75],
@@ -143,7 +143,7 @@ export function InsightScatter({ result, workspace }: { result: ScatterResult; w
                 key={each.id}
                 data-point={each.id}
                 className={cx(
-                  'absolute size-8 -translate-x-1/2 translate-y-1/2 rounded-full',
+                  'absolute size-2 -translate-x-1/2 translate-y-1/2 rounded-full',
                   each.color,
                   at === index && 'z-10 outline-2 outline-text-primary outline-solid',
                 )}
@@ -153,16 +153,16 @@ export function InsightScatter({ result, workspace }: { result: ScatterResult; w
           </div>
         </div>
       </div>
-      <div aria-hidden className="flex justify-between pl-16 text-small text-text-tertiary">
+      <div aria-hidden className="flex justify-between pl-4 text-small text-text-tertiary">
         <span>{shortDate(result.from, today)}</span>
         <span>{shortDate(result.to, today)}</span>
       </div>
-      <figcaption className="flex flex-col gap-2 text-small">
+      <figcaption className="flex flex-col gap-0.5 text-small">
         {issue && (
-          <span className="flex min-w-0 flex-wrap items-center gap-x-8 gap-y-2">
+          <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
             <Link
               href={routes.issue(workspace, issue.address)}
-              className="min-w-0 truncate rounded-4 text-text-primary underline underline-offset-2 max-md:min-h-44"
+              className="min-w-0 truncate rounded-4 text-text-primary underline underline-offset-2 max-md:min-h-11"
             >
               {issue.key} {issue.title}
             </Link>

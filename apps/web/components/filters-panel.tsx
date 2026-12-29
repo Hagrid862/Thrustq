@@ -164,7 +164,7 @@ function PanelContent({
   const groupCount = state.filters.groups?.length ?? 0;
   return (
     <>
-      <div className="flex h-36 shrink-0 items-center gap-8 pr-2 pl-8 max-md:h-48">
+      <div className="flex h-9 shrink-0 items-center gap-2 pr-0.5 pl-2 max-md:h-12">
         <h2 className="m-0 min-w-0 flex-1 truncate text-header-title text-text-primary">Filters</h2>
         {state.active && (
           <Button
@@ -180,9 +180,9 @@ function PanelContent({
             Clear filters
           </Button>
         )}
-        {overlay && <IconButton icon={IconX} label="Close filters" onClick={onClose} className="max-md:size-44" />}
+        {overlay && <IconButton icon={IconX} label="Close filters" onClick={onClose} className="max-md:size-11" />}
       </div>
-      <div className="flex shrink-0 items-center gap-8 pr-8 pl-8 pb-4">
+      <div className="flex shrink-0 items-center gap-2 pr-2 pl-2 pb-1">
         <SegmentedControl
           label="Match"
           options={MATCHES}
@@ -192,7 +192,7 @@ function PanelContent({
         />
       </div>
       {/* `relative`: the radios are `sr-only`, absolute, and would stretch the document from outside this box. */}
-      <div className="relative flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto">
+      <div className="relative flex min-h-0 flex-1 flex-col gap-0.25 overflow-y-auto">
         {sections.map(({ field, options }, index) => (
           <FilterSection
             key={field}
@@ -234,7 +234,7 @@ function PanelContent({
         <Button
           variant="text"
           icon={IconFilterPlus}
-          className="shrink-0 justify-start max-md:h-44"
+          className="shrink-0 justify-start max-md:h-11"
           onClick={() => {
             setGroupsUsed(true);
             setGroupsOpen(true);
@@ -245,8 +245,8 @@ function PanelContent({
       </div>
       {groupsUsed && <FilterGroupsDialog state={state} scope={scope} open={groupsOpen} onOpenChange={setGroupsOpen} />}
       {overlay && (
-        <div className="shrink-0 border-border-default border-t p-8">
-          <Button variant="primary" className="w-full max-md:h-44" onClick={onClose}>
+        <div className="shrink-0 border-border-default border-t p-2">
+          <Button variant="primary" className="w-full max-md:h-11" onClick={onClose}>
             {showIssuesLabel(matchCount)}
           </Button>
         </div>
@@ -271,7 +271,7 @@ function PanelCard({ firstHeader, ...props }: Omit<PanelProps, 'open'> & { first
       aria-label="Filters"
       className={cx(
         shellCard,
-        'flex w-240 shrink-0 flex-col overflow-hidden p-4 transition-[translate,opacity] duration-(--motion-sidebar) ease-(--motion-sidebar-easing) starting:translate-x-24 starting:opacity-0',
+        'flex w-60 shrink-0 flex-col overflow-hidden p-1 transition-[translate,opacity] duration-(--motion-sidebar) ease-(--motion-sidebar-easing) starting:translate-x-6 starting:opacity-0',
       )}
     >
       <PanelContent {...props} overlay={false} firstHeader={firstHeader} />
@@ -301,7 +301,7 @@ function PanelOverlay({ open, firstHeader, ...props }: PanelProps & { firstHeade
           initialFocus={firstHeader}
           className={cx(
             levelThree,
-            'fixed top-8 right-8 bottom-8 z-50 flex w-300 flex-col overflow-hidden rounded-12 p-4 max-md:w-320 max-md:max-w-[calc(100%-16px)]',
+            'fixed top-2 right-2 bottom-2 z-50 flex w-75 flex-col overflow-hidden rounded-12 p-1 max-md:w-80 max-md:max-w-[calc(100%-16px)]',
             'transition-[translate,opacity] duration-(--motion-sidebar) ease-(--motion-sidebar-easing)',
             'data-ending-style:translate-x-full data-ending-style:opacity-0 data-starting-style:translate-x-full data-starting-style:opacity-0',
           )}
@@ -376,13 +376,13 @@ export function FiltersLayout({
   find?: boolean;
 }) {
   const column = (
-    <div className="group/find relative flex min-h-0 min-w-0 flex-1 flex-col md:gap-8">
+    <div className="group/find relative flex min-h-0 min-w-0 flex-1 flex-col md:gap-2">
       {children}
       {find && <FindBar />}
     </div>
   );
   return (
-    <div className="flex min-h-0 min-w-0 flex-1 md:gap-8">
+    <div className="flex min-h-0 min-w-0 flex-1 md:gap-2">
       {find ? <FindInViewProvider>{column}</FindInViewProvider> : column}
       {panel}
     </div>

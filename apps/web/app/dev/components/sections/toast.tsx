@@ -13,19 +13,19 @@ export default function ToastSection() {
   return (
     <Specimen title="Toast">
       <Row label="message">
-        <Toast text="Link copied" className="w-360" />
+        <Toast text="Link copied" className="w-90" />
         <Button size="small" onClick={() => toast('Link copied')}>
           Raise
         </Button>
       </Row>
       <Row label="action">
-        <Toast text={created} action={open} className="w-360" />
+        <Toast text={created} action={open} className="w-90" />
         <Button size="small" onClick={() => toast(created, { action: open })}>
           Raise
         </Button>
       </Row>
       <Row label="rollback">
-        <Toast kind="rollback" text={refused} className="w-360" />
+        <Toast kind="rollback" text={refused} className="w-90" />
         <Button size="small" onClick={() => toast(refused, { kind: 'rollback' })}>
           Raise
         </Button>

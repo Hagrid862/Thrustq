@@ -118,7 +118,7 @@ function ItemContent({ item, submenu = false }: { item: MenuItem; submenu?: bool
         />
       )}
       {!item.icon && item.leading !== undefined && (
-        <span aria-hidden className="flex size-16 shrink-0 items-center justify-center">
+        <span aria-hidden className="flex size-4 shrink-0 items-center justify-center">
           {item.leading}
         </span>
       )}
@@ -261,11 +261,7 @@ function Popup({
       aria-label={label}
       onKeyDown={jkToArrows}
       // A long list (labels, people, projects) scrolls inside the space the window leaves.
-      className={cx(
-        overlaySurface,
-        overlayMotion,
-        'flex max-h-(--available-height) w-240 flex-col overflow-y-auto p-4',
-      )}
+      className={cx(overlaySurface, overlayMotion, 'flex max-h-(--available-height) w-60 flex-col overflow-y-auto p-1')}
     >
       {toSections(items).map((section, index) => (
         <MenuGroup key={section.id} section={section} divider={index > 0} />
@@ -286,10 +282,10 @@ function MenuGroup({ section, divider }: { section: MenuSection; divider: boolea
   }
   return (
     <>
-      {divider && <BaseMenu.Separator className="-mx-4 my-4 h-px shrink-0 bg-border-default" />}
+      {divider && <BaseMenu.Separator className="-mx-1 my-1 h-px shrink-0 bg-border-default" />}
       {section.label ? (
         <BaseMenu.Group className="flex flex-col">
-          <BaseMenu.GroupLabel className="flex h-28 items-center px-8 text-small-medium text-text-tertiary">
+          <BaseMenu.GroupLabel className="flex h-7 items-center px-2 text-small-medium text-text-tertiary">
             {section.label}
           </BaseMenu.GroupLabel>
           {rows}
@@ -298,7 +294,7 @@ function MenuGroup({ section, divider }: { section: MenuSection; divider: boolea
         rows
       )}
       {section.footnote && (
-        <div aria-hidden className="px-8 py-4 text-small text-text-tertiary">
+        <div aria-hidden className="px-2 py-1 text-small text-text-tertiary">
           {section.footnote}
         </div>
       )}

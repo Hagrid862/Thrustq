@@ -92,16 +92,16 @@ export function IssuePeek({ issueId, workspace, onClose }: Props) {
       aria-label={`Peek: ${key}`}
       className={cx(
         levelThree,
-        'fixed top-60 right-12 bottom-12 z-40 flex w-480 max-w-[calc(100vw-24px)] flex-col rounded-12',
+        'fixed top-15 right-3 bottom-3 z-40 flex w-120 max-w-[calc(100vw-24px)] flex-col rounded-12',
       )}
     >
-      <div className="flex shrink-0 items-center gap-8 border-border-default border-b py-8 pr-8 pl-16">
+      <div className="flex shrink-0 items-center gap-2 border-border-default border-b py-2 pr-2 pl-4">
         <p className="flex-1 truncate text-small text-text-tertiary">
           {key} in {project.name}
         </p>
         <Link
           href={routes.issue(workspace, hasIssueNumber(issue) ? key : issue.id)}
-          className="flex h-24 items-center gap-4 rounded-4 px-8 text-small-medium text-text-secondary hover:bg-surface-overlay-hover"
+          className="flex h-6 items-center gap-1 rounded-4 px-2 text-small-medium text-text-secondary hover:bg-surface-overlay-hover"
         >
           Open issue
           <IconArrowUpRight aria-hidden size={14} />
@@ -110,18 +110,18 @@ export function IssuePeek({ issueId, workspace, onClose }: Props) {
       </div>
       {/* A scrolling box of plain text needs the keyboard too. */}
       {/* biome-ignore lint/a11y/noNoninteractiveTabindex: see above. */}
-      <div tabIndex={0} data-scroll-keys="" className="min-h-0 flex-1 overflow-y-auto p-16">
+      <div tabIndex={0} data-scroll-keys="" className="min-h-0 flex-1 overflow-y-auto p-4">
         <h2 className="text-section text-text-primary">{issue.title}</h2>
-        <ul aria-label="Properties" className="mt-12 flex flex-wrap items-center gap-12 text-small text-text-secondary">
-          <li className="flex items-center gap-6">
+        <ul aria-label="Properties" className="mt-3 flex flex-wrap items-center gap-3 text-small text-text-secondary">
+          <li className="flex items-center gap-1.5">
             <IssueStatusIcon issue={issue} aria-hidden />
             {status.name}
           </li>
-          <li className="flex items-center gap-6">
+          <li className="flex items-center gap-1.5">
             <PriorityIcon priority={issue.priority} aria-hidden />
             {priorityNames[issue.priority]}
           </li>
-          <li className="flex items-center gap-6">
+          <li className="flex items-center gap-1.5">
             {assignee ? (
               <>
                 <Avatar name={personLabel(assignee)} userId={assignee.id} size={18} aria-hidden />
@@ -137,7 +137,7 @@ export function IssuePeek({ issueId, workspace, onClose }: Props) {
             </li>
           ))}
         </ul>
-        <div className="mt-16">
+        <div className="mt-4">
           {issue.description ? (
             <PeekDescription>{issue.description}</PeekDescription>
           ) : (
@@ -145,7 +145,7 @@ export function IssuePeek({ issueId, workspace, onClose }: Props) {
           )}
         </div>
       </div>
-      <p className="shrink-0 border-border-default border-t px-16 py-8 text-small text-text-tertiary">
+      <p className="shrink-0 border-border-default border-t px-4 py-2 text-small text-text-tertiary">
         {counted(counts.comments, 'comment')}
         {counts.subIssues > 0 && `, ${counted(counts.subIssues, 'sub-issue')}`}
       </p>

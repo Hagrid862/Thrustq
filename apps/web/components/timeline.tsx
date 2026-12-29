@@ -57,13 +57,13 @@ export function Timeline({ workspace, sections }: { workspace: string; sections:
     // biome-ignore lint/a11y/noNoninteractiveTabindex: see above
     <section aria-label="Timeline" tabIndex={0} className="relative overflow-x-auto outline-offset-2">
       <div style={{ minWidth: NAMES + axis.ticks.length * TICK }}>
-        <div aria-hidden className="flex h-28 border-border-default border-b">
+        <div aria-hidden className="flex h-7 border-border-default border-b">
           <div className="sticky left-0 z-10 shrink-0 bg-surface-panel" style={{ width: NAMES }} />
           <div className="relative flex-1">
             {axis.ticks.map((tick) => (
               <span
                 key={tick.day}
-                className="absolute top-4 whitespace-nowrap pl-4 text-small text-text-tertiary"
+                className="absolute top-1 whitespace-nowrap pl-1 text-small text-text-tertiary"
                 style={{ left: `${timelinePosition(tick.day, range)}%` }}
               >
                 {tick.label}
@@ -102,11 +102,11 @@ function Row({ workspace, project, milestones, axis }: TimelineProject & { works
   const color = project.color ? bars[project.color] : 'bg-text-tertiary';
   const single = !project.start_date || !project.target_date;
   return (
-    <li className="flex min-h-48 border-border-default border-b">
-      <div className="sticky left-0 z-10 flex shrink-0 flex-col bg-surface-panel py-6 pr-12" style={{ width: NAMES }}>
+    <li className="flex min-h-12 border-border-default border-b">
+      <div className="sticky left-0 z-10 flex shrink-0 flex-col bg-surface-panel py-1.5 pr-3" style={{ width: NAMES }}>
         <Link
           href={routes.projectOverview(workspace, project.prefix)}
-          className="flex items-center gap-8 rounded-4 text-body text-text-primary outline-offset-2 hover:underline"
+          className="flex items-center gap-2 rounded-4 text-body text-text-primary outline-offset-2 hover:underline"
         >
           <ProjectGlyph project={project} />
           <span className="truncate">{label}</span>
@@ -131,7 +131,7 @@ function Row({ workspace, project, milestones, axis }: TimelineProject & { works
           <span
             data-mark={single ? 'point' : 'bar'}
             title={datesSentence(project)}
-            className={cx('absolute top-1/2 h-8 min-w-8 -translate-y-1/2 rounded-full', color, single && 'w-8')}
+            className={cx('absolute top-1/2 h-2 min-w-2 -translate-y-1/2 rounded-full', color, single && 'w-2')}
             style={{
               left: at(dayNumber(from)),
               // The target day is the last day of the bar, not the first one after it.
@@ -148,7 +148,7 @@ function Row({ workspace, project, milestones, axis }: TimelineProject & { works
                 key={milestone.id}
                 data-mark="milestone"
                 title={`${milestone.name}, ${dayLabel(milestone.target_date)}`}
-                className="absolute top-1/2 size-10 -translate-1/2 rotate-45 border border-text-primary bg-surface-panel"
+                className="absolute top-1/2 size-2.5 -translate-1/2 rotate-45 border border-text-primary bg-surface-panel"
                 style={{ left: at(dayNumber(milestone.target_date) + 0.5) }}
               />
             ),

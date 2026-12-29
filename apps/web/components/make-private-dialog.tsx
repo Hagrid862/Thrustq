@@ -105,7 +105,7 @@ export function MakePrivateDialog({
           className={cx(
             levelThree,
             modalMotion,
-            'fixed top-1/2 left-1/2 z-50 max-h-[calc(100dvh-var(--space-32))] w-400 max-w-[calc(100vw-var(--space-16))] -translate-1/2 overflow-y-auto rounded-12 p-24',
+            'fixed top-1/2 left-1/2 z-50 max-h-[calc(100dvh-var(--space-32))] w-100 max-w-[calc(100vw-var(--space-16))] -translate-1/2 overflow-y-auto rounded-12 p-6',
           )}
         >
           {step === 'pick' ? (
@@ -167,13 +167,13 @@ function PickStep({
   return (
     <>
       <Dialog.Title className="text-section text-text-primary">Make {projectName} private</Dialog.Title>
-      <Dialog.Description className="mt-8 text-reading text-text-secondary">
+      <Dialog.Description className="mt-2 text-reading text-text-secondary">
         Pick who stays. Everyone else in the team loses access. Owners always see every project.
       </Dialog.Description>
-      <fieldset className="mt-16 flex min-w-0 flex-col gap-6">
-        <legend className="mb-6 text-small-medium text-text-secondary">Who stays</legend>
+      <fieldset className="mt-4 flex min-w-0 flex-col gap-1.5">
+        <legend className="mb-1.5 text-small-medium text-text-secondary">Who stays</legend>
         {candidates.length > 0 && (
-          <ul className="flex max-h-240 flex-col gap-8 overflow-y-auto rounded-6 border border-border-default p-8">
+          <ul className="flex max-h-60 flex-col gap-2 overflow-y-auto rounded-6 border border-border-default p-2">
             {candidates.map((user) => (
               <li key={user.id}>
                 <Checkbox
@@ -198,7 +198,7 @@ function PickStep({
                   : `${count} picked. Owners always see the project, so you don't need to pick them.`}
         </p>
       </fieldset>
-      <div className="mt-24 flex items-center justify-end gap-8">
+      <div className="mt-6 flex items-center justify-end gap-2">
         <Button variant="secondary" onClick={onCancel}>
           Cancel
         </Button>
@@ -271,11 +271,11 @@ function ConfirmStep({
   return (
     <>
       <Dialog.Title className="text-section text-text-primary">Make {projectName} private?</Dialog.Title>
-      <Dialog.Description render={<div />} className="mt-8 text-reading text-text-secondary">
+      <Dialog.Description render={<div />} className="mt-2 text-reading text-text-secondary">
         {state.status === 'ready' ? (
           <>
             {accessImpactText(projectName, state.impact.lostAccessUserIds.map(nameOf), state.impact)}
-            <p className="mt-8">Pending invitations to {projectName} will be revoked.</p>
+            <p className="mt-2">Pending invitations to {projectName} will be revoked.</p>
           </>
         ) : state.status === 'failed' ? (
           <>
@@ -288,7 +288,7 @@ function ConfirmStep({
           'Checking who will lose access…'
         )}
       </Dialog.Description>
-      <div className="mt-24 flex items-center justify-end gap-8">
+      <div className="mt-6 flex items-center justify-end gap-2">
         {unavailable && <p className="mr-auto text-small text-text-tertiary">{unavailable}</p>}
         <Button
           ref={backRef}

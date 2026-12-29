@@ -48,12 +48,12 @@ export function CycleDetailsDialog({ cycle, open, onOpenChange }: Props) {
           className={cx(
             levelThree,
             modalMotion,
-            'fixed top-1/2 left-1/2 z-50 w-640 max-w-[calc(100vw-var(--space-16))] -translate-1/2 rounded-12 p-24',
+            'fixed top-1/2 left-1/2 z-50 w-160 max-w-[calc(100vw-var(--space-16))] -translate-1/2 rounded-12 p-6',
             'max-h-[calc(100dvh-var(--space-16))] overflow-y-auto wrap-anywhere',
           )}
         >
           <Details cycle={cycle} unsaved={unsaved} />
-          <div className="mt-24 flex justify-end">
+          <div className="mt-6 flex justify-end">
             <Button onClick={() => onOpenChange(false)}>Close</Button>
           </div>
         </Dialog.Popup>
@@ -64,9 +64,9 @@ export function CycleDetailsDialog({ cycle, open, onOpenChange }: Props) {
 
 function Stat({ label, value, note }: { label: string; value: number; note?: string | null }) {
   return (
-    <div className="flex flex-col gap-2">
+    <div className="flex flex-col gap-0.5">
       <dt className="text-small text-text-tertiary">{label}</dt>
-      <dd className="m-0 flex items-baseline gap-6">
+      <dd className="m-0 flex items-baseline gap-1.5">
         <span className="text-section text-text-primary tabular-nums">{value}</span>
         {note && <span className="text-small text-text-tertiary">{note}</span>}
       </dd>
@@ -97,8 +97,8 @@ function Details({ cycle, unsaved }: { cycle: SyncRow<'cycle'>; unsaved: RefObje
   const completed = stage === 'past' ? (latest?.completed ?? 0) : progress.done;
 
   return (
-    <div className="flex flex-col gap-20">
-      <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-5">
+      <div className="flex flex-col gap-1">
         <Dialog.Title className="text-section text-text-primary">{cycleLabel(cycle)}</Dialog.Title>
         <Dialog.Description className="text-body text-text-secondary">
           {cycleRange(cycle, today)}
@@ -109,7 +109,7 @@ function Details({ cycle, unsaved }: { cycle: SyncRow<'cycle'>; unsaved: RefObje
         <p className="text-body text-text-tertiary">Loading…</p>
       ) : (
         <>
-          <dl className="m-0 flex flex-wrap gap-x-32 gap-y-12">
+          <dl className="m-0 flex flex-wrap gap-x-8 gap-y-3">
             <Stat label="Scope" value={scope} />
             <Stat label="Completed" value={completed} />
             {/* The unfinished issues of a past cycle have moved on, so only what it completed still adds up. */}
@@ -189,8 +189,8 @@ function Description({ cycle, unsaved }: { cycle: SyncRow<'cycle'>; unsaved: Ref
   if (!manages && shown.trim() === '') return null;
 
   return (
-    <section aria-labelledby={headingId} className="flex flex-col gap-8">
-      <div className="flex items-center justify-between gap-12">
+    <section aria-labelledby={headingId} className="flex flex-col gap-2">
+      <div className="flex items-center justify-between gap-3">
         <h3 id={headingId} className="text-body-medium text-text-primary">
           Description
         </h3>
@@ -221,7 +221,7 @@ function Description({ cycle, unsaved }: { cycle: SyncRow<'cycle'>; unsaved: Ref
             onChange={setDraft}
             onSubmit={() => void save()}
           />
-          <div className="flex flex-wrap items-center gap-8">
+          <div className="flex flex-wrap items-center gap-2">
             <Button size="small" aria-disabled={saving || unavailable ? true : undefined} onClick={() => void save()}>
               Save description
             </Button>

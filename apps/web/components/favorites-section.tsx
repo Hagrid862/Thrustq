@@ -86,14 +86,14 @@ export function FavoritesSection({ workspace }: { workspace: string }) {
   ];
 
   return (
-    <section aria-labelledby={heading} className="flex shrink-0 flex-col gap-2">
+    <section aria-labelledby={heading} className="flex shrink-0 flex-col gap-0.5">
       <h2
         id={heading}
-        className="flex h-sidebar-item items-center px-8 text-small-medium text-text-tertiary max-md:h-44"
+        className="flex h-sidebar-item items-center px-2 text-small-medium text-text-tertiary max-md:h-11"
       >
         Favorites
       </h2>
-      <ul ref={list} className="flex flex-col gap-2">
+      <ul ref={list} className="flex flex-col gap-0.5">
         {favorites.map((entry, index) => (
           <li
             key={entry.targetId}
@@ -129,7 +129,7 @@ export function FavoritesSection({ workspace }: { workspace: string }) {
               label={entry.label}
               href={entry.href}
               selected={pathname === entry.href}
-              className={canEdit ? 'pr-32 max-md:pr-44' : undefined}
+              className={canEdit ? 'pr-8 max-md:pr-11' : undefined}
               trailing={
                 entry.detail ? (
                   <span className="max-w-[40%] shrink-0 truncate text-small text-text-tertiary">
@@ -140,7 +140,7 @@ export function FavoritesSection({ workspace }: { workspace: string }) {
               }
             />
             {canEdit && (
-              <span className="absolute top-1/2 right-4 -translate-y-1/2 max-md:right-0 md:opacity-0 md:has-[[data-popup-open]]:opacity-100 md:group-focus-within/row:opacity-100 md:group-hover/row:opacity-100">
+              <span className="absolute top-1/2 right-1 -translate-y-1/2 max-md:right-0 md:opacity-0 md:has-[[data-popup-open]]:opacity-100 md:group-focus-within/row:opacity-100 md:group-hover/row:opacity-100">
                 <DropdownMenu
                   label={`Favorite ${entry.label}`}
                   align="end"
@@ -150,7 +150,7 @@ export function FavoritesSection({ workspace }: { workspace: string }) {
                       icon={IconDots}
                       label={`Options of the favorite ${entry.label}`}
                       size="small"
-                      className="max-md:size-44"
+                      className="max-md:size-11"
                     />
                   }
                 />

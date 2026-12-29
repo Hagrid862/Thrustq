@@ -72,10 +72,10 @@ function Picker({ react }: { react: React }) {
           label="Add reaction"
           open={open}
           onOpenChange={show}
-          className="flex w-200 flex-col gap-8 p-8"
+          className="flex w-50 flex-col gap-2 p-2"
           trigger={trigger}
         >
-          <div className="grid grid-cols-4 gap-4">
+          <div className="grid grid-cols-4 gap-1">
             {COMMON_REACTIONS.map((emoji) => (
               <button
                 key={emoji}
@@ -160,7 +160,7 @@ export function DocumentReactions({ comment, open }: { comment: SyncRow<'documen
 export function OwnDocumentReactions({ document, open }: { document: SyncRow<'document'>; open: boolean }) {
   const react = useDocumentReact({ documentId: document.id });
   const groups = useHeldGroups(document.id, document.reactions);
-  return <ReactionRow open={open} offer className="px-8" groups={groups} react={react} />;
+  return <ReactionRow open={open} offer className="px-2" groups={groups} react={react} />;
 }
 
 /** One button per emoji of `groups`, and the one that adds another. Whoever renders it says what a press sends. */
@@ -177,7 +177,7 @@ export function ReactionRow({
   const writable = useCanEdit() && open;
   if (groups.length === 0 && !(offer && writable)) return null;
   return (
-    <div className={cx('flex flex-wrap items-center gap-4', className)}>
+    <div className={cx('flex flex-wrap items-center gap-1', className)}>
       {groups.map(({ emoji, count, mine, names }) => {
         const who = new Intl.ListFormat('en').format(names);
         return (
@@ -193,7 +193,7 @@ export function ReactionRow({
                 else react.add(emoji);
               }}
               className={cx(
-                'touch-target flex h-24 items-center gap-4 rounded-6 border px-6 text-small tabular-nums',
+                'touch-target flex h-6 items-center gap-1 rounded-6 border px-1.5 text-small tabular-nums',
                 mine
                   ? 'border-accent-focus bg-surface-selected text-text-primary'
                   : 'border-border-default text-text-secondary',
@@ -213,5 +213,5 @@ export function ReactionRow({
 
 /** The reactions on an issue's description, with the button to add one. */
 export function DescriptionReactions({ issueId }: { issueId: string }) {
-  return <Reactions issueId={issueId} commentId={null} open={!useIssueArchived(issueId)} offer className="mb-8" />;
+  return <Reactions issueId={issueId} commentId={null} open={!useIssueArchived(issueId)} offer className="mb-2" />;
 }

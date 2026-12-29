@@ -27,9 +27,9 @@ describe('LabelChip', () => {
       </LabelChip>,
     );
     const chipDot = screen.getByTestId('chip').querySelector('[aria-hidden]');
-    expect(chipDot?.classList.contains('size-6')).toBe(true);
-    expect(chipDot?.classList.contains('size-8')).toBe(false);
+    expect(chipDot?.classList.contains('size-1.5')).toBe(true);
+    expect(chipDot?.classList.contains('size-2')).toBe(false);
     const { container } = render(<LabelDot color="blue" />);
-    expect(container.querySelector('[aria-hidden]')?.classList.contains('size-8')).toBe(true);
+    expect(container.querySelector('[aria-hidden]')?.classList.contains('size-2')).toBe(true);
   });
 });

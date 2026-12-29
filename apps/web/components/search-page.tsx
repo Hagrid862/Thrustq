@@ -85,7 +85,7 @@ function useSearchText(): [string, (text: string) => void, () => void] {
 const DOCUMENT_LIMIT = 10;
 
 const resultLink =
-  'flex min-h-row w-full items-center gap-8 rounded-6 px-12 py-6 text-body text-text-primary -outline-offset-2 hover:bg-surface-hover max-md:min-h-44';
+  'flex min-h-row w-full items-center gap-2 rounded-6 px-3 py-1.5 text-body text-text-primary -outline-offset-2 hover:bg-surface-hover max-md:min-h-11';
 
 function IssueResult({ hit, workspace, onOpen }: { hit: IssueHit; workspace: string; onOpen: () => void }) {
   const { issue, project, key, movedFrom, match, titleRanges } = hit;
@@ -116,7 +116,7 @@ function IssueResult({ hit, workspace, onOpen }: { hit: IssueHit; workspace: str
             </span>
           )}
         </span>
-        <span className="max-w-160 shrink-0 truncate text-small text-text-tertiary max-md:hidden">{project.name}</span>
+        <span className="max-w-40 shrink-0 truncate text-small text-text-tertiary max-md:hidden">{project.name}</span>
       </Link>
     </li>
   );
@@ -155,7 +155,7 @@ function DocumentResult({ hit, workspace, onOpen }: { hit: DocumentHit; workspac
             </span>
           )}
         </span>
-        <span className="max-w-160 shrink-0 truncate text-small text-text-tertiary max-md:hidden">{place}</span>
+        <span className="max-w-40 shrink-0 truncate text-small text-text-tertiary max-md:hidden">{place}</span>
       </Link>
     </li>
   );
@@ -163,8 +163,8 @@ function DocumentResult({ hit, workspace, onOpen }: { hit: DocumentHit; workspac
 
 function Section({ title, action, children }: { title: string; action?: ReactNode; children: ReactNode }) {
   return (
-    <section aria-label={title} className="flex flex-col pt-8">
-      <div className="flex min-h-32 items-center justify-between gap-8 px-12">
+    <section aria-label={title} className="flex flex-col pt-2">
+      <div className="flex min-h-8 items-center justify-between gap-2 px-3">
         <h2 className="m-0 text-small text-text-tertiary">{title}</h2>
         {action}
       </div>
@@ -184,7 +184,7 @@ function RecentSearches({ owner, onChoose, onRemoved }: RecentProps) {
   const recent = useRecentSearches(owner);
   if (recent.length === 0) {
     return (
-      <p className="m-0 px-12 py-12 text-body text-text-tertiary">
+      <p className="m-0 px-3 py-3 text-body text-text-tertiary">
         Search issues and projects by title, ID, description or comment, or filter the issues.
       </p>
     );
@@ -206,7 +206,7 @@ function RecentSearches({ owner, onChoose, onRemoved }: RecentProps) {
       }
     >
       {recent.map((search, at) => (
-        <li key={search} className="flex items-center gap-4">
+        <li key={search} className="flex items-center gap-1">
           <button type="button" data-result className={`${resultLink} text-left`} onClick={() => onChoose(search)}>
             <Icon as={IconClockHour4} className="shrink-0 text-text-tertiary" />
             <span className="min-w-0 flex-1 truncate">{search}</span>
@@ -214,7 +214,7 @@ function RecentSearches({ owner, onChoose, onRemoved }: RecentProps) {
           <IconButton
             icon={IconX}
             label={`Remove “${search}” from recent searches`}
-            className="max-md:size-44"
+            className="max-md:size-11"
             onClick={() => {
               removeRecentSearch(owner, search);
               onRemoved(at);
@@ -327,7 +327,7 @@ export function SearchPage({ workspace }: { workspace: string }) {
       <ShellContent>
         {/* biome-ignore lint/a11y/noStaticElementInteractions: the arrows move focus between the controls inside. */}
         <div onKeyDown={onKeyDown}>
-          <div className="p-8">
+          <div className="p-2">
             <TextInput
               ref={input}
               type="search"
@@ -366,7 +366,7 @@ export function SearchPage({ workspace }: { workspace: string }) {
                     />
                   )
                 ) : nothing ? (
-                  <p className="m-0 px-12 py-12 text-body text-text-secondary">
+                  <p className="m-0 px-3 py-3 text-body text-text-secondary">
                     {text.trim() ? `Nothing found for “${text.trim()}”.` : 'No issues match these filters.'}
                   </p>
                 ) : (
@@ -377,7 +377,7 @@ export function SearchPage({ workspace }: { workspace: string }) {
                           <ProjectResult key={hit.project.id} hit={hit} workspace={workspace} onOpen={remember} />
                         ))}
                         {projectTotal > projects.length && (
-                          <li className="px-12 py-6 text-small text-text-tertiary">
+                          <li className="px-3 py-1.5 text-small text-text-tertiary">
                             {projectTotal - projects.length} more. Type more to narrow the projects.
                           </li>
                         )}
@@ -398,7 +398,7 @@ export function SearchPage({ workspace }: { workspace: string }) {
                       </Section>
                     )}
                     {total > issues.length && (
-                      <div className="px-12 py-8">
+                      <div className="px-3 py-2">
                         <Button
                           variant="secondary"
                           onClick={() => {

@@ -73,7 +73,7 @@ export function LabelsView() {
         title="Labels"
         actions={
           edits && (
-            <div className="flex items-center gap-8">
+            <div className="flex items-center gap-2">
               <Button
                 variant="secondary"
                 size="small"
@@ -100,8 +100,8 @@ export function LabelsView() {
         ) : empty ? (
           <EmptyState kind="labels" />
         ) : (
-          <div className="flex flex-col gap-16 p-8">
-            {!online && <p className="px-8 text-small text-text-tertiary">{needsConnection}</p>}
+          <div className="flex flex-col gap-4 p-2">
+            {!online && <p className="px-2 text-small text-text-tertiary">{needsConnection}</p>}
             <Groups list={list} {...rowProps} />
             {list.ungrouped.length > 0 && (
               <ul aria-label={list.groups.length > 0 ? 'Labels in no group' : 'Labels'} className="flex flex-col">
@@ -157,16 +157,16 @@ type RowProps = {
 function Groups({ list, ...props }: RowProps & { list: LabelList }) {
   return list.groups.map(({ group, labels }) => (
     <section key={group.id} aria-label={`Group ${group.name}`} className="flex flex-col">
-      <div className="flex min-h-44 items-center gap-8 px-8">
+      <div className="flex min-h-11 items-center gap-2 px-2">
         <LabelDot color={group.color} />
         <h2 className="truncate text-body-medium text-text-primary">{group.name}</h2>
         <p className="min-w-0 flex-1 truncate text-small text-text-tertiary">{group.description}</p>
         <RowMenu label={group} {...props} />
       </div>
       {labels.length === 0 ? (
-        <p className="pl-32 text-small text-text-tertiary">No labels in this group.</p>
+        <p className="pl-8 text-small text-text-tertiary">No labels in this group.</p>
       ) : (
-        <ul aria-label={group.name} className="flex flex-col pl-24">
+        <ul aria-label={group.name} className="flex flex-col pl-6">
           {labels.map((label) => (
             <LabelRow key={label.id} label={label} {...props} />
           ))}
@@ -179,7 +179,7 @@ function Groups({ list, ...props }: RowProps & { list: LabelList }) {
 function LabelRow({ label, ...props }: RowProps & { label: SyncRow<'label'> }) {
   const count = props.counts.get(label.id) ?? 0;
   return (
-    <li className="flex min-h-44 items-center gap-8 rounded-6 px-8 hover:bg-surface-hover">
+    <li className="flex min-h-11 items-center gap-2 rounded-6 px-2 hover:bg-surface-hover">
       <LabelDot color={label.color} />
       <span className="max-w-[40%] truncate text-body text-text-primary">{label.name}</span>
       <span className="min-w-0 flex-1 truncate text-small text-text-tertiary">{label.description}</span>
@@ -230,7 +230,7 @@ function RowMenu({ label, manages, edits, unavailable, show }: RowProps & { labe
       label={name}
       align="end"
       items={items}
-      trigger={<IconButton icon={IconDots} label={name} aria-haspopup="menu" className="max-md:size-44" />}
+      trigger={<IconButton icon={IconDots} label={name} aria-haspopup="menu" className="max-md:size-11" />}
     />
   );
 }

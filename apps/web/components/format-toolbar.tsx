@@ -65,7 +65,7 @@ export function FormatToolbar({ onApply, style }: Props) {
       aria-label="Formatting"
       onMouseDown={(event) => event.preventDefault()}
       style={style}
-      className={cx(overlaySurface, 'absolute z-10 flex max-w-full gap-2 overflow-x-auto p-4')}
+      className={cx(overlaySurface, 'absolute z-10 flex max-w-full gap-0.5 overflow-x-auto p-1')}
     >
       {actions.map((action) => (
         <IconButton

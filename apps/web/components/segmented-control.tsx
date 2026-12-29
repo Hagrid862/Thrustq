@@ -45,7 +45,7 @@ export function SegmentedControl<Value extends string>({
     <div
       role="radiogroup"
       aria-label={label}
-      className={cx('inline-flex h-button shrink-0 gap-2 rounded-6 border border-border-default p-2', className)}
+      className={cx('inline-flex h-button shrink-0 gap-0.5 rounded-6 border border-border-default p-0.5', className)}
     >
       {options.map((option) => {
         const checked = option.value === value;
@@ -53,10 +53,10 @@ export function SegmentedControl<Value extends string>({
           <label
             key={option.value}
             className={cx(
-              'touch-target inline-flex select-none items-center justify-center gap-6 rounded-4 text-body-medium transition-colors duration-(--motion-hover-out) ease-(--motion-hover-easing) hover:duration-(--motion-hover-in)',
+              'touch-target inline-flex select-none items-center justify-center gap-1.5 rounded-4 text-body-medium transition-colors duration-(--motion-hover-out) ease-(--motion-hover-easing) hover:duration-(--motion-hover-in)',
               'has-focus-visible:outline-2 has-focus-visible:outline-accent-focus has-focus-visible:-outline-offset-2 has-focus-visible:outline-solid',
               // Icon-only segments touch: the 44 px hit area keeps its height but not its width, or it covers the neighbour.
-              iconOnly ? 'aspect-square before:max-w-full' : 'px-8',
+              iconOnly ? 'aspect-square before:max-w-full' : 'px-2',
               option.disabled
                 ? 'text-text-disabled'
                 : checked

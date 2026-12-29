@@ -199,8 +199,8 @@ function TeamSettingsPage({
           message={renameTeamMessage}
           renamedToast="Team renamed"
         />
-        <section aria-labelledby="team-members-heading" className="flex flex-col gap-8 px-24 pb-24">
-          <div className="flex h-44 items-center justify-between gap-12 border-border-default border-t pt-16">
+        <section aria-labelledby="team-members-heading" className="flex flex-col gap-2 px-6 pb-6">
+          <div className="flex h-11 items-center justify-between gap-3 border-border-default border-t pt-4">
             <h2
               ref={rows.headingRef}
               tabIndex={-1}
@@ -216,9 +216,9 @@ function TeamSettingsPage({
             />
           </div>
           {members.length === 0 ? (
-            <p className="px-12 text-body text-text-tertiary">No one is in this team yet.</p>
+            <p className="px-3 text-body text-text-tertiary">No one is in this team yet.</p>
           ) : (
-            <ul aria-label="Team members" onFocus={rows.onFocus} onBlur={rows.onBlur} className="-mx-12 flex flex-col">
+            <ul aria-label="Team members" onFocus={rows.onFocus} onBlur={rows.onBlur} className="-mx-3 flex flex-col">
               {members.map((person) => (
                 <SettingsMemberRow
                   key={person.user.id}

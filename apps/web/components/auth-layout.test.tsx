@@ -14,7 +14,7 @@ describe('AuthLayout', () => {
     );
     const main = screen.getByRole('main');
     expect(main.textContent).toBe('Sign in');
-    expect(main.firstElementChild?.className).toContain('w-360');
+    expect(main.firstElementChild?.className).toContain('w-90');
     expect(screen.getByRole('contentinfo').textContent).toBe('Footer line');
     // From 1024 px the panel shows and the hero hides; below, the other way round.
     expect(screen.getByText('Panel').parentElement?.className).toMatch(/hidden.*lg:flex/);

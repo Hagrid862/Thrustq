@@ -34,7 +34,7 @@ describe('Toggle', () => {
     render(<Toggle label="Email notifications" defaultChecked />);
     const track = screen.getByRole('switch', { name: 'Email notifications' }).nextElementSibling as HTMLElement;
     expect(track.getAttribute('aria-hidden')).toBe('true');
-    expect(track.classList.contains('peer-checked:after:translate-x-16')).toBe(true);
+    expect(track.classList.contains('peer-checked:after:translate-x-4')).toBe(true);
     expect(track.classList.contains('peer-checked:bg-accent-button')).toBe(true);
     expect(track.classList.contains('peer-focus-visible:outline-offset-2')).toBe(true);
   });

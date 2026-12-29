@@ -49,7 +49,7 @@ export const scrimClass =
  * outline to the hover fill, so it never depends on the tint alone. Disabled is `text/disabled`.
  */
 export const overlayItemClass = cx(
-  'group/item flex h-menu-item max-md:h-44 cursor-default select-none items-center gap-8 rounded-4 px-8 text-body text-text-primary outline-none',
+  'group/item flex h-menu-item max-md:h-11 cursor-default select-none items-center gap-2 rounded-4 px-2 text-body text-text-primary outline-none',
   'not-data-disabled:hover:bg-surface-overlay-hover not-data-disabled:active:bg-surface-overlay-pressed',
   'data-highlighted:bg-surface-overlay-hover data-highlighted:outline-1 data-highlighted:outline-accent-focus data-highlighted:-outline-offset-1 data-highlighted:outline-solid',
   'data-disabled:text-text-disabled',
@@ -65,7 +65,7 @@ export const commandItemClass = overlayItemClass.replace('h-menu-item', 'h-comma
  * Phone web (components.md, "Mobile navigation"): a picker opens as a floating bottom sheet, 8 px from the edges and
  * from the keyboard, `radius/12` on all four corners, level 3, on the scrim. Never edge to edge.
  */
-export const sheetSurface = `fixed inset-x-8 bottom-8 z-50 flex max-h-[calc(100dvh-16px)] flex-col rounded-12 p-4 ${levelThree}`;
+export const sheetSurface = `fixed inset-x-2 bottom-2 z-50 flex max-h-[calc(100dvh-16px)] flex-col rounded-12 p-1 ${levelThree}`;
 
 /** The sheet slides up from the bottom edge in 200 ms; reduced motion fades only (globals.css). */
 export const sheetMotion =

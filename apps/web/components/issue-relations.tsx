@@ -55,7 +55,7 @@ export function IssueRelations({ issue, workspace }: Props) {
   };
 
   return (
-    <section ref={section} aria-labelledby={headingId} className="flex flex-col gap-8">
+    <section ref={section} aria-labelledby={headingId} className="flex flex-col gap-2">
       <h2 id={headingId} className="text-header-title text-text-primary">
         Relations
       </h2>
@@ -63,8 +63,8 @@ export function IssueRelations({ issue, workspace }: Props) {
         const group = entries.filter((entry) => entry.side === side);
         if (group.length === 0) return null;
         return (
-          <div key={side} className="flex flex-col gap-2">
-            <h3 className="px-8 text-small text-text-tertiary">{title}</h3>
+          <div key={side} className="flex flex-col gap-0.5">
+            <h3 className="px-2 text-small text-text-tertiary">{title}</h3>
             <ul className="m-0 flex list-none flex-col p-0">
               {group.map((entry) => (
                 <RelationRow
@@ -101,11 +101,11 @@ function RelationRow({
   const { issue, project, side } = entry;
   const key = issueKey(project.prefix, issue);
   return (
-    <li className="flex items-center gap-4 rounded-6 transition-colors duration-(--motion-hover-out) ease-(--motion-hover-easing) focus-within:bg-surface-hover hover:bg-surface-hover hover:duration-(--motion-hover-in)">
+    <li className="flex items-center gap-1 rounded-6 transition-colors duration-(--motion-hover-out) ease-(--motion-hover-easing) focus-within:bg-surface-hover hover:bg-surface-hover hover:duration-(--motion-hover-in)">
       <Link
         href={routes.issue(workspace, hasIssueNumber(issue) ? key : issue.id)}
         className={cx(
-          'flex h-menu-item min-w-0 flex-1 items-center gap-8 rounded-6 px-8 text-body max-md:h-44',
+          'flex h-menu-item min-w-0 flex-1 items-center gap-2 rounded-6 px-2 text-body max-md:h-11',
           'outline-none -outline-offset-2 focus-visible:outline-2 focus-visible:outline-accent-focus',
         )}
       >
@@ -121,7 +121,7 @@ function RelationRow({
           size="small"
           label={`Remove relation: ${relationSideWords[side]} ${key}`}
           data-remove-relation={entry.relation.id}
-          className="mr-4 shrink-0"
+          className="mr-1 shrink-0"
           onClick={() => onRemove(entry, key)}
         />
       )}

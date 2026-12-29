@@ -51,7 +51,7 @@ function LabelDialog({ onClose, returnFocus, title, children }: DialogProps) {
           className={cx(
             levelThree,
             modalMotion,
-            'fixed top-1/2 left-1/2 z-50 w-400 max-w-[calc(100vw-var(--space-16))] -translate-1/2 rounded-12 p-24',
+            'fixed top-1/2 left-1/2 z-50 w-100 max-w-[calc(100vw-var(--space-16))] -translate-1/2 rounded-12 p-6',
             'max-h-[calc(100dvh-var(--space-16))] overflow-y-auto wrap-anywhere',
           )}
         >
@@ -76,7 +76,7 @@ function Actions({
   onCancel: () => void;
 }) {
   return (
-    <div className="mt-24 flex flex-wrap items-center justify-end gap-8">
+    <div className="mt-6 flex flex-wrap items-center justify-end gap-2">
       {note && <p className="mr-auto text-small text-text-tertiary">{note}</p>}
       <Button variant="secondary" onClick={onCancel}>
         Cancel
@@ -162,7 +162,7 @@ export function LabelFormDialog({
 
   return (
     <LabelDialog title={title} onClose={onClose} returnFocus={returnFocus}>
-      <form noValidate onSubmit={submit} className="mt-16 flex flex-col gap-16">
+      <form noValidate onSubmit={submit} className="mt-4 flex flex-col gap-4">
         <Field label="Name" error={nameError}>
           <TextInput
             autoComplete="off"
@@ -183,7 +183,7 @@ export function LabelFormDialog({
             onChange={(event) => setDescription(event.target.value)}
           />
         </Field>
-        <div className="flex flex-wrap gap-8">
+        <div className="flex flex-wrap gap-2">
           <Picker
             label="Color"
             items={labelColorSchema.options.map((value) => ({
@@ -279,10 +279,10 @@ export function MergeLabelDialog({
 
   return (
     <LabelDialog title={`Merge “${label.name}”`} onClose={onClose} returnFocus={returnFocus}>
-      <Dialog.Description className="mt-8 text-reading text-text-secondary">
+      <Dialog.Description className="mt-2 text-reading text-text-secondary">
         Every issue with “{label.name}” gets the label you choose, and “{label.name}” is deleted. This can’t be undone.
       </Dialog.Description>
-      <form noValidate onSubmit={submit} className="mt-16 flex flex-col gap-16">
+      <form noValidate onSubmit={submit} className="mt-4 flex flex-col gap-4">
         <Picker
           label="Merge into"
           placeholder="Merge into…"

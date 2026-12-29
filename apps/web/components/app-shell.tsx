@@ -33,11 +33,11 @@ type Props = {
 export function AppShell({ sidebar, children, sidebarCollapsed = false, sidebarWidth = null, className }: Props) {
   return (
     <SidebarProvider initialCollapsed={sidebarCollapsed} initialWidth={sidebarWidth}>
-      <div className={cx('flex h-dvh bg-surface-bg md:p-8 lg:pl-0', className)}>
+      <div className={cx('flex h-dvh bg-surface-bg md:p-2 lg:pl-0', className)}>
         <SkipLink href={`#${contentId}`} />
         <SidebarDock>{sidebar}</SidebarDock>
         <SidebarDrawer>{sidebar}</SidebarDrawer>
-        <div className="flex min-w-0 flex-1 flex-col md:gap-8">{children}</div>
+        <div className="flex min-w-0 flex-1 flex-col md:gap-2">{children}</div>
       </div>
     </SidebarProvider>
   );

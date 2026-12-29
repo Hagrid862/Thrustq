@@ -8,7 +8,7 @@ export type FilterChipKind = 'filter' | 'add' | 'overflow';
 
 // 24 px (the filter bar's chips; `chip/label` is the 20 px one), `surface/raised` with a decorative edge; hover fills with `surface/chip-hover` and a stronger edge.
 const chip =
-  'inline-flex h-24 shrink-0 select-none items-center whitespace-nowrap rounded-6 border border-border-default bg-surface-raised text-small-medium transition-colors duration-(--motion-hover-out) ease-(--motion-hover-easing) hover:border-border-strong hover:bg-surface-chip-hover hover:duration-(--motion-hover-in)';
+  'inline-flex h-6 shrink-0 select-none items-center whitespace-nowrap rounded-6 border border-border-default bg-surface-raised text-small-medium transition-colors duration-(--motion-hover-out) ease-(--motion-hover-easing) hover:border-border-strong hover:bg-surface-chip-hover hover:duration-(--motion-hover-in)';
 
 type ButtonProps = Omit<ComponentPropsWithRef<'button'>, 'children' | 'value'>;
 
@@ -51,7 +51,7 @@ export function FilterChip(props: Props) {
         type={type}
         className={cx(
           chip,
-          'touch-target gap-4 border-dashed pr-8 pl-6 text-text-secondary active:bg-surface-selected',
+          'touch-target gap-1 border-dashed pr-2 pl-1.5 text-text-secondary active:bg-surface-selected',
           className,
         )}
         {...rest}
@@ -69,7 +69,7 @@ export function FilterChip(props: Props) {
         type={type}
         // The name starts with the visible text, "+2" (WCAG 2.5.3).
         aria-label={`+${count} more ${count === 1 ? 'filter' : 'filters'}`}
-        className={cx(chip, 'touch-target px-8 text-text-secondary active:bg-surface-selected', className)}
+        className={cx(chip, 'touch-target px-2 text-text-secondary active:bg-surface-selected', className)}
         {...rest}
       >
         +{count}
@@ -92,7 +92,7 @@ export function FilterChip(props: Props) {
       <button
         type={type}
         data-chip-body
-        className="touch-target h-full min-w-0 pr-4 pl-8 focus-visible:outline-none max-md:pr-12"
+        className="touch-target h-full min-w-0 pr-1 pl-2 focus-visible:outline-none max-md:pr-3"
         {...rest}
       >
         {/* The ellipsis is on a box of its own: `overflow` on the button would clip its 44 px hit area. */}
@@ -109,7 +109,7 @@ export function FilterChip(props: Props) {
         type="button"
         aria-label={`Remove ${field} filter`}
         onClick={onRemove}
-        className="relative -my-px inline-flex h-24 w-24 shrink-0 items-center justify-center rounded-r-6 border-border-default border-l text-text-tertiary before:absolute before:-inset-y-px before:-right-1 before:left-0 hover:text-text-primary max-md:before:-inset-14"
+        className="relative -my-px inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-r-6 border-border-default border-l text-text-tertiary before:absolute before:-inset-y-px before:-right-0.25 before:left-0 hover:text-text-primary max-md:before:-inset-3.5"
       >
         <Icon as={IconX} size={14} />
       </button>

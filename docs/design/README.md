@@ -71,7 +71,7 @@ The token values live in one generated file per platform; nobody types hex value
 | `surface/bg` | `--surface-bg` | `bg-surface-bg` (color mapped to `var(--surface-bg)`) | Asset catalog color set `surface/bg`, exposed as `Color.Thrustq.surfaceBg` |
 | `text/secondary` | `--text-secondary` | `text-text-secondary` | `Color.Thrustq.textSecondary` |
 | `accent/600` | `--accent-600` | `bg-accent-600` | `Color.Thrustq.accent600` |
-| `space/8` | `--space-8` (`8px`) | spacing `8` | `Spacing.s8` (CGFloat) |
+| `space/8` | `--space-8` (`8px`) | spacing `2` (a step is 0.25rem, 4 px) | `Spacing.s8` (CGFloat) |
 | `radius/6` | `--radius-6` | `rounded-6` | `Radius.r6` |
 | `size/row` | `--size-row` | `h-row` | `Size.row` |
 | `type/body` | `--type-body-*` (size, line height, weight, tracking) | text utility `text-body` | `Font.Thrustq.body` (SF Pro, same size and weight) |

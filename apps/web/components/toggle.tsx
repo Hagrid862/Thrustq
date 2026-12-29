@@ -46,14 +46,14 @@ export function Toggle({ label, description, className, id, 'aria-describedby': 
           <span
             aria-hidden
             className={cx(
-              'flex h-16 w-32 items-center rounded-full bg-surface-raised p-2 inset-ring inset-ring-border-input transition-colors duration-(--motion-hover-out) ease-(--motion-hover-easing) hover:duration-(--motion-hover-in)',
+              'flex h-4 w-8 items-center rounded-full bg-surface-raised p-0.5 inset-ring inset-ring-border-input transition-colors duration-(--motion-hover-out) ease-(--motion-hover-easing) hover:duration-(--motion-hover-in)',
               'peer-enabled:peer-not-checked:hover:inset-ring-text-tertiary',
               'peer-checked:bg-accent-button peer-checked:inset-ring-accent-button peer-enabled:peer-checked:hover:bg-accent-button-hover peer-enabled:peer-checked:hover:inset-ring-accent-button-hover',
               'peer-disabled:bg-surface-hover peer-disabled:inset-ring-border-default',
               'peer-focus-visible:outline-2 peer-focus-visible:outline-accent-focus peer-focus-visible:outline-offset-2 peer-focus-visible:outline-solid',
               // The knob: a 12 px circle that slides 16 px; the slide becomes instant under reduced motion.
-              'after:size-12 after:rounded-full after:bg-text-tertiary after:transition-[translate] after:duration-(--motion-optimistic) after:ease-(--motion-optimistic-easing)',
-              'peer-checked:after:translate-x-16 peer-checked:after:bg-accent-on-button peer-disabled:after:bg-text-disabled',
+              'after:size-3 after:rounded-full after:bg-text-tertiary after:transition-[translate] after:duration-(--motion-optimistic) after:ease-(--motion-optimistic-easing)',
+              'peer-checked:after:translate-x-4 peer-checked:after:bg-accent-on-button peer-disabled:after:bg-text-disabled',
             )}
           />
         </>

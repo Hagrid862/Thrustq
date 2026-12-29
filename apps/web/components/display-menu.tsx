@@ -52,14 +52,14 @@ function Choice<Value extends string>({
   onChange: (value: Value) => void;
 }) {
   return (
-    <label className="flex items-center justify-between gap-12">
+    <label className="flex items-center justify-between gap-3">
       <span className="text-small text-text-secondary">{label}</span>
       <span className="relative flex">
         <select
           value={value}
           onChange={(event) => onChange(event.target.value as Value)}
           className={cx(
-            'h-button w-160 cursor-pointer appearance-none pr-28 pl-8 text-small',
+            'h-button w-40 cursor-pointer appearance-none pr-7 pl-2 text-small',
             textControlEdge,
             'hover:border-text-tertiary focus-visible:outline-2 focus-visible:outline-accent-focus focus-visible:outline-offset-2 focus-visible:outline-solid',
           )}
@@ -73,7 +73,7 @@ function Choice<Value extends string>({
         <Icon
           as={IconChevronDown}
           size={14}
-          className="pointer-events-none absolute top-1/2 right-8 -translate-y-1/2 text-text-tertiary"
+          className="pointer-events-none absolute top-1/2 right-2 -translate-y-1/2 text-text-tertiary"
         />
       </span>
     </label>
@@ -100,9 +100,9 @@ function Properties({ display, kind, layout }: Props) {
     display.update({ properties });
   };
   return (
-    <fieldset className="m-0 flex flex-col gap-8 border-0 p-0">
-      <legend className="mb-8 p-0 text-small text-text-secondary">Properties</legend>
-      <div className="flex flex-wrap gap-6">
+    <fieldset className="m-0 flex flex-col gap-2 border-0 p-0">
+      <legend className="mb-2 p-0 text-small text-text-secondary">Properties</legend>
+      <div className="flex flex-wrap gap-1.5">
         {DISPLAY_PROPERTIES.filter((property) => property !== 'estimate' || estimates).map((property) => (
           <button
             key={property}
@@ -110,7 +110,7 @@ function Properties({ display, kind, layout }: Props) {
             aria-pressed={visible[property]}
             onClick={() => toggle(property)}
             className={cx(
-              'touch-target h-24 rounded-full border px-8 text-small outline-none',
+              'touch-target h-6 rounded-full border px-2 text-small outline-none',
               'focus-visible:outline-2 focus-visible:outline-accent-focus focus-visible:outline-solid',
               visible[property]
                 ? 'border-border-strong bg-surface-selected text-text-primary'
@@ -134,10 +134,10 @@ function DisplayPanel({ display, kind, layout, onLayoutChange }: Props) {
   const grouping = effectiveGrouping(options.group_by, kind, layout);
   const direction = DIRECTION_NAMES[options.order_by];
   return (
-    <div className="flex flex-col gap-12">
+    <div className="flex flex-col gap-3">
       {/* From 480 px up the header has the switch (`ProjectViews`), and phone web has no board. */}
       {onLayoutChange && !noBoard && (
-        <div className="flex items-center justify-between gap-12 min-[480px]:hidden">
+        <div className="flex items-center justify-between gap-3 min-[480px]:hidden">
           <span aria-hidden className="text-small text-text-secondary">
             Layout
           </span>
@@ -229,13 +229,13 @@ export function DisplayButton({ display, kind, layout, onLayoutChange }: Props) 
       open={open}
       onOpenChange={setOpen}
       align="end"
-      className="w-320 p-12"
+      className="w-80 p-3"
       trigger={
         <Button
           icon={IconAdjustmentsHorizontal}
           shortcut="view.display"
           className={cx(
-            'pr-8! max-md:min-w-44 max-md:justify-center',
+            'pr-2! max-md:min-w-11 max-md:justify-center',
             display.changed && 'border-accent-focus! bg-surface-selected',
           )}
         >

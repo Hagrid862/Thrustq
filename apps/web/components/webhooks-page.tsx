@@ -113,8 +113,8 @@ function Webhooks({ userId }: { userId: string }) {
         }
       />
       <ShellContent>
-        <div className="flex max-w-760 flex-col gap-16 p-24 pt-16">
-          <p className="m-0 max-w-560 text-reading text-text-secondary">
+        <div className="flex max-w-190 flex-col gap-4 p-6 pt-4">
+          <p className="m-0 max-w-140 text-reading text-text-secondary">
             A webhook sends a signed request to an address of yours, or a message to a Slack, Discord or Teams channel,
             when something happens in the workspace, or in one team. It sees what the owner who made it sees.
           </p>
@@ -163,10 +163,10 @@ function WebhookList({
   onRotate: (webhook: Webhook, event: ClickFrom) => void;
 }) {
   const rows = useFocusAfterRemoval(state.status === 'ready' ? state.webhooks.map((webhook) => webhook.id) : null);
-  if (state.status === 'loading') return <p className="m-0 py-8 text-small text-text-tertiary">Loading…</p>;
+  if (state.status === 'loading') return <p className="m-0 py-2 text-small text-text-tertiary">Loading…</p>;
   if (state.status === 'failed') {
     return (
-      <p className="m-0 py-8 text-small text-text-secondary">
+      <p className="m-0 py-2 text-small text-text-secondary">
         Couldn’t load the webhooks.{' '}
         <Button variant="text" size="small" onClick={onRetry}>
           Try again
@@ -176,11 +176,11 @@ function WebhookList({
   }
   if (state.webhooks.length === 0) {
     return (
-      <div className="flex flex-col items-start gap-12 py-8">
-        <p className="m-0 max-w-480 text-reading text-text-secondary">
+      <div className="flex flex-col items-start gap-3 py-2">
+        <p className="m-0 max-w-120 text-reading text-text-secondary">
           No webhooks yet. Create one to have Thrustq call your server when an issue or a comment changes.
         </p>
-        <div className="flex items-center gap-12">
+        <div className="flex items-center gap-3">
           <Button type="button" onClick={onCreate}>
             Create webhook
           </Button>
@@ -328,9 +328,9 @@ function WebhookItem({
   return (
     <li
       data-row={webhook.id}
-      className="flex flex-col gap-8 border-border-default border-b py-12 first:pt-0 last:border-b-0"
+      className="flex flex-col gap-2 border-border-default border-b py-3 first:pt-0 last:border-b-0"
     >
-      <div className="flex min-w-0 flex-col gap-2">
+      <div className="flex min-w-0 flex-col gap-0.5">
         <h2 className="m-0 truncate text-body-medium text-text-primary" title={webhook.url}>
           {webhook.url}
         </h2>
@@ -348,7 +348,7 @@ function WebhookItem({
         </p>
         {webhook.disabledReason && <p className="m-0 text-small text-danger-text">{webhook.disabledReason}</p>}
       </div>
-      <div className="flex flex-wrap items-center gap-8">
+      <div className="flex flex-wrap items-center gap-2">
         <Button
           type="button"
           variant="secondary"

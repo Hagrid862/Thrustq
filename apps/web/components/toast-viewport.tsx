@@ -83,8 +83,8 @@ function ToastItem({
       onKeyDown={onKeyDown}
       // In: 200 ms, out: 150 ms. Transitions, not keyframes, so the fade survives reduced motion.
       className={cx(
-        'pointer-events-auto transition-[opacity,translate] ease-(--motion-toast-easing) starting:translate-y-8 starting:opacity-0',
-        leaving ? 'translate-y-8 opacity-0 duration-(--motion-toast-out)' : 'duration-(--motion-toast-in)',
+        'pointer-events-auto transition-[opacity,translate] ease-(--motion-toast-easing) starting:translate-y-2 starting:opacity-0',
+        leaving ? 'translate-y-2 opacity-0 duration-(--motion-toast-out)' : 'duration-(--motion-toast-in)',
       )}
     >
       <Toast
@@ -162,9 +162,9 @@ export function ToastViewport({ className }: { className?: string }) {
           onBlur={(event) => {
             if (!event.currentTarget.contains(event.relatedTarget)) setFocused(false);
           }}
-          className={cx('fixed right-24 bottom-24 z-50 w-360 max-w-[calc(100vw-var(--space-48))]', className)}
+          className={cx('fixed right-6 bottom-6 z-50 w-90 max-w-[calc(100vw-var(--space-48))]', className)}
         >
-          <ol className="flex flex-col gap-8">
+          <ol className="flex flex-col gap-2">
             {toasts.map((entry) => (
               <ToastItem key={entry.id} entry={entry} paused={hovered || focused} returnTo={returnTo} />
             ))}

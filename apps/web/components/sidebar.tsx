@@ -279,7 +279,7 @@ function CreateTeamButton({ workspace }: { workspace: string }) {
         tooltip={canCreate ? undefined : needsConnection}
         aria-disabled={canCreate ? undefined : true}
         aria-haspopup="dialog"
-        className="max-md:size-44"
+        className="max-md:size-11"
         onClick={() => setOpen(true)}
       />
       <LazyCreateTeamDialog
@@ -345,7 +345,7 @@ function CreateProjectButton({ workspace, team }: { workspace: string; team: Syn
         size="small"
         aria-disabled={canCreate ? undefined : true}
         aria-haspopup="dialog"
-        className="absolute top-1/2 right-28 -translate-y-1/2 max-md:right-44 max-md:size-44"
+        className="absolute top-1/2 right-7 -translate-y-1/2 max-md:right-11 max-md:size-11"
         onClick={() => setOpen(true)}
       />
       <LazyCreateProjectDialog
@@ -390,7 +390,7 @@ function ProjectRow({
         indent
         href={href}
         selected={isAt(pathname, href)}
-        className={manages ? 'pr-32 max-md:pr-44' : undefined}
+        className={manages ? 'pr-8 max-md:pr-11' : undefined}
         trailing={
           isPrivate ? (
             <>
@@ -406,7 +406,7 @@ function ProjectRow({
           href={settingsHref}
           aria-label={`Project settings of ${project.name}`}
           aria-current={pathname === settingsHref ? 'page' : undefined}
-          className="absolute top-0 right-4 grid h-full w-24 place-items-center rounded-6 text-text-tertiary -outline-offset-2 hover:bg-surface-hover hover:text-text-secondary max-md:right-0 max-md:h-44 max-md:w-44 md:opacity-0 md:focus-visible:opacity-100 md:group-focus-within/row:opacity-100 md:group-hover/row:opacity-100 md:aria-[current=page]:opacity-100"
+          className="absolute top-0 right-1 grid h-full w-6 place-items-center rounded-6 text-text-tertiary -outline-offset-2 hover:bg-surface-hover hover:text-text-secondary max-md:right-0 max-md:h-11 max-md:w-11 md:opacity-0 md:focus-visible:opacity-100 md:group-focus-within/row:opacity-100 md:group-hover/row:opacity-100 md:aria-[current=page]:opacity-100"
         >
           <Icon as={IconSettings} />
         </Link>
@@ -498,13 +498,13 @@ function TeamSection({
   const href = routes.team(workspace, team.id);
   const settingsHref = routes.teamSettings(workspace, team.id);
   return (
-    <ul aria-label={sub ? `${team.name}, sub-team` : team.name} className={cx('flex flex-col gap-2', sub && 'pl-12')}>
+    <ul aria-label={sub ? `${team.name}, sub-team` : team.name} className={cx('flex flex-col gap-0.5', sub && 'pl-3')}>
       <li className="relative flex flex-col">
         <SidebarItem
           label={team.name}
           href={href}
           selected={pathname === href}
-          className={manages ? 'pr-56 max-md:pr-88' : undefined}
+          className={manages ? 'pr-14 max-md:pr-22' : undefined}
         />
         {manages && <CreateProjectButton workspace={workspace} team={team} />}
         {manages && (
@@ -513,7 +513,7 @@ function TeamSection({
             href={settingsHref}
             aria-label={`Settings of ${team.name}`}
             aria-current={pathname === settingsHref ? 'page' : undefined}
-            className="absolute top-0 right-4 grid h-full w-24 place-items-center rounded-6 text-text-tertiary -outline-offset-2 hover:bg-surface-hover hover:text-text-secondary max-md:right-0 max-md:h-44 max-md:w-44"
+            className="absolute top-0 right-1 grid h-full w-6 place-items-center rounded-6 text-text-tertiary -outline-offset-2 hover:bg-surface-hover hover:text-text-secondary max-md:right-0 max-md:h-11 max-md:w-11"
           >
             <Icon as={IconSettings} />
           </Link>
@@ -532,7 +532,7 @@ function TeamSection({
         </li>
       ))}
       {projects.length === 0 && (
-        <li className="flex h-sidebar-item items-center pl-24 text-small text-text-tertiary max-md:h-44">
+        <li className="flex h-sidebar-item items-center pl-6 text-small text-text-tertiary max-md:h-11">
           No projects you can see
         </li>
       )}
@@ -550,14 +550,14 @@ function SavedViewsSection({ workspace, userId }: { workspace: string; userId: s
   const views = useSavedViews(userId);
   if (views.length === 0) return null;
   return (
-    <section aria-labelledby={heading} className="flex shrink-0 flex-col gap-2">
+    <section aria-labelledby={heading} className="flex shrink-0 flex-col gap-0.5">
       <h2
         id={heading}
-        className="flex h-sidebar-item items-center px-8 text-small-medium text-text-tertiary max-md:h-44"
+        className="flex h-sidebar-item items-center px-2 text-small-medium text-text-tertiary max-md:h-11"
       >
         Saved views
       </h2>
-      <ul className="flex flex-col gap-2">
+      <ul className="flex flex-col gap-0.5">
         {views.map((view) => {
           const href = routes.view(workspace, view.id);
           return (
@@ -582,14 +582,14 @@ function TeamViewsSection({ workspace, userId }: { workspace: string; userId: st
   const views = useTeamViews(userId);
   if (views.length === 0) return null;
   return (
-    <section aria-labelledby={heading} className="flex shrink-0 flex-col gap-2">
+    <section aria-labelledby={heading} className="flex shrink-0 flex-col gap-0.5">
       <h2
         id={heading}
-        className="flex h-sidebar-item items-center px-8 text-small-medium text-text-tertiary max-md:h-44"
+        className="flex h-sidebar-item items-center px-2 text-small-medium text-text-tertiary max-md:h-11"
       >
         Team views
       </h2>
-      <ul className="flex flex-col gap-2">
+      <ul className="flex flex-col gap-0.5">
         {views.map(({ view, team }) => {
           const href = routes.view(workspace, view.id);
           return (
@@ -653,9 +653,9 @@ export function Sidebar({ workspace, className }: Props) {
     // The bar itself scrolls only in a window too short for its fixed parts (400% zoom).
     <nav
       aria-label="Sidebar"
-      className={cx('relative flex min-w-0 flex-1 flex-col gap-16 overflow-y-auto px-12', className)}
+      className={cx('relative flex min-w-0 flex-1 flex-col gap-4 overflow-y-auto px-3', className)}
     >
-      <div className="flex h-header shrink-0 items-center gap-4">
+      <div className="flex h-header shrink-0 items-center gap-1">
         <WorkspaceMenu workspace={workspace} name={row?.name ?? workspace} logoId={row?.logo_id} role={role} />
         <IconButton
           icon={IconEdit}
@@ -670,7 +670,7 @@ export function Sidebar({ workspace, className }: Props) {
         />
       </div>
 
-      <div className="flex flex-col gap-2">
+      <div className="flex flex-col gap-0.5">
         <SidebarItem
           icon={IconSearch}
           label="Search issues…"
@@ -733,15 +733,18 @@ export function Sidebar({ workspace, className }: Props) {
         The scroll boxes and the bar are `relative`: an `sr-only` text is absolute, and would leave an unpositioned box
         and stretch the whole document.
       */}
-      <div className="relative flex max-h-[max(96px,30%)] shrink-0 flex-col gap-16 overflow-y-auto empty:hidden">
+      <div className="relative flex max-h-[max(96px,30%)] shrink-0 flex-col gap-4 overflow-y-auto empty:hidden">
         {userId && <FavoritesSection workspace={workspace} />}
         {userId && <SavedViewsSection workspace={workspace} userId={userId} />}
         {userId && <TeamViewsSection workspace={workspace} userId={userId} />}
       </div>
 
-      <section aria-labelledby={teamsHeading} className="relative flex min-h-160 flex-1 flex-col gap-2 overflow-y-auto">
-        <div className="flex h-sidebar-item shrink-0 items-center justify-between pr-4 max-md:h-44">
-          <h2 id={teamsHeading} className="px-8 text-small-medium text-text-tertiary">
+      <section
+        aria-labelledby={teamsHeading}
+        className="relative flex min-h-40 flex-1 flex-col gap-0.5 overflow-y-auto"
+      >
+        <div className="flex h-sidebar-item shrink-0 items-center justify-between pr-1 max-md:h-11">
+          <h2 id={teamsHeading} className="px-2 text-small-medium text-text-tertiary">
             Teams
           </h2>
           {manages && <CreateTeamButton workspace={workspace} />}
@@ -760,7 +763,7 @@ export function Sidebar({ workspace, className }: Props) {
         )}
       </section>
 
-      <div className="flex shrink-0 flex-col gap-2">
+      <div className="flex shrink-0 flex-col gap-0.5">
         <SidebarItem
           icon={IconArchive}
           label="Archive"

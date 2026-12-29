@@ -101,10 +101,10 @@ export function MemberRow(props: Props) {
   ];
 
   return (
-    <li data-row={person.user.id} className="flex h-44 items-center gap-12 rounded-6 pr-8 pl-12 hover:bg-surface-hover">
+    <li data-row={person.user.id} className="flex h-11 items-center gap-3 rounded-6 pr-2 pl-3 hover:bg-surface-hover">
       <Avatar name={name} userId={person.user.id} size={18} />
       {/* A phone has no room for both on one line: the address goes under the name. */}
-      <div className="flex min-w-0 flex-1 items-baseline gap-8 max-md:flex-wrap max-md:gap-y-0">
+      <div className="flex min-w-0 flex-1 items-baseline gap-2 max-md:flex-wrap max-md:gap-y-0">
         <span className="min-w-0 truncate text-body text-text-primary">{name}</span>
         {isYou && <span className="shrink-0 text-small text-text-tertiary">(you)</span>}
         {named && (

@@ -60,11 +60,11 @@ export function TeamsPage({ workspace }: { workspace: string }) {
       <ShellHeader title={TITLE} actions={manages ? <NewTeam workspace={workspace} /> : undefined} />
       <ShellContent>
         {rows.length === 0 ? (
-          <p className="p-24 text-body text-text-tertiary">
+          <p className="p-6 text-body text-text-tertiary">
             You're not in a team yet. Ask an owner or admin to add you.
           </p>
         ) : (
-          <ul aria-label={TITLE} className="flex max-w-760 flex-col gap-2 p-16">
+          <ul aria-label={TITLE} className="flex max-w-190 flex-col gap-0.5 p-4">
             {rows.map((row) => (
               <TeamRow
                 key={row.team.id}
@@ -115,9 +115,9 @@ function TeamRow({
   return (
     <li
       aria-label={team.name}
-      className={cx('flex min-h-44 items-center gap-12 rounded-6 pr-8 pl-12 hover:bg-surface-hover', sub && 'ml-24')}
+      className={cx('flex min-h-11 items-center gap-3 rounded-6 pr-2 pl-3 hover:bg-surface-hover', sub && 'ml-6')}
     >
-      <div className="flex min-w-0 flex-1 items-center gap-8">
+      <div className="flex min-w-0 flex-1 items-center gap-2">
         <Link
           href={routes.team(workspace, team.id)}
           className="min-w-0 truncate rounded-4 text-body text-text-primary focus-visible:outline-2 focus-visible:outline-accent-focus focus-visible:outline-solid"
@@ -155,7 +155,7 @@ function TeamRow({
         <Link
           href={routes.teamSettings(workspace, team.id)}
           aria-label={`Settings of ${team.name}`}
-          className="grid size-24 shrink-0 place-items-center rounded-6 text-text-tertiary hover:text-text-secondary focus-visible:outline-2 focus-visible:outline-accent-focus focus-visible:outline-solid max-md:size-44"
+          className="grid size-6 shrink-0 place-items-center rounded-6 text-text-tertiary hover:text-text-secondary focus-visible:outline-2 focus-visible:outline-accent-focus focus-visible:outline-solid max-md:size-11"
         >
           <Icon as={IconSettings} />
         </Link>

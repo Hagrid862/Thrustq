@@ -36,10 +36,10 @@ export function SidebarDock({ children }: Props) {
       data-collapsed={collapsed || undefined}
       // Through the shell's vertical padding, so the peek strip reaches the top and bottom of the window.
       className={cx(
-        'relative -my-8 shrink-0 py-8 max-lg:hidden',
-        '[--sidebar-width:--spacing(220)] xl:[--sidebar-width:var(--size-sidebar)]',
+        'relative -my-2 shrink-0 py-2 max-lg:hidden',
+        '[--sidebar-width:220px] xl:[--sidebar-width:var(--size-sidebar)]',
         !resizing && cx('transition-[width]', sidebarMotion),
-        collapsed ? 'w-8' : 'w-(--sidebar-width)',
+        collapsed ? 'w-2' : 'w-(--sidebar-width)',
       )}
       style={width === null ? undefined : ({ '--sidebar-width': `${width}px` } as CSSProperties)}
       onPointerEnter={collapsed ? () => setPeeking(true) : undefined}
@@ -53,7 +53,7 @@ export function SidebarDock({ children }: Props) {
           'flex w-(--sidebar-width) transition-[translate,opacity]',
           sidebarMotion,
           collapsed
-            ? cx(levelThree, sidebarOnOverlay, 'fixed top-8 bottom-8 left-8 z-40 overflow-hidden rounded-12 pb-8')
+            ? cx(levelThree, sidebarOnOverlay, 'fixed top-2 bottom-2 left-2 z-40 overflow-hidden rounded-12 pb-2')
             : 'h-full',
           hidden && '-translate-x-[calc(100%+var(--space-8))] opacity-0',
         )}

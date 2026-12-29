@@ -677,7 +677,7 @@ export function MarkdownEditor({
   };
 
   return (
-    <div className={cx('flex min-w-0 flex-col gap-8', className)}>
+    <div className={cx('flex min-w-0 flex-col gap-2', className)}>
       {Preview && (
         <SegmentedControl
           label="Editor mode"
@@ -746,7 +746,7 @@ export function MarkdownEditor({
             addFiles(Array.from(event.dataTransfer.files));
           }}
           className={cx(
-            'block max-h-480 min-h-120 w-full resize-none overflow-y-auto px-12 py-8 field-sizing-content',
+            'block max-h-120 min-h-30 w-full resize-none overflow-y-auto px-3 py-2 field-sizing-content',
             'rounded-6 border border-border-input bg-surface-raised text-reading text-text-primary placeholder:text-text-tertiary',
             'transition-colors duration-(--motion-hover-out) ease-(--motion-hover-easing) hover:duration-(--motion-hover-in)',
             'enabled:not-aria-invalid:hover:border-text-tertiary aria-invalid:border-danger-text',
@@ -800,7 +800,7 @@ export function MarkdownEditor({
         <section
           id={previewId}
           aria-label="Preview"
-          className="max-h-480 min-h-120 overflow-y-auto rounded-6 border border-border-default px-12 py-8"
+          className="max-h-120 min-h-30 overflow-y-auto rounded-6 border border-border-default px-3 py-2"
         >
           {value.trim() ? (
             <Preview headingLevel={headingLevel} onToggleTask={editable ? toggleTask : undefined}>

@@ -1,5 +1,6 @@
 'use client';
 
+import { ColorDot } from '@lurtia/lurt';
 import {
   isWorkspaceAdmin,
   labelColorSchema,
@@ -11,7 +12,9 @@ import {
 } from '@thrustq/shared';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
+import { cx } from '../lib/cx';
+import { toLocalInput } from '../lib/inbox/times';
 import { sendInitiativeMutation } from '../lib/initiative/initiative-mutations';
 import {
   type InitiativeListRow,
@@ -31,17 +34,23 @@ import { routes } from '../lib/routes';
 import { useQuery, useRow, useStoreStatus, useWorkspaceRole } from '../lib/store';
 import { useConnectionGuard, useSyncEngine, useSyncIdentity, useSyncStatus } from '../lib/sync/provider';
 import { toast } from '../lib/toast';
+import { Appear, Fold } from './appear';
 import { Button } from './button';
 import { ConfirmDialog } from './confirm-dialog';
+import { DateInput } from './date-input';
+import { DropdownSelect, NONE } from './dropdown-select';
 import { FavoriteButton } from './favorite-button';
 import { Field } from './field';
+import { FoldList } from './fold-list';
 import { HealthBadge } from './health-badge';
+import { Icon } from './icon';
 import { InitiativeProjects } from './initiative-projects';
 import { LazyCreateInitiativeDialog } from './lazy-create-initiative-dialog';
+import { stateArrival } from './list-heading';
 import { OwnerSelect } from './owner-select';
 import { ProjectGlyph, projectIcons } from './project-icon';
-import { DateField, DescriptionSection, useSent } from './property-fields';
-import { Select } from './select';
+import { PropertiesTile } from './properties-tile';
+import { DescriptionSection, useSent } from './property-fields';
 import { ShellContent } from './shell-content';
 import { ShellHeader } from './shell-header';
 import { ShellNotFound } from './shell-not-found';
@@ -142,8 +151,15 @@ function Initiative({
         }
       />
       <ShellContent>
-        <div className="flex w-full max-w-240 flex-col gap-8 px-6 py-6 max-md:px-4">
-          <div className="flex flex-wrap items-center gap-4">
+        {/* As a project's overview: the text on the left, the properties in a tile at the right edge of the card, which
+            stays in view while the page scrolls. Below 1024 px one column, with the tile above the text. */}
+        <div
+          className={cx(
+            'grid grid-cols-[minmax(0,1fr)] content-start gap-y-6 lg:grid-cols-[minmax(0,1fr)_18.75rem] lg:grid-rows-[auto_1fr] lg:gap-x-4',
+            stateArrival,
+          )}
+        >
+          <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2 px-4 pt-4 max-md:px-2">
             {health ? (
               <HealthBadge health={health} />
             ) : (
@@ -151,51 +167,61 @@ function Initiative({
             )}
             <span className="text-small text-text-tertiary">{progressSentence(progress)}</span>
           </div>
-          <Properties initiative={initiative} set={set} />
-          <DescriptionSection
-            stored={initiative.description}
-            readOnly={false}
-            unavailable={unavailable}
-            save={(description) => set({ description })}
-            headingId="initiative-description-heading"
-            placeholder="What is this initiative for?"
+          <Properties
+            initiative={initiative}
+            set={set}
+            // Under 1024 px no wider than the text below it.
+            className="self-start max-lg:max-w-190 lg:sticky lg:top-0 lg:col-start-2 lg:row-span-2 lg:row-start-1"
           />
-          <SubInitiatives workspace={workspace} initiativeId={id} rows={children} />
-          <InitiativeProjects workspace={workspace} initiativeId={id} userId={userId} />
-          {timeline.length > 0 && (
-            <div className="flex flex-col gap-2">
-              <h2 className="text-section text-text-primary">Timeline</h2>
-              <Timeline workspace={workspace} sections={[{ key: id, projects: timeline }]} />
-            </div>
-          )}
-          <Updates
-            headingId="initiative-updates-heading"
-            listLabel="Initiative updates"
-            label="Initiative update"
-            placeholder="How is the initiative going?"
-            updates={updates}
-            unavailable={unavailable}
-            readOnly={false}
-            manages={manages}
-            onPost={(value, body) =>
-              sendInitiativeMutation(engine, 'initiative_update.create', {
-                id: uuid7(),
-                initiative_id: id,
-                health: value,
-                body,
-              })
-            }
-            onEdit={(updateId, value, body) =>
-              sendInitiativeMutation(engine, 'initiative_update.edit', {
-                initiative_update_id: updateId,
-                health: value,
-                body,
-              })
-            }
-            onDelete={(updateId) =>
-              sendInitiativeMutation(engine, 'initiative_update.delete', { initiative_update_id: updateId })
-            }
-          />
+          <div className="flex min-w-0 max-w-190 flex-col gap-8 px-4 pb-6 max-md:px-2">
+            <DescriptionSection
+              stored={initiative.description}
+              readOnly={false}
+              unavailable={unavailable}
+              save={(description) => set({ description })}
+              headingId="initiative-description-heading"
+              placeholder="What is this initiative for?"
+            />
+            <SubInitiatives workspace={workspace} initiativeId={id} rows={children} />
+            <InitiativeProjects workspace={workspace} initiativeId={id} userId={userId} />
+            {/* The gap folds with it, so the column does not jump. */}
+            <Fold outer="-mt-8" className="pt-8">
+              {timeline.length > 0 && (
+                <div className="flex flex-col gap-2">
+                  <h2 className="text-section text-text-primary">Timeline</h2>
+                  <Timeline workspace={workspace} sections={[{ key: id, projects: timeline }]} />
+                </div>
+              )}
+            </Fold>
+            <Updates
+              headingId="initiative-updates-heading"
+              listLabel="Initiative updates"
+              label="Initiative update"
+              placeholder="How is the initiative going?"
+              updates={updates}
+              unavailable={unavailable}
+              readOnly={false}
+              manages={manages}
+              onPost={(value, body) =>
+                sendInitiativeMutation(engine, 'initiative_update.create', {
+                  id: uuid7(),
+                  initiative_id: id,
+                  health: value,
+                  body,
+                })
+              }
+              onEdit={(updateId, value, body) =>
+                sendInitiativeMutation(engine, 'initiative_update.edit', {
+                  initiative_update_id: updateId,
+                  health: value,
+                  body,
+                })
+              }
+              onDelete={(updateId) =>
+                sendInitiativeMutation(engine, 'initiative_update.delete', { initiative_update_id: updateId })
+              }
+            />
+          </div>
         </div>
       </ShellContent>
     </>
@@ -222,7 +248,10 @@ function FollowInitiative({ initiativeId, userId }: { initiativeId: string; user
       title={unavailable ?? undefined}
       onClick={toggle}
     >
-      {subscribed ? 'Unsubscribe' : 'Subscribe'}
+      {/* The new word fades in. */}
+      <span key={String(subscribed)} className={stateArrival}>
+        {subscribed ? 'Unsubscribe' : 'Subscribe'}
+      </span>
     </Button>
   );
 }
@@ -260,31 +289,34 @@ function SubInitiatives({
           </Button>
         )}
       </div>
-      {rows.length === 0 ? (
-        <p className="text-small text-text-tertiary">None yet.</p>
-      ) : (
-        <ul className="m-0 flex list-none flex-col p-0">
-          {rows.map((row) => (
-            <li
-              key={row.initiative.id}
-              className="flex items-center gap-3 border-border-default border-b py-1.5 text-body"
-            >
+      <Appear>
+        {rows.length === 0 && (
+          <div className="motion-fold">
+            <p className="text-small text-text-tertiary">None yet.</p>
+          </div>
+        )}
+      </Appear>
+      {/* Out to the edge of the column, so the text of a row lines up with the heading and its hover fill has room. */}
+      <FoldList className="-mx-2 my-0 list-none p-0" items={rows} keyOf={(row) => row.initiative.id}>
+        {(row) => (
+          <div className="flex min-h-menu-item flex-wrap items-center gap-x-3 gap-y-1 rounded-lg px-2 py-1 text-body motion-state hover:bg-surface-hover max-md:min-h-11">
+            <span className="flex min-w-0 flex-1 basis-40 items-center gap-2">
               <ProjectGlyph project={row.initiative} />
               <Link
                 href={routes.initiative(workspace, row.initiative.id)}
-                className="min-w-0 flex-1 truncate rounded-xs text-text-primary outline-offset-2 hover:underline"
+                className="min-w-0 truncate rounded-xs text-text-primary outline-offset-2 hover:underline"
               >
                 {row.initiative.name}
               </Link>
-              <span className="text-small text-text-secondary max-md:hidden">
-                {initiativeStatusNames[row.initiative.status]}
-              </span>
-              {row.health && <HealthBadge health={row.health} />}
-              <span className="text-small text-text-tertiary tabular-nums">{progressSentence(row)}</span>
-            </li>
-          ))}
-        </ul>
-      )}
+            </span>
+            <span className="text-small text-text-secondary max-md:hidden">
+              {initiativeStatusNames[row.initiative.status]}
+            </span>
+            {row.health && <HealthBadge health={row.health} />}
+            <span className="text-small text-text-tertiary tabular-nums">{progressSentence(row)}</span>
+          </div>
+        )}
+      </FoldList>
       <LazyCreateInitiativeDialog
         open={creating}
         onOpenChange={setCreating}
@@ -338,9 +370,11 @@ function DeleteInitiative({
 function Properties({
   initiative,
   set,
+  className,
 }: {
   initiative: SyncRow<'initiative'>;
   set: (change: Change) => Promise<boolean>;
+  className: string;
 }) {
   const { unavailable } = useConnectionGuard();
   const disabled = Boolean(unavailable);
@@ -352,75 +386,96 @@ function Properties({
   const parents = useQuery(`initiative-parents:${initiative.id}`, (query) => selectParentChoices(query, initiative.id));
 
   return (
-    <section aria-labelledby="initiative-properties-heading" className="flex flex-col gap-2">
-      <h2 id="initiative-properties-heading" className="text-section text-text-primary">
-        Properties
-      </h2>
-      {unavailable && <p className="text-small text-text-tertiary">{unavailable}</p>}
-      <div className="grid grid-cols-2 gap-3 max-md:grid-cols-1">
-        <NameField value={initiative.name} disabled={disabled} save={(name) => set({ name })} />
-        <Field label="Status">
-          <Select
-            value={status}
-            disabled={disabled}
-            onChange={(event) => setStatus(event.target.value as typeof status)}
-          >
-            {INITIATIVE_STATUSES.map((value) => (
-              <option key={value} value={value}>
-                {initiativeStatusNames[value]}
-              </option>
-            ))}
-          </Select>
-        </Field>
-        <Field label="Owner">
-          <OwnerSelect value={ownerId} disabled={disabled} onChange={setOwner} />
-        </Field>
-        <DateField
-          label="Target date"
-          value={initiative.target_date}
+    <PropertiesTile headingId="initiative-properties-heading" note={unavailable} className={className}>
+      <NameField value={initiative.name} disabled={disabled} save={(name) => set({ name })} />
+      <Field label="Status">
+        <DropdownSelect
+          value={status}
           disabled={disabled}
-          save={(value) => set({ target_date: value })}
+          onValueChange={(value) => setStatus(value as typeof status)}
+          options={INITIATIVE_STATUSES.map((value) => ({ value, label: initiativeStatusNames[value] }))}
         />
-        <Field label="Part of">
-          <Select
-            value={parentId ?? ''}
-            disabled={disabled}
-            onChange={(event) => setParent(event.target.value || null)}
-          >
-            <option value="">No parent initiative</option>
-            {parents.map((row) => (
-              <option key={row.id} value={row.id}>
-                {row.name}
-              </option>
-            ))}
-          </Select>
-        </Field>
-        <Field label="Icon">
-          <Select value={icon ?? ''} disabled={disabled} onChange={(event) => setIcon(event.target.value || null)}>
-            <option value="">Default</option>
-            {projectIconSchema.options.map((value) => (
-              <option key={value} value={value}>
-                {projectIcons[value].name}
-              </option>
-            ))}
-          </Select>
-        </Field>
-        <Field label="Color">
-          <Select
-            value={color ?? ''}
-            disabled={disabled}
-            onChange={(event) => setColor((event.target.value || null) as typeof color)}
-          >
-            <option value="">Default</option>
-            {labelColorSchema.options.map((value) => (
-              <option key={value} value={value}>
-                {`${value.charAt(0).toUpperCase()}${value.slice(1)}`}
-              </option>
-            ))}
-          </Select>
-        </Field>
-      </div>
-    </section>
+      </Field>
+      <Field label="Owner">
+        <OwnerSelect value={ownerId} disabled={disabled} onChange={setOwner} />
+      </Field>
+      <TargetDate value={initiative.target_date} disabled={disabled} save={(value) => set({ target_date: value })} />
+      <Field label="Part of">
+        <DropdownSelect
+          value={parentId ?? NONE}
+          disabled={disabled}
+          onValueChange={(value) => setParent(value === NONE ? null : value)}
+          options={[
+            { value: NONE, label: 'No parent initiative' },
+            ...parents.map((row) => ({ value: row.id, label: row.name })),
+          ]}
+        />
+      </Field>
+      <Field label="Icon">
+        <DropdownSelect
+          value={icon ?? NONE}
+          disabled={disabled}
+          onValueChange={(value) => setIcon(value === NONE ? null : value)}
+          options={[
+            { value: NONE, label: 'Default' },
+            ...projectIconSchema.options.map((value) => ({
+              value,
+              label: projectIcons[value].name,
+              leading: <Icon as={projectIcons[value].icon} />,
+            })),
+          ]}
+        />
+      </Field>
+      <Field label="Color">
+        <DropdownSelect
+          value={color ?? NONE}
+          disabled={disabled}
+          onValueChange={(value) => setColor(value === NONE ? null : (value as typeof color))}
+          options={[
+            { value: NONE, label: 'Default' },
+            ...labelColorSchema.options.map((value) => ({
+              value,
+              label: `${value.charAt(0).toUpperCase()}${value.slice(1)}`,
+              leading: <ColorDot color={`var(--label-${value})`} />,
+            })),
+          ]}
+        />
+      </Field>
+    </PropertiesTile>
+  );
+}
+
+/**
+ * The target date, typed or picked from a calendar. It is sent when it is picked, or when what was typed is left or
+ * confirmed: half a date is never saved, and text that is no date stays in the field, which says so.
+ */
+function TargetDate({
+  value,
+  disabled,
+  save,
+}: {
+  value: string | null;
+  disabled: boolean;
+  save: (value: string | null) => Promise<boolean>;
+}) {
+  const [sent, send] = useSent(value, save);
+  const input = useRef<HTMLInputElement>(null);
+  const [year, month, day] = (sent ?? '').split('-').map(Number);
+  return (
+    <Field label="Target date">
+      <DateInput
+        ref={input}
+        disabled={disabled}
+        value={year && month && day ? new Date(year, month - 1, day) : null}
+        onValueChange={(date) => {
+          // `null` comes for an emptied field, and also for text that is no date: that one clears nothing.
+          if (!date) {
+            if (!input.current?.value.trim()) send(null);
+          } else if (date.getFullYear() < 1000) toast('Enter a full year for the target date.');
+          else send(toLocalInput(date).slice(0, 10));
+        }}
+      />
+    </Field>
   );
 }
 

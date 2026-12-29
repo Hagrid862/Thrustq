@@ -15,6 +15,7 @@ import { personLabel, useUser } from '../lib/store';
 import { useSyncIdentity } from '../lib/sync/provider';
 import { toast } from '../lib/toast';
 import { foldAway, useArrivals, useFadeBack } from '../lib/writing-motion';
+import { Appear } from './appear';
 import { Avatar } from './avatar';
 import { Button } from './button';
 import { ConfirmDialog } from './confirm-dialog';
@@ -78,9 +79,14 @@ export function Updates({
         Updates
       </h2>
       {!readOnly && <NewUpdate {...field} onPost={onPost} />}
-      {updates.length === 0 ? (
-        <p className="text-body text-text-tertiary">No updates yet.</p>
-      ) : (
+      <Appear>
+        {updates.length === 0 && (
+          <div className="motion-fold">
+            <p className="text-body text-text-tertiary">No updates yet.</p>
+          </div>
+        )}
+      </Appear>
+      {updates.length > 0 && (
         <ul aria-label={listLabel} className="flex flex-col gap-3">
           {updates.map((update) => (
             <UpdateEntry

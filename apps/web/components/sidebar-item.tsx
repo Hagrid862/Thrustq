@@ -116,6 +116,8 @@ export function SidebarItem({
     actionVisibility: 'hover' as const,
     'aria-keyshortcuts': keyShortcuts,
     children: label,
+    // Lurt cuts a long label off; here it ends in an ellipsis.
+    className: cx('**:text-ellipsis', className),
   };
 
   // The current page's row in sight: the rows scroll on their own. For a moment, as rows that just came are still opening.
@@ -147,7 +149,7 @@ export function SidebarItem({
         render={<Link href={href} />}
         value={filled ? currentItem : `${href}#${label}`}
         {...(selected && { 'aria-current': 'page' as const })}
-        className={cx(selected && !filled && 'text-accent', className)}
+        className={cx(shared.className, selected && !filled && 'text-accent')}
       />
     );
   }
@@ -159,7 +161,6 @@ export function SidebarItem({
       value={`action:${label}`}
       unavailable={unavailable}
       onClick={onClick}
-      className={className}
     />
   );
 }

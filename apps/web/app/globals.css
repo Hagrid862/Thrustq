@@ -14,6 +14,16 @@
   --font-weight-semibold: 600;
   --animate-shimmer: shimmer var(--motion-skeleton) var(--motion-skeleton-easing) infinite;
 
+  --animate-appear: appear var(--lurt-duration-base) var(--lurt-ease-emphasized) backwards;
+
+  /* What joins a row that is already there: the chips of "Add details", a picked relation. */
+  @keyframes appear {
+    from {
+      opacity: 0;
+      scale: 0.92;
+    }
+  }
+
   /* The skeleton highlight, from just left of a bar to just right of it. */
   @keyframes shimmer {
     to {

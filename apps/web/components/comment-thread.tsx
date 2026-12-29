@@ -141,9 +141,10 @@ export const CommentThread = memo(function CommentThread({ id, issueId, document
         )}
       </Appear>
       {/* There from the start, so that a thread shown for the first time opens by its height too. */}
-      <Collapsible open={!folded}>
-        {/* Kept in the page while folded; its height eases, and nothing is clipped at rest. */}
-        <CollapsiblePanel keepMounted className="flex flex-col gap-1 wrap-normal">
+      <Collapsible open={!folded} onOpenChange={setExpanded}>
+        {/* Once drawn it stays in the page, also folded: the browser's page search finds and opens it, and its rows keep
+            their size. With none, the reactions would grow after the panel, which would end with a jump. */}
+        <CollapsiblePanel hiddenUntilFound className="flex flex-col gap-1 wrap-normal">
           {drawn.current && (
             <>
               {root ? (

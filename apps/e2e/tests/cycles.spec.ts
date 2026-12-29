@@ -50,6 +50,9 @@ test('an owner turns cycles on, a member sees no settings, and the issue joins a
   });
   await expect(list.getByRole('listitem').first()).toContainText('Cycle 1');
   await expect(list.getByRole('listitem').first()).toContainText('Current');
+  // Axe misses the accent pill behind a segment that is scrolled off the top, and reads its label on the grey: scan with
+  // the control on the screen.
+  await ada.getByRole('radiogroup', { name: 'Team access' }).scrollIntoViewIfNeeded();
   await expectNoSeriousAxeViolations(ada, 'Team settings: cycles');
 
   // Rename the running cycle; the name is the cycle's everywhere.

@@ -16,7 +16,7 @@ const STOPPED = 'Sync stopped. Reload the page.';
 const STOPPED_FIELD = 'Sync stopped. Reload the page to continue.';
 const headerLine = (page: Page) => page.getByRole('banner').locator('[data-sync-state]');
 /** The line of a stopped sync under the header, where the sidebar is out of sight. */
-const noticeLine = (page: Page) => page.locator('div:has(> main) > [data-sync-state]');
+const noticeLine = (page: Page) => page.locator('div:has(> main) > div > [data-sync-state]');
 const sidebarLine = (page: Page) =>
   page.getByRole('navigation', { name: 'Sidebar' }).locator('[data-sync-state]').getByText(OFFLINE);
 

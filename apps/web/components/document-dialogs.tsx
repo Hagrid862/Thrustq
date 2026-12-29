@@ -13,7 +13,7 @@ import {
   documentDepth,
   type SyncRow,
 } from '@thrustq/shared';
-import { type ReactNode, useCallback, useEffect, useState } from 'react';
+import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import { announce } from '../lib/announce';
 import { cx } from '../lib/cx';
 import { fetchDocumentTrash, fetchVersion, fetchVersions, type Loaded } from '../lib/document/api';
@@ -34,7 +34,7 @@ import { toast } from '../lib/toast';
 import { foldAway } from '../lib/writing-motion';
 import { Appear } from './appear';
 import { Button } from './button';
-import { Delayed } from './delayed';
+import { Delayed, useDelay } from './delayed';
 import { Field } from './field';
 import { MentionMarkdown } from './mention-markdown';
 import { modalSurface, scrimClass } from './overlay';
@@ -116,11 +116,13 @@ function useWaitingText(result: Loaded<unknown> | null) {
   return !result.ok && result.offline ? needsConnection : 'Couldn’t load. Close this and try again.';
 }
 
+/** Its line, in the room it opens. A quick read never shows it, so the frame opens once, to what was read. */
 function Waiting({ result }: { result: Loaded<unknown> | null }) {
   const text = useWaitingText(result);
+  const slow = useDelay();
   return (
     <Appear>
-      {!result?.ok && (
+      {!result?.ok && (result !== null || slow) && (
         <div className={arrives}>
           <p role="status" className="m-0 text-body text-text-secondary">
             {text}
@@ -343,12 +345,16 @@ function VersionRow({
         <span className="flex shrink-0 items-center gap-2 text-small text-text-tertiary">
           {loading && (
             <Delayed>
-              <span role="status">Loading…</span>
+              <span aria-hidden>Loading…</span>
             </Delayed>
           )}
           {author}
         </span>
       </button>
+      {/* What is inside a button is only its name, so it is said from outside. */}
+      <span role="status" className="sr-only">
+        {loading && <Delayed>Loading…</Delayed>}
+      </span>
       <Appear>
         {/* It folds open once there is something to show. */}
         {open && !loading && (
@@ -395,10 +401,17 @@ export function DocumentTrashDialog({ onClose }: { onClose: () => void }) {
   const { open, close } = useDialogExit();
   const items = trash?.ok ? trash.data.items.filter((item) => !restored.has(item.id)) : [];
 
+  /** The ones being restored, until their row has folded away: a second press on one sends nothing. */
+  const leaving = useRef(new Set<string>());
   const restore = async (id: string, title: string, row: HTMLElement | null) => {
+    if (leaving.current.has(id)) return;
+    leaving.current.add(id);
     const handle = await mutate('document.restore', { document_id: id });
     const outcome = await handle?.settled;
-    if (outcome?.status !== 'applied') return;
+    if (outcome?.status !== 'applied') {
+      leaving.current.delete(id);
+      return;
+    }
     announce(`${title} restored`);
     toast(`“${title}” restored.`);
     await foldAway(row);
@@ -426,7 +439,7 @@ export function DocumentTrashDialog({ onClose }: { onClose: () => void }) {
                 <li key={item.id} className="flex min-h-11 items-center gap-2 py-0.5">
                   <div className="flex min-w-0 flex-1 flex-col">
                     <span className="truncate text-body text-text-primary">{item.title}</span>
-                    <span className="truncate text-small text-text-tertiary">
+                    <span className="wrap-anywhere text-small text-text-tertiary">
                       {`Deleted by ${nameOf(users, item.deletedById)}, ${fullDate(item.deletedAt)}`}
                       {item.children > 0 && ` · with ${item.children} under it`}
                     </span>

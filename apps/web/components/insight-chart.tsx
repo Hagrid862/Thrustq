@@ -1,201 +1,171 @@
 'use client';
 
-import { useCallback, useState } from 'react';
+import {
+  BarChart,
+  type BarChartProps,
+  type ChartDatum,
+  Collapsible,
+  CollapsiblePanel,
+  CollapsibleTrigger,
+  NativeTable,
+  NativeTableBody,
+  NativeTableHead,
+  Presence,
+} from '@lurtia/lurt';
+import { useCallback, useId, useMemo, useState } from 'react';
 import { cx } from '../lib/cx';
 import { recordsBehind } from '../lib/insights/compute';
 import {
-  type BarPart,
   type BarsResult,
-  type Cell,
+  cssColor,
   formatValue,
   type InsightResult,
-  PLAIN_COLOR,
   partsOf,
   type Series,
+  type Unit,
 } from '../lib/insights/select';
+import { useEverPresent } from '../lib/use-ever-present';
+import { useKeptDialog } from '../lib/use-kept-dialog';
+import { usePhone } from '../lib/use-phone';
+import { Appear } from './appear';
 import { CycleChart } from './cycle-chart';
+import { ChartPlaceholder, insightPanel } from './insight-tile';
 import { LazyInsightIssuesDialog, LazyInsightScatter } from './lazy-insight-parts';
+import { stateArrival } from './list-heading';
 
 /** The part of a chart whose issues are asked for: a bar, one of its segments, or (neither) all of it. */
 type Behind = { slice: string | null; segments: readonly string[] | null; heading: string };
 type Show = (behind: Behind) => void;
 
-/** A figure or a name that opens the issues behind it. */
-const openable = 'cursor-pointer rounded-xs underline-offset-2 hover:underline';
-
-/** At least a sliver for a value above zero, so a small group still shows. */
-const share = (value: number, top: number) => (value > 0 ? `${Math.max(1, (value / top) * 100)}%` : '0%');
-
-function Legend({ series }: { series: readonly Series[] }) {
-  if (series.length === 0) return null;
-  return (
-    <ul aria-label="Legend" className="m-0 flex list-none flex-wrap gap-x-4 gap-y-1 p-0 text-small text-text-secondary">
-      {series.map((each) => (
-        <li key={each.key} className="flex items-center gap-1.5">
-          <span aria-hidden className={cx('size-2 shrink-0 rounded-full', each.color)} />
-          {each.name}
-        </li>
-      ))}
-    </ul>
-  );
-}
-
-type BarProps = {
-  name: string;
-  parts: readonly BarPart[];
-  top: number;
-  value: string;
-  /** Opens the issues of the whole bar, or of one of its pieces. */
-  onShow: (piece?: BarPart) => void;
-};
-
-function Bar({ name, parts, top, value, onShow }: BarProps) {
-  return (
-    <>
-      <span className="w-40 shrink-0 truncate text-text-secondary max-md:w-24" title={name}>
-        <button
-          type="button"
-          aria-label={`Show the issues of ${name}`}
-          className={cx(openable, 'max-w-full truncate max-md:min-h-11')}
-          onClick={() => onShow()}
-        >
-          {name}
-        </button>
-      </span>
-      {/* The pointer's way to one piece; the keyboard has the name above and the cells of "Show numbers". */}
-      <span aria-hidden className="flex h-3 min-w-0 flex-1 gap-0.5">
-        {parts.map((part) => (
-          // biome-ignore lint/a11y/noStaticElementInteractions: hidden from assistive technology, see above
-          // biome-ignore lint/a11y/useKeyWithClickEvents: the same
-          <span
-            key={part.key}
-            data-part={part.key}
-            className={cx('h-full min-w-0 cursor-pointer last:rounded-r-xs', part.color)}
-            style={{ width: share(part.size, top) }}
-            title={`${name}, ${part.name}: ${part.value}`}
-            onClick={() => onShow(part)}
-          />
-        ))}
-      </span>
-      <span className="w-16 shrink-0 text-right text-text-primary tabular-nums">{value}</span>
-    </>
-  );
-}
+/** A figure that opens the issues behind it. */
+const openable = 'touch-target cursor-pointer rounded-xs underline-offset-2 motion-state hover:underline';
 
 /**
- * Horizontal bars, one per slice. Counts and points stack their segments; a median can't be stacked, so for days each
- * segment is a bar of its own under its slice.
+ * Lurt writes a value from the number that sets its length. A bar segmented by label shares its length among more pieces
+ * than it has issues, so each length is kept apart from the others (by a hair) and written as what it counts.
  */
-function Bars({ result, onShow }: { result: BarsResult; onShow: Show }) {
-  const { rows, series, unit } = result;
-  const grouped = unit === 'days' && rows.some((row) => row.cells.length > 0);
-  const top = Math.max(
-    Number.MIN_VALUE,
-    ...rows.map((row) => (grouped ? Math.max(row.value, ...row.cells.map((cell) => cell.value)) : row.value)),
-  );
-  const plain = (key: string, name: string, value: number, color = PLAIN_COLOR): BarPart[] => [
-    { key, name, color, value, size: value, keys: null },
-  ];
-
-  return (
-    <ul aria-label="Bars" className="m-0 flex list-none flex-col gap-1.5 p-0 text-small">
-      {rows.map((row) => (
-        <li key={row.key} className="flex flex-col gap-1">
-          <div className={cx('flex min-h-5 items-center gap-3', grouped && 'pt-2 text-small-medium')}>
-            <Bar
-              name={row.name}
-              parts={grouped ? plain('all', row.name, row.value) : partsOf(row, series)}
-              top={top}
-              value={formatValue(row.value, unit)}
-              onShow={(piece) =>
-                onShow({
-                  slice: row.key,
-                  segments: piece?.keys ?? null,
-                  heading: piece?.keys ? `${row.name} · ${piece.name}` : row.name,
-                })
-              }
-            />
-          </div>
-          {grouped && (
-            <ul aria-label={row.name} className="m-0 flex list-none flex-col gap-1 p-0 pl-3">
-              {row.cells.map((cell: Cell) => (
-                <li key={cell.key} className="flex min-h-5 items-center gap-3">
-                  <Bar
-                    name={cell.name}
-                    parts={plain(cell.key, cell.name, cell.value, 'bg-label-purple')}
-                    top={top}
-                    value={formatValue(cell.value, unit)}
-                    onShow={() =>
-                      onShow({ slice: row.key, segments: [cell.key], heading: `${row.name} · ${cell.name}` })
-                    }
-                  />
-                </li>
-              ))}
-            </ul>
-          )}
-        </li>
-      ))}
-    </ul>
-  );
+function lengths() {
+  const written = new Map<number, string>();
+  return {
+    of(size: number, text: string): number {
+      let length = size;
+      while (written.has(length) && written.get(length) !== text) length *= 1 + Number.EPSILON;
+      written.set(length, text);
+      return length;
+    },
+    write: (length: number): string => written.get(length) ?? String(length),
+  };
 }
 
-/** Throughput: one column per week or month, the segments stacked. */
-function Columns({ result, onShow }: { result: BarsResult; onShow: Show }) {
+/** A segment's key among a chart's series and data: none of them is empty, as "No label" would be. */
+const seriesKey = (key: string) => `s:${key}`;
+
+type Opens = { whole: Behind; parts: ReadonlyMap<string, Behind> };
+
+/**
+ * The bars of a result as Lurt draws them, and what each opens. Counts and points stack their segments; a median can't
+ * be stacked, so for days each segment is a bar of its own under its slice.
+ */
+export function barsOf(result: BarsResult) {
   const { rows, series, unit } = result;
-  const top = Math.max(1, ...rows.map((row) => row.value));
-  const ticks = [...new Set([0, Math.floor((rows.length - 1) / 2), rows.length - 1])];
+  const grouped = unit === 'days' && rows.some((row) => row.cells.length > 0);
+  const stacked = series.length > 0;
+  const written = lengths();
+  const opens = new Map<string, Opens>();
+  const data: ChartDatum[] = [];
+  const add = (datum: ChartDatum & { key: string }, whole: Behind, parts: Opens['parts'] = new Map()) => {
+    data.push(datum);
+    opens.set(datum.key, { whole, parts });
+  };
+
+  for (const row of rows) {
+    const key = `r:${row.key}`;
+    const whole: Behind = { slice: row.key, segments: null, heading: row.name };
+    if (stacked) {
+      const pieces = partsOf(row, series);
+      add(
+        {
+          key,
+          label: row.name,
+          values: Object.fromEntries(
+            pieces.map((piece) => [seriesKey(piece.key), written.of(piece.size, formatValue(piece.value, unit))]),
+          ),
+        },
+        whole,
+        new Map(
+          pieces.map((piece) => [
+            seriesKey(piece.key),
+            { slice: row.key, segments: piece.keys, heading: `${row.name} · ${piece.name}` },
+          ]),
+        ),
+      );
+      continue;
+    }
+    add({ key, label: row.name, values: { value: row.value } }, whole);
+    if (!grouped) continue;
+    for (const cell of row.cells) {
+      const heading = `${row.name} · ${cell.name}`;
+      add(
+        // The arrow sets a segment in under its slice; only the eye reads the axis. `c:` colours its bar.
+        { key: `c:${row.key}/${cell.key}`, label: `↳ ${cell.name}`, title: heading, values: { value: cell.value } },
+        { slice: row.key, segments: [cell.key], heading },
+      );
+    }
+  }
+
+  return {
+    data,
+    opens,
+    stacked,
+    series: stacked
+      ? series.map((each: Series) => ({ key: seriesKey(each.key), name: each.name, color: cssColor(each.color) }))
+      : [{ key: 'value', name: unit === 'days' ? 'Median' : unit === 'points' ? 'Points' : 'Issues' }],
+    formatValue: stacked ? written.write : (value: number) => formatValue(value, unit),
+  };
+}
+
+/** The values along an axis, short enough to stand side by side. */
+const tick = (unit: Unit) => (value: number) => {
+  // Nobody counts one and a half issues: an axis of counts marks whole numbers only.
+  if (unit !== 'days') return Number.isInteger(value) ? String(value) : '';
+  if (value === 0) return '0';
+  return value < 1 ? `${Math.round(value * 24)} h` : `${Math.round(value * 10) / 10} d`;
+};
+
+type BarsProps = { result: BarsResult; slice: string; title: string; onShow: Show };
+
+/** Horizontal bars, one per slice; throughput is columns, one per week or month. Lurt's `BarChart`. */
+function Bars({ result, slice, title, onShow }: BarsProps) {
+  const phone = usePhone();
+  const hintId = useId();
+  const chart = useMemo(() => barsOf(result), [result]);
+  const columns = result.kind === 'columns';
+  const select: BarChartProps['onSelect'] = (datum, _index, series) => {
+    const bar = chart.opens.get(datum.key as string);
+    // With no series picked (a click beside the bars, `Enter` before the arrows chose one) the whole bar is asked for.
+    if (bar) onShow((series && bar.parts.get(series.key)) ?? bar.whole);
+  };
   return (
-    <div className="flex gap-2">
-      <div aria-hidden className="flex h-40 flex-col justify-between text-small text-text-tertiary tabular-nums">
-        <span>{top}</span>
-        <span>0</span>
-      </div>
-      <div className="flex min-w-0 flex-1 flex-col gap-1">
-        <ul
-          aria-label="Columns"
-          className="m-0 flex h-40 list-none items-stretch gap-0.5 border-border-default border-b p-0"
-        >
-          {rows.map((row) => (
-            <li
-              key={row.key}
-              className="relative flex min-w-0 flex-1 flex-col-reverse gap-0.5"
-              title={`${row.name}: ${formatValue(row.value, unit)}`}
-            >
-              <span className="sr-only">
-                {row.name}: {formatValue(row.value, unit)}
-              </span>
-              <button
-                type="button"
-                aria-label={`Show the issues of ${row.name}`}
-                className="absolute inset-0 cursor-pointer rounded-xs"
-                onClick={() => onShow({ slice: row.key, segments: null, heading: row.name })}
-              />
-              {partsOf(row, series).map((part) => (
-                <span
-                  key={part.key}
-                  aria-hidden
-                  data-part={part.key}
-                  className={cx('relative w-full shrink-0 cursor-pointer last:rounded-t-xs', part.color)}
-                  style={{ height: share(part.size, top) }}
-                  onClick={() =>
-                    onShow({
-                      slice: row.key,
-                      segments: part.keys,
-                      heading: part.keys ? `${row.name} · ${part.name}` : row.name,
-                    })
-                  }
-                />
-              ))}
-            </li>
-          ))}
-        </ul>
-        <div aria-hidden className="flex justify-between gap-2 text-small text-text-tertiary">
-          {ticks.map((at) => (
-            <span key={at}>{rows[at]?.name}</span>
-          ))}
-        </div>
-      </div>
-    </div>
+    <>
+      <BarChart
+        aria-label={title}
+        aria-describedby={hintId}
+        // Lurt colours by series. A segment under its slice is one bar of the same series, so it is coloured here.
+        className="not-forced-colors:[&_[data-chart-bar^='c:']]:bg-label-purple"
+        categoryLabel={slice}
+        categoryWidth={phone ? 104 : 168}
+        data={chart.data}
+        series={chart.series}
+        orientation={columns ? 'vertical' : 'horizontal'}
+        stacked={chart.stacked}
+        formatValue={chart.formatValue}
+        formatTick={tick(result.unit)}
+        onSelect={select}
+      />
+      <span id={hintId} className="sr-only">
+        Press Enter to show the issues of the bar.
+      </span>
+    </>
   );
 }
 
@@ -205,101 +175,143 @@ type NumbersProps = { result: BarsResult; slice: string; caption: string; onShow
 function Numbers({ result, slice, caption, onShow }: NumbersProps) {
   const { rows, segments, unit } = result;
   const value = unit === 'days' ? 'Median' : unit === 'points' ? 'Points' : null;
-  // The table has a cell for every row and segment, so it is only built while it is shown.
+  // The table has a cell for every row and segment, so it is only built once it is asked for. Then it stays, so that
+  // it can close with its motion.
   const [open, setOpen] = useState(false);
+  const [asked, setAsked] = useState(false);
   return (
-    <details className="text-small" onToggle={(event) => setOpen(event.currentTarget.open)}>
-      <summary className="min-h-6 cursor-pointer rounded-xs text-text-secondary max-md:min-h-11">Show numbers</summary>
-      {open && (
-        <div className="relative max-h-80 overflow-auto">
-          <table className="w-full border-collapse text-left">
-            <caption className="sr-only">{caption}</caption>
-            <thead>
-              <tr className="text-text-tertiary">
-                {[slice, 'Issues', ...(value ? [value] : []), ...segments.map((segment) => segment.name)].map(
-                  (heading, at) => (
-                    // Two people can share a name, so the place is the key.
-                    // biome-ignore lint/suspicious/noArrayIndexKey: the columns are built anew each time
-                    <th key={at} scope="col" className="py-1 pr-3 font-normal">
-                      {heading}
-                    </th>
-                  ),
-                )}
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((row) => (
-                <tr key={row.key} className="border-border-default border-t">
-                  <th scope="row" className="py-1 pr-3 font-normal text-text-primary">
-                    {row.name}
-                  </th>
-                  <td className="py-1 pr-3 tabular-nums">{row.issues}</td>
-                  {value && <td className="py-1 pr-3 tabular-nums">{formatValue(row.value, unit)}</td>}
-                  {segments.map(({ key, name }) => {
-                    const cell = row.cells.find((each) => each.key === key);
-                    return (
-                      <td key={key} className="py-1 pr-3 tabular-nums">
-                        {cell ? (
-                          <button
-                            type="button"
-                            className={openable}
-                            onClick={() =>
-                              onShow({ slice: row.key, segments: [key], heading: `${row.name} · ${name}` })
-                            }
-                          >
-                            {formatValue(cell.value, unit)}
-                          </button>
-                        ) : unit === 'days' ? (
-                          '–'
-                        ) : (
-                          0
-                        )}
-                      </td>
-                    );
-                  })}
+    <Collapsible
+      className="flex flex-col text-small"
+      open={open}
+      onOpenChange={(next) => {
+        setOpen(next);
+        if (next) setAsked(true);
+      }}
+    >
+      <CollapsibleTrigger className="max-md:min-h-11">Show numbers</CollapsibleTrigger>
+      <CollapsiblePanel>
+        {(open || asked) && (
+          <div className={cx(insightPanel, 'mt-2 max-h-80 overflow-auto p-2')}>
+            <NativeTable variant="simple" density="compact" className="w-full">
+              <caption className="sr-only">{caption}, numbers</caption>
+              <thead>
+                <tr>
+                  {[slice, 'Issues', ...(value ? [value] : []), ...segments.map((segment) => segment.name)].map(
+                    (heading, at) => (
+                      // Two people can share a name, so the place is the key.
+                      // biome-ignore lint/suspicious/noArrayIndexKey: the columns are built anew each time
+                      <NativeTableHead key={at} scope="col" className="whitespace-nowrap">
+                        {heading}
+                      </NativeTableHead>
+                    ),
+                  )}
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-    </details>
+              </thead>
+              <NativeTableBody>
+                {rows.map((row) => (
+                  <tr key={row.key}>
+                    <th scope="row" className="whitespace-nowrap text-start font-normal text-text-primary">
+                      {row.name}
+                    </th>
+                    <td className="tabular-nums">{row.issues}</td>
+                    {value && <td className="tabular-nums">{formatValue(row.value, unit)}</td>}
+                    {segments.map(({ key, name }) => {
+                      const cell = row.cells.find((each) => each.key === key);
+                      return (
+                        <td key={key} className="tabular-nums">
+                          {cell ? (
+                            <button
+                              type="button"
+                              className={openable}
+                              onClick={() =>
+                                onShow({ slice: row.key, segments: [key], heading: `${row.name} · ${name}` })
+                              }
+                            >
+                              {formatValue(cell.value, unit)}
+                            </button>
+                          ) : unit === 'days' ? (
+                            '–'
+                          ) : (
+                            0
+                          )}
+                        </td>
+                      );
+                    })}
+                  </tr>
+                ))}
+              </NativeTableBody>
+            </NativeTable>
+          </div>
+        )}
+      </CollapsiblePanel>
+    </Collapsible>
   );
 }
 
+type Figure = { key: string; label: string; figure: string };
+
+const figureKey = (figure: Figure) => figure.key;
+
+/** The numbers above a chart, each in a tile of its own. The ones a measure doesn't have close and open. */
 function Figures({ result }: { result: Pick<BarsResult, 'stats' | 'unit' | 'issues'> & { total?: number } }) {
   const { stats, unit, total, issues } = result;
-  const figures = stats
-    ? [
-        ['Median', formatValue(stats.median, 'days')],
-        ['Average', formatValue(stats.average, 'days')],
-        ['75th percentile', formatValue(stats.p75, 'days')],
-        ['Issues', String(stats.issues)],
-      ]
-    : unit === 'points'
-      ? [
-          ['Points', String(total)],
-          ['Issues', String(issues)],
-        ]
-      : [['Issues', String(issues)]];
+  const figures = useMemo((): Figure[] => {
+    const count = (value: number) => ({ key: 'issues', label: 'Issues', figure: String(value) });
+    if (stats) {
+      return [
+        { key: 'median', label: 'Median', figure: formatValue(stats.median, 'days') },
+        { key: 'average', label: 'Average', figure: formatValue(stats.average, 'days') },
+        { key: 'p75', label: '75th percentile', figure: formatValue(stats.p75, 'days') },
+        count(stats.issues),
+      ];
+    }
+    return unit === 'points'
+      ? [{ key: 'points', label: 'Points', figure: String(total) }, count(issues)]
+      : [count(issues)];
+  }, [stats, unit, total, issues]);
+  const entries = useEverPresent(figures, figureKey);
   return (
-    <dl className="m-0 flex flex-wrap gap-x-8 gap-y-2">
-      {figures.map(([label, figure]) => (
-        <div key={label} className="flex flex-col">
-          <dt className="text-small text-text-tertiary">{label}</dt>
-          <dd className="m-0 text-header-title text-text-primary">{figure}</dd>
-        </div>
+    <div className="-mr-2 -mb-2 flex flex-wrap">
+      {entries.map(({ key, item, present, added }) => (
+        <Presence key={key} present={present} appear={added}>
+          <div className="motion-item mr-2 pb-2 [--collapse-gap:--spacing(2)]">
+            <dl className={cx(insightPanel, 'm-0 flex w-32 flex-col gap-0.5 px-3 py-2 max-md:w-[calc(50vw-1.25rem)]')}>
+              <dt className="text-small text-text-tertiary">{item.label}</dt>
+              <dd className="m-0 text-section text-text-primary tabular-nums">{item.figure}</dd>
+            </dl>
+          </div>
+        </Presence>
       ))}
-    </dl>
+    </div>
   );
 }
 
+/** What the chart left out, under it. */
 function Notes({ notes }: { notes: readonly string[] }) {
-  return notes.map((note) => (
-    <p key={note} className="m-0 text-small text-text-tertiary">
-      {note}
-    </p>
-  ));
+  return (
+    <Appear>
+      {notes.length > 0 && (
+        <div className="motion-fold">
+          <div>
+            <ul className="m-0 flex list-none flex-col gap-1 px-2 text-small text-text-tertiary">
+              {notes.map((note) => (
+                <li key={note}>{note}</li>
+              ))}
+            </ul>
+          </div>
+        </div>
+      )}
+    </Appear>
+  );
+}
+
+/** A chart with nothing to draw. */
+function Nothing() {
+  return (
+    <div className={cx(insightPanel, 'flex min-h-40 items-center justify-center p-4 text-center')}>
+      <p className="m-0 text-body text-text-tertiary">No issues to show.</p>
+    </div>
+  );
 }
 
 type Props = {
@@ -307,68 +319,90 @@ type Props = {
   workspace: string;
   /** The name of the slice column of the table ("Assignee", "Week"). */
   slice: string;
-  /** The chart's heading, the table's caption. */
+  /** The chart's heading: its name, and the table's caption. */
   title: string;
 };
 
-/** One chart and its numbers. Drawn with boxes and the burn-up's SVG: no chart library. */
+/** One chart and its numbers. The bars, the scatter plot and the burn-up are Lurt's charts. */
 export function InsightChart({ result, workspace, slice, title }: Props) {
   const [behind, setBehind] = useState<Behind | null>(null);
   const close = useCallback(() => setBehind(null), []);
+  const dialog = useKeptDialog(behind);
 
+  return (
+    <>
+      <ChartBody result={result} workspace={workspace} slice={slice} title={title} onShow={setBehind} />
+      {dialog.target && (result.kind === 'bars' || result.kind === 'columns') && (
+        <LazyInsightIssuesDialog
+          open={dialog.open}
+          workspace={workspace}
+          heading={dialog.target.heading}
+          unit={result.unit}
+          // Read from the result on screen, so a change that arrives while it is open shows.
+          issues={recordsBehind(result.records, dialog.target.slice, dialog.target.segments)}
+          onClose={close}
+        />
+      )}
+    </>
+  );
+}
+
+function ChartBody({ result, workspace, slice, title, onShow }: Props & { onShow: Show }) {
   if (result.kind === 'loading') {
     return (
-      <p role="status" className="m-0 text-small text-text-tertiary">
-        Reading the history…
-      </p>
+      <div role="status" className="flex flex-col gap-2">
+        <span className="px-2 text-small text-text-tertiary">Reading the history…</span>
+        <ChartPlaceholder />
+      </div>
     );
   }
+  // Each kind of chart is an element of its own, so that one fades in as it takes another's place.
+  const chart = cx('flex min-w-0 flex-col gap-2', stateArrival);
   if (result.kind === 'burnup') {
     const first = result.days[0];
-    if (result.issues === 0 || !first) return <p className="m-0 text-body text-text-tertiary">No issues to show.</p>;
     return (
-      <CycleChart days={result.days} startsOn={first.date} endsOn={result.today} today={result.today} pace={false} />
+      <div key="burnup" className={chart}>
+        {result.issues === 0 || !first ? (
+          <Nothing />
+        ) : (
+          <div className={cx(insightPanel, 'p-3')}>
+            <CycleChart
+              days={result.days}
+              startsOn={first.date}
+              endsOn={result.today}
+              today={result.today}
+              pace={false}
+            />
+          </div>
+        )}
+      </div>
     );
   }
   if (result.issues === 0) {
     return (
-      <div className="flex flex-col gap-1">
-        <p className="m-0 text-body text-text-tertiary">No issues to show.</p>
+      <div key="nothing" className={chart}>
+        <Nothing />
         <Notes notes={result.notes} />
       </div>
     );
   }
   if (result.kind === 'scatter') {
     return (
-      <div className="flex flex-col gap-4">
+      <div key="scatter" className={chart}>
         <Figures result={result} />
-        <Legend series={result.series} />
         <LazyInsightScatter result={result} workspace={workspace} />
         <Notes notes={result.notes} />
       </div>
     );
   }
   return (
-    <div className="flex flex-col gap-4">
+    <div key="bars" className={chart}>
       <Figures result={result} />
-      <Legend series={result.series} />
-      {result.kind === 'columns' ? (
-        <Columns result={result} onShow={setBehind} />
-      ) : (
-        <Bars result={result} onShow={setBehind} />
-      )}
+      <div className={cx(insightPanel, 'p-3')}>
+        <Bars result={result} slice={slice} title={title} onShow={onShow} />
+      </div>
       <Notes notes={result.notes} />
-      <Numbers result={result} slice={slice} caption={title} onShow={setBehind} />
-      {behind && (
-        <LazyInsightIssuesDialog
-          workspace={workspace}
-          heading={behind.heading}
-          unit={result.unit}
-          // Read from the result on screen, so a change that arrives while it is open shows.
-          issues={recordsBehind(result.records, behind.slice, behind.segments)}
-          onClose={close}
-        />
-      )}
+      <Numbers result={result} slice={slice} caption={title} onShow={onShow} />
     </div>
   );
 }

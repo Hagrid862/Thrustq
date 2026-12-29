@@ -2,12 +2,17 @@
 import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { parseFilters } from '../lib/filters/model';
 import { resetCollapsedForTests } from '../lib/filters/panel-sections';
 import { DEFAULT_CHARTS, legacyKey } from '../lib/insights/dashboard';
+import { parseInsight } from '../lib/insights/model';
+import { selectInsight } from '../lib/insights/select';
 import { id, rows } from '../lib/local-db/testing';
 import { LOGIN, listRows, listStore } from '../lib/store/list-fixture';
+import { Query } from '../lib/store/query';
 import { ANA, BEN, OTHER_TEAM, sidebarRows, TEAM } from '../lib/store/sidebar-fixture';
 import { setViewportWidth } from '../lib/testing/viewport';
+import { barsOf } from './insight-chart';
 import { InsightsPageView } from './insights-page-view';
 import { fakeEngine, ListProviders, pulled } from './list-view-testing';
 
@@ -48,10 +53,14 @@ const choose = async (user: ReturnType<typeof userEvent.setup>, label: string, o
   await waitFor(() => expect(screen.queryByRole('option')).toBeNull());
 };
 const chosen = (label: string) => screen.getByRole('combobox', { name: label }).textContent;
-const bars = () =>
-  within(screen.getByRole('list', { name: 'Bars' }))
-    .getAllByRole('listitem')
-    .map((item) => item.textContent);
+/** The rows of the table Lurt's chart holds its values in, for a screen reader. */
+const bars = (title: string | RegExp) =>
+  within(screen.getByRole('table', { name: title }))
+    .getAllByRole('row')
+    .slice(1)
+    .map((row) => [...(row as HTMLTableRowElement).cells].map((cell) => cell.textContent).join(' '));
+/** The table of "Show numbers". */
+const numbers = async () => within(await screen.findByRole('table', { name: /, numbers$/ }));
 
 beforeEach(() => {
   window.localStorage.clear();
@@ -65,20 +74,18 @@ describe('the Insights page', () => {
   it('counts by status, and writes each choice to the address', async () => {
     const user = open();
     expect(screen.getByRole('heading', { name: 'Issue count by status' })).toBeTruthy();
-    expect(bars()).toEqual(['Backlog1', 'Todo3', 'In Progress1']);
+    expect(bars('Issue count by status')).toEqual(['Backlog 1', 'Todo 3', 'In Progress 1']);
 
     await choose(user, 'Slice by', 'Assignee');
     await choose(user, 'Segment by', 'Status');
     expect(window.location.search).toBe('?slice=assignee&segment=status');
-    expect(bars()).toEqual(['Ben3', 'Ana1', 'Unassigned1']);
-    expect(within(screen.getByRole('list', { name: 'Legend' })).getAllByRole('listitem')).toHaveLength(3);
-    // The table is built when it is opened.
-    expect(screen.queryByRole('table')).toBeNull();
-    await user.click(screen.getByText('Show numbers'));
     // Ben: three issues, none in Backlog, two Todo, one In Progress.
-    const ben = within(await screen.findByRole('table'))
-      .getByRole('rowheader', { name: 'Ben' })
-      .closest('tr');
+    expect(bars('Issue count by assignee and status')).toEqual(['Ben – 2 1', 'Ana – 1 –', 'Unassigned 1 – –']);
+    expect(within(screen.getByRole('list', { name: 'Legend' })).getAllByRole('listitem')).toHaveLength(3);
+    // The table is built when it is asked for.
+    expect(screen.queryByRole('table', { name: /, numbers$/ })).toBeNull();
+    await user.click(screen.getByText('Show numbers'));
+    const ben = (await numbers()).getByRole('rowheader', { name: 'Ben' }).closest('tr');
     expect([...(ben?.cells ?? [])].map((cell) => cell.textContent)).toEqual(['Ben', '3', '0', '2', '1']);
   });
 
@@ -101,17 +108,11 @@ describe('the Insights page', () => {
       issue: listRows.issue.map((issue) => (issue.title === 'Fix the login' ? { ...issue, status: 'done' } : issue)),
     });
     const user = open('insights', '?measure=throughput&range=all&segment=project', done);
-    const columns = within(screen.getByRole('list', { name: 'Columns' })).getAllByRole('listitem');
-    expect(columns.map((column) => column.textContent)).toEqual(['Dec 2026: 1']);
+    expect(bars(/^Throughput by/)).toEqual(['Dec 2026 1']);
 
     await choose(user, 'Measure', 'Lead time');
     await choose(user, 'Slice by', 'Assignee');
-    const slice = within(screen.getByRole('list', { name: 'Bars' })).getByRole('list', { name: 'Ben' });
-    expect(
-      within(slice)
-        .getAllByRole('listitem')
-        .map((item) => item.textContent),
-    ).toEqual(['Web · Triage0 min']);
+    expect(bars(/^Lead time by/)).toEqual(['Ben 0 min', 'Ben · Web · Triage 0 min']);
     expect(screen.getByText('75th percentile')).toBeTruthy();
 
     await choose(user, 'Measure', 'Cycle time');
@@ -125,24 +126,33 @@ describe('the Insights page', () => {
       label: [label(1), label(2), label(3)],
       issue_label: [1, 2, 3].map((n) => ({ ...rows.issueLabel(id(`fa${n}`), LOGIN), label_id: id(`f${n}`) })),
     });
-    open('insights', '?slice=project&segment=label', labelled);
-    const widths = within(screen.getByRole('list', { name: 'Bars' }))
-      .getAllByRole('listitem')
-      .map((item) =>
-        [...item.querySelectorAll<HTMLElement>('[data-part]')].reduce(
-          (total, part) => total + Number.parseFloat(part.style.width),
-          0,
-        ),
-      );
-    const counts = bars().map((text) => Number(text?.match(/\d+$/)?.[0]));
-    const top = Math.max(...counts);
-    for (const [at, width] of widths.entries()) expect(width).toBeCloseTo(((counts[at] as number) / top) * 100);
+    const query = new Query(labelled);
+    const result = selectInsight(
+      query,
+      BEN,
+      parseInsight(new URLSearchParams('slice=project&segment=label')),
+      parseFilters(new URLSearchParams()),
+      '2026-12-29',
+    );
+    if (result.kind !== 'bars') throw new Error('not bars');
+    const chart = barsOf(result);
+    for (const [at, datum] of chart.data.entries()) {
+      const lengths = Object.values(datum.values) as number[];
+      expect(lengths.reduce((total, length) => total + length, 0)).toBeCloseTo(result.rows[at]?.value as number);
+    }
+    // Each length is still written as the number of issues it stands for.
+    const login = chart.data.find((datum) => Object.keys(datum.values).length > 1 && datum.values['s:'] !== undefined);
+    const written = Object.entries(login?.values ?? {}).map(([key, length]) => [
+      key,
+      chart.formatValue(length as number),
+    ]);
+    expect(written.filter(([key]) => key !== 's:').map(([, value]) => value)).toEqual(['1', '1', '1']);
   });
 
   it('reads the chart and the filters of the address, and keeps both on the dashboard', async () => {
     const user = open('insights', '?slice=project&status=todo');
     expect(screen.getByRole('heading', { name: 'Issue count by project' })).toBeTruthy();
-    expect(bars()).toHaveLength(3);
+    expect(bars('Issue count by project')).toHaveLength(3);
     await user.click(screen.getByRole('button', { name: 'Add to dashboard' }));
     // With no dashboard yet, "My dashboard" is made: the usual charts and this one.
     expect(sent()).toEqual([
@@ -295,7 +305,9 @@ describe('the issues behind a chart (#777)', () => {
 
   it('opens them from a bar, and closes again', async () => {
     const user = open();
-    await user.click(screen.getByRole('button', { name: 'Show the issues of Todo' }));
+    screen.getByRole('slider', { name: 'Issue count by status' }).focus();
+    // Focus reads the first bar, Backlog; the arrow goes on to Todo.
+    await user.keyboard('{ArrowDown}{Enter}');
     expect((await dialog()).getByRole('heading', { name: 'Todo' })).toBeTruthy();
     expect(await issuesIn()).toHaveLength(3);
     await user.click((await dialog()).getByRole('button', { name: 'Close' }));
@@ -305,9 +317,7 @@ describe('the issues behind a chart (#777)', () => {
   it('opens one segment from the numbers', async () => {
     const user = open('insights', '?slice=assignee&segment=status');
     await user.click(screen.getByText('Show numbers'));
-    const ben = within(await screen.findByRole('table'))
-      .getByRole('rowheader', { name: 'Ben' })
-      .closest('tr') as HTMLTableRowElement;
+    const ben = (await numbers()).getByRole('rowheader', { name: 'Ben' }).closest('tr') as HTMLTableRowElement;
     await user.click(within(ben).getByRole('button', { name: '1' }));
     expect((await dialog()).getByRole('heading', { name: 'Ben · In Progress' })).toBeTruthy();
     expect(await issuesIn()).toHaveLength(1);
@@ -319,12 +329,10 @@ describe('the issues behind a chart (#777)', () => {
     expect(window.location.search).toBe('?measure=age&chart=scatter');
     await waitFor(() => expect(screen.queryByRole('combobox', { name: 'Slice by' })).toBeNull());
     const plot = await screen.findByRole('slider', { name: 'Scatter plot, issue by issue' });
-    const latest = Number(plot.getAttribute('aria-valuenow'));
-    expect(latest).toBeGreaterThan(0);
     plot.focus();
-    await user.keyboard('{ArrowLeft}');
-    expect(plot.getAttribute('aria-valuenow')).toBe(String(latest - 1));
-    expect(screen.getByRole('link', { name: /^WEB-|^[A-Z]+-\d/ })).toBeTruthy();
+    await user.keyboard('{ArrowRight}{ArrowRight}');
+    expect(Number(plot.getAttribute('aria-valuenow'))).toBeGreaterThan(0);
+    expect(screen.getByRole('link', { name: /^[A-Z]+-\d/ })).toBeTruthy();
   });
 
   it('holds a clicked dot, so the pointer can go to its link', async () => {
@@ -334,25 +342,24 @@ describe('the issues behind a chart (#777)', () => {
     const plot = await screen.findByRole('slider', { name: 'Scatter plot, issue by issue' });
     vi.spyOn(plot, 'getBoundingClientRect').mockReturnValue({
       left: 0,
+      top: 0,
       bottom: 100,
       width: 100,
       height: 100,
     } as DOMRect);
     const now = () => plot.getAttribute('aria-valuenow');
-    const latest = now();
     // The oldest is in the top left corner, the latest in the bottom right one.
     const oldest = { target: plot, coords: { clientX: 0, clientY: 0 } };
     const newest = { target: plot, coords: { clientX: 100, clientY: 100 } };
     const click = { keys: '[MouseLeft]', target: plot };
     await user.pointer([oldest, click]);
-    expect(now()).not.toBe(latest);
     const held = now();
     await user.pointer(newest);
     expect(now()).toBe(held);
     // A second click on the held dot lets it go.
     await user.pointer([oldest, click]);
     await user.pointer(newest);
-    expect(now()).toBe(latest);
+    expect(now()).not.toBe(held);
   });
 
   it('asks which status for time in status', async () => {

@@ -276,7 +276,7 @@ const summaryClass = cx(
 const markClass = cx(
   'relative mr-2 inline-grid size-4 align-[-3px]',
   'after:pointer-events-none after:absolute after:top-[3px] after:left-[5.5px] after:h-2 after:w-[5px] after:rotate-45 after:border-on-accent after:border-r-2 after:border-b-2 after:opacity-0 after:transition-opacity',
-  'has-checked:after:opacity-100 has-disabled:after:border-disabled-text',
+  'has-checked:after:opacity-100 has-disabled:after:border-text-secondary',
 );
 
 const cellAlign = (style: ComponentPropsWithoutRef<'td'>['style']) =>
@@ -360,7 +360,8 @@ function TaskBox({ checked, offset, label }: { checked: boolean; offset?: number
           const next = event.target.checked;
           if (able && toggle(offset, next)) setTicked({ on: markdown, checked: next });
         }}
-        className={cx(checkboxClass, 'm-0')}
+        // A box that can't be ticked still says whether the task is done: it keeps its edge, also on a panel.
+        className={cx(checkboxClass, 'm-0 disabled:border-line-input!')}
       />
     </span>
   );

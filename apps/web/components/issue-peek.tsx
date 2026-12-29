@@ -12,6 +12,7 @@ import { useEscape } from '../lib/shortcuts/hooks';
 import { useIssueStatus } from '../lib/status/use-statuses';
 import { personLabel, useIssue, useIssueLabels, useQuery, useRow, useUser } from '../lib/store';
 import { Avatar } from './avatar';
+import { buttonClass } from './button';
 import { IconButton } from './icon-button';
 import { IssueStatusIcon } from './issue-status-icon';
 import { LabelChip } from './label-chip';
@@ -25,6 +26,9 @@ type Props = { issueId: string; workspace: string; onClose: () => void } & Pick<
 >;
 
 const counted = (count: number, one: string) => `${count} ${count === 1 ? one : `${one}s`}`;
+
+/** A property as a pill, the size and edge of a label's. */
+const chipClass = 'flex h-6 items-center gap-1.5 rounded-control border border-border-strong px-2.5';
 
 let renderer: typeof MentionMarkdown | undefined;
 
@@ -100,13 +104,13 @@ export function IssuePeek({ issueId, workspace, onClose, ...presence }: Props) {
         'fixed top-20 right-4 bottom-4 z-sticky flex w-120 max-w-[calc(100vw-32px)] motion-from-right flex-col overflow-hidden',
       )}
     >
-      <div className="flex shrink-0 items-center gap-2 border-border-default border-b py-2 pr-2 pl-4">
+      <div className="flex shrink-0 items-center gap-2 p-2 pl-5">
         <p className="flex-1 truncate text-small text-text-tertiary">
           {key} in {project.name}
         </p>
         <Link
           href={routes.issue(workspace, hasIssueNumber(issue) ? key : issue.id)}
-          className="flex h-6 items-center gap-1 rounded-control px-2.5 text-small-medium text-text-secondary motion-state hover:bg-surface-overlay-hover"
+          className={cx(buttonClass('secondary', 'small'), 'shrink-0')}
         >
           Open issue
           <IconArrowUpRight aria-hidden size={14} />
@@ -114,19 +118,23 @@ export function IssuePeek({ issueId, workspace, onClose, ...presence }: Props) {
         <IconButton icon={IconX} label="Close peek" size="small" onClick={onClose} />
       </div>
       {/* A scrolling box of plain text needs the keyboard too. */}
-      {/* biome-ignore lint/a11y/noNoninteractiveTabindex: see above. */}
-      <div tabIndex={0} data-scroll-keys="" className="min-h-0 flex-1 overflow-y-auto p-4">
+      <div
+        // biome-ignore lint/a11y/noNoninteractiveTabindex: see above.
+        tabIndex={0}
+        data-scroll-keys=""
+        className="min-h-0 flex-1 overflow-y-auto rounded-lg px-5 pt-1 pb-3 -outline-offset-2"
+      >
         <h2 className="text-section text-text-primary">{issue.title}</h2>
-        <ul aria-label="Properties" className="mt-3 flex flex-wrap items-center gap-3 text-small text-text-secondary">
-          <li className="flex items-center gap-1.5">
+        <ul aria-label="Properties" className="mt-3 flex flex-wrap items-center gap-1 text-small text-text-secondary">
+          <li className={chipClass}>
             <IssueStatusIcon issue={issue} aria-hidden />
             {status.name}
           </li>
-          <li className="flex items-center gap-1.5">
+          <li className={chipClass}>
             <PriorityIcon priority={issue.priority} aria-hidden />
             {priorityNames[issue.priority]}
           </li>
-          <li className="flex items-center gap-1.5">
+          <li className={chipClass}>
             {assignee ? (
               <>
                 <Avatar name={personLabel(assignee)} userId={assignee.id} size={18} aria-hidden />
@@ -150,7 +158,8 @@ export function IssuePeek({ issueId, workspace, onClose, ...presence }: Props) {
           )}
         </div>
       </div>
-      <p className="shrink-0 border-border-default border-t px-4 py-2 text-small text-text-tertiary">
+      {/* 16 px corners, 8 px inside the panel's 24. */}
+      <p className="m-2 shrink-0 rounded-lg bg-surface-group-header px-3 py-2 text-small text-text-secondary">
         {counted(counts.comments, 'comment')}
         {counts.subIssues > 0 && `, ${counted(counts.subIssues, 'sub-issue')}`}
       </p>

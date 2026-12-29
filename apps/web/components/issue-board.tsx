@@ -1,6 +1,7 @@
 'use client';
 
 import { DragDropProvider, DragOverlay, useDragDropManager } from '@dnd-kit/react';
+import { Presence } from '@lurtia/lurt';
 import { IconEye } from '@tabler/icons-react';
 import { DEFAULT_DISPLAY_OPTIONS, type DisplayOptions, HIDDEN_COLUMNS_MAX } from '@thrustq/shared';
 import { type ComponentProps, useCallback, useMemo, useRef, useState } from 'react';
@@ -27,8 +28,10 @@ import { type RowPicker, useRowShortcuts } from '../lib/list/use-row-shortcuts';
 import { type IssueScope, useIssue, useStore } from '../lib/store';
 import { Query } from '../lib/store/query';
 import { toast } from '../lib/toast';
+import { useEverPresent } from '../lib/use-ever-present';
 import { useNoBoard } from '../lib/use-phone';
 import { useSelection } from '../lib/use-selection';
+import { Appear } from './appear';
 import { BoardCard } from './board-card';
 import { BoardColumn } from './board-column';
 import { dragPluginsFor, dragSensors } from './board-drag';
@@ -57,23 +60,34 @@ type Props = {
   create?: Omit<CreateIssueOptions, 'status'>;
 };
 
-function HiddenColumn({ group, onShow }: { group: DisplayGroup; onShow?: (group: DisplayGroup) => void }) {
+function HiddenColumn({
+  group,
+  onShow,
+  ...presence
+}: {
+  group: DisplayGroup;
+  onShow?: (group: DisplayGroup) => void;
+} & Pick<ComponentProps<'li'>, 'ref' | 'inert'>) {
   const name = useGroupName(group);
   return (
-    <li className="flex h-8 items-center gap-2 pl-2">
-      <GroupIcon grouping={group.grouping} value={group.value} status={group.status} />
-      <span className="min-w-0 truncate text-small text-text-secondary">{name}</span>
-      <span className="text-small text-text-tertiary tabular-nums">{group.issueIds.length}</span>
-      <span className="flex-1" />
-      {onShow && (
-        <IconButton
-          icon={IconEye}
-          size="small"
-          label={`Show ${name} column`}
-          data-show-column={group.key}
-          onClick={() => onShow(group)}
-        />
-      )}
+    <li {...presence} className="motion-fold">
+      <div>
+        <div className="flex h-8 items-center gap-2 px-2">
+          <GroupIcon grouping={group.grouping} value={group.value} status={group.status} />
+          <span className="min-w-0 truncate text-small text-text-secondary">{name}</span>
+          <span className="text-small text-text-tertiary tabular-nums">{group.issueIds.length}</span>
+          <span className="flex-1" />
+          {onShow && (
+            <IconButton
+              icon={IconEye}
+              size="small"
+              label={`Show ${name} column`}
+              data-show-column={group.key}
+              onClick={() => onShow(group)}
+            />
+          )}
+        </div>
+      </div>
     </li>
   );
 }
@@ -88,6 +102,7 @@ function CardContextMenu(props: Omit<ComponentProps<typeof IssueContextMenu>, 'h
 }
 
 const countMarked = (keys: ReadonlySet<string>) => issuesOfItemKeys([...keys]).length;
+const keyOfGroup = (group: DisplayGroup) => group.key;
 
 /** The selection is remembered per board, so `Esc` from the issue brings its board back with the same card (F9). */
 function memoryKeyOf(scope: IssueScope): string {
@@ -138,6 +153,9 @@ export function IssueBoard({
   // The cards on screen: a match in a hidden column is not one "Find in view" shows.
   useReportFindCount(useMemo(() => new Set(shownGroups.flatMap((group) => group.issueIds)).size, [shownGroups]));
   const hiddenGroups = useMemo(() => groups.filter((group) => hidden.includes(group.key)), [groups, hidden]);
+  // A column that is hidden or shown closes or opens its width. Other columns altogether just change.
+  const columnEntries = useEverPresent(shownGroups, keyOfGroup, grouping);
+  const hiddenEntries = useEverPresent(hiddenGroups, keyOfGroup, `${grouping}:${hiddenGroups.length > 0}`);
   const { properties: chosen, order_by: orderBy, reverse } = options;
   const properties = useMemo(
     () => visibleProperties({ ...DEFAULT_DISPLAY_OPTIONS, properties: chosen }, { kind, layout: 'board', grouping }),
@@ -251,41 +269,52 @@ export function IssueBoard({
           data-board-code=""
           // The columns end above the bulk bar while cards are selected (WCAG 2.4.11).
           className={cx(
-            'flex min-h-0 w-max min-w-full flex-1 gap-1 p-1 pointer-coarse:select-none',
+            'flex min-h-0 w-max min-w-full flex-1 gap-2 pointer-coarse:select-none',
             markedIssueIds.length > 0 && 'pb-18',
           )}
         >
-          {shownGroups.map((group) => (
-            <BoardColumn
-              key={group.key}
-              group={group}
-              workspace={workspace}
-              properties={properties}
-              compare={compare}
-              canDrag={movable && canEdit}
-              selectedId={selection.selectedId}
-              itemProps={selection.itemProps}
-              openPicker={pickers.open}
-              onPicker={onPicker}
-              lift={
-                lift && lifted && movable
-                  ? { issueId: lift.issueId, target: lift.target, from: columnKeyIn(shownGroups, lifted, grouping) }
-                  : null
-              }
-              onCreate={(column) => createIssue.open({ ...create, ...groupDefaults(column) })}
-              onHide={onHiddenColumns && hideColumn}
-            />
+          {columnEntries.map(({ key, item: group, present, added }) => (
+            <Presence key={key} present={present} appear={added}>
+              <div className="grid min-h-0 grid-rows-[minmax(0,1fr)] motion-item [--collapse-bleed:0px] [--collapse-gap:--spacing(2)]">
+                <BoardColumn
+                  group={group}
+                  workspace={workspace}
+                  properties={properties}
+                  compare={compare}
+                  canDrag={movable && canEdit}
+                  selectedId={selection.selectedId}
+                  itemProps={selection.itemProps}
+                  openPicker={pickers.open}
+                  onPicker={onPicker}
+                  lift={
+                    lift && lifted && movable
+                      ? { issueId: lift.issueId, target: lift.target, from: columnKeyIn(shownGroups, lifted, grouping) }
+                      : null
+                  }
+                  onCreate={(column) => createIssue.open({ ...create, ...groupDefaults(column) })}
+                  onHide={onHiddenColumns && hideColumn}
+                />
+              </div>
+            </Presence>
           ))}
-          {hiddenGroups.length > 0 && (
-            <section aria-label="Hidden columns" className="flex w-60 shrink-0 flex-col gap-1 overflow-y-auto p-2">
-              <h2 className="m-0 flex h-8 shrink-0 items-center pl-2 text-small text-text-tertiary">Hidden columns</h2>
-              <ul className="m-0 flex list-none flex-col p-0">
-                {hiddenGroups.map((group) => (
-                  <HiddenColumn key={group.key} group={group} onShow={onHiddenColumns && showColumn} />
-                ))}
-              </ul>
-            </section>
-          )}
+          <Appear>
+            {hiddenGroups.length > 0 && (
+              <div className="grid min-h-0 grid-rows-[minmax(0,1fr)] motion-item [--collapse-gap:--spacing(2)]">
+                <section aria-label="Hidden columns" className="flex w-60 flex-col gap-1 overflow-y-auto py-2">
+                  <h2 className="m-0 flex h-8 shrink-0 items-center px-2 text-small text-text-tertiary">
+                    Hidden columns
+                  </h2>
+                  <ul className="m-0 flex list-none flex-col p-0">
+                    {hiddenEntries.map(({ key, item: group, present, added }) => (
+                      <Presence key={key} present={present} appear={added}>
+                        <HiddenColumn group={group} onShow={onHiddenColumns && showColumn} />
+                      </Presence>
+                    ))}
+                  </ul>
+                </section>
+              </div>
+            )}
+          </Appear>
         </div>
       </CardContextMenu>
       <BulkBar

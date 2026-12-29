@@ -21,7 +21,7 @@ import type { SelectionItemProps } from '../lib/use-selection';
 import { BoardCard } from './board-card';
 import { GroupIcon } from './group-icon';
 import { IconButton } from './icon-button';
-import { groupLabel } from './issue-group-header';
+import { GroupCount, groupLabel } from './issue-group-header';
 import { MeasuredItem } from './measured-item';
 import { priorityNames } from './priority-icon';
 
@@ -213,8 +213,8 @@ function InsertionLine({
 }
 
 /**
- * `board/column` (components.md, #111): a 300 px plain lane, a 32 px header (the group's icon, name, count, "+" and
- * "hide") and the cards, scrolling on their own. A group labelled by its heading, a list of cards inside
+ * `board/column` (components.md, #111): a 300 px filled lane with 16 px corners, a 32 px header (the group's icon,
+ * name, count pill, "+" and "hide") and the cards, scrolling on their own. A group labelled by its heading, a list of cards inside
  * (accessibility.md). Only the cards near the viewport are in the DOM: a column of hundreds stays cheap (the MVP budget
  * is 1,000 issues in one project, and one column may hold most of them).
  */
@@ -277,8 +277,8 @@ export function BoardColumn({
       role="group"
       aria-labelledby={headingId}
       className={cx(
-        'flex h-full w-75 shrink-0 flex-col gap-2 rounded-lg p-2 transition-colors duration-(--motion-hover-out)',
-        targeted && 'bg-surface-selected',
+        'flex h-full min-h-0 w-75 shrink-0 flex-col gap-2 rounded-lg p-2 motion-state',
+        targeted ? 'bg-surface-selected' : 'bg-surface-column',
       )}
       data-status={grouping === 'status' ? (group.status?.category ?? value) : undefined}
       data-column={group.key}
@@ -291,8 +291,8 @@ export function BoardColumn({
           aria-label={groupLabel(name, issueIds.length)}
           className="m-0 flex min-w-0 items-center gap-2"
         >
-          <span className="truncate text-body-medium text-text-primary">{name}</span>
-          <span className="text-small text-text-tertiary tabular-nums">{issueIds.length}</span>
+          <span className="truncate text-body-medium font-semibold text-text-primary">{name}</span>
+          <GroupCount count={issueIds.length} />
         </h2>
         <span className="flex-1" />
         {onHide && (
@@ -307,8 +307,8 @@ export function BoardColumn({
           />
         )}
       </header>
-      {/* The 4 px around the cards keep their focus ring from being clipped by the scroll area. */}
-      <div className="-m-1 min-h-0 flex-1 overflow-y-auto p-1">
+      {/* The scroll area reaches the column's own edges, so the cards' shadows and focus rings are not clipped by it. */}
+      <div className="-mx-2 -mt-1 -mb-2 min-h-0 flex-1 overflow-y-auto rounded-b-lg px-2 pt-1">
         {issueIds.length === 0 ? (
           <p className="m-0 px-1 py-2 text-small text-text-tertiary">No issues</p>
         ) : (

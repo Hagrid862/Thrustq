@@ -360,6 +360,14 @@ function ProjectRow({ projectId, workspace }: { projectId: string; workspace: st
   );
 }
 
+// A row of this column: the field's border and ground show once it is focused or refuses what was typed.
+const quietField = cx(
+  'min-w-0 flex-1 *:data-field-control:rounded-md *:data-field-control:px-[calc(--spacing(2)-1px)]',
+  '[&>[data-field-control]:not(:focus-within,:has([data-invalid]))]:border-transparent',
+  '[&>[data-field-control]:not(:focus-within,:has([data-invalid]))]:bg-transparent',
+  '[&>[data-field-control]:hover:not(:focus-within,:has([data-invalid],:disabled))]:bg-surface-pressed',
+);
+
 /**
  * The due date: a `DateInput`, typed or picked from a calendar. A date is sent at once (`issue.set_due_date`, works
  * offline); emptying the field, or "Clear due date" where typing is awkward (a phone), sends `null`.
@@ -412,7 +420,7 @@ function DueDate({ issueId, value }: { issueId: string; value: string | null }) 
             event.currentTarget.blur();
             if (cameFrom.current instanceof HTMLElement) cameFrom.current.focus();
           }}
-          className="min-w-0 flex-1"
+          className={quietField}
         />
         <Appear>
           {value !== null && canEdit && (

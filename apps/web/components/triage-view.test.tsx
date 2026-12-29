@@ -28,12 +28,9 @@ const triaged = (issueId: string, number: number, title: string, extra: Partial<
 
 function setup(issues: SyncRow<'issue'>[] = queue, userId: string = ANA) {
   const store = new Store();
+  const team = (issueRows.team ?? []).map((row) => ({ ...row, triage_enabled: true }));
   store.batch((tx) => {
-    tx.replaceConfirmed({
-      ...issueRows,
-      team: (issueRows.team ?? []).map((team) => ({ ...team, triage_enabled: true })),
-      issue: issues,
-    });
+    tx.replaceConfirmed({ ...issueRows, team, issue: issues });
     tx.setStatus('ready');
   });
   const { engine, mutate } = fakeEngine();
@@ -47,7 +44,9 @@ function setup(issues: SyncRow<'issue'>[] = queue, userId: string = ANA) {
       </SyncIdentityProvider>
     </StoreProvider>,
   );
-  return { mutate, user };
+  const replaceIssues = (issue: SyncRow<'issue'>[]) =>
+    act(() => store.batch((tx) => tx.replaceConfirmed({ ...issueRows, team, issue })));
+  return { mutate, user, replaceIssues };
 }
 
 const queue = [
@@ -130,6 +129,18 @@ describe('the triage queue (#708)', () => {
     setup([...queue, hidden], BEN);
     expect(titles()).toEqual(['WEB-2Site is down', 'WEB-1Old report']);
     expect(document.body.textContent).not.toContain('zq-private');
+  });
+
+  it('is no list any more once the last issue has left, and one again when an issue arrives', async () => {
+    const { replaceIssues } = setup(queue.slice(0, 1));
+    screen.getByRole('link', { name: /Old report/ }).focus();
+    replaceIssues([]);
+    expect(screen.getByText('Nothing to triage.')).toBeDefined();
+    expect(screen.queryByRole('list', { name: 'Issues in triage' })).toBeNull();
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('main')));
+    replaceIssues(queue.slice(1, 2));
+    expect(titles()).toEqual(['WEB-2Site is down']);
+    expect(screen.queryByText('Nothing to triage.')).toBeNull();
   });
 
   it('says so when nothing waits', () => {

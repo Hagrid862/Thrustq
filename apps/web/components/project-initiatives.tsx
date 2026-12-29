@@ -9,8 +9,10 @@ import { routes } from '../lib/routes';
 import { useQuery } from '../lib/store';
 import { useConnectionGuard, useSyncEngine } from '../lib/sync/provider';
 import { toast } from '../lib/toast';
+import { Appear } from './appear';
 import { Button } from './button';
 import { Field } from './field';
+import { FoldList } from './fold-list';
 import { ProjectGlyph } from './project-icon';
 import { Select } from './select';
 
@@ -52,36 +54,45 @@ export function ProjectInitiatives({
       <h2 id="project-initiatives-heading" className="text-section text-text-primary">
         Initiatives
       </h2>
-      {joined.length === 0 ? (
-        <p className="text-body text-text-tertiary">Not in an initiative.</p>
-      ) : (
-        <ul aria-label="Initiatives of the project" className="flex flex-col">
-          {joined.map((initiative) => (
-            <li key={initiative.id} className="flex items-center gap-3 border-border-default border-b py-2">
-              <span className="flex min-w-0 flex-1 items-center gap-2">
-                <ProjectGlyph project={initiative} />
-                <Link
-                  href={routes.initiative(workspace, initiative.id)}
-                  className="truncate rounded-xs text-body text-text-primary outline-offset-2 hover:underline"
-                >
-                  {initiative.name}
-                </Link>
-              </span>
-              <span className="text-small text-text-tertiary">{initiativeStatusNames[initiative.status]}</span>
-              {!readOnly && (
-                <Button
-                  size="small"
-                  aria-label={`Remove from ${initiative.name}`}
-                  aria-disabled={unavailable ? true : undefined}
-                  onClick={() => void send('initiative.remove_project', initiative.id)}
-                >
-                  Remove
-                </Button>
-              )}
-            </li>
-          ))}
-        </ul>
-      )}
+      <Appear>
+        {joined.length === 0 && (
+          <div className="motion-fold">
+            <p className="text-body text-text-tertiary">Not in an initiative.</p>
+          </div>
+        )}
+      </Appear>
+      <FoldList
+        aria-label="Initiatives of the project"
+        className="-mx-2"
+        items={joined}
+        keyOf={(initiative) => initiative.id}
+      >
+        {(initiative) => (
+          <div className="flex min-h-menu-item items-center gap-3 rounded-lg px-2 motion-state hover:bg-surface-hover max-md:min-h-11">
+            <span className="flex min-w-0 flex-1 items-center gap-2">
+              <ProjectGlyph project={initiative} />
+              <Link
+                href={routes.initiative(workspace, initiative.id)}
+                className="truncate rounded-xs text-body text-text-primary outline-offset-2 hover:underline"
+              >
+                {initiative.name}
+              </Link>
+            </span>
+            <span className="text-small text-text-tertiary">{initiativeStatusNames[initiative.status]}</span>
+            {!readOnly && (
+              <Button
+                size="small"
+                variant="text"
+                aria-label={`Remove from ${initiative.name}`}
+                aria-disabled={unavailable ? true : undefined}
+                onClick={() => void send('initiative.remove_project', initiative.id)}
+              >
+                Remove
+              </Button>
+            )}
+          </div>
+        )}
+      </FoldList>
       {!readOnly && others.length > 0 && (
         <div className="flex flex-wrap items-end gap-2">
           <Field label="Add to an initiative" className="w-60">

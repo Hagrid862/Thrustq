@@ -11,6 +11,7 @@ import { personLabel, useRow, useUpdateCommentIds, useUpdateReactionGroups, useU
 import { useConnectionGuard, useSyncEngine, useSyncIdentity } from '../lib/sync/provider';
 import { toast } from '../lib/toast';
 import { foldAway, useArrivals, useFadeBack } from '../lib/writing-motion';
+import { Appear } from './appear';
 import { Avatar } from './avatar';
 import { Button } from './button';
 import { ConfirmDialog } from './confirm-dialog';
@@ -38,6 +39,7 @@ export function ProjectUpdateComments({
   const comments = useUpdateCommentIds(updateId);
   const { unavailable } = useConnectionGuard();
   const [writing, setWriting] = useState(false);
+  const back = useFadeBack(writing);
   const arrival = useArrivals(comments);
   return (
     <div className="flex flex-col gap-2">
@@ -52,21 +54,28 @@ export function ProjectUpdateComments({
           ))}
         </ul>
       )}
-      {!readOnly &&
-        (writing ? (
-          <NewComment updateId={updateId} onDone={() => setWriting(false)} />
-        ) : (
-          <Button
-            size="small"
-            variant="text"
-            className="self-start"
-            aria-label={`Comment on the update by ${authorName}`}
-            aria-disabled={unavailable ? true : undefined}
-            onClick={() => !unavailable && setWriting(true)}
-          >
-            Comment
-          </Button>
-        ))}
+      <Appear>
+        {!readOnly && writing && (
+          // Its buttons and focus ring show in full while it rests; only the opening is clipped.
+          <div className="motion-fold motion-fold-bleed">
+            <div>
+              <NewComment updateId={updateId} onDone={() => setWriting(false)} />
+            </div>
+          </div>
+        )}
+      </Appear>
+      {!readOnly && !writing && (
+        <Button
+          size="small"
+          variant="text"
+          className={cx('self-start', back)}
+          aria-label={`Comment on the update by ${authorName}`}
+          aria-disabled={unavailable ? true : undefined}
+          onClick={() => !unavailable && setWriting(true)}
+        >
+          Comment
+        </Button>
+      )}
     </div>
   );
 }

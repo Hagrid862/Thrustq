@@ -17,7 +17,8 @@ import { Appear } from './appear';
 import { Button } from './button';
 import { useOpenCommandStep } from './command-menu-provider';
 import { CountPill } from './count-pill';
-import { BlockHeader, blockRowClass, FoldList } from './issue-block';
+import { FoldList } from './fold-list';
+import { BlockHeader, blockRowClass } from './issue-block';
 import { useParentSteps } from './issue-parent-commands';
 import { IssueStatusIcon } from './issue-status-icon';
 

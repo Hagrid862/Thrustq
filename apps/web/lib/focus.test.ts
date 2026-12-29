@@ -29,6 +29,16 @@ describe('restoreLostFocus', () => {
     expect(restore).not.toHaveBeenCalled();
   });
 
+  it('runs when focus is still in a row that is folding away', () => {
+    const element = page('<ul><li id="row"><a id="link" href="/x">Row</a></li></ul>');
+    element('link').focus();
+    element('row').setAttribute('inert', '');
+    const restore = vi.fn();
+    restoreLostFocus(restore);
+    vi.runAllTimers();
+    expect(restore).toHaveBeenCalledOnce();
+  });
+
   it.each(['dialog', 'alertdialog', 'menu'])('waits until the %s is gone', (role) => {
     const element = page(`<div id="up" role="${role}"></div>`);
     const restore = vi.fn();

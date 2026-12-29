@@ -58,31 +58,36 @@ export function FilterChipsBar({ chips, onClear, clearLabel = 'Clear' }: Props) 
   return (
     <Appear>
       {drawn && (
-        <div className="sticky top-0 z-20 motion-reflow [--reflow-slide:0px]">
-          <div className="flex min-h-filter-bar flex-wrap items-center gap-1.5 bg-surface-panel py-1 max-md:min-h-11">
-            <ul ref={list} aria-label="Filters" className="flex min-w-0 flex-wrap items-center gap-1.5">
-              {entries.map(({ key, item: chip, present, added }) => (
-                <Presence key={key} present={present} appear={added}>
-                  <li data-chip={key} className="max-w-full min-w-0 motion-item [--collapse-gap:--spacing(1.5)]">
-                    <span className="flex">
-                      <FilterChip field={chip.field} value={chip.value} onRemove={() => remove(chip)} />
-                    </span>
-                  </li>
-                </Presence>
-              ))}
-            </ul>
-            {/* At the end of the last line, also when the chips take more than one. */}
-            <Button
-              variant="text"
-              size="small"
-              className="ml-auto"
-              onClick={() => {
-                refocus.current = { key: null };
-                onClear();
-              }}
-            >
-              {clearLabel}
-            </Button>
+        // The rows scrolled past it are covered in the card's padding too, as under the issue lists' bar.
+        <div className="sticky top-0 z-20 motion-reflow [--reflow-slide:0px] first:before:absolute first:before:inset-x-0 first:before:bottom-full first:before:h-2 first:before:bg-surface-panel">
+          {/* A box of its own to fold: one with a least height would open and close in one step. */}
+          <div>
+            <div className="flex min-h-filter-bar flex-wrap items-center gap-1.5 bg-surface-panel py-1 max-md:min-h-11">
+              <ul ref={list} aria-label="Filters" className="flex min-w-0 flex-wrap items-center gap-1.5">
+                {entries.map(({ key, item: chip, present, added }) => (
+                  <Presence key={key} present={present} appear={added}>
+                    <li data-chip={key} className="max-w-full min-w-0 motion-item [--collapse-gap:--spacing(1.5)]">
+                      <span className="flex">
+                        {/* Its text opens nothing here: the header's Filter does. */}
+                        <FilterChip disabled field={chip.field} value={chip.value} onRemove={() => remove(chip)} />
+                      </span>
+                    </li>
+                  </Presence>
+                ))}
+              </ul>
+              {/* At the end of the last line, also when the chips take more than one. */}
+              <Button
+                variant="text"
+                size="small"
+                className="ml-auto"
+                onClick={() => {
+                  refocus.current = { key: null };
+                  onClear();
+                }}
+              >
+                {clearLabel}
+              </Button>
+            </div>
           </div>
         </div>
       )}

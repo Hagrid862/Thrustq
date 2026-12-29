@@ -591,6 +591,8 @@ function Account({ workspace, userId }: { workspace: string; userId: string }) {
         avatar={<Avatar name={name} userId={me.id} size={40} aria-hidden />}
         name={name}
         email={me.email}
+        // Lurt cuts a long name or address off; here it ends in an ellipsis.
+        className="**:text-ellipsis"
       />
     </Link>
   );

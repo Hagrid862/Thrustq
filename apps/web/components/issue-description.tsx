@@ -1,7 +1,7 @@
 'use client';
 
 import { isTypingIssueKey, type SyncRow } from '@thrustq/shared';
-import { useCallback } from 'react';
+import { type ReactNode, useCallback } from 'react';
 import { useAttach } from '../lib/attachment/use-attach';
 import { useIssueArchived, useIssueEditing } from '../lib/issue/use-archived';
 import { useNotReady } from '../lib/sync/use-not-ready';
@@ -14,7 +14,7 @@ type Props = { issue: Pick<SyncRow<'issue'>, 'id' | 'description' | 'description
 const WORDS = { name: 'Description', placeholder: 'Add a description…', edit: 'Edit description' };
 
 /** The description of an issue (`SavedMarkdown`). A save is `issue.set_description`. */
-export function IssueDescription({ issue }: Props) {
+export function IssueDescription({ issue, footer }: Props & { footer?: ReactNode }) {
   const { canEdit, mutate } = useIssueEditing(issue.id);
   const notReady = useNotReady(useIssueArchived(issue.id));
   const mentionPeople = useIssueMentionPeople(issue.id);
@@ -48,6 +48,7 @@ export function IssueDescription({ issue }: Props) {
       attach={attach}
       mentionPeople={mentionPeople}
       words={WORDS}
+      footer={footer}
     />
   );
 }

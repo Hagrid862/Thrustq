@@ -62,6 +62,8 @@ type Props = {
   mentionPeople: readonly MentionPerson[];
   /** The region's name ("Description"), the empty field's words and the button that opens it. */
   words: { name: string; placeholder: string; edit: string };
+  /** What stands under the text, on one line with "Attach a file" (the description's reactions). */
+  footer?: ReactNode;
 };
 
 /**
@@ -94,6 +96,7 @@ export function SavedMarkdown({
   attach,
   mentionPeople,
   words,
+  footer,
 }: Props) {
   const engine = useSyncEngine();
   const draft = useDescriptionDraft(id);
@@ -380,8 +383,10 @@ export function SavedMarkdown({
           )}
         </div>
       )}
+      {footer && !attachable && <div className="pt-1">{footer}</div>}
       {attachable && (
-        <div className="flex justify-end">
+        <div className="flex items-center justify-end gap-2 pt-1">
+          {footer && <div className="min-w-0 flex-1">{footer}</div>}
           <input
             ref={picker}
             type="file"

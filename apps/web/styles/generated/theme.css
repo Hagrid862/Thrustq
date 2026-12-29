@@ -53,7 +53,9 @@
   --color-status-in-review: var(--status-in-review);
   --color-status-todo: var(--status-todo);
   --color-surface-bg: var(--surface-bg);
+  --color-surface-card-hover: var(--surface-card-hover);
   --color-surface-chip-hover: var(--surface-chip-hover);
+  --color-surface-column: var(--surface-column);
   --color-surface-group-header: var(--surface-group-header);
   --color-surface-hover: var(--surface-hover);
   --color-surface-overlay: var(--surface-overlay);

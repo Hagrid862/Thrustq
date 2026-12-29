@@ -21,7 +21,7 @@ Sign-in, the sign-in link, invitations, unsubscribe, the start page and the full
 - Fields and buttons there are 48 high (`authFieldClass`, `Button size="large"`), buttons across the card.
 - Beside it from 1024 px, `auth/brand-panel`: a `surface/selected` card with no border, grid or glow, the fact about the step in an accent pill, and preview cards that look like board cards. A low window drops one preview card, a lower one the whole preview.
 - A notice with no brand panel is `StandalonePage`: the lockup top left and the same card in the middle.
-- A screen that goes through steps wraps them in `StepSwap` (the old one fades out, the new one in, the card eases to its height). A message under a button is `FormMessage`, which folds open and closed.
+- A screen that goes through steps wraps them in `StepSwap` (the old one fades out, the new one in, the card eases to its height; at other times it follows its content). A message under a button is `FormMessage`, which folds open and closed with the gap above it (`gap`).
 
 ## Building a screen
 

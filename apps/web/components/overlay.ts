@@ -24,11 +24,12 @@ export const modalSurface =
 
 /**
  * A dialog on a phone (#447): a sheet from the bottom edge, 8 px from the sides and the keyboard (`interactiveWidget` in
- * the layout resizes the page), sliding up instead of scaling. Add it after the dialog's own place and width.
+ * the layout resizes the page), sliding up instead of scaling; with reduced motion it only fades. Add it after the
+ * dialog's own place and width.
  */
 export const phoneSheet = cx(
   'max-md:inset-x-2 max-md:top-auto max-md:bottom-2 max-md:max-h-[calc(100dvh-16px)] max-md:w-auto max-md:max-w-none max-md:translate-x-0 max-md:translate-y-0',
-  'max-md:transition-[translate,transform,opacity] max-md:data-ending-style:transform-none max-md:data-ending-style:translate-y-full max-md:data-starting-style:transform-none max-md:data-starting-style:translate-y-full max-md:starting:transform-none max-md:starting:translate-y-full',
+  'motion-safe:max-md:transition-[translate,transform,opacity] motion-safe:max-md:data-ending-style:transform-none motion-safe:max-md:data-ending-style:translate-y-full motion-safe:max-md:data-starting-style:transform-none motion-safe:max-md:data-starting-style:translate-y-full motion-safe:max-md:starting:transform-none motion-safe:max-md:starting:translate-y-full',
 );
 
 /**

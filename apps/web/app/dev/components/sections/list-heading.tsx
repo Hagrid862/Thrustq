@@ -15,7 +15,9 @@ export default function ListHeadingSection() {
     <Specimen title="List heading and rows">
       <div className="flex flex-col gap-1">
         <ListHeading title="Members" count={people.length}>
-          <IconButton icon={IconPlus} label="Invite people" size="small" />
+          <span className="ml-auto flex">
+            <IconButton icon={IconPlus} label="Invite people" size="small" />
+          </span>
         </ListHeading>
         <ul className="flex flex-col">
           {people.map((person) => (

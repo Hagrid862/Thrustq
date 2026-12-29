@@ -597,7 +597,9 @@ The redesign of the pages outside the shell ([#845](https://github.com/Hagrid862
 
 The command menu on Lurt's `CommandPalette` ([#850](https://github.com/Hagrid862/Thrustq/pull/850)) raised `route` to 639 kB (654,336 B): it adds about 3 kB to the issue page. `total` fell by about 17 kB, as the chunks split differently again, and its limit was left as it was.
 
-The component catalog (`/dev/components`) redrawn on Lurt raised `total` from 1316 to 1340 kB (1,372,160 B): a local build goes from 1295.4 to 1332.2 kB. Nobody downloads the growth: `shared` is unchanged and the largest route grows by 0.8 kB. The catalog now imports the app's shared parts, so the build splits them into more chunks, and most of those are named by no manifest, which the script counts.
+The planning pages ([#851](https://github.com/Hagrid862/Thrustq/pull/851)) raised `total` from 1316 to 1345 kB (1,377,280 B) and `route` from 639 to 643 kB (658,432 B). Lurt's `LineChart` (the burn-up of a cycle and of Insights, in place of our own SVG) and its `Select` take most of the 43 kB that `total` grew by, to 1338.6 kB in a local build. The issue page has nothing new, but with `Select` on the initiative page the build groups the modules it shares with the pickers differently, which adds about 3 kB there (639.7 kB in a local build). CI measures about 2 kB more for `route` and 4 kB more for `total`.
+
+The component catalog (`/dev/components`) redrawn on Lurt then raised `total` from 1345 to 1383 kB (1,416,192 B): a local build goes from 1338.6 to 1376.0 kB. What people load barely changes: `shared` is as it was and the largest route grows by 0.7 kB. The catalog now imports the app's shared parts, so the build splits them into more chunks, and most of those are named by no manifest, which the script counts.
 
 | Change | Effect |
 | --- | --- |
@@ -611,8 +613,8 @@ Tried and left alone: `experimental.turbopackChunking`. The one setting that low
 | Number | Measured | Budget |
 | --- | --- | --- |
 | `shared` | 168.9 kB (2026-12-24) | 175 kB (179,200 B) |
-| `route` | about 638 kB in CI (2026-12-29, 636.3 kB in a local build), `/[workspace]/issue/[issue]` | 639 kB (654,336 B) |
-| `total` | 1332.2 kB (2026-12-29, a local build; CI measures about 4 kB more) | 1340 kB (1,372,160 B) |
+| `route` | about 641.5 kB in CI (2026-12-29, 639.7 kB in a local build), `/[workspace]/issue/[issue]` | 643 kB (658,432 B) |
+| `total` | 1376.0 kB (2026-12-29, a local build; CI measures about 4 kB more) | 1383 kB (1,416,192 B) |
 | `chunk` | 72.2 kB (2026-12-24) | 76 kB (77,824 B) |
 
 The routes that sit well under the limit (the sign-in screens load 220 to 261 kB) share it, so a growth on those screens is caught only when it is large. The route limit is one number on purpose; a per-route table can come when a route has a reason for its own limit.

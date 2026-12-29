@@ -3,18 +3,22 @@
 import { IconRefresh } from '@tabler/icons-react';
 import { cycleLabel, type SyncRow } from '@thrustq/shared';
 import Link from 'next/link';
-import { useId } from 'react';
+import { useId, useRef } from 'react';
+import { cx } from '../lib/cx';
 import { type CycleGroups, cycleRange, groupCycles, todayOf } from '../lib/cycle/cycles';
 import { capacityUsed, type Velocity } from '../lib/cycle/history';
 import { useNow } from '../lib/issue/use-now';
+import { useListMotion } from '../lib/list/use-list-motion';
 import { teamViewState } from '../lib/list/view-state';
 import { pointsLabel, projectProgressLabel, projectProgressText } from '../lib/project/progress';
 import { routes } from '../lib/routes';
 import { useCyclePoints, useCyclesOf, useStoreStatus, useTeamOfPerson, useTeamVelocity } from '../lib/store';
 import { useSyncIdentity, useSyncStatus } from '../lib/sync/provider';
+import { Appear } from './appear';
 import { useViewerCycleProgress } from './cycle-header';
 import { EmptyState } from './empty-state';
 import { Icon } from './icon';
+import { ListHeading, listRow, stateArrival } from './list-heading';
 import { ShellContent } from './shell-content';
 import { ShellHeader } from './shell-header';
 import { ShellNotFound } from './shell-not-found';
@@ -65,7 +69,7 @@ function CycleRow({
   return (
     <Link
       href={routes.cycle(workspace, cycle.team_id, cycle.number)}
-      className="flex h-row max-md:h-11 items-center gap-3 rounded-lg pr-3 pl-4 text-body -outline-offset-2 transition-colors duration-(--motion-hover-out) ease-(--motion-hover-easing) hover:bg-surface-hover hover:duration-(--motion-hover-in)"
+      className={cx(listRow, 'h-row text-body -outline-offset-2 max-md:h-11')}
     >
       <span className="flex w-4 shrink-0 justify-center text-text-tertiary">
         {current && <Icon as={IconRefresh} aria-hidden />}
@@ -75,7 +79,7 @@ function CycleRow({
         {label}
       </span>
       {number !== null && (
-        <span aria-hidden className="shrink-0 text-small text-text-tertiary">
+        <span aria-hidden className="shrink-0 text-small text-text-tertiary max-md:hidden">
           {number}
         </span>
       )}
@@ -116,32 +120,45 @@ type SectionsProps = {
 
 function CycleSections({ workspace, groups, today, velocity }: SectionsProps) {
   const headings = useId();
+  const list = useRef<HTMLDivElement>(null);
+  // A cycle that moves to another section, as when it starts or ends, slides there, and so do the headings.
+  useListMotion(
+    list,
+    SECTIONS.flatMap(({ key }) => (groups[key].length === 0 ? [] : [key, ...groups[key].map((cycle) => cycle.id)])),
+  );
   return (
-    <div className="flex flex-col gap-4 py-2">
-      {velocity && <p className="m-0 pl-4 text-small text-text-secondary">{velocityText(velocity)}</p>}
-      {SECTIONS.map(({ key, title }) =>
-        groups[key].length === 0 ? null : (
-          <section key={key} aria-labelledby={`${headings}-${key}`} className="flex flex-col gap-0.5">
-            <h2 className="flex h-8 items-center gap-2 rounded-lg bg-surface-group-header pl-4 text-body-medium text-text-primary">
-              <span id={`${headings}-${key}`}>{title}</span>
-              <span className="text-small text-text-tertiary tabular-nums">{groups[key].length}</span>
-            </h2>
-            <ul className="m-0 flex list-none flex-col gap-0.5 p-0">
-              {groups[key].map((cycle) => (
-                <li key={cycle.id}>
-                  <CycleRow
-                    workspace={workspace}
-                    cycle={cycle}
-                    today={today}
-                    current={key === 'current'}
-                    velocity={key === 'past' ? undefined : velocity}
-                  />
-                </li>
-              ))}
-            </ul>
-          </section>
-        ),
-      )}
+    <div className={cx('flex flex-col', stateArrival)}>
+      <Appear>
+        {velocity && (
+          <div className="motion-fold">
+            <p className="m-0 px-4 pt-2 pb-3 text-small text-text-secondary">{velocityText(velocity)}</p>
+          </div>
+        )}
+      </Appear>
+      <div ref={list} className="relative flex flex-col gap-1">
+        {SECTIONS.map(({ key, title }) =>
+          groups[key].length === 0 ? null : (
+            <section key={key} aria-labelledby={`${headings}-${key}`} className="flex flex-col gap-0.5">
+              <div data-motion-key={key}>
+                <ListHeading heading id={`${headings}-${key}`} title={title} count={groups[key].length} />
+              </div>
+              <ul className="m-0 flex list-none flex-col p-0">
+                {groups[key].map((cycle) => (
+                  <li key={cycle.id} data-motion-key={cycle.id}>
+                    <CycleRow
+                      workspace={workspace}
+                      cycle={cycle}
+                      today={today}
+                      current={key === 'current'}
+                      velocity={key === 'past' ? undefined : velocity}
+                    />
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ),
+        )}
+      </div>
     </div>
   );
 }
@@ -203,11 +220,11 @@ export function CyclesView({ workspace, teamId }: Props) {
         {kind === 'list' ? (
           <CycleSections workspace={workspace} groups={groupCycles(cycles, today)} today={today} velocity={velocity} />
         ) : kind === 'empty' ? (
-          <EmptyState kind="cycles" />
+          <EmptyState kind="cycles" className={stateArrival} />
         ) : kind === 'offline' ? (
-          <EmptyState kind="offline" />
+          <EmptyState kind="offline" className={stateArrival} />
         ) : kind === 'error' ? (
-          <EmptyState kind="load-error" onReload={() => window.location.reload()} />
+          <EmptyState kind="load-error" className={stateArrival} onReload={() => window.location.reload()} />
         ) : (
           <SkeletonList />
         )}

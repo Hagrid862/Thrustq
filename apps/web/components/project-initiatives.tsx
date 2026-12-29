@@ -105,7 +105,9 @@ export function ProjectInitiatives({
               ))}
             </Select>
           </Field>
+          {/* Lower than the field: on its middle line. */}
           <Button
+            className="my-1 max-md:my-1.5"
             aria-disabled={unavailable || !initiativeId ? true : undefined}
             onClick={() => void send('initiative.add_project', initiativeId)}
           >

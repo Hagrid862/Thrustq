@@ -311,7 +311,7 @@ type Props = {
   title: string;
 };
 
-/** One chart and its numbers. Drawn with boxes and the burn-up's SVG: no chart library. */
+/** One chart and its numbers. Drawn with boxes; the burn-up is the cycle's line chart. */
 export function InsightChart({ result, workspace, slice, title }: Props) {
   const [behind, setBehind] = useState<Behind | null>(null);
   const close = useCallback(() => setBehind(null), []);

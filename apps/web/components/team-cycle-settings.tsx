@@ -444,7 +444,7 @@ function CycleDatesForm({ cycle, today, onDone }: { cycle: SyncRow<'cycle'>; tod
       <DateInput
         id={id}
         ref={ref}
-        // No `min`: the field would only say a day is "not available", and the form says why.
+        // No `min`: the field empties itself of a day it refuses, and the form could not say what is wrong with it.
         value={toDay(value || null)}
         readOnly={pending}
         aria-describedby={problem ? errorId : undefined}

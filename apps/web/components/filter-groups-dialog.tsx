@@ -153,7 +153,7 @@ function RowValues({
       trigger={
         <button
           type="button"
-          aria-label={`${fieldName} values: ${chosen || 'none chosen'}`}
+          aria-label={`${fieldName} values: ${chosen || 'Choose…'}`}
           className={cx(
             textControlEdge,
             'flex h-input min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-control px-4 text-left outline-offset-2 focus-visible:outline-2 focus-visible:outline-accent-focus max-md:h-11',

@@ -41,7 +41,7 @@ All of it is in the address, so a chart can be reloaded and shared as a link.
 
 ## The issues behind a chart
 
-A bar, a column, a piece of a stacked bar or a cell of "Show numbers" opens the issues it counts, the largest value first, each with a link to it. At most 200 are listed; "Export CSV" there has all of them, in the columns of the [CSV export](../guides/csv.md). The issues behind a burn-up are not listed.
+A bar, a column, a piece of a stacked bar or a cell of "Show numbers" opens the issues it counts, the largest value first, each with a link to it. From the keyboard, the arrow keys walk the bars of a chart (and the pieces of a stacked one) and Enter opens the one picked. At most 200 are listed; "Export CSV" there has all of them, in the columns of the [CSV export](../guides/csv.md). The issues behind a burn-up are not listed.
 
 ## Export
 

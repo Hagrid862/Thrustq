@@ -2,7 +2,16 @@
 
 import { CommandPalette, type CommandPaletteCommand } from '@lurtia/lurt';
 import type { MatchRange } from '@thrustq/shared';
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import {
+  type RefObject,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react';
 import type { Command, CommandRunContext, CommandStep } from '../lib/command-menu/commands';
 import type { CommandRegistry } from '../lib/command-menu/registry';
 import { resolveResults } from '../lib/command-menu/results';
@@ -18,6 +27,8 @@ type Props = {
   registry: CommandRegistry;
   /** Opens inside this step (the `/` search). It is the first level: `Esc` closes there and the chip is not shown. */
   initialStep?: CommandStep;
+  /** What had focus when the menu was opened; it gets focus back. */
+  origin: RefObject<Element | null>;
   open: boolean;
   onOpenChange: (open: boolean) => void;
 };
@@ -66,7 +77,7 @@ function toRow(command: Command, next: string, run: () => void): CommandPaletteC
  * (named "<step>, back") too. "No results" is said in a polite live region. Focus is trapped and returns to where it
  * came from; a click on the scrim closes the menu. A bottom sheet with no footer on phones.
  */
-export function CommandMenu({ registry, initialStep, open, onOpenChange }: Props) {
+export function CommandMenu({ registry, initialStep, origin, open, onOpenChange }: Props) {
   const registered = useSyncExternalStore(registry.subscribe, registry.getSnapshot, registry.getSnapshot);
   // The menu stays mounted when closed. It stops taking the screens' changes then, or each one (`J` moving the focused
   // issue) would run the last search again (#605). The list stays as it was while it fades out.
@@ -77,9 +88,14 @@ export function CommandMenu({ registry, initialStep, open, onOpenChange }: Props
   const afterClose = useRef<(() => void)[]>([]);
   const phone = usePhone();
   const popup = useRef<HTMLDivElement | null>(null);
-  // What had focus when the menu opened, read in the first render, before the palette takes it. A dropdown menu has
-  // given focus back to its button by then.
-  const [origin] = useState(() => (typeof document === 'undefined' ? null : document.activeElement));
+  // Whether the menu is on the page and closed, for what waits for its panel to leave.
+  const closed = useRef(false);
+  useLayoutEffect(() => {
+    closed.current = !open;
+    return () => {
+      closed.current = false;
+    };
+  }, [open]);
 
   const step = steps.at(-1);
   const results = useMemo(() => resolveResults({ sources, step, query }), [sources, step, query]);
@@ -115,15 +131,19 @@ export function CommandMenu({ registry, initialStep, open, onOpenChange }: Props
   }, [step]);
 
   // The palette has no callback for "closed": its panel leaves the page once it has faded out. Focus then goes back to
-  // where the menu was opened from, or stays on the page when that is gone, and what a command queued runs.
+  // where the menu was opened from, or stays on the page when that is gone, and what a command queued runs. A panel that
+  // left for another reason (the menu was opened again while it faded out, which mounts a new one) does neither.
   const panel = useCallback(
     (element: HTMLDivElement | null) => {
       popup.current = element;
       if (element) return;
-      const queued = afterClose.current;
-      afterClose.current = [];
+      // Not at once: the rest of the page is inert until the palette has finished leaving.
       setTimeout(() => {
-        if (isFocusLost() && origin instanceof HTMLElement && origin.isConnected) origin.focus({ preventScroll: true });
+        if (!closed.current) return;
+        const queued = afterClose.current;
+        afterClose.current = [];
+        const from = origin.current;
+        if (isFocusLost() && from instanceof HTMLElement && from.isConnected) from.focus({ preventScroll: true });
         for (const then of queued) then();
       });
     },
@@ -178,8 +198,10 @@ export function CommandMenu({ registry, initialStep, open, onOpenChange }: Props
       closeHint="Close"
       backHint="Back"
       className={cx(
+        // Wider than the library's 440, so that the titles of issues fit on a line. Not on a phone, where it is a sheet.
+        'sm:w-160',
         // Phones have no key hints to give.
-        'max-sm:[&_[data-command-footer]]:hidden',
+        'max-md:[&_[data-command-footer]]:hidden',
         results.flat.length === 0 && !results.empty && !loading && '[&_[data-command-message]]:hidden',
       )}
     />

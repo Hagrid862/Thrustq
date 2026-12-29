@@ -2,14 +2,14 @@
 import { IconCopy } from '@tabler/icons-react';
 import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { type ReactNode, useMemo } from 'react';
+import { type ReactNode, StrictMode, useMemo } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Command, CommandSource } from '../lib/command-menu/commands';
 import { STILL_LOADING_NOTICE } from '../lib/issue/create-issue';
 import type { SyncEngine } from '../lib/sync/engine';
 import { SyncEngineProvider } from '../lib/sync/provider';
 import { rowText } from '../lib/testing/command-menu';
-import { CommandMenuProvider, useRegisterCommands } from './command-menu-provider';
+import { CommandMenuProvider, useCommandMenu, useRegisterCommands } from './command-menu-provider';
 
 const command = (id: string, title: string, extra: Partial<Command> = {}): Command => ({
   id,
@@ -23,6 +23,28 @@ const command = (id: string, title: string, extra: Partial<Command> = {}): Comma
 function Extra() {
   const extra = useMemo(() => ({ id: 'extra', commands: [command('e', 'Extra command')] }), []);
   useRegisterCommands(extra);
+  return null;
+}
+
+/** A command that closes the menu, queues `after` and opens it again at once: `⌘K` while the last one fades out. */
+function Again({ after }: { after: () => void }) {
+  const { open: reopen } = useCommandMenu();
+  const again = useMemo(
+    () => ({
+      id: 'again',
+      commands: [
+        command('again', 'Again', {
+          run: ({ close, afterClose }) => {
+            close();
+            afterClose(after);
+            reopen();
+          },
+        }),
+      ],
+    }),
+    [after, reopen],
+  );
+  useRegisterCommands(again);
   return null;
 }
 
@@ -370,6 +392,45 @@ describe('CommandMenu', () => {
         }),
       ],
     });
+    await open(user);
+    await user.keyboard('{Enter}');
+    await waitFor(() => expect(after).toHaveBeenCalledTimes(1));
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('drops what a command queued, and still gives focus back, when it is opened again before it has gone', async () => {
+    const after = vi.fn();
+    const { user } = setup(null, <Again after={after} />);
+    screen.getByRole('button', { name: 'Page' }).focus();
+    await open(user);
+    await user.keyboard('{Enter}');
+    await waitFor(() => expect(document.activeElement).toBe(input()));
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    // It would act over the menu that is open now.
+    expect(after).not.toHaveBeenCalled();
+    expect(menu()).toBeTruthy();
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Page' })));
+  });
+
+  it('runs what a command queued once in strict mode, which detaches the panel as it opens', async () => {
+    const after = vi.fn();
+    const user = userEvent.setup();
+    const queue = command('x', 'Do it', {
+      run: ({ close, afterClose }) => {
+        close();
+        afterClose(after);
+      },
+    });
+    const strict = { id: 'a', commands: [queue] };
+    render(
+      <StrictMode>
+        <CommandMenuProvider>
+          <Page source={strict} />
+        </CommandMenuProvider>
+      </StrictMode>,
+    );
     await open(user);
     await user.keyboard('{Enter}');
     await waitFor(() => expect(after).toHaveBeenCalledTimes(1));

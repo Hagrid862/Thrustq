@@ -86,7 +86,7 @@ function Choices({ onPick, onClose, current }: Pick<TimeChoiceDialogProps, 'onPi
           aria-label="Time"
           value={time}
           onChange={(event) => setTime(event.target.value)}
-          className="w-32 shrink-0"
+          className="w-36 shrink-0"
         />
         <Button type="submit" variant="secondary" className="mt-1" aria-disabled={!valid || undefined}>
           Set

@@ -33,13 +33,15 @@ export function BulkBar({ count, onClear, actions, className }: Props) {
           data-bulk-bar
           className={cx(
             levelThree,
-            'fixed bottom-4 left-1/2 z-20 flex h-12 -translate-x-1/2 motion-from-bottom items-center gap-1 whitespace-nowrap rounded-control pr-2 pl-5 text-body',
+            'fixed bottom-4 left-1/2 z-20 flex h-12 w-max -translate-x-1/2 motion-from-bottom items-center gap-1 whitespace-nowrap rounded-control pr-2 pl-5 text-body',
+            // On a narrow window the words are enough; what still doesn't fit is scrolled to.
+            'max-sm:max-w-[calc(100vw-1rem)] max-sm:gap-0 max-sm:overflow-x-auto max-sm:pr-1 max-sm:pl-4 max-sm:[&_svg]:hidden',
             className,
           )}
         >
           <span className="pr-2 text-body-medium tabular-nums">{count} selected</span>
           {actions}
-          <span aria-hidden className="mx-1 h-5 w-px bg-border-strong" />
+          <span aria-hidden className="mx-1 h-5 w-px shrink-0 bg-border-strong max-sm:hidden" />
           <Button variant="text" shortcut="close" onClick={onClear}>
             Clear selection
           </Button>

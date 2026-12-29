@@ -295,20 +295,22 @@ export function BoardColumn({
           <GroupCount count={issueIds.length} />
         </h2>
         <span className="flex-1" />
-        {onHide && (
-          <IconButton icon={IconEyeOff} size="small" label={`Hide ${name} column`} onClick={() => onHide(group)} />
-        )}
-        {canCreate && (
-          <IconButton
-            icon={IconPlus}
-            size="small"
-            label={createInGroupLabel(grouping, name)}
-            onClick={() => onCreate(group)}
-          />
-        )}
+        <span className="-mr-0.5 flex items-center gap-1">
+          {onHide && (
+            <IconButton icon={IconEyeOff} size="small" label={`Hide ${name} column`} onClick={() => onHide(group)} />
+          )}
+          {canCreate && (
+            <IconButton
+              icon={IconPlus}
+              size="small"
+              label={createInGroupLabel(grouping, name)}
+              onClick={() => onCreate(group)}
+            />
+          )}
+        </span>
       </header>
-      {/* The scroll area reaches the column's own edges, so the cards' shadows and focus rings are not clipped by it. */}
-      <div className="-mx-2 -mt-1 -mb-2 min-h-0 flex-1 overflow-y-auto rounded-b-lg px-2 pt-1">
+      {/* The scroll area reaches the header and the column's own edges, so the cards' shadows and focus rings are not clipped by it. */}
+      <div className="-m-2 min-h-0 flex-1 overflow-y-auto rounded-b-lg px-2 pt-2">
         {issueIds.length === 0 ? (
           <p className="m-0 px-1 py-2 text-small text-text-tertiary">No issues</p>
         ) : (

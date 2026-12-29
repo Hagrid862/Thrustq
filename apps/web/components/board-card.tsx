@@ -165,8 +165,9 @@ export const BoardCard = memo(function BoardCard({
       className={cx(
         'group/card relative flex w-full flex-col gap-2 rounded-md p-4 forced-colors:border',
         drag === 'ghost' && 'outline-1 -outline-offset-1 outline-border-strong outline-dashed',
-        drag === 'dragging' && 'bg-surface-raised shadow-soft-5',
-        drag === 'lifted' && 'bg-surface-raised shadow-soft-5 outline-1 -outline-offset-1 outline-accent-focus',
+        // A held card keeps the fill it had under the pointer: on the dark theme its shadow alone doesn't set it off.
+        drag === 'dragging' && 'bg-surface-card-hover shadow-soft-5',
+        drag === 'lifted' && 'bg-surface-card-hover shadow-soft-5 outline-1 -outline-offset-1 outline-accent-focus',
         !drag && 'motion-state',
         !drag &&
           (selected
@@ -193,7 +194,7 @@ export const BoardCard = memo(function BoardCard({
             {properties.id && key}
           </span>
           {blocked && <BlockedMark />}
-          {properties.assignee && assignee && <Avatar name={personLabel(assignee)} userId={assignee.id} size={18} />}
+          {properties.assignee && assignee && <Avatar name={personLabel(assignee)} userId={assignee.id} size={24} />}
         </div>
         <Link
           // The browser's own link drag would take the gesture from the board's drag (#192).

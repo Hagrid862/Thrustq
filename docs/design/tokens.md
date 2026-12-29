@@ -182,7 +182,7 @@ Ratios on panel / selected / bg.
 | Filter bar (top row of the list card, when filters are set) | 36 | `size/filter-bar` |
 | Toast | min 40 high, 360 wide | — |
 | Icons | 16 (default), 14 (chips, status in rows), 20 (large buttons) | — |
-| Avatar | 18 in rows, 20 in the sidebar, 16 in picker items (initials `type/avatar-sm`) | — |
+| Avatar | 18 in rows, 24 on board cards, 20 in the sidebar, 16 in picker items (initials `type/avatar-sm`) | — |
 
 Sizes marked "—" have no Figma variable yet. Add one before a second component needs the same value.
 

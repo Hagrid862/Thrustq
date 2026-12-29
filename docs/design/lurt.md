@@ -1,0 +1,39 @@
+# The look: Lurt
+
+The web app is drawn with the UI library [Lurt](https://www.npmjs.com/package/@lurtia/lurt) (`@lurtia/lurt`, on Base UI). The library's theme is the source of the look; it is not the look of the Figma file any more. **Where this page and [tokens.md](tokens.md), [components.md](components.md) or [layout.md](layout.md) disagree about a color, corner, shadow, size or motion, this page wins.** What those pages say about contents, behavior, wording and keyboard use still holds. The native apps are not changed.
+
+## Theme
+
+| Part | Now |
+| --- | --- |
+| Colors | Our names (`surface/panel`, `text/secondary`, …) take their values from Lurt's theme (`apps/web/tokens/lurt-colors.ts`, `apps/web/app/globals.css`). The accent is Lurt's blue, not teal. Status, priority, label and avatar colors are ours. |
+| Corners | Cards, menus, popovers and dialogs 24 px (`rounded-xl`); rows, group headers and items inside them 16 (`rounded-lg`), which is 24 less the 8 px around them; board cards 16; keycaps 6 (`rounded-xs`). Buttons, fields, chips and sidebar rows are pills (`rounded-control`). |
+| Shadows | The two shell cards `shadow-soft-4`; what floats (menus, popovers, panels, bars, toasts) `shadow-soft-5`; dialogs `shadow-elevation-6`. No borders on cards. |
+| Spacing | Tailwind's scale: 1 is 4 px (`p-2` is 8 px). It was 1 px per step. |
+| Layers | `z-dropdown` 100, `z-sticky` 200, `z-modal` 400, `z-toast` 500. |
+| Page | Header card 56 high, content card, 8 px gaps and margins; the content card has 8 px padding. Rows 40 (44 for touch). |
+
+## Building a screen
+
+- Use the app's own parts in `apps/web/components/` (`Button`, `IconButton`, `TextInput`, `DropdownMenu`, `Picker`, `Popover`, `ConfirmDialog`, `SidebarItem`, …). They wrap Lurt and add shortcuts, tooltips and offline reasons.
+- An overlay Lurt has no component for takes `overlaySurface`, `modalSurface` and `scrimClass` from `components/overlay.ts`.
+- Join classes with `cx`. Use Lurt's `cn` only where a caller's class must win over the look it overlaps, as `Button` does.
+- **Nothing appears or disappears abruptly.** Write `<Appear>{condition && <div className="motion-fold">…</div>}</Appear>` instead of `condition && <div>`. Take one of Lurt's classes:
+
+| Class | For |
+| --- | --- |
+| `motion-fold` | A block that opens its height, clipped. One child. |
+| `motion-reflow` | The same for something with a shadow: not clipped. |
+| `motion-item` | Something in a row that opens its width. One child. |
+| `motion-from-top`, `-right`, `-bottom`, `-left` | A bar or panel over the content. |
+| `motion-pop`, `motion-dialog`, `motion-drawer-*`, `motion-backdrop` | Base UI popups, dialogs, drawers and their scrim. |
+| `motion-state` | Hover, press and selection. |
+
+  With reduced motion they only fade.
+
+- Disabled menu items and picker options can be reached with the arrows and say why they are disabled.
+- A picker opens on its current value, and `Tab` stays inside it until it closes.
+
+## Kept as it was
+
+The Markdown renderer, the editor, the board's drag and windowing, the timeline and the list's windowing are the app's own. They take the theme, not Lurt's components.

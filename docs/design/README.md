@@ -8,6 +8,7 @@
 
 | Document | Covers | Issue |
 | --- | --- | --- |
+| [lurt.md](lurt.md) | **The web app's look since the redesign**: theme, corners, shadows, motion, how to build a screen. Wins over the others on looks | — |
 | [tokens.md](tokens.md) | Colors (dark, light), accent, status / priority / label colors, type, spacing, radii, sizes, elevation, motion, focus and selection | #14 |
 | [layout.md](layout.md) | Shell C anatomy and dimensions, sidebar behavior, breakpoints, per-platform navigation, list columns, max widths | #17 |
 | [accessibility.md](accessibility.md) | Contrast, focus, keyboard selection, color independence, motion, touch targets, screen readers, testing | #18 |
@@ -26,12 +27,12 @@ From the Design system page, section 01.
 | **Dense** | 36 px rows, 13 px body text, 28 px controls. Whitespace comes from rhythm, not big paddings. |
 | **Keyboard-first** | Every action has a shortcut and a visible focus. The selected row is always obvious (1 px accent outline). |
 | **Dark-first, light equal** | Designed in dark, shipped with an equal light theme. Same tokens, two modes, following the system. |
-| **One accent: teal** | Teal is the only brand color: selection, focus, primary action. Statuses never use it. |
+| **One accent** | One brand color (Lurt's blue in the web app): selection, focus, primary action. Statuses never use it. |
 | **Never color alone** | Statuses have shapes, priorities have bars, labels show names. Color only reinforces. |
 
 ## Chosen shell: Shell C
 
-**Bare 240 px sidebar on the canvas, a 44 px header card, and a content card below it.** 8 px margins and gap; cards use radius 12, a 1 px `border/default` and `surface/panel`. Details in [layout.md](layout.md).
+**Bare 264 px sidebar on the canvas, a 56 px header card, and a content card below it.** 8 px margins and gap; cards have 24 px corners, a soft shadow and `surface/panel`. Details in [layout.md](layout.md).
 
 Why: the sidebar stays quiet on the canvas (it's navigation, not content). The header reads as a toolbar for the page. The content card is the loudest surface. It costs no width compared with a single panel.
 

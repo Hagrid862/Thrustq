@@ -3,6 +3,8 @@
 > Issue: [#16 Build component library in Figma](https://github.com/Hagrid862/Thrustq/issues/16) (sub-issues #33–#40) · Figma: [Thrustq](https://www.figma.com/design/bCBodUacDyUvydVExG1ekZ/Thrustq), page "Components" (`2:1604`, foundations in frame `1:89`), and section 08 on page "Design system"
 >
 > **Figma is the visual source; this doc is the written spec.** Names and props match the Figma components exactly. Tokens: [tokens.md](tokens.md). Icons: [icons.md](icons.md). Accessibility: [accessibility.md](accessibility.md).
+>
+> **The web app's colors, corners, shadows and motion now come from Lurt: [lurt.md](lurt.md) wins over this page.** The names below are still the ones the code uses.
 
 ## Existing (done)
 

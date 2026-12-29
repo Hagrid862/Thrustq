@@ -14,6 +14,8 @@ type Impact =
   | { status: 'ready'; impact: ProjectMemberRemovalImpact; refreshing: boolean };
 
 type Props = {
+  /** `false` while it closes. */
+  open: boolean;
   projectId: string;
   projectName: string;
   userId: string;
@@ -43,6 +45,7 @@ type Props = {
  * Focus starts on Cancel (destructive), `Esc` cancels and focus returns to the "⋯" button.
  */
 export function RemoveProjectMemberDialog({
+  open,
   projectId,
   projectName,
   userId,
@@ -93,15 +96,15 @@ export function RemoveProjectMemberDialog({
 
   return (
     <ConfirmDialog
-      open
+      open={open}
       tone="danger"
       title={`Remove ${name} from the project?`}
       confirmLabel={`Remove ${name}`}
       unavailable={reason}
       returnFocus={returnFocus}
       onConfirm={onConfirm}
-      onOpenChange={(open) => {
-        if (!open) onClose();
+      onOpenChange={(next) => {
+        if (!next) onClose();
       }}
     >
       {owner || !online || state.status === 'ready' ? (

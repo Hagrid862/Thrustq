@@ -20,16 +20,21 @@ import {
 } from '../lib/api-token/tokens';
 import { cx } from '../lib/cx';
 import { copyText } from '../lib/invitation/invite';
+import { useListMotion } from '../lib/list/use-list-motion';
 import { toast } from '../lib/toast';
 import { useFocusAfterRemoval } from '../lib/use-focus-after-removal';
+import { useKeptDialog } from '../lib/use-kept-dialog';
+import { usePhone } from '../lib/use-phone';
+import { Fold } from './appear';
 import { Button } from './button';
 import { ConfirmDialog } from './confirm-dialog';
 import { Field } from './field';
-import { modalSurface, scrimClass } from './overlay';
+import { formDialog, scrimClass } from './overlay';
 import { SegmentedControl } from './segmented-control';
+import { arrival, SettingsColumn, SettingsSection } from './settings-section';
 import { ShellContent } from './shell-content';
 import { ShellHeader } from './shell-header';
-import { TextInput } from './text-input';
+import { TextInput, textControlEdge } from './text-input';
 
 type State = { status: 'loading' } | { status: 'failed' } | { status: 'ready'; tokens: ApiToken[] };
 
@@ -105,17 +110,20 @@ export function ApiTokensPage() {
         }
       />
       <ShellContent>
-        <div className="flex max-w-190 flex-col gap-4 p-6 pt-4">
-          <p className="m-0 max-w-140 text-reading text-text-secondary">
-            A token acts as you, in the workspace you make it in. Treat tokens like passwords.
-          </p>
-          <TokenList
-            state={state}
-            onRetry={() => setAttempt((count) => count + 1)}
-            onRevoked={removed}
-            onCreate={open}
-          />
-        </div>
+        <SettingsColumn>
+          <SettingsSection
+            title="Your tokens"
+            headingId="api-tokens-heading"
+            description="A token acts as you, in the workspace you make it in. Treat tokens like passwords."
+          >
+            <TokenList
+              state={state}
+              onRetry={() => setAttempt((count) => count + 1)}
+              onRevoked={removed}
+              onCreate={open}
+            />
+          </SettingsSection>
+        </SettingsColumn>
       </ShellContent>
       <CreateTokenDialog
         open={creating}
@@ -161,11 +169,7 @@ function CreateTokenDialog({ open, onOpenChange, onCreated, onUnknown, returnFoc
           // Base UI makes the rest of the page inert but leaves `aria-modal` out; accessibility.md asks for it.
           aria-modal="true"
           finalFocus={returnFocus}
-          className={cx(
-            modalSurface,
-            'fixed top-1/2 left-1/2 z-modal w-100 max-w-[calc(100vw-var(--space-16))] -translate-1/2 rounded-xl p-6',
-            'max-h-[calc(100dvh-var(--space-16))] overflow-y-auto',
-          )}
+          className={formDialog}
         >
           <CreateTokenSteps
             locked={locked}
@@ -338,16 +342,18 @@ function CreateForm({
           />
         </div>
       </div>
-      {note && (
-        <p role="alert" className="mt-4 mb-0 text-small text-danger-text">
-          {note}
-        </p>
-      )}
+      <Fold className="pt-4">
+        {note ? (
+          <p role="alert" className="m-0 text-small text-danger-text">
+            {note}
+          </p>
+        ) : null}
+      </Fold>
       <div className="mt-6 flex items-center justify-end gap-2">
         <Button type="button" variant="secondary" onClick={onCancel} aria-disabled={busy && !stalled}>
           Cancel
         </Button>
-        <Button type="submit" aria-disabled={busy} aria-busy={busy || undefined}>
+        <Button type="submit" variant="primary" aria-disabled={busy} aria-busy={busy || undefined}>
           Create token
         </Button>
       </div>
@@ -375,7 +381,7 @@ function Reveal({ fresh, onDone }: { fresh: Fresh; onDone: () => void }) {
   };
 
   return (
-    <div className="flex flex-col">
+    <div className={cx(arrival, 'flex flex-col')}>
       <Dialog.Title className="text-section text-text-primary">Copy “{fresh.token.name}” now</Dialog.Title>
       <Dialog.Description className="mt-2 text-reading text-text-secondary">
         Copy it now. You won’t be able to see it again.
@@ -389,19 +395,21 @@ function Reveal({ fresh, onDone }: { fresh: Fresh; onDone: () => void }) {
           spellCheck={false}
           autoComplete="off"
           onFocus={(event) => event.currentTarget.select()}
-          className="h-input min-w-0 flex-1 rounded-control border border-border-input bg-surface-raised px-4 font-mono text-small text-text-primary"
+          className={cx('h-input min-w-0 flex-1 rounded-control px-4 font-mono text-small', textControlEdge)}
         />
         <Button type="button" variant="secondary" icon={copied ? IconCheck : IconCopy} onClick={() => void copy()}>
           {copied ? 'Copied' : 'Copy'}
         </Button>
       </div>
-      {refused && (
-        <p role="status" className="mt-2 mb-0 text-small text-text-secondary">
-          Your browser blocked copying. Copy the token above by hand.
-        </p>
-      )}
+      <Fold className="pt-2">
+        {refused ? (
+          <p role="status" className="m-0 text-small text-text-secondary">
+            Your browser blocked copying. Copy the token above by hand.
+          </p>
+        ) : null}
+      </Fold>
       <div className="mt-6 flex justify-end">
-        <Button type="button" onClick={onDone}>
+        <Button type="button" variant="primary" onClick={onDone}>
           Done
         </Button>
       </div>
@@ -409,8 +417,11 @@ function Reveal({ fresh, onDone }: { fresh: Fresh; onDone: () => void }) {
   );
 }
 
-/** On a phone the last column stays at the right edge, so "Revoke" is in sight while the rest scrolls under it. */
-const stickyActions = 'max-md:sticky max-md:right-0 max-md:bg-surface-panel';
+/** The token whose revoking is being confirmed. */
+type Revoking = { id: string; name: string; returnFocus: RefObject<HTMLElement | null> };
+
+/** The columns after the name; a phone has no room for them, so there their words stand under the name. */
+const COLUMNS = ['Workspace', 'Access', 'Created', 'Last used', 'Expires'] as const;
 
 function TokenList({
   state,
@@ -423,11 +434,28 @@ function TokenList({
   onRevoked: (id: string) => void;
   onCreate: () => void;
 }) {
-  const rows = useFocusAfterRemoval(state.status === 'ready' ? state.tokens.map((token) => token.id) : null);
-  if (state.status === 'loading') return <p className="m-0 py-2 text-small text-text-tertiary">Loading…</p>;
+  const ids = state.status === 'ready' ? state.tokens.map((token) => token.id) : null;
+  const rows = useFocusAfterRemoval(ids);
+  const box = useRef<HTMLDivElement>(null);
+  useListMotion(box, ids);
+  const phone = usePhone();
+  const [revoking, setRevoking] = useState<Revoking | null>(null);
+  const dialog = useKeptDialog(revoking);
+
+  const revoke = async ({ id, name }: Revoking) => {
+    const answer = await revokeToken(id);
+    if (!answer.ok) {
+      toast(troubleText(answer.trouble, `revoke ${name}`));
+      throw new Error('revoke failed');
+    }
+    toast(`Revoked ${name}`);
+    onRevoked(id);
+  };
+
+  if (state.status === 'loading') return <p className="m-0 text-small text-text-tertiary">Loading…</p>;
   if (state.status === 'failed') {
     return (
-      <p className="m-0 py-2 text-small text-text-secondary">
+      <p className={cx(arrival, 'm-0 text-small text-text-secondary')}>
         Couldn’t load your tokens.{' '}
         <Button variant="text" size="small" onClick={onRetry}>
           Try again
@@ -435,95 +463,125 @@ function TokenList({
       </p>
     );
   }
-  if (state.tokens.length === 0) {
-    return (
-      <div className="flex flex-col items-start gap-3 py-2">
-        <p className="m-0 max-w-120 text-reading text-text-secondary">
-          No API tokens yet. Create one to let a script or an AI agent use Thrustq as you.
-        </p>
-        <div className="flex items-center gap-3">
-          <Button type="button" onClick={onCreate}>
-            Create token
-          </Button>
-          <a
-            href={GUIDE_URL}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="rounded-xs text-small text-accent-text underline outline-offset-2 focus-visible:outline-2 focus-visible:outline-accent-focus focus-visible:outline-solid"
-          >
-            How tokens work
-          </a>
-        </div>
-      </div>
-    );
-  }
+
+  const target = dialog.target;
   return (
-    // `relative`: the `sr-only` "Actions" heading is absolute, and would widen the page from outside this box.
-    <div className="relative overflow-x-auto">
-      <table aria-label="Your tokens" className="w-full border-collapse text-left">
-        <thead>
-          <tr className="text-small-medium text-text-tertiary">
-            {['Name', 'Workspace', 'Access', 'Created', 'Last used', 'Expires'].map((heading) => (
-              <th key={heading} scope="col" className="px-3 pb-1 font-normal">
-                {heading}
-              </th>
-            ))}
-            <th scope="col" className={cx('px-3 pb-1', stickyActions)}>
-              <span className="sr-only">Actions</span>
-            </th>
-          </tr>
-        </thead>
-        <tbody onFocus={rows.onFocus}>
-          {state.tokens.map((token) => (
-            <TokenRow key={token.id} token={token} onRevoked={() => onRevoked(token.id)} />
-          ))}
-        </tbody>
-      </table>
-    </div>
+    <>
+      {/* The box stays when the last row goes, so that row can fade out. */}
+      <div ref={box} className="relative">
+        {state.tokens.length === 0 ? (
+          <div className={cx(arrival, 'flex flex-col items-start gap-3')}>
+            <p className="m-0 max-w-120 text-reading text-text-secondary">
+              No API tokens yet. Create one to let a script or an AI agent use Thrustq as you.
+            </p>
+            <div className="flex items-center gap-3">
+              <Button type="button" onClick={onCreate}>
+                Create token
+              </Button>
+              <a
+                href={GUIDE_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="rounded-xs text-small text-accent-text underline outline-offset-2 focus-visible:outline-2 focus-visible:outline-accent-focus focus-visible:outline-solid"
+              >
+                How tokens work
+              </a>
+            </div>
+          </div>
+        ) : (
+          // `relative`: the `sr-only` "Actions" heading is placed from here, or it would widen the page.
+          <div className={cx(arrival, 'relative -mx-2 overflow-x-auto')}>
+            <table aria-label="Your tokens" className="w-full border-collapse text-left">
+              <thead className="max-md:sr-only">
+                <tr className="text-small-medium text-text-tertiary">
+                  <th scope="col" className="px-2 pb-1 font-normal">
+                    Name
+                  </th>
+                  {!phone &&
+                    COLUMNS.map((heading) => (
+                      <th key={heading} scope="col" className="px-2 pb-1 font-normal">
+                        {heading}
+                      </th>
+                    ))}
+                  <th scope="col" className="px-2 pb-1">
+                    <span className="sr-only">Actions</span>
+                  </th>
+                </tr>
+              </thead>
+              <tbody onFocus={rows.onFocus}>
+                {state.tokens.map((token) => (
+                  <TokenRow key={token.id} token={token} phone={phone} onRevoke={setRevoking} />
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+      <ConfirmDialog
+        open={dialog.open}
+        onOpenChange={(open) => {
+          if (!open) setRevoking(null);
+        }}
+        tone="danger"
+        title={`Revoke “${target?.name}”?`}
+        confirmLabel={`Revoke ${target?.name}`}
+        returnFocus={target?.returnFocus}
+        onConfirm={() => (target ? revoke(target) : undefined)}
+      >
+        Anything using it stops working right away. This can’t be undone.
+      </ConfirmDialog>
+    </>
   );
 }
 
-function TokenRow({ token, onRevoked }: { token: ApiToken; onRevoked: () => void }) {
+function TokenRow({
+  token,
+  phone,
+  onRevoke,
+}: {
+  token: ApiToken;
+  phone: boolean;
+  onRevoke: (revoking: Revoking) => void;
+}) {
+  const button = useRef<HTMLButtonElement>(null);
   const expired = isExpired(token);
-
-  const revoke = async () => {
-    const answer = await revokeToken(token.id);
-    if (!answer.ok) {
-      toast(troubleText(answer.trouble, `revoke ${token.name}`));
-      throw new Error('revoke failed');
-    }
-    toast(`Revoked ${token.name}`);
-    onRevoked();
-  };
+  const workspace = token.workspace?.name ?? 'No longer a member';
+  const cell = 'px-2 py-1.5 text-text-secondary';
 
   return (
-    <tr data-row={token.id} className="text-body text-text-primary hover:bg-surface-hover">
-      <th scope="row" className="max-w-60 truncate rounded-l-lg px-3 py-2 font-normal max-md:max-w-40">
-        {token.name}
+    <tr data-row={token.id} data-motion-key={token.id} className="text-body text-text-primary hover:bg-surface-pressed">
+      <th scope="row" className="rounded-l-md px-2 py-1.5 font-normal">
+        <span className="block max-w-48 truncate max-md:max-w-none max-md:whitespace-normal max-md:wrap-anywhere">
+          {token.name}
+        </span>
+        {phone && (
+          <span className="block text-small text-text-tertiary">
+            {workspace} · {scopeLabel(token.scope)} · Created {dateText(token.createdAt)} · Last used{' '}
+            {lastUsedText(token.lastUsedAt)} ·{' '}
+            {expired ? expiresText(token.expiresAt) : `Expires ${expiresText(token.expiresAt)}`}
+          </span>
+        )}
       </th>
-      <td className="max-w-40 truncate px-3 py-2 text-text-secondary">
-        {token.workspace?.name ?? 'No longer a member'}
-      </td>
-      <td className="px-3 py-2 text-text-secondary">{scopeLabel(token.scope)}</td>
-      <td className="px-3 py-2 text-text-secondary">{dateText(token.createdAt)}</td>
-      <td className="px-3 py-2 text-text-secondary">{lastUsedText(token.lastUsedAt)}</td>
-      <td className={cx('px-3 py-2', expired ? 'text-text-tertiary' : 'text-text-secondary')}>
-        {expiresText(token.expiresAt)}
-      </td>
-      <td className={cx('rounded-r-lg px-2 py-1 text-right', stickyActions)}>
-        <ConfirmDialog
-          tone="danger"
-          title={`Revoke “${token.name}”?`}
-          confirmLabel={`Revoke ${token.name}`}
-          onConfirm={revoke}
-          trigger={
-            <Button variant="danger-text" size="small" aria-label={`Revoke ${token.name}`}>
-              Revoke
-            </Button>
-          }
+      {!phone && (
+        <>
+          <td className={cx(cell, 'max-w-36 truncate')}>{workspace}</td>
+          <td className={cell}>{scopeLabel(token.scope)}</td>
+          <td className={cell}>{dateText(token.createdAt)}</td>
+          <td className={cell}>{lastUsedText(token.lastUsedAt)}</td>
+          <td className={cx(cell, expired && 'text-text-tertiary')}>{expiresText(token.expiresAt)}</td>
+        </>
+      )}
+      <td className="w-px rounded-r-md py-1 pr-1 text-right">
+        <Button
+          ref={button}
+          variant="danger-text"
+          size="small"
+          aria-haspopup="dialog"
+          aria-label={`Revoke ${token.name}`}
+          onClick={() => onRevoke({ id: token.id, name: token.name, returnFocus: button })}
         >
-          Anything using it stops working right away. This can’t be undone.
-        </ConfirmDialog>
+          Revoke
+        </Button>
       </td>
     </tr>
   );

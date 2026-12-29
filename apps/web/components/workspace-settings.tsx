@@ -10,9 +10,11 @@ import { useConnectionGuard, useSyncEngine, useSyncIdentity, useSyncStatus } fro
 import { toast } from '../lib/toast';
 import { startExport } from '../lib/workspace/export-workspace';
 import { renameMessage, renameWorkspace } from '../lib/workspace/rename-workspace';
+import { Appear } from './appear';
 import { Button } from './button';
 import { PictureField } from './picture-field';
 import { RenameForm } from './rename-form';
+import { arrival, SettingsColumn, SettingsSection } from './settings-section';
 import { ShellContent } from './shell-content';
 import { ShellHeader } from './shell-header';
 import { ShellNotFound } from './shell-not-found';
@@ -86,18 +88,22 @@ function WorkspaceSettingsPage({ owner, workspaceId, name, logoId, deleteAfter, 
     <>
       <ShellHeader title={TITLE} />
       <ShellContent>
-        <PictureField
-          label="Logo"
-          hint="Shown in the sidebar. The middle square of the file is used."
-          name={name}
-          colorKey={workspaceId}
-          target={{ kind: 'logo', workspaceId }}
-          pictureId={logoId}
-        />
-        <WorkspaceRenameForm name={name} rename={rename} />
-        {owner && <ExportData workspaceId={workspaceId} exportData={exportData} />}
-        {owner && <Files workspaceId={workspaceId} />}
-        {owner && <DeleteWorkspace name={name} deleteAfter={deleteAfter} />}
+        <SettingsColumn>
+          <SettingsSection title="General" headingId="workspace-general-heading">
+            <PictureField
+              label="Logo"
+              hint="Shown in the sidebar. The middle square of the file is used."
+              name={name}
+              colorKey={workspaceId}
+              target={{ kind: 'logo', workspaceId }}
+              pictureId={logoId}
+            />
+            <WorkspaceRenameForm name={name} rename={rename} />
+          </SettingsSection>
+          {owner && <ExportData workspaceId={workspaceId} exportData={exportData} />}
+          {owner && <Files workspaceId={workspaceId} />}
+          {owner && <DeleteWorkspace name={name} deleteAfter={deleteAfter} />}
+        </SettingsColumn>
       </ShellContent>
     </>
   );
@@ -129,23 +135,21 @@ function Files({ workspaceId }: { workspaceId: string }) {
   const [shown, setShown] = useState(false);
   const headingId = useId();
   return (
-    <section aria-labelledby={headingId} className="flex w-120 max-w-full flex-col gap-3 p-6 pt-2">
-      <div className="flex flex-col gap-1">
-        <h2 id={headingId} className="m-0 text-body-medium text-text-primary">
-          Files
-        </h2>
-        <p className="m-0 text-small text-text-secondary">
-          Everything attached to issues and documents, with the ones no text links to any more.
-        </p>
-      </div>
+    <SettingsSection
+      title="Files"
+      headingId={headingId}
+      description="Everything attached to issues and documents, with the ones no text links to any more."
+    >
       {shown ? (
-        <WorkspaceFiles workspaceId={workspaceId} workspace={workspace} />
+        <div className={arrival}>
+          <WorkspaceFiles workspaceId={workspaceId} workspace={workspace} />
+        </div>
       ) : (
         <Button variant="secondary" className="self-start" onClick={() => setShown(true)}>
           Show files
         </Button>
       )}
-    </section>
+    </SettingsSection>
   );
 }
 
@@ -186,24 +190,23 @@ function ExportData({ workspaceId, exportData }: { workspaceId: string; exportDa
   );
 
   return (
-    <section aria-labelledby={headingId} className="flex w-120 max-w-full flex-col gap-3 p-6 pt-2">
-      <div className="flex flex-col gap-1">
-        <h2 id={headingId} className="m-0 text-body-medium text-text-primary">
-          Export data
-        </h2>
-        <p className="m-0 text-small text-text-secondary">
-          Download everything in the workspace as one JSON file: people, teams, projects, labels, templates, every issue
-          with its comments and Activity, and the attached files.
-        </p>
+    <SettingsSection
+      title="Export data"
+      headingId={headingId}
+      description="Download everything in the workspace as one JSON file: people, teams, projects, labels, templates, every issue with its comments and Activity, and the attached files."
+    >
+      <div className="flex flex-col">
+        <div className="self-start">{unavailable ? <Tooltip label={unavailable}>{button}</Tooltip> : button}</div>
+        <Appear>
+          {unavailable !== undefined && (
+            <div className="motion-fold">
+              <p id={noteId} className="m-0 pt-2 text-small text-text-tertiary">
+                {unavailable}
+              </p>
+            </div>
+          )}
+        </Appear>
       </div>
-      <div className="flex items-center gap-3">
-        {unavailable ? <Tooltip label={unavailable}>{button}</Tooltip> : button}
-        {unavailable && (
-          <p id={noteId} className="m-0 text-small text-text-tertiary">
-            {unavailable}
-          </p>
-        )}
-      </div>
-    </section>
+    </SettingsSection>
   );
 }

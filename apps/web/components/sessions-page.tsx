@@ -1,19 +1,23 @@
 'use client';
 
 import type { UserSession } from '@thrustq/shared';
-import { useEffect, useId, useState } from 'react';
+import { type RefObject, useEffect, useId, useRef, useState } from 'react';
 import { dateText, lastUsedText } from '../lib/api-token/tokens';
 import { holdSignInRedirect, redirectToSignIn } from '../lib/auth/redirect';
 import { prepareSignOut, signOut } from '../lib/auth/sign-out';
 import { unsentElsewhere, unsentElsewhereText } from '../lib/auth/unsent-elsewhere';
+import { cx } from '../lib/cx';
+import { useListMotion } from '../lib/list/use-list-motion';
 import { countUnsentDrafts } from '../lib/local-db';
 import { safeReportError } from '../lib/report-error';
 import { deviceName, endAllSessions, endSessionById, listSessions, sessionTroubleText } from '../lib/session/sessions';
 import { useConnectionGuard, useSyncEngine, useSyncIdentity } from '../lib/sync/provider';
 import { toast } from '../lib/toast';
 import { useFocusAfterRemoval } from '../lib/use-focus-after-removal';
+import { useKeptDialog } from '../lib/use-kept-dialog';
 import { Button } from './button';
 import { ConfirmDialog } from './confirm-dialog';
+import { arrival, SettingsColumn, SettingsMessage, SettingsSection, settingsRow } from './settings-section';
 import { ShellContent } from './shell-content';
 import { ShellHeader } from './shell-header';
 
@@ -64,25 +68,31 @@ export function SessionsPage({
     <>
       <ShellHeader title={TITLE} />
       <ShellContent>
-        <div className="flex max-w-190 flex-col gap-4 p-6 pt-4">
-          <p className="m-0 max-w-140 text-reading text-text-secondary">
-            Where you’re signed in. A session you end stops working at once. API tokens are separate and keep working.
-          </p>
-          <SessionList
-            state={state}
-            unavailable={unavailable}
-            onRetry={() => {
-              setState({ status: 'loading' });
-              setAttempt((count) => count + 1);
-            }}
-            onEnded={removed}
-          />
+        <SettingsColumn>
+          <SettingsSection
+            title="Where you’re signed in"
+            headingId="sessions-heading"
+            description="A session you end stops working at once. API tokens are separate and keep working."
+          >
+            <SessionList
+              state={state}
+              unavailable={unavailable}
+              onRetry={() => {
+                setState({ status: 'loading' });
+                setAttempt((count) => count + 1);
+              }}
+              onEnded={removed}
+            />
+          </SettingsSection>
           <SignOutEverywhere unavailable={unavailable} prepare={prepare} countDrafts={countDrafts} perform={perform} />
-        </div>
+        </SettingsColumn>
       </ShellContent>
     </>
   );
 }
+
+/** The session whose sign-out is being confirmed. */
+type Ending = { id: string; name: string; returnFocus: RefObject<HTMLElement | null> };
 
 function SessionList({
   state,
@@ -95,11 +105,27 @@ function SessionList({
   onRetry: () => void;
   onEnded: (id: string) => void;
 }) {
-  const rows = useFocusAfterRemoval(state.status === 'ready' ? state.sessions.map((session) => session.id) : null);
-  if (state.status === 'loading') return <p className="m-0 py-2 text-small text-text-tertiary">Loading…</p>;
+  const ids = state.status === 'ready' ? state.sessions.map((session) => session.id) : null;
+  const rows = useFocusAfterRemoval(ids);
+  const list = useRef<HTMLUListElement>(null);
+  useListMotion(list, ids);
+  const [ending, setEnding] = useState<Ending | null>(null);
+  const dialog = useKeptDialog(ending);
+
+  const end = async ({ id, name }: Ending) => {
+    const answer = await endSessionById(id);
+    if (!answer.ok) {
+      toast(sessionTroubleText(answer.trouble, `sign out ${name}`));
+      throw new Error('revoke failed');
+    }
+    toast(`Signed out ${name}`);
+    onEnded(id);
+  };
+
+  if (state.status === 'loading') return <p className="m-0 text-small text-text-tertiary">Loading…</p>;
   if (state.status === 'failed') {
     return (
-      <p className="m-0 py-2 text-small text-text-secondary">
+      <p className={cx(arrival, 'm-0 text-small text-text-secondary')}>
         {unavailable ?? 'Couldn’t load your sessions.'}{' '}
         <Button variant="text" size="small" onClick={onRetry}>
           Try again
@@ -107,42 +133,49 @@ function SessionList({
       </p>
     );
   }
+  const target = dialog.target;
   return (
-    <ul aria-label="Your sessions" onFocus={rows.onFocus} onBlur={rows.onBlur} className="flex flex-col gap-0.5">
-      {state.sessions.map((session) => (
-        <SessionRow key={session.id} session={session} unavailable={unavailable} onEnded={() => onEnded(session.id)} />
-      ))}
-    </ul>
+    <>
+      <ul
+        ref={list}
+        aria-label="Your sessions"
+        onFocus={rows.onFocus}
+        onBlur={rows.onBlur}
+        className={cx(arrival, 'relative -mx-2 my-0 flex list-none flex-col p-0')}
+      >
+        {state.sessions.map((session) => (
+          <SessionRow key={session.id} session={session} onEnd={setEnding} />
+        ))}
+      </ul>
+      {target && (
+        <ConfirmDialog
+          key={dialog.opening}
+          open={dialog.open}
+          onOpenChange={(open) => {
+            if (!open) setEnding(null);
+          }}
+          tone="danger"
+          title={`Sign out ${target.name}?`}
+          confirmLabel="Sign out session"
+          unavailable={unavailable}
+          returnFocus={target.returnFocus}
+          onConfirm={() => end(target)}
+        >
+          That browser goes to sign-in with its next request. Changes it has not sent yet are sent after signing in
+          again.
+        </ConfirmDialog>
+      )}
+    </>
   );
 }
 
-function SessionRow({
-  session,
-  unavailable,
-  onEnded,
-}: {
-  session: UserSession;
-  unavailable: string | undefined;
-  onEnded: () => void;
-}) {
+function SessionRow({ session, onEnd }: { session: UserSession; onEnd: (ending: Ending) => void }) {
+  const button = useRef<HTMLButtonElement>(null);
   const name = deviceName(session.userAgent);
   const started = dateText(session.createdAt);
 
-  const end = async () => {
-    const answer = await endSessionById(session.id);
-    if (!answer.ok) {
-      toast(sessionTroubleText(answer.trouble, `sign out ${name}`));
-      throw new Error('revoke failed');
-    }
-    toast(`Signed out ${name}`);
-    onEnded();
-  };
-
   return (
-    <li
-      data-row={session.id}
-      className="flex min-h-11 items-center gap-3 rounded-lg py-1 pr-2 pl-3 hover:bg-surface-hover"
-    >
+    <li data-row={session.id} data-motion-key={session.id} className={cx(settingsRow, 'py-1')}>
       <div className="flex min-w-0 flex-1 flex-col">
         <span className="truncate text-body text-text-primary" title={session.userAgent ?? undefined}>
           {name}
@@ -153,23 +186,18 @@ function SessionRow({
         </span>
       </div>
       {session.current ? (
-        <span className="shrink-0 text-small text-text-secondary">This device</span>
+        <span className="shrink-0 pr-2 text-small text-text-secondary">This device</span>
       ) : (
-        <ConfirmDialog
-          tone="danger"
-          title={`Sign out ${name}?`}
-          confirmLabel="Sign out session"
-          unavailable={unavailable}
-          onConfirm={end}
-          trigger={
-            <Button variant="danger-text" size="small" aria-label={`Sign out ${name}, signed in ${started}`}>
-              Sign out
-            </Button>
-          }
+        <Button
+          ref={button}
+          variant="danger-text"
+          size="small"
+          aria-haspopup="dialog"
+          aria-label={`Sign out ${name}, signed in ${started}`}
+          onClick={() => onEnd({ id: session.id, name, returnFocus: button })}
         >
-          That browser goes to sign-in with its next request. Changes it has not sent yet are sent after signing in
-          again.
-        </ConfirmDialog>
+          Sign out
+        </Button>
       )}
     </li>
   );
@@ -242,27 +270,22 @@ function SignOutEverywhere({
   };
 
   return (
-    <section
-      aria-labelledby={headingId}
-      className="flex flex-col items-start gap-2 border-t border-border-default pt-4"
+    <SettingsSection
+      title="Sign out everywhere"
+      headingId={headingId}
+      description="Ends every session, this one too. Use it when a device is lost or someone else may be signed in as you. What another device has already downloaded stays on it, and API tokens keep working."
     >
-      <h2 id={headingId} className="m-0 text-body-medium text-text-primary">
-        Sign out everywhere
-      </h2>
-      <p className="m-0 max-w-120 text-small text-text-secondary">
-        Ends every session, this one too. Use it when a device is lost or someone else may be signed in as you. What
-        another device has already downloaded stays on it, and API tokens keep working.
-      </p>
       <Button
         type="button"
         variant="secondary"
+        className="self-start"
         aria-disabled={unavailable !== undefined || busy || undefined}
         aria-busy={busy || undefined}
         onClick={() => void start()}
       >
         Sign out everywhere
       </Button>
-      {unavailable && <p className="m-0 text-small text-text-tertiary">{unavailable}</p>}
+      <SettingsMessage>{unavailable}</SettingsMessage>
       <ConfirmDialog
         open={ask !== null}
         onOpenChange={(open) => {
@@ -277,7 +300,7 @@ function SignOutEverywhere({
         {ask !== null && ask.total > 0 && <>{unsentWarning(ask)} </>}
         Every browser you’re signed in with, this one too, goes to sign-in. The local copy on this browser is deleted.
       </ConfirmDialog>
-    </section>
+    </SettingsSection>
   );
 }
 

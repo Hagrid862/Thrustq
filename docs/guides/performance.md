@@ -589,6 +589,8 @@ The simple list pages ([#847](https://github.com/Hagrid862/Thrustq/pull/847)) ra
 
 The pages built on issue lists ([#846](https://github.com/Hagrid862/Thrustq/pull/846)) raised `total` to 1298 kB (1,329,152 B): the project overview's tile and rows, and what opens and folds on those pages, add about 1.7 kB.
 
+The redesign of the settings pages ([#849](https://github.com/Hagrid862/Thrustq/pull/849)) raised `total` to 1307 kB (1,338,368 B): their rows that come, go and fold, and the dialogs that stay until they have closed, add about 9 kB across the settings routes. `route` did not need to move.
+
 The command menu on Lurt's `CommandPalette` ([#850](https://github.com/Hagrid862/Thrustq/pull/850)) raised `route` to 639 kB (654,336 B): it adds about 3 kB to the issue page. `total` fell by about 17 kB, as the chunks split differently again, and its limit was left as it was.
 
 | Change | Effect |
@@ -603,8 +605,8 @@ Tried and left alone: `experimental.turbopackChunking`. The one setting that low
 | Number | Measured | Budget |
 | --- | --- | --- |
 | `shared` | 168.9 kB (2026-12-24) | 175 kB (179,200 B) |
-| `route` | about 638.2 kB in CI (2026-12-29, 636.4 kB in a local build), `/[workspace]/issue/[issue]` | 639 kB (654,336 B) |
-| `total` | about 1280 kB in CI (2026-12-29, 1276.4 kB in a local build) | 1298 kB (1,329,152 B) |
+| `route` | about 638 kB in CI (2026-12-29, 635.8 kB in a local build), `/[workspace]/issue/[issue]` | 639 kB (654,336 B) |
+| `total` | about 1289 kB in CI (2026-12-29, 1285.3 kB in a local build) | 1307 kB (1,338,368 B) |
 | `chunk` | 72.2 kB (2026-12-24) | 76 kB (77,824 B) |
 
 The routes that sit well under the limit (the sign-in screens load 220 to 261 kB) share it, so a growth on those screens is caught only when it is large. The route limit is one number on purpose; a per-route table can come when a route has a reason for its own limit.

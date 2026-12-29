@@ -82,7 +82,7 @@ export function InsightScatter({ result, workspace }: { result: ScatterResult; w
   };
 
   return (
-    <figure className={cx(insightPanel, 'm-0 flex flex-col gap-2 p-3')}>
+    <figure className={cx(insightPanel, 'm-0 flex flex-1 flex-col gap-2 p-3')}>
       <ScatterChart
         aria-label="Scatter plot, issue by issue"
         // Lurt rings every dot in the surface's colour, and on a plot this dense each ring paints out the dot before

@@ -108,8 +108,11 @@ function Card({ workspace, chart, title, onRemove }: CardProps) {
 /** The first one before it is a row has no id, and Lurt's options need a value each. */
 const UNSAVED = 'first';
 
-/** Tiles side by side while each keeps the width a chart is read at; one alone takes the whole row. */
-const tiles = 'relative grid grid-cols-[repeat(auto-fit,minmax(min(26rem,100%),1fr))] items-start gap-2';
+/**
+ * Tiles side by side while each keeps the width a chart is read at; one alone takes the whole row. Those of a row are as
+ * high as its highest.
+ */
+const tiles = 'relative grid grid-cols-[repeat(auto-fit,minmax(min(26rem,100%),1fr))] gap-2';
 
 /** Keys of the browser's old lists being turned into rows, so one is never made twice. */
 const importing = new Set<string>();

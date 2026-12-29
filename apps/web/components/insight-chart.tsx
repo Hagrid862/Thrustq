@@ -373,7 +373,7 @@ function Notes({ notes }: { notes: readonly string[] }) {
 /** A chart with nothing to draw. */
 function Nothing() {
   return (
-    <div className={cx(insightPanel, 'flex min-h-40 items-center justify-center p-4 text-center')}>
+    <div className={cx(insightPanel, 'flex min-h-40 flex-1 items-center justify-center p-4 text-center')}>
       <p className="m-0 text-body text-text-tertiary">No issues to show.</p>
     </div>
   );
@@ -415,14 +415,15 @@ export function InsightChart({ result, workspace, slice, title }: Props) {
 function ChartBody({ result, workspace, slice, title, onShow }: Props & { onShow: Show }) {
   if (result.kind === 'loading') {
     return (
-      <div role="status" className="flex flex-col gap-2">
+      <div role="status" className="flex flex-1 flex-col gap-2">
         <span className="px-2 text-small text-text-tertiary">Reading the history…</span>
-        <ChartPlaceholder />
+        <ChartPlaceholder className="flex-1" />
       </div>
     );
   }
   // Each kind of chart is an element of its own, so that one fades in as it takes another's place.
-  const chart = cx('flex min-w-0 flex-col gap-2', stateArrival);
+  // It fills its tile, which in a dashboard is as high as the highest of its row: the drawing takes what is left.
+  const chart = cx('flex min-w-0 flex-1 flex-col gap-2', stateArrival);
   if (result.kind === 'burnup') {
     const first = result.days[0];
     return (
@@ -430,7 +431,7 @@ function ChartBody({ result, workspace, slice, title, onShow }: Props & { onShow
         {result.issues === 0 || !first ? (
           <Nothing />
         ) : (
-          <div className={cx(insightPanel, 'p-3')}>
+          <div className={cx(insightPanel, 'flex-1 p-3')}>
             <CycleChart
               days={result.days}
               startsOn={first.date}
@@ -463,7 +464,7 @@ function ChartBody({ result, workspace, slice, title, onShow }: Props & { onShow
   return (
     <div key="bars" className={chart}>
       <Figures result={result} />
-      <div className={cx(insightPanel, 'p-3')}>
+      <div className={cx(insightPanel, 'flex-1 p-3')}>
         <Bars result={result} slice={slice} title={title} onShow={onShow} />
       </div>
       <Notes notes={result.notes} />

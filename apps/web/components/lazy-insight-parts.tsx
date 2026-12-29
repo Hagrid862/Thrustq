@@ -70,5 +70,5 @@ export function LazyInsightIssuesDialog(props: ComponentProps<typeof InsightIssu
 
 export function LazyInsightScatter(props: ComponentProps<typeof InsightScatter>) {
   const Part = useLazy(scatter, 'Couldn’t load the chart. Try again.');
-  return Part ? <Part {...props} /> : <ChartPlaceholder />;
+  return Part ? <Part {...props} /> : <ChartPlaceholder className="flex-1" />;
 }

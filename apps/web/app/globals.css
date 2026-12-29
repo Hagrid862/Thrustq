@@ -59,6 +59,16 @@
   --lurt-alert-info: var(--surface-selected);
 }
 
+/*
+ * A filled tile has the color of a secondary button on the dark theme (and of a hovered or disabled one on the light
+ * theme), so there a button takes the next step of the greys.
+ */
+.bg-surface-group-header {
+  --lurt-button-secondary: light-dark(var(--lurt-surface), var(--lurt-surface-pressed));
+  --lurt-button-secondary-hover: light-dark(var(--lurt-surface-inset), var(--lurt-button-secondary-pressed));
+  --lurt-disabled-bg: light-dark(var(--lurt-surface-pressed), var(--lurt-surface-raised));
+}
+
 @layer base {
   /* The skeleton highlight. The themes themselves, and `color-scheme`, are Lurt's (`data-theme` or the system). */
   :root {

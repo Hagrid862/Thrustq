@@ -69,10 +69,9 @@ function CellButton({ name, action, shortcut, children, className, ...rest }: Ce
         aria-haspopup="dialog"
         aria-keyshortcuts={keyShortcuts}
         className={cx(
-          'relative z-10 flex shrink-0 items-center rounded-md border border-transparent p-1 -m-1.25 touch-target',
-          'outline-none transition-colors duration-(--motion-hover-out) ease-(--motion-hover-easing)',
-          'hover:border-border-strong hover:bg-surface-chip-hover hover:duration-(--motion-hover-in) aria-expanded:border-border-strong aria-expanded:bg-surface-chip-hover',
-          'focus-visible:outline-2 focus-visible:outline-accent-focus focus-visible:outline-solid disabled:cursor-default disabled:hover:border-transparent disabled:hover:bg-transparent',
+          'relative z-10 flex shrink-0 items-center rounded-control p-1 -m-1 touch-target',
+          'outline-none motion-state hover:bg-surface-pressed aria-expanded:bg-surface-pressed',
+          'focus-visible:outline-2 focus-visible:outline-accent-focus focus-visible:outline-solid disabled:cursor-default disabled:hover:bg-transparent',
           className,
         )}
         {...rest}
@@ -123,7 +122,7 @@ function AssigneeButton({ assigneeId, ...rest }: { assigneeId: string | null }) 
         {user && name ? (
           <Avatar name={name} userId={user.id} size={18} />
         ) : (
-          <Icon as={IconUser} className="text-text-tertiary opacity-0 group-hover/row:opacity-100" />
+          <Icon as={IconUser} className="text-text-tertiary opacity-0 motion-state group-hover/row:opacity-100" />
         )}
       </span>
     </CellButton>

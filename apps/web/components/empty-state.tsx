@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import { announce } from '../lib/announce';
+import { contentId } from '../lib/content-id';
 import { cx } from '../lib/cx';
 import { Button } from './button';
 
@@ -104,7 +105,17 @@ export function EmptyState(props: Props) {
           {props.onCreateProject && <Button onClick={props.onCreateProject}>Create project</Button>}
         </div>
       )}
-      {props.kind === 'no-results' && <Button onClick={props.onClearFilters}>Clear filters</Button>}
+      {props.kind === 'no-results' && (
+        <Button
+          onClick={() => {
+            // The button goes with the filters: focus moves to the page, not to nowhere.
+            document.getElementById(contentId)?.focus();
+            props.onClearFilters();
+          }}
+        >
+          Clear filters
+        </Button>
+      )}
       {props.kind === 'load-error' && (
         // Not `disabled` while trying: focus stays on it.
         <Button aria-disabled={props.pending || undefined} onClick={props.onReload}>

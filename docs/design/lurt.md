@@ -39,6 +39,8 @@ Two values moved for contrast on Lurt's surfaces: light `accent/text` is `#0B746
 
   With reduced motion they only fade.
 
+- What `motion-fold` and `motion-reflow` fold is their one child: it must be free to shrink. Put a box with a `min-h-*` inside a plain `<div>`, or it opens and closes in one step.
+- The sidebar's landmark is `SidebarLandmark`, a `nav` in Lurt's `Sidebar`: that one is an `aside`, which can't have the role of a navigation, so it gets `role="none"` and no name.
 - Disabled menu items and picker options can be reached with the arrows and say why they are disabled.
 - A picker opens on its current value, and `Tab` stays inside it until it closes.
 
@@ -61,6 +63,20 @@ Two values moved for contrast on Lurt's surfaces: light `accent/text` is `#0B746
 | Initiatives and milestones | Rows like a list's, with a hover fill. |
 | Triage queue | Rows like a list's. On a phone the four buttons have no icons and fit one line. |
 | Coming and going | An initiative, a milestone or a queued issue opens its height and folds away (`components/fold-list.tsx`); the description and its editor, a milestone and its form swap with a fade; "Mark all as seen", "Update view" and "Show snoozed" open their width; an empty state fades in. |
+
+## Simple list pages
+
+The Inbox, Projects, Teams, Members, the Archive and the Trash are drawn like the issue list.
+
+| Part | Now |
+| --- | --- |
+| Rows | `listRow` (`components/list-heading`): 40 px (44 on phones), 16 px corners, a fill under the pointer. They span the content card's 8 px padding, with no width of their own. |
+| Bar over a list | `ListHeading`, the look of the group header: "Members", "Pending invitations", the Trash's "Select all" and its buttons. The projects table's column headers are filled the same way. |
+| Filters | The header's "Filter" opens a menu, and the set ones are chips over the list (`FilterChipsBar`), as on the issue lists. On the projects page each field takes one value, and "Show archived" is in the same menu. |
+| Nothing matches | The same sentence and "Clear filters" as on the issue lists, in the middle of the card. Focus then moves to the page. |
+| Trash | "Select all" shows a dash while only some are selected. |
+| Projects on a phone | No table: a row per project with two lines, and the sort is a menu of the header. |
+| Motion | `lib/list/use-list-motion`: a row that comes fades in, one that goes fades out where it was, and the others slide to their places. It also covers the windowed Inbox, where `motion-fold` can't. |
 
 ## Kept as it was
 

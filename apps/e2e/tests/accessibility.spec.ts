@@ -89,8 +89,9 @@ test('the unsubscribe page has no serious or critical axe findings in each state
 });
 
 test('the screens of a workspace have no serious or critical axe findings', async ({ page }) => {
-  // It walks through some 45 screens in light and dark: 1.6 to 1.8 minutes in CI, more on a slow runner.
-  test.setTimeout(180_000);
+  // About 40 screens in both color modes, each scanned once it stands still: 95 to 110 s on a fast runner, and a slow one
+  // ran into 120 s at the last screens with no step that hung.
+  test.setTimeout(240_000);
   await firstRun(page, newAddress('ada'), 'Acme Rockets');
   // The workspace is named by its slug until the first sync ends; creating anything before that is refused.
   await expect(page.getByRole('button', { name: 'Acme Rockets' }).first()).toBeVisible();

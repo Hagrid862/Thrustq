@@ -2,6 +2,7 @@
 
 import { isWorkspaceAdmin } from '@thrustq/shared';
 import { type RefObject, useEffect, useRef, useState } from 'react';
+import { useListMotion } from '../lib/list/use-list-motion';
 import { failureText, matchingPeople, soleOwnerId, type WorkspaceRole } from '../lib/members';
 import { safeReportError } from '../lib/report-error';
 import { personLabel, useStoreStatus, useWorkspaceMembers, useWorkspaceRole } from '../lib/store';
@@ -9,6 +10,7 @@ import type { MutationHandle } from '../lib/sync';
 import { useConnectionGuard, useSyncEngine, useSyncIdentity, useSyncStatus } from '../lib/sync/provider';
 import { toast } from '../lib/toast';
 import { useFocusAfterRemoval } from '../lib/use-focus-after-removal';
+import { ListHeading } from './list-heading';
 import { MemberRow } from './member-row';
 import { MemberSearch } from './member-search';
 import { PendingInvitations } from './pending-invitations';
@@ -17,7 +19,15 @@ import { ShellContent } from './shell-content';
 import { ShellHeader } from './shell-header';
 import { SkeletonList } from './skeleton-list';
 
-type Removal = { userId: string; returnFocus: RefObject<HTMLElement | null> };
+type Removal = {
+  userId: string;
+  returnFocus: RefObject<HTMLElement | null>;
+  /** Kept for the dialog while it closes, when the person may be gone already. */
+  name: string;
+  /** Which opening this is: each asks for the impact again. */
+  asked: number;
+  open: boolean;
+};
 
 /**
  * The workspace members page, `[WS-MEMBERS]` (F15, #95), opened from the workspace menu. The list is the synced
@@ -38,6 +48,8 @@ export function MembersPage() {
   const viewerRole = useWorkspaceRole(identity?.userId);
   const [pending, setPending] = useState<Record<string, WorkspaceRole>>({});
   const [removal, setRemoval] = useState<Removal | null>(null);
+  const openings = useRef(0);
+  const closeRemoval = () => setRemoval((current) => current && { ...current, open: false });
   /** The person whose removal was confirmed and has no answer yet. */
   const removalInFlight = useRef<string | null>(null);
 
@@ -49,7 +61,11 @@ export function MembersPage() {
   const soleOwner = soleOwnerId(people);
   const [query, setQuery] = useState('');
   const shown = matchingPeople(people, query);
-  const rows = useFocusAfterRemoval(shown.map((person) => person.user.id));
+  const shownIds = shown.map((person) => person.user.id);
+  const rows = useFocusAfterRemoval(shownIds);
+  const list = useRef<HTMLUListElement>(null);
+  const loading = storeStatus === 'loading' || !identity;
+  useListMotion(list, loading ? null : shownIds);
 
   // A change shows as made until the server's answer reaches the local copy.
   useEffect(() => {
@@ -117,34 +133,39 @@ export function MembersPage() {
   // of trapping the person. Offline, the removal is queued and goes out when the connection is back.
   const stopped = sync.stopped !== null;
   useEffect(() => {
-    if (!(offline || stopped) || !removal || removalInFlight.current !== removal.userId) return;
-    const person = people.find((p) => p.user.id === removal.userId);
-    const name = person ? personLabel(person.user) : 'The person';
+    if (!(offline || stopped) || !removal?.open || removalInFlight.current !== removal.userId) return;
     removal.returnFocus.current?.focus();
-    setRemoval(null);
+    setRemoval({ ...removal, open: false });
     toast(
       stopped
-        ? `Sync stopped. The removal of ${name} was not sent.`
-        : `${name} will be removed when the connection is back.`,
+        ? `Sync stopped. The removal of ${removal.name} was not sent.`
+        : `${removal.name} will be removed when the connection is back.`,
     );
-  }, [offline, stopped, removal, people]);
+  }, [offline, stopped, removal]);
 
-  const removing = removal && people.find((person) => person.user.id === removal.userId);
+  // Removed by now, here or elsewhere: nothing left to confirm.
+  useEffect(() => {
+    if (removal?.open && !people.some((person) => person.user.id === removal.userId)) {
+      setRemoval({ ...removal, open: false });
+    }
+  }, [people, removal]);
 
   return (
     <>
       <ShellHeader title="Members" />
       <ShellContent>
-        {storeStatus === 'loading' || !identity ? (
+        {loading ? (
           <SkeletonList />
         ) : (
-          <>
+          <div className="flex flex-col gap-1">
             <MemberSearch query={query} onQueryChange={setQuery} found={shown.length} />
+            <ListHeading title="Members" count={shown.length} />
             <ul
+              ref={list}
               aria-label="Members"
               onFocus={rows.onFocus}
               onBlur={rows.onBlur}
-              className="flex max-w-190 flex-col gap-0.5 p-4 pb-0"
+              className="relative flex flex-col"
             >
               {shown.map((person) => {
                 const userId = person.user.id;
@@ -160,25 +181,29 @@ export function MembersPage() {
                     unavailable={unavailable}
                     busy={userId in pending}
                     onSetRole={(role) => void setRole(userId, name, role)}
-                    onRemove={(returnFocus) => setRemoval({ userId, returnFocus })}
+                    onRemove={(returnFocus) => {
+                      openings.current += 1;
+                      setRemoval({ userId, returnFocus, name, asked: openings.current, open: true });
+                    }}
                   />
                 );
               })}
             </ul>
-          </>
+          </div>
         )}
         <PendingInvitations manages={manages} />
       </ShellContent>
-      {removal && removing && (
+      {removal && (
         <RemoveMemberDialog
-          key={removal.userId}
+          key={removal.asked}
+          open={removal.open}
           workspaceId={workspaceId}
           userId={removal.userId}
-          name={personLabel(removing.user)}
+          name={removal.name}
           online={online}
           returnFocus={removal.returnFocus}
-          onConfirm={() => remove(removal.userId, personLabel(removing.user))}
-          onClose={() => setRemoval(null)}
+          onConfirm={() => remove(removal.userId, removal.name)}
+          onClose={closeRemoval}
         />
       )}
     </>

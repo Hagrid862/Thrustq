@@ -43,7 +43,7 @@ export function SuggestionList({ id, label, items, active, onActiveChange, onPic
       aria-label={label}
       onMouseDown={(event) => event.preventDefault()}
       style={style}
-      className={cx(overlaySurface, 'absolute z-10 flex max-h-68 w-70 max-w-full flex-col overflow-y-auto p-1')}
+      className={cx(overlaySurface, 'absolute z-10 flex max-h-68 w-70 max-w-full flex-col overflow-y-auto p-2')}
     >
       {items.map((item, index) => (
         // biome-ignore lint/a11y/useKeyWithClickEvents: the keys are the field's (arrows and Enter); a press is for the mouse.

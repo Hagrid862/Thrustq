@@ -23,7 +23,7 @@ describe('toast store', () => {
   });
 
   it('reads its timings from the motion tokens', () => {
-    expect([TOAST_SHOWN_MS, TOAST_SHOWN_ACTION_MS, TOAST_OUT_MS]).toEqual([4000, 6000, 150]);
+    expect([TOAST_SHOWN_MS, TOAST_SHOWN_ACTION_MS, TOAST_OUT_MS]).toEqual([4000, 6000, 200]);
   });
 
   it('is a plain message unless told otherwise', () => {
@@ -33,6 +33,8 @@ describe('toast store', () => {
 
   it('keeps the newest first and at most three', () => {
     for (const text of ['one', 'two', 'three', 'four']) toast(text);
+    expect(getToasts().map((entry) => entry.leaving)).toEqual([false, false, false, true]);
+    vi.advanceTimersByTime(TOAST_OUT_MS);
     expect(texts()).toEqual(['four', 'three', 'two']);
   });
 
@@ -49,6 +51,7 @@ describe('toast store', () => {
     toast('two');
     dismissToast(toast('three'));
     toast('four');
+    vi.advanceTimersByTime(TOAST_OUT_MS);
     expect(texts()).toEqual(['four', 'two', 'one']);
   });
 

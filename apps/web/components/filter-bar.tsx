@@ -24,6 +24,7 @@ import { issueKey } from '../lib/issue/issue-key';
 import { personLabel, type Query, useQuery } from '../lib/store';
 import { useSyncIdentity } from '../lib/sync/provider';
 import { contentId } from './app-shell';
+import { Appear } from './appear';
 import { Button } from './button';
 import { FilterChip } from './filter-chip';
 import { priorityNames } from './priority-icon';
@@ -134,7 +135,7 @@ type Props = {
 };
 
 /**
- * The filter bar (layout.md, components.md `filter/bar`, F11): a 36 px row at the top of the content card, above the
+ * The filter bar (layout.md, components.md `filter/bar`, F11): a 44 px row at the top of the content card, above the
  * first group, shown while filters are set. One chip per field, each removable (the × is the chip's own), "+ Filter"
  * and "Clear filters". The chips stay when the panel is closed. It sticks to the top and the left of the card, so the
  * board's sideways scroll and the list's scroll leave it in view.
@@ -171,7 +172,6 @@ export function FilterBar({ state, scope, onOpenPanel, actions, keepWithoutChips
   }, [chips]);
 
   const noChips = chips.length === 0;
-  if (noChips && !(keepWithoutChips && actions)) return null;
 
   const remove = (field: FilterChipModel['field']) => {
     const group = field.startsWith('group:') ? Number(field.slice('group:'.length)) : undefined;
@@ -193,75 +193,82 @@ export function FilterBar({ state, scope, onOpenPanel, actions, keepWithoutChips
     else state.removeGroup(group);
   };
 
+  const drawn = !noChips || Boolean(keepWithoutChips && actions);
   return (
-    <div
-      className={cx(
-        'sticky top-0 left-0 z-10 flex h-filter-bar items-center gap-1.5 bg-surface-panel px-3',
-        // Below `md` the buttons take a line of their own when they would leave the chips less than 160 px.
-        'max-md:h-auto max-md:min-h-11 max-md:flex-wrap',
-        // Without chips the bar holds only "Update view", which a phone doesn't have.
-        noChips && 'max-md:pointer-coarse:hidden',
-      )}
-    >
-      <div className="flex min-w-0 items-center gap-1.5 max-md:grow max-md:basis-40">
-        <ul
-          ref={bar}
-          aria-label="Filters"
-          className={cx(
-            // The list clips, and a chip's focus ring is drawn 4 px outside it: the box is that much larger than the
-            // chips on every side, and the negative margin keeps them where they were.
-            'flex min-w-0 items-center gap-1.5 -mx-1 px-1',
-            // One line, the rest wrapped out of sight and counted; or all in one line that scrolls.
-            // On phones the 44 px box is as high as the bar: the first line sits where the chips were, 10 px down.
-            onOpenPanel
-              ? 'flex-wrap overflow-hidden md:-my-1 md:h-8 md:py-1 max-md:h-11 max-md:content-start max-md:pt-2.5'
-              : 'overflow-x-auto md:-my-1 md:py-1 max-md:h-11',
-          )}
-        >
-          {chips.map((chip, index) => {
-            const out = index >= shown;
-            return (
-              <li
-                key={chip.field}
-                data-field={chip.field}
-                // Out of view, so out of the tab order and the screen reader's list too.
-                {...(out ? { inert: true, 'aria-hidden': true } : {})}
-                // A chip wider than the whole line is cut short; in the scrolling line each keeps its width.
-                className={cx('flex', onOpenPanel && 'max-w-full min-w-0', out && 'invisible')}
-              >
-                <FilterChip
-                  field={chip.name}
-                  operator={chip.operator}
-                  value={chip.value}
-                  onClick={onOpenPanel}
-                  disabled={!onOpenPanel}
-                  onRemove={() => remove(chip.field)}
-                />
-              </li>
-            );
-          })}
-        </ul>
-        {hidden > 0 && <FilterChip ref={more} kind="overflow" count={hidden} onClick={onOpenPanel} />}
-        {/* Below `md` the header's Filter button is enough, and the chips need the room. */}
-        {onOpenPanel && <FilterChip kind="add" className="max-md:hidden" onClick={onOpenPanel} />}
-      </div>
-      <span className="flex-1 max-md:hidden" />
-      <div className="flex shrink-0 items-center gap-1.5 max-md:ml-auto max-md:h-11">
-        {/* No "Save view" on a phone (layout.md): a touch screen below `md`, not a zoomed desktop window. */}
-        {actions && <span className="contents max-md:pointer-coarse:hidden">{actions}</span>}
-        {!noChips && (
-          <Button
-            variant="text"
-            size="small"
-            onClick={() => {
-              refocus.current = { field: null };
-              state.clear();
-            }}
+    <Appear>
+      {drawn && (
+        <div className="sticky top-0 left-0 z-10 motion-reflow [--reflow-slide:0px]">
+          <div
+            className={cx(
+              'flex h-filter-bar items-center gap-1.5 bg-surface-panel px-3',
+              // Below `md` the buttons take a line of their own when they would leave the chips less than 160 px.
+              'max-md:h-auto max-md:min-h-11 max-md:flex-wrap',
+              // Without chips the bar holds only "Update view", which a phone doesn't have.
+              noChips && 'max-md:pointer-coarse:hidden',
+            )}
           >
-            Clear filters
-          </Button>
-        )}
-      </div>
-    </div>
+            <div className="flex min-w-0 items-center gap-1.5 max-md:grow max-md:basis-40">
+              <ul
+                ref={bar}
+                aria-label="Filters"
+                className={cx(
+                  // The list clips, and a chip's focus ring is drawn 4 px outside it: the box is that much larger than the
+                  // chips on every side, and the negative margin keeps them where they were.
+                  'flex min-w-0 items-center gap-1.5 -mx-1 px-1',
+                  // One line, the rest wrapped out of sight and counted; or all in one line that scrolls.
+                  // On phones the 44 px box is as high as the bar: the first line sits where the chips were, 10 px down.
+                  onOpenPanel
+                    ? 'flex-wrap overflow-hidden md:-my-1 md:h-8 md:py-1 max-md:h-11 max-md:content-start max-md:pt-2.5'
+                    : 'overflow-x-auto md:-my-1 md:py-1 max-md:h-11',
+                )}
+              >
+                {chips.map((chip, index) => {
+                  const out = index >= shown;
+                  return (
+                    <li
+                      key={chip.field}
+                      data-field={chip.field}
+                      // Out of view, so out of the tab order and the screen reader's list too.
+                      {...(out ? { inert: true, 'aria-hidden': true } : {})}
+                      // A chip wider than the whole line is cut short; in the scrolling line each keeps its width.
+                      className={cx('flex', onOpenPanel && 'max-w-full min-w-0', out && 'invisible')}
+                    >
+                      <FilterChip
+                        field={chip.name}
+                        operator={chip.operator}
+                        value={chip.value}
+                        onClick={onOpenPanel}
+                        disabled={!onOpenPanel}
+                        onRemove={() => remove(chip.field)}
+                      />
+                    </li>
+                  );
+                })}
+              </ul>
+              {hidden > 0 && <FilterChip ref={more} kind="overflow" count={hidden} onClick={onOpenPanel} />}
+              {/* Below `md` the header's Filter button is enough, and the chips need the room. */}
+              {onOpenPanel && <FilterChip kind="add" className="max-md:hidden" onClick={onOpenPanel} />}
+            </div>
+            <span className="flex-1 max-md:hidden" />
+            <div className="flex shrink-0 items-center gap-1.5 max-md:ml-auto max-md:h-11">
+              {/* No "Save view" on a phone (layout.md): a touch screen below `md`, not a zoomed desktop window. */}
+              {actions && <span className="contents max-md:pointer-coarse:hidden">{actions}</span>}
+              {!noChips && (
+                <Button
+                  variant="text"
+                  size="small"
+                  onClick={() => {
+                    refocus.current = { field: null };
+                    state.clear();
+                  }}
+                >
+                  Clear filters
+                </Button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+    </Appear>
   );
 }

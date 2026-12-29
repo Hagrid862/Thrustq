@@ -3,7 +3,7 @@
 import { IconArrowUpRight, IconX } from '@tabler/icons-react';
 import { hasIssueNumber } from '@thrustq/shared';
 import Link from 'next/link';
-import { useEffect, useState } from 'react';
+import { type ComponentPropsWithRef, useEffect, useState } from 'react';
 import { announce } from '../lib/announce';
 import { cx } from '../lib/cx';
 import { issueKey } from '../lib/issue/issue-key';
@@ -16,10 +16,13 @@ import { IconButton } from './icon-button';
 import { IssueStatusIcon } from './issue-status-icon';
 import { LabelChip } from './label-chip';
 import type { MentionMarkdown } from './mention-markdown';
-import { levelThree } from './overlay';
+import { overlaySurface } from './overlay';
 import { PriorityIcon, priorityNames } from './priority-icon';
 
-type Props = { issueId: string; workspace: string; onClose: () => void };
+type Props = { issueId: string; workspace: string; onClose: () => void } & Pick<
+  ComponentPropsWithRef<'section'>,
+  'ref' | 'inert'
+>;
 
 const counted = (count: number, one: string) => `${count} ${count === 1 ? one : `${one}s`}`;
 
@@ -66,7 +69,7 @@ function PeekDescription({ children }: { children: string }) {
  * it. It is not a dialog: focus stays on the row, so `J` / `K` move on and the panel follows, and `S P A L I` act on
  * the row as before. `Space` or `Esc` closes it. It only reads; the changes are made on the row or the issue page.
  */
-export function IssuePeek({ issueId, workspace, onClose }: Props) {
+export function IssuePeek({ issueId, workspace, onClose, ...presence }: Props) {
   const issue = useIssue(issueId);
   const project = useRow('project', issue?.project_id);
   const assignee = useUser(issue?.assignee_id);
@@ -88,11 +91,13 @@ export function IssuePeek({ issueId, workspace, onClose }: Props) {
   if (!issue || !project || !key) return null;
   return (
     <section
+      // How far it has come or gone (`Appear`).
+      {...presence}
       data-peek=""
       aria-label={`Peek: ${key}`}
       className={cx(
-        levelThree,
-        'fixed top-15 right-3 bottom-3 z-sticky flex w-120 max-w-[calc(100vw-24px)] flex-col rounded-xl',
+        overlaySurface,
+        'fixed top-20 right-4 bottom-4 z-sticky flex w-120 max-w-[calc(100vw-32px)] motion-from-right flex-col overflow-hidden',
       )}
     >
       <div className="flex shrink-0 items-center gap-2 border-border-default border-b py-2 pr-2 pl-4">
@@ -101,7 +106,7 @@ export function IssuePeek({ issueId, workspace, onClose }: Props) {
         </p>
         <Link
           href={routes.issue(workspace, hasIssueNumber(issue) ? key : issue.id)}
-          className="flex h-6 items-center gap-1 rounded-xs px-2 text-small-medium text-text-secondary hover:bg-surface-overlay-hover"
+          className="flex h-6 items-center gap-1 rounded-control px-2.5 text-small-medium text-text-secondary motion-state hover:bg-surface-overlay-hover"
         >
           Open issue
           <IconArrowUpRight aria-hidden size={14} />

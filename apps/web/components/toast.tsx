@@ -4,6 +4,7 @@ import { cx } from '../lib/cx';
 import type { ToastAction, ToastKind } from '../lib/toast';
 import { Button } from './button';
 import { Icon } from './icon';
+import { overlaySurface } from './overlay';
 
 type Props = {
   /** What happened, in one sentence. A rollback names the issue and the reason. */
@@ -21,13 +22,8 @@ type Props = {
 export function Toast({ text, kind = 'message', action, className }: Props) {
   const textId = useId();
   return (
-    <div
-      className={cx(
-        'flex min-h-10 items-center gap-3 rounded-lg border border-border-strong bg-surface-overlay px-3 py-2 text-body text-text-primary shadow-soft-5',
-        className,
-      )}
-    >
-      {/* No accent on the check: teal is never a status. */}
+    <div className={cx(overlaySurface, 'flex min-h-12 items-center gap-3 px-4 py-2 text-body', className)}>
+      {/* No accent on the check: the accent is never a status. */}
       <Icon
         as={kind === 'rollback' ? IconAlertTriangle : IconCheck}
         className={cx('shrink-0', kind === 'rollback' ? 'text-danger-text' : 'text-text-secondary')}

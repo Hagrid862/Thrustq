@@ -6,9 +6,10 @@ import type { CommandSource } from '../lib/command-menu/commands';
 import { cx } from '../lib/cx';
 import { useFindInView } from '../lib/list/find-in-view';
 import { useEscape, useShortcut } from '../lib/shortcuts/hooks';
+import { Appear } from './appear';
 import { useRegisterCommands } from './command-menu-provider';
 import { IconButton } from './icon-button';
-import { levelThree } from './overlay';
+import { overlaySurface } from './overlay';
 import { TextInput } from './text-input';
 
 /**
@@ -57,40 +58,43 @@ export function FindBar() {
     input.current?.select();
   }, [request]);
 
-  if (!find?.open) return null;
-  const { text, setText, close, count } = find;
+  const count = find?.count ?? null;
   const said = count === null ? '' : count === 0 ? 'No matches' : count === 1 ? '1 match' : `${count} matches`;
   return (
-    <search
-      data-find-bar
-      aria-label="Find in view"
-      className={cx(
-        levelThree,
-        'absolute top-16 right-3 z-20 flex w-80 max-w-[calc(100%-var(--space-24))] items-center gap-2 rounded-lg p-1',
-        // The peek panel takes the top right corner: the bar stands beside it, or over it where there is no room.
-        'group-has-[[data-peek]]/find:fixed group-has-[[data-peek]]/find:z-modal group-has-[[data-peek]]/find:right-[max(12px,min(504px,calc(100vw-332px)))]',
+    <Appear>
+      {find?.open && (
+        <search
+          data-find-bar
+          aria-label="Find in view"
+          className={cx(
+            overlaySurface,
+            'absolute top-20 right-4 z-20 flex w-80 max-w-[calc(100%-var(--space-24))] motion-from-top items-center gap-2 p-2',
+            // The peek panel takes the top right corner: the bar stands beside it, or over it where there is no room.
+            'group-has-[[data-peek]]/find:fixed group-has-[[data-peek]]/find:z-modal group-has-[[data-peek]]/find:right-[max(12px,min(504px,calc(100vw-332px)))]',
+          )}
+        >
+          <TextInput
+            ref={input}
+            type="search"
+            aria-label="Find in view"
+            placeholder="Find in view…"
+            className="min-w-0 flex-1"
+            value={find.text}
+            onChange={(event) => find.setText(event.currentTarget.value)}
+            onKeyDown={(event) => {
+              if (event.key === 'Escape') {
+                event.preventDefault();
+                find.close();
+              }
+              if (event.key === 'Enter') input.current?.blur();
+            }}
+          />
+          <span role="status" className="shrink-0 text-small text-text-tertiary tabular-nums">
+            {said}
+          </span>
+          <IconButton icon={IconX} label="Close find" className="max-md:size-11" onClick={find.close} />
+        </search>
       )}
-    >
-      <TextInput
-        ref={input}
-        type="search"
-        aria-label="Find in view"
-        placeholder="Find in view…"
-        className="min-w-0 flex-1"
-        value={text}
-        onChange={(event) => setText(event.currentTarget.value)}
-        onKeyDown={(event) => {
-          if (event.key === 'Escape') {
-            event.preventDefault();
-            close();
-          }
-          if (event.key === 'Enter') input.current?.blur();
-        }}
-      />
-      <span role="status" className="shrink-0 text-small text-text-tertiary tabular-nums">
-        {said}
-      </span>
-      <IconButton icon={IconX} label="Close find" className="max-md:size-11" onClick={close} />
-    </search>
+    </Appear>
   );
 }

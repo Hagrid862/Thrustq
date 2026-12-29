@@ -1,5 +1,6 @@
 'use client';
 
+import { Presence } from '@lurtia/lurt';
 import {
   type KeyboardEvent,
   type RefObject,
@@ -76,32 +77,30 @@ function ToastItem({
     dismiss();
   }
 
+  // It opens its place in the stack and closes it again, so the others slide.
   return (
-    <li
-      ref={ref}
-      inert={leaving}
-      onKeyDown={onKeyDown}
-      // In: 200 ms, out: 150 ms. Transitions, not keyframes, so the fade survives reduced motion.
-      className={cx(
-        'pointer-events-auto transition-[opacity,translate] ease-(--motion-toast-easing) starting:translate-y-2 starting:opacity-0',
-        leaving ? 'translate-y-2 opacity-0 duration-(--motion-toast-out)' : 'duration-(--motion-toast-in)',
-      )}
-    >
-      <Toast
-        text={text}
-        kind={kind}
-        action={
-          action && {
-            label: action.label,
-            onClick: () => {
-              // Dismiss first, so an action that moves focus (a dialog, a new view) has the last word.
-              dismiss();
-              action.onClick();
-            },
+    <Presence present={!leaving} appear>
+      <li
+        ref={ref}
+        onKeyDown={onKeyDown}
+        className="pointer-events-auto motion-reflow [--collapse-gap:--spacing(2)] [--reflow-slide:--spacing(2)]"
+      >
+        <Toast
+          text={text}
+          kind={kind}
+          action={
+            action && {
+              label: action.label,
+              onClick: () => {
+                // Dismiss first, so an action that moves focus (a dialog, a new view) has the last word.
+                dismiss();
+                action.onClick();
+              },
+            }
           }
-        }
-      />
-    </li>
+        />
+      </li>
+    </Presence>
   );
 }
 

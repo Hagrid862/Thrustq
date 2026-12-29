@@ -44,6 +44,7 @@ import { restoreLostFocus } from '../lib/focus';
 import { FindInViewProvider } from '../lib/list/find-in-view';
 import { useEscape } from '../lib/shortcuts/hooks';
 import { useDesktop } from '../lib/use-media-query';
+import { Appear } from './appear';
 import { Button } from './button';
 import { useRegisterCommands } from './command-menu-provider';
 import { ContentFilterField } from './content-filter-field';
@@ -52,7 +53,7 @@ import { FilterSection } from './filter-section';
 import { filtersToggleAttribute } from './filters-toggle-attribute';
 import { FindBar } from './find-bar';
 import { IconButton } from './icon-button';
-import { levelThree } from './overlay';
+import { overlaySurface, scrimClass } from './overlay';
 import { SegmentedControl } from './segmented-control';
 import { shellCard } from './shell-header';
 
@@ -255,7 +256,7 @@ function PanelContent({
   );
 }
 
-/** From 1024 px: the 240 px card beside the main column, same height, 8 px gap. Slides in; opacity only with reduced motion. */
+/** From 1024 px: the 240 px card beside the main column, same height, 8 px gap. */
 function PanelCard({ firstHeader, ...props }: Omit<PanelProps, 'open'> & { firstHeader: FirstHeader }) {
   // The card only exists while open, so this runs as it opens: keyboard users land in it, not after the whole list.
   useEffect(() => firstHeader.current?.focus(), [firstHeader]);
@@ -267,13 +268,7 @@ function PanelCard({ firstHeader, ...props }: Omit<PanelProps, 'open'> & { first
     { level: 'layer' },
   );
   return (
-    <aside
-      aria-label="Filters"
-      className={cx(
-        shellCard,
-        'flex w-60 shrink-0 flex-col overflow-hidden p-1 transition-[translate,opacity] duration-(--motion-sidebar) ease-(--motion-sidebar-easing) starting:translate-x-6 starting:opacity-0',
-      )}
-    >
+    <aside aria-label="Filters" className={cx(shellCard, 'flex w-60 shrink-0 flex-col overflow-hidden p-2')}>
       <PanelContent {...props} overlay={false} firstHeader={firstHeader} />
     </aside>
   );
@@ -281,7 +276,7 @@ function PanelCard({ firstHeader, ...props }: Omit<PanelProps, 'open'> & { first
 
 /**
  * Below 1024 px: an overlay from the right on the scrim, 300 px (768–1023) or the 320 px drawer (phones), 8 px from the
- * edges, `radius/12`, level 3, with close and "Show N issues" (layout.md, filters panel). A modal dialog: focus moves
+ * edges, 24 px corners, level 3, with close and "Show N issues" (layout.md, filters panel). A modal dialog: focus moves
  * in and is trapped, `Esc` or a click on the scrim closes it, and focus returns to what opened it.
  */
 function PanelOverlay({ open, firstHeader, ...props }: PanelProps & { firstHeader: FirstHeader }) {
@@ -294,16 +289,14 @@ function PanelOverlay({ open, firstHeader, ...props }: PanelProps & { firstHeade
   return (
     <Dialog.Root open={open} onOpenChange={(next) => !next && props.onClose()}>
       <Dialog.Portal>
-        <Dialog.Backdrop className="fixed inset-0 z-modal bg-overlay-scrim transition-opacity duration-(--motion-sidebar) ease-(--motion-scrim-easing) data-ending-style:opacity-0 data-starting-style:opacity-0" />
+        <Dialog.Backdrop className={scrimClass} />
         <Dialog.Popup
           aria-modal="true"
           aria-label="Filters"
           initialFocus={firstHeader}
           className={cx(
-            levelThree,
-            'fixed top-2 right-2 bottom-2 z-modal flex w-75 flex-col overflow-hidden rounded-xl p-1 max-md:w-80 max-md:max-w-[calc(100%-16px)]',
-            'transition-[translate,opacity] duration-(--motion-sidebar) ease-(--motion-sidebar-easing)',
-            'data-ending-style:translate-x-full data-ending-style:opacity-0 data-starting-style:translate-x-full data-starting-style:opacity-0',
+            overlaySurface,
+            'fixed top-2 right-2 bottom-2 z-modal flex w-75 motion-drawer-right flex-col overflow-hidden p-2 max-md:w-80 max-md:max-w-[calc(100%-16px)]',
           )}
         >
           <PanelContent {...props} overlay firstHeader={firstHeader} />
@@ -358,7 +351,16 @@ export function FiltersPanel({ onOpen, ...props }: PanelProps & { onOpen: () => 
   const firstHeader = useRef<HTMLButtonElement>(null);
   useFilterCommand(onOpen, firstHeader);
   if (!desktop) return <PanelOverlay {...props} firstHeader={firstHeader} />;
-  return props.open ? <PanelCard {...props} firstHeader={firstHeader} /> : null;
+  // Its room opens and closes with it. The bleed leaves its shadow whole.
+  return (
+    <Appear>
+      {props.open && (
+        <div className="shrink-0 motion-item [--collapse-bleed:-48px] [--collapse-gap:--spacing(2)]">
+          <PanelCard {...props} firstHeader={firstHeader} />
+        </div>
+      )}
+    </Appear>
+  );
 }
 
 /**

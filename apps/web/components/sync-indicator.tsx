@@ -5,6 +5,7 @@ import { cx } from '../lib/cx';
 import { RELOAD_TEXT } from '../lib/sync/connection-guard';
 import type { RefusedChange } from '../lib/sync/refused';
 import type { SyncStatusState } from '../lib/sync/status';
+import { Appear } from './appear';
 import { Icon } from './icon';
 import { RefusedChangeLine } from './refused-change';
 
@@ -54,28 +55,47 @@ export function SyncIndicator({ state, stopped: halted = false, refused, compact
   const stopped = halted && !refused;
   const offline = !refused && !stopped && (state === 'offline' || state === 'error');
   const syncing = !refused && !stopped && state === 'syncing';
+  // A line folds open and closed, so one gives way to the next and what is under it moves along.
   return (
     <div className={cx('flex flex-col', className)} data-sync-state={state}>
-      {refused && <RefusedChangeLine change={refused} />}
-      {offline && (
-        <p className={row} title={compact ? OFFLINE_TEXT : undefined}>
-          <Icon as={IconCloudOff} className="shrink-0" />
-          <span className={cx('min-w-0 truncate', compact && 'max-md:sr-only')}>{OFFLINE_TEXT}</span>
-        </p>
-      )}
-      {stopped && (
-        // Never cut off: the words say what to do. They wrap where the sidebar is narrow.
-        <p className={cx(line, 'min-h-sidebar-item py-1')}>
-          <Icon as={IconCloudOff} className="shrink-0" />
-          <span className="min-w-0">{STOPPED_TEXT}</span>
-        </p>
-      )}
-      {syncing && (
-        <p className={row} title={compact ? SYNCING_TEXT : undefined}>
-          <Icon as={IconRefresh} className="shrink-0 motion-safe:animate-spin" />
-          <span className={cx('min-w-0 truncate', compact && 'max-md:sr-only')}>{SYNCING_TEXT}</span>
-        </p>
-      )}
+      <Appear>
+        {refused && (
+          <div className="motion-fold motion-fold-bleed">
+            <RefusedChangeLine change={refused} />
+          </div>
+        )}
+      </Appear>
+      <Appear>
+        {offline && (
+          <div className="motion-fold">
+            <p className={row} title={compact ? OFFLINE_TEXT : undefined}>
+              <Icon as={IconCloudOff} className="shrink-0" />
+              <span className={cx('min-w-0 truncate', compact && 'max-md:sr-only')}>{OFFLINE_TEXT}</span>
+            </p>
+          </div>
+        )}
+      </Appear>
+      <Appear>
+        {stopped && (
+          <div className="motion-fold">
+            {/* Never cut off: the words say what to do. They wrap where the sidebar is narrow. */}
+            <p className={cx(line, 'min-h-sidebar-item py-1')}>
+              <Icon as={IconCloudOff} className="shrink-0" />
+              <span className="min-w-0">{STOPPED_TEXT}</span>
+            </p>
+          </div>
+        )}
+      </Appear>
+      <Appear>
+        {syncing && (
+          <div className="motion-fold">
+            <p className={row} title={compact ? SYNCING_TEXT : undefined}>
+              <Icon as={IconRefresh} className="shrink-0 motion-safe:animate-spin" />
+              <span className={cx('min-w-0 truncate', compact && 'max-md:sr-only')}>{SYNCING_TEXT}</span>
+            </p>
+          </div>
+        )}
+      </Appear>
     </div>
   );
 }

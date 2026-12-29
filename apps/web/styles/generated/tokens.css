@@ -22,7 +22,7 @@
   --motion-skeleton-easing: linear;
   --motion-toast-easing: cubic-bezier(0.16, 1, 0.3, 1);
   --motion-toast-in: 200ms;
-  --motion-toast-out: 150ms;
+  --motion-toast-out: 200ms;
   --motion-toast-shown: 4000ms;
   --motion-toast-shown-action: 6000ms;
   --motion-tooltip-delay: 400ms;

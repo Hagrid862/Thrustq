@@ -8,7 +8,7 @@ import type { IssueFilters } from '../lib/filters/model';
 import type { SavedViewTarget } from '../lib/saved-views/model';
 import { useCreateView } from '../lib/saved-views/use-create-view';
 import { useSavedViewActions } from '../lib/saved-views/use-saved-view-actions';
-import { levelThree, modalMotion, scrimClass } from './overlay';
+import { modalSurface, scrimClass } from './overlay';
 import { SaveViewForm } from './save-view-form';
 
 type Props = {
@@ -49,9 +49,8 @@ export function SaveViewDialog({
           aria-modal="true"
           finalFocus={returnFocus}
           className={cx(
-            levelThree,
-            modalMotion,
-            'fixed top-1/2 left-1/2 z-50 w-100 max-w-[calc(100vw-var(--space-16))] -translate-1/2 rounded-12 p-6',
+            modalSurface,
+            'fixed top-1/2 left-1/2 z-modal w-100 max-w-[calc(100vw-var(--space-16))] -translate-1/2 rounded-xl p-6',
           )}
         >
           <Dialog.Title className="text-section text-text-primary">Save as new view</Dialog.Title>

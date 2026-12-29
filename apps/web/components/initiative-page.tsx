@@ -108,7 +108,7 @@ function Initiative({
           <span className="flex min-w-0 items-baseline">
             <Link
               href={routes.initiatives(workspace)}
-              className="shrink-0 rounded-4 text-text-tertiary outline-offset-2 hover:text-text-secondary"
+              className="shrink-0 rounded-xs text-text-tertiary outline-offset-2 hover:text-text-secondary"
             >
               Initiatives
             </Link>
@@ -119,7 +119,7 @@ function Initiative({
               <>
                 <Link
                   href={routes.initiative(workspace, parent.id)}
-                  className="min-w-0 max-w-50 truncate rounded-4 text-text-tertiary outline-offset-2 hover:text-text-secondary max-md:hidden"
+                  className="min-w-0 max-w-50 truncate rounded-xs text-text-tertiary outline-offset-2 hover:text-text-secondary max-md:hidden"
                 >
                   {parent.name}
                 </Link>
@@ -272,7 +272,7 @@ function SubInitiatives({
               <ProjectGlyph project={row.initiative} />
               <Link
                 href={routes.initiative(workspace, row.initiative.id)}
-                className="min-w-0 flex-1 truncate rounded-4 text-text-primary outline-offset-2 hover:underline"
+                className="min-w-0 flex-1 truncate rounded-xs text-text-primary outline-offset-2 hover:underline"
               >
                 {row.initiative.name}
               </Link>

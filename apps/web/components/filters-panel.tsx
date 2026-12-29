@@ -294,14 +294,14 @@ function PanelOverlay({ open, firstHeader, ...props }: PanelProps & { firstHeade
   return (
     <Dialog.Root open={open} onOpenChange={(next) => !next && props.onClose()}>
       <Dialog.Portal>
-        <Dialog.Backdrop className="fixed inset-0 z-50 bg-overlay-scrim transition-opacity duration-(--motion-sidebar) ease-(--motion-scrim-easing) data-ending-style:opacity-0 data-starting-style:opacity-0" />
+        <Dialog.Backdrop className="fixed inset-0 z-modal bg-overlay-scrim transition-opacity duration-(--motion-sidebar) ease-(--motion-scrim-easing) data-ending-style:opacity-0 data-starting-style:opacity-0" />
         <Dialog.Popup
           aria-modal="true"
           aria-label="Filters"
           initialFocus={firstHeader}
           className={cx(
             levelThree,
-            'fixed top-2 right-2 bottom-2 z-50 flex w-75 flex-col overflow-hidden rounded-12 p-1 max-md:w-80 max-md:max-w-[calc(100%-16px)]',
+            'fixed top-2 right-2 bottom-2 z-modal flex w-75 flex-col overflow-hidden rounded-xl p-1 max-md:w-80 max-md:max-w-[calc(100%-16px)]',
             'transition-[translate,opacity] duration-(--motion-sidebar) ease-(--motion-sidebar-easing)',
             'data-ending-style:translate-x-full data-ending-style:opacity-0 data-starting-style:translate-x-full data-starting-style:opacity-0',
           )}

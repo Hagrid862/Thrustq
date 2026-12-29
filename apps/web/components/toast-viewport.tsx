@@ -162,7 +162,7 @@ export function ToastViewport({ className }: { className?: string }) {
           onBlur={(event) => {
             if (!event.currentTarget.contains(event.relatedTarget)) setFocused(false);
           }}
-          className={cx('fixed right-6 bottom-6 z-50 w-90 max-w-[calc(100vw-var(--space-48))]', className)}
+          className={cx('fixed right-6 bottom-6 z-toast w-90 max-w-[calc(100vw-var(--space-48))]', className)}
         >
           <ol className="flex flex-col gap-2">
             {toasts.map((entry) => (

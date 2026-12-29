@@ -12,7 +12,7 @@ export function AuthBrandHero({ headline, className }: Props) {
     <section
       aria-label="About Thrustq"
       className={cx(
-        'relative isolate flex h-44 flex-col justify-between overflow-hidden rounded-12 border border-border-default bg-surface-panel p-6',
+        'relative isolate flex h-44 flex-col justify-between overflow-hidden rounded-xl border border-border-default bg-surface-panel p-6',
         className,
       )}
     >

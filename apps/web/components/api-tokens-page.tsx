@@ -25,7 +25,7 @@ import { useFocusAfterRemoval } from '../lib/use-focus-after-removal';
 import { Button } from './button';
 import { ConfirmDialog } from './confirm-dialog';
 import { Field } from './field';
-import { levelThree, modalMotion, scrimClass } from './overlay';
+import { modalSurface, scrimClass } from './overlay';
 import { SegmentedControl } from './segmented-control';
 import { ShellContent } from './shell-content';
 import { ShellHeader } from './shell-header';
@@ -162,9 +162,8 @@ function CreateTokenDialog({ open, onOpenChange, onCreated, onUnknown, returnFoc
           aria-modal="true"
           finalFocus={returnFocus}
           className={cx(
-            levelThree,
-            modalMotion,
-            'fixed top-1/2 left-1/2 z-50 w-100 max-w-[calc(100vw-var(--space-16))] -translate-1/2 rounded-12 p-6',
+            modalSurface,
+            'fixed top-1/2 left-1/2 z-modal w-100 max-w-[calc(100vw-var(--space-16))] -translate-1/2 rounded-xl p-6',
             'max-h-[calc(100dvh-var(--space-16))] overflow-y-auto',
           )}
         >
@@ -390,7 +389,7 @@ function Reveal({ fresh, onDone }: { fresh: Fresh; onDone: () => void }) {
           spellCheck={false}
           autoComplete="off"
           onFocus={(event) => event.currentTarget.select()}
-          className="h-input min-w-0 flex-1 rounded-6 border border-border-input bg-surface-raised px-2 font-mono text-small text-text-primary"
+          className="h-input min-w-0 flex-1 rounded-md border border-border-input bg-surface-raised px-2 font-mono text-small text-text-primary"
         />
         <Button type="button" variant="secondary" icon={copied ? IconCheck : IconCopy} onClick={() => void copy()}>
           {copied ? 'Copied' : 'Copy'}
@@ -450,7 +449,7 @@ function TokenList({
             href={GUIDE_URL}
             target="_blank"
             rel="noopener noreferrer"
-            className="rounded-4 text-small text-accent-text underline outline-offset-2 focus-visible:outline-2 focus-visible:outline-accent-focus focus-visible:outline-solid"
+            className="rounded-xs text-small text-accent-text underline outline-offset-2 focus-visible:outline-2 focus-visible:outline-accent-focus focus-visible:outline-solid"
           >
             How tokens work
           </a>
@@ -499,7 +498,7 @@ function TokenRow({ token, onRevoked }: { token: ApiToken; onRevoked: () => void
 
   return (
     <tr data-row={token.id} className="text-body text-text-primary hover:bg-surface-hover">
-      <th scope="row" className="max-w-60 truncate rounded-l-6 px-3 py-2 font-normal max-md:max-w-40">
+      <th scope="row" className="max-w-60 truncate rounded-l-md px-3 py-2 font-normal max-md:max-w-40">
         {token.name}
       </th>
       <td className="max-w-40 truncate px-3 py-2 text-text-secondary">
@@ -511,7 +510,7 @@ function TokenRow({ token, onRevoked }: { token: ApiToken; onRevoked: () => void
       <td className={cx('px-3 py-2', expired ? 'text-text-tertiary' : 'text-text-secondary')}>
         {expiresText(token.expiresAt)}
       </td>
-      <td className={cx('rounded-r-6 px-2 py-1 text-right', stickyActions)}>
+      <td className={cx('rounded-r-md px-2 py-1 text-right', stickyActions)}>
         <ConfirmDialog
           tone="danger"
           title={`Revoke “${token.name}”?`}

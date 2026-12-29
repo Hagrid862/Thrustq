@@ -13,7 +13,7 @@ import { Query, useQuery, useStore } from '../lib/store';
 import { useSyncIdentity } from '../lib/sync/provider';
 import { toast } from '../lib/toast';
 import { Button } from './button';
-import { levelThree, modalMotion, scrimClass } from './overlay';
+import { modalSurface, scrimClass } from './overlay';
 import { StatusIcon } from './status-icon';
 
 /** More rows than this are not worth scrolling through; the file has all of them. */
@@ -58,10 +58,9 @@ export function InsightIssuesDialog({ workspace, heading, unit, issues, onClose 
         <Dialog.Popup
           aria-modal="true"
           className={cx(
-            levelThree,
-            modalMotion,
-            'fixed top-1/2 left-1/2 z-50 flex w-160 max-w-[calc(100vw-var(--space-16))] -translate-1/2 flex-col gap-3',
-            'max-h-[calc(100dvh-var(--space-16))] rounded-12 p-6 wrap-anywhere',
+            modalSurface,
+            'fixed top-1/2 left-1/2 z-modal flex w-160 max-w-[calc(100vw-var(--space-16))] -translate-1/2 flex-col gap-3',
+            'max-h-[calc(100dvh-var(--space-16))] rounded-xl p-6 wrap-anywhere',
           )}
         >
           <div className="flex flex-col gap-1">
@@ -123,7 +122,7 @@ function Rows({
           <Link
             href={routes.issue(workspace, row.address)}
             onClick={onOpen}
-            className="flex min-h-8 items-center gap-2 rounded-4 px-1 py-1 hover:bg-surface-hover max-md:min-h-11"
+            className="flex min-h-8 items-center gap-2 rounded-xs px-1 py-1 hover:bg-surface-hover max-md:min-h-11"
           >
             <StatusIcon status={row.status} />
             <span className="shrink-0 text-text-tertiary tabular-nums">{row.key}</span>

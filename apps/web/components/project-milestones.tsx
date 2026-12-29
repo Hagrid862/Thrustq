@@ -92,7 +92,7 @@ function MilestoneRow({ milestone, readOnly }: { milestone: SyncRow<'milestone'>
     );
   }
   return (
-    <li className="flex flex-wrap items-center gap-3 rounded-6 py-1.5">
+    <li className="flex flex-wrap items-center gap-3 rounded-md py-1.5">
       <span className="min-w-0 flex-1 truncate text-body text-text-primary">{milestone.name}</span>
       <span className="text-small text-text-tertiary">{dayLabel(milestone.target_date) ?? 'No date'}</span>
       <progress

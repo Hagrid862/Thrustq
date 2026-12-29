@@ -32,7 +32,7 @@ import { useNeedsConnectionText } from '../lib/sync/use-needs-connection-text';
 import { toast } from '../lib/toast';
 import { Button } from './button';
 import { Field } from './field';
-import { levelThree, modalMotion, scrimClass } from './overlay';
+import { modalSurface, scrimClass } from './overlay';
 import { SegmentedControl } from './segmented-control';
 import { TextInput } from './text-input';
 import { Textarea } from './textarea';
@@ -77,9 +77,8 @@ export function InviteDialog({ open, onOpenChange, scope, returnFocus }: Props) 
           aria-modal="true"
           finalFocus={returnFocus}
           className={cx(
-            levelThree,
-            modalMotion,
-            'fixed top-1/2 left-1/2 z-50 max-h-[calc(100dvh-var(--space-16))] w-100 max-w-[calc(100vw-var(--space-16))] -translate-1/2 overflow-y-auto rounded-12 p-6',
+            modalSurface,
+            'fixed top-1/2 left-1/2 z-modal max-h-[calc(100dvh-var(--space-16))] w-100 max-w-[calc(100vw-var(--space-16))] -translate-1/2 overflow-y-auto rounded-xl p-6',
           )}
         >
           <InviteForm scope={scope} locked={locked} onClose={() => onOpenChange(false)} />

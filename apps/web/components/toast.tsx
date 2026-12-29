@@ -23,7 +23,7 @@ export function Toast({ text, kind = 'message', action, className }: Props) {
   return (
     <div
       className={cx(
-        'flex min-h-10 items-center gap-3 rounded-8 border border-border-strong bg-surface-overlay px-3 py-2 text-body text-text-primary shadow-overlay',
+        'flex min-h-10 items-center gap-3 rounded-lg border border-border-strong bg-surface-overlay px-3 py-2 text-body text-text-primary shadow-soft-5',
         className,
       )}
     >

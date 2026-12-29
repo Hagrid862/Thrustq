@@ -17,7 +17,7 @@ import { Field } from './field';
 import { Icon } from './icon';
 import { useRelationSteps } from './issue-relation-commands';
 import { LazyTimeChoiceDialog } from './lazy-time-choice-dialog';
-import { levelThree, modalMotion, scrimClass } from './overlay';
+import { modalSurface, scrimClass } from './overlay';
 import { Textarea } from './textarea';
 
 /** What a key does on a triage row, by the button it presses (Linear's keys). */
@@ -151,9 +151,8 @@ function DeclineDialog({
         <Dialog.Popup
           aria-modal="true"
           className={cx(
-            levelThree,
-            modalMotion,
-            'fixed top-1/2 left-1/2 z-50 w-100 max-w-[calc(100vw-var(--space-16))] -translate-1/2 rounded-12 p-6',
+            modalSurface,
+            'fixed top-1/2 left-1/2 z-modal w-100 max-w-[calc(100vw-var(--space-16))] -translate-1/2 rounded-xl p-6',
             'max-h-[calc(100dvh-var(--space-16))] overflow-y-auto wrap-anywhere',
           )}
         >

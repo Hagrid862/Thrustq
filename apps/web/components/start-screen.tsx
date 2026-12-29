@@ -133,7 +133,7 @@ export function StartScreen({
               {state.another ? (
                 <Link
                   href="/"
-                  className="self-start rounded-4 text-small text-accent-text underline outline-offset-2 focus-visible:outline-2 focus-visible:outline-accent-focus focus-visible:outline-solid max-lg:flex max-lg:h-11 max-lg:items-center"
+                  className="self-start rounded-xs text-small text-accent-text underline outline-offset-2 focus-visible:outline-2 focus-visible:outline-accent-focus focus-visible:outline-solid max-lg:flex max-lg:h-11 max-lg:items-center"
                 >
                   Cancel
                 </Link>

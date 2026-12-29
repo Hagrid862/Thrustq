@@ -28,7 +28,7 @@ import { ContentFilterField } from './content-filter-field';
 import { DateRangeFields } from './date-range-fields';
 import { Icon } from './icon';
 import { IconButton } from './icon-button';
-import { levelThree, modalMotion, scrimClass } from './overlay';
+import { modalSurface, scrimClass } from './overlay';
 import { Popover } from './popover';
 import { SegmentedControl } from './segmented-control';
 import { Select } from './select';
@@ -150,7 +150,7 @@ function RowValues({
         <button
           type="button"
           aria-label={`${fieldName} values: ${chosen || 'none chosen'}`}
-          className="flex h-input min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-6 border border-border-strong pr-2 pl-2 text-left text-body outline-offset-2 hover:border-text-tertiary focus-visible:outline-2 focus-visible:outline-accent-focus max-md:h-11"
+          className="flex h-input min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-md border border-border-strong pr-2 pl-2 text-left text-body outline-offset-2 hover:border-text-tertiary focus-visible:outline-2 focus-visible:outline-accent-focus max-md:h-11"
         >
           <span className={cx('min-w-0 flex-1 truncate', chosen ? 'text-text-primary' : 'text-text-tertiary')}>
             {chosen || 'Choose…'}
@@ -164,7 +164,7 @@ function RowValues({
         return (
           <label
             key={option.value}
-            className="flex h-7.5 shrink-0 cursor-default select-none items-center gap-2 rounded-4 px-2 text-body text-text-primary hover:bg-surface-overlay-hover has-focus-visible:outline-2 has-focus-visible:-outline-offset-2 has-focus-visible:outline-accent-focus max-md:h-11"
+            className="flex h-7.5 shrink-0 cursor-default select-none items-center gap-2 rounded-xs px-2 text-body text-text-primary hover:bg-surface-overlay-hover has-focus-visible:outline-2 has-focus-visible:-outline-offset-2 has-focus-visible:outline-accent-focus max-md:h-11"
           >
             <input type="checkbox" checked={checked} onChange={() => toggle(option.value)} className="sr-only" />
             {option.leading && (
@@ -221,7 +221,7 @@ function GroupEditor({ draft, name, nested, fields, options, canAddRow, canAddGr
   const setRow = (id: number, next: Partial<Row>) =>
     onChange({ ...draft, rows: draft.rows.map((row) => (row.id === id ? { ...row, ...next } : row)) });
   return (
-    <fieldset className="m-0 flex min-w-0 flex-col gap-2 rounded-8 border border-border-default p-2">
+    <fieldset className="m-0 flex min-w-0 flex-col gap-2 rounded-lg border border-border-default p-2">
       <legend className="sr-only">{name}</legend>
       <div className="flex items-center gap-2">
         <SegmentedControl
@@ -402,9 +402,8 @@ export function FilterGroupsDialog({ open, ...props }: Props) {
         <Dialog.Popup
           aria-modal="true"
           className={cx(
-            levelThree,
-            modalMotion,
-            'fixed top-1/2 left-1/2 z-50 flex max-h-[calc(100dvh-var(--space-16))] w-160 max-w-[calc(100vw-var(--space-16))] -translate-1/2 flex-col rounded-12 p-6',
+            modalSurface,
+            'fixed top-1/2 left-1/2 z-modal flex max-h-[calc(100dvh-var(--space-16))] w-160 max-w-[calc(100vw-var(--space-16))] -translate-1/2 flex-col rounded-xl p-6',
           )}
         >
           <Dialog.Title className="m-0 text-section text-text-primary">Filter groups</Dialog.Title>

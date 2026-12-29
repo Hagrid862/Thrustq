@@ -85,7 +85,7 @@ function useSearchText(): [string, (text: string) => void, () => void] {
 const DOCUMENT_LIMIT = 10;
 
 const resultLink =
-  'flex min-h-row w-full items-center gap-2 rounded-6 px-3 py-1.5 text-body text-text-primary -outline-offset-2 hover:bg-surface-hover max-md:min-h-11';
+  'flex min-h-row w-full items-center gap-2 rounded-md px-3 py-1.5 text-body text-text-primary -outline-offset-2 hover:bg-surface-hover max-md:min-h-11';
 
 function IssueResult({ hit, workspace, onOpen }: { hit: IssueHit; workspace: string; onOpen: () => void }) {
   const { issue, project, key, movedFrom, match, titleRanges } = hit;

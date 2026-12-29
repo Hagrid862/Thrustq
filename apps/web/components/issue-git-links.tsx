@@ -87,7 +87,7 @@ function GitLinkRow({ link }: { link: Link }) {
           target="_blank"
           rel="noopener noreferrer"
           // The title is cut inside the link: cutting the link itself would cut its touch target too.
-          className="touch-target block rounded-4 text-body text-text-primary hover:underline focus-visible:outline-2 focus-visible:outline-accent-focus focus-visible:outline-solid"
+          className="touch-target block rounded-xs text-body text-text-primary hover:underline focus-visible:outline-2 focus-visible:outline-accent-focus focus-visible:outline-solid"
         >
           <span className="block truncate">{link.title}</span>
         </a>

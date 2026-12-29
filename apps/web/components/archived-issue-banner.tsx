@@ -12,7 +12,7 @@ export function ArchivedIssueBanner({ issue }: { issue: SyncRow<'issue'> }) {
   const { canEdit, mutate } = useIssueEditing(issue.id);
   if (!issue.archived_at) return null;
   return (
-    <div className="flex flex-wrap items-center gap-2 rounded-8 border border-border-default px-3 py-2 text-body text-text-secondary">
+    <div className="flex flex-wrap items-center gap-2 rounded-lg border border-border-default px-3 py-2 text-body text-text-secondary">
       <Icon as={IconArchive} size={16} />
       <p className="flex-1">Archived {listDate(issue.archived_at)}. It is in no list or board.</p>
       <Button

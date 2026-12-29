@@ -72,7 +72,7 @@ export function FilterSection({
           aria-expanded={!collapsed}
           aria-controls={bodyId}
           onClick={onToggleCollapsed}
-          className="flex h-7.5 w-full items-center gap-2 rounded-6 px-2 text-left text-body-medium text-text-primary outline-offset-0 transition-colors duration-(--motion-hover-out) ease-(--motion-hover-easing) hover:bg-surface-hover hover:duration-(--motion-hover-in) focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent-focus max-md:h-11"
+          className="flex h-7.5 w-full items-center gap-2 rounded-md px-2 text-left text-body-medium text-text-primary outline-offset-0 transition-colors duration-(--motion-hover-out) ease-(--motion-hover-easing) hover:bg-surface-hover hover:duration-(--motion-hover-in) focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent-focus max-md:h-11"
         >
           <span className="min-w-0 flex-1 truncate">{name}</span>
           {collapsed && <CountBadge count={count} label="selected" />}
@@ -102,7 +102,7 @@ export function FilterSection({
           {options.map((option) => (
             <label
               key={option.value}
-              className="flex h-7.5 cursor-default select-none items-center gap-2 rounded-4 px-2 text-body text-text-primary transition-colors duration-(--motion-hover-out) ease-(--motion-hover-easing) hover:bg-surface-hover hover:duration-(--motion-hover-in) has-focus-visible:outline-2 has-focus-visible:-outline-offset-2 has-focus-visible:outline-accent-focus max-md:h-11"
+              className="flex h-7.5 cursor-default select-none items-center gap-2 rounded-xs px-2 text-body text-text-primary transition-colors duration-(--motion-hover-out) ease-(--motion-hover-easing) hover:bg-surface-hover hover:duration-(--motion-hover-in) has-focus-visible:outline-2 has-focus-visible:-outline-offset-2 has-focus-visible:outline-accent-focus max-md:h-11"
             >
               <input
                 type="checkbox"

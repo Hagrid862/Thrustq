@@ -65,12 +65,12 @@ function TriageRow({ workspace, issue, now }: RowProps) {
     <li
       data-row={issue.id}
       onKeyDown={onRowKeys}
-      className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-6 px-4 py-1.5 focus-within:bg-surface-selected hover:bg-surface-hover"
+      className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md px-4 py-1.5 focus-within:bg-surface-selected hover:bg-surface-hover"
     >
       <PriorityIcon priority={issue.priority} />
       <Link
         href={routes.issue(workspace, hasIssueNumber(issue) ? key : issue.id)}
-        className="flex min-w-0 flex-1 basis-60 items-baseline gap-2 rounded-4 -outline-offset-2"
+        className="flex min-w-0 flex-1 basis-60 items-baseline gap-2 rounded-xs -outline-offset-2"
       >
         <span className="shrink-0 text-small text-text-tertiary tabular-nums">{key}</span>
         <span className="min-w-0 truncate text-body text-text-primary">{issue.title}</span>
@@ -133,7 +133,7 @@ export function TriageView({ workspace, teamId }: Props) {
             <span className="flex min-w-0 items-baseline">
               <Link
                 href={routes.team(workspace, team.id)}
-                className="min-w-0 truncate rounded-4 text-text-tertiary outline-offset-2 hover:text-text-secondary"
+                className="min-w-0 truncate rounded-xs text-text-tertiary outline-offset-2 hover:text-text-secondary"
               >
                 {team.name}
               </Link>

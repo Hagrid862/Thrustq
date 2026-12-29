@@ -324,7 +324,7 @@ export function SavedMarkdown({
             ref={opener}
             type="button"
             onClick={start}
-            className="block w-full rounded-6 px-2 py-2 text-left text-reading text-text-tertiary hover:bg-surface-hover max-md:min-h-11"
+            className="block w-full rounded-md px-2 py-2 text-left text-reading text-text-tertiary hover:bg-surface-hover max-md:min-h-11"
           >
             {words.placeholder}
           </button>
@@ -362,7 +362,7 @@ export function SavedMarkdown({
               ref={opener}
               type="button"
               onClick={start}
-              className="sr-only focus-visible:not-sr-only focus-visible:absolute focus-visible:top-full focus-visible:left-2 focus-visible:z-10 focus-visible:rounded-6 focus-visible:px-2 focus-visible:py-0.5 focus-visible:text-body focus-visible:text-text-secondary"
+              className="sr-only focus-visible:not-sr-only focus-visible:absolute focus-visible:top-full focus-visible:left-2 focus-visible:z-10 focus-visible:rounded-md focus-visible:px-2 focus-visible:py-0.5 focus-visible:text-body focus-visible:text-text-secondary"
             >
               {words.edit}
             </button>

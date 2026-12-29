@@ -1,17 +1,18 @@
 'use client';
 
-import { Combobox } from '@base-ui/react/combobox';
-import { Dialog } from '@base-ui/react/dialog';
-import { Popover } from '@base-ui/react/popover';
-import { IconCheck, IconPlus, IconSearch } from '@tabler/icons-react';
-import { type KeyboardEvent, type ReactElement, type ReactNode, useId, useRef, useState } from 'react';
-import { cx } from '../lib/cx';
+import { Picker as LurtPicker, type PickerOption, type PickerOptionGroup } from '@lurtia/lurt';
+import {
+  cloneElement,
+  type KeyboardEvent,
+  type ReactElement,
+  type ReactNode,
+  type Ref,
+  useCallback,
+  useRef,
+  useState,
+} from 'react';
 import { fold } from '../lib/fold';
 import type { ShortcutId } from '../lib/shortcuts/definitions';
-import { useShortcutHint } from '../lib/shortcuts/hooks';
-import { usePhone } from '../lib/use-phone';
-import { Icon } from './icon';
-import { overlayItemClass, overlayMotion, overlaySurface, scrimClass, sheetMotion, sheetSurface } from './overlay';
 import { ShortcutKeys } from './shortcut-keys';
 
 /** One option of a picker. */
@@ -33,9 +34,11 @@ export type PickerItem = {
   disabled?: boolean;
 };
 
-/** A run of options; sections are split by a `border/default` divider ("Assign to me" | "Unassigned" | people). */
+/** A run of options; sections follow each other ("Assign to me", "Unassigned", then the people). */
 export type PickerSection = {
   id: string;
+  /** A heading over the options that names their `role="group"`, e.g. the team of the projects. */
+  label?: string;
   items: readonly PickerItem[];
 };
 
@@ -98,97 +101,7 @@ type MultipleProps = BaseProps & {
 
 export type PickerProps = SingleProps | MultipleProps;
 
-/** The popover keeps focus until `Esc` or a pick (accessibility.md); Base UI would close it on `Tab`. */
-function keepFocus(event: KeyboardEvent<HTMLInputElement>) {
-  if (event.key === 'Tab') event.preventDefault();
-}
-
-/** The inside of a `picker/item`: leading slot, label, keycap, check. */
-function ItemContent({ item, checked }: { item: PickerItem; checked: boolean }) {
-  return (
-    <>
-      {item.leading && (
-        <span aria-hidden className="grid size-4 shrink-0 place-items-center">
-          {item.leading}
-        </span>
-      )}
-      <span className="min-w-0 flex-1 truncate">{item.label}</span>
-      {item.shortcut && (
-        <ShortcutKeys shortcut={item.shortcut} aria-hidden className="group-active/item:text-text-secondary" />
-      )}
-      {/* Checked is the check icon in `accent/text`, never a tint alone. */}
-      {checked && (
-        <Icon as={IconCheck} className="shrink-0 text-accent-text group-data-disabled/item:text-text-disabled" />
-      )}
-    </>
-  );
-}
-
-function CreateContent({ text }: { text: string }) {
-  return (
-    <>
-      <span className="grid size-4 shrink-0 place-items-center text-text-secondary group-data-disabled/item:text-text-disabled">
-        <Icon as={IconPlus} />
-      </span>
-      <span className="min-w-0 flex-1 truncate">{text}</span>
-    </>
-  );
-}
-
-/**
- * A disabled option outside Base UI's item list, so the arrows skip it and it can't be picked
- * (accessibility.md; Base UI would highlight disabled items). Announced with `aria-disabled`.
- */
-function DisabledOption({
-  selected = false,
-  keyShortcuts,
-  describedBy,
-  children,
-}: {
-  selected?: boolean;
-  keyShortcuts?: string;
-  describedBy?: string;
-  children: ReactNode;
-}) {
-  return (
-    // Options in an `aria-activedescendant` listbox are never focused themselves; focus stays in the input.
-    // biome-ignore lint/a11y/useFocusableInteractive: see above.
-    <div
-      role="option"
-      aria-selected={selected}
-      aria-disabled="true"
-      aria-keyshortcuts={keyShortcuts}
-      aria-describedby={describedBy}
-      data-disabled=""
-      className={overlayItemClass}
-    >
-      {children}
-    </div>
-  );
-}
-
-/** One option: a Base UI item, or a `DisabledOption` the arrows skip. */
-function Option({ item, checked }: { item: PickerItem; checked: boolean }) {
-  const { aria } = useShortcutHint(item.shortcut);
-  const content = <ItemContent item={item} checked={checked} />;
-  if (item.disabled) {
-    return (
-      <DisabledOption selected={checked} keyShortcuts={aria}>
-        {content}
-      </DisabledOption>
-    );
-  }
-  return (
-    <Combobox.Item value={item.value} aria-keyshortcuts={aria} className={overlayItemClass}>
-      {content}
-    </Combobox.Item>
-  );
-}
-
-/** The create row's value: a string no option uses. */
-const CREATE = '\u0000create';
-
-function matches(item: PickerItem, query: string) {
+function matches(item: Pick<PickerItem, 'label' | 'keywords'>, query: string) {
   const needle = fold(query.trim());
   if (!needle) return true;
   return [item.label, ...(item.keywords ?? [])].some((text) => fold(text).includes(needle));
@@ -202,213 +115,101 @@ function toSections(items: readonly PickerItem[] | readonly PickerSection[]): re
     : [{ id: 'items', items: items as readonly PickerItem[] }];
 }
 
+const toOption = (item: PickerItem): PickerOption => ({
+  value: item.value,
+  label: item.label,
+  leading: item.leading,
+  keywords: item.keywords,
+  disabled: item.disabled,
+  shortcut: item.shortcut && <ShortcutKeys shortcut={item.shortcut} aria-hidden />,
+});
+
 /**
- * `picker` (components.md, accessibility.md "Pickers"): a combobox in a level-3 popover, 240 wide,
- * 4 px padding. A 32 px filter row (`icon/search` and the query), a `border/default` divider, then
- * `picker/item` rows. Typing narrows the list and makes the first match active; `↑` / `↓` move,
- * `Enter` picks, `Esc` closes and returns focus to the trigger, `Tab` stays inside.
+ * Makes the checked option the active one: Lurt's picker always starts on the first row, but the arrows should step
+ * from the value the issue has now. The list takes its active row from the pointer, so this is a pointer move over it.
+ */
+function startOnChecked(popup: HTMLElement | null) {
+  const checked = popup?.querySelector<HTMLElement>('[role="option"][aria-selected="true"]:not([data-disabled])');
+  if (!checked) return;
+  checked.scrollIntoView?.({ block: 'nearest' });
+  checked.dispatchEvent(new MouseEvent('mousemove', { bubbles: true }));
+}
+
+/**
+ * `picker` (components.md, accessibility.md "Pickers"): Lurt's searchable list on a popover. Typing narrows the list,
+ * whose rows fold away and back, and makes the first match active; `↑` / `↓` move, `Enter` picks, `Esc` closes and
+ * returns focus to the trigger, `Tab` stays inside. On a phone it is a sheet from the bottom edge.
  *
  * Focus stays in the filter input (`role="combobox"`); the active option is announced through
  * `aria-activedescendant`. Single pickers close on pick, `multiple` toggles checks and stays open.
  * With `create`, a query that matches nothing offers the create row instead of "No results".
- * Built on Base UI `Combobox`; screens use this component, never Base UI directly.
+ * Screens use this component, never Lurt's or Base UI's directly.
  */
 export function Picker(props: PickerProps) {
-  const { trigger, label, placeholder = 'Filter…', items, create, footnote, disabled } = props;
-  const statusId = useId();
-  const inputRef = useRef<HTMLInputElement>(null);
-  const triggerRef = useRef<HTMLButtonElement>(null);
+  const { trigger, label, placeholder = 'Filter…', items, create, search, footnote, returnFocusTo, disabled } = props;
   const popupRef = useRef<HTMLDivElement>(null);
-  const phone = usePhone();
-
-  const [query, setQuery] = useState('');
-  const [openState, setOpenState] = useState(false);
-  const open = props.open ?? openState;
-  const setOpen = (next: boolean) => {
-    setOpenState(next);
-    props.onOpenChange?.(next);
-  };
-
-  // Values stay controlled inside, so the create row never lands in the selection.
-  const [singleState, setSingleState] = useState<string | null>(props.multiple ? null : (props.defaultValue ?? null));
-  const [multipleState, setMultipleState] = useState<readonly string[]>(
-    props.multiple ? (props.defaultValue ?? []) : [],
+  const triggerRef = useRef<HTMLElement>(null);
+  const button = trigger as ReactElement<{ disabled?: boolean; ref?: Ref<HTMLElement> }>;
+  const ownRef = button.props.ref;
+  const buttonRef = useCallback(
+    (element: HTMLElement | null) => {
+      triggerRef.current = element;
+      if (typeof ownRef === 'function') return ownRef(element);
+      if (ownRef) ownRef.current = element;
+    },
+    [ownRef],
   );
+  const [query, setQuery] = useState('');
 
   const trimmed = query.trim();
-  const searched = props.search && trimmed !== '' ? toSections(props.search(trimmed)) : null;
-  const sections = (
-    searched ??
-    toSections(items).map((section) => ({ ...section, items: section.items.filter((item) => matches(item, query)) }))
-  ).filter((section) => section.items.length > 0);
-  const showCreate = create !== undefined && trimmed !== '' && sections.length === 0;
-  const empty = sections.length === 0 && !showCreate;
-
-  const runCreate = () => {
-    if (!create || create.unavailable) return;
-    create.onCreate(trimmed);
-    setQuery('');
-  };
-
-  const selected = props.multiple
-    ? (props.value ?? multipleState)
-    : [props.value !== undefined ? props.value : singleState];
-
-  const list = (
-    <Combobox.List aria-label={label} className="max-h-80 scroll-py-1 overflow-y-auto empty:hidden">
-      {sections.map((section, index) => (
-        <Combobox.Group key={section.id} className="flex flex-col">
-          {index > 0 && <Combobox.Separator className="-mx-1 my-1 h-px bg-border-default" />}
-          {section.items.map((item) => (
-            <Option key={item.value} item={item} checked={selected.includes(item.value)} />
-          ))}
-        </Combobox.Group>
-      ))}
-      {showCreate &&
-        (create.unavailable ? (
-          <DisabledOption describedBy={`${statusId}-create`}>
-            <CreateContent text={create.label(trimmed)} />
-          </DisabledOption>
-        ) : (
-          <Combobox.Item value={CREATE} className={overlayItemClass}>
-            <CreateContent text={create.label(trimmed)} />
-          </Combobox.Item>
-        ))}
-    </Combobox.List>
+  const searched = search && trimmed !== '' ? toSections(search(trimmed)) : null;
+  const options = (searched ?? toSections(items)).flatMap<PickerOption | PickerOptionGroup>((section) =>
+    section.label ? [{ label: section.label, options: section.items.map(toOption) }] : section.items.map(toOption),
   );
 
-  const body = (
-    <>
-      <div className="flex h-menu-item shrink-0 items-center gap-2 px-2 max-md:h-11">
-        <Icon as={IconSearch} className="shrink-0 text-text-tertiary" />
-        <Combobox.Input
-          ref={inputRef}
-          aria-label={label}
-          placeholder={placeholder}
-          onKeyDown={keepFocus}
-          className="h-full min-w-0 flex-1 bg-transparent text-body text-text-primary outline-none placeholder:text-text-tertiary"
-        />
-      </div>
-      <div className="-mx-1 my-1 h-px shrink-0 bg-border-default" />
-      {list}
-      {showCreate && create.unavailable && (
-        <p id={`${statusId}-create`} className="px-2 py-1 text-small text-text-tertiary">
-          {create.unavailable}
-        </p>
-      )}
-      {footnote && <p className="px-2 py-1 text-small text-text-tertiary">{footnote}</p>}
-      {/* Polite live region, always mounted so the change is announced (accessibility.md). */}
-      <div role="status" aria-live="polite" className={cx(empty && 'flex h-menu-item items-center px-2')}>
-        {empty && <span className="text-body text-text-tertiary">No results</span>}
-      </div>
-    </>
-  );
-
-  // The list lives inline in the popover: Base UI's own combobox trigger would turn the button into a
-  // second, unnamed combobox. The popover owns the trigger, positioning, `Esc` and focus return.
   const shared = {
-    inline: true,
-    open,
-    inputValue: query,
-    onInputValueChange: (next: string) => setQuery(next),
-    filter: null,
-    // The first row is active as soon as the list opens, so `Enter` always picks something (components.md).
-    // `Combobox.Root` types this as a boolean but passes it on to the shared combobox core, which has the
-    // `'always'` mode (Base UI's `Autocomplete` uses it); checked on 1.10.0 and covered by the tests.
-    autoHighlight: 'always' as unknown as boolean,
-    highlightItemOnHover: false,
+    label,
+    options,
+    // What `search` found is already the answer to the query.
+    filter: searched ? null : (option: PickerOption, text: string) => matches(option, text),
+    trigger: cloneElement(button, { ref: buttonRef, ...(disabled && { disabled: true }) }),
+    open: disabled ? false : props.open,
+    onOpenChange: props.onOpenChange,
+    query,
+    onQueryChange: setQuery,
+    searchPlaceholder: placeholder,
+    onCreate: create && ((text: string) => create.onCreate(text)),
+    createLabel: create?.label,
+    createUnavailable: create?.unavailable,
+    footnote,
+    sheetOnPhones: true,
+    ref: popupRef,
+    // The popover keeps focus until `Esc` or a pick (accessibility.md); Base UI would close it on `Tab`.
+    onKeyDownCapture: (event: KeyboardEvent) => {
+      if (event.key === 'Tab') event.preventDefault();
+    },
+    // Opened by touch the filter does not take focus, or the keyboard would cover the options; a key or a mouse does it.
+    initialFocus: (openType: string) => {
+      if (!props.multiple) startOnChecked(popupRef.current);
+      return openType === 'touch' ? popupRef.current : true;
+    },
+    // Back on the button that opened it, also when a key opened it from somewhere else on the page.
+    finalFocus: () => returnFocusTo?.() ?? triggerRef.current ?? true,
   };
 
-  const combobox = props.multiple ? (
-    <Combobox.Root
+  return props.multiple ? (
+    <LurtPicker
       {...shared}
       multiple
-      value={props.value ?? multipleState}
+      value={props.value}
+      defaultValue={props.defaultValue}
       onValueChange={(next: string[]) => {
-        if (next.includes(CREATE)) {
-          runCreate();
-          return;
-        }
-        setMultipleState(next);
+        // The next label is typed from the start.
+        setQuery('');
         props.onValueChange?.(next);
       }}
-    >
-      {body}
-    </Combobox.Root>
+    />
   ) : (
-    <Combobox.Root
-      {...shared}
-      value={props.value !== undefined ? props.value : singleState}
-      onValueChange={(next: string | null) => {
-        if (next === CREATE) {
-          runCreate();
-          return;
-        }
-        setSingleState(next);
-        props.onValueChange?.(next);
-        setOpen(false);
-      }}
-    >
-      {body}
-    </Combobox.Root>
-  );
-
-  // Back on the button that opened it, also when a key opened it from somewhere else on the page.
-  const finalFocus = props.returnFocusTo ? () => props.returnFocusTo?.() ?? triggerRef.current : triggerRef;
-
-  // Phone web: a bottom sheet on the scrim, a modal dialog (focus trapped, `Esc` or a tap on the scrim closes it).
-  // Opened by touch it doesn't focus the filter, or the keyboard would cover the options; a key or a mouse still does.
-  if (phone) {
-    return (
-      <Dialog.Root
-        open={open}
-        onOpenChange={(next) => setOpen(next)}
-        onOpenChangeComplete={(next) => {
-          if (!next) setQuery('');
-        }}
-      >
-        <Dialog.Trigger ref={triggerRef} render={trigger} disabled={disabled} />
-        <Dialog.Portal>
-          {/* `forceRender`: inside another dialog (Create issue) Base UI draws no backdrop of a nested one, and a tap outside would not close the sheet. */}
-          <Dialog.Backdrop forceRender className={scrimClass} />
-          <Dialog.Popup
-            ref={popupRef}
-            aria-label={label}
-            // Base UI makes the rest of the page inert but leaves `aria-modal` out; accessibility.md asks for it.
-            aria-modal="true"
-            initialFocus={(openType) => (openType === 'touch' ? popupRef.current : inputRef.current)}
-            finalFocus={finalFocus}
-            className={cx(sheetSurface, sheetMotion)}
-          >
-            {combobox}
-          </Dialog.Popup>
-        </Dialog.Portal>
-      </Dialog.Root>
-    );
-  }
-
-  return (
-    <Popover.Root
-      open={open}
-      onOpenChange={(next) => setOpen(next)}
-      onOpenChangeComplete={(next) => {
-        if (!next) setQuery('');
-      }}
-      modal="trap-focus"
-    >
-      <Popover.Trigger ref={triggerRef} render={trigger} disabled={disabled} />
-      <Popover.Portal>
-        <Popover.Positioner side="bottom" align="start" sideOffset={4} collisionPadding={8} className="z-50">
-          <Popover.Popup
-            aria-label={label}
-            initialFocus={inputRef}
-            finalFocus={finalFocus}
-            className={cx(overlaySurface, overlayMotion, 'flex w-60 flex-col p-1')}
-          >
-            {combobox}
-          </Popover.Popup>
-        </Popover.Positioner>
-      </Popover.Portal>
-    </Popover.Root>
+    <LurtPicker {...shared} value={props.value} defaultValue={props.defaultValue} onValueChange={props.onValueChange} />
   );
 }

@@ -81,7 +81,7 @@ describe('StatusPicker', () => {
     const { user } = renderPicker(picker);
     await openWithKeyboard(user, 'Status');
     await user.keyboard('zzz');
-    expect(screen.getByText('No results')).toBeTruthy();
+    expect(screen.getByRole('status').textContent).toBe('No results');
   });
 
   it('does not open while sync is not running (the copy is read-only)', async () => {

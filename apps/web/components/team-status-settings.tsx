@@ -28,7 +28,7 @@ import { ConfirmDialog } from './confirm-dialog';
 import { Field } from './field';
 import { IconButton } from './icon-button';
 import { LabelDot } from './label-chip';
-import { levelThree, modalMotion, scrimClass } from './overlay';
+import { modalSurface, scrimClass } from './overlay';
 import { Picker } from './picker';
 import { StatusIcon, statusNames } from './status-icon';
 import { TextInput } from './text-input';
@@ -242,9 +242,8 @@ function StatusFormDialog({ teamId, target, onClose }: { teamId: string; target:
         <Dialog.Popup
           aria-modal="true"
           className={cx(
-            levelThree,
-            modalMotion,
-            'fixed top-1/2 left-1/2 z-50 w-100 max-w-[calc(100vw-var(--space-16))] -translate-1/2 rounded-12 p-6',
+            modalSurface,
+            'fixed top-1/2 left-1/2 z-modal w-100 max-w-[calc(100vw-var(--space-16))] -translate-1/2 rounded-xl p-6',
             'max-h-[calc(100dvh-var(--space-16))] overflow-y-auto wrap-anywhere',
           )}
         >

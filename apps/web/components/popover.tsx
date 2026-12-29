@@ -1,9 +1,8 @@
 'use client';
 
-import { Popover as BasePopover } from '@base-ui/react/popover';
+import { Popover as LurtPopover, PopoverClose, PopoverContent, PopoverTrigger } from '@lurtia/lurt';
 import type { ReactElement, ReactNode, RefObject } from 'react';
 import { cx } from '../lib/cx';
-import { overlayMotion, overlaySurface } from './overlay';
 
 type Props = {
   /** The button that opens the popover. It gets `aria-haspopup="dialog"`, `aria-expanded` and focus back on close. */
@@ -26,12 +25,12 @@ type Props = {
 };
 
 /**
- * A level-3 panel anchored to its trigger (components.md, the surface pickers and menus share):
- * `surface/overlay`, `border/strong`, `radius/8`, `shadow/overlay`, 4 px from the trigger.
+ * A panel anchored to its trigger: Lurt's popover without the arrow, 8 px from the trigger. What does not fit the
+ * window scrolls inside it, and it eases to its new size when its content changes.
  *
  * A non-modal dialog that keeps focus: `Tab` cycles inside it, `Esc` or a click outside closes it,
  * and focus returns to the trigger (accessibility.md, focus rules). The page doesn't scroll-lock and
- * gets no scrim: that is for dialogs. Built on Base UI `Popover`; screens use this component.
+ * gets no scrim: that is for dialogs. Screens use this component.
  */
 export function Popover({
   trigger,
@@ -47,31 +46,25 @@ export function Popover({
   className,
 }: Props) {
   return (
-    <BasePopover.Root
-      open={open}
-      defaultOpen={defaultOpen}
-      onOpenChange={(next) => onOpenChange?.(next)}
-      modal="trap-focus"
-    >
-      <BasePopover.Trigger render={trigger} disabled={disabled} />
-      <BasePopover.Portal>
-        <BasePopover.Positioner side={side} align={align} sideOffset={4} collisionPadding={8} className="z-50">
-          <BasePopover.Popup
-            aria-label={label}
-            initialFocus={initialFocus}
-            className={cx(overlaySurface, overlayMotion, className)}
-          >
-            {children}
-            {/*
-              Base UI traps focus only with a Close part inside, so touch screen readers can always get
-              out. Hidden and out of the Tab order: `Esc` and a click outside close it for everyone else.
-            */}
-            <BasePopover.Close tabIndex={-1} className="sr-only">
-              Close
-            </BasePopover.Close>
-          </BasePopover.Popup>
-        </BasePopover.Positioner>
-      </BasePopover.Portal>
-    </BasePopover.Root>
+    <LurtPopover open={open} defaultOpen={defaultOpen} onOpenChange={(next) => onOpenChange?.(next)} modal="trap-focus">
+      <PopoverTrigger render={trigger} disabled={disabled} />
+      <PopoverContent
+        aria-label={label}
+        arrow={false}
+        placement={side}
+        align={align}
+        initialFocus={initialFocus}
+        className={cx('w-auto gap-0', className)}
+      >
+        {children}
+        {/*
+          Base UI traps focus only with a Close part inside, so touch screen readers can always get
+          out. Hidden and out of the Tab order: `Esc` and a click outside close it for everyone else.
+        */}
+        <PopoverClose tabIndex={-1} className="sr-only">
+          Close
+        </PopoverClose>
+      </PopoverContent>
+    </LurtPopover>
   );
 }

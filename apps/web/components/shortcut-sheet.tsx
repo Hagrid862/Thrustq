@@ -9,7 +9,7 @@ import { setSingleKeyShortcuts } from '../lib/shortcuts/preference';
 import { type SheetRow, shortcutSheet } from '../lib/shortcuts/sheet';
 import { Button } from './button';
 import { Kbd } from './kbd';
-import { levelThree, modalMotion, scrimClass } from './overlay';
+import { modalSurface, scrimClass } from './overlay';
 import { TextInput } from './text-input';
 import { Toggle } from './toggle';
 
@@ -66,9 +66,8 @@ export function ShortcutSheet({ open, onOpenChange, returnFocus }: Props) {
           initialFocus={search}
           finalFocus={returnFocus}
           className={cx(
-            levelThree,
-            modalMotion,
-            'fixed top-1/2 left-1/2 z-50 flex max-h-[min(640px,calc(100dvh-32px))] w-140 max-w-[calc(100vw-var(--space-16))] -translate-1/2 flex-col rounded-12',
+            modalSurface,
+            'fixed top-1/2 left-1/2 z-modal flex max-h-[min(640px,calc(100dvh-32px))] w-140 max-w-[calc(100vw-var(--space-16))] -translate-1/2 flex-col rounded-xl',
           )}
         >
           <div className="flex shrink-0 flex-col gap-3 px-6 pt-6 pb-3">

@@ -23,7 +23,7 @@ import { HighlightedText } from './highlighted-text';
 import { Icon } from './icon';
 import { IconButton } from './icon-button';
 import { Kbd } from './kbd';
-import { commandItemClass, levelThree, modalMotion, scrimClass } from './overlay';
+import { modalSurface, overlayItemClass, scrimClass } from './overlay';
 import { ShortcutKeys } from './shortcut-keys';
 
 type Props = {
@@ -76,7 +76,7 @@ function Item({
       onPointerMove={onActivate}
       onClick={onRun}
       data-disabled={command.disabledReason ? '' : undefined}
-      className={commandItemClass}
+      className={overlayItemClass}
     >
       {command.leading ? (
         <span className="grid size-4 shrink-0 place-items-center">{command.leading}</span>
@@ -236,9 +236,8 @@ export function CommandMenu({ registry, initialStep, open, onOpenChange }: Props
           aria-modal="true"
           initialFocus={input}
           className={cx(
-            levelThree,
-            modalMotion,
-            'fixed top-[18%] left-1/2 z-50 flex max-h-[min(480px,70dvh)] w-160 max-w-[calc(100vw-var(--space-16))] -translate-x-1/2 flex-col rounded-12',
+            modalSurface,
+            'fixed top-[18%] left-1/2 z-modal flex max-h-[min(480px,70dvh)] w-160 max-w-[calc(100vw-var(--space-16))] -translate-x-1/2 flex-col rounded-xl',
             commandSheet,
           )}
         >
@@ -251,7 +250,7 @@ export function CommandMenu({ registry, initialStep, open, onOpenChange }: Props
                 // The name starts with the visible step title (axe `label-content-name-mismatch`, #477).
                 aria-label={`${step.title}, back`}
                 onClick={back}
-                className="flex h-6 shrink-0 items-center gap-1 rounded-4 bg-surface-overlay-hover pr-1 pl-2 text-small-medium text-text-secondary outline-none hover:bg-surface-overlay-pressed hover:text-text-primary active:bg-border-strong active:text-text-primary focus-visible:outline-2 focus-visible:outline-accent-focus focus-visible:outline-offset-2 focus-visible:outline-solid"
+                className="flex h-6 shrink-0 items-center gap-1 rounded-xs bg-surface-overlay-hover pr-1 pl-2 text-small-medium text-text-secondary outline-none hover:bg-surface-overlay-pressed hover:text-text-primary active:bg-border-strong active:text-text-primary focus-visible:outline-2 focus-visible:outline-accent-focus focus-visible:outline-offset-2 focus-visible:outline-solid"
               >
                 {step.title}
                 <Icon as={IconX} size={14} />

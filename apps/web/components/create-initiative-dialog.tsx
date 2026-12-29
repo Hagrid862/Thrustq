@@ -13,7 +13,7 @@ import { useNeedsConnectionText } from '../lib/sync/use-needs-connection-text';
 import { toast } from '../lib/toast';
 import { Button } from './button';
 import { Field } from './field';
-import { levelThree, modalMotion, scrimClass } from './overlay';
+import { modalSurface, scrimClass } from './overlay';
 import { OwnerSelect } from './owner-select';
 import { Select } from './select';
 import { TextInput } from './text-input';
@@ -49,9 +49,8 @@ export function CreateInitiativeDialog({ open, onOpenChange, onCreated, parentId
         <Dialog.Popup
           aria-modal="true"
           className={cx(
-            levelThree,
-            modalMotion,
-            'fixed top-1/2 left-1/2 z-50 max-h-[calc(100dvh-var(--space-32))] w-100 max-w-[calc(100vw-var(--space-16))] -translate-1/2 overflow-y-auto rounded-12 p-6',
+            modalSurface,
+            'fixed top-1/2 left-1/2 z-modal max-h-[calc(100dvh-var(--space-32))] w-100 max-w-[calc(100vw-var(--space-16))] -translate-1/2 overflow-y-auto rounded-xl p-6',
           )}
         >
           <Form locked={locked} onClose={() => onOpenChange(false)} onCreated={onCreated} parentId={parentId} />

@@ -44,7 +44,7 @@ export function IssueGroupHeader({ name, icon, count, expanded, onToggle, locked
           aria-disabled={locked || undefined}
           aria-label={groupLabel(name, count)}
           onClick={onToggle}
-          className="flex h-8 max-md:h-11 w-full items-center gap-2 rounded-6 bg-surface-group-header pr-3 pl-4 text-left -outline-offset-2 transition-colors duration-(--motion-hover-out) ease-(--motion-hover-easing) hover:bg-surface-chip-hover hover:duration-(--motion-hover-in)"
+          className="flex h-8 max-md:h-11 w-full items-center gap-2 rounded-md bg-surface-group-header pr-3 pl-4 text-left -outline-offset-2 transition-colors duration-(--motion-hover-out) ease-(--motion-hover-easing) hover:bg-surface-chip-hover hover:duration-(--motion-hover-in)"
         >
           {icon}
           <span className="min-w-0 truncate text-body-medium text-text-primary">{name}</span>

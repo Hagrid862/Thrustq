@@ -5,6 +5,7 @@ import userEvent from '@testing-library/user-event';
 import { useRef, useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { setSingleKeyShortcuts } from '../lib/shortcuts/preference';
+import { description } from '../lib/testing/description';
 import { Button } from './button';
 import { ConfirmDialog } from './confirm-dialog';
 import { ContextMenu, DropdownMenu, type MenuItems, type MenuSection } from './menu';
@@ -117,7 +118,7 @@ describe('DropdownMenu', () => {
       'Set statusS',
       'Set priorityP',
       'Assign to…A',
-      'Assign to meI',
+      'Assign to meAlready assigned to youI',
       'Add labelsL',
       'Move to project',
       'Copy issue ID',
@@ -136,16 +137,19 @@ describe('DropdownMenu', () => {
     expect(within(status).getByText('S').tagName).toBe('KBD');
   });
 
-  it('moves with the arrows and with J / K, skipping the disabled item', async () => {
+  it('moves with the arrows and with J / K, and stops on the disabled item', async () => {
     const { user, trigger } = renderDropdown();
     await openWithKeyboard(user, trigger);
     await user.keyboard('{ArrowDown}');
     expect(active()).toBe('Set priorityP');
     await user.keyboard('j');
     expect(active()).toBe('Assign to…A');
+    // The disabled item is a stop, so its reason can be heard.
+    await user.keyboard('j');
+    expect(active()).toBe('Assign to meAlready assigned to youI');
     await user.keyboard('j');
     expect(active()).toBe('Add labelsL');
-    await user.keyboard('k');
+    await user.keyboard('kk');
     expect(active()).toBe('Assign to…A');
     await user.keyboard('{ArrowUp}');
     expect(active()).toBe('Set priorityP');
@@ -173,7 +177,7 @@ describe('DropdownMenu', () => {
     await openWithClick(user, trigger);
     const me = screen.getByRole('menuitem', { name: 'Assign to me' });
     expect(me.getAttribute('aria-disabled')).toBe('true');
-    expect(me.getAttribute('aria-description')).toBe('Already assigned to you');
+    expect(description(me)).toBe('Already assigned to you');
     await user.click(me);
     expect(onSelect).not.toHaveBeenCalled();
   });
@@ -181,7 +185,7 @@ describe('DropdownMenu', () => {
   it.each([
     ['with a reason', 'Already assigned to you'],
     ['without a reason', undefined],
-  ])('keeps the keyboard position when a disabled item %s is clicked', async (_, disabledReason) => {
+  ])('stays open, with the keyboard still in it, when a disabled item %s is clicked', async (_, disabledReason) => {
     const { user, trigger } = renderDropdown([
       { id: 'a', label: 'Alpha' },
       { id: 'b', label: 'Beta' },
@@ -193,7 +197,7 @@ describe('DropdownMenu', () => {
     await waitFor(() => expect(active()).toBe('Alpha'));
     await user.keyboard('{ArrowDown}');
     await user.click(screen.getByRole('menuitem', { name: 'Gamma' }));
-    expect(active()).toBe('Beta');
+    expect(active()).toContain('Gamma');
     await user.keyboard('{ArrowDown}');
     expect(active()).toBe('Delta');
   });
@@ -209,12 +213,11 @@ describe('DropdownMenu', () => {
     expect(active()).toBe('Move to project');
   });
 
-  it('type-ahead skips the disabled item', async () => {
+  it('type-ahead reaches the disabled item, for its reason', async () => {
     const { user, trigger } = renderDropdown();
     await openWithKeyboard(user, trigger);
     await user.keyboard('assign to m');
-    // "Assign to me" is disabled, so the search stops on the last enabled match.
-    expect(active()).toBe('Assign to…A');
+    expect(active()).toBe('Assign to meAlready assigned to youI');
   });
 
   it('runs the item on Enter, closes and returns focus to the trigger', async () => {
@@ -289,14 +292,14 @@ describe('DropdownMenu', () => {
     expect(active()).toBe('Move to project');
   });
 
-  it('puts a danger item in danger/text', async () => {
+  it('puts a danger item in the danger color', async () => {
     const { user, trigger } = renderDropdown([
       { id: 'members', label: 'Members' },
       { id: 'out', label: 'Sign out', tone: 'danger' },
     ]);
     await openWithClick(user, trigger);
-    expect(screen.getByRole('menuitem', { name: 'Sign out' }).className).toContain('text-danger-text');
-    expect(screen.getByRole('menuitem', { name: 'Members' }).className).not.toContain('text-danger-text');
+    expect(screen.getByRole('menuitem', { name: 'Sign out' }).className).toMatch(/(^| )text-danger( |$)/);
+    expect(screen.getByRole('menuitem', { name: 'Members' }).className).not.toMatch(/(^| )text-danger( |$)/);
   });
 
   it('opens from a controlled prop', async () => {

@@ -177,7 +177,7 @@ function DeliveryRow({
   const canRedeliver = delivery.eventType !== 'ping' && delivery.state !== 'waiting';
   return (
     <tr className="text-body text-text-primary hover:bg-surface-hover">
-      <th scope="row" className="rounded-l-6 px-3 py-1.5 font-normal">
+      <th scope="row" className="rounded-l-md px-3 py-1.5 font-normal">
         {label}
         {note && <span className="block text-small text-text-tertiary">{note}</span>}
       </th>
@@ -190,7 +190,7 @@ function DeliveryRow({
           {whenText(when)}
         </time>
       </td>
-      <td className="rounded-r-6 px-2 py-1 text-right">
+      <td className="rounded-r-md px-2 py-1 text-right">
         {canRedeliver && (
           <Button
             type="button"

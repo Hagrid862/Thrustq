@@ -23,7 +23,7 @@ import { Button } from './button';
 import { Checkbox } from './checkbox';
 import { Field, useFieldControl } from './field';
 import { Icon } from './icon';
-import { levelThree, modalMotion, scrimClass } from './overlay';
+import { modalSurface, scrimClass } from './overlay';
 import { SegmentedControl } from './segmented-control';
 import { TextInput, textControlEdge } from './text-input';
 
@@ -71,9 +71,8 @@ export function WebhookDialog({ state, onClose, onChanged, returnFocus }: Props)
           aria-modal="true"
           finalFocus={returnFocus}
           className={cx(
-            levelThree,
-            modalMotion,
-            'fixed top-1/2 left-1/2 z-50 max-h-[calc(100dvh-var(--space-16))] w-100 max-w-[calc(100vw-var(--space-16))] -translate-1/2 overflow-y-auto rounded-12 p-6',
+            modalSurface,
+            'fixed top-1/2 left-1/2 z-modal max-h-[calc(100dvh-var(--space-16))] w-100 max-w-[calc(100vw-var(--space-16))] -translate-1/2 overflow-y-auto rounded-xl p-6',
           )}
         >
           {state && (
@@ -162,10 +161,8 @@ function TeamSelect({
         value={value}
         onChange={(event) => onChange(event.target.value)}
         className={cx(
-          'h-input w-full min-w-0 cursor-pointer appearance-none pr-8 pl-2',
+          'h-input w-full min-w-0 cursor-pointer appearance-none rounded-control pr-10 pl-4',
           textControlEdge,
-          'hover:border-text-tertiary disabled:cursor-default disabled:border-border-default disabled:text-text-disabled',
-          'focus-visible:outline-2 focus-visible:outline-accent-focus focus-visible:outline-offset-2 focus-visible:outline-solid',
         )}
       >
         {teams.map((team) => (
@@ -176,7 +173,7 @@ function TeamSelect({
       </select>
       <Icon
         as={IconChevronDown}
-        className="pointer-events-none absolute top-1/2 right-2 -translate-y-1/2 text-text-tertiary"
+        className="pointer-events-none absolute top-1/2 right-4 -translate-y-1/2 text-text-tertiary"
       />
     </span>
   );
@@ -474,7 +471,7 @@ function Reveal({ fresh, rotated, onDone }: { fresh: WebhookWithSecret; rotated:
           spellCheck={false}
           autoComplete="off"
           onFocus={(event) => event.currentTarget.select()}
-          className="h-input min-w-0 flex-1 rounded-6 border border-border-input bg-surface-raised px-2 font-mono text-small text-text-primary"
+          className="h-input min-w-0 flex-1 rounded-md border border-border-input bg-surface-raised px-2 font-mono text-small text-text-primary"
         />
         <Button type="button" variant="secondary" icon={copied ? IconCheck : IconCopy} onClick={() => void copy()}>
           {copied ? 'Copied' : 'Copy'}

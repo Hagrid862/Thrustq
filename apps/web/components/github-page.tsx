@@ -39,7 +39,7 @@ const TITLE = 'Integrations';
 const GUIDE_URL = 'https://github.com/Hagrid862/Thrustq/blob/dev/docs/guides/github.md';
 
 const link =
-  'rounded-4 text-accent-text underline outline-offset-2 focus-visible:outline-2 focus-visible:outline-accent-focus focus-visible:outline-solid';
+  'rounded-xs text-accent-text underline outline-offset-2 focus-visible:outline-2 focus-visible:outline-accent-focus focus-visible:outline-solid';
 
 /**
  * The "Integrations" page: GitHub and GitLab (#693, no Figma frame: built from `docs/design` with the Webhooks page): connect the workspace's

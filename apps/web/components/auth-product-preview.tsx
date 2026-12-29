@@ -54,7 +54,7 @@ const cards: Card[] = [
 const looks: Record<Card['state'], string> = {
   default: 'border-border-default bg-surface-raised',
   selected: 'border-border-default bg-surface-selected outline-1 outline-accent-focus -outline-offset-1 outline-solid',
-  dragging: 'translate-x-6 border-border-strong bg-surface-overlay shadow-overlay',
+  dragging: 'translate-x-6 border-border-strong bg-surface-overlay shadow-soft-5',
 };
 
 /**
@@ -65,7 +65,7 @@ export function AuthProductPreview({ className }: { className?: string }) {
   return (
     <div aria-hidden className={cx('flex w-71 max-w-full flex-col gap-2', className)}>
       {cards.map((card) => (
-        <div key={card.id} className={cx('flex flex-col gap-2 rounded-8 border p-3', looks[card.state])}>
+        <div key={card.id} className={cx('flex flex-col gap-2 rounded-lg border p-3', looks[card.state])}>
           <div className="flex items-center gap-2">
             <PriorityIcon priority={card.priority} />
             <span className="text-small text-text-tertiary">{card.id}</span>

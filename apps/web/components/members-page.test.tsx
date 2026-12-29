@@ -12,6 +12,7 @@ import type { Store } from '../lib/store/store';
 import type { MutationOutcome, SyncEngine } from '../lib/sync';
 import { SyncEngineProvider, SyncIdentityProvider } from '../lib/sync/provider';
 import type { SyncStatus } from '../lib/sync/status';
+import { description } from '../lib/testing/description';
 import { setViewportWidth } from '../lib/testing/viewport';
 import { toast } from '../lib/toast';
 import { AppShell } from './app-shell';
@@ -256,9 +257,11 @@ describe('MembersPage', () => {
       await screen.findByRole('menu', { name: 'Role of Ben' });
       // Opened with the keyboard, the first row that can be picked is active, a moment after the menu appears.
       await waitFor(() => expect(document.activeElement?.textContent).toBe('Owner'));
-      // "Member" is Ben's own role and disabled: the arrows skip it.
       await user.keyboard('{ArrowDown}');
       expect(document.activeElement?.textContent).toBe('Admin');
+      // "Member" is Ben's own role and disabled: a stop that says why.
+      await user.keyboard('{ArrowDown}');
+      expect(document.activeElement?.textContent).toBe('MemberBen is already a member');
       await user.keyboard('{ArrowDown}');
       expect(document.activeElement?.textContent).toBe('Guest');
       await user.keyboard('{Enter}');
@@ -297,7 +300,7 @@ describe('MembersPage', () => {
       await user.click(within(row('Ana')).getByRole('button', { name: /change role of Ana/ }));
       const member = await screen.findByRole('menuitem', { name: 'Member' });
       expect(member.getAttribute('aria-disabled')).toBe('true');
-      expect(member.getAttribute('aria-description')).toBe('A workspace needs at least one owner');
+      expect(description(member)).toBe('A workspace needs at least one owner');
       // Also written in the menu, for whoever doesn't hover the greyed row.
       expect(within(screen.getByRole('menu')).getByText('A workspace needs at least one owner')).toBeTruthy();
       await user.keyboard('{Escape}');
@@ -305,7 +308,7 @@ describe('MembersPage', () => {
       await user.click(within(row('Ana')).getByRole('button', { name: 'More for Ana' }));
       const remove = await screen.findByRole('menuitem', { name: 'Remove Ana' });
       expect(remove.getAttribute('aria-disabled')).toBe('true');
-      expect(remove.getAttribute('aria-description')).toBe('A workspace needs at least one owner');
+      expect(description(remove)).toBe('A workspace needs at least one owner');
       await user.click(remove);
       expect(screen.queryByRole('alertdialog')).toBeNull();
       expect(mutate).not.toHaveBeenCalled();
@@ -521,7 +524,7 @@ describe('MembersPage', () => {
       await user.click(within(row('Ana')).getByRole('button', { name: 'More for Ana' }));
       const remove = await screen.findByRole('menuitem', { name: 'Remove Ana' });
       expect(remove.getAttribute('aria-disabled')).toBe('true');
-      expect(remove.getAttribute('aria-description')).toBe('Another owner can remove you');
+      expect(description(remove)).toBe('Another owner can remove you');
     });
   });
 
@@ -532,7 +535,7 @@ describe('MembersPage', () => {
       await user.click(within(row('Ben')).getByRole('button', { name: /change role of Ben/ }));
       const owner = await screen.findByRole('menuitem', { name: 'Owner' });
       expect(owner.getAttribute('aria-disabled')).toBe('true');
-      expect(owner.getAttribute('aria-description')).toBe('Needs a connection');
+      expect(description(owner)).toBe('Needs a connection');
       await user.click(owner);
       expect(mutate).not.toHaveBeenCalled();
     });
@@ -583,6 +586,6 @@ describe('MembersPage for an admin (#715)', () => {
       within(menu)
         .getAllByRole('menuitem')
         .map((item) => item.textContent),
-    ).toEqual(['Admin', 'Member', 'Guest']);
+    ).toEqual(['Admin', 'MemberCal is already a member', 'Guest']);
   });
 });

@@ -10,6 +10,7 @@ import { Store } from '../lib/store/store';
 import type { MutationOutcome, SyncEngine } from '../lib/sync/engine';
 import { SyncEngineProvider, SyncIdentityProvider } from '../lib/sync/provider';
 import { SyncStatusTracker } from '../lib/sync/status';
+import { description } from '../lib/testing/description';
 import { findPicker } from '../lib/testing/overlay';
 import { setViewportWidth } from '../lib/testing/viewport';
 import { toast } from '../lib/toast';
@@ -338,7 +339,7 @@ describe('TeamSettings', () => {
       await user.click(within(row('Ben')).getByRole('button', { name: 'More for Ben' }));
       const item = await screen.findByRole('menuitem', { name: 'Remove Ben' });
       expect(item.getAttribute('aria-disabled')).toBe('true');
-      expect(item.getAttribute('aria-description')).toBe('Needs a connection');
+      expect(description(item)).toBe('Needs a connection');
       await user.click(item);
       expect(screen.queryByRole('alertdialog')).toBeNull();
       expect(api).not.toHaveBeenCalled();

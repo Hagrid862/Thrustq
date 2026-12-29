@@ -92,7 +92,7 @@ import { LabelDot } from './label-chip';
 import { labelItems, nextLabelColor } from './labels-picker';
 import { MarkdownEditor, type MarkdownEditorFiles } from './markdown-editor';
 import { milestoneSections, NO_MILESTONE } from './milestone-picker';
-import { levelThree, modalMotion, scrimClass } from './overlay';
+import { modalSurface, scrimClass } from './overlay';
 import { Picker } from './picker';
 import { PriorityIcon, priorityNames } from './priority-icon';
 import { priorityItems } from './priority-picker';
@@ -506,9 +506,8 @@ export function CreateIssueDialog({ open, onOpenChange, initial, restored, onOpe
             aria-modal="true"
             initialFocus={titleRef}
             className={cx(
-              levelThree,
-              modalMotion,
-              'fixed top-[18%] left-1/2 z-50 flex w-160 max-w-[calc(100vw-var(--space-16))] -translate-x-1/2 flex-col gap-3 rounded-12 p-4 max-md:top-4',
+              modalSurface,
+              'fixed top-[18%] left-1/2 z-modal flex w-160 max-w-[calc(100vw-var(--space-16))] -translate-x-1/2 flex-col gap-3 rounded-xl p-4 max-md:top-4',
             )}
           >
             <Dialog.Title className="sr-only">Create issue</Dialog.Title>

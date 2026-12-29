@@ -55,7 +55,7 @@ export function DateRangeFields({ name, value, onChange }: Props) {
         value={text}
         onChange={(event) => onText(event.currentTarget.value)}
         className={cx(
-          'h-menu-item min-w-0 flex-1 rounded-6 bg-transparent text-body -outline-offset-2 hover:bg-surface-hover max-md:h-11',
+          'h-menu-item min-w-0 flex-1 rounded-md bg-transparent text-body -outline-offset-2 hover:bg-surface-hover max-md:h-11',
           text ? 'text-text-primary' : 'text-text-tertiary',
         )}
       />

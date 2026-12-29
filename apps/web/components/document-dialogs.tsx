@@ -34,7 +34,7 @@ import { toast } from '../lib/toast';
 import { Button } from './button';
 import { Field } from './field';
 import { MentionMarkdown } from './mention-markdown';
-import { levelThree, modalMotion, scrimClass } from './overlay';
+import { modalSurface, scrimClass } from './overlay';
 import { Select } from './select';
 
 export function Frame({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
@@ -45,9 +45,8 @@ export function Frame({ title, onClose, children }: { title: string; onClose: ()
         <Dialog.Popup
           aria-modal="true"
           className={cx(
-            levelThree,
-            modalMotion,
-            'fixed top-1/2 left-1/2 z-50 flex w-140 max-w-[calc(100vw-var(--space-16))] -translate-1/2 flex-col gap-4 rounded-12 p-6',
+            modalSurface,
+            'fixed top-1/2 left-1/2 z-modal flex w-140 max-w-[calc(100vw-var(--space-16))] -translate-1/2 flex-col gap-4 rounded-xl p-6',
             'max-h-[calc(100dvh-var(--space-16))] overflow-y-auto wrap-anywhere',
           )}
         >
@@ -227,7 +226,7 @@ export function DocumentVersionsDialog({
                 type="button"
                 aria-expanded={selected === version.id}
                 onClick={() => setSelected(selected === version.id ? null : version.id)}
-                className="flex min-h-row items-center justify-between gap-2 rounded-6 px-2 text-left text-body text-text-primary hover:bg-surface-overlay-hover max-md:min-h-11"
+                className="flex min-h-row items-center justify-between gap-2 rounded-md px-2 text-left text-body text-text-primary hover:bg-surface-overlay-hover max-md:min-h-11"
               >
                 <span className="min-w-0 truncate">{fullDate(version.updatedAt)}</span>
                 <span className="shrink-0 text-small text-text-tertiary">{nameOf(users, version.authorId)}</span>
@@ -264,7 +263,7 @@ function VersionText({
   const version = useLoaded<DocumentVersionContent>(() => fetchVersion(documentId, versionId), versionId);
   if (!version?.ok) return <Waiting result={version} />;
   return (
-    <div className="mb-2 flex flex-col gap-2 rounded-6 border border-border-default p-3">
+    <div className="mb-2 flex flex-col gap-2 rounded-md border border-border-default p-3">
       <p className="m-0 text-body-medium text-text-primary">{version.data.title}</p>
       <div className="max-h-80 overflow-y-auto">
         <MentionMarkdown headingLevel={3} className="text-body text-text-primary">

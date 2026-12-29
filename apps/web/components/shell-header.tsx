@@ -32,7 +32,7 @@ type Props = {
  * Below 768 px they are full bleed: no radius, border or shadow (layout.md, "Breakpoints (web)").
  */
 export const shellCard =
-  'rounded-12 border border-border-default bg-surface-panel shadow-card-light max-md:rounded-none max-md:border-0 max-md:shadow-none';
+  'rounded-xl border border-border-default bg-surface-panel shadow-soft-1 max-md:rounded-none max-md:border-0 max-md:shadow-none';
 
 /**
  * The header card (layout.md): 44 high (`size/header`), the sidebar button and the page title on the left, its

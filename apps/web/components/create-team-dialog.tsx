@@ -20,7 +20,7 @@ import {
 import { useKeptForm } from '../lib/use-kept-form';
 import { Button } from './button';
 import { Field } from './field';
-import { levelThree, modalMotion, scrimClass } from './overlay';
+import { modalSurface, scrimClass } from './overlay';
 import { Picker } from './picker';
 import { SegmentedControl } from './segmented-control';
 import { TextInput } from './text-input';
@@ -101,9 +101,8 @@ export function CreateTeamDialog({ open, onOpenChange, onCreated, returnFocus, r
           aria-modal="true"
           finalFocus={returnFocus}
           className={cx(
-            levelThree,
-            modalMotion,
-            'fixed top-1/2 left-1/2 z-50 max-h-[calc(100dvh-var(--space-16))] w-100 max-w-[calc(100vw-var(--space-16))] -translate-1/2 overflow-y-auto rounded-12 p-6',
+            modalSurface,
+            'fixed top-1/2 left-1/2 z-modal max-h-[calc(100dvh-var(--space-16))] w-100 max-w-[calc(100vw-var(--space-16))] -translate-1/2 overflow-y-auto rounded-xl p-6',
           )}
         >
           <CreateTeamForm
@@ -284,7 +283,7 @@ function CreateTeamForm({
                     <button
                       type="button"
                       onClick={() => applySuggestion(errors.suggestion as string)}
-                      className="rounded-4 text-accent-text underline outline-offset-2 focus-visible:outline-2 focus-visible:outline-accent-focus focus-visible:outline-solid"
+                      className="rounded-xs text-accent-text underline outline-offset-2 focus-visible:outline-2 focus-visible:outline-accent-focus focus-visible:outline-solid"
                     >
                       Use {errors.suggestion}
                     </button>

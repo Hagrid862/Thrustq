@@ -15,7 +15,7 @@ import { CycleChart } from './cycle-chart';
 import { useViewerCycleProgress } from './cycle-header';
 import { LazyMarkdown } from './lazy-markdown';
 import { MarkdownEditor } from './markdown-editor';
-import { levelThree, modalMotion, scrimClass } from './overlay';
+import { modalSurface, scrimClass } from './overlay';
 
 type Props = {
   cycle: SyncRow<'cycle'>;
@@ -46,9 +46,8 @@ export function CycleDetailsDialog({ cycle, open, onOpenChange }: Props) {
         <Dialog.Popup
           aria-modal="true"
           className={cx(
-            levelThree,
-            modalMotion,
-            'fixed top-1/2 left-1/2 z-50 w-160 max-w-[calc(100vw-var(--space-16))] -translate-1/2 rounded-12 p-6',
+            modalSurface,
+            'fixed top-1/2 left-1/2 z-modal w-160 max-w-[calc(100vw-var(--space-16))] -translate-1/2 rounded-xl p-6',
             'max-h-[calc(100dvh-var(--space-16))] overflow-y-auto wrap-anywhere',
           )}
         >

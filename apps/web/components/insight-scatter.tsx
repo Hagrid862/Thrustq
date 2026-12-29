@@ -121,7 +121,7 @@ export function InsightScatter({ result, workspace }: { result: ScatterResult; w
           aria-valuemax={latest}
           aria-valuenow={index}
           aria-valuetext={read}
-          className="min-w-0 flex-1 touch-pan-y rounded-4 px-1 py-1 outline-offset-4"
+          className="min-w-0 flex-1 touch-pan-y rounded-xs px-1 py-1 outline-offset-4"
           onPointerMove={hover}
           onPointerDown={press}
           onKeyDown={onKeyDown}
@@ -162,7 +162,7 @@ export function InsightScatter({ result, workspace }: { result: ScatterResult; w
           <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
             <Link
               href={routes.issue(workspace, issue.address)}
-              className="min-w-0 truncate rounded-4 text-text-primary underline underline-offset-2 max-md:min-h-11"
+              className="min-w-0 truncate rounded-xs text-text-primary underline underline-offset-2 max-md:min-h-11"
             >
               {issue.key} {issue.title}
             </Link>

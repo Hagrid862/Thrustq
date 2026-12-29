@@ -66,9 +66,9 @@ export function FindBar() {
       aria-label="Find in view"
       className={cx(
         levelThree,
-        'absolute top-16 right-3 z-20 flex w-80 max-w-[calc(100%-var(--space-24))] items-center gap-2 rounded-8 p-1',
+        'absolute top-16 right-3 z-20 flex w-80 max-w-[calc(100%-var(--space-24))] items-center gap-2 rounded-lg p-1',
         // The peek panel takes the top right corner: the bar stands beside it, or over it where there is no room.
-        'group-has-[[data-peek]]/find:fixed group-has-[[data-peek]]/find:z-50 group-has-[[data-peek]]/find:right-[max(12px,min(504px,calc(100vw-332px)))]',
+        'group-has-[[data-peek]]/find:fixed group-has-[[data-peek]]/find:z-modal group-has-[[data-peek]]/find:right-[max(12px,min(504px,calc(100vw-332px)))]',
       )}
     >
       <TextInput

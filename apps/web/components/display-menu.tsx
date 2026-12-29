@@ -58,11 +58,7 @@ function Choice<Value extends string>({
         <select
           value={value}
           onChange={(event) => onChange(event.target.value as Value)}
-          className={cx(
-            'h-button w-40 cursor-pointer appearance-none pr-7 pl-2 text-small',
-            textControlEdge,
-            'hover:border-text-tertiary focus-visible:outline-2 focus-visible:outline-accent-focus focus-visible:outline-offset-2 focus-visible:outline-solid',
-          )}
+          className={cx('h-button w-40 cursor-pointer appearance-none rounded-control pr-8 pl-3', textControlEdge)}
         >
           {options.map(([option, name]) => (
             <option key={option} value={option}>
@@ -73,7 +69,7 @@ function Choice<Value extends string>({
         <Icon
           as={IconChevronDown}
           size={14}
-          className="pointer-events-none absolute top-1/2 right-2 -translate-y-1/2 text-text-tertiary"
+          className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-text-tertiary"
         />
       </span>
     </label>

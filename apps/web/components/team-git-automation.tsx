@@ -140,7 +140,7 @@ export function TeamGitAutomation({ teamId }: { teamId: string }) {
             ))}
           </div>
           {branches.map((rule, index) => (
-            <fieldset key={rule.key} className="m-0 flex flex-col gap-2 rounded-6 border border-border-default p-3">
+            <fieldset key={rule.key} className="m-0 flex flex-col gap-2 rounded-md border border-border-default p-3">
               <legend className="px-1 text-small-medium text-text-secondary">Branch rule {index + 1}</legend>
               <div className="flex items-center gap-2">
                 <TextInput

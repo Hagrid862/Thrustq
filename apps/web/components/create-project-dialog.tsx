@@ -13,7 +13,7 @@ import { useKeptForm } from '../lib/use-kept-form';
 import { Button } from './button';
 import { Checkbox } from './checkbox';
 import { Field } from './field';
-import { levelThree, modalMotion, scrimClass } from './overlay';
+import { modalSurface, scrimClass } from './overlay';
 import { SegmentedControl } from './segmented-control';
 import { Select } from './select';
 import { TextInput } from './text-input';
@@ -130,9 +130,8 @@ export function CreateProjectDialog({ open, onOpenChange, teamId, onCreated, ret
           aria-modal="true"
           finalFocus={returnFocus}
           className={cx(
-            levelThree,
-            modalMotion,
-            'fixed top-1/2 left-1/2 z-50 max-h-[calc(100dvh-var(--space-32))] w-100 max-w-[calc(100vw-var(--space-16))] -translate-1/2 overflow-y-auto rounded-12 p-6',
+            modalSurface,
+            'fixed top-1/2 left-1/2 z-modal max-h-[calc(100dvh-var(--space-32))] w-100 max-w-[calc(100vw-var(--space-16))] -translate-1/2 overflow-y-auto rounded-xl p-6',
           )}
         >
           <CreateProjectForm
@@ -348,7 +347,7 @@ function CreateProjectForm({
                     <button
                       type="button"
                       onClick={() => applySuggestion(errors.suggestion as string)}
-                      className="rounded-4 text-accent-text underline outline-offset-2 focus-visible:outline-2 focus-visible:outline-accent-focus focus-visible:outline-solid"
+                      className="rounded-xs text-accent-text underline outline-offset-2 focus-visible:outline-2 focus-visible:outline-accent-focus focus-visible:outline-solid"
                     >
                       Use {errors.suggestion}
                     </button>
@@ -468,7 +467,7 @@ function MembersField({
     <fieldset disabled={disabled} aria-describedby={describedBy} className="flex min-w-0 flex-col gap-1.5">
       <legend className="mb-1.5 text-small-medium text-text-secondary">Members</legend>
       {members.length > 0 && (
-        <ul className="flex max-h-40 flex-col gap-2 overflow-y-auto rounded-6 border border-border-default p-2">
+        <ul className="flex max-h-40 flex-col gap-2 overflow-y-auto rounded-md border border-border-default p-2">
           {members.map((user) => (
             <li key={user.id}>
               <Checkbox

@@ -17,7 +17,7 @@ import { contentId } from './app-shell';
 import { Button } from './button';
 import { ConfirmDialog } from './confirm-dialog';
 import { Icon } from './icon';
-import { levelThree, modalMotion, scrimClass } from './overlay';
+import { modalSurface, scrimClass } from './overlay';
 import { Textarea } from './textarea';
 
 const changes = (count: number) => (count === 1 ? '1 change' : `${count} changes`);
@@ -153,7 +153,7 @@ function RefusedChangeDialog({ change, focusAfter, onClose }: DialogProps) {
         <Dialog.Popup
           aria-modal="true"
           initialFocus={closeRef}
-          className={`${levelThree} ${modalMotion} fixed top-1/2 left-1/2 z-50 flex max-h-[calc(100dvh-var(--space-16))] w-120 max-w-[calc(100vw-var(--space-16))] -translate-1/2 flex-col rounded-12 wrap-anywhere`}
+          className={`${modalSurface} fixed top-1/2 left-1/2 z-modal flex max-h-[calc(100dvh-var(--space-16))] w-120 max-w-[calc(100vw-var(--space-16))] -translate-1/2 flex-col rounded-xl wrap-anywhere`}
         >
           <Dialog.Title className="px-6 pt-6 text-section text-text-primary">A change couldn’t be sent</Dialog.Title>
           {/* Scrolls when the text is long, so Close and Discard stay in reach; focusable to scroll by keyboard. */}

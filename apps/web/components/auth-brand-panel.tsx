@@ -27,7 +27,7 @@ export function AuthBrandPanel({ changelog, headline, body, preview, className }
     <section
       aria-label="About Thrustq"
       className={cx(
-        'relative isolate flex flex-col gap-12 overflow-hidden rounded-12 border border-border-default bg-surface-panel p-12',
+        'relative isolate flex flex-col gap-12 overflow-hidden rounded-xl border border-border-default bg-surface-panel p-12',
         className,
       )}
     >

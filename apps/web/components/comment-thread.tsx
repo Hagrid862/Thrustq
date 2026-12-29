@@ -97,7 +97,7 @@ export const CommentThread = memo(function CommentThread({ id, issueId, document
   return (
     <div ref={thread} data-thread className="flex flex-col gap-1">
       {resolved && (
-        <div className="flex items-center gap-2 rounded-6 px-2 py-1.5 text-small text-text-secondary">
+        <div className="flex items-center gap-2 rounded-md px-2 py-1.5 text-small text-text-secondary">
           <Icon as={IconCircleCheck} className="shrink-0" />
           <p className="m-0 min-w-0 flex-1 truncate">
             {`Thread by ${author?.name ?? 'Unknown member'}, resolved by ${resolver?.name ?? 'Unknown member'}`}

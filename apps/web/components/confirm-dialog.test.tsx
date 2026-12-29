@@ -64,8 +64,6 @@ describe('ConfirmDialog', () => {
       expect(dialog.getAttribute('aria-modal')).toBe('true');
       const describedBy = dialog.getAttribute('aria-describedby');
       expect(describedBy && document.getElementById(describedBy)?.textContent).toBe(impact);
-      expect(confirmButton().className).toContain('bg-danger-button');
-      expect(cancelButton().className).toContain('border-border-strong');
       // Cancel first, then the confirm button, right-aligned.
       expect(cancelButton().compareDocumentPosition(confirmButton()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     });
@@ -114,7 +112,7 @@ describe('ConfirmDialog', () => {
       const onConfirm = vi.fn();
       const { user, trigger } = renderDestructive(onConfirm);
       await user.click(trigger);
-      const scrim = document.querySelector('.bg-overlay-scrim');
+      const scrim = document.querySelector('.bg-overlay');
       expect(scrim).toBeTruthy();
       await user.click(scrim as Element);
       expect(screen.getByRole('alertdialog')).toBeTruthy();
@@ -211,7 +209,6 @@ describe('ConfirmDialog', () => {
       const dialog = screen.getByRole('dialog', { name: 'Make Web public?' });
       expect(dialog.getAttribute('aria-modal')).toBe('true');
       expect(screen.queryByRole('alertdialog')).toBeNull();
-      expect(confirmButton('Make public').className).toContain('bg-accent-button');
       await waitFor(() => expect(document.activeElement).toBe(confirmButton('Make public')));
     });
 
@@ -219,7 +216,7 @@ describe('ConfirmDialog', () => {
       const onConfirm = vi.fn();
       const { user, trigger } = renderConfirm(onConfirm);
       await user.click(trigger);
-      await user.click(document.querySelector('.bg-overlay-scrim') as Element);
+      await user.click(document.querySelector('.bg-overlay') as Element);
       expect(screen.getByRole('dialog')).toBeTruthy();
       await user.keyboard('{Escape}');
       await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());

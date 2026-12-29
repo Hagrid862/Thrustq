@@ -128,7 +128,7 @@ function ArchivedNotice({ projectId, manages }: { projectId: string; manages: bo
     toast(failure ?? 'The project was unarchived.');
   };
   return (
-    <div className="flex flex-wrap items-center gap-3 rounded-8 border border-border-default p-3">
+    <div className="flex flex-wrap items-center gap-3 rounded-lg border border-border-default p-3">
       <p className="min-w-0 flex-1 text-body text-text-secondary">This project is archived. It is read-only.</p>
       {manages && (
         <Button size="small" aria-disabled={unavailable ? true : undefined} onClick={() => void unarchive()}>

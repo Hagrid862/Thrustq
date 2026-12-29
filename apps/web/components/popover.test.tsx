@@ -51,7 +51,6 @@ describe('Popover', () => {
     await user.click(trigger);
     const popup = screen.getByRole('dialog', { name: 'Filters' });
     expect(trigger.getAttribute('aria-expanded')).toBe('true');
-    expect(popup.className).toContain('bg-surface-overlay');
     expect(popup.className).toContain('w-60');
     await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Status' })));
 

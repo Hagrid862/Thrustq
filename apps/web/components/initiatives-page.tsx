@@ -114,7 +114,7 @@ function Row({ workspace, row }: { workspace: string; row: InitiativeListRow }) 
           <ProjectGlyph project={initiative} />
           <Link
             href={routes.initiative(workspace, initiative.id)}
-            className="max-w-60 truncate rounded-4 text-text-primary outline-offset-2 hover:underline"
+            className="max-w-60 truncate rounded-xs text-text-primary outline-offset-2 hover:underline"
           >
             {initiative.name}
           </Link>

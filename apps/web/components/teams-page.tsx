@@ -115,12 +115,12 @@ function TeamRow({
   return (
     <li
       aria-label={team.name}
-      className={cx('flex min-h-11 items-center gap-3 rounded-6 pr-2 pl-3 hover:bg-surface-hover', sub && 'ml-6')}
+      className={cx('flex min-h-11 items-center gap-3 rounded-md pr-2 pl-3 hover:bg-surface-hover', sub && 'ml-6')}
     >
       <div className="flex min-w-0 flex-1 items-center gap-2">
         <Link
           href={routes.team(workspace, team.id)}
-          className="min-w-0 truncate rounded-4 text-body text-text-primary focus-visible:outline-2 focus-visible:outline-accent-focus focus-visible:outline-solid"
+          className="min-w-0 truncate rounded-xs text-body text-text-primary focus-visible:outline-2 focus-visible:outline-accent-focus focus-visible:outline-solid"
         >
           {team.name}
         </Link>
@@ -155,7 +155,7 @@ function TeamRow({
         <Link
           href={routes.teamSettings(workspace, team.id)}
           aria-label={`Settings of ${team.name}`}
-          className="grid size-6 shrink-0 place-items-center rounded-6 text-text-tertiary hover:text-text-secondary focus-visible:outline-2 focus-visible:outline-accent-focus focus-visible:outline-solid max-md:size-11"
+          className="grid size-6 shrink-0 place-items-center rounded-md text-text-tertiary hover:text-text-secondary focus-visible:outline-2 focus-visible:outline-accent-focus focus-visible:outline-solid max-md:size-11"
         >
           <Icon as={IconSettings} />
         </Link>

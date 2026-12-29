@@ -16,7 +16,7 @@ export function InitiativeTabs({ workspace, current }: { workspace: string; curr
           href={tab.href}
           aria-current={tab.id === current ? 'page' : undefined}
           className={cx(
-            'touch-target rounded-6 px-2 py-1 text-body-medium outline-offset-2',
+            'touch-target rounded-md px-2 py-1 text-body-medium outline-offset-2',
             tab.id === current
               ? 'bg-surface-selected text-text-primary'
               : 'text-text-tertiary hover:bg-surface-hover hover:text-text-secondary',

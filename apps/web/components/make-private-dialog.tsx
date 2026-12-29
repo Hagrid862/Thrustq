@@ -12,7 +12,7 @@ import { personLabel } from '../lib/store';
 import { useNeedsConnectionText } from '../lib/sync/use-needs-connection-text';
 import { Button } from './button';
 import { Checkbox } from './checkbox';
-import { levelThree, modalMotion, scrimClass } from './overlay';
+import { modalSurface, scrimClass } from './overlay';
 
 type Impact =
   | { status: 'loading' }
@@ -103,9 +103,8 @@ export function MakePrivateDialog({
           aria-modal="true"
           finalFocus={returnFocus}
           className={cx(
-            levelThree,
-            modalMotion,
-            'fixed top-1/2 left-1/2 z-50 max-h-[calc(100dvh-var(--space-32))] w-100 max-w-[calc(100vw-var(--space-16))] -translate-1/2 overflow-y-auto rounded-12 p-6',
+            modalSurface,
+            'fixed top-1/2 left-1/2 z-modal max-h-[calc(100dvh-var(--space-32))] w-100 max-w-[calc(100vw-var(--space-16))] -translate-1/2 overflow-y-auto rounded-xl p-6',
           )}
         >
           {step === 'pick' ? (
@@ -173,7 +172,7 @@ function PickStep({
       <fieldset className="mt-4 flex min-w-0 flex-col gap-1.5">
         <legend className="mb-1.5 text-small-medium text-text-secondary">Who stays</legend>
         {candidates.length > 0 && (
-          <ul className="flex max-h-60 flex-col gap-2 overflow-y-auto rounded-6 border border-border-default p-2">
+          <ul className="flex max-h-60 flex-col gap-2 overflow-y-auto rounded-md border border-border-default p-2">
             {candidates.map((user) => (
               <li key={user.id}>
                 <Checkbox

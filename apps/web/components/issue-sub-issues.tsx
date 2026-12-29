@@ -153,7 +153,7 @@ function SubIssueRow({ issueId, workspace }: { issueId: string; workspace: strin
     <Link
       href={routes.issue(workspace, hasIssueNumber(issue) ? key : issue.id)}
       className={cx(
-        'flex h-menu-item items-center gap-2 rounded-6 px-2 text-body max-md:h-11',
+        'flex h-menu-item items-center gap-2 rounded-md px-2 text-body max-md:h-11',
         'outline-none -outline-offset-2 transition-colors duration-(--motion-hover-out) ease-(--motion-hover-easing) hover:bg-surface-hover hover:duration-(--motion-hover-in)',
         'focus-visible:outline-2 focus-visible:outline-accent-focus',
       )}
@@ -217,7 +217,7 @@ function AddSubIssue({
   };
 
   return (
-    <div className="flex h-menu-item items-center gap-2 rounded-6 px-2 max-md:h-11 focus-within:outline-2 focus-within:-outline-offset-2 focus-within:outline-accent-focus">
+    <div className="flex h-menu-item items-center gap-2 rounded-md px-2 max-md:h-11 focus-within:outline-2 focus-within:-outline-offset-2 focus-within:outline-accent-focus">
       <input
         // biome-ignore lint/a11y/noAutofocus: the person pressed "Add sub-issue" to type here.
         autoFocus

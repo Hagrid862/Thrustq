@@ -1,11 +1,24 @@
 'use client';
 
 import { ContextMenu as BaseContextMenu } from '@base-ui/react/context-menu';
-import { Menu as BaseMenu } from '@base-ui/react/menu';
-import type { BaseUIEvent } from '@base-ui/react/types';
-import { IconCheck, IconChevronRight, type Icon as TablerIcon } from '@tabler/icons-react';
+import {
+  ContextMenu as LurtContextMenu,
+  Menu as LurtMenu,
+  MenuItem as LurtMenuItem,
+  MenuCheckboxItem,
+  MenuContent,
+  MenuGroup,
+  MenuRadioGroup,
+  MenuRadioItem,
+  MenuSeparator,
+  MenuSubmenu,
+  MenuSubmenuTrigger,
+  MenuTrigger,
+} from '@lurtia/lurt';
+import type { Icon as TablerIcon } from '@tabler/icons-react';
 import {
   createContext,
+  Fragment,
   type KeyboardEvent,
   type ReactElement,
   type ReactNode,
@@ -13,19 +26,16 @@ import {
   useContext,
   useRef,
 } from 'react';
-import { cx } from '../lib/cx';
 import type { ShortcutId } from '../lib/shortcuts/definitions';
 import { useShortcutHint } from '../lib/shortcuts/hooks';
 import { singleKeyShortcutsEnabled } from '../lib/shortcuts/preference';
 import { Icon } from './icon';
-import { overlayItemClass, overlayMotion, overlaySurface } from './overlay';
 import { ShortcutKeys } from './shortcut-keys';
-import { Tooltip } from './tooltip';
 
 /** `default`, or `danger` for a destructive item ("Remove Ana", "Sign out"): `danger/text` on label and icon. */
 export type MenuItemTone = 'default' | 'danger';
 
-/** One row of a menu: a `picker/item`. */
+/** One row of a menu. */
 export type MenuItem = {
   /** Unique within its menu (the React key). */
   id: string;
@@ -54,9 +64,9 @@ export type MenuItem = {
    * never the only signal), the item comes last behind a divider, and a removal opens a `ConfirmDialog`.
    */
   tone?: MenuItemTone;
-  /** Shown as `text/disabled`; the arrows, type-ahead and the pointer skip it. */
+  /** Shown as `text/disabled` and never runs. The arrows stop on it, so its reason can be heard. */
   disabled?: boolean;
-  /** Why it's disabled ("Already assigned to you"): its accessible description and a tooltip on hover. */
+  /** Why it's disabled ("Already assigned to you"): a second line under the label, and its accessible description. */
   disabledReason?: string;
   /** Runs when the item is picked (click, `Enter`, `Space`). The menu closes first. Ignored with `submenu`. */
   onSelect?: () => void;
@@ -64,15 +74,14 @@ export type MenuItem = {
   submenu?: MenuItems;
 };
 
-/** A run of items. Sections are split by a `border/default` divider; `label` adds a group heading. */
+/** A run of items. Sections are split by a line; `label` adds a group heading. */
 export type MenuSection = {
   id: string;
-  /** A small heading over the section (`type/small-medium`, `text/tertiary`) that names its `role="group"`. */
+  /** A small heading over the section that names its `role="group"`. */
   label?: string;
   items: readonly MenuItem[];
   /**
-   * A line under the section, `text/tertiary`: why an item of it is disabled, for whoever doesn't hover it. Hidden
-   * from screen readers, which hear the reason as the item's own description (`disabledReason`).
+   * A line under the section: why its items are disabled, said once for all of them. It describes the group.
    */
   footnote?: string;
 };
@@ -90,7 +99,7 @@ function toSections(items: MenuItems): readonly MenuSection[] {
  * `↑` / `↓` or `J` / `K` (accessibility.md): `J` and `K` are replayed as arrows for Base UI's list navigation. With the
  * single-key shortcuts off they are ordinary letters, for type-ahead.
  */
-function jkToArrows(event: BaseUIEvent<KeyboardEvent<HTMLDivElement>>) {
+function jkToArrows(event: KeyboardEvent<HTMLDivElement>) {
   if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
   if (!singleKeyShortcutsEnabled()) return;
   const key =
@@ -98,207 +107,121 @@ function jkToArrows(event: BaseUIEvent<KeyboardEvent<HTMLDivElement>>) {
   if (!key) return;
   // Not a type-ahead letter: J and K always move.
   event.preventDefault();
-  event.preventBaseUIHandler();
+  event.stopPropagation();
   event.target.dispatchEvent(new globalThis.KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
 }
 
-/** The inside of a row: leading icon, label, keycap, submenu chevron. */
-function ItemContent({ item, submenu = false }: { item: MenuItem; submenu?: boolean }) {
-  const danger = item.tone === 'danger';
-  return (
-    <>
-      {item.icon && (
-        <Icon
-          as={item.icon}
-          className={cx(
-            'shrink-0',
-            danger ? 'text-danger-text' : 'text-text-secondary',
-            'group-data-disabled/item:text-text-disabled',
-          )}
-        />
-      )}
-      {!item.icon && item.leading !== undefined && (
-        <span aria-hidden className="flex size-4 shrink-0 items-center justify-center">
-          {item.leading}
-        </span>
-      )}
-      <span className="min-w-0 flex-1 truncate">{item.label}</span>
-      {item.trailing}
-      {item.shortcut && <ShortcutKeys shortcut={item.shortcut} aria-hidden />}
-      {item.checked && <Icon as={IconCheck} className="shrink-0 text-text-secondary" />}
-      {submenu && (
-        <Icon
-          as={IconChevronRight}
-          className="shrink-0 text-text-secondary group-data-disabled/item:text-text-disabled"
-        />
-      )}
-    </>
-  );
-}
-
-function itemClass(item: MenuItem) {
-  return cx(overlayItemClass, item.tone === 'danger' && 'not-data-disabled:text-danger-text');
-}
-
 /**
- * A disabled row outside Base UI's item list, so the arrows, type-ahead and hover skip it
- * (accessibility.md; Base UI would highlight disabled items). Announced with `aria-disabled`.
+ * What the kinds of row share: icon, keycap, why it can't be picked. A reason the section's footnote already gives is
+ * not drawn again under every row, only read with it.
  */
-function DisabledItem({ item, submenu }: { item: MenuItem; submenu: boolean }) {
+function useRowProps(item: MenuItem, footnote: string | undefined) {
   const { aria } = useShortcutHint(item.shortcut);
-  const row = (
-    // A disabled menu item is never focused: the roving focus skips it.
-    // biome-ignore lint/a11y/useFocusableInteractive: see above.
-    <div
-      role="menuitem"
-      aria-disabled="true"
-      aria-haspopup={submenu ? 'menu' : undefined}
-      aria-keyshortcuts={aria}
-      aria-description={item.disabledReason}
-      data-disabled=""
-      // A click would move focus to the popup and lose the keyboard position.
-      onMouseDown={(event) => event.preventDefault()}
-      className={itemClass(item)}
-    >
-      <ItemContent item={item} submenu={submenu} />
-    </div>
-  );
-  return item.disabledReason ? (
-    <Tooltip label={item.disabledReason} side="right">
-      {row}
-    </Tooltip>
-  ) : (
-    row
-  );
+  const reason = item.disabled ? item.disabledReason : undefined;
+  const inFootnote = reason !== undefined && reason === footnote;
+  return {
+    // Type-ahead goes by the label alone, not by the count or the keycap after it.
+    label: item.label,
+    'aria-keyshortcuts': aria,
+    icon: item.icon ? (
+      <Icon as={item.icon} className={item.tone === 'danger' ? undefined : 'text-text-secondary'} />
+    ) : (
+      item.leading
+    ),
+    shortcut:
+      item.trailing !== undefined || item.shortcut ? (
+        <>
+          {item.trailing}
+          {item.shortcut && <ShortcutKeys shortcut={item.shortcut} aria-hidden />}
+        </>
+      ) : undefined,
+    disabled: item.disabled,
+    unavailable: inFootnote ? undefined : reason,
+    'aria-description': inFootnote ? reason : undefined,
+  };
 }
 
-function Row({ item }: { item: MenuItem }) {
-  const submenu = item.submenu !== undefined;
-  const { aria } = useShortcutHint(item.shortcut);
-  if (item.disabled) return <DisabledItem item={item} submenu={submenu} />;
+function Row({ item, footnote }: { item: MenuItem; footnote?: string }) {
+  const props = useRowProps(item, footnote);
+  const select = () => item.onSelect?.();
   if (item.submenu) {
     return (
-      <BaseMenu.SubmenuRoot>
-        <BaseMenu.SubmenuTrigger
-          label={item.label}
-          aria-keyshortcuts={aria}
-          openOnHover
-          className={cx(itemClass(item), 'data-popup-open:bg-surface-overlay-hover')}
-        >
-          <ItemContent item={item} submenu />
-        </BaseMenu.SubmenuTrigger>
-        <BaseMenu.Portal>
-          <BaseMenu.Positioner
-            side="right"
-            align="start"
-            alignOffset={-5}
-            sideOffset={4}
-            collisionPadding={8}
-            className="z-50"
-          >
-            <Popup label={item.label} items={item.submenu} />
-          </BaseMenu.Positioner>
-        </BaseMenu.Portal>
-      </BaseMenu.SubmenuRoot>
+      <MenuSubmenu>
+        <MenuSubmenuTrigger {...props} openOnHover>
+          {item.label}
+        </MenuSubmenuTrigger>
+        <Popup label={item.label} items={item.submenu} />
+      </MenuSubmenu>
     );
   }
   if (item.checked !== undefined && item.exclusive) {
     return (
-      <BaseMenu.RadioItem
-        value={item.id}
-        label={item.label}
-        aria-keyshortcuts={aria}
-        closeOnClick
-        onClick={() => item.onSelect?.()}
-        className={itemClass(item)}
-      >
-        <ItemContent item={item} />
-      </BaseMenu.RadioItem>
+      <MenuRadioItem {...props} value={item.id} closeOnClick onClick={select}>
+        {item.label}
+      </MenuRadioItem>
     );
   }
   if (item.checked !== undefined) {
     return (
-      <BaseMenu.CheckboxItem
-        label={item.label}
-        aria-keyshortcuts={aria}
-        checked={item.checked}
-        closeOnClick
-        onClick={() => item.onSelect?.()}
-        className={itemClass(item)}
-      >
-        <ItemContent item={item} />
-      </BaseMenu.CheckboxItem>
+      <MenuCheckboxItem {...props} checked={item.checked} closeOnClick onClick={select}>
+        {item.label}
+      </MenuCheckboxItem>
     );
   }
   return (
-    <BaseMenu.Item
-      label={item.label}
-      aria-keyshortcuts={aria}
-      onClick={() => item.onSelect?.()}
-      className={itemClass(item)}
-    >
-      <ItemContent item={item} />
-    </BaseMenu.Item>
+    <LurtMenuItem {...props} variant={item.tone === 'danger' ? 'danger' : 'default'} onClick={select}>
+      {item.label}
+    </LurtMenuItem>
   );
 }
 
-/** `menu` (components.md): level 3, 240 wide, `space/4` padding, `picker/item` rows, `border/default` dividers. */
+/** Lurt's popup around the rows. What is longer than the window (labels, people, projects) scrolls inside it. */
 function Popup({
   label,
   items,
   ref,
   finalFocus,
+  side,
+  align,
 }: {
   label?: string;
   items: MenuItems;
   ref?: Ref<HTMLDivElement>;
   finalFocus?: () => HTMLElement | boolean;
+  side?: 'top' | 'bottom' | 'left' | 'right';
+  align?: 'start' | 'center' | 'end';
 }) {
   return (
-    <BaseMenu.Popup
+    <MenuContent
       ref={ref}
       finalFocus={finalFocus}
       aria-label={label}
-      onKeyDown={jkToArrows}
-      // A long list (labels, people, projects) scrolls inside the space the window leaves.
-      className={cx(overlaySurface, overlayMotion, 'flex max-h-(--available-height) w-60 flex-col overflow-y-auto p-1')}
+      // On the way down: a disabled item keeps the keys it gets for itself.
+      onKeyDownCapture={jkToArrows}
+      placement={side}
+      align={align}
     >
       {toSections(items).map((section, index) => (
-        <MenuGroup key={section.id} section={section} divider={index > 0} />
+        <Fragment key={section.id}>
+          {index > 0 && <MenuSeparator />}
+          <Section section={section} />
+        </Fragment>
       ))}
-    </BaseMenu.Popup>
+    </MenuContent>
   );
 }
 
-function MenuGroup({ section, divider }: { section: MenuSection; divider: boolean }) {
-  let rows: ReactNode = section.items.map((item) => <Row key={item.id} item={item} />);
+function Section({ section }: { section: MenuSection }) {
+  let rows: ReactNode = section.items.map((item) => <Row key={item.id} item={item} footnote={section.footnote} />);
   if (section.items.some((item) => item.exclusive)) {
     const chosen = section.items.find((item) => item.checked)?.id ?? null;
-    rows = (
-      <BaseMenu.RadioGroup value={chosen} className="flex flex-col">
-        {rows}
-      </BaseMenu.RadioGroup>
-    );
+    rows = <MenuRadioGroup value={chosen}>{rows}</MenuRadioGroup>;
   }
+  if (!section.label && !section.footnote) return rows;
   return (
-    <>
-      {divider && <BaseMenu.Separator className="-mx-1 my-1 h-px shrink-0 bg-border-default" />}
-      {section.label ? (
-        <BaseMenu.Group className="flex flex-col">
-          <BaseMenu.GroupLabel className="flex h-7 items-center px-2 text-small-medium text-text-tertiary">
-            {section.label}
-          </BaseMenu.GroupLabel>
-          {rows}
-        </BaseMenu.Group>
-      ) : (
-        rows
-      )}
-      {section.footnote && (
-        <div aria-hidden className="px-2 py-1 text-small text-text-tertiary">
-          {section.footnote}
-        </div>
-      )}
-    </>
+    <MenuGroup label={section.label} footnote={section.footnote}>
+      {rows}
+    </MenuGroup>
   );
 }
 
@@ -332,9 +255,9 @@ type DropdownMenuProps = SharedProps & {
 /**
  * `menu` as a dropdown (components.md, accessibility.md "Menus and command menu"): the workspace menu,
  * the issue view's "⋯". `role="menu"` with `role="menuitem"` rows and roving focus: `↑` / `↓` or
- * `J` / `K` move (disabled items are skipped), letters jump by type-ahead, `Enter` runs, `→` / `←`
- * open and close a submenu, `Esc` closes and returns focus to the trigger. The active row is the hover
- * fill plus a 1 px `accent/focus` outline. Built on Base UI `Menu`; screens use this component.
+ * `J` / `K` move (a disabled item can be reached and says why), letters jump by type-ahead, `Enter` runs, `→` / `←`
+ * open and close a submenu, `Esc` closes and returns focus to the trigger. Built on
+ * Lurt's `Menu`; screens use this component.
  */
 export function DropdownMenu({
   trigger,
@@ -348,14 +271,10 @@ export function DropdownMenu({
   finalFocus,
 }: DropdownMenuProps) {
   return (
-    <BaseMenu.Root open={open} onOpenChange={(next) => onOpenChange?.(next)} disabled={disabled}>
-      <BaseMenu.Trigger render={trigger} />
-      <BaseMenu.Portal>
-        <BaseMenu.Positioner side={side} align={align} sideOffset={4} collisionPadding={8} className="z-50">
-          <Popup label={label} items={items} finalFocus={finalFocus} />
-        </BaseMenu.Positioner>
-      </BaseMenu.Portal>
-    </BaseMenu.Root>
+    <LurtMenu open={open} onOpenChange={(next) => onOpenChange?.(next)} disabled={disabled}>
+      <MenuTrigger render={trigger} />
+      <Popup label={label} items={items} finalFocus={finalFocus} side={side} align={align} />
+    </LurtMenu>
   );
 }
 
@@ -392,19 +311,14 @@ export function ContextMenuPopup({
   finalFocus?: () => HTMLElement | boolean;
 }) {
   const ref = useContext(ContextPopupRef);
-  return (
-    <BaseContextMenu.Portal>
-      <BaseContextMenu.Positioner collisionPadding={8} className="z-50">
-        <Popup ref={ref} label={label} items={items} finalFocus={finalFocus} />
-      </BaseContextMenu.Positioner>
-    </BaseContextMenu.Portal>
-  );
+  return <Popup ref={ref} label={label} items={items} finalFocus={finalFocus} />;
 }
 
 /**
  * `menu` as a context menu (components.md `issue`): the same rows and keys as `DropdownMenu`, opened
  * at the pointer by a right-click, or under the focused element by `Shift+F10` or the `ContextMenu`
- * key (browsers don't all fire `contextmenu` for those). Built on Base UI `ContextMenu`.
+ * key (browsers don't all fire `contextmenu` for those). Lurt's popup on Base UI's
+ * trigger: Lurt's own would make a list row a `Tab` stop of its own.
  */
 export function ContextMenu({
   children,
@@ -434,7 +348,7 @@ export function ContextMenu({
   };
 
   return (
-    <BaseContextMenu.Root
+    <LurtContextMenu
       open={open}
       onOpenChange={(next) => onOpenChange?.(next)}
       onOpenChangeComplete={(next) => {
@@ -451,6 +365,6 @@ export function ContextMenu({
       <ContextPopupRef value={popupRef}>
         {items ? <ContextMenuPopup label={label} items={items} /> : popup}
       </ContextPopupRef>
-    </BaseContextMenu.Root>
+    </LurtContextMenu>
   );
 }

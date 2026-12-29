@@ -163,11 +163,11 @@ export const BoardCard = memo(function BoardCard({
       ref={card}
       data-issue-id={issueId}
       className={cx(
-        'group/card relative flex w-full flex-col gap-2 rounded-8 border p-3',
+        'group/card relative flex w-full flex-col gap-2 rounded-lg border p-3',
         drag === 'ghost' && 'border-dashed border-border-strong',
-        drag === 'dragging' && 'border-border-strong bg-surface-overlay shadow-overlay',
+        drag === 'dragging' && 'border-border-strong bg-surface-overlay shadow-soft-5',
         drag === 'lifted' &&
-          'border-border-strong bg-surface-overlay shadow-overlay outline-1 -outline-offset-1 outline-accent-focus',
+          'border-border-strong bg-surface-overlay shadow-soft-5 outline-1 -outline-offset-1 outline-accent-focus',
         !drag &&
           'transition-colors duration-(--motion-hover-out) ease-(--motion-hover-easing) hover:duration-(--motion-hover-in)',
         !drag &&

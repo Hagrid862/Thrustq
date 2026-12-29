@@ -97,7 +97,7 @@ function InvitationRow({ invitation, unavailable }: { invitation: Invitation; un
     // On a phone the address takes the first line, whole, and the buttons the second.
     <li
       data-row={invitation.id}
-      className="flex h-11 items-center gap-3 rounded-6 pr-2 pl-3 hover:bg-surface-hover max-md:h-auto max-md:min-h-11 max-md:flex-wrap max-md:gap-y-3 max-md:py-3"
+      className="flex h-11 items-center gap-3 rounded-md pr-2 pl-3 hover:bg-surface-hover max-md:h-auto max-md:min-h-11 max-md:flex-wrap max-md:gap-y-3 max-md:py-3"
     >
       {isEmail ? (
         <Avatar name={label} userId={invitation.id} size={18} />

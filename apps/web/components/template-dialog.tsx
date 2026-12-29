@@ -52,7 +52,7 @@ import { Field } from './field';
 import { Icon } from './icon';
 import { IconButton } from './icon-button';
 import { labelItems } from './labels-picker';
-import { levelThree, modalMotion, scrimClass } from './overlay';
+import { modalSurface, scrimClass } from './overlay';
 import { Picker } from './picker';
 import { PriorityIcon, priorityNames } from './priority-icon';
 import { priorityItems } from './priority-picker';
@@ -170,9 +170,8 @@ export function TemplateDialog({ template, places, onClose, returnFocus }: Props
           aria-modal="true"
           finalFocus={returnFocus}
           className={cx(
-            levelThree,
-            modalMotion,
-            'fixed top-1/2 left-1/2 z-50 w-160 max-w-[calc(100vw-var(--space-16))] -translate-1/2 rounded-12 p-6',
+            modalSurface,
+            'fixed top-1/2 left-1/2 z-modal w-160 max-w-[calc(100vw-var(--space-16))] -translate-1/2 rounded-xl p-6',
             'max-h-[calc(100dvh-var(--space-16))] overflow-y-auto wrap-anywhere',
           )}
         >
@@ -267,7 +266,7 @@ export function TemplateDialog({ template, places, onClose, returnFocus }: Props
                 Sub-issues
               </h3>
               {form.subIssues.map((sub, index) => (
-                <div key={sub.key} className="flex flex-col gap-2 rounded-6 border border-border-default p-2">
+                <div key={sub.key} className="flex flex-col gap-2 rounded-md border border-border-default p-2">
                   <div className="flex items-center gap-2">
                     <TextInput
                       aria-label={`Sub-issue ${index + 1} title`}

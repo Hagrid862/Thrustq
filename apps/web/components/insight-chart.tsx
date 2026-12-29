@@ -21,7 +21,7 @@ type Behind = { slice: string | null; segments: readonly string[] | null; headin
 type Show = (behind: Behind) => void;
 
 /** A figure or a name that opens the issues behind it. */
-const openable = 'cursor-pointer rounded-4 underline-offset-2 hover:underline';
+const openable = 'cursor-pointer rounded-xs underline-offset-2 hover:underline';
 
 /** At least a sliver for a value above zero, so a small group still shows. */
 const share = (value: number, top: number) => (value > 0 ? `${Math.max(1, (value / top) * 100)}%` : '0%');
@@ -70,7 +70,7 @@ function Bar({ name, parts, top, value, onShow }: BarProps) {
           <span
             key={part.key}
             data-part={part.key}
-            className={cx('h-full min-w-0 cursor-pointer last:rounded-r-4', part.color)}
+            className={cx('h-full min-w-0 cursor-pointer last:rounded-r-xs', part.color)}
             style={{ width: share(part.size, top) }}
             title={`${name}, ${part.name}: ${part.value}`}
             onClick={() => onShow(part)}
@@ -167,7 +167,7 @@ function Columns({ result, onShow }: { result: BarsResult; onShow: Show }) {
               <button
                 type="button"
                 aria-label={`Show the issues of ${row.name}`}
-                className="absolute inset-0 cursor-pointer rounded-4"
+                className="absolute inset-0 cursor-pointer rounded-xs"
                 onClick={() => onShow({ slice: row.key, segments: null, heading: row.name })}
               />
               {partsOf(row, series).map((part) => (
@@ -175,7 +175,7 @@ function Columns({ result, onShow }: { result: BarsResult; onShow: Show }) {
                   key={part.key}
                   aria-hidden
                   data-part={part.key}
-                  className={cx('relative w-full shrink-0 cursor-pointer last:rounded-t-4', part.color)}
+                  className={cx('relative w-full shrink-0 cursor-pointer last:rounded-t-xs', part.color)}
                   style={{ height: share(part.size, top) }}
                   onClick={() =>
                     onShow({
@@ -209,7 +209,7 @@ function Numbers({ result, slice, caption, onShow }: NumbersProps) {
   const [open, setOpen] = useState(false);
   return (
     <details className="text-small" onToggle={(event) => setOpen(event.currentTarget.open)}>
-      <summary className="min-h-6 cursor-pointer rounded-4 text-text-secondary max-md:min-h-11">Show numbers</summary>
+      <summary className="min-h-6 cursor-pointer rounded-xs text-text-secondary max-md:min-h-11">Show numbers</summary>
       {open && (
         <div className="relative max-h-80 overflow-auto">
           <table className="w-full border-collapse text-left">

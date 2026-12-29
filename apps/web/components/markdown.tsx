@@ -263,7 +263,7 @@ function Anchor({ href, title, children }: { href?: string; title?: string; chil
     // A chip (P9): `@Name` on `surface/selected` in `accent/text` (9.15 / 4.84), as the "New" chip. Not focusable: it goes
     // nowhere. Its accessible name is its text, "@Ada Lovelace" (or "@Unknown person").
     return (
-      <span className="rounded-4 bg-surface-selected px-1 py-px font-medium text-accent-text [box-decoration-break:clone]">
+      <span className="rounded-xs bg-surface-selected px-1 py-px font-medium text-accent-text [box-decoration-break:clone]">
         {children}
       </span>
     );
@@ -295,7 +295,7 @@ function IssueLink({
     <Link
       href={href}
       title={title}
-      className="whitespace-nowrap rounded-4 bg-surface-raised px-1 py-px font-medium text-accent-text hover:underline"
+      className="whitespace-nowrap rounded-xs bg-surface-raised px-1 py-px font-medium text-accent-text hover:underline"
     >
       {Object.hasOwn(statusNames, status) && (
         <StatusIcon
@@ -374,7 +374,7 @@ const baseComponents: Components = {
         alt={alt ?? ''}
         loading="lazy"
         draggable={false}
-        className="inline-block h-auto max-h-120 max-w-full rounded-6"
+        className="inline-block h-auto max-h-120 max-w-full rounded-md"
       />
     );
     if (node?.properties.dataLinked) return image;
@@ -387,7 +387,7 @@ const baseComponents: Components = {
   code: ({ className, children }) => (
     <code
       className={cx(
-        'rounded-4 border border-border-default bg-surface-raised px-1 font-mono text-small',
+        'rounded-xs border border-border-default bg-surface-raised px-1 font-mono text-small',
         // The `language-*` class from a fence, which the highlighter reads. Nothing else from the input.
         /^language-[\w+-]+$/.test(className ?? '') && className,
       )}

@@ -72,7 +72,7 @@ function ProjectRow({
         <ProjectGlyph project={project} />
         <Link
           href={routes.projectOverview(workspace, project.prefix)}
-          className="truncate rounded-4 text-body text-text-primary outline-offset-2 hover:underline"
+          className="truncate rounded-xs text-body text-text-primary outline-offset-2 hover:underline"
         >
           {label}
         </Link>

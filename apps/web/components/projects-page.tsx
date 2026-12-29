@@ -178,7 +178,7 @@ export function ProjectsPage({ workspace }: { workspace: string }) {
                           <button
                             type="button"
                             onClick={() => sortBy(column.key)}
-                            className="touch-target inline-flex items-center gap-1 rounded-4 outline-offset-2 hover:text-text-primary"
+                            className="touch-target inline-flex items-center gap-1 rounded-xs outline-offset-2 hover:text-text-primary"
                           >
                             {column.label}
                             {sorted && <Icon as={sort.descending ? IconArrowDown : IconArrowUp} size={14} />}
@@ -213,7 +213,7 @@ function ProjectTableRow({ workspace, row, manages }: { workspace: string; row: 
           <ProjectGlyph project={project} />
           <Link
             href={routes.projectOverview(workspace, project.prefix)}
-            className="max-w-60 truncate rounded-4 text-text-primary outline-offset-2 hover:underline"
+            className="max-w-60 truncate rounded-xs text-text-primary outline-offset-2 hover:underline"
           >
             {project.name}
           </Link>

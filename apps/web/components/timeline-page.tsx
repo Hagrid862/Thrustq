@@ -39,7 +39,7 @@ export function TimelinePage({ workspace }: { workspace: string }) {
           <>
             <Link
               href={routes.initiative(workspace, initiative.id)}
-              className="rounded-4 outline-offset-2 hover:underline"
+              className="rounded-xs outline-offset-2 hover:underline"
             >
               {initiative.name}
             </Link>

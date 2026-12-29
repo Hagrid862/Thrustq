@@ -82,7 +82,7 @@ function Picker({ react }: { react: React }) {
                 type="button"
                 aria-label={`React with ${emoji}`}
                 onClick={() => pick(emoji)}
-                className="touch-target flex size-button items-center justify-center rounded-6 text-body hover:bg-surface-overlay-hover focus-visible:outline-1 focus-visible:outline-accent-focus focus-visible:outline-solid"
+                className="touch-target flex size-button items-center justify-center rounded-md text-body hover:bg-surface-overlay-hover focus-visible:outline-1 focus-visible:outline-accent-focus focus-visible:outline-solid"
               >
                 {emoji}
               </button>
@@ -193,7 +193,7 @@ export function ReactionRow({
                 else react.add(emoji);
               }}
               className={cx(
-                'touch-target flex h-6 items-center gap-1 rounded-6 border px-1.5 text-small tabular-nums',
+                'touch-target flex h-6 items-center gap-1 rounded-md border px-1.5 text-small tabular-nums',
                 mine
                   ? 'border-accent-focus bg-surface-selected text-text-primary'
                   : 'border-border-default text-text-secondary',

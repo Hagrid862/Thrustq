@@ -36,7 +36,7 @@ export function SidebarDrawer({ children }: Props) {
   return (
     <Dialog.Root open={drawerOpen} onOpenChange={setDrawerOpen}>
       <Dialog.Portal>
-        <Dialog.Backdrop className="fixed inset-0 z-50 bg-overlay-scrim transition-opacity duration-(--motion-sidebar) ease-(--motion-scrim-easing) data-ending-style:opacity-0 data-starting-style:opacity-0 md:bg-transparent lg:hidden" />
+        <Dialog.Backdrop className="fixed inset-0 z-modal bg-overlay-scrim transition-opacity duration-(--motion-sidebar) ease-(--motion-scrim-easing) data-ending-style:opacity-0 data-starting-style:opacity-0 md:bg-transparent lg:hidden" />
         <Dialog.Popup
           // Base UI makes the rest of the page inert but leaves `aria-modal` out; accessibility.md asks for it.
           aria-modal="true"
@@ -46,7 +46,7 @@ export function SidebarDrawer({ children }: Props) {
           className={cx(
             levelThree,
             sidebarOnOverlay,
-            'fixed top-2 bottom-2 left-2 z-50 flex w-[85%] max-w-80 overflow-hidden rounded-12 pb-2 md:w-sidebar md:max-w-none lg:hidden',
+            'fixed top-2 bottom-2 left-2 z-modal flex w-[85%] max-w-80 overflow-hidden rounded-xl pb-2 md:w-sidebar md:max-w-none lg:hidden',
             'transition-[translate,opacity] duration-(--motion-sidebar) ease-(--motion-sidebar-easing)',
             'data-ending-style:-translate-x-full data-ending-style:opacity-0 data-starting-style:-translate-x-full data-starting-style:opacity-0',
           )}

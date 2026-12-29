@@ -65,7 +65,7 @@ function CycleRow({
   return (
     <Link
       href={routes.cycle(workspace, cycle.team_id, cycle.number)}
-      className="flex h-row max-md:h-11 items-center gap-3 rounded-6 pr-3 pl-4 text-body -outline-offset-2 transition-colors duration-(--motion-hover-out) ease-(--motion-hover-easing) hover:bg-surface-hover hover:duration-(--motion-hover-in)"
+      className="flex h-row max-md:h-11 items-center gap-3 rounded-md pr-3 pl-4 text-body -outline-offset-2 transition-colors duration-(--motion-hover-out) ease-(--motion-hover-easing) hover:bg-surface-hover hover:duration-(--motion-hover-in)"
     >
       <span className="flex w-4 shrink-0 justify-center text-text-tertiary">
         {current && <Icon as={IconRefresh} aria-hidden />}
@@ -122,7 +122,7 @@ function CycleSections({ workspace, groups, today, velocity }: SectionsProps) {
       {SECTIONS.map(({ key, title }) =>
         groups[key].length === 0 ? null : (
           <section key={key} aria-labelledby={`${headings}-${key}`} className="flex flex-col gap-0.5">
-            <h2 className="flex h-8 items-center gap-2 rounded-6 bg-surface-group-header pl-4 text-body-medium text-text-primary">
+            <h2 className="flex h-8 items-center gap-2 rounded-md bg-surface-group-header pl-4 text-body-medium text-text-primary">
               <span id={`${headings}-${key}`}>{title}</span>
               <span className="text-small text-text-tertiary tabular-nums">{groups[key].length}</span>
             </h2>
@@ -185,7 +185,7 @@ export function CyclesView({ workspace, teamId }: Props) {
             <span className="flex min-w-0 items-baseline">
               <Link
                 href={routes.team(workspace, team.id)}
-                className="min-w-0 truncate rounded-4 text-text-tertiary outline-offset-2 hover:text-text-secondary max-md:-mx-1.5 max-md:-my-3 max-md:px-1.5 max-md:py-3"
+                className="min-w-0 truncate rounded-xs text-text-tertiary outline-offset-2 hover:text-text-secondary max-md:-mx-1.5 max-md:-my-3 max-md:px-1.5 max-md:py-3"
               >
                 {team.name}
               </Link>

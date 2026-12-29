@@ -53,7 +53,7 @@ export function SidebarDock({ children }: Props) {
           'flex w-(--sidebar-width) transition-[translate,opacity]',
           sidebarMotion,
           collapsed
-            ? cx(levelThree, sidebarOnOverlay, 'fixed top-2 bottom-2 left-2 z-40 overflow-hidden rounded-12 pb-2')
+            ? cx(levelThree, sidebarOnOverlay, 'fixed top-2 bottom-2 left-2 z-sticky overflow-hidden rounded-xl pb-2')
             : 'h-full',
           hidden && '-translate-x-[calc(100%+var(--space-8))] opacity-0',
         )}

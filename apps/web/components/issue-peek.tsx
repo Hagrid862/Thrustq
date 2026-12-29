@@ -92,7 +92,7 @@ export function IssuePeek({ issueId, workspace, onClose }: Props) {
       aria-label={`Peek: ${key}`}
       className={cx(
         levelThree,
-        'fixed top-15 right-3 bottom-3 z-40 flex w-120 max-w-[calc(100vw-24px)] flex-col rounded-12',
+        'fixed top-15 right-3 bottom-3 z-sticky flex w-120 max-w-[calc(100vw-24px)] flex-col rounded-xl',
       )}
     >
       <div className="flex shrink-0 items-center gap-2 border-border-default border-b py-2 pr-2 pl-4">
@@ -101,7 +101,7 @@ export function IssuePeek({ issueId, workspace, onClose }: Props) {
         </p>
         <Link
           href={routes.issue(workspace, hasIssueNumber(issue) ? key : issue.id)}
-          className="flex h-6 items-center gap-1 rounded-4 px-2 text-small-medium text-text-secondary hover:bg-surface-overlay-hover"
+          className="flex h-6 items-center gap-1 rounded-xs px-2 text-small-medium text-text-secondary hover:bg-surface-overlay-hover"
         >
           Open issue
           <IconArrowUpRight aria-hidden size={14} />

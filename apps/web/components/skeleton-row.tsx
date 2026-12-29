@@ -18,13 +18,13 @@ export function SkeletonRow({ title = 'medium', className }: Props) {
     <div aria-hidden className={cx('flex h-row items-center gap-3 px-3', className)}>
       <span className={cx(bar, 'size-3.5 shrink-0 rounded-full')} />
       <span className="flex w-col-id shrink-0">
-        <span className={cx(bar, 'h-2 w-10 rounded-4')} />
+        <span className={cx(bar, 'h-2 w-10 rounded-xs')} />
       </span>
       <span className="flex min-w-0 flex-1">
-        <span className={cx(bar, 'h-2 max-w-full rounded-4', titleWidths[title])} />
+        <span className={cx(bar, 'h-2 max-w-full rounded-xs', titleWidths[title])} />
       </span>
       <span className="flex w-col-date shrink-0 justify-end">
-        <span className={cx(bar, 'h-2 w-10 rounded-4')} />
+        <span className={cx(bar, 'h-2 w-10 rounded-xs')} />
       </span>
     </div>
   );

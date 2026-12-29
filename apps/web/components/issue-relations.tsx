@@ -101,11 +101,11 @@ function RelationRow({
   const { issue, project, side } = entry;
   const key = issueKey(project.prefix, issue);
   return (
-    <li className="flex items-center gap-1 rounded-6 transition-colors duration-(--motion-hover-out) ease-(--motion-hover-easing) focus-within:bg-surface-hover hover:bg-surface-hover hover:duration-(--motion-hover-in)">
+    <li className="flex items-center gap-1 rounded-md transition-colors duration-(--motion-hover-out) ease-(--motion-hover-easing) focus-within:bg-surface-hover hover:bg-surface-hover hover:duration-(--motion-hover-in)">
       <Link
         href={routes.issue(workspace, hasIssueNumber(issue) ? key : issue.id)}
         className={cx(
-          'flex h-menu-item min-w-0 flex-1 items-center gap-2 rounded-6 px-2 text-body max-md:h-11',
+          'flex h-menu-item min-w-0 flex-1 items-center gap-2 rounded-md px-2 text-body max-md:h-11',
           'outline-none -outline-offset-2 focus-visible:outline-2 focus-visible:outline-accent-focus',
         )}
       >

@@ -641,7 +641,7 @@ describe('Sidebar', () => {
         'API tokens',
         'Theme',
         'Keyboard shortcuts?',
-        'Leave workspace',
+        'Leave workspaceNot available yet',
         'Sign out',
       ]);
     });
@@ -669,7 +669,7 @@ describe('Sidebar', () => {
         'API tokens',
         'Theme',
         'Keyboard shortcuts?',
-        'Leave workspace',
+        'Leave workspaceNot available yet',
         'Sign out',
       ]);
     });

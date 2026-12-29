@@ -96,7 +96,7 @@ export function CycleChart({ days, startsOn, endsOn, today, pace = true }: Props
           aria-valuenow={index}
           aria-valuetext={read}
           // A finger dragged up or down still scrolls the dialog, and the day it picked stays when it is lifted.
-          className="min-w-0 flex-1 touch-pan-y rounded-4 outline-offset-4"
+          className="min-w-0 flex-1 touch-pan-y rounded-xs outline-offset-4"
           onPointerMove={pick}
           onPointerDown={pick}
           onPointerLeave={(event) => {

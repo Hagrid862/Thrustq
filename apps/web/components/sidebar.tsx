@@ -406,7 +406,7 @@ function ProjectRow({
           href={settingsHref}
           aria-label={`Project settings of ${project.name}`}
           aria-current={pathname === settingsHref ? 'page' : undefined}
-          className="absolute top-0 right-1 grid h-full w-6 place-items-center rounded-6 text-text-tertiary -outline-offset-2 hover:bg-surface-hover hover:text-text-secondary max-md:right-0 max-md:h-11 max-md:w-11 md:opacity-0 md:focus-visible:opacity-100 md:group-focus-within/row:opacity-100 md:group-hover/row:opacity-100 md:aria-[current=page]:opacity-100"
+          className="absolute top-0 right-1 grid h-full w-6 place-items-center rounded-md text-text-tertiary -outline-offset-2 hover:bg-surface-hover hover:text-text-secondary max-md:right-0 max-md:h-11 max-md:w-11 md:opacity-0 md:focus-visible:opacity-100 md:group-focus-within/row:opacity-100 md:group-hover/row:opacity-100 md:aria-[current=page]:opacity-100"
         >
           <Icon as={IconSettings} />
         </Link>
@@ -513,7 +513,7 @@ function TeamSection({
             href={settingsHref}
             aria-label={`Settings of ${team.name}`}
             aria-current={pathname === settingsHref ? 'page' : undefined}
-            className="absolute top-0 right-1 grid h-full w-6 place-items-center rounded-6 text-text-tertiary -outline-offset-2 hover:bg-surface-hover hover:text-text-secondary max-md:right-0 max-md:h-11 max-md:w-11"
+            className="absolute top-0 right-1 grid h-full w-6 place-items-center rounded-md text-text-tertiary -outline-offset-2 hover:bg-surface-hover hover:text-text-secondary max-md:right-0 max-md:h-11 max-md:w-11"
           >
             <Icon as={IconSettings} />
           </Link>

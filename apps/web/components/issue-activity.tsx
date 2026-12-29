@@ -35,7 +35,7 @@ function ActivityEntry({ line }: { line: ActivityLine }) {
   const { automatic } = line;
 
   return (
-    <div className="flex items-start gap-3 rounded-6 px-2 py-1.5">
+    <div className="flex items-start gap-3 rounded-md px-2 py-1.5">
       <span className="flex h-5 shrink-0 items-center">
         {/* The name is in the sentence next to it. */}
         {automatic ? (

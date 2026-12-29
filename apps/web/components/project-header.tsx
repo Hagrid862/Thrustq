@@ -49,7 +49,7 @@ export function ProjectBreadcrumb({ workspace, team, project }: BreadcrumbProps)
         <>
           <Link
             href={routes.team(workspace, team.id)}
-            className="min-w-6 shrink-9999 truncate rounded-4 text-text-tertiary outline-offset-2 hover:text-text-secondary max-md:relative max-md:-mx-1.5 max-md:-my-3 max-md:px-1.5 max-md:py-3"
+            className="min-w-6 shrink-9999 truncate rounded-xs text-text-tertiary outline-offset-2 hover:text-text-secondary max-md:relative max-md:-mx-1.5 max-md:-my-3 max-md:px-1.5 max-md:py-3"
           >
             {team.name}
           </Link>
@@ -177,7 +177,7 @@ export function ProjectTabs({
           href={tab.href}
           aria-current={tab.id === current ? 'page' : undefined}
           className={cx(
-            'touch-target rounded-6 px-2 py-1 text-body-medium outline-offset-2',
+            'touch-target rounded-md px-2 py-1 text-body-medium outline-offset-2',
             tab.id === current
               ? 'bg-surface-selected text-text-primary'
               : 'text-text-tertiary hover:bg-surface-hover hover:text-text-secondary',

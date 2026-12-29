@@ -84,7 +84,7 @@ export function SettingsMemberRow({
   const named = Boolean(user.name?.trim());
 
   return (
-    <li data-row={user.id} className="flex h-11 items-center gap-3 rounded-6 pr-2 pl-3 hover:bg-surface-hover">
+    <li data-row={user.id} className="flex h-11 items-center gap-3 rounded-md pr-2 pl-3 hover:bg-surface-hover">
       <Avatar name={name} userId={user.id} size={18} />
       {/* A phone has no room for both on one line: the address goes under the name. */}
       <div className="flex min-w-0 flex-1 items-baseline gap-2 max-md:flex-wrap max-md:gap-y-0">

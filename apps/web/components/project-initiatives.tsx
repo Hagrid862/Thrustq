@@ -62,7 +62,7 @@ export function ProjectInitiatives({
                 <ProjectGlyph project={initiative} />
                 <Link
                   href={routes.initiative(workspace, initiative.id)}
-                  className="truncate rounded-4 text-body text-text-primary outline-offset-2 hover:underline"
+                  className="truncate rounded-xs text-body text-text-primary outline-offset-2 hover:underline"
                 >
                   {initiative.name}
                 </Link>

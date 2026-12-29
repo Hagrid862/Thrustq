@@ -106,7 +106,7 @@ function Row({ workspace, project, milestones, axis }: TimelineProject & { works
       <div className="sticky left-0 z-10 flex shrink-0 flex-col bg-surface-panel py-1.5 pr-3" style={{ width: NAMES }}>
         <Link
           href={routes.projectOverview(workspace, project.prefix)}
-          className="flex items-center gap-2 rounded-4 text-body text-text-primary outline-offset-2 hover:underline"
+          className="flex items-center gap-2 rounded-xs text-body text-text-primary outline-offset-2 hover:underline"
         >
           <ProjectGlyph project={project} />
           <span className="truncate">{label}</span>

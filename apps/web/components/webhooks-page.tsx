@@ -188,7 +188,7 @@ function WebhookList({
             href={GUIDE_URL}
             target="_blank"
             rel="noopener noreferrer"
-            className="rounded-4 text-small text-accent-text underline outline-offset-2 focus-visible:outline-2 focus-visible:outline-accent-focus focus-visible:outline-solid"
+            className="rounded-xs text-small text-accent-text underline outline-offset-2 focus-visible:outline-2 focus-visible:outline-accent-focus focus-visible:outline-solid"
           >
             How webhooks work
           </a>

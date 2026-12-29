@@ -1,11 +1,7 @@
 'use client';
 
-import { AlertDialog } from '@base-ui/react/alert-dialog';
-import { Dialog } from '@base-ui/react/dialog';
-import { type ReactElement, type ReactNode, type RefObject, useId, useRef, useState } from 'react';
-import { cx } from '../lib/cx';
-import { Button } from './button';
-import { levelThree, modalMotion, scrimClass } from './overlay';
+import { AlertDialog, AlertDialogContent, AlertDialogTrigger } from '@lurtia/lurt';
+import { type ReactElement, type ReactNode, type RefObject, useId, useRef } from 'react';
 
 /** `default` is the Figma `Kind=confirm` dialog; `danger` is `Kind=destructive`. */
 export type ConfirmDialogTone = 'default' | 'danger';
@@ -52,14 +48,13 @@ function isThenable(value: unknown): value is PromiseLike<unknown> {
 }
 
 /**
- * `dialog` (components.md "Feedback", accessibility.md "Dialog"): a confirmation on `overlay/scrim`.
- * Level 3 with `radius/12`, 400 wide, `space/24` padding; the title (`type/section`), the body, then
- * Cancel (secondary) and the confirm button (primary, or the filled red `Type=danger`), right-aligned.
+ * `dialog` (components.md "Feedback", accessibility.md "Dialog"): a confirmation on the scrim, Lurt's `AlertDialog`: the
+ * mark of its tone and the title, the body, then Cancel and the confirm button, right-aligned. While the action runs the
+ * confirm button spins.
  *
  * Modal: `aria-modal`, labelled by the title and described by the body; focus is trapped and returns
  * to where it came from on close; `Esc` cancels; a click on the scrim does nothing. Focus starts on
- * Cancel in a destructive dialog, on the confirm button otherwise. Built on Base UI `AlertDialog`
- * (destructive) and `Dialog`; screens use this component.
+ * Cancel in a destructive dialog, on the confirm button otherwise. Screens use this component.
  */
 export function ConfirmDialog({
   title,
@@ -70,111 +65,65 @@ export function ConfirmDialog({
   onCancel,
   unavailable,
   trigger,
-  open: openProp,
+  open,
   defaultOpen = false,
   onOpenChange,
   returnFocus,
 }: Props) {
-  const noteId = useId();
-  const cancelRef = useRef<HTMLButtonElement>(null);
+  const bodyId = useId();
   const confirmRef = useRef<HTMLButtonElement>(null);
-  const [openState, setOpenState] = useState(defaultOpen);
-  const [pending, setPending] = useState(false);
-  const open = openProp ?? openState;
+  const confirmed = useRef(false);
   const danger = tone === 'danger';
 
-  const setOpen = (next: boolean) => {
-    setOpenState(next);
-    onOpenChange?.(next);
-  };
-
-  const confirm = async () => {
-    if (pending || unavailable) return;
+  const confirm = () => {
+    if (unavailable) return false;
     const result: unknown = onConfirm();
     // Any thenable counts, not only a native `Promise` (a query client's or another realm's promise).
     if (!isThenable(result)) {
-      setOpen(false);
+      confirmed.current = true;
       return;
     }
-    setPending(true);
-    try {
-      await result;
-      setOpen(false);
-    } catch {
+    return Promise.resolve(result).then(
+      () => {
+        confirmed.current = true;
+      },
       // Stays open: the caller reports why, and the person can retry or cancel.
-    } finally {
-      setPending(false);
-    }
+      () => false,
+    );
   };
-
-  const cancel = () => {
-    if (pending) return;
-    onCancel?.();
-    setOpen(false);
-  };
-
-  // The alert dialog is the destructive one; both share every part and differ only in role and dismissal.
-  const Parts = danger ? AlertDialog : Dialog;
 
   return (
-    <Parts.Root
+    <AlertDialog
       open={open}
-      onOpenChange={(next, details) => {
-        // A running action can't be cancelled from here; it settles first.
-        if (!next && pending) {
-          details.cancel();
-          return;
-        }
-        if (!next) onCancel?.();
-        setOpen(next);
+      defaultOpen={defaultOpen}
+      onOpenChange={(next) => {
+        if (!next && !confirmed.current) onCancel?.();
+        confirmed.current = false;
+        onOpenChange?.(next);
       }}
-      // The scrim never closes a dialog (tokens.md `overlay/scrim`); `AlertDialog` already ignores it.
-      {...(danger ? {} : { disablePointerDismissal: true })}
     >
-      {trigger && <Parts.Trigger render={trigger} />}
-      <Parts.Portal>
-        <Parts.Backdrop className={scrimClass} />
-        <Parts.Popup
-          // Base UI makes the rest of the page inert but leaves `aria-modal` out; accessibility.md asks for it.
-          aria-modal="true"
-          initialFocus={danger ? cancelRef : confirmRef}
-          finalFocus={returnFocus}
-          className={cx(
-            levelThree,
-            modalMotion,
-            'fixed top-1/2 left-1/2 z-50 w-100 max-w-[calc(100vw-var(--space-16))] -translate-1/2 rounded-12 p-6',
-            // A long name wraps, and what is taller than the window scrolls, so both buttons stay reachable.
-            'max-h-[calc(100dvh-var(--space-16))] overflow-y-auto wrap-anywhere',
-          )}
-        >
-          <Parts.Title className="text-section text-text-primary">{title}</Parts.Title>
-          <Parts.Description render={<div />} className="mt-2 text-reading text-text-secondary">
-            {children}
-          </Parts.Description>
-          <div className="mt-6 flex flex-wrap items-center justify-end gap-x-2 gap-y-5">
-            {unavailable && (
-              <p id={noteId} className="mr-auto text-small text-text-tertiary">
-                {unavailable}
-              </p>
-            )}
-            <Button ref={cancelRef} variant="secondary" aria-disabled={pending || undefined} onClick={cancel}>
-              Cancel
-            </Button>
-            <Button
-              ref={confirmRef}
-              className="max-w-full"
-              variant={danger ? 'danger' : 'primary'}
-              aria-disabled={pending || unavailable ? true : undefined}
-              aria-busy={pending || undefined}
-              aria-describedby={unavailable ? noteId : undefined}
-              onClick={confirm}
-            >
-              {/* A verb with a long name in it is cut short; the title above says it in full. */}
-              <span className="min-w-0 truncate">{confirmLabel}</span>
-            </Button>
-          </div>
-        </Parts.Popup>
-      </Parts.Portal>
-    </Parts.Root>
+      {trigger && <AlertDialogTrigger render={trigger} />}
+      <AlertDialogContent
+        // The destructive one is an alert dialog; both share every part and differ in role, color and first focus.
+        {...(danger ? {} : { role: 'dialog', initialFocus: confirmRef })}
+        // Base UI makes the rest of the page inert but leaves `aria-modal` out; accessibility.md asks for it.
+        aria-modal="true"
+        tone={danger ? 'danger' : 'neutral'}
+        title={title}
+        confirmLabel={confirmLabel}
+        onConfirm={confirm}
+        confirmProps={{ ref: confirmRef, unavailable }}
+        finalFocus={returnFocus}
+        aria-describedby={bodyId}
+        sheetOnPhones
+        // A long name wraps, and what is taller than the window scrolls, so both buttons stay reachable.
+        className="wrap-anywhere"
+      >
+        {/* Not Lurt's `description`, which is one paragraph: some of these bodies hold a control or a list. */}
+        <div id={bodyId} className="text-body-md text-text-secondary">
+          {children}
+        </div>
+      </AlertDialogContent>
+    </AlertDialog>
   );
 }

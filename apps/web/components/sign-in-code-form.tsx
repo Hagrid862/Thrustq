@@ -2,9 +2,11 @@
 
 import { type FormEvent, useRef, useState } from 'react';
 import { confirmWithCode, signInConfirmMessage } from '../lib/auth/sign-in-confirm';
+import { cx } from '../lib/cx';
 import { Button } from './button';
 import { Field } from './field';
-import { TextInput } from './text-input';
+import { FormMessage } from './form-message';
+import { authFieldClass, TextInput } from './text-input';
 
 type Props = {
   /** The address the email went to: the code only works with it. Kept in memory, never in the URL. */
@@ -85,16 +87,13 @@ export function SignInCodeForm({
           readOnly={pending}
           autoFocus={autoFocus}
           aria-describedby={describedBy}
-          className="max-lg:h-11 [&_input]:tabular-nums"
+          className={cx(authFieldClass, '[&_input]:tabular-nums [&_input]:tracking-widest')}
         />
       </Field>
-      <Button type="submit" variant="primary" aria-disabled={pending} className="w-full max-lg:h-11">
+      <Button type="submit" variant="primary" size="large" aria-disabled={pending} className="w-full">
         {pending ? 'Signing in…' : 'Sign in'}
       </Button>
-      {/* Always in the page, so a screen reader announces the message as it appears. */}
-      <p role="alert" className="text-small text-danger-text empty:hidden">
-        {formError}
-      </p>
+      <FormMessage>{formError}</FormMessage>
     </form>
   );
 }

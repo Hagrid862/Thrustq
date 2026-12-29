@@ -4,7 +4,8 @@ import { type FormEvent, useRef, useState } from 'react';
 import { createWorkspace, createWorkspaceMessage, namePreview } from '../lib/workspace/create-workspace';
 import { Button } from './button';
 import { Field } from './field';
-import { TextInput } from './text-input';
+import { FormMessage } from './form-message';
+import { authFieldClass, TextInput } from './text-input';
 
 type Props = {
   /** Created: open `to`, the first-run list of the Triage project. */
@@ -81,16 +82,13 @@ export function WorkspaceCreateForm({ onCreated, onInviteOnly, create = createWo
           }}
           readOnly={pending}
           autoFocus
-          className="max-lg:h-11"
+          className={authFieldClass}
         />
       </Field>
-      <Button type="submit" variant="primary" aria-disabled={pending} className="w-full max-lg:h-11">
+      <Button type="submit" variant="primary" size="large" aria-disabled={pending} className="w-full">
         {pending ? 'Creating…' : 'Create workspace'}
       </Button>
-      {/* Always in the page, so a screen reader announces the message as it appears. */}
-      <p role="alert" className="text-small text-danger-text empty:hidden">
-        {formError}
-      </p>
+      <FormMessage>{formError}</FormMessage>
     </form>
   );
 }

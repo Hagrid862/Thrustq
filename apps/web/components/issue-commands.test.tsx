@@ -13,10 +13,11 @@ import { ANA, BEN, SECURITY, WEBSITE } from '../lib/store/sidebar-fixture';
 import type { Store } from '../lib/store/store';
 import type { SyncEngine } from '../lib/sync';
 import { SyncEngineProvider, SyncIdentityProvider } from '../lib/sync/provider';
+import { commandTitles, rowShortcut } from '../lib/testing/command-menu';
 import { toast } from '../lib/toast';
 import { CommandMenuProvider } from './command-menu-provider';
 import { IssueCommands } from './issue-commands';
-import { fakeEngine, type IDLE, OFFLINE, optionTexts } from './issue-picker-testing';
+import { fakeEngine, type IDLE, OFFLINE } from './issue-picker-testing';
 
 // The "⋯" menu and `⌘K` can leave the page (deleting and duplicating an issue), so they ask for the router.
 vi.mock('next/navigation', async (importOriginal) => ({
@@ -59,7 +60,7 @@ const open = async (user: ReturnType<typeof userEvent.setup>) => {
   await screen.findByRole('dialog', { name: 'Command menu' });
   await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('combobox')));
 };
-const titles = () => optionTexts(screen.getByRole('listbox'));
+const titles = commandTitles;
 const said = () => getAnnouncements().map((entry) => entry.text);
 const chip = () => within(screen.getByRole('dialog')).queryByRole('button', { name: /, back$/ })?.textContent;
 
@@ -75,43 +76,40 @@ describe('IssueCommands in the command menu', () => {
     const { user } = setup();
     await open(user);
     expect(titles()).toEqual([
-      'WEB-42Set status…',
-      'WEB-42Set priority…',
-      'WEB-42Assign to…',
-      'WEB-42Assign to me',
-      'WEB-42Add labels…',
-      'WEB-42Set due date…',
-      'WEB-42Move to project…',
-      'WEB-42Unsubscribe',
-      'WEB-42Remind me…',
-      'WEB-42Mark as blocked by…',
-      'WEB-42Mark as blocking…',
-      'WEB-42Relate to…',
-      'WEB-42Mark as duplicate of…',
-      'WEB-42Set parent…',
-      'WEB-42Duplicate issue',
-      'WEB-42Archive issue',
-      'WEB-42Delete issue…',
-      'WEB-42Copy issue ID',
-      'WEB-42Copy link',
-      'WEB-42Copy git branch name',
-      'WEB-42Copy as Markdown',
-      'WEB-42Copy prompt',
+      'WEB-42 Set status…',
+      'WEB-42 Set priority…',
+      'WEB-42 Assign to…',
+      'WEB-42 Assign to me',
+      'WEB-42 Add labels…',
+      'WEB-42 Set due date…',
+      'WEB-42 Move to project…',
+      'WEB-42 Unsubscribe',
+      'WEB-42 Remind me…',
+      'WEB-42 Mark as blocked by…',
+      'WEB-42 Mark as blocking…',
+      'WEB-42 Relate to…',
+      'WEB-42 Mark as duplicate of…',
+      'WEB-42 Set parent…',
+      'WEB-42 Duplicate issue',
+      'WEB-42 Archive issue',
+      'WEB-42 Delete issue…',
+      'WEB-42 Copy issue ID',
+      'WEB-42 Copy link',
+      'WEB-42 Copy git branch name',
+      'WEB-42 Copy as Markdown',
+      'WEB-42 Copy prompt',
     ]);
     // The keys are the table's, not strings of the menu's own.
-    expect(screen.getAllByRole('option').map((option) => option.getAttribute('aria-keyshortcuts'))).toEqual([
+    expect(screen.getAllByRole('option').map(rowShortcut)).toEqual([
       'S',
       'P',
       'A',
       'I',
       'L',
-      'Shift+D',
+      'Shift D',
       null,
       null,
-      'Shift+H',
-      null,
-      null,
-      null,
+      'Shift H',
       null,
       null,
       null,
@@ -119,7 +117,10 @@ describe('IssueCommands in the command menu', () => {
       null,
       null,
       null,
-      'Control+Shift+.',
+      null,
+      null,
+      null,
+      'Control Shift Period',
       null,
       null,
     ]);
@@ -282,7 +283,7 @@ describe('IssueCommands in the command menu', () => {
     const { user } = setup({ issueId: SECURITY_ISSUE.id });
     await open(user);
     // The second fixture issue is in the private Security project, which Ana (an owner) sees.
-    expect(titles()[0]).toBe('SEC-7Set status…');
+    expect(titles()[0]).toBe('SEC-7 Set status…');
   });
 
   it('goes back from a step to the actions', async () => {
@@ -322,11 +323,11 @@ describe('IssueCommands in the command menu', () => {
       await open(user);
       await user.keyboard('copy');
       expect(titles()).toEqual([
-        'WEB-42Copy issue ID',
-        'WEB-42Copy link',
-        'WEB-42Copy git branch name',
-        'WEB-42Copy as Markdown',
-        'WEB-42Copy prompt',
+        'WEB-42 Copy issue ID',
+        'WEB-42 Copy link',
+        'WEB-42 Copy git branch name',
+        'WEB-42 Copy as Markdown',
+        'WEB-42 Copy prompt',
       ]);
     });
 
@@ -426,11 +427,11 @@ describe('IssueCommands in the command menu', () => {
       const { user, mutate } = setup({ engine: null });
       await open(user);
       expect(titles()).toEqual([
-        'WEB-42Copy issue ID',
-        'WEB-42Copy link',
-        'WEB-42Copy git branch name',
-        'WEB-42Copy as Markdown',
-        'WEB-42Copy prompt',
+        'WEB-42 Copy issue ID',
+        'WEB-42 Copy link',
+        'WEB-42 Copy git branch name',
+        'WEB-42 Copy as Markdown',
+        'WEB-42 Copy prompt',
       ]);
       await user.keyboard('prompt{Enter}');
       await waitFor(() => expect(toast).toHaveBeenCalledWith('Prompt copied'));
@@ -448,7 +449,7 @@ describe('IssueCommands in the command menu', () => {
       const { user } = setup({ store });
       await open(user);
       await user.keyboard('copy');
-      expect(titles()).toEqual(['WEB-?Copy link', 'WEB-?Copy as Markdown', 'WEB-?Copy prompt']);
+      expect(titles()).toEqual(['WEB-? Copy link', 'WEB-? Copy as Markdown', 'WEB-? Copy prompt']);
       await user.keyboard('{Enter}');
       await waitFor(() => expect(toast).toHaveBeenCalledWith('Link copied'));
       expect(await navigator.clipboard.readText()).toBe(`${window.location.origin}/acme/issue/${ISSUE}`);
@@ -477,7 +478,7 @@ describe('IssueCommands in the command menu', () => {
         await user.keyboard('{Control>}a{/Control}{Backspace}');
       }
       await user.keyboard('mov');
-      expect(titles()).toContain('WEB-42Move to project…');
+      expect(titles()).toContain('WEB-42 Move to project…');
     });
 
     it('filters by name or prefix and asks before moving, naming the new ID and the unassign notice', async () => {

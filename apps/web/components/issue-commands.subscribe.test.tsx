@@ -11,9 +11,10 @@ import { ANA, BEN } from '../lib/store/sidebar-fixture';
 import { Store } from '../lib/store/store';
 import type { SyncEngine } from '../lib/sync';
 import { SyncEngineProvider, SyncIdentityProvider } from '../lib/sync/provider';
+import { commandTitles } from '../lib/testing/command-menu';
 import { CommandMenuProvider } from './command-menu-provider';
 import { IssueCommands } from './issue-commands';
-import { fakeEngine, OFFLINE, optionTexts } from './issue-picker-testing';
+import { fakeEngine, OFFLINE } from './issue-picker-testing';
 
 // The "⋯" menu and `⌘K` can leave the page (deleting and duplicating an issue), so they ask for the router.
 vi.mock('next/navigation', async (importOriginal) => ({
@@ -65,7 +66,7 @@ const open = async (user: ReturnType<typeof userEvent.setup>) => {
   await screen.findByRole('dialog', { name: 'Command menu' });
   await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('combobox')));
 };
-const titles = () => optionTexts(screen.getByRole('listbox'));
+const titles = commandTitles;
 const said = () => getAnnouncements().map((entry) => entry.text);
 
 describe('Subscribe and Unsubscribe in the command menu (#442)', () => {
@@ -77,8 +78,8 @@ describe('Subscribe and Unsubscribe in the command menu (#442)', () => {
   it('offers Unsubscribe to the person who made the issue, and unsubscribes with a spoken answer', async () => {
     const { user, mutate } = setup();
     await open(user);
-    expect(titles()).toContain('WEB-42Unsubscribe');
-    expect(titles()).not.toContain('WEB-42Subscribe');
+    expect(titles()).toContain('WEB-42 Unsubscribe');
+    expect(titles()).not.toContain('WEB-42 Subscribe');
     await user.keyboard('unsubscribe{Enter}');
     expect(calls(mutate)).toEqual([['issue.unsubscribe', { issue_id: ISSUE }]]);
     await waitFor(() => expect(said()).toContain('Unsubscribed from WEB-42'));
@@ -87,7 +88,7 @@ describe('Subscribe and Unsubscribe in the command menu (#442)', () => {
   it('offers Subscribe to a person with no tie to the issue, and subscribes', async () => {
     const { user, mutate } = setup({ userId: CAL });
     await open(user);
-    expect(titles()).toContain('WEB-42Subscribe');
+    expect(titles()).toContain('WEB-42 Subscribe');
     await user.keyboard('subscribe{Enter}');
     expect(calls(mutate)).toEqual([['issue.subscribe', { issue_id: ISSUE }]]);
     await waitFor(() => expect(said()).toContain('Subscribed to WEB-42'));
@@ -98,7 +99,7 @@ describe('Subscribe and Unsubscribe in the command menu (#442)', () => {
     {
       const { user } = setup({ userId: BEN });
       await open(user);
-      expect(titles()).toContain('WEB-42Unsubscribe');
+      expect(titles()).toContain('WEB-42 Unsubscribe');
       cleanup();
     }
     // Cal wrote a comment on it: subscribed too.
@@ -106,7 +107,7 @@ describe('Subscribe and Unsubscribe in the command menu (#442)', () => {
       const comment = { ...rows.comment(id('c9'), ISSUE), author_id: CAL };
       const { user } = setup({ userId: CAL, extra: { comment: [comment] } });
       await open(user);
-      expect(titles()).toContain('WEB-42Unsubscribe');
+      expect(titles()).toContain('WEB-42 Unsubscribe');
       cleanup();
     }
     // Ben unsubscribed by hand: the row says no, whatever the assignment says.
@@ -114,7 +115,7 @@ describe('Subscribe and Unsubscribe in the command menu (#442)', () => {
       const row = { ...rows.subscription(id('b9'), ISSUE, false), user_id: BEN };
       const { user } = setup({ userId: BEN, extra: { issue_subscription: [row] } });
       await open(user);
-      expect(titles()).toContain('WEB-42Subscribe');
+      expect(titles()).toContain('WEB-42 Subscribe');
     }
   });
 
@@ -122,9 +123,9 @@ describe('Subscribe and Unsubscribe in the command menu (#442)', () => {
     const { user, mutate } = setup();
     await open(user);
     await user.keyboard('unsub');
-    expect(titles()).toEqual(['WEB-42Unsubscribe']);
+    expect(titles()).toEqual(['WEB-42 Unsubscribe']);
     await user.keyboard('{Control>}a{/Control}{Backspace}from');
-    expect(screen.queryAllByRole('option').map((option) => option.textContent)).not.toContain('WEB-42Unsubscribe');
+    expect(screen.queryAllByRole('option').map((option) => option.textContent)).not.toContain('WEB-42 Unsubscribe');
     await user.keyboard('{Enter}');
     expect(mutate).not.toHaveBeenCalled();
   });
@@ -132,17 +133,17 @@ describe('Subscribe and Unsubscribe in the command menu (#442)', () => {
   it('works offline (the change queues) but is not listed while sync is stopped', async () => {
     const offline = setup({ status: OFFLINE });
     await open(offline.user);
-    expect(titles()).toContain('WEB-42Unsubscribe');
+    expect(titles()).toContain('WEB-42 Unsubscribe');
     cleanup();
     const { user } = setup({ engine: null });
     await open(user);
     // Only what reads the local copy is listed then: the copy commands.
     expect(titles()).toEqual([
-      'WEB-42Copy issue ID',
-      'WEB-42Copy link',
-      'WEB-42Copy git branch name',
-      'WEB-42Copy as Markdown',
-      'WEB-42Copy prompt',
+      'WEB-42 Copy issue ID',
+      'WEB-42 Copy link',
+      'WEB-42 Copy git branch name',
+      'WEB-42 Copy as Markdown',
+      'WEB-42 Copy prompt',
     ]);
   });
 });

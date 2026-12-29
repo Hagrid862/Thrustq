@@ -7,12 +7,12 @@ import { AuthProductPreview } from './auth-product-preview';
 describe('AuthBrandPanel', () => {
   afterEach(cleanup);
 
-  it('shows the "New" strip, the preview, the headline, the body and three shortcut hints', () => {
+  it('shows the fact, the preview, the headline, the body and three shortcut hints', () => {
     render(
       <AuthBrandPanel changelog="Board view" headline="Fast" body="Local-first." preview={<AuthProductPreview />} />,
     );
     const panel = screen.getByRole('region', { name: 'About Thrustq' });
-    expect(within(panel).getByText('New').parentElement?.textContent).toBe('NewBoard view');
+    expect(within(panel).getByText('Board view')).toBeTruthy();
     expect(within(panel).getByRole('heading', { level: 2, name: 'Fast' })).toBeTruthy();
     expect(within(panel).getByText('Local-first.')).toBeTruthy();
     const hints = within(panel)

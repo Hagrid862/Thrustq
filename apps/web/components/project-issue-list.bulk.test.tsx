@@ -328,7 +328,7 @@ describe('the command menu', () => {
       .map((option) => option.textContent ?? '');
     const titles = ['Set status…', 'Set priority…', 'Assign to…', 'Assign to me', 'Add labels…', 'Set due date…'];
     // The reference says how many issues; the keycap of the command follows its title.
-    expect(rows.slice(0, 6).map((row, index) => row.startsWith(`2 issues${titles[index]}`))).toEqual(
+    expect(rows.slice(0, 6).map((row, index) => row.startsWith(`2 issues ${titles[index]}`))).toEqual(
       Array(6).fill(true),
     );
     // The commands of one issue are not there beside them.

@@ -329,5 +329,6 @@ describe('new assignments (F16, D24)', () => {
     await openMenu(user);
     await user.keyboard('mark a');
     expect(await screen.findByRole('option', { name: /Mark all as seen/ })).toBeTruthy();
-  });
+    // Ten openings of the menu: about a second on a laptop, near the default limit on a busy CI runner.
+  }, 20_000);
 });

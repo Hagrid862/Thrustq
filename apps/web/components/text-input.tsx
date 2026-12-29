@@ -20,6 +20,9 @@ export type TextInputType = 'text' | 'search' | 'email' | 'password' | 'url' | '
 export const textControlEdge =
   'field-border motion-state text-body-md text-text-primary disabled:cursor-not-allowed disabled:text-text-disabled [&:is(select)]:focus-visible:border-accent-button [&:is(select)]:focus-visible:outline-accent-button';
 
+/** A field on the pages outside the shell: 48 px (`min-h`, so it wins over `h-input`) and 16 px text, so a phone does not zoom. */
+export const authFieldClass = 'min-h-12 pointer-coarse:min-h-12 [&_input]:text-body-lg';
+
 /** `aria-invalid` as the attribute Lurt's edge reads. */
 export const isInvalid = (value: ComponentPropsWithRef<'input'>['aria-invalid']) =>
   value !== undefined && value !== false && value !== 'false';

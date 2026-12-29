@@ -19,6 +19,16 @@ Teal, with the values it had before Lurt. They are the `accent/*` tokens and `su
 
 Two values moved for contrast on Lurt's surfaces: light `accent/text` is `#0B7461` (was `#0B7663`, 4.40 on the pressed fill) and dark `surface/selected` is `#18211F` (was `#1E2826`, which put `text/tertiary` at 4.19). `accent/soft-hover` and `accent/soft-pressed` are new: Lurt's tinted controls need them.
 
+## Pages outside the shell
+
+Sign-in, the sign-in link, invitations, unsubscribe, the start page and the full-window notices (not found, app error, local copy).
+
+- The screen sits in one card (`AuthCard`): 424 wide, `rounded-xl`, `shadow-soft-4`, padding 32 (24 on phones). The footer line is inside it, under a divider.
+- Fields and buttons there are 48 high (`authFieldClass`, `Button size="large"`), buttons across the card.
+- Beside it from 1024 px, `auth/brand-panel`: a `surface/selected` card with no border, grid or glow, the fact about the step in an accent pill, and preview cards that look like board cards. A low window drops one preview card, a lower one the whole preview.
+- A notice with no brand panel is `StandalonePage`: the lockup top left and the same card in the middle.
+- A screen that goes through steps wraps them in `StepSwap` (the old one fades out, the new one in, the card eases to its height; at other times it follows its content). A message under a button is `FormMessage`, which folds open and closed with the gap above it (`gap`).
+
 ## Building a screen
 
 - Use the app's own parts in `apps/web/components/` (`Button`, `IconButton`, `TextInput`, `DropdownMenu`, `Picker`, `Popover`, `ConfirmDialog`, `SidebarItem`, …). They wrap Lurt and add shortcuts, tooltips and offline reasons.
@@ -102,6 +112,19 @@ Cycles, initiatives and the timeline.
 | Fields of these pages | Lurt's `Select` (`components/dropdown-select`; a bottom sheet on a phone) and date picker. |
 | Timeline | Still the app's own drawing: a filled bar for the axis, rows with a hover fill, thinner bars that grow in. On a phone the names take at most half of the screen. |
 | Coming and going | A sub-initiative or a project opens its height and folds away; so does the velocity line. Rows of the lists and the timeline slide to their places; loaded content and empty states fade in; the description and its editor swap with a fade. |
+
+## Command menu
+
+The menu (`⌘K`) is Lurt's `CommandPalette` (`apps/web/components/command-menu.tsx`). What it lists, in which order and in which steps is the app's (`apps/web/lib/command-menu/`); the library draws it. It replaces the `command menu` frame for size and layout; what [components.md](components.md) and [accessibility.md](accessibility.md#menus-and-command-menu) say about contents and keys holds, `Home` and `End` added.
+
+| Part | Now |
+| --- | --- |
+| Panel | The library's, near the top of the window, but 640 wide (the library's is 440), so that the titles of issues fit on a line. No footer on phones. |
+| Rows | Icon, title, then the second line under it: the description, or why the command is unavailable. A title longer than the panel wraps and is not cut. The highlighted row shows `↵` in place of its shortcut. |
+| Reference | An issue's ID, or "3 issues", is the start of the title: a row has no slot of its own for it. |
+| Phones | A bottom sheet under 640 px. Its button says "Close", not "esc". |
+| Nothing typed | A step that searches (`/`) shows the field alone, not "No results". |
+| Focus | Back to what had it when the menu opened. If that is gone (a row left behind by "Go to Inbox"), it stays on the page: the library's own return, which would pick another control, is off. |
 
 ## Kept as it was
 

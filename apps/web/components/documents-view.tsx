@@ -13,6 +13,7 @@ import { Button } from './button';
 import { DocumentPlaceIcon } from './document-place-icon';
 import { DocumentRows } from './document-rows';
 import { EmptyState } from './empty-state';
+import { GroupCount } from './issue-group-header';
 import { NewDocumentButton } from './new-document-button';
 import { ShellContent } from './shell-content';
 import { ShellHeader } from './shell-header';
@@ -91,14 +92,14 @@ export function DocumentsView({ workspace }: { workspace: string }) {
           <EmptyState kind="documents" />
         ) : (
           // The rows' text starts where the header's does.
-          <div className="flex flex-col gap-2 [--rows-inset:var(--space-16)]">
+          <div className="flex flex-col gap-1 [--rows-inset:var(--space-16)]">
             {groups.map((group) => (
               <section key={group.key} aria-label={group.name} className={cx('flex flex-col', arrival(group.key))}>
                 <h2 className="m-0 flex h-8 items-center gap-2 rounded-lg bg-surface-group-header pr-3 pl-4 max-md:h-11">
                   <DocumentPlaceIcon place={group} />
-                  <span className="min-w-0 truncate text-body-medium text-text-primary">{group.name}</span>{' '}
-                  <span className="text-small text-text-tertiary tabular-nums">{group.nodes.length}</span>
-                  {group.archived && <span className="ml-auto text-small text-text-tertiary">Archived</span>}
+                  <span className="min-w-0 truncate text-body-medium font-semibold text-text-primary">{group.name}</span>{' '}
+                  <GroupCount count={group.nodes.length} />
+                  {group.archived && <span className="ml-auto shrink-0 text-small text-text-tertiary">Archived</span>}
                 </h2>
                 <DocumentRows workspace={workspace} nodes={group.nodes} label={`${group.name} documents`} />
               </section>

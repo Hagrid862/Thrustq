@@ -8,6 +8,7 @@ import { cx } from '../lib/cx';
 import { copyText } from '../lib/invitation/invite';
 import { useTeams } from '../lib/store';
 import { toast } from '../lib/toast';
+import { useKeptDialog } from '../lib/use-kept-dialog';
 import {
   CHAT_URL_HINTS,
   createWebhook,
@@ -19,12 +20,14 @@ import {
   troubleText,
   updateWebhook,
 } from '../lib/webhook/webhooks';
+import { Fold } from './appear';
 import { Button } from './button';
 import { Checkbox } from './checkbox';
 import { Field, useFieldControl } from './field';
 import { Icon } from './icon';
-import { modalSurface, scrimClass } from './overlay';
+import { formDialog, scrimClass } from './overlay';
 import { SegmentedControl } from './segmented-control';
+import { arrival } from './settings-section';
 import { TextInput, textControlEdge } from './text-input';
 
 /** What the dialog is for. `edit` and `rotate` name the webhook. */
@@ -52,9 +55,11 @@ export function WebhookDialog({ state, onClose, onChanged, returnFocus }: Props)
   const revealing = useRef(false);
   // A create, edit or rotate request is on its way: its answer holds the secret, so `Esc` waits for it like Cancel does.
   const pending = useRef(false);
+  // What it showed stays until it has left.
+  const kept = useKeptDialog(state);
   return (
     <Dialog.Root
-      open={state !== null}
+      open={kept.open}
       onOpenChange={(next, details) => {
         if (!next && (revealing.current || pending.current)) {
           details.cancel();
@@ -70,13 +75,17 @@ export function WebhookDialog({ state, onClose, onChanged, returnFocus }: Props)
           // Base UI makes the rest of the page inert but leaves `aria-modal` out; accessibility.md asks for it.
           aria-modal="true"
           finalFocus={returnFocus}
-          className={cx(
-            modalSurface,
-            'fixed top-1/2 left-1/2 z-modal max-h-[calc(100dvh-var(--space-16))] w-100 max-w-[calc(100vw-var(--space-16))] -translate-1/2 overflow-y-auto rounded-xl p-6',
-          )}
+          className={formDialog}
         >
-          {state && (
-            <Steps state={state} revealing={revealing} pending={pending} onClose={onClose} onChanged={onChanged} />
+          {kept.target && (
+            <Steps
+              key={kept.opening}
+              state={kept.target}
+              revealing={revealing}
+              pending={pending}
+              onClose={onClose}
+              onChanged={onChanged}
+            />
           )}
         </Dialog.Popup>
       </Dialog.Portal>
@@ -331,11 +340,13 @@ function WebhookForm({
               ))}
             </fieldset>
           ))}
-          {eventsError && (
-            <p role="alert" className="m-0 text-small text-danger-text">
-              {eventsError}
-            </p>
-          )}
+          <Fold outer="-mt-2" className="pt-2">
+            {eventsError ? (
+              <p role="alert" className="m-0 text-small text-danger-text">
+                {eventsError}
+              </p>
+            ) : null}
+          </Fold>
         </fieldset>
         <div className="flex flex-col gap-1.5">
           <span className="text-small-medium text-text-secondary">Send</span>
@@ -346,11 +357,13 @@ function WebhookForm({
             onValueChange={setScope}
             className="self-start"
           />
-          {scope === 'team' && (
-            <Field label="Team">
-              <TeamSelect teams={teams} value={chosenTeam} onChange={setTeamId} disabled={busy} />
-            </Field>
-          )}
+          <Fold outer="-mt-1.5" className="pt-1.5">
+            {scope === 'team' ? (
+              <Field label="Team">
+                <TeamSelect teams={teams} value={chosenTeam} onChange={setTeamId} disabled={busy} />
+              </Field>
+            ) : null}
+          </Fold>
         </div>
         {chat && (
           <Checkbox
@@ -361,11 +374,13 @@ function WebhookForm({
           />
         )}
       </div>
-      {note && (
-        <p role="alert" className="mt-4 mb-0 text-small text-danger-text">
-          {note}
-        </p>
-      )}
+      <Fold className="pt-4">
+        {note ? (
+          <p role="alert" className="m-0 text-small text-danger-text">
+            {note}
+          </p>
+        ) : null}
+      </Fold>
       <div className="mt-6 flex items-center justify-end gap-2">
         <Button type="button" variant="secondary" onClick={onCancel} aria-disabled={busy}>
           Cancel
@@ -419,11 +434,13 @@ function RotateStep({
         The current secret stops signing at once, also for an event that is being retried. Change it at the receiver
         right after you copy the new one.
       </Dialog.Description>
-      {note && (
-        <p role="alert" className="mt-4 mb-0 text-small text-danger-text">
-          {note}
-        </p>
-      )}
+      <Fold className="pt-4">
+        {note ? (
+          <p role="alert" className="m-0 text-small text-danger-text">
+            {note}
+          </p>
+        ) : null}
+      </Fold>
       <div className="mt-6 flex items-center justify-end gap-2">
         <Button type="button" variant="secondary" onClick={onCancel} aria-disabled={busy} autoFocus>
           Cancel
@@ -455,7 +472,7 @@ function Reveal({ fresh, rotated, onDone }: { fresh: WebhookWithSecret; rotated:
   };
 
   return (
-    <div className="flex flex-col">
+    <div className={cx(arrival, 'flex flex-col')}>
       <Dialog.Title className="text-section text-text-primary">
         {rotated ? 'New secret for' : 'Secret for'} {hostOf(fresh.webhook.url)}
       </Dialog.Title>
@@ -471,17 +488,19 @@ function Reveal({ fresh, rotated, onDone }: { fresh: WebhookWithSecret; rotated:
           spellCheck={false}
           autoComplete="off"
           onFocus={(event) => event.currentTarget.select()}
-          className="h-input min-w-0 flex-1 rounded-control border border-border-input bg-surface-raised px-4 font-mono text-small text-text-primary"
+          className={cx('h-input min-w-0 flex-1 rounded-control px-4 font-mono text-small', textControlEdge)}
         />
         <Button type="button" variant="secondary" icon={copied ? IconCheck : IconCopy} onClick={() => void copy()}>
           {copied ? 'Copied' : 'Copy'}
         </Button>
       </div>
-      {refused && (
-        <p role="status" className="mt-2 mb-0 text-small text-text-secondary">
-          Your browser blocked copying. Copy the secret above by hand.
-        </p>
-      )}
+      <Fold className="pt-2">
+        {refused ? (
+          <p role="status" className="m-0 text-small text-text-secondary">
+            Your browser blocked copying. Copy the secret above by hand.
+          </p>
+        ) : null}
+      </Fold>
       <div className="mt-6 flex justify-end">
         <Button type="button" onClick={onDone}>
           Done

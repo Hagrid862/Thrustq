@@ -5,6 +5,7 @@ import { WEBHOOK_DELIVERY_LOG_SIZE, type WebhookDelivery } from '@thrustq/shared
 import { useEffect, useState } from 'react';
 import { cx } from '../lib/cx';
 import { toast } from '../lib/toast';
+import { usePhone } from '../lib/use-phone';
 import {
   durationText,
   eventLabel,
@@ -15,6 +16,7 @@ import {
   whenText,
 } from '../lib/webhook/webhooks';
 import { Button } from './button';
+import { arrival } from './settings-section';
 
 type State = { status: 'loading' } | { status: 'failed' } | { status: 'ready'; deliveries: WebhookDelivery[] };
 
@@ -118,30 +120,33 @@ function Body({
   busy: string | null;
   onRedeliver: (delivery: WebhookDelivery) => void;
 }) {
+  const phone = usePhone();
   if (state.status === 'loading') return <p className="m-0 py-1 text-small text-text-tertiary">Loading…</p>;
   if (state.status === 'failed') {
     return (
-      <p className="m-0 py-1 text-small text-text-secondary">Couldn’t load the deliveries. Use Refresh to try again.</p>
+      <p className={cx(arrival, 'm-0 py-1 text-small text-text-secondary')}>
+        Couldn’t load the deliveries. Use Refresh to try again.
+      </p>
     );
   }
   if (state.deliveries.length === 0) {
     return (
-      <p className="m-0 py-1 text-small text-text-secondary">
+      <p className={cx(arrival, 'm-0 py-1 text-small text-text-secondary')}>
         Nothing has been sent yet. Send a test event to see it here.
       </p>
     );
   }
   return (
-    <div className="overflow-x-auto">
+    <div className={cx(arrival, 'relative -mx-2 overflow-x-auto')}>
       <table aria-label={`Deliveries of ${url}`} className="w-full border-collapse text-left">
         <thead>
           <tr className="text-small-medium text-text-tertiary">
-            {['Event', 'Result', 'Duration', 'Time'].map((heading) => (
-              <th key={heading} scope="col" className="px-3 pb-1 font-normal">
+            {(phone ? ['Event', 'Result'] : ['Event', 'Result', 'Duration', 'Time']).map((heading) => (
+              <th key={heading} scope="col" className="px-2 pb-1 font-normal">
                 {heading}
               </th>
             ))}
-            <th scope="col" className="px-3 pb-1">
+            <th scope="col" className="px-2 pb-1">
               <span className="sr-only">Actions</span>
             </th>
           </tr>
@@ -151,6 +156,7 @@ function Body({
             <DeliveryRow
               key={delivery.id}
               delivery={delivery}
+              phone={phone}
               busy={busy !== null}
               onRedeliver={() => onRedeliver(delivery)}
             />
@@ -163,10 +169,12 @@ function Body({
 
 function DeliveryRow({
   delivery,
+  phone,
   busy,
   onRedeliver,
 }: {
   delivery: WebhookDelivery;
+  phone: boolean;
   busy: boolean;
   onRedeliver: () => void;
 }) {
@@ -175,22 +183,34 @@ function DeliveryRow({
   const label = eventLabel(delivery.eventType);
   // A test event is sent with its own button, and an entry that has not been sent has nothing to send again.
   const canRedeliver = delivery.eventType !== 'ping' && delivery.state !== 'waiting';
+  const time = (
+    <time dateTime={when} title={when}>
+      {whenText(when)}
+    </time>
+  );
   return (
-    <tr className="text-body text-text-primary hover:bg-surface-hover">
-      <th scope="row" className="rounded-l-lg px-3 py-1.5 font-normal">
+    // A new attempt fades in. Not `useListMotion`: the list of webhooks around this table has it, and would take
+    // these rows for its own.
+    <tr className={cx(arrival, 'text-body text-text-primary hover:bg-surface-pressed')}>
+      <th scope="row" className="rounded-l-md px-2 py-1.5 font-normal">
         {label}
         {note && <span className="block text-small text-text-tertiary">{note}</span>}
+        {phone && (
+          <span className="block text-small text-text-tertiary">
+            {time} · {durationText(delivery.durationMs)}
+          </span>
+        )}
       </th>
-      <td className={cx('px-3 py-1.5', delivery.state === 'failed' ? 'text-danger-text' : 'text-text-secondary')}>
+      <td className={cx('px-2 py-1.5', delivery.state === 'failed' ? 'text-danger-text' : 'text-text-secondary')}>
         {outcomeText(delivery)}
       </td>
-      <td className="px-3 py-1.5 text-text-secondary">{durationText(delivery.durationMs)}</td>
-      <td className="px-3 py-1.5 text-text-secondary">
-        <time dateTime={when} title={when}>
-          {whenText(when)}
-        </time>
-      </td>
-      <td className="rounded-r-lg px-2 py-1 text-right">
+      {!phone && (
+        <>
+          <td className="px-2 py-1.5 text-text-secondary">{durationText(delivery.durationMs)}</td>
+          <td className="px-2 py-1.5 text-text-secondary">{time}</td>
+        </>
+      )}
+      <td className="w-px rounded-r-md py-1 pr-1 text-right">
         {canRedeliver && (
           <Button
             type="button"

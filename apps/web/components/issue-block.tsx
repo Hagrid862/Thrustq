@@ -1,7 +1,5 @@
-import { Presence } from '@lurtia/lurt';
-import type { ReactElement, ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { cx } from '../lib/cx';
-import { useEverPresent } from '../lib/use-ever-present';
 import { Appear } from './appear';
 
 type HeaderProps = {
@@ -41,30 +39,6 @@ export function BlockHeader({ id, title, count, children }: HeaderProps) {
       </Appear>
       {children}
     </div>
-  );
-}
-
-type ListProps<T> = {
-  /** Must keep its identity while it doesn't change (`useEverPresent`). */
-  items: readonly T[];
-  keyOf: (item: T) => string;
-  /** One element: what a row draws. */
-  children: (item: T) => ReactElement;
-  className?: string;
-};
-
-/** A list whose rows open as they arrive and fold away as they leave. What is there at first is simply there. */
-export function FoldList<T>({ items, keyOf, children, className }: ListProps<T>) {
-  const entries = useEverPresent(items, keyOf);
-  if (entries.length === 0) return null;
-  return (
-    <ul className={cx('m-0 flex list-none flex-col p-0', className)}>
-      {entries.map(({ key, item, present, added }) => (
-        <Presence key={key} present={present} appear={added}>
-          <li className="motion-fold">{children(item)}</li>
-        </Presence>
-      ))}
-    </ul>
   );
 }
 

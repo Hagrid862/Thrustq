@@ -84,10 +84,10 @@ function TriageRow({ workspace, issue, now }: RowProps) {
         </span>
       )}
       {creator && <span className="shrink-0 text-small text-text-tertiary max-md:hidden">{personLabel(creator)}</span>}
-      {/* A line of its own on a phone, kept while the row folds and its buttons are gone. */}
+      {/* A line of its own on a phone, kept while the row folds and its buttons with it. */}
       <div className="flex min-h-7 items-center max-md:min-h-11 max-md:w-full">
         {/* On a phone the four buttons fit one line without their icons, as in the bulk bar. */}
-        <TriageActions issueId={issue.id} className="max-sm:[&_button]:px-3 max-sm:[&_svg]:hidden" />
+        <TriageActions issueId={issue.id} fold className="max-sm:[&_button]:px-3 max-sm:[&_svg]:hidden" />
       </div>
     </div>
   );

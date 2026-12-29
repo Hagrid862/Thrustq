@@ -200,6 +200,8 @@ function Popup({
       onKeyDownCapture={jkToArrows}
       placement={side}
       align={align}
+      // As wide as its longest row, from Lurt's own width up: a label and its keycap both fit.
+      className="w-auto min-w-58 max-w-80"
     >
       {toSections(items).map((section, index) => (
         <Fragment key={section.id}>

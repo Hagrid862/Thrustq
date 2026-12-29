@@ -97,7 +97,9 @@ export function DocumentsView({ workspace }: { workspace: string }) {
               <section key={group.key} aria-label={group.name} className={cx('flex flex-col', arrival(group.key))}>
                 <h2 className="m-0 flex h-8 items-center gap-2 rounded-lg bg-surface-group-header pr-3 pl-4 max-md:h-11">
                   <DocumentPlaceIcon place={group} />
-                  <span className="min-w-0 truncate text-body-medium font-semibold text-text-primary">{group.name}</span>{' '}
+                  <span className="min-w-0 truncate text-body-medium font-semibold text-text-primary">
+                    {group.name}
+                  </span>{' '}
                   <GroupCount count={group.nodes.length} />
                   {group.archived && <span className="ml-auto shrink-0 text-small text-text-tertiary">Archived</span>}
                 </h2>

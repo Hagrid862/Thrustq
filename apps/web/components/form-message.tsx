@@ -1,5 +1,5 @@
 import { cx } from '../lib/cx';
-import { Appear } from './appear';
+import { Fold } from './appear';
 
 type Props = {
   /** `alert` for what went wrong, `status` for what happened. */
@@ -16,25 +16,11 @@ type Props = {
  * appears. It folds open and closed with the space above it, so nothing below jumps.
  */
 export function FormMessage({ role = 'alert', tone = 'danger', gap = 4, children }: Props) {
+  const color = tone === 'danger' ? 'text-danger-text' : 'text-text-secondary';
+
   return (
-    <p role={role} className={cx('text-small', gap === 2 ? '-mt-2' : '-mt-4')}>
-      <Appear>
-        {children ? (
-          <span className="motion-fold">
-            <span>
-              <span
-                className={cx(
-                  'block',
-                  gap === 2 ? 'pt-2' : 'pt-4',
-                  tone === 'danger' ? 'text-danger-text' : 'text-text-secondary',
-                )}
-              >
-                {children}
-              </span>
-            </span>
-          </span>
-        ) : null}
-      </Appear>
-    </p>
+    <div role={role} className={cx('text-small', gap === 2 ? '-mt-2' : '-mt-4')}>
+      <Fold className={cx(color, gap === 2 ? 'pt-2' : 'pt-4')}>{children}</Fold>
+    </div>
   );
 }

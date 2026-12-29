@@ -10,6 +10,22 @@ import { DocumentBody } from './document-body';
 import { DocumentsView } from './documents-view';
 import { fakeEngine } from './issue-picker-testing';
 
+vi.mock('../lib/document/api', () => ({
+  fetchVersions: async () => ({
+    ok: true,
+    data: {
+      versions: [{ id: 'v1', authorId: null, createdAt: '2026-12-01T10:00:00Z', updatedAt: '2026-12-01T10:00:00Z' }],
+    },
+  }),
+  fetchVersion: async () => ({ ok: true, data: { title: 'Guide', content: 'An older text.' } }),
+  fetchDocumentTrash: async () => ({
+    ok: true,
+    data: {
+      items: [{ id: 'd9', title: 'Old notes', deletedAt: '2026-12-01T10:00:00Z', deletedById: null, children: 0 }],
+    },
+  }),
+}));
+
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
   usePathname: () => '/acme/documents',
@@ -67,6 +83,12 @@ describe('the documents page (#710)', () => {
     expect(links('Web documents')).toEqual(['Team notes']);
     expect(links('Triage documents')).toEqual(['Guide', 'Chapter one, level 2']);
     expect(screen.queryByText('Ops secrets')).toBeNull();
+  });
+
+  it('heads each place with its name and how many it holds', () => {
+    show(<DocumentsView workspace="acme" />);
+    const headings = screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent);
+    expect(headings).toEqual(['Workspace 1', 'Web 1', 'Triage 2']);
   });
 
   it('lists only the workspace’s for a member in no team', () => {
@@ -155,6 +177,20 @@ describe('a document (#710)', () => {
     );
   });
 
+  it('opens and closes what a version says, then the history', async () => {
+    const { user } = show(<Body />);
+    await user.click(screen.getByRole('button', { name: 'Document actions' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Version history…' }));
+    const versions = await screen.findByRole('list', { name: 'Versions' });
+    const version = within(versions).getByRole('button', { name: /Unknown member/ });
+    await user.click(version);
+    expect(await screen.findByText('An older text.')).toBeDefined();
+    await user.click(version);
+    await waitFor(() => expect(screen.queryByText('An older text.')).toBeNull());
+    await user.click(screen.getByRole('button', { name: 'Close' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+
   it('deletes after asking, and says what goes with it', async () => {
     const { user, mutate } = show(<Body />, ANA);
     await user.click(screen.getByRole('button', { name: 'Document actions' }));
@@ -163,6 +199,18 @@ describe('a document (#710)', () => {
     expect(dialog.textContent).toContain('the document under it');
     await user.click(within(dialog).getByRole('button', { name: 'Delete document' }));
     expect(mutate).toHaveBeenCalledWith('document.delete', { document_id: GUIDE });
+  });
+});
+
+describe('the deleted documents', () => {
+  it('takes a restored one off the list', async () => {
+    const { user, mutate } = show(<DocumentsView workspace="acme" />);
+    mutate.mockResolvedValue({ settled: Promise.resolve({ status: 'applied' }) } as never);
+    await user.click(screen.getByRole('button', { name: 'Deleted' }));
+    await user.click(await screen.findByRole('button', { name: 'Restore Old notes' }));
+    expect(mutate).toHaveBeenCalledWith('document.restore', { document_id: 'd9' });
+    expect(await screen.findByText('Nothing was deleted.')).toBeDefined();
+    expect(screen.queryByText('Old notes')).toBeNull();
   });
 });
 

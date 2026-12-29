@@ -41,8 +41,13 @@ function open(page: 'insights' | 'dashboard' = 'insights', search = '', store = 
   return userEvent.setup();
 }
 
-const choose = (user: ReturnType<typeof userEvent.setup>, label: string, value: string) =>
-  user.selectOptions(screen.getByRole('combobox', { name: label }), value);
+const choose = async (user: ReturnType<typeof userEvent.setup>, label: string, option: string) => {
+  await user.click(screen.getByRole('combobox', { name: label }));
+  await user.click(await screen.findByRole('option', { name: option }));
+  // The closing menu takes the pointer for a moment longer.
+  await waitFor(() => expect(screen.queryByRole('option')).toBeNull());
+};
+const chosen = (label: string) => screen.getByRole('combobox', { name: label }).textContent;
 const bars = () =>
   within(screen.getByRole('list', { name: 'Bars' }))
     .getAllByRole('listitem')
@@ -62,8 +67,8 @@ describe('the Insights page', () => {
     expect(screen.getByRole('heading', { name: 'Issue count by status' })).toBeTruthy();
     expect(bars()).toEqual(['Backlog1', 'Todo3', 'In Progress1']);
 
-    await choose(user, 'Slice by', 'assignee');
-    await choose(user, 'Segment by', 'status');
+    await choose(user, 'Slice by', 'Assignee');
+    await choose(user, 'Segment by', 'Status');
     expect(window.location.search).toBe('?slice=assignee&segment=status');
     expect(bars()).toEqual(['Ben3', 'Ana1', 'Unassigned1']);
     expect(within(screen.getByRole('list', { name: 'Legend' })).getAllByRole('listitem')).toHaveLength(3);
@@ -79,14 +84,14 @@ describe('the Insights page', () => {
 
   it('offers only the controls a measure has', async () => {
     const user = open();
-    await choose(user, 'Measure', 'throughput');
-    expect(screen.queryByRole('combobox', { name: 'Slice by' })).toBeNull();
-    expect((screen.getByRole('combobox', { name: 'Completed in' }) as HTMLSelectElement).value).toBe('12w');
-    await choose(user, 'Measure', 'burnup');
-    expect(screen.queryByRole('combobox', { name: 'Segment by' })).toBeNull();
+    await choose(user, 'Measure', 'Throughput');
+    await waitFor(() => expect(screen.queryByRole('combobox', { name: 'Slice by' })).toBeNull());
+    expect(chosen('Completed in')).toContain('Last 12 weeks');
+    await choose(user, 'Measure', 'Burn-up');
+    await waitFor(() => expect(screen.queryByRole('combobox', { name: 'Segment by' })).toBeNull());
     expect(screen.getByRole('slider', { name: 'Burn-up chart, day by day' })).toBeTruthy();
-    await choose(user, 'Measure', 'count');
-    expect((screen.getByRole('combobox', { name: 'Created in' }) as HTMLSelectElement).value).toBe('all');
+    await choose(user, 'Measure', 'Issue count');
+    expect(chosen('Created in')).toContain('All time');
     expect(window.location.search).toBe('');
   });
 
@@ -99,8 +104,8 @@ describe('the Insights page', () => {
     const columns = within(screen.getByRole('list', { name: 'Columns' })).getAllByRole('listitem');
     expect(columns.map((column) => column.textContent)).toEqual(['Dec 2026: 1']);
 
-    await choose(user, 'Measure', 'lead_time');
-    await choose(user, 'Slice by', 'assignee');
+    await choose(user, 'Measure', 'Lead time');
+    await choose(user, 'Slice by', 'Assignee');
     const slice = within(screen.getByRole('list', { name: 'Bars' })).getByRole('list', { name: 'Ben' });
     expect(
       within(slice)
@@ -109,7 +114,7 @@ describe('the Insights page', () => {
     ).toEqual(['Web · Triage0 min']);
     expect(screen.getByText('75th percentile')).toBeTruthy();
 
-    await choose(user, 'Measure', 'cycle_time');
+    await choose(user, 'Measure', 'Cycle time');
     expect(screen.getByText('No issues to show.')).toBeTruthy();
     expect(screen.getByText('1 finished issue was never started and left out.')).toBeTruthy();
   });
@@ -208,7 +213,7 @@ describe('the dashboard', () => {
   it('switches to a dashboard a teammate shared, which can only be read', async () => {
     const user = open('dashboard', '', boards(mine(), theirs()));
     await drawn();
-    await choose(user, 'Dashboard', id('d2'));
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Dashboard' }), id('d2'));
     expect(window.location.search).toBe(`?view=dashboard&d=${id('d2')}`);
     expect(names()).toEqual(['Throughput by time, last 12 weeks']);
     expect(screen.queryByRole('button', { name: /^Remove/ })).toBeNull();
@@ -310,9 +315,9 @@ describe('the issues behind a chart (#777)', () => {
 
   it('draws issue age as a scatter plot whose issues the keyboard walks', async () => {
     const user = open('insights', '?measure=age');
-    await choose(user, 'Chart', 'scatter');
+    await choose(user, 'Chart', 'Scatter plot');
     expect(window.location.search).toBe('?measure=age&chart=scatter');
-    expect(screen.queryByRole('combobox', { name: 'Slice by' })).toBeNull();
+    await waitFor(() => expect(screen.queryByRole('combobox', { name: 'Slice by' })).toBeNull());
     const plot = await screen.findByRole('slider', { name: 'Scatter plot, issue by issue' });
     const latest = Number(plot.getAttribute('aria-valuenow'));
     expect(latest).toBeGreaterThan(0);
@@ -352,7 +357,7 @@ describe('the issues behind a chart (#777)', () => {
 
   it('asks which status for time in status', async () => {
     const user = open('insights', '?measure=status_time');
-    await choose(user, 'Status', 'todo');
+    await choose(user, 'Status', 'Todo');
     expect(window.location.search).toBe('?measure=status_time&in=todo');
     expect(screen.getByRole('heading', { name: 'Time in Todo by status, last 12 weeks' })).toBeTruthy();
   });

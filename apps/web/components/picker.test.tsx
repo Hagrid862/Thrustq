@@ -351,7 +351,8 @@ describe('Picker', () => {
         />,
       );
       await openPicker(user, 'Status');
-      await user.keyboard('  Build {Enter}');
+      // Not a leading space: on an empty filter `Space` toggles the active option (Base UI 1.10).
+      await user.keyboard('Build  {Enter}');
       expect(onCreate).toHaveBeenCalledExactlyOnceWith('Build');
       expect(onValueChange).not.toHaveBeenCalled();
       expect(screen.getByRole('combobox', { name: 'Change labels' })).toHaveProperty('value', '');

@@ -314,7 +314,7 @@ export function Picker(props: PickerProps) {
     filter: null,
     // The first row is active as soon as the list opens, so `Enter` always picks something (components.md).
     // `Combobox.Root` types this as a boolean but passes it on to the shared combobox core, which has the
-    // `'always'` mode (Base UI's `Autocomplete` uses it); pinned to 1.9.0 and covered by the tests.
+    // `'always'` mode (Base UI's `Autocomplete` uses it); checked on 1.10.0 and covered by the tests.
     autoHighlight: 'always' as unknown as boolean,
     highlightItemOnHover: false,
   };

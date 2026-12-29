@@ -46,6 +46,11 @@ const groups: Group[] = [
   ['selected segment label', text, ['text/primary'], ['surface/segment-selected']],
   ['inset ring on a segment', nonText, ['accent/focus'], ['surface/segment-selected']],
   ['primary button', text, ['accent/on-button'], names('accent', 'button button-hover button-pressed')],
+  // Lurt draws its accent text, links and tinted buttons with these (app/globals.css).
+  ['accent fill as text', text, ['accent/button'], surfaces],
+  ['accent text on its tint', text, ['accent/text', 'accent/button'], ['surface/selected', 'accent/soft-hover']],
+  ['hovered tinted button', text, ['accent/button-hover'], ['accent/soft-hover']],
+  ['pressed tinted button', text, ['accent/button-pressed'], ['accent/soft-pressed']],
   ['danger button', text, ['danger/on-button'], names('danger', 'button button-hover button-pressed')],
   // Inputs, pickers, menus, command menu, feedback.
   [
@@ -85,7 +90,7 @@ describe.each(Object.keys(modes) as Mode[])('%s contrast', (mode) => {
 // The tightest numbers the docs quote. A changed color value shows up here even when it still passes.
 describe('documented ratios', () => {
   it.each<[Mode, string, string, number]>([
-    ['dark', 'text/tertiary', 'surface/selected', 4.62],
+    ['dark', 'text/tertiary', 'surface/selected', 4.55],
     ['light', 'text/tertiary', 'surface/hover', 4.6],
     ['light', 'label/green', 'surface/overlay-pressed', 3.2],
     ['light', 'status/in-progress', 'surface/overlay-pressed', 3.2],

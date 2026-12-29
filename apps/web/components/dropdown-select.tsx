@@ -1,6 +1,6 @@
 'use client';
 
-import { Select as LurtSelect, type SelectOption } from '@lurtia/lurt';
+import { Select as LurtSelect, type SelectOptions } from '@lurtia/lurt';
 import { useFieldControl } from './field';
 
 /** Base UI takes `null` as "nothing picked", so an option that stands for none needs a value of its own. */
@@ -10,7 +10,7 @@ type Props = {
   /** `null` while nothing is picked, which shows the placeholder. */
   value: string | null;
   onValueChange: (value: string) => void;
-  options: readonly SelectOption[];
+  options: SelectOptions;
   disabled?: boolean;
   /** Shown while nothing is picked. */
   placeholder?: string;

@@ -329,8 +329,11 @@ function seriesOf(dimension: Dimension, by: Grouping, sizes: ReadonlyMap<string,
   return series;
 }
 
-/** The colour of a chart without segments. */
-export const PLAIN_COLOR = 'bg-label-blue';
+/** The colour of a chart without segments: the accent, the charts' first colour. */
+export const PLAIN_COLOR = 'bg-accent-button';
+
+/** The CSS colour a background class of a series stands for, as Lurt's charts take it. */
+export const cssColor = (className: string) => `var(--${className.slice('bg-'.length)})`;
 
 /** `value` is what the piece counts, `size` how much of the bar it takes; `keys` are the segments it covers. */
 export type BarPart = {

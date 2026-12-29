@@ -29,6 +29,19 @@ Sign-in, the sign-in link, invitations, unsubscribe, the start page and the full
 - A notice with no brand panel is `StandalonePage`: the lockup top left and the same card in the middle.
 - A screen that goes through steps wraps them in `StepSwap` (the old one fades out, the new one in, the card eases to its height; at other times it follows its content). A message under a button is `FormMessage`, which folds open and closed with the gap above it (`gap`).
 
+## Insights and dashboards
+
+| Part | Now |
+| --- | --- |
+| Header | "Insights" with "Chart \| Dashboard" as pill links (`components/insight-tabs`), like a project's pages. |
+| Settings of a chart | Lurt's `Select` (`components/dropdown-select`; a bottom sheet on a phone) in one filled tile. A setting the measure doesn't have closes its width and opens it again. |
+| A chart | A filled tile (`components/insight-tile`) with its title and buttons; the figures, the drawing and the numbers are panels in it. A dashboard is a grid of the same tiles, which slide to their places. |
+| Bars, columns, scatter | Lurt's `BarChart` and `ScatterChart`, teal where there is one series. They read with the pointer and the arrow keys; `Enter` opens what is picked. Laid over Lurt's lying bars, the app adds each bar's value at the end of its line and a button on its name, for a screen reader and the Tab key. The exact numbers are under "Show numbers", a Lurt `Collapsible` with a `NativeTable`. |
+| Where the app overrides Lurt | Lurt rings each dot in the surface's colour, which paints out the dot before it on a dense plot: only the picked dot keeps the ring. A segment of a time, one bar under its slice, is coloured by its key, as Lurt colours by series. |
+| Dialogs | The issues behind a bar are a Lurt `Modal` (a bottom sheet on a phone). |
+| Kept the app's own | The tiles (Lurt has no figure tile), the header pills and the empty sentence, as on the other redesigned pages. |
+| Coming and going | Figures and settings open and close their width, notes fold, a chart fades in as it takes another's place, and dialogs close with motion. |
+
 ## Building a screen
 
 - Use the app's own parts in `apps/web/components/` (`Button`, `IconButton`, `TextInput`, `DropdownMenu`, `Picker`, `Popover`, `ConfirmDialog`, `SidebarItem`, …). They wrap Lurt and add shortcuts, tooltips and offline reasons.

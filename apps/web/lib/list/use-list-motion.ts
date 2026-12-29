@@ -26,9 +26,10 @@ type Drawn = { node: HTMLElement; top: number; left: number; width: number; cell
 type Snapshot = { keys: readonly string[]; rows: ReadonlyMap<string, Drawn>; height: number };
 
 /** How far a row is from its place just now, on its way there. */
-function shiftOf(node: HTMLElement): number {
-  if (!node.getAnimations?.().length) return 0;
-  return new DOMMatrixReadOnly(getComputedStyle(node).transform).m42;
+function shiftOf(node: HTMLElement): { x: number; y: number } {
+  if (!node.getAnimations?.().length) return { x: 0, y: 0 };
+  const { m41, m42 } = new DOMMatrixReadOnly(getComputedStyle(node).transform);
+  return { x: m41 || 0, y: m42 };
 }
 
 /** The places of the rows, which a row still on its way there counts as in: the next change starts from them. */
@@ -37,10 +38,11 @@ function measure(root: HTMLElement): Map<string, Drawn> {
   const rows = new Map<string, Drawn>();
   for (const node of root.querySelectorAll<HTMLElement>('[data-motion-key]')) {
     const box = node.getBoundingClientRect();
+    const shift = shiftOf(node);
     rows.set(node.dataset.motionKey as string, {
       node,
-      top: box.top - shiftOf(node) - origin.top + root.scrollTop,
-      left: box.left - origin.left + root.scrollLeft,
+      top: box.top - shift.y - origin.top + root.scrollTop,
+      left: box.left - shift.x - origin.left + root.scrollLeft,
       width: box.width,
       // A table row has no width of its own once it is out of its table: its cells' are kept.
       cells: node.tagName === 'TR' ? [...node.children].map((cell) => cell.getBoundingClientRect().width) : [],
@@ -84,10 +86,10 @@ function fadeOut(root: HTMLElement, { node, top, left, width, cells }: Drawn) {
 }
 
 /**
- * The motion of a list's rows: one that comes fades in, one that goes fades out where it was, and the rest slide to
- * their new places. Rows carry `data-motion-key`; the element of `ref` holds them and is positioned. It works for a
- * windowed list too, since only a change of `keys` moves anything, never scrolling. With reduced motion rows only
- * fade. `keys` are all the rows of the list in order, `null` while they aren't known.
+ * The motion of a list's rows, or of a grid's tiles: one that comes fades in, one that goes fades out where it was, and
+ * the rest slide to their new places. Rows carry `data-motion-key`; the element of `ref` holds them and is positioned.
+ * It works for a windowed list too, since only a change of `keys` moves anything, never scrolling. With reduced motion
+ * rows only fade. `keys` are all the rows of the list in order, `null` while they aren't known.
  */
 export function useListMotion(ref: RefObject<HTMLElement | null>, keys: readonly string[] | null) {
   const last = useRef<Snapshot | null>(null);
@@ -123,10 +125,12 @@ export function useListMotion(ref: RefObject<HTMLElement | null>, keys: readonly
         continue;
       }
       const was = before.rows.get(key);
-      if (still || !was || Math.abs(was.top - row.top) < 1) continue;
-      // One that is still moving goes on from where it is seen.
-      const from = was.top + shiftOf(row.node) - row.top;
-      row.node.animate([{ transform: `translateY(${from}px)` }, { transform: 'none' }], ENTER);
+      if (still || !was || (Math.abs(was.top - row.top) < 1 && Math.abs(was.left - row.left) < 1)) continue;
+      // One that is still moving goes on from where it is seen. A grid's tiles also move across.
+      const shift = shiftOf(row.node);
+      const [x, y] = [was.left + shift.x - row.left, was.top + shift.y - row.top];
+      const from = Math.abs(x) < 1 ? `translateY(${y}px)` : `translate(${x}px, ${y}px)`;
+      row.node.animate([{ transform: from }, { transform: 'none' }], ENTER);
     }
     const are = new Set(keys);
     for (const [key, row] of before.rows) {

@@ -581,6 +581,8 @@ On 2026-12-29, on the redesign's integration branch (`redesign/lurt`), `route` w
 
 The same day, the redesign of the writing surfaces raised `route` from 624 to 629 kB (644,096 B) and `total` from 1218 to 1232 kB (1,261,568 B). The issue page takes Lurt's `TagGroup` for reactions and its `CollapsiblePanel` for a resolved thread, and measures 628.1 kB in CI; all client JavaScript grew to 1230.4 kB. A local build on macOS measures about 2 and 4 kB less, so set these from CI.
 
+The same day, the redesign of the documents raised `route` from 629 to 630 kB (645,120 B) and `total` from 1232 to 1235 kB (1,264,640 B): their dialogs close with motion and the list's and the history's rows come and go, about 4 kB of all client JavaScript. Every route also grew by about 0.9 kB, mostly from how the chunks split. Both limits come from a local build (627.3 and 1230.8 kB) plus what CI measured above it.
+
 | Change | Effect |
 | --- | --- |
 | `@thrustq/shared` says it has no side effects (`sideEffects: false`), so the build drops the modules a page doesn't use. A module of it that does something on import must be listed there | about 4.5 kB off every first load; `total` grew by about 16 kB, as the chunks split differently |
@@ -593,8 +595,8 @@ Tried and left alone: `experimental.turbopackChunking`. The one setting that low
 | Number | Measured | Budget |
 | --- | --- | --- |
 | `shared` | 168.9 kB (2026-12-24) | 175 kB (179,200 B) |
-| `route` | 628.1 kB (2026-12-29, CI), `/[workspace]/issue/[issue]` | 629 kB (644,096 B) |
-| `total` | 1230.4 kB (2026-12-29, CI) | 1232 kB (1,261,568 B) |
+| `route` | 627.3 kB (2026-12-29, macOS), `/[workspace]/issue/[issue]` | 630 kB (645,120 B) |
+| `total` | 1230.8 kB (2026-12-29, macOS) | 1235 kB (1,264,640 B) |
 | `chunk` | 72.2 kB (2026-12-24) | 76 kB (77,824 B) |
 
 The routes that sit well under the limit (the sign-in screens load 220 to 261 kB) share it, so a growth on those screens is caught only when it is large. The route limit is one number on purpose; a per-route table can come when a route has a reason for its own limit.

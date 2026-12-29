@@ -7,12 +7,14 @@
 
 import { MARKDOWN_MAX_LENGTH, type ProjectHealth, projectHealthSchema } from '@thrustq/shared';
 import { type ReactNode, useRef, useState } from 'react';
+import { cx } from '../lib/cx';
 import { useRelativeTime } from '../lib/issue/use-now';
 import { fullDate } from '../lib/list/format-date';
 import { healthNames } from '../lib/project/health';
 import { personLabel, useUser } from '../lib/store';
 import { useSyncIdentity } from '../lib/sync/provider';
 import { toast } from '../lib/toast';
+import { foldAway, useArrivals, useFadeBack } from '../lib/writing-motion';
 import { Avatar } from './avatar';
 import { Button } from './button';
 import { ConfirmDialog } from './confirm-dialog';
@@ -69,6 +71,7 @@ export function Updates({
   renderBelow,
   ...field
 }: Props) {
+  const arrival = useArrivals(updates.map((update) => update.id));
   return (
     <section aria-labelledby={headingId} className="flex flex-col gap-2">
       <h2 id={headingId} className="text-section text-text-primary">
@@ -82,6 +85,7 @@ export function Updates({
           {updates.map((update) => (
             <UpdateEntry
               key={update.id}
+              className={arrival(update.id)}
               update={update}
               {...field}
               readOnly={readOnly}
@@ -198,7 +202,9 @@ function UpdateEntry({
   onEdit,
   onDelete,
   renderBelow,
+  className,
 }: {
+  className: string | undefined;
   update: UpdateRow;
   label: string;
   placeholder: string;
@@ -215,16 +221,26 @@ function UpdateEntry({
   const [editing, setEditing] = useState(false);
   const name = author ? personLabel(author) : 'Someone';
   const mine = update.author_id === me;
+  const back = useFadeBack(editing);
+  const card = useRef<HTMLLIElement>(null);
 
   const remove = async () => {
+    const restore = await foldAway(card.current);
     const failure = await onDelete(update.id);
     if (!failure) return;
+    restore();
     toast(failure);
     throw new Error(failure);
   };
 
   return (
-    <li className="flex flex-col gap-2 rounded-lg border border-border-default p-3">
+    <li
+      ref={card}
+      className={cx(
+        'flex flex-col gap-2 rounded-xl bg-surface-raised p-4 shadow-soft-4 forced-colors:border',
+        className,
+      )}
+    >
       <div className="flex flex-wrap items-center gap-2">
         <Avatar aria-hidden name={name} userId={update.author_id} size={18} />
         <span className="text-body-medium text-text-primary">{name}</span>
@@ -239,7 +255,12 @@ function UpdateEntry({
         {update.edited_at && <span className="text-small text-text-tertiary">(edited)</span>}
         <span className="flex-1" />
         {!readOnly && mine && !editing && (
-          <Button size="small" aria-label={`Edit the update by ${name}`} onClick={() => setEditing(true)}>
+          <Button
+            size="small"
+            variant="text"
+            aria-label={`Edit the update by ${name}`}
+            onClick={() => setEditing(true)}
+          >
             Edit
           </Button>
         )}
@@ -275,7 +296,7 @@ function UpdateEntry({
           }}
         />
       ) : (
-        <LazyMarkdown>{update.body}</LazyMarkdown>
+        <LazyMarkdown className={back}>{update.body}</LazyMarkdown>
       )}
       {renderBelow?.(update.id, name)}
     </li>

@@ -11,6 +11,7 @@ import { useNow } from '../lib/issue/use-now';
 import { uuid7 } from '../lib/local-db/uuid7';
 import { useIssue, useRow } from '../lib/store';
 import { isSnoozed } from '../lib/triage/model';
+import { Appear } from './appear';
 import { Button } from './button';
 import { useOpenCommandStep } from './command-menu-provider';
 import { Field } from './field';
@@ -28,7 +29,16 @@ export const TRIAGE_KEYS: Record<string, string> = { '1': 'accept', '2': 'duplic
  * duplicate, decline it (canceled, with a reason if wanted) or snooze it. All queued offline like any change. Each
  * button says its key in `data-triage`, so a row can press it from the keyboard.
  */
-export function TriageActions({ issueId, className }: { issueId: string; className?: string }) {
+export function TriageActions({
+  issueId,
+  className,
+  fold = false,
+}: {
+  issueId: string;
+  className?: string;
+  /** The row opens its height as the issue enters triage and folds as it leaves (the issue page). */
+  fold?: boolean;
+}) {
   const issue = useIssue(issueId);
   const project = useRow('project', issue?.project_id);
   const { canEdit, mutate } = useIssueEditing(issueId);
@@ -38,7 +48,8 @@ export function TriageActions({ issueId, className }: { issueId: string; classNa
   const [declining, setDeclining] = useState(false);
   const [snoozing, setSnoozing] = useState(false);
   const closeSnooze = useCallback(() => setSnoozing(false), []);
-  if (!issue || !project || issue.status !== 'triage') return null;
+  const inTriage = Boolean(issue && project && issue.status === 'triage');
+  if (!issue || !project || (!inTriage && !fold)) return null;
   const name = hasIssueNumber(issue) ? issueKey(project.prefix, issue) : issue.title;
   const snooze = (until: Date | null) =>
     void mutate(
@@ -48,9 +59,13 @@ export function TriageActions({ issueId, className }: { issueId: string; classNa
     );
   const button = 'shrink-0';
 
-  return (
+  const actions = (
     // biome-ignore lint/a11y/useSemanticElements: a named group of buttons, not a form control group (a `fieldset`).
-    <div role="group" aria-label={`Triage ${name}`} className={cx('flex flex-wrap items-center gap-1', className)}>
+    <div
+      role="group"
+      aria-label={`Triage ${name}`}
+      className={cx('flex flex-wrap items-center gap-1', !fold && className)}
+    >
       <Button
         size="small"
         className={button}
@@ -95,7 +110,24 @@ export function TriageActions({ issueId, className }: { issueId: string; classNa
         <Icon as={IconClockPause} aria-hidden />
         {isSnoozed(issue, now) ? 'Snoozed' : 'Snooze'}
       </Button>
-      {declining && (
+    </div>
+  );
+
+  // The dialogs stand beside the row, not in it: they stay open while a row that left triage folds.
+  return (
+    <>
+      {fold ? (
+        <Appear>
+          {inTriage && (
+            <div className="motion-fold motion-fold-bleed">
+              <div className={className}>{actions}</div>
+            </div>
+          )}
+        </Appear>
+      ) : (
+        actions
+      )}
+      {inTriage && declining && (
         <DeclineDialog
           name={name}
           onClose={() => setDeclining(false)}
@@ -112,7 +144,7 @@ export function TriageActions({ issueId, className }: { issueId: string; classNa
       )}
       <LazyTimeChoiceDialog
         title="Snooze until"
-        open={snoozing}
+        open={inTriage && snoozing}
         onClose={closeSnooze}
         onPick={snooze}
         current={
@@ -121,7 +153,7 @@ export function TriageActions({ issueId, className }: { issueId: string; classNa
             : undefined
         }
       />
-    </div>
+    </>
   );
 }
 

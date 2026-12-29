@@ -583,6 +583,8 @@ The same day, the redesign of the writing surfaces raised `route` from 624 to 62
 
 Also that day, the creation dialogs and pickers ([#842](https://github.com/Hagrid862/Thrustq/pull/842)) raised `route` to 635 kB (650,240 B) and `total` to 1283 kB (1,313,792 B), on top of the lists and the board. Lurt's date picker (a typed date and a themed calendar, in place of the browser's own) takes about 44 kB of `total`, in dialogs that are fetched or opened on demand. About 3 kB of the issue page comes with it and with the motion of the create form. The time of a reminder is still the browser's own field: Lurt's `TimeField` would have added 29 kB more.
 
+The simple list pages raised `total` from 1283 to 1285 kB (1,315,840 B): the motion of their rows, the filter chips and menus and the projects' phone rows add about 1 kB, which would have left 0.1 kB under the old limit in CI.
+
 | Change | Effect |
 | --- | --- |
 | `@thrustq/shared` says it has no side effects (`sideEffects: false`), so the build drops the modules a page doesn't use. A module of it that does something on import must be listed there | about 4.5 kB off every first load; `total` grew by about 16 kB, as the chunks split differently |
@@ -596,7 +598,7 @@ Tried and left alone: `experimental.turbopackChunking`. The one setting that low
 | --- | --- | --- |
 | `shared` | 168.9 kB (2026-12-24) | 175 kB (179,200 B) |
 | `route` | about 634 kB (2026-12-29, 632.1 kB in a local build), `/[workspace]/issue/[issue]` | 635 kB (650,240 B) |
-| `total` | about 1282 kB (2026-12-29, 1278.2 kB in a local build) | 1283 kB (1,313,792 B) |
+| `total` | about 1283 kB (2026-12-29, 1279.1 kB in a local build) | 1285 kB (1,315,840 B) |
 | `chunk` | 72.2 kB (2026-12-24) | 76 kB (77,824 B) |
 
 The routes that sit well under the limit (the sign-in screens load 220 to 261 kB) share it, so a growth on those screens is caught only when it is large. The route limit is one number on purpose; a per-route table can come when a route has a reason for its own limit.

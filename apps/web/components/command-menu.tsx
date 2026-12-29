@@ -5,6 +5,7 @@ import { IconChevronRight, IconSearch, IconX } from '@tabler/icons-react';
 import {
   type KeyboardEvent,
   type ReactNode,
+  useCallback,
   useEffect,
   useId,
   useMemo,
@@ -19,6 +20,7 @@ import { cx } from '../lib/cx';
 import { STILL_LOADING_NOTICE } from '../lib/issue/create-issue';
 import { useShortcutHint } from '../lib/shortcuts/hooks';
 import { useSyncStatus } from '../lib/sync/provider';
+import { Appear } from './appear';
 import { HighlightedText } from './highlighted-text';
 import { Icon } from './icon';
 import { IconButton } from './icon-button';
@@ -110,6 +112,23 @@ function Hint({ keycap, children }: { keycap: ReactNode; children: string }) {
 }
 
 /**
+ * Gives the viewport the height of its content in pixels, so that a CSS transition can carry it from one height to the
+ * next. Without a `ResizeObserver` the height stays the content's own.
+ */
+function useContentHeight() {
+  const viewport = useRef<HTMLDivElement>(null);
+  const content = useCallback((element: HTMLDivElement | null) => {
+    if (!element || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(() => {
+      if (viewport.current) viewport.current.style.height = `${element.offsetHeight}px`;
+    });
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
+  return { viewport, content };
+}
+
+/**
  * The command menu (F12, `command menu` in components.md, #193): 640 wide on the scrim, an input row with the step chip,
  * the list in groups and a footer with the keys (a bottom sheet with no footer on phones). Lists what screens registered (`useRegisterCommands`), filtered by
  * the query; a command that returns a step continues in the same menu.
@@ -151,6 +170,8 @@ export function CommandMenu({ registry, initialStep, open, onOpenChange }: Props
   useEffect(() => {
     if (activeOptionId) document.getElementById(activeOptionId)?.scrollIntoView?.({ block: 'nearest' });
   }, [activeOptionId]);
+
+  const { viewport, content } = useContentHeight();
 
   const enter = (next: readonly CommandStep[]) => {
     setSteps(next);
@@ -235,18 +256,22 @@ export function CommandMenu({ registry, initialStep, open, onOpenChange }: Props
           <Dialog.Title className="sr-only">Command menu</Dialog.Title>
           <div className="flex h-command-input shrink-0 items-center gap-3 border-border-default border-b px-4">
             <Icon as={IconSearch} className="shrink-0 text-text-tertiary" />
-            {step && canGoBack && (
-              <button
-                type="button"
-                // The name starts with the visible step title (axe `label-content-name-mismatch`, #477).
-                aria-label={`${step.title}, back`}
-                onClick={back}
-                className="flex h-6 shrink-0 items-center gap-1 rounded-xs bg-surface-overlay-hover pr-1 pl-2 text-small-medium text-text-secondary outline-none hover:bg-surface-overlay-pressed hover:text-text-primary active:bg-border-strong active:text-text-primary focus-visible:outline-2 focus-visible:outline-accent-focus focus-visible:outline-offset-2 focus-visible:outline-solid"
-              >
-                {step.title}
-                <Icon as={IconX} size={14} />
-              </button>
-            )}
+            <Appear>
+              {step && canGoBack && (
+                <div className="shrink-0 motion-item [--collapse-gap:--spacing(3)]">
+                  <button
+                    type="button"
+                    // The name starts with the visible step title (axe `label-content-name-mismatch`, #477).
+                    aria-label={`${step.title}, back`}
+                    onClick={back}
+                    className="flex h-6 items-center gap-1 whitespace-nowrap rounded-control bg-surface-overlay-hover pr-2 pl-3 text-small-medium text-text-secondary outline-none motion-state hover:bg-surface-overlay-pressed hover:text-text-primary active:bg-border-strong active:text-text-primary focus-visible:outline-2 focus-visible:outline-accent-focus focus-visible:outline-offset-2 focus-visible:outline-solid"
+                  >
+                    {step.title}
+                    <Icon as={IconX} size={14} />
+                  </button>
+                </div>
+              )}
+            </Appear>
             <input
               ref={input}
               role="combobox"
@@ -272,53 +297,68 @@ export function CommandMenu({ registry, initialStep, open, onOpenChange }: Props
             <IconButton icon={IconX} label="Close" onClick={() => onOpenChange(false)} className="md:hidden" />
           </div>
 
+          {/* The results' height follows them: the menu grows and shrinks as the query narrows, instead of jumping. */}
           <div
-            id={`${baseId}-list`}
-            role="listbox"
-            aria-label={step?.title ?? 'Commands'}
-            className="min-h-0 flex-1 overflow-y-auto p-2"
-            hidden={results.flat.length === 0}
+            ref={viewport}
+            className="min-h-0 shrink overflow-y-auto transition-[height] duration-(--lurt-duration-base) ease-(--lurt-ease-standard)"
           >
-            {results.groups.map((group) => (
-              // A group is a labelled run of options; `fieldset` would be a form control.
-              // biome-ignore lint/a11y/useSemanticElements: see above.
-              <div key={group.id} role="group" aria-labelledby={labelId(group.id)} className="flex flex-col">
+            <div ref={content}>
+              {/* Another step's list fades in over the one it replaces. */}
+              <div
+                key={step?.title ?? ''}
+                className="transition-opacity duration-(--lurt-duration-base) starting:opacity-0"
+              >
                 <div
-                  id={labelId(group.id)}
-                  className="flex h-7 shrink-0 items-center px-2 pt-2 pb-1 text-small-medium text-text-tertiary"
+                  id={`${baseId}-list`}
+                  role="listbox"
+                  aria-label={step?.title ?? 'Commands'}
+                  className="p-2"
+                  hidden={results.flat.length === 0}
                 >
-                  {group.label}
+                  {results.groups.map((group) => (
+                    // A group is a labelled run of options; `fieldset` would be a form control.
+                    // biome-ignore lint/a11y/useSemanticElements: see above.
+                    <div key={group.id} role="group" aria-labelledby={labelId(group.id)} className="flex flex-col">
+                      <div
+                        id={labelId(group.id)}
+                        className="flex h-7 shrink-0 items-center px-2 pt-2 pb-1 text-small-medium text-text-tertiary"
+                      >
+                        {group.label}
+                      </div>
+                      {group.commands.map((command) => (
+                        <Item
+                          key={command.id}
+                          command={command}
+                          id={optionId(command)}
+                          active={command === active}
+                          onActivate={() => setActiveId(command.id)}
+                          onRun={() => run(command)}
+                        />
+                      ))}
+                    </div>
+                  ))}
                 </div>
-                {group.commands.map((command) => (
-                  <Item
-                    key={command.id}
-                    command={command}
-                    id={optionId(command)}
-                    active={command === active}
-                    onActivate={() => setActiveId(command.id)}
-                    onRun={() => run(command)}
-                  />
-                ))}
+                {/* Polite live region, always mounted so the change is announced (accessibility.md). */}
+                <div
+                  role="status"
+                  aria-live="polite"
+                  className={cx(results.empty && 'flex h-command-item items-center px-4')}
+                >
+                  {results.empty && (
+                    <span className="text-body text-text-tertiary">
+                      {loading ? STILL_LOADING_NOTICE : 'No results'}
+                    </span>
+                  )}
+                  {/* How many there are for what was typed; the list itself shows it to the eye. */}
+                  {!results.empty && query.trim() !== '' && (
+                    <span className="sr-only">
+                      {results.flat.length} {results.flat.length === 1 ? 'result' : 'results'}
+                    </span>
+                  )}
+                </div>
               </div>
-            ))}
+            </div>
           </div>
-          {/* Polite live region, always mounted so the change is announced (accessibility.md). */}
-          <div
-            role="status"
-            aria-live="polite"
-            className={cx(results.empty && 'flex h-command-item items-center px-4')}
-          >
-            {results.empty && (
-              <span className="text-body text-text-tertiary">{loading ? STILL_LOADING_NOTICE : 'No results'}</span>
-            )}
-            {/* How many there are for what was typed; the list itself shows it to the eye. */}
-            {!results.empty && query.trim() !== '' && (
-              <span className="sr-only">
-                {results.flat.length} {results.flat.length === 1 ? 'result' : 'results'}
-              </span>
-            )}
-          </div>
-
           <div
             aria-hidden
             className="flex h-8.75 shrink-0 items-center gap-4 border-border-default border-t px-4 text-small text-text-tertiary max-md:hidden"

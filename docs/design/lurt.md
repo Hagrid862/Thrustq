@@ -13,6 +13,16 @@ The web app is drawn with the UI library [Lurt](https://www.npmjs.com/package/@l
 | Layers | `z-dropdown` 100, `z-sticky` 200, `z-modal` 400, `z-toast` 500. |
 | Page | Header card 56 high, content card, 8 px gaps and margins; the content card has 8 px padding. Rows 40 (44 for touch). |
 
+## Pages outside the shell
+
+Sign-in, the sign-in link, invitations, unsubscribe, the start page and the full-window notices (not found, app error, local copy).
+
+- The screen sits in one card (`AuthCard`): 424 wide, `rounded-xl`, `shadow-soft-4`, padding 32 (24 on phones). The footer line is inside it, under a divider.
+- Fields and buttons there are 48 high (`authFieldClass`, `Button size="large"`), buttons across the card.
+- Beside it from 1024 px, `auth/brand-panel`: a `surface/selected` card with no border, grid or glow, the fact about the step in an accent pill, and preview cards that look like board cards. A low window drops one preview card, a lower one the whole preview.
+- A notice with no brand panel is `StandalonePage`: the lockup top left and the same card in the middle.
+- A screen that goes through steps wraps them in `StepSwap` (the old one fades out, the new one in, the card eases to its height). A message under a button is `FormMessage`, which folds open and closed.
+
 ## Building a screen
 
 - Use the app's own parts in `apps/web/components/` (`Button`, `IconButton`, `TextInput`, `DropdownMenu`, `Picker`, `Popover`, `ConfirmDialog`, `SidebarItem`, …). They wrap Lurt and add shortcuts, tooltips and offline reasons.

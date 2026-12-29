@@ -581,6 +581,8 @@ On 2026-12-29, on the redesign's integration branch (`redesign/lurt`), `route` w
 
 The same day, the redesign of the writing surfaces raised `route` from 624 to 629 kB (644,096 B) and `total` from 1218 to 1232 kB (1,261,568 B). The issue page takes Lurt's `TagGroup` for reactions and its `CollapsiblePanel` for a resolved thread, and measures 628.1 kB in CI; all client JavaScript grew to 1230.4 kB. A local build on macOS measures about 2 and 4 kB less, so set these from CI.
 
+The redesign of the pages outside the shell raised `total` from 1232 to 1237 kB (1,266,688 B): all client JavaScript grew by about 5 kB, to 1231.6 kB in a local build (about 1235.4 kB expected in CI). Each of its routes takes its own copy of the step transition and the card. The issue page grew by 0.6 kB and stays under `route`.
+
 | Change | Effect |
 | --- | --- |
 | `@thrustq/shared` says it has no side effects (`sideEffects: false`), so the build drops the modules a page doesn't use. A module of it that does something on import must be listed there | about 4.5 kB off every first load; `total` grew by about 16 kB, as the chunks split differently |
@@ -594,7 +596,7 @@ Tried and left alone: `experimental.turbopackChunking`. The one setting that low
 | --- | --- | --- |
 | `shared` | 168.9 kB (2026-12-24) | 175 kB (179,200 B) |
 | `route` | 628.1 kB (2026-12-29, CI), `/[workspace]/issue/[issue]` | 629 kB (644,096 B) |
-| `total` | 1230.4 kB (2026-12-29, CI) | 1232 kB (1,261,568 B) |
+| `total` | 1231.6 kB (2026-12-29, local) | 1237 kB (1,266,688 B) |
 | `chunk` | 72.2 kB (2026-12-24) | 76 kB (77,824 B) |
 
 The routes that sit well under the limit (the sign-in screens load 220 to 261 kB) share it, so a growth on those screens is caught only when it is large. The route limit is one number on purpose; a per-route table can come when a route has a reason for its own limit.

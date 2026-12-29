@@ -1,9 +1,10 @@
 'use client';
 
+import { Presence } from '@lurtia/lurt';
 import { IconX } from '@tabler/icons-react';
 import { hasIssueNumber, type SyncRow } from '@thrustq/shared';
 import Link from 'next/link';
-import { useId, useRef } from 'react';
+import { useId, useMemo, useRef } from 'react';
 import { cx } from '../lib/cx';
 import { issueKey } from '../lib/issue/issue-key';
 import { relationGroups, relationRemovedText, relationSideWords } from '../lib/issue/relations';
@@ -11,7 +12,11 @@ import { useIssueMutation } from '../lib/issue/use-issue-mutation';
 import { routes } from '../lib/routes';
 import { type IssueRelationEntry, useIssueRelations, useRow } from '../lib/store';
 import { useSyncIdentity } from '../lib/sync/provider';
+import { useEverPresent } from '../lib/use-ever-present';
+import { Appear } from './appear';
+import { CountPill } from './count-pill';
 import { IconButton } from './icon-button';
+import { BlockHeader, blockRowClass, FoldList } from './issue-block';
 import { IssueStatusIcon } from './issue-status-icon';
 
 type Props = {
@@ -40,12 +45,23 @@ export function IssueRelations({ issue, workspace }: Props) {
   const { canEdit, mutate } = useIssueMutation();
   const headingId = useId();
   const section = useRef<HTMLElement>(null);
-  if (entries.length === 0) return null;
+  const groups = useMemo(
+    () =>
+      relationGroups.flatMap(({ side, title }) => {
+        const group = entries.filter((entry) => entry.side === side);
+        return group.length === 0 ? [] : [{ side, title, entries: group }];
+      }),
+    [entries],
+  );
+  const drawn = useEverPresent(groups, (group) => group.side);
   const projectOpen = project !== undefined && project.archived_at === null;
 
   const remove = (entry: IssueRelationEntry, key: string) => {
     // Focus moves first, while the row is still there: the next remove button, else the previous, else the issue menu.
-    const buttons = [...(section.current?.querySelectorAll<HTMLElement>('button[data-remove-relation]') ?? [])];
+    // A row that is folding away (`inert`) is not one to go to.
+    const buttons = [...(section.current?.querySelectorAll<HTMLElement>('button[data-remove-relation]') ?? [])].filter(
+      (button) => !button.closest('[inert]'),
+    );
     const index = buttons.findIndex((button) => button.dataset.removeRelation === entry.relation.id);
     const next =
       buttons[index + 1] ?? buttons[index - 1] ?? document.querySelector<HTMLElement>('button[data-issue-menu]');
@@ -55,31 +71,39 @@ export function IssueRelations({ issue, workspace }: Props) {
   };
 
   return (
-    <section ref={section} aria-labelledby={headingId} className="flex flex-col gap-2">
-      <h2 id={headingId} className="text-header-title text-text-primary">
-        Relations
-      </h2>
-      {relationGroups.map(({ side, title }) => {
-        const group = entries.filter((entry) => entry.side === side);
-        if (group.length === 0) return null;
-        return (
-          <div key={side} className="flex flex-col gap-0.5">
-            <h3 className="px-2 text-small text-text-tertiary">{title}</h3>
-            <ul className="m-0 flex list-none flex-col p-0">
-              {group.map((entry) => (
-                <RelationRow
-                  key={entry.relation.id}
-                  entry={entry}
-                  workspace={workspace}
-                  removable={canEdit && projectOpen && entry.project.archived_at === null}
-                  onRemove={remove}
-                />
+    <Appear>
+      {entries.length > 0 && (
+        <div className="motion-fold motion-fold-bleed">
+          {/* The space above is outside the region, so it folds with it and is not part of it. */}
+          <div className="pt-4">
+            <section ref={section} aria-labelledby={headingId} className="flex flex-col">
+              <BlockHeader id={headingId} title="Relations" count={<CountPill>{entries.length}</CountPill>} />
+              {drawn.map(({ key, item: group, present, added }) => (
+                <Presence key={key} present={present} appear={added}>
+                  <div className="motion-fold">
+                    <div>
+                      <h3 className="px-2 pt-1.5 pb-0.5 text-small text-text-tertiary">{group.title}</h3>
+                      <FoldList items={group.entries} keyOf={(entry) => entry.relation.id}>
+                        {(entry) => (
+                          <div className="pt-0.5">
+                            <RelationRow
+                              entry={entry}
+                              workspace={workspace}
+                              removable={canEdit && projectOpen && entry.project.archived_at === null}
+                              onRemove={remove}
+                            />
+                          </div>
+                        )}
+                      </FoldList>
+                    </div>
+                  </div>
+                </Presence>
               ))}
-            </ul>
+            </section>
           </div>
-        );
-      })}
-    </section>
+        </div>
+      )}
+    </Appear>
   );
 }
 
@@ -101,11 +125,12 @@ function RelationRow({
   const { issue, project, side } = entry;
   const key = issueKey(project.prefix, issue);
   return (
-    <li className="flex items-center gap-1 rounded-lg transition-colors duration-(--motion-hover-out) ease-(--motion-hover-easing) focus-within:bg-surface-hover hover:bg-surface-hover hover:duration-(--motion-hover-in)">
+    <div className="flex items-center gap-1 rounded-lg motion-state focus-within:bg-surface-hover hover:bg-surface-hover">
       <Link
         href={routes.issue(workspace, hasIssueNumber(issue) ? key : issue.id)}
         className={cx(
-          'flex h-menu-item min-w-0 flex-1 items-center gap-2 rounded-lg px-2 text-body max-md:h-11',
+          blockRowClass,
+          'min-w-0 flex-1',
           'outline-none -outline-offset-2 focus-visible:outline-2 focus-visible:outline-accent-focus',
         )}
       >
@@ -125,6 +150,6 @@ function RelationRow({
           onClick={() => onRemove(entry, key)}
         />
       )}
-    </li>
+    </div>
   );
 }

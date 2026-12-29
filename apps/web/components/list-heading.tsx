@@ -1,6 +1,6 @@
 import type { ReactNode, Ref } from 'react';
 import { cx } from '../lib/cx';
-import { GroupCount } from './issue-group-header';
+import { CountPill } from './count-pill';
 
 /**
  * A row of a simple list page (inbox, teams, members, archive, trash), drawn like a row of the issue list: 40 px (44 on
@@ -42,7 +42,7 @@ export function ListHeading({ title, count, heading = false, id, ref, children, 
       >
         {title}
       </Title>
-      {count !== undefined && <GroupCount count={count} />}
+      {count !== undefined && <CountPill>{count}</CountPill>}
       {children}
     </div>
   );

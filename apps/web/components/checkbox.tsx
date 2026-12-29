@@ -47,6 +47,15 @@ export function ChoiceFrame({
   );
 }
 
+/** The look of a checkbox, also for a box with no label of its own (a task of a Markdown list). */
+export const checkboxClass = cx(
+  'peer col-start-1 row-start-1 size-4 cursor-pointer appearance-none rounded-[0.3125rem] border-[1.5px] border-line-input bg-surface outline-hidden motion-state focus-visible:shadow-focus-accent',
+  'enabled:not-checked:group-hover/choice:bg-surface-hover',
+  'checked:border-accent checked:bg-accent enabled:checked:group-hover/choice:border-accent-hover enabled:checked:group-hover/choice:bg-accent-hover',
+  'aria-invalid:border-danger',
+  'disabled:cursor-not-allowed disabled:border-line disabled:bg-disabled-bg',
+);
+
 /**
  * A native checkbox with its label (accessibility.md: the filter options, settings). `Space`
  * toggles it, the whole label is the click target. The box is Lurt's, 16 px with a 1.5 px edge (3:1);
@@ -73,13 +82,7 @@ export function Checkbox({ label, description, className, id, 'aria-describedby'
             id={controlId}
             type="checkbox"
             aria-describedby={cx(description ? descriptionId : undefined, describedBy) || undefined}
-            className={cx(
-              'peer col-start-1 row-start-1 size-4 cursor-pointer appearance-none rounded-[0.3125rem] border-[1.5px] border-line-input bg-surface outline-hidden motion-state focus-visible:shadow-focus-accent',
-              'enabled:not-checked:group-hover/choice:bg-surface-hover',
-              'checked:border-accent checked:bg-accent enabled:checked:group-hover/choice:border-accent-hover enabled:checked:group-hover/choice:bg-accent-hover',
-              'aria-invalid:border-danger',
-              'disabled:cursor-not-allowed disabled:border-line disabled:bg-disabled-bg',
-            )}
+            className={checkboxClass}
             {...rest}
           />
           {/* The mark draws itself as the box is checked, as Lurt's does, and is taken back when it is cleared. */}

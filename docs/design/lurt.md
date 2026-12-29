@@ -7,8 +7,8 @@ The web app is drawn with the UI library [Lurt](https://www.npmjs.com/package/@l
 | Part | Now |
 | --- | --- |
 | Colors | Our names (`surface/panel`, `text/secondary`, …) take their values from Lurt's theme (`apps/web/tokens/lurt-colors.ts`, `apps/web/app/globals.css`). The accent is Lurt's blue, not teal. Status, priority, label and avatar colors are ours. |
-| Corners | Cards, menus, popovers and dialogs 24 px (`rounded-xl`); rows, group headers and items inside them 16 (`rounded-lg`), which is 24 less the 8 px around them; board cards 16; keycaps 6 (`rounded-xs`). Buttons, fields, chips and sidebar rows are pills (`rounded-control`). |
-| Shadows | The two shell cards `shadow-soft-4`; what floats (menus, popovers, panels, bars, toasts) `shadow-soft-5`; dialogs `shadow-elevation-6`. No borders on cards. |
+| Corners | Cards, menus, popovers and dialogs 24 px (`rounded-xl`); rows, group headers, board columns and items inside them 16 (`rounded-lg`), which is 24 less the 8 px around them; board cards 8 (`rounded-md`), which is 16 less the column's 8; keycaps 6 (`rounded-xs`). Buttons, fields, chips and sidebar rows are pills (`rounded-control`). |
+| Shadows | The two shell cards `shadow-soft-4`; board cards `shadow-soft-2`, `soft-4` under the pointer; what floats (menus, popovers, panels, bars, toasts) `shadow-soft-5`; dialogs `shadow-elevation-6`. No borders on cards. |
 | Spacing | Tailwind's scale: 1 is 4 px (`p-2` is 8 px). It was 1 px per step. |
 | Layers | `z-dropdown` 100, `z-sticky` 200, `z-modal` 400, `z-toast` 500. |
 | Page | Header card 56 high, content card, 8 px gaps and margins; the content card has 8 px padding. Rows 40 (44 for touch). |
@@ -35,6 +35,16 @@ The web app is drawn with the UI library [Lurt](https://www.npmjs.com/package/@l
 
 - Disabled menu items and picker options can be reached with the arrows and say why they are disabled.
 - A picker opens on its current value, and `Tab` stays inside it until it closes.
+
+## Lists and the board
+
+| Part | Now |
+| --- | --- |
+| Group header | 32 px (44 on phones), filled, with the count in a pill and "+" inside its right end. Groups stand 4 px apart. |
+| Opening and closing a group | The rows slide out from under the header and back (`lib/list/use-group-fold`). Rows are flat siblings for the windowing, so `motion-fold` can't do it. |
+| Board | Columns 300 wide and 8 apart, filled with `surface/column`, their header inside. Cards have 16 px of padding, a 24 px avatar, a title in medium and no border. A card that is held keeps its hover fill. Hiding a column with the pointer leaves the board where it is; from the keyboard the focus goes to its "show" button. |
+| Filter chips, board columns | Each comes and goes on its own (`motion-item`), with `lib/use-ever-present` keeping what left until it has gone. "+ Filter" is a chip with no fill until it is hovered, not a dashed one. |
+| Bulk bar | A floating pill: the count, the actions with their icons, "Clear selection". Under 640 px wide it has no icons, and scrolls if it still doesn't fit. |
 
 ## Kept as it was
 

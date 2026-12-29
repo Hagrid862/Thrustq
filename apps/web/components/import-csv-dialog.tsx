@@ -26,6 +26,7 @@ import { Query, selectLabels, selectProjectViewers, selectWorkspaceRole, useStor
 import { useConnectionGuard, useSyncEngine, useSyncIdentity } from '../lib/sync/provider';
 import { claimRollbackNotices } from '../lib/sync/rollbacks';
 import { toast } from '../lib/toast';
+import { Appear } from './appear';
 import { Button } from './button';
 import { Field, useFieldControl } from './field';
 import { modalSurface, scrimClass } from './overlay';
@@ -243,85 +244,108 @@ function ImportForm({ project, onClose }: { project: ImportCsvDialogProps['proje
         void run();
       }}
     >
-      <Field label="CSV file" error={problem}>
-        <FileInput onChange={(event) => void choose(event)} />
-      </Field>
-      {file && mapping && (
-        <>
-          <fieldset className="flex flex-col gap-2">
-            <legend className="mb-2 text-small-medium text-text-secondary">Columns</legend>
-            {IMPORT_FIELDS.map(({ field, label }) => (
-              <Field key={field} label={label}>
-                <Select value={mapping[field] ?? ''} onChange={(event) => setColumn(field, event.target.value)}>
-                  <option value="">Not in the file</option>
-                  {file.headers.map((header, index) => (
-                    // Two columns can have one name, and the place is the column.
-                    // biome-ignore lint/suspicious/noArrayIndexKey: the headers never reorder.
-                    <option key={index} value={index}>
-                      {header || `Column ${index + 1}`}
-                    </option>
-                  ))}
-                </Select>
-              </Field>
-            ))}
-          </fieldset>
-          {values.length > 0 && (
-            <fieldset className="flex flex-col gap-2">
-              <legend className="mb-2 text-small-medium text-text-secondary">Statuses</legend>
-              {values.map((value) => (
-                <Field key={value} label={value}>
-                  <Select
-                    value={statusOf(value, choices)}
-                    onChange={(event) => {
-                      const status = issueStatusSchema.parse(event.target.value);
-                      setChoices((now) => ({ ...now, [value]: status }));
-                    }}
-                  >
-                    {issueStatusSchema.options.map((status) => (
-                      <option key={status} value={status}>
-                        {statusNames[status]}
-                      </option>
+      {/* One box: what the file brings folds in under the field, with its space, and nothing jumps first. */}
+      <div>
+        <Field label="CSV file" error={problem}>
+          <FileInput onChange={(event) => void choose(event)} />
+        </Field>
+        <Appear>
+          {file && mapping && (
+            <div className="motion-fold motion-fold-bleed">
+              <div>
+                <div className="flex flex-col pt-4">
+                  <fieldset className="flex flex-col gap-2">
+                    <legend className="mb-2 text-small-medium text-text-secondary">Columns</legend>
+                    {IMPORT_FIELDS.map(({ field, label }) => (
+                      <Field key={field} label={label}>
+                        <Select value={mapping[field] ?? ''} onChange={(event) => setColumn(field, event.target.value)}>
+                          <option value="">Not in the file</option>
+                          {file.headers.map((header, index) => (
+                            // Two columns can have one name, and the place is the column.
+                            // biome-ignore lint/suspicious/noArrayIndexKey: the headers never reorder.
+                            <option key={index} value={index}>
+                              {header || `Column ${index + 1}`}
+                            </option>
+                          ))}
+                        </Select>
+                      </Field>
                     ))}
-                  </Select>
-                </Field>
-              ))}
-            </fieldset>
+                  </fieldset>
+                  <Appear>
+                    {values.length > 0 && (
+                      <div className="motion-fold motion-fold-bleed">
+                        <div>
+                          <div className="pt-4">
+                            <fieldset className="flex flex-col gap-2">
+                              <legend className="mb-2 text-small-medium text-text-secondary">Statuses</legend>
+                              {values.map((value) => (
+                                <Field key={value} label={value}>
+                                  <Select
+                                    value={statusOf(value, choices)}
+                                    onChange={(event) => {
+                                      const status = issueStatusSchema.parse(event.target.value);
+                                      setChoices((now) => ({ ...now, [value]: status }));
+                                    }}
+                                  >
+                                    {issueStatusSchema.options.map((status) => (
+                                      <option key={status} value={status}>
+                                        {statusNames[status]}
+                                      </option>
+                                    ))}
+                                  </Select>
+                                </Field>
+                              ))}
+                            </fieldset>
+                          </div>
+                        </div>
+                      </div>
+                    )}
+                  </Appear>
+                  {plan && (
+                    <div className="pt-4">
+                      <div role="status" className="flex flex-col gap-1 text-small text-text-secondary">
+                        <p>
+                          {count(plan.issues.length, 'issue')}
+                          {plan.newLabels.length > 0 && ` and ${count(plan.newLabels.length, 'new label')}`} will be
+                          made.
+                        </p>
+                        {(commentTotal(plan) > 0 || plan.relations.length > 0) && (
+                          <p>
+                            With {count(commentTotal(plan), 'comment')} and {count(plan.relations.length, 'relation')}.
+                          </p>
+                        )}
+                        {plan.duplicates > 0 && (
+                          <>
+                            <p>
+                              {plan.duplicates === 1 ? '1 row is' : `${plan.duplicates} rows are`} in this project
+                              already
+                              {includeDuplicates ? '.' : ' and skipped.'}
+                            </p>
+                            <label className="flex items-center gap-2">
+                              <input
+                                type="checkbox"
+                                checked={includeDuplicates}
+                                onChange={(event) => setIncludeDuplicates(event.target.checked)}
+                              />
+                              Import them again
+                            </label>
+                          </>
+                        )}
+                        {needsConnection && (
+                          <p>New labels need a connection. Go online, or leave the Labels column out.</p>
+                        )}
+                        {leftLines(plan).map((line) => (
+                          <p key={line}>{line}</p>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
           )}
-        </>
-      )}
-      {plan && (
-        <div role="status" className="flex flex-col gap-1 text-small text-text-secondary">
-          <p>
-            {count(plan.issues.length, 'issue')}
-            {plan.newLabels.length > 0 && ` and ${count(plan.newLabels.length, 'new label')}`} will be made.
-          </p>
-          {(commentTotal(plan) > 0 || plan.relations.length > 0) && (
-            <p>
-              With {count(commentTotal(plan), 'comment')} and {count(plan.relations.length, 'relation')}.
-            </p>
-          )}
-          {plan.duplicates > 0 && (
-            <>
-              <p>
-                {plan.duplicates === 1 ? '1 row is' : `${plan.duplicates} rows are`} in this project already
-                {includeDuplicates ? '.' : ' and skipped.'}
-              </p>
-              <label className="flex items-center gap-2">
-                <input
-                  type="checkbox"
-                  checked={includeDuplicates}
-                  onChange={(event) => setIncludeDuplicates(event.target.checked)}
-                />
-                Import them again
-              </label>
-            </>
-          )}
-          {needsConnection && <p>New labels need a connection. Go online, or leave the Labels column out.</p>}
-          {leftLines(plan).map((line) => (
-            <p key={line}>{line}</p>
-          ))}
-        </div>
-      )}
+        </Appear>
+      </div>
       <div className="flex justify-end gap-2">
         <Button variant="secondary" onClick={onClose}>
           Cancel

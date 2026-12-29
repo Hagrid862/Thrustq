@@ -136,6 +136,16 @@ function startOnChecked(popup: HTMLElement | null) {
 }
 
 /**
+ * Another picker took the focus while this one was leaving (its chip was clicked, or its shortcut pressed, within the
+ * exit). Giving the focus back to this one's button now would pull it out of that picker, and `Esc` would then go to
+ * the dialog behind.
+ */
+function focusMovedOn(popup: HTMLElement | null) {
+  const holder = document.activeElement?.closest('[data-picker]');
+  return Boolean(holder) && holder !== popup;
+}
+
+/**
  * `picker` (components.md, accessibility.md "Pickers"): Lurt's searchable list on a popover. Typing narrows the list,
  * whose rows fold away and back, and makes the first match active; `↑` / `↓` move, `Enter` picks, `Esc` closes and
  * returns focus to the trigger, `Tab` stays inside. On a phone it is a sheet from the bottom edge.
@@ -168,6 +178,9 @@ export function Picker(props: PickerProps) {
   );
 
   const shared = {
+    // One width for every picker, that of the calendar: the longest rows ("End of this week · Jan 1, 2027") and the due
+    // date's placeholder stay on one line. The phone sheet is full width either way.
+    className: 'w-78',
     label,
     options,
     // What `search` found is already the answer to the query.
@@ -194,7 +207,7 @@ export function Picker(props: PickerProps) {
       return openType === 'touch' ? popupRef.current : true;
     },
     // Back on the button that opened it, also when a key opened it from somewhere else on the page.
-    finalFocus: () => returnFocusTo?.() ?? triggerRef.current ?? true,
+    finalFocus: () => (focusMovedOn(popupRef.current) ? false : (returnFocusTo?.() ?? triggerRef.current ?? true)),
   };
 
   return props.multiple ? (

@@ -22,6 +22,26 @@ export const overlaySurface = `rounded-xl ${levelThree}`;
 export const modalSurface =
   'bg-surface-overlay text-text-primary shadow-elevation-6 outline-hidden motion-dialog starting:transform-[translateY(8px)_scale(0.96)] starting:opacity-0 forced-colors:outline-1 forced-colors:outline-[CanvasText] forced-colors:outline-solid';
 
+/**
+ * A dialog on a phone (#447): a sheet from the bottom edge, 8 px from the sides and the keyboard (`interactiveWidget` in
+ * the layout resizes the page), sliding up instead of scaling; with reduced motion it only fades. Add it after the
+ * dialog's own place and width.
+ */
+export const phoneSheet = cx(
+  'max-md:inset-x-2 max-md:top-auto max-md:bottom-2 max-md:max-h-[calc(100dvh-16px)] max-md:w-auto max-md:max-w-none max-md:translate-x-0 max-md:translate-y-0',
+  'motion-safe:max-md:transition-[translate,transform,opacity] motion-safe:max-md:data-ending-style:transform-none motion-safe:max-md:data-ending-style:translate-y-full motion-safe:max-md:data-starting-style:transform-none motion-safe:max-md:data-starting-style:translate-y-full motion-safe:max-md:starting:transform-none motion-safe:max-md:starting:translate-y-full',
+);
+
+/**
+ * A form dialog: in the middle, 400 wide with 24 px padding, scrolling when the window is lower than it; a sheet on a
+ * phone. A wider form says its own width.
+ */
+export const formDialog = cx(
+  modalSurface,
+  'fixed top-1/2 left-1/2 z-modal w-100 max-w-[calc(100vw-var(--space-16))] max-h-[calc(100dvh-var(--space-32))] -translate-1/2 overflow-y-auto rounded-xl p-6 wrap-anywhere',
+  phoneSheet,
+);
+
 /** The page behind a dialog, a drawer or the command menu, dimmed. Decorative (Base UI renders it `role="presentation"`). */
 export const scrimClass = 'fixed inset-0 z-modal bg-overlay-scrim motion-backdrop starting:opacity-0';
 

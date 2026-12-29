@@ -10,16 +10,16 @@ import {
   type SyncRow,
 } from '@thrustq/shared';
 import { type FormEvent, type RefObject, useRef, useState } from 'react';
-import { cx } from '../lib/cx';
 import { sendLabelChange } from '../lib/labels/actions';
 import { uuid7 } from '../lib/local-db/uuid7';
 import { useConnectionGuard, useSyncEngine } from '../lib/sync/provider';
 import { useNeedsConnectionText } from '../lib/sync/use-needs-connection-text';
+import { Fold } from './appear';
 import { Button } from './button';
 import { Field } from './field';
 import { LabelDot } from './label-chip';
 import { nextLabelColor } from './labels-picker';
-import { modalSurface, scrimClass } from './overlay';
+import { formDialog, scrimClass } from './overlay';
 import { Picker } from './picker';
 import { TextInput } from './text-input';
 
@@ -45,15 +45,7 @@ function LabelDialog({ onClose, returnFocus, title, children }: DialogProps) {
     <Dialog.Root open onOpenChange={(open) => !open && onClose()} disablePointerDismissal>
       <Dialog.Portal>
         <Dialog.Backdrop className={scrimClass} />
-        <Dialog.Popup
-          aria-modal="true"
-          finalFocus={returnFocus}
-          className={cx(
-            modalSurface,
-            'fixed top-1/2 left-1/2 z-modal w-100 max-w-[calc(100vw-var(--space-16))] -translate-1/2 rounded-xl p-6',
-            'max-h-[calc(100dvh-var(--space-16))] overflow-y-auto wrap-anywhere',
-          )}
-        >
+        <Dialog.Popup aria-modal="true" finalFocus={returnFocus} className={formDialog}>
           <Dialog.Title className="text-section text-text-primary">{title}</Dialog.Title>
           {children}
         </Dialog.Popup>
@@ -218,11 +210,13 @@ export function LabelFormDialog({
             />
           )}
         </div>
-        {error && (
-          <p role="alert" className="text-small text-danger-text">
-            {error}
-          </p>
-        )}
+        <Fold outer="-mt-4" className="pt-4">
+          {error && (
+            <p role="alert" className="text-small text-danger-text">
+              {error}
+            </p>
+          )}
+        </Fold>
         <Actions
           verb={existing ? 'Save' : `Create ${noun}`}
           pending={pending}
@@ -302,11 +296,13 @@ export function MergeLabelDialog({
             </Button>
           }
         />
-        {error && (
-          <p role="alert" className="text-small text-danger-text">
-            {error}
-          </p>
-        )}
+        <Fold outer="-mt-4" className="pt-4">
+          {error && (
+            <p role="alert" className="text-small text-danger-text">
+              {error}
+            </p>
+          )}
+        </Fold>
         <Actions verb="Merge" pending={pending} note={online ? undefined : needsConnection} onCancel={onClose} />
       </form>
     </LabelDialog>

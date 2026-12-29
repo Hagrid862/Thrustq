@@ -1,12 +1,15 @@
 'use client';
 
 import { WEBHOOK_EDITOR_NOT_OWNER_REASON, type Webhook } from '@thrustq/shared';
-import { useEffect, useRef, useState } from 'react';
+import { type RefObject, useEffect, useRef, useState } from 'react';
+import { cx } from '../lib/cx';
+import { useListMotion } from '../lib/list/use-list-motion';
 import { useStoreStatus, useTeams, useUser, useWorkspaceRole } from '../lib/store';
 import { personLabel } from '../lib/store/query';
 import { useSyncIdentity, useSyncStatus } from '../lib/sync/provider';
 import { toast } from '../lib/toast';
 import { useFocusAfterRemoval } from '../lib/use-focus-after-removal';
+import { useKeptDialog } from '../lib/use-kept-dialog';
 import {
   deleteWebhook,
   eventsText,
@@ -17,8 +20,10 @@ import {
   troubleText,
   updateWebhook,
 } from '../lib/webhook/webhooks';
+import { Appear, Fold } from './appear';
 import { Button } from './button';
 import { ConfirmDialog } from './confirm-dialog';
+import { arrival, SettingsColumn, settingsTile } from './settings-section';
 import { ShellContent } from './shell-content';
 import { ShellHeader } from './shell-header';
 import { ShellNotFound } from './shell-not-found';
@@ -113,8 +118,8 @@ function Webhooks({ userId }: { userId: string }) {
         }
       />
       <ShellContent>
-        <div className="flex max-w-190 flex-col gap-4 p-6 pt-4">
-          <p className="m-0 max-w-140 text-reading text-text-secondary">
+        <SettingsColumn>
+          <p className="m-0 max-w-144 px-4 py-2 text-small text-text-secondary">
             A webhook sends a signed request to an address of yours, or a message to a Slack, Discord or Teams channel,
             when something happens in the workspace, or in one team. It sees what the owner who made it sees.
           </p>
@@ -128,7 +133,7 @@ function Webhooks({ userId }: { userId: string }) {
             onEdit={(webhook, event) => open({ kind: 'edit', webhook }, event)}
             onRotate={(webhook, event) => open({ kind: 'rotate', webhook }, event)}
           />
-        </div>
+        </SettingsColumn>
       </ShellContent>
       <WebhookDialog state={dialog} onClose={() => setDialog(null)} onChanged={changed} returnFocus={opener} />
     </>
@@ -142,6 +147,12 @@ const rotateToo = (webhook: Webhook, who: string) =>
     : '. It is not shown in full: if you are not sure of it, enter it again under Edit first';
 
 type ClickFrom = { currentTarget: HTMLElement };
+
+/** The webhook whose deleting is being confirmed. */
+type Deleting = { id: string; url: string; returnFocus: RefObject<HTMLElement | null> };
+
+/** What stands where the list would: loading, failed or empty. */
+const listNote = 'm-0 rounded-lg bg-surface-group-header p-4 forced-colors:border';
 
 function WebhookList({
   state,
@@ -162,11 +173,27 @@ function WebhookList({
   onEdit: (webhook: Webhook, event: ClickFrom) => void;
   onRotate: (webhook: Webhook, event: ClickFrom) => void;
 }) {
-  const rows = useFocusAfterRemoval(state.status === 'ready' ? state.webhooks.map((webhook) => webhook.id) : null);
-  if (state.status === 'loading') return <p className="m-0 py-2 text-small text-text-tertiary">Loading…</p>;
+  const ids = state.status === 'ready' ? state.webhooks.map((webhook) => webhook.id) : null;
+  const rows = useFocusAfterRemoval(ids);
+  const box = useRef<HTMLDivElement>(null);
+  useListMotion(box, ids);
+  const [deleting, setDeleting] = useState<Deleting | null>(null);
+  const dialog = useKeptDialog(deleting);
+
+  const remove = async ({ id }: Deleting) => {
+    const answer = await deleteWebhook(id);
+    if (!answer.ok) {
+      toast(troubleText(answer.trouble, 'delete the webhook'));
+      throw new Error('delete failed');
+    }
+    toast('Webhook deleted');
+    onRemoved(id);
+  };
+
+  if (state.status === 'loading') return <p className={cx(listNote, 'text-small text-text-tertiary')}>Loading…</p>;
   if (state.status === 'failed') {
     return (
-      <p className="m-0 py-2 text-small text-text-secondary">
+      <p className={cx(arrival, listNote, 'text-small text-text-secondary')}>
         Couldn’t load the webhooks.{' '}
         <Button variant="text" size="small" onClick={onRetry}>
           Try again
@@ -174,53 +201,83 @@ function WebhookList({
       </p>
     );
   }
-  if (state.webhooks.length === 0) {
-    return (
-      <div className="flex flex-col items-start gap-3 py-2">
-        <p className="m-0 max-w-120 text-reading text-text-secondary">
-          No webhooks yet. Create one to have Thrustq call your server when an issue or a comment changes.
-        </p>
-        <div className="flex items-center gap-3">
-          <Button type="button" onClick={onCreate}>
-            Create webhook
-          </Button>
-          <a
-            href={GUIDE_URL}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="rounded-xs text-small text-accent-text underline outline-offset-2 focus-visible:outline-2 focus-visible:outline-accent-focus focus-visible:outline-solid"
-          >
-            How webhooks work
-          </a>
-        </div>
-      </div>
-    );
-  }
+  const target = dialog.target;
   return (
-    <ul aria-label="Webhooks" onFocus={rows.onFocus} className="m-0 flex list-none flex-col p-0">
-      {state.webhooks.map((webhook) => (
-        <WebhookItem
-          key={webhook.id}
-          webhook={webhook}
-          userId={userId}
-          onChanged={onChanged}
-          // What "Try again" does: the list is read anew.
-          onStale={onRetry}
-          onRemoved={() => onRemoved(webhook.id)}
-          onEdit={(event) => onEdit(webhook, event)}
-          onRotate={(event) => onRotate(webhook, event)}
-        />
-      ))}
-    </ul>
+    <>
+      {/* The box stays when the last webhook goes, so it can fade out. */}
+      <div ref={box} className="relative">
+        {state.webhooks.length === 0 ? (
+          <div className={cx(arrival, listNote, 'flex flex-col items-start gap-3')}>
+            <p className="m-0 max-w-120 text-reading text-text-secondary">
+              No webhooks yet. Create one to have Thrustq call your server when an issue or a comment changes.
+            </p>
+            <div className="flex items-center gap-3">
+              <Button type="button" onClick={onCreate}>
+                Create webhook
+              </Button>
+              <a
+                href={GUIDE_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="rounded-xs text-small text-accent-text underline outline-offset-2 focus-visible:outline-2 focus-visible:outline-accent-focus focus-visible:outline-solid"
+              >
+                How webhooks work
+              </a>
+            </div>
+          </div>
+        ) : (
+          <ul
+            aria-label="Webhooks"
+            onFocus={rows.onFocus}
+            className={cx(arrival, 'm-0 flex list-none flex-col gap-2 p-0')}
+          >
+            {state.webhooks.map((webhook) => (
+              <WebhookItem
+                key={webhook.id}
+                webhook={webhook}
+                userId={userId}
+                onChanged={onChanged}
+                // What "Try again" does: the list is read anew.
+                onStale={onRetry}
+                onDelete={(returnFocus) => setDeleting({ id: webhook.id, url: webhook.url, returnFocus })}
+                onEdit={(event) => onEdit(webhook, event)}
+                onRotate={(event) => onRotate(webhook, event)}
+              />
+            ))}
+          </ul>
+        )}
+      </div>
+      <ConfirmDialog
+        open={dialog.open}
+        onOpenChange={(open) => {
+          if (!open) setDeleting(null);
+        }}
+        tone="danger"
+        title={`Delete ${target?.url}?`}
+        confirmLabel="Delete webhook"
+        returnFocus={target?.returnFocus}
+        onConfirm={() => (target ? remove(target) : undefined)}
+      >
+        Nothing more is sent to it, and its delivery log is deleted. This can’t be undone.
+      </ConfirmDialog>
+    </>
   );
 }
+
+/** What the row asks before it does it: the words as they were when asked, so they stand still while it closes. */
+type Asking = {
+  kind: 'adopt' | 'takeOver';
+  url: string;
+  body: string;
+  returnFocus: RefObject<HTMLElement | null>;
+};
 
 function WebhookItem({
   webhook,
   userId,
   onChanged,
   onStale,
-  onRemoved,
+  onDelete,
   onEdit,
   onRotate,
 }: {
@@ -228,7 +285,7 @@ function WebhookItem({
   userId: string;
   onChanged: (webhook: Webhook) => void;
   onStale: () => void;
-  onRemoved: () => void;
+  onDelete: (returnFocus: RefObject<HTMLElement | null>) => void;
   onEdit: (event: ClickFrom) => void;
   onRotate: (event: ClickFrom) => void;
 }) {
@@ -240,6 +297,11 @@ function WebhookItem({
   const [expanded, setExpanded] = useState(false);
   const [refresh, setRefresh] = useState(0);
   const [busy, setBusy] = useState(false);
+  const [asking, setAsking] = useState<Asking | null>(null);
+  const question = useKeptDialog(asking);
+  const turnOnButton = useRef<HTMLButtonElement>(null);
+  const takeOverButton = useRef<HTMLButtonElement>(null);
+  const deleteButton = useRef<HTMLButtonElement>(null);
   const log = `webhook-log-${webhook.id}`;
   const mine = webhook.createdById === userId;
   // Turning on a webhook that lost its creator makes this owner its creator (#527), so it asks first. So does one whose
@@ -300,8 +362,8 @@ function WebhookItem({
       await setEnabled(!webhook.enabled);
     });
 
-  const adopt = async () => {
-    if (!(await setEnabled(true, webhook.url))) throw new Error('turn on failed');
+  const adopt = async (url: string) => {
+    if (!(await setEnabled(true, url))) throw new Error('turn on failed');
   };
 
   const takeOver = async () => {
@@ -314,24 +376,29 @@ function WebhookItem({
     onChanged(answer.value);
   };
 
-  const remove = async () => {
-    const answer = await deleteWebhook(webhook.id);
-    if (!answer.ok) {
-      toast(troubleText(answer.trouble, 'delete the webhook'));
-      throw new Error('delete failed');
-    }
-    toast('Webhook deleted');
-    onRemoved();
-  };
+  const askAdopt = () =>
+    setAsking({
+      kind: 'adopt',
+      url: webhook.url,
+      returnFocus: turnOnButton,
+      body: editorLost
+        ? `A former owner set its address or secret, and you answer for them from now on. Check that you trust the address${rotateToo(webhook, 'they')}.`
+        : `Its maker is no longer an owner, so you become its maker: it sends what you can see (an owner sees every project${webhook.format === 'json' || webhook.includePrivate ? '' : ', private ones left out'}) to this address. Check that you trust the address${rotateToo(webhook, 'the maker')}.`,
+    });
+  const askTakeOver = () =>
+    setAsking({
+      kind: 'takeOver',
+      url: webhook.url,
+      returnFocus: takeOverButton,
+      body: 'It will act with your visibility from now on (an owner sees every project). It keeps its address, events and secret, and stays as it is: turn it on yourself if it is off.',
+    });
 
   const inert = busy || undefined;
+  const asked = question.target;
   return (
-    <li
-      data-row={webhook.id}
-      className="flex flex-col gap-2 border-border-default border-b py-3 first:pt-0 last:border-b-0"
-    >
-      <div className="flex min-w-0 flex-col gap-0.5">
-        <h2 className="m-0 truncate text-body-medium text-text-primary" title={webhook.url}>
+    <li data-row={webhook.id} data-motion-key={webhook.id} className={cx(settingsTile, 'gap-2')}>
+      <div className="flex min-w-0 flex-col gap-0.5 px-2 pt-1">
+        <h2 className="m-0 truncate text-body-medium font-semibold text-text-primary" title={webhook.url}>
           {webhook.url}
         </h2>
         <p className="m-0 text-small text-text-secondary">
@@ -346,9 +413,11 @@ function WebhookItem({
           {' · '}
           {mine ? 'Made by you' : `Made by ${maker ? personLabel(maker) : 'someone who left'}`}
         </p>
-        {webhook.disabledReason && <p className="m-0 text-small text-danger-text">{webhook.disabledReason}</p>}
+        <Fold>
+          {webhook.disabledReason ? <p className="m-0 text-small text-danger-text">{webhook.disabledReason}</p> : null}
+        </Fold>
       </div>
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2 px-2 pb-1">
         <Button
           type="button"
           variant="secondary"
@@ -380,20 +449,17 @@ function WebhookItem({
           Edit
         </Button>
         {adopts ? (
-          <ConfirmDialog
-            title={`Turn on ${webhook.url}?`}
-            confirmLabel="Turn on"
-            onConfirm={adopt}
-            trigger={
-              <Button variant="text" size="small" aria-label={`Turn on ${webhook.url}`}>
-                Turn on
-              </Button>
-            }
+          <Button
+            ref={turnOnButton}
+            type="button"
+            variant="text"
+            size="small"
+            aria-haspopup="dialog"
+            aria-label={`Turn on ${webhook.url}`}
+            onClick={askAdopt}
           >
-            {editorLost
-              ? `A former owner set its address or secret, and you answer for them from now on. Check that you trust the address${rotateToo(webhook, 'they')}.`
-              : `Its maker is no longer an owner, so you become its maker: it sends what you can see (an owner sees every project${webhook.format === 'json' || webhook.includePrivate ? '' : ', private ones left out'}) to this address. Check that you trust the address${rotateToo(webhook, 'the maker')}.`}
-          </ConfirmDialog>
+            Turn on
+          </Button>
         ) : (
           <Button
             type="button"
@@ -417,40 +483,54 @@ function WebhookItem({
             Rotate secret
           </Button>
         )}
-        {!mine && (
-          <ConfirmDialog
-            title={`Take over ${webhook.url}?`}
-            confirmLabel="Take over"
-            onConfirm={takeOver}
-            trigger={
-              <Button variant="text" size="small" aria-label={`Take over ${webhook.url}`}>
+        <Appear>
+          {!mine && (
+            <span className="motion-fade">
+              <Button
+                ref={takeOverButton}
+                type="button"
+                variant="text"
+                size="small"
+                aria-haspopup="dialog"
+                aria-label={`Take over ${webhook.url}`}
+                onClick={askTakeOver}
+              >
                 Take over
               </Button>
-            }
-          >
-            It will act with your visibility from now on (an owner sees every project). It keeps its address, events and
-            secret, and stays as it is: turn it on yourself if it is off.
-          </ConfirmDialog>
-        )}
-        <ConfirmDialog
-          tone="danger"
-          title={`Delete ${webhook.url}?`}
-          confirmLabel="Delete webhook"
-          onConfirm={remove}
-          trigger={
-            <Button variant="danger-text" size="small" aria-label={`Delete ${webhook.url}`}>
-              Delete
-            </Button>
-          }
+            </span>
+          )}
+        </Appear>
+        <Button
+          ref={deleteButton}
+          type="button"
+          variant="danger-text"
+          size="small"
+          aria-haspopup="dialog"
+          aria-label={`Delete ${webhook.url}`}
+          onClick={() => onDelete(deleteButton)}
         >
-          Nothing more is sent to it, and its delivery log is deleted. This can’t be undone.
-        </ConfirmDialog>
+          Delete
+        </Button>
       </div>
-      {expanded && (
-        <section id={log} aria-label={`Deliveries of ${webhook.url}`}>
-          <WebhookDeliveries webhookId={webhook.id} url={webhook.url} refresh={refresh} />
-        </section>
-      )}
+      <Fold outer="-mt-2" className="px-2 pt-2 pb-1">
+        {expanded ? (
+          <section id={log} aria-label={`Deliveries of ${webhook.url}`}>
+            <WebhookDeliveries webhookId={webhook.id} url={webhook.url} refresh={refresh} />
+          </section>
+        ) : null}
+      </Fold>
+      <ConfirmDialog
+        open={question.open}
+        onOpenChange={(open) => {
+          if (!open) setAsking(null);
+        }}
+        title={asked?.kind === 'adopt' ? `Turn on ${asked.url}?` : `Take over ${asked?.url}?`}
+        confirmLabel={asked?.kind === 'adopt' ? 'Turn on' : 'Take over'}
+        returnFocus={asked?.returnFocus}
+        onConfirm={asked?.kind === 'adopt' ? () => adopt(asked.url) : takeOver}
+      >
+        {asked?.body}
+      </ConfirmDialog>
     </li>
   );
 }

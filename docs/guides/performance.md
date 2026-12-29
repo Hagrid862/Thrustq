@@ -589,7 +589,9 @@ The simple list pages ([#847](https://github.com/Hagrid862/Thrustq/pull/847)) ra
 
 The pages built on issue lists ([#846](https://github.com/Hagrid862/Thrustq/pull/846)) raised `total` to 1298 kB (1,329,152 B): the project overview's tile and rows, and what opens and folds on those pages, add about 1.7 kB.
 
-The documents ([#843](https://github.com/Hagrid862/Thrustq/pull/843)) raised `total` from 1298 to 1302 kB (1,333,248 B): dialogs that close with motion, and rows that come and go. In CI they took it from 1283.4 to 1287.1 kB before #846 and #847 were merged in. `route` was left as it was.
+The redesign of the settings pages ([#849](https://github.com/Hagrid862/Thrustq/pull/849)) raised `total` to 1307 kB (1,338,368 B): their rows that come, go and fold, and the dialogs that stay until they have closed, add about 9 kB across the settings routes. `route` did not need to move.
+
+The documents ([#843](https://github.com/Hagrid862/Thrustq/pull/843)) raised `total` from 1307 to 1311 kB (1,342,464 B): dialogs that close with motion, and rows that come and go. In CI they took it from 1283.4 to 1287.1 kB before #846, #847 and #849 were merged in. `route` was left as it was.
 
 | Change | Effect |
 | --- | --- |
@@ -604,7 +606,7 @@ Tried and left alone: `experimental.turbopackChunking`. The one setting that low
 | --- | --- | --- |
 | `shared` | 168.9 kB (2026-12-24) | 175 kB (179,200 B) |
 | `route` | about 635 kB (2026-12-29, 633.2 kB in a local build), `/[workspace]/issue/[issue]` | 636 kB (651,264 B) |
-| `total` | about 1301.1 kB in CI (2026-12-29, 1297.1 kB in a local build) | 1302 kB (1,333,248 B) |
+| `total` | about 1310 kB in CI (2026-12-29, 1305.8 kB in a local build) | 1311 kB (1,342,464 B) |
 | `chunk` | 72.2 kB (2026-12-24) | 76 kB (77,824 B) |
 
 The routes that sit well under the limit (the sign-in screens load 220 to 261 kB) share it, so a growth on those screens is caught only when it is large. The route limit is one number on purpose; a per-route table can come when a route has a reason for its own limit.

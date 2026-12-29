@@ -11,6 +11,7 @@ import { useNeedsConnectionText } from '../lib/sync/use-needs-connection-text';
 import { toast } from '../lib/toast';
 import { Button } from './button';
 import { Picker } from './picker';
+import { SettingRow, SettingsMessage, SettingsSection } from './settings-section';
 
 export const SCALE_NAMES: Readonly<Record<EstimateScale, string>> = {
   none: 'No estimates',
@@ -67,17 +68,12 @@ export function TeamEstimateSettings({ teamId }: { teamId: string }) {
   };
 
   return (
-    <section aria-labelledby={headingId} className="flex flex-col gap-3 px-6 pb-6">
-      <div className="flex h-11 items-center border-border-default border-t pt-4">
-        <h2 id={headingId} className="text-section text-text-primary">
-          Estimates
-        </h2>
-      </div>
-      <p className="text-body text-text-secondary">
-        Size issues on a scale of your choice. Changing the scale or turning estimates off keeps the ones already set.
-      </p>
-      <div className="flex items-center gap-2">
-        <span className="text-body text-text-secondary">Scale</span>
+    <SettingsSection
+      title="Estimates"
+      headingId={headingId}
+      description="Size issues on a scale of your choice. Changing the scale or turning estimates off keeps the ones already set."
+    >
+      <SettingRow name="Scale">
         <Picker
           label="Estimate scale"
           placeholder="Find a scale…"
@@ -99,17 +95,11 @@ export function TeamEstimateSettings({ teamId }: { teamId: string }) {
             </Button>
           }
         />
-      </div>
-      {!online && (
-        <p id={noteId} className="text-small text-text-tertiary">
-          {needsConnection}
-        </p>
-      )}
-      {error && (
-        <p role="alert" className="text-small text-danger-text">
-          {error}
-        </p>
-      )}
-    </section>
+      </SettingRow>
+      <SettingsMessage id={noteId}>{!online && needsConnection}</SettingsMessage>
+      <SettingsMessage role="alert" tone="danger">
+        {error}
+      </SettingsMessage>
+    </SettingsSection>
   );
 }

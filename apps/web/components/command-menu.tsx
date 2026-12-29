@@ -280,67 +280,70 @@ export function CommandMenu({ registry, initialStep, open, onOpenChange }: Props
             <IconButton icon={IconX} label="Close" onClick={() => onOpenChange(false)} className="md:hidden" />
           </div>
 
-          {/* The results' height follows them: the menu grows and shrinks as the query narrows, instead of jumping. */}
+          {/*
+           * The list's height follows its results: the menu grows and shrinks as the query narrows, instead of jumping.
+           * The list itself scrolls, so that axe sees the popup of the combobox. With nothing in it, it is out of the
+           * accessibility tree (`invisible`) while it closes.
+           */}
           <div
             ref={viewport}
-            className="min-h-0 shrink overflow-y-auto transition-[height] duration-(--lurt-duration-base) ease-(--lurt-ease-standard)"
+            id={`${baseId}-list`}
+            role="listbox"
+            aria-label={step?.title ?? 'Commands'}
+            className={cx(
+              'min-h-0 shrink overflow-y-auto transition-[height,visibility] duration-(--lurt-duration-base) ease-(--lurt-ease-standard)',
+              results.flat.length === 0 && 'invisible',
+            )}
           >
             <div ref={content}>
               {/* Another step's list fades in over the one it replaces. */}
               <div
                 key={step?.title ?? ''}
-                className="transition-opacity duration-(--lurt-duration-base) starting:opacity-0"
+                className={cx(
+                  'transition-opacity duration-(--lurt-duration-base) starting:opacity-0',
+                  results.flat.length > 0 && 'p-2',
+                )}
               >
-                <div
-                  id={`${baseId}-list`}
-                  role="listbox"
-                  aria-label={step?.title ?? 'Commands'}
-                  className="p-2"
-                  hidden={results.flat.length === 0}
-                >
-                  {results.groups.map((group) => (
-                    // A group is a labelled run of options; `fieldset` would be a form control.
-                    // biome-ignore lint/a11y/useSemanticElements: see above.
-                    <div key={group.id} role="group" aria-labelledby={labelId(group.id)} className="flex flex-col">
-                      <div
-                        id={labelId(group.id)}
-                        className="flex h-7 shrink-0 items-center px-2 pt-2 pb-1 text-small-medium text-text-tertiary"
-                      >
-                        {group.label}
-                      </div>
-                      {group.commands.map((command) => (
-                        <Item
-                          key={command.id}
-                          command={command}
-                          id={optionId(command)}
-                          active={command === active}
-                          onActivate={() => setActiveId(command.id)}
-                          onRun={() => run(command)}
-                        />
-                      ))}
+                {results.groups.map((group) => (
+                  // A group is a labelled run of options; `fieldset` would be a form control.
+                  // biome-ignore lint/a11y/useSemanticElements: see above.
+                  <div key={group.id} role="group" aria-labelledby={labelId(group.id)} className="flex flex-col">
+                    <div
+                      id={labelId(group.id)}
+                      className="flex h-7 shrink-0 items-center px-2 pt-2 pb-1 text-small-medium text-text-tertiary"
+                    >
+                      {group.label}
                     </div>
-                  ))}
-                </div>
-                {/* Polite live region, always mounted so the change is announced (accessibility.md). */}
-                <div
-                  role="status"
-                  aria-live="polite"
-                  className={cx(results.empty && 'flex h-command-item items-center px-4')}
-                >
-                  {results.empty && (
-                    <span className="text-body text-text-tertiary">
-                      {loading ? STILL_LOADING_NOTICE : 'No results'}
-                    </span>
-                  )}
-                  {/* How many there are for what was typed; the list itself shows it to the eye. */}
-                  {!results.empty && query.trim() !== '' && (
-                    <span className="sr-only">
-                      {results.flat.length} {results.flat.length === 1 ? 'result' : 'results'}
-                    </span>
-                  )}
-                </div>
+                    {group.commands.map((command) => (
+                      <Item
+                        key={command.id}
+                        command={command}
+                        id={optionId(command)}
+                        active={command === active}
+                        onActivate={() => setActiveId(command.id)}
+                        onRun={() => run(command)}
+                      />
+                    ))}
+                  </div>
+                ))}
               </div>
             </div>
+          </div>
+          {/* Polite live region, always mounted so the change is announced (accessibility.md). */}
+          <div
+            role="status"
+            aria-live="polite"
+            className={cx(results.empty && 'flex h-command-item items-center px-4')}
+          >
+            {results.empty && (
+              <span className="text-body text-text-tertiary">{loading ? STILL_LOADING_NOTICE : 'No results'}</span>
+            )}
+            {/* How many there are for what was typed; the list itself shows it to the eye. */}
+            {!results.empty && query.trim() !== '' && (
+              <span className="sr-only">
+                {results.flat.length} {results.flat.length === 1 ? 'result' : 'results'}
+              </span>
+            )}
           </div>
           <div
             aria-hidden

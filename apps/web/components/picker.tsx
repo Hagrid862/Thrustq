@@ -178,9 +178,9 @@ export function Picker(props: PickerProps) {
   );
 
   const shared = {
-    // One width for every picker: the longest rows ("End of this week · Jan 1, 2027") stay on one line. The phone sheet
-    // is full width either way.
-    className: 'w-76',
+    // One width for every picker, that of the calendar: the longest rows ("End of this week · Jan 1, 2027") and the due
+    // date's placeholder stay on one line. The phone sheet is full width either way.
+    className: 'w-78',
     label,
     options,
     // What `search` found is already the answer to the query.

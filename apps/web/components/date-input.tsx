@@ -13,5 +13,5 @@ type Props = Pick<
  * with `Field`, or with `aria-label` where there is no room for one.
  */
 export function DateInput(props: Props) {
-  return <DatePicker locale="en-US" {...useFieldControl(props)} />;
+  return <DatePicker locale="en-US" size="md" {...useFieldControl(props)} />;
 }

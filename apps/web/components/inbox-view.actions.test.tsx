@@ -61,12 +61,17 @@ describe('snooze and delete in the Inbox (#704)', () => {
     const user = open();
     await user.keyboard('jh');
     const dialog = await screen.findByRole('dialog', { name: 'Snooze until' });
-    const field = within(dialog).getByLabelText('Date and time');
+    const date = within(dialog).getByRole('combobox', { name: 'Date' });
+    const time = within(dialog).getByRole('textbox', { name: 'Time' });
     const set = within(dialog).getByRole('button', { name: 'Set' });
-    fireEvent.change(field, { target: { value: '2026-12-14T09:00' } });
+    // The morning of a day that has passed: nothing to set.
+    await user.type(date, 'December 14, 2026');
     await user.click(set);
     expect(user.calls()).toEqual([]);
-    fireEvent.change(field, { target: { value: '2026-12-20T08:30' } });
+    await user.clear(date);
+    await user.type(date, 'December 20, 2026');
+    await user.clear(time);
+    await user.type(time, '08:30');
     await user.click(set);
     expect(user.calls()).toEqual([
       ['notification.snooze', { notification_id: N3, until: new Date(2026, 11, 20, 8, 30).toISOString() }],

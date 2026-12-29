@@ -3,6 +3,7 @@
 import { Dialog } from '@base-ui/react/dialog';
 import { type InitiativeStatus, nameSchema } from '@thrustq/shared';
 import { type FormEvent, type RefObject, useEffect, useRef, useState } from 'react';
+import { toLocalInput } from '../lib/inbox/times';
 import { initiativeFailureText } from '../lib/initiative/initiative-mutations';
 import { INITIATIVE_STATUSES, initiativeStatusNames } from '../lib/initiative/status';
 import { uuid7 } from '../lib/local-db/uuid7';
@@ -11,6 +12,7 @@ import { useConnectionGuard, useSyncEngine, useSyncIdentity } from '../lib/sync/
 import { useNeedsConnectionText } from '../lib/sync/use-needs-connection-text';
 import { toast } from '../lib/toast';
 import { Button } from './button';
+import { DateInput } from './date-input';
 import { Field } from './field';
 import { formDialog, scrimClass } from './overlay';
 import { OwnerSelect } from './owner-select';
@@ -72,7 +74,8 @@ function Form({
   const [name, setName] = useState('');
   const [status, setStatus] = useState<InitiativeStatus>('planned');
   const [ownerId, setOwner] = useState(me);
-  const [targetDate, setTargetDate] = useState('');
+  const [targetDate, setTargetDate] = useState<Date | null>(null);
+  const targetInput = useRef<HTMLInputElement>(null);
   const [error, setError] = useState<string>();
   const [pending, setPending] = useState(false);
   // The state updates after the render; the ref stops a second submit in the same tick.
@@ -104,8 +107,13 @@ function Form({
       setError(name.trim() === '' ? 'Enter a name.' : 'Use 80 characters or fewer.');
       return;
     }
+    // Text that is no date stays in its field, which says so.
+    if (targetInput.current?.validity.valid === false) {
+      targetInput.current.focus();
+      return;
+    }
     // A year still being typed reads as `0027`.
-    if (targetDate !== '' && Number(targetDate.slice(0, 4)) < 1000) {
+    if (targetDate && targetDate.getFullYear() < 1000) {
       toast('Enter a full year for the target date.');
       return;
     }
@@ -117,7 +125,7 @@ function Form({
       name: name.trim(),
       status,
       owner_id: ownerId,
-      target_date: targetDate || null,
+      target_date: targetDate && toLocalInput(targetDate).slice(0, 10),
       ...(parentId && { parent_id: parentId }),
     });
     sending.current = false;
@@ -168,7 +176,7 @@ function Form({
           <OwnerSelect value={ownerId} onChange={setOwner} />
         </Field>
         <Field label="Target date">
-          <TextInput type="date" value={targetDate} onChange={(event) => setTargetDate(event.target.value)} />
+          <DateInput ref={targetInput} value={targetDate} onValueChange={setTargetDate} />
         </Field>
       </div>
       <div className="mt-6 flex items-center justify-end gap-2">

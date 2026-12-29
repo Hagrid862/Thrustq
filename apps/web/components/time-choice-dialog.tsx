@@ -1,11 +1,13 @@
 'use client';
 
 import { Dialog } from '@base-ui/react/dialog';
+import { TimeField } from '@lurtia/lurt';
 import { useState } from 'react';
 import { cx } from '../lib/cx';
 import { timeChoices, timeLabel, toLocalInput } from '../lib/inbox/times';
 import { Button } from './button';
-import { modalSurface, scrimClass } from './overlay';
+import { DateInput } from './date-input';
+import { formDialog, overlayItemClass, scrimClass } from './overlay';
 
 export type TimeChoiceDialogProps = {
   /** What is being timed: "Snooze until", "Remind me". */
@@ -31,14 +33,7 @@ export function TimeChoiceDialog({ title, open, onClose, onPick, current }: Time
     >
       <Dialog.Portal>
         <Dialog.Backdrop className={scrimClass} />
-        <Dialog.Popup
-          aria-modal="true"
-          className={cx(
-            modalSurface,
-            'fixed top-1/2 left-1/2 z-modal w-100 max-w-[calc(100vw-var(--space-16))] -translate-1/2 rounded-xl p-6',
-            'max-h-[calc(100dvh-var(--space-16))] overflow-y-auto',
-          )}
-        >
+        <Dialog.Popup aria-modal="true" className={formDialog}>
           <Dialog.Title className="text-section text-text-primary">{title}</Dialog.Title>
           {/* Made anew each time it opens, so the ready times are counted from then. */}
           <Choices onPick={onPick} onClose={onClose} current={current} />
@@ -50,42 +45,51 @@ export function TimeChoiceDialog({ title, open, onClose, onPick, current }: Time
 
 function Choices({ onPick, onClose, current }: Pick<TimeChoiceDialogProps, 'onPick' | 'onClose' | 'current'>) {
   const [now] = useState(() => new Date());
-  const [own, setOwn] = useState('');
-  const at = own === '' ? null : new Date(own);
+  const [day, setDay] = useState<Date | null>(null);
+  // A day alone means the morning of it, as the ready times do.
+  const [time, setTime] = useState<string | null>('09:00');
+  const at = day && time ? new Date(`${toLocalInput(day).slice(0, 10)}T${time}`) : null;
   const valid = at !== null && at.getTime() > Date.now();
-  const pick = (time: Date) => {
-    onPick(time);
+  const pick = (moment: Date) => {
+    onPick(moment);
     onClose();
   };
   return (
-    <div className="mt-3 flex flex-col gap-1">
-      {timeChoices(now).map((choice) => (
-        <Button key={choice.id} variant="text" className="w-full justify-between" onClick={() => pick(choice.at)}>
-          <span>{choice.label}</span>
-          <span className="text-small text-text-tertiary">{timeLabel(choice.at, now)}</span>
-        </Button>
-      ))}
+    <div className="mt-3 flex flex-col">
+      {/* The rows reach into the padding, so their text stands in line with the title. */}
+      <div className="-mx-3.5 flex flex-col">
+        {timeChoices(now).map((choice) => (
+          <button
+            key={choice.id}
+            type="button"
+            className={cx(overlayItemClass, 'justify-between')}
+            onClick={() => pick(choice.at)}
+          >
+            <span>{choice.label}</span>
+            <span className="text-small text-text-tertiary">{timeLabel(choice.at, now)}</span>
+          </button>
+        ))}
+      </div>
       <form
-        className="mt-2 flex items-center gap-2"
+        noValidate
+        className="mt-3 flex items-start gap-2"
         onSubmit={(event) => {
           event.preventDefault();
           if (at && valid) pick(at);
         }}
       >
-        <input
-          type="datetime-local"
-          aria-label="Date and time"
-          min={toLocalInput(now)}
-          value={own}
-          onChange={(event) => setOwn(event.target.value)}
-          className="min-w-0 flex-1 rounded-control border border-border-default bg-transparent px-4 py-1 text-body text-text-primary"
-        />
-        <Button type="submit" variant="secondary" aria-disabled={!valid || undefined}>
+        <div className="min-w-0 flex-1">
+          <DateInput aria-label="Date" min={now} value={day} onValueChange={setDay} />
+        </div>
+        <div className="w-28 shrink-0">
+          <TimeField aria-label="Time" locale="en-US" value={time} onValueChange={setTime} />
+        </div>
+        <Button type="submit" variant="secondary" className="mt-1" aria-disabled={!valid || undefined}>
           Set
         </Button>
       </form>
       {current && (
-        <div className="mt-2 flex items-center justify-between gap-2">
+        <div className="mt-3 flex items-center justify-between gap-2">
           <span className="text-small text-text-tertiary">Now {timeLabel(new Date(current.at), now)}</span>
           <Button
             variant="text"

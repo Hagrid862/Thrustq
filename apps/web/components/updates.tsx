@@ -253,33 +253,35 @@ function UpdateEntry({
           {ago}
         </time>
         {update.edited_at && <span className="text-small text-text-tertiary">(edited)</span>}
-        <span className="flex-1" />
-        {!readOnly && mine && !editing && (
-          <Button
-            size="small"
-            variant="text"
-            aria-label={`Edit the update by ${name}`}
-            onClick={() => setEditing(true)}
-          >
-            Edit
-          </Button>
-        )}
-        {!readOnly && (mine || manages) && (
-          <ConfirmDialog
-            title="Delete this update?"
-            confirmLabel="Delete update"
-            tone="danger"
-            unavailable={unavailable ?? undefined}
-            onConfirm={remove}
-            trigger={
-              <Button size="small" variant="danger-text" aria-label={`Delete the update by ${name}`}>
-                Delete
-              </Button>
-            }
-          >
-            It can’t be brought back.
-          </ConfirmDialog>
-        )}
+        {/* Together, at the end of the line or of their own on a narrow screen. */}
+        <span className="ml-auto flex items-center gap-1">
+          {!readOnly && mine && !editing && (
+            <Button
+              size="small"
+              variant="text"
+              aria-label={`Edit the update by ${name}`}
+              onClick={() => setEditing(true)}
+            >
+              Edit
+            </Button>
+          )}
+          {!readOnly && (mine || manages) && (
+            <ConfirmDialog
+              title="Delete this update?"
+              confirmLabel="Delete update"
+              tone="danger"
+              unavailable={unavailable ?? undefined}
+              onConfirm={remove}
+              trigger={
+                <Button size="small" variant="danger-text" aria-label={`Delete the update by ${name}`}>
+                  Delete
+                </Button>
+              }
+            >
+              It can’t be brought back.
+            </ConfirmDialog>
+          )}
+        </span>
       </div>
       {editing ? (
         <UpdateForm

@@ -250,7 +250,8 @@ export function IssueComment({ comment, myId, open, onReply, onResolve, replies 
         {author && <Avatar name={author.name} userId={comment.author_id} size={18} />}
       </span>
       <div className="flex min-w-0 flex-1 flex-col gap-1">
-        <header className="flex min-h-5 items-center gap-2">
+        {/* On a narrow screen the actions take a line of their own, so the name stays. */}
+        <header className="flex min-h-5 flex-wrap items-center gap-x-2">
           <span className="min-w-0 truncate text-body-medium text-text-primary">
             {name}
             {author?.former && <span className="text-text-tertiary"> (former member)</span>}

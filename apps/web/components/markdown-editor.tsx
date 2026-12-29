@@ -135,8 +135,8 @@ const listNames: Record<TriggerKind, string> = {
 /** A row of a list and what picking it does: a person to mention, a command to run, or text to put in. */
 type Item = Suggestion & { person?: MentionPerson; command?: Parameters<typeof commandEdit>[3]; insert?: string };
 
-/** The toolbar is at most this wide; it stands this far above the line of the selection. */
-const TOOLBAR_WIDTH = 320;
+/** How wide the toolbar is, where there is room; it stands this far above the line of the selection. */
+const TOOLBAR_WIDTH = 336;
 const TOOLBAR_HEIGHT = 40;
 
 /** `field-sizing: content` grows the field in CSS; where it is missing (Firefox) the height is set by hand. */
@@ -770,7 +770,8 @@ export function MarkdownEditor({
             onKeyDown={handleKeyDown}
             onPaste={handlePaste}
             className={cx(
-              'block max-h-120 min-h-30 w-full resize-none overflow-y-auto bg-transparent px-4 py-3 outline-hidden field-sizing-content',
+              // `outline-none`, not `outline-hidden`: forced colors would draw a second frame inside the field's own.
+              'block max-h-120 min-h-30 w-full resize-none overflow-y-auto bg-transparent px-4 py-3 outline-none field-sizing-content',
               'rounded-xl text-reading text-text-primary placeholder:text-text-tertiary',
               'transition-opacity duration-(--lurt-duration-quick) starting:opacity-0',
               'disabled:text-text-disabled disabled:placeholder:text-text-disabled',

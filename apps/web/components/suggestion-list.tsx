@@ -74,8 +74,8 @@ export function SuggestionList({ id, label, items, active, onActiveChange, onPic
           )}
           {item.said && <span className="sr-only">{item.said}, </span>}
           {/* Before a quieter part a name is whole: on a narrow screen it is the name that says who. */}
-          <span className={cx('grow truncate', item.detail ? 'max-w-[70%] shrink-0' : 'min-w-0')}>{item.label}</span>
-          {item.detail && <span className="min-w-0 truncate text-small text-text-tertiary">{item.detail}</span>}
+          <span className={cx('truncate', item.detail ? 'max-w-[70%] shrink-0' : 'min-w-0 grow')}>{item.label}</span>
+          {item.detail && <span className="ml-auto min-w-0 truncate text-small text-text-tertiary">{item.detail}</span>}
         </div>
       ))}
     </div>

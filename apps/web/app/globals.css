@@ -32,6 +32,11 @@
     @apply bg-surface-bg text-body text-text-secondary;
   }
 
+  /* The colour is there before the outline is: what eases its colours (`motion-state`) would start from the text's. */
+  * {
+    outline-color: var(--accent-focus);
+  }
+
   /* 2 px outside controls. Rows, sidebar items and segments add `-outline-offset-2` (inset). */
   :focus-visible {
     outline: 2px solid var(--accent-focus);

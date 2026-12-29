@@ -354,11 +354,13 @@ export function SavedMarkdown({
         <div
           {...early}
           onClick={canEdit || notReady.blocked ? open : undefined}
-          className={cx('px-2', canEdit && 'cursor-text', back)}
+          className={cx('px-2', canEdit && 'cursor-text')}
         >
           <MentionMarkdown
             headingLevel={3}
-            className="text-reading text-text-primary"
+            // Only the text fades: a fade on the box around it would put the button below, which hangs out of the box,
+            // under what comes next, and a press on it would miss.
+            className={cx('text-reading text-text-primary', back)}
             // A tick saves like typing. Not while there is a draft: the field then holds another text than this one.
             onToggleTask={canEdit && !draft ? toggleTask : undefined}
           >

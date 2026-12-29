@@ -136,7 +136,9 @@
   --status-in-review: #6C9EFF;
   --status-todo: #A2ACAA;
   --surface-bg: var(--lurt-bg);
+  --surface-card-hover: var(--lurt-surface-hover);
   --surface-chip-hover: var(--lurt-surface-hover);
+  --surface-column: var(--lurt-surface-inset);
   --surface-group-header: var(--lurt-surface-hover);
   --surface-hover: var(--lurt-surface-hover);
   --surface-overlay: var(--lurt-surface-raised);
@@ -200,7 +202,9 @@
     --status-in-review: #336BDB;
     --status-todo: #55605D;
     --surface-bg: var(--lurt-bg);
+    --surface-card-hover: var(--lurt-surface-inset);
     --surface-chip-hover: var(--lurt-surface-hover);
+    --surface-column: var(--lurt-surface-hover);
     --surface-group-header: var(--lurt-surface-hover);
     --surface-hover: var(--lurt-surface-hover);
     --surface-overlay: var(--lurt-surface-raised);
@@ -264,7 +268,9 @@
   --status-in-review: #336BDB;
   --status-todo: #55605D;
   --surface-bg: var(--lurt-bg);
+  --surface-card-hover: var(--lurt-surface-inset);
   --surface-chip-hover: var(--lurt-surface-hover);
+  --surface-column: var(--lurt-surface-hover);
   --surface-group-header: var(--lurt-surface-hover);
   --surface-hover: var(--lurt-surface-hover);
   --surface-overlay: var(--lurt-surface-raised);

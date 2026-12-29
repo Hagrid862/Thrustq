@@ -3,6 +3,7 @@
 import { IconFilter2 } from '@tabler/icons-react';
 import type { ComponentPropsWithRef } from 'react';
 import { cx } from '../lib/cx';
+import { Appear } from './appear';
 import { Button } from './button';
 import { filtersToggleAttribute } from './filters-toggle-attribute';
 
@@ -35,17 +36,21 @@ export function FilterToggle({ active = false, pressed = active, count = 0, clas
     >
       {/* The narrowest phones have the icon only: the header also holds the menu, Search and Create (#447). */}
       <span className="max-[400px]:sr-only">Filter</span>
-      {count > 0 && (
-        <>
-          <span
-            aria-hidden
-            className="inline-flex h-4.5 min-w-4.5 items-center justify-center rounded-full bg-surface-raised px-1.5 text-micro text-accent-text tabular-nums"
-          >
-            {count}
+      <Appear>
+        {count > 0 && (
+          <span className="motion-item [--collapse-gap:--spacing(2)]">
+            <span className="flex">
+              <span
+                aria-hidden
+                className="inline-flex h-4.5 min-w-4.5 items-center justify-center rounded-full bg-surface-raised px-1.5 text-micro text-accent-text tabular-nums"
+              >
+                {count}
+              </span>
+              <span className="sr-only">, {count} selected</span>
+            </span>
           </span>
-          <span className="sr-only">, {count} selected</span>
-        </>
-      )}
+        )}
+      </Appear>
     </Button>
   );
 }

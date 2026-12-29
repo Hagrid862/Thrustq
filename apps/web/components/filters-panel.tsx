@@ -167,20 +167,26 @@ function PanelContent({
     <>
       <div className="flex h-9 shrink-0 items-center gap-2 pr-0.5 pl-2 max-md:h-12">
         <h2 className="m-0 min-w-0 flex-1 truncate text-header-title text-text-primary">Filters</h2>
-        {state.active && (
-          <Button
-            variant="text"
-            size="small"
-            onClick={() => {
-              state.clear();
-              setChosen({});
-              // The button goes with the last filter; keep focus in the panel instead of dropping it on the page.
-              firstHeader.current?.focus();
-            }}
-          >
-            Clear filters
-          </Button>
-        )}
+        <Appear>
+          {state.active && (
+            <span className="shrink-0 motion-item [--collapse-gap:--spacing(2)]">
+              <span className="flex">
+                <Button
+                  variant="text"
+                  size="small"
+                  onClick={() => {
+                    state.clear();
+                    setChosen({});
+                    // The button goes with the last filter; keep focus in the panel instead of dropping it on the page.
+                    firstHeader.current?.focus();
+                  }}
+                >
+                  Clear filters
+                </Button>
+              </span>
+            </span>
+          )}
+        </Appear>
         {overlay && <IconButton icon={IconX} label="Close filters" onClick={onClose} className="max-md:size-11" />}
       </div>
       <div className="flex shrink-0 items-center gap-2 pr-2 pl-2 pb-1">

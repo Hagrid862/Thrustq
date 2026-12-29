@@ -44,6 +44,14 @@
       "$value": "var(--lurt-surface-hover)",
       "$type": "color"
     },
+    "column": {
+      "$value": "var(--lurt-surface-inset)",
+      "$type": "color"
+    },
+    "card-hover": {
+      "$value": "var(--lurt-surface-hover)",
+      "$type": "color"
+    },
     "skeleton": {
       "$value": "var(--lurt-neutral-soft)",
       "$type": "color"

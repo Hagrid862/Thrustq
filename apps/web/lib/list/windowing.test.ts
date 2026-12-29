@@ -63,6 +63,14 @@ describe('layoutItems', () => {
     expect(listHeight(layout)).toBe(204);
   });
 
+  it('keeps a gap above every header but the first, and under one that has rows below it', () => {
+    const layout = layoutItems(buildItems(groups, none), { ...heights, gap: 4 });
+    // In progress (open, two rows), Todo (empty), Done (one row).
+    expect(layout.offsets).toEqual([0, 36, 72, 108, 144, 184, 220]);
+    const closed = layoutItems(buildItems(groups, new Set(['status:in_progress'])), { ...heights, gap: 4 });
+    expect(closed.offsets).toEqual([0, 32, 68, 108, 144]);
+  });
+
   it('has no height for no items', () => {
     expect(listHeight(layoutItems([], heights))).toBe(0);
   });

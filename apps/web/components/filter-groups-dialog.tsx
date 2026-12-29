@@ -1,6 +1,7 @@
 'use client';
 
 import { Dialog } from '@base-ui/react/dialog';
+import { Presence } from '@lurtia/lurt';
 import { IconCheck, IconChevronDown, IconPlus, IconX } from '@tabler/icons-react';
 import {
   type IssueFilterOperator,
@@ -8,7 +9,7 @@ import {
   MAX_ISSUE_FILTER_GROUPS,
   parseIssueFilterDateRange,
 } from '@thrustq/shared';
-import { useRef, useState } from 'react';
+import { type ReactNode, useRef, useState } from 'react';
 import { cx } from '../lib/cx';
 import { FIELD_NAMES, rangeName } from '../lib/filters/chips';
 import {
@@ -23,6 +24,8 @@ import {
 import type { FilterScope } from '../lib/filters/options';
 import { useFieldOptions } from '../lib/filters/section-options';
 import type { IssueFiltersState } from '../lib/filters/use-issue-filters';
+import { useEverPresent } from '../lib/use-ever-present';
+import { Appear } from './appear';
 import { Button } from './button';
 import { ContentFilterField } from './content-filter-field';
 import { DateRangeFields } from './date-range-fields';
@@ -32,6 +35,7 @@ import { modalSurface, scrimClass } from './overlay';
 import { Popover } from './popover';
 import { SegmentedControl } from './segmented-control';
 import { Select } from './select';
+import { textControlEdge } from './text-input';
 
 /** A condition being edited: the values as the web writes them, maybe none yet. */
 type Row = { id: number; field: FilterField; op: IssueFilterOperator; values: readonly string[] };
@@ -149,8 +153,11 @@ function RowValues({
       trigger={
         <button
           type="button"
-          aria-label={`${fieldName} values: ${chosen || 'none chosen'}`}
-          className="flex h-input min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-control border border-border-strong px-4 text-left text-body outline-offset-2 hover:border-text-tertiary focus-visible:outline-2 focus-visible:outline-accent-focus max-md:h-11"
+          aria-label={`${fieldName} values: ${chosen || 'Choose…'}`}
+          className={cx(
+            textControlEdge,
+            'flex h-input min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-control px-4 text-left outline-offset-2 focus-visible:outline-2 focus-visible:outline-accent-focus max-md:h-11',
+          )}
         >
           <span className={cx('min-w-0 flex-1 truncate', chosen ? 'text-text-primary' : 'text-text-tertiary')}>
             {chosen || 'Choose…'}
@@ -202,6 +209,32 @@ function RowValues({
   );
 }
 
+const keyOfDraft = (draft: { id: number }) => String(draft.id);
+
+/** A condition or a group that folds in when it is added and out when it is removed. */
+function Folded({
+  present,
+  appear,
+  className,
+  children,
+}: {
+  present: boolean;
+  appear: boolean;
+  /** The space it keeps below, which goes with it. */
+  className: string;
+  children: ReactNode;
+}) {
+  return (
+    <Presence present={present} appear={appear}>
+      <div className="shrink-0 motion-fold motion-fold-bleed">
+        <div>
+          <div className={className}>{children}</div>
+        </div>
+      </div>
+    </Presence>
+  );
+}
+
 type GroupProps = {
   draft: Draft;
   /** "Group 1", "Group 1.2": how the controls of the group are named. */
@@ -220,10 +253,13 @@ function GroupEditor({ draft, name, nested, fields, options, canAddRow, canAddGr
   const first = offered[0] ?? 'status';
   const setRow = (id: number, next: Partial<Row>) =>
     onChange({ ...draft, rows: draft.rows.map((row) => (row.id === id ? { ...row, ...next } : row)) });
+  const rows = useEverPresent(draft.rows, keyOfDraft);
+  const groups = useEverPresent(draft.groups, keyOfDraft);
   return (
-    <fieldset className="m-0 flex min-w-0 flex-col gap-2 rounded-lg border border-border-default p-2">
+    // No gap: each condition and group carries its own space, which folds away with it.
+    <fieldset className="m-0 flex min-w-0 flex-col rounded-lg border border-border-default p-2">
       <legend className="sr-only">{name}</legend>
-      <div className="flex items-center gap-2">
+      <div className="mb-2 flex items-center gap-2">
         <SegmentedControl
           label={`${name}: match`}
           options={MATCHES}
@@ -233,66 +269,70 @@ function GroupEditor({ draft, name, nested, fields, options, canAddRow, canAddGr
         <span className="flex-1" />
         <IconButton icon={IconX} label={`Remove ${name.toLowerCase()}`} onClick={onRemove} className="max-md:size-11" />
       </div>
-      {draft.rows.map((row, index) => {
+      {rows.map(({ key, item: row, present, added }) => {
+        const index = draft.rows.indexOf(row);
         const which = `${name}, condition ${index + 1}`;
         const operators = MAY_BE_EMPTY.includes(row.field) ? ALL_OPERATORS : SET_OPERATORS;
         return (
-          <div key={row.id} className="flex flex-wrap items-center gap-2">
-            <Select
-              aria-label={`${which}: field`}
-              className="w-40 max-md:w-full"
-              value={row.field}
-              onChange={(event) =>
-                setRow(row.id, { field: event.target.value as FilterField, op: 'is_any_of', values: [] })
-              }
-            >
-              {(offered.includes(row.field) ? offered : [...offered, row.field]).map((field) => (
-                <option key={field} value={field}>
-                  {FIELD_NAMES[field]}
-                </option>
-              ))}
-            </Select>
-            <Select
-              aria-label={`${which}: operator`}
-              className="w-32"
-              value={row.op}
-              onChange={(event) => setRow(row.id, { op: event.target.value as IssueFilterOperator })}
-            >
-              {(operators.includes(row.op) ? operators : [...operators, row.op]).map((op) => (
-                <option key={op} value={op}>
-                  {OPERATOR_NAMES[op]}
-                </option>
-              ))}
-            </Select>
-            {takesValues(row.op) ? (
-              <RowValues row={row} options={options} onChange={(values) => setRow(row.id, { values })} />
-            ) : (
-              <span className="flex-1" />
-            )}
-            <IconButton
-              icon={IconX}
-              label={`Remove ${which.toLowerCase()}`}
-              className="max-md:size-11"
-              onClick={() => onChange({ ...draft, rows: draft.rows.filter((other) => other.id !== row.id) })}
-            />
-          </div>
+          <Folded key={key} present={present} appear={added} className="pb-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <Select
+                aria-label={`${which}: field`}
+                className="w-40 max-md:w-full"
+                value={row.field}
+                onChange={(event) =>
+                  setRow(row.id, { field: event.target.value as FilterField, op: 'is_any_of', values: [] })
+                }
+              >
+                {(offered.includes(row.field) ? offered : [...offered, row.field]).map((field) => (
+                  <option key={field} value={field}>
+                    {FIELD_NAMES[field]}
+                  </option>
+                ))}
+              </Select>
+              <Select
+                aria-label={`${which}: operator`}
+                className="w-32"
+                value={row.op}
+                onChange={(event) => setRow(row.id, { op: event.target.value as IssueFilterOperator })}
+              >
+                {(operators.includes(row.op) ? operators : [...operators, row.op]).map((op) => (
+                  <option key={op} value={op}>
+                    {OPERATOR_NAMES[op]}
+                  </option>
+                ))}
+              </Select>
+              {takesValues(row.op) ? (
+                <RowValues row={row} options={options} onChange={(values) => setRow(row.id, { values })} />
+              ) : (
+                <span className="flex-1" />
+              )}
+              <IconButton
+                icon={IconX}
+                label={`Remove ${which.toLowerCase()}`}
+                className="max-md:size-11"
+                onClick={() => onChange({ ...draft, rows: draft.rows.filter((other) => other.id !== row.id) })}
+              />
+            </div>
+          </Folded>
         );
       })}
-      {draft.groups.map((child, index) => (
-        <GroupEditor
-          key={child.id}
-          draft={child}
-          name={`${name}.${index + 1}`}
-          nested
-          fields={fields}
-          options={options}
-          canAddRow={canAddRow}
-          canAddGroup={canAddGroup}
-          onChange={(next) =>
-            onChange({ ...draft, groups: draft.groups.map((other) => (other.id === child.id ? next : other)) })
-          }
-          onRemove={() => onChange({ ...draft, groups: draft.groups.filter((other) => other.id !== child.id) })}
-        />
+      {groups.map(({ key, item: child, present, added }) => (
+        <Folded key={key} present={present} appear={added} className="pb-2">
+          <GroupEditor
+            draft={child}
+            name={`${name}.${draft.groups.indexOf(child) + 1}`}
+            nested
+            fields={fields}
+            options={options}
+            canAddRow={canAddRow}
+            canAddGroup={canAddGroup}
+            onChange={(next) =>
+              onChange({ ...draft, groups: draft.groups.map((other) => (other.id === child.id ? next : other)) })
+            }
+            onRemove={() => onChange({ ...draft, groups: draft.groups.filter((other) => other.id !== child.id) })}
+          />
+        </Folded>
       ))}
       <div className="flex flex-wrap gap-2">
         <Button
@@ -340,28 +380,38 @@ function Editor({ state, scope, onOpenChange }: Omit<Props, 'open'>) {
     })
     .flatMap((row) => row.values.map((value) => ({ field: row.field, value })));
   const options = useFieldOptions(scope, selected);
+  const entries = useEverPresent(drafts, keyOfDraft);
   // The limits of the filter count the conditions of the panel's sections too.
   const canAddRow = state.filters.conditions.length + countRows(drafts) < MAX_ISSUE_FILTER_CONDITIONS;
   const canAddGroup = countGroups(drafts) < MAX_ISSUE_FILTER_GROUPS;
 
   return (
     <>
-      <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto">
-        {drafts.map((draft, index) => (
-          <GroupEditor
-            key={draft.id}
-            draft={draft}
-            name={`Group ${index + 1}`}
-            nested={false}
-            fields={state.fields}
-            options={options}
-            canAddRow={canAddRow}
-            canAddGroup={canAddGroup}
-            onChange={(next) => setDrafts((all) => all.map((other) => (other.id === draft.id ? next : other)))}
-            onRemove={() => setDrafts((all) => all.filter((other) => other.id !== draft.id))}
-          />
+      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
+        {entries.map(({ key, item: draft, present, added }) => (
+          <Folded key={key} present={present} appear={added} className="pb-3">
+            <GroupEditor
+              draft={draft}
+              name={`Group ${drafts.indexOf(draft) + 1}`}
+              nested={false}
+              fields={state.fields}
+              options={options}
+              canAddRow={canAddRow}
+              canAddGroup={canAddGroup}
+              onChange={(next) => setDrafts((all) => all.map((other) => (other.id === draft.id ? next : other)))}
+              onRemove={() => setDrafts((all) => all.filter((other) => other.id !== draft.id))}
+            />
+          </Folded>
         ))}
-        {drafts.length === 0 && <p className="m-0 text-body text-text-tertiary">No groups. Apply to remove them.</p>}
+        <Appear>
+          {drafts.length === 0 && (
+            <div className="motion-fold">
+              <div>
+                <p className="m-0 pb-3 text-body text-text-tertiary">No groups. Apply to remove them.</p>
+              </div>
+            </div>
+          )}
+        </Appear>
         <Button
           variant="text"
           icon={IconPlus}

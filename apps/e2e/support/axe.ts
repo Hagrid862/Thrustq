@@ -44,6 +44,10 @@ async function scanAtRest<Result>(page: Page, scan: () => Promise<Result>): Prom
       };
       document.addEventListener('transitionrun', note, { capture: true, once: true });
       document.addEventListener('animationstart', note, { capture: true, once: true });
+      // What began after the page had settled and before these listeners were there sends them no event.
+      seen.moved = document
+        .getAnimations()
+        .some((animation) => animation.effect?.getComputedTiming().iterations !== Number.POSITIVE_INFINITY);
       return seen;
     });
     const result = await scan();

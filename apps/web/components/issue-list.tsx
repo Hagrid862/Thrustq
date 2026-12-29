@@ -2,6 +2,7 @@
 
 import { DEFAULT_DISPLAY_OPTIONS, type DisplayOptions, issueStatusSchema } from '@thrustq/shared';
 import { type ReactNode, useCallback, useMemo, useState, useSyncExternalStore } from 'react';
+import { cx } from '../lib/cx';
 import {
   createInGroupLabel,
   type DisplayGroup,
@@ -17,9 +18,18 @@ import { useRememberTrail } from '../lib/issue/use-remember-trail';
 import { useFindText, useReportFindCount } from '../lib/list/find-in-view';
 import { rememberCollapsed, rememberedCollapsed } from '../lib/list/group-memory';
 import { useGroupCollapse } from '../lib/list/use-group-collapse';
+import { useGroupFold } from '../lib/list/use-group-fold';
 import { useRowShortcuts } from '../lib/list/use-row-shortcuts';
 import { useWindowedRange } from '../lib/list/use-windowed-range';
-import { buildItems, drawnRuns, indexOfRow, layoutItems, listHeight, offsetAt } from '../lib/list/windowing';
+import {
+  buildItems,
+  drawnRuns,
+  headerRoom,
+  indexOfRow,
+  layoutItems,
+  listHeight,
+  offsetAt,
+} from '../lib/list/windowing';
 import { useShortcut } from '../lib/shortcuts/hooks';
 import { type IssueScope, useNewAssignmentIssueIds, useRow } from '../lib/store';
 import { useSyncIdentity } from '../lib/sync/provider';
@@ -54,10 +64,12 @@ type Props = {
   create?: Omit<CreateIssueOptions, 'status'>;
 };
 
-/** The header is `h-8`, a row `h-row` (`size/row`, 40) and `max-md:h-11` on phones (layout.md): the CSS and these must agree. */
-const HEADER_HEIGHT = 32;
-const ROW_HEIGHT = 40;
-const PHONE_ROW_HEIGHT = 44;
+/**
+ * The header is `h-8`, a row `h-row` (`size/row`, 40), both `h-11` on phones (layout.md), and groups stand `pt-1` /
+ * `pb-1` apart: the CSS and these must agree.
+ */
+const HEIGHTS = { header: 32, row: 40, gap: 4 };
+const PHONE_HEIGHTS = { header: 44, row: 44, gap: 4 };
 
 /** The selection is remembered per list, so `Esc` from an issue brings its list back with the same row (F9). */
 function selectionKey(scope: IssueScope): string {
@@ -192,11 +204,9 @@ export function IssueList({ scope, workspace, filters, options = DEFAULT_DISPLAY
   );
 
   const items = useMemo(() => buildItems(groups, find ? NONE_COLLAPSED : collapsedKeys), [groups, find, collapsedKeys]);
-  const layout = useMemo(
-    () => layoutItems(items, { header: HEADER_HEIGHT, row: phone ? PHONE_ROW_HEIGHT : ROW_HEIGHT }),
-    [items, phone],
-  );
+  const layout = useMemo(() => layoutItems(items, phone ? PHONE_HEIGHTS : HEIGHTS), [items, phone]);
   const { ref, range } = useWindowedRange<HTMLDivElement>(layout);
+  const fold = useGroupFold(ref, items);
 
   // The selection moves over the rows of the open groups, in the order they are drawn. A header isn't part of it.
   const columns = useMemo(() => [items.flatMap((item) => (item.kind === 'row' ? [item.itemKey] : []))], [items]);
@@ -257,13 +267,14 @@ export function IssueList({ scope, workspace, filters, options = DEFAULT_DISPLAY
       const value = byStatus ? (group.value as string) : group.key;
       const next = new Set(collapsed);
       if (!next.delete(value)) next.add(value);
+      fold(`header:${group.key}`, next.has(value));
       rememberCollapsed(memoryKey, next);
       setGroupState({ key: memoryKey, collapsed: next });
       // The account remembers categories.
       const category = issueStatusSchema.safeParse(group.value);
       if (byStatus && category.success) account.save(category.data, next.has(value));
     },
-    [find, byStatus, collapsed, memoryKey, account.save],
+    [find, byStatus, collapsed, memoryKey, account.save, fold],
   );
 
   const onPicker = pickers.setPickerOpen;
@@ -284,18 +295,20 @@ export function IssueList({ scope, workspace, filters, options = DEFAULT_DISPLAY
         style={{ height: offsetAt(layout, run.start) - offsetAt(layout, drawnUpTo) }}
       />,
     );
-    for (const item of items.slice(run.start, run.end)) {
+    for (const [offset, item] of items.slice(run.start, run.end).entries()) {
+      const room = item.kind === 'header' ? headerRoom(item, run.start + offset) : null;
       children.push(
         item.kind === 'header' ? (
-          <DisplayGroupHeader
-            key={item.key}
-            group={item.group}
-            count={item.count}
-            expanded={item.expanded}
-            locked={find !== ''}
-            onToggle={toggle}
-            onCreate={(group) => createIssue.open({ ...createIn, ...groupDefaults(group) })}
-          />
+          <div key={item.key} data-fold-key={item.key} className={cx(room?.top && 'pt-1', room?.bottom && 'pb-1')}>
+            <DisplayGroupHeader
+              group={item.group}
+              count={item.count}
+              expanded={item.expanded}
+              locked={find !== ''}
+              onToggle={toggle}
+              onCreate={(group) => createIssue.open({ ...createIn, ...groupDefaults(group) })}
+            />
+          </div>
         ) : (
           <IssueRow
             key={item.key}
@@ -330,7 +343,7 @@ export function IssueList({ scope, workspace, filters, options = DEFAULT_DISPLAY
     <>
       <IssueContextMenu workspace={workspace} selection={selection}>
         {/* A long press on a row opens its menu (#694), so on a touch screen it doesn't select text. */}
-        <div ref={ref} className="pointer-coarse:select-none">
+        <div ref={ref} className="relative pointer-coarse:select-none">
           {/* The keyboard-selected row is the issue the command menu acts on (F12, #194); the marked rows, all of them (#453). */}
           <IssueCommands issueId={markedIssueIds.length > 0 ? null : selectedIssueId} workspace={workspace} />
           <BulkIssueCommands issueIds={markedIssueIds} />

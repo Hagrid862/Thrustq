@@ -388,7 +388,7 @@ describe('a list longer than the slice that is drawn', () => {
     expect(selectedTitle()).toBe('Task 3');
     const node = rowOf(3);
     scrollTo(6000);
-    expect(screen.queryByRole('group', { name: /^WEB-166: / })).not.toBeNull();
+    expect(screen.queryByRole('group', { name: /^WEB-160: / })).not.toBeNull();
     expect(screen.queryByRole('group', { name: /^WEB-4: / })).toBeNull();
     // Still there, still focused, and the same node: it was not drawn again.
     expect(rowOf(3)).toBe(node);

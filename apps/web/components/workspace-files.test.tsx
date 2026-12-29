@@ -94,6 +94,15 @@ describe('WorkspaceFiles', () => {
     expect(toast).toHaveBeenCalledWith('“file-1.pdf” deleted.');
   });
 
+  it('moves the focus to the next file when one is deleted', async () => {
+    answers.mockResolvedValueOnce(page([file(1), file(2)])).mockResolvedValueOnce(undefined);
+    const user = userEvent.setup();
+    show();
+    await user.click(await screen.findByRole('button', { name: 'Delete file-1.pdf' }));
+    await user.click(screen.getByRole('button', { name: 'Delete file' }));
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('link', { name: 'file-2.pdf' })));
+  });
+
   it('says it needs a connection, and tries again', async () => {
     answers
       .mockRejectedValueOnce(new ApiRequestError('offline', { code: 'network_error', status: 0 }))

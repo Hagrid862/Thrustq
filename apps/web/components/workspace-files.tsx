@@ -10,6 +10,7 @@ import { UNTITLED } from '../lib/document/documents';
 import { useListMotion } from '../lib/list/use-list-motion';
 import { routes } from '../lib/routes';
 import { toast } from '../lib/toast';
+import { useFocusAfterRemoval } from '../lib/use-focus-after-removal';
 import { useKeptDialog } from '../lib/use-kept-dialog';
 import { Button } from './button';
 import { ConfirmDialog } from './confirm-dialog';
@@ -60,7 +61,9 @@ export function WorkspaceFiles({ workspaceId, workspace }: { workspaceId: string
   const [deleting, setDeleting] = useState<WorkspaceFile | null>(null);
   const dialog = useKeptDialog(deleting);
   const list = useRef<HTMLDivElement>(null);
-  useListMotion(list, state.kind === 'ready' ? state.items.map((file) => file.id) : null);
+  const ids = state.kind === 'ready' ? state.items.map((file) => file.id) : null;
+  useListMotion(list, ids);
+  const rows = useFocusAfterRemoval(ids);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: `attempt` says when to read again.
   useEffect(() => {
@@ -123,17 +126,17 @@ export function WorkspaceFiles({ workspaceId, workspace }: { workspaceId: string
             No files are attached to anything you can see.
           </p>
         ) : (
-          <ul aria-label="Files" className="m-0 flex list-none flex-col p-0">
+          <ul aria-label="Files" onFocus={rows.onFocus} className="m-0 flex list-none flex-col p-0">
             {state.items.map((file) => {
               const place = placeOf(workspace, file);
               return (
-                <li key={file.id} data-motion-key={file.id} className={cx(settingsRow, 'py-1')}>
+                <li key={file.id} data-row={file.id} data-motion-key={file.id} className={cx(settingsRow, 'py-1')}>
                   <div className="flex min-w-0 flex-1 flex-col">
                     <a
                       href={attachmentPath(file.id)}
                       target="_blank"
                       rel="noreferrer"
-                      className="truncate rounded-xs text-body text-text-primary"
+                      className="truncate rounded-xs text-body text-text-primary underline-offset-2 hover:underline"
                     >
                       {file.name}
                     </a>
@@ -141,7 +144,7 @@ export function WorkspaceFiles({ workspaceId, workspace }: { workspaceId: string
                       {fileSize(file.size)} · {file.uploader.name ?? 'Someone'} ·{' '}
                       {new Date(file.created_at).toLocaleDateString()} ·{' '}
                       {place && (
-                        <Link href={place.href} title={place.title}>
+                        <Link href={place.href} title={place.title} className="underline-offset-2 hover:underline">
                           {place.name}
                         </Link>
                       )}

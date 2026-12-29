@@ -26,6 +26,7 @@ import { useCommentAuthor } from '../lib/store';
 import { useCanEdit, useSyncIdentity } from '../lib/sync/provider';
 import { toast } from '../lib/toast';
 import { useKeptForm } from '../lib/use-kept-form';
+import { foldAway, useFadeBack } from '../lib/writing-motion';
 import { Avatar } from './avatar';
 import { Button } from './button';
 import { ConfirmDialog } from './confirm-dialog';
@@ -115,6 +116,7 @@ export function IssueComment({ comment, myId, open, onReply, onResolve, replies 
   const selected = useRef('');
   const focusNext = useRef<(() => HTMLElement | null | undefined) | null>(null);
   const name = author?.name ?? 'Unknown member';
+  const back = useFadeBack(editing);
   const keptName = `comment:${comment.id}`;
   const forgetKept = useKeptForm(keptName, () => (editing && draft !== comment.body ? { body: draft } : null));
 
@@ -343,7 +345,7 @@ export function IssueComment({ comment, myId, open, onReply, onResolve, replies 
             }
           />
         ) : (
-          <div ref={body}>
+          <div ref={body} className={back}>
             <MentionMarkdown
               headingLevel={3}
               className="text-reading text-text-primary"
@@ -368,13 +370,15 @@ export function IssueComment({ comment, myId, open, onReply, onResolve, replies 
           title="Delete this comment?"
           confirmLabel="Delete comment"
           onConfirm={async () => {
+            const restore = await foldAway(article.current);
             // A deleted comment that was still waiting for the server must not come back as a refused post.
             if (identity) {
               const threadId = comment.parent_id ?? undefined;
               takePendingPost({ ...identity, issueId: subjectOf(comment).id, threadId }, comment.id);
             }
             forgetKept();
-            await deleteComment(mutate, comment);
+            // Nothing was queued (a toast said why): the comment is back.
+            if (!(await deleteComment(mutate, comment))) restore();
           }}
         >
           {replies > 0

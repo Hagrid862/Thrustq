@@ -25,6 +25,7 @@ import { useSyncEngine } from '../lib/sync/provider';
 import { HAND_OVER_EVENT } from '../lib/sync/upgrade';
 import type { useNotReady } from '../lib/sync/use-not-ready';
 import { useAfterPress } from '../lib/use-after-press';
+import { useFadeBack } from '../lib/writing-motion';
 import { Appear } from './appear';
 import { IconButton } from './icon-button';
 import { useParseAhead } from './markdown';
@@ -265,10 +266,7 @@ export function SavedMarkdown({
     : {};
 
   const empty = value.trim() === '';
-  // The view fades back in after an edit; what is on the page from the start is simply there.
-  const edited = useRef(false);
-  if (editing) edited.current = true;
-  const back = edited.current && 'transition-opacity duration-(--lurt-duration-quick) starting:opacity-0';
+  const back = useFadeBack(editing);
   return (
     // The margin and the page's gap make room for what hangs under this box: "Edit description" (24 px) and the line
     // of a field that is not ready (`NotReadyLine`, 16 px).

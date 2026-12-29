@@ -2,8 +2,9 @@
 
 import { useId } from 'react';
 import { useCommentAnchor } from '../lib/issue/comment-anchor';
-import { useQuery } from '../lib/store';
+import { useQuery, useStorePartial } from '../lib/store';
 import { useSyncIdentity } from '../lib/sync/provider';
+import { useArrivals } from '../lib/writing-motion';
 import { CommentComposer } from './comment-composer';
 import { CommentThread } from './comment-thread';
 
@@ -21,13 +22,16 @@ export function DocumentComments({ documentId, open }: { documentId: string; ope
       }),
     ),
   ]);
+  const arrival = useArrivals(useStorePartial() ? null : threads);
   return (
     <section aria-labelledby={heading} className="flex flex-col gap-2">
       <h2 id={heading} className="text-section text-text-primary">
         Comments
       </h2>
       {threads.map((id) => (
-        <CommentThread key={id} id={id} documentId={documentId} myId={myId} open={open} anchor={anchor} />
+        <div key={id} className={arrival(id)}>
+          <CommentThread id={id} documentId={documentId} myId={myId} open={open} anchor={anchor} />
+        </div>
       ))}
       <CommentComposer documentId={documentId} archived={!open} />
     </section>

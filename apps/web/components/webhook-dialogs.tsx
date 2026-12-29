@@ -385,7 +385,7 @@ function WebhookForm({
         <Button type="button" variant="secondary" onClick={onCancel} aria-disabled={busy}>
           Cancel
         </Button>
-        <Button type="submit" aria-disabled={busy} aria-busy={busy || undefined}>
+        <Button type="submit" variant="primary" aria-disabled={busy} aria-busy={busy || undefined}>
           {editing ? 'Save' : 'Create webhook'}
         </Button>
       </div>
@@ -445,7 +445,13 @@ function RotateStep({
         <Button type="button" variant="secondary" onClick={onCancel} aria-disabled={busy} autoFocus>
           Cancel
         </Button>
-        <Button type="button" onClick={() => void rotate()} aria-disabled={busy} aria-busy={busy || undefined}>
+        <Button
+          type="button"
+          variant="primary"
+          onClick={() => void rotate()}
+          aria-disabled={busy}
+          aria-busy={busy || undefined}
+        >
           Rotate secret
         </Button>
       </div>
@@ -502,7 +508,7 @@ function Reveal({ fresh, rotated, onDone }: { fresh: WebhookWithSecret; rotated:
         ) : null}
       </Fold>
       <div className="mt-6 flex justify-end">
-        <Button type="button" onClick={onDone}>
+        <Button type="button" variant="primary" onClick={onDone}>
           Done
         </Button>
       </div>

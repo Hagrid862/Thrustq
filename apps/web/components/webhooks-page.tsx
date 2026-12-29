@@ -119,7 +119,7 @@ function Webhooks({ userId }: { userId: string }) {
       />
       <ShellContent>
         <SettingsColumn>
-          <p className="m-0 max-w-140 px-2 py-2 text-reading text-text-secondary">
+          <p className="m-0 max-w-144 px-4 py-2 text-small text-text-secondary">
             A webhook sends a signed request to an address of yours, or a message to a Slack, Discord or Teams channel,
             when something happens in the workspace, or in one team. It sees what the owner who made it sees.
           </p>
@@ -175,7 +175,7 @@ function WebhookList({
 }) {
   const ids = state.status === 'ready' ? state.webhooks.map((webhook) => webhook.id) : null;
   const rows = useFocusAfterRemoval(ids);
-  const box = useRef<HTMLUListElement>(null);
+  const box = useRef<HTMLDivElement>(null);
   useListMotion(box, ids);
   const [deleting, setDeleting] = useState<Deleting | null>(null);
   const dialog = useKeptDialog(deleting);
@@ -204,47 +204,49 @@ function WebhookList({
   const target = dialog.target;
   return (
     <>
-      {state.webhooks.length === 0 ? (
-        <div className={cx(arrival, listNote, 'flex flex-col items-start gap-3')}>
-          <p className="m-0 max-w-120 text-reading text-text-secondary">
-            No webhooks yet. Create one to have Thrustq call your server when an issue or a comment changes.
-          </p>
-          <div className="flex items-center gap-3">
-            <Button type="button" onClick={onCreate}>
-              Create webhook
-            </Button>
-            <a
-              href={GUIDE_URL}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="rounded-xs text-small text-accent-text underline outline-offset-2 focus-visible:outline-2 focus-visible:outline-accent-focus focus-visible:outline-solid"
-            >
-              How webhooks work
-            </a>
+      {/* The box stays when the last webhook goes, so it can fade out. */}
+      <div ref={box} className="relative">
+        {state.webhooks.length === 0 ? (
+          <div className={cx(arrival, listNote, 'flex flex-col items-start gap-3')}>
+            <p className="m-0 max-w-120 text-reading text-text-secondary">
+              No webhooks yet. Create one to have Thrustq call your server when an issue or a comment changes.
+            </p>
+            <div className="flex items-center gap-3">
+              <Button type="button" onClick={onCreate}>
+                Create webhook
+              </Button>
+              <a
+                href={GUIDE_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="rounded-xs text-small text-accent-text underline outline-offset-2 focus-visible:outline-2 focus-visible:outline-accent-focus focus-visible:outline-solid"
+              >
+                How webhooks work
+              </a>
+            </div>
           </div>
-        </div>
-      ) : (
-        <ul
-          ref={box}
-          aria-label="Webhooks"
-          onFocus={rows.onFocus}
-          className={cx(arrival, 'relative m-0 flex list-none flex-col gap-2 p-0')}
-        >
-          {state.webhooks.map((webhook) => (
-            <WebhookItem
-              key={webhook.id}
-              webhook={webhook}
-              userId={userId}
-              onChanged={onChanged}
-              // What "Try again" does: the list is read anew.
-              onStale={onRetry}
-              onDelete={(returnFocus) => setDeleting({ id: webhook.id, url: webhook.url, returnFocus })}
-              onEdit={(event) => onEdit(webhook, event)}
-              onRotate={(event) => onRotate(webhook, event)}
-            />
-          ))}
-        </ul>
-      )}
+        ) : (
+          <ul
+            aria-label="Webhooks"
+            onFocus={rows.onFocus}
+            className={cx(arrival, 'm-0 flex list-none flex-col gap-2 p-0')}
+          >
+            {state.webhooks.map((webhook) => (
+              <WebhookItem
+                key={webhook.id}
+                webhook={webhook}
+                userId={userId}
+                onChanged={onChanged}
+                // What "Try again" does: the list is read anew.
+                onStale={onRetry}
+                onDelete={(returnFocus) => setDeleting({ id: webhook.id, url: webhook.url, returnFocus })}
+                onEdit={(event) => onEdit(webhook, event)}
+                onRotate={(event) => onRotate(webhook, event)}
+              />
+            ))}
+          </ul>
+        )}
+      </div>
       <ConfirmDialog
         open={dialog.open}
         onOpenChange={(open) => {

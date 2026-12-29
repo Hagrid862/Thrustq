@@ -353,7 +353,7 @@ function CreateForm({
         <Button type="button" variant="secondary" onClick={onCancel} aria-disabled={busy && !stalled}>
           Cancel
         </Button>
-        <Button type="submit" aria-disabled={busy} aria-busy={busy || undefined}>
+        <Button type="submit" variant="primary" aria-disabled={busy} aria-busy={busy || undefined}>
           Create token
         </Button>
       </div>
@@ -409,7 +409,7 @@ function Reveal({ fresh, onDone }: { fresh: Fresh; onDone: () => void }) {
         ) : null}
       </Fold>
       <div className="mt-6 flex justify-end">
-        <Button type="button" onClick={onDone}>
+        <Button type="button" variant="primary" onClick={onDone}>
           Done
         </Button>
       </div>
@@ -467,53 +467,56 @@ function TokenList({
   const target = dialog.target;
   return (
     <>
-      {state.tokens.length === 0 ? (
-        <div className={cx(arrival, 'flex flex-col items-start gap-3')}>
-          <p className="m-0 max-w-120 text-reading text-text-secondary">
-            No API tokens yet. Create one to let a script or an AI agent use Thrustq as you.
-          </p>
-          <div className="flex items-center gap-3">
-            <Button type="button" onClick={onCreate}>
-              Create token
-            </Button>
-            <a
-              href={GUIDE_URL}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="rounded-xs text-small text-accent-text underline outline-offset-2 focus-visible:outline-2 focus-visible:outline-accent-focus focus-visible:outline-solid"
-            >
-              How tokens work
-            </a>
+      {/* The box stays when the last row goes, so that row can fade out. */}
+      <div ref={box} className="relative">
+        {state.tokens.length === 0 ? (
+          <div className={cx(arrival, 'flex flex-col items-start gap-3')}>
+            <p className="m-0 max-w-120 text-reading text-text-secondary">
+              No API tokens yet. Create one to let a script or an AI agent use Thrustq as you.
+            </p>
+            <div className="flex items-center gap-3">
+              <Button type="button" onClick={onCreate}>
+                Create token
+              </Button>
+              <a
+                href={GUIDE_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="rounded-xs text-small text-accent-text underline outline-offset-2 focus-visible:outline-2 focus-visible:outline-accent-focus focus-visible:outline-solid"
+              >
+                How tokens work
+              </a>
+            </div>
           </div>
-        </div>
-      ) : (
-        // `relative`: the rows' motion and the `sr-only` "Actions" heading are placed from here.
-        <div ref={box} className={cx(arrival, 'relative -mx-2 overflow-x-auto')}>
-          <table aria-label="Your tokens" className="w-full border-collapse text-left">
-            <thead className="max-md:sr-only">
-              <tr className="text-small-medium text-text-tertiary">
-                <th scope="col" className="px-2 pb-1 font-normal">
-                  Name
-                </th>
-                {!phone &&
-                  COLUMNS.map((heading) => (
-                    <th key={heading} scope="col" className="px-2 pb-1 font-normal">
-                      {heading}
-                    </th>
-                  ))}
-                <th scope="col" className="px-2 pb-1">
-                  <span className="sr-only">Actions</span>
-                </th>
-              </tr>
-            </thead>
-            <tbody onFocus={rows.onFocus}>
-              {state.tokens.map((token) => (
-                <TokenRow key={token.id} token={token} phone={phone} onRevoke={setRevoking} />
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
+        ) : (
+          // `relative`: the `sr-only` "Actions" heading is placed from here, or it would widen the page.
+          <div className={cx(arrival, 'relative -mx-2 overflow-x-auto')}>
+            <table aria-label="Your tokens" className="w-full border-collapse text-left">
+              <thead className="max-md:sr-only">
+                <tr className="text-small-medium text-text-tertiary">
+                  <th scope="col" className="px-2 pb-1 font-normal">
+                    Name
+                  </th>
+                  {!phone &&
+                    COLUMNS.map((heading) => (
+                      <th key={heading} scope="col" className="px-2 pb-1 font-normal">
+                        {heading}
+                      </th>
+                    ))}
+                  <th scope="col" className="px-2 pb-1">
+                    <span className="sr-only">Actions</span>
+                  </th>
+                </tr>
+              </thead>
+              <tbody onFocus={rows.onFocus}>
+                {state.tokens.map((token) => (
+                  <TokenRow key={token.id} token={token} phone={phone} onRevoke={setRevoking} />
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
       <ConfirmDialog
         open={dialog.open}
         onOpenChange={(open) => {

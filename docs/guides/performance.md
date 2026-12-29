@@ -564,7 +564,7 @@ All sizes are **gzip level 9 bytes** of the files the browser downloads, read fr
 | --- | --- | --- |
 | `shared` | The polyfill and main chunks in `build-manifest.json`: loaded by every page | A growing runtime hurts every screen |
 | `route` | For each route, the shared files plus the chunks of the root layout and of the page (its `page_client-reference-manifest.js`), each file once. The limit is for **every** route, so the largest is the one that counts | The first visit to a screen |
-| `total` | Every `.js` file in `.next/static/chunks`, less those only the `/dev/*` pages can load | The whole app, including lazy chunks nobody loads at once |
+| `total` | about 1299.4 kB (2026-12-29, 1295.4 kB in a local build) | 1300 kB (1,331,200 B) |
 | `chunk` | The largest single file | A big dependency landing in one chunk |
 
 The `/dev/*` pages (design catalogue, test boards) and the error pages are left out of `route`: nobody loads them. Source maps are not JavaScript the browser downloads, so they are not counted.
@@ -586,6 +586,8 @@ Also that day, the creation dialogs and pickers ([#842](https://github.com/Hagri
 The redesign of the issue page ([#844](https://github.com/Hagrid862/Thrustq/pull/844)) raised `route` to 636 kB (651,264 B) and `total` to 1284 kB (1,314,816 B): the header bars of its blocks and the rows that fold in and out add about 1 kB to each.
 
 The simple list pages ([#847](https://github.com/Hagrid862/Thrustq/pull/847)) raised `total` from 1284 to 1296 kB (1,327,104 B), and no route's first load by more than about 1 kB. Little of it is new code: the rows' motion, the filter chips and the projects' phone rows add about 1 kB on their own (1279.1 kB in a local build). Together with the issue page's redesign the build splits the chunks differently, and the small modules the list pages share (`use-list-motion`, `list-heading`) are repeated in each page's chunk, which counts in `total` and is not loaded twice by anyone.
+
+The documents ([#843](https://github.com/Hagrid862/Thrustq/pull/843)) raised `total` from 1296 to 1300 kB (1,331,200 B): dialogs that close with motion, and rows that come and go. In CI they took it from 1283.4 to 1287.1 kB before the list pages were merged in. `route` was left as it was.
 
 | Change | Effect |
 | --- | --- |

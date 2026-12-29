@@ -27,6 +27,8 @@ Sign-in, the sign-in link, invitations, unsubscribe, the start page and the full
 
 - Use the app's own parts in `apps/web/components/` (`Button`, `IconButton`, `TextInput`, `DropdownMenu`, `Picker`, `Popover`, `ConfirmDialog`, `SidebarItem`, …). They wrap Lurt and add shortcuts, tooltips and offline reasons.
 - An overlay Lurt has no component for takes `overlaySurface`, `modalSurface` and `scrimClass` from `components/overlay.ts`.
+- A form in a dialog takes `formDialog` from the same file: 400 px in the middle, a bottom sheet on a phone. A dialog with a shape of its own adds `phoneSheet` for that.
+- Pickers are all 312 px wide, as the calendar is. A date in a form is a `DateInput` (typed, or picked from a calendar), not the browser's own field.
 - Join classes with `cx`. Use Lurt's `cn` only where a caller's class must win over the look it overlaps, as `Button` does.
 - **Nothing appears or disappears abruptly.** Write `<Appear>{condition && <div className="motion-fold">…</div>}</Appear>` instead of `condition && <div>`. Take one of Lurt's classes:
 

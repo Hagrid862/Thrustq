@@ -10,7 +10,7 @@ import { Icon } from './icon';
 import { ShortcutKeys } from './shortcut-keys';
 
 /** Figma `input` `Type=search` is `type="search"`; the other text-like native types draw like `Type=text`. */
-export type TextInputType = 'text' | 'search' | 'email' | 'password' | 'url' | 'tel' | 'date';
+export type TextInputType = 'text' | 'search' | 'email' | 'password' | 'url' | 'tel' | 'date' | 'time';
 
 /**
  * The edge and fill of every text control, Lurt's `field-border`: 1 px at rest, 2 px in the accent with focus, red with

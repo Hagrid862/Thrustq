@@ -209,6 +209,7 @@ describe('the deleted documents', () => {
     await user.click(screen.getByRole('button', { name: 'Deleted' }));
     await user.click(await screen.findByRole('button', { name: 'Restore Old notes' }));
     expect(mutate).toHaveBeenCalledWith('document.restore', { document_id: 'd9' });
+    expect(await screen.findByText('“Old notes” restored.')).toBeDefined();
     expect(await screen.findByText('Nothing was deleted.')).toBeDefined();
     expect(screen.queryByText('Old notes')).toBeNull();
   });

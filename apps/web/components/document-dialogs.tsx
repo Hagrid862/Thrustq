@@ -37,7 +37,7 @@ import { Button } from './button';
 import { Delayed, useDelay } from './delayed';
 import { Field } from './field';
 import { MentionMarkdown } from './mention-markdown';
-import { modalSurface, scrimClass } from './overlay';
+import { formDialog, scrimClass } from './overlay';
 import { Select } from './select';
 
 /** A dialog closes with its motion first and is taken away after: `close` starts it, the frame's `onClosed` ends it. */
@@ -68,14 +68,7 @@ export function Frame({
     >
       <Dialog.Portal>
         <Dialog.Backdrop className={scrimClass} />
-        <Dialog.Popup
-          aria-modal="true"
-          className={cx(
-            modalSurface,
-            'fixed top-1/2 left-1/2 z-modal flex w-140 max-w-[calc(100vw-var(--space-16))] -translate-1/2 flex-col gap-4 rounded-xl p-6',
-            'max-h-[calc(100dvh-var(--space-16))] overflow-y-auto wrap-anywhere',
-          )}
-        >
+        <Dialog.Popup aria-modal="true" className={cx(formDialog, 'flex flex-col gap-4 md:w-140')}>
           <Dialog.Title className="text-section text-text-primary">{title}</Dialog.Title>
           {children}
         </Dialog.Popup>
@@ -397,6 +390,7 @@ export function DocumentTrashDialog({ onClose }: { onClose: () => void }) {
   const { online } = useConnectionGuard();
   const needsConnection = useNeedsConnectionText();
   const trash = useLoaded<DocumentTrash>(() => fetchDocumentTrash(workspaceId), workspaceId);
+  const [last, setLast] = useState<string | null>(null);
   const [restored, setRestored] = useState<ReadonlySet<string>>(new Set());
   const { open, close } = useDialogExit();
   const items = trash?.ok ? trash.data.items.filter((item) => !restored.has(item.id)) : [];
@@ -413,15 +407,21 @@ export function DocumentTrashDialog({ onClose }: { onClose: () => void }) {
       return;
     }
     announce(`${title} restored`);
-    toast(`“${title}” restored.`);
+    // Said in the dialog: a toast would lie over its "Close" on a phone.
+    setLast(title);
     await foldAway(row);
     setRestored((current) => new Set([...current, id]));
   };
 
   return (
     <Frame title="Deleted documents" open={open} onClose={close} onClosed={onClose}>
-      <p className="m-0 text-small text-text-tertiary">
-        {online ? 'They can be restored for 30 days.' : needsConnection}
+      <p className="m-0 wrap-anywhere text-small text-text-tertiary">
+        <span
+          key={last}
+          className={last ? 'transition-opacity duration-(--lurt-duration-base) starting:opacity-0' : ''}
+        >
+          {!online ? needsConnection : last ? `“${last}” restored.` : 'They can be restored for 30 days.'}
+        </span>
       </p>
       <Waiting result={trash} />
       <Appear>

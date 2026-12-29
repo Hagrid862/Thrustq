@@ -257,7 +257,7 @@ const cellClass = 'border-b border-border-default px-3 py-2 align-top first:pl-1
 
 /** A tile; what is filled inside it takes the page's surface, and a section inside a section the tile's colour again. */
 const sectionClass = cx(
-  'rounded-xl bg-row [interpolate-size:allow-keywords] [--md-fill:var(--color-surface-panel)]',
+  'rounded-xl bg-row forced-colors:border [interpolate-size:allow-keywords] [--md-fill:var(--color-surface-panel)]',
   '[details_&]:bg-surface-panel [details_&]:[--md-fill:var(--color-row)]',
   '[&>summary~*]:mx-4 [&>summary~*]:mt-3 [&>summary~*:last-child]:mb-4',
   '[&::details-content]:block [&::details-content]:h-0 [&::details-content]:overflow-clip [&::details-content]:opacity-0',
@@ -267,7 +267,7 @@ const sectionClass = cx(
 
 /** With the chevron, drawn by CSS: it points at the title, and down once open. */
 const summaryClass = cx(
-  'flex min-h-11 cursor-pointer list-none items-start gap-3 rounded-xl py-2.5 pr-4 pl-5 font-medium motion-state hover:bg-row-hover [&::-webkit-details-marker]:hidden',
+  'flex min-h-11 cursor-pointer list-none items-start gap-3 rounded-xl py-2.5 pr-4 pl-5 font-medium motion-state hover:bg-row-hover focus-visible:-outline-offset-2 [&::-webkit-details-marker]:hidden',
   'before:mt-2 before:size-1.5 before:shrink-0 before:-rotate-45 before:border-text-secondary before:border-r-2 before:border-b-2 before:transition-transform before:duration-(--lurt-duration-base)',
   '[details[open]>&]:before:rotate-45',
 );
@@ -417,7 +417,7 @@ const baseComponents: Components = {
   code: ({ className, children }) => (
     <code
       className={cx(
-        'rounded-xs bg-(--md-fill) px-1 py-px font-mono text-small [box-decoration-break:clone]',
+        'rounded-xs bg-(--md-fill) px-1 py-px font-mono text-small forced-colors:border [box-decoration-break:clone]',
         // The `language-*` class from a fence, which the highlighter reads. Nothing else from the input.
         /^language-[\w+-]+$/.test(className ?? '') && className,
       )}
@@ -447,7 +447,7 @@ const baseComponents: Components = {
   ),
   // The bar of a quote is round at its ends.
   blockquote: ({ children }) => (
-    <blockquote className="relative flex flex-col gap-2 pl-4 text-text-secondary before:absolute before:inset-y-0 before:left-0 before:w-1 before:rounded-full before:bg-border-strong">
+    <blockquote className="relative flex flex-col gap-2 pl-4 text-text-secondary before:absolute before:inset-y-0 before:left-0 before:w-1 before:rounded-full before:bg-border-strong forced-colors:before:border-l-4">
       {children}
     </blockquote>
   ),

@@ -88,7 +88,10 @@ export function TextConflict({
   };
 
   return (
-    <section aria-labelledby={messageId} className="mb-3 flex flex-col rounded-xl bg-row px-4 py-3">
+    <section
+      aria-labelledby={messageId}
+      className="mb-3 flex flex-col rounded-xl bg-row px-4 py-3 forced-colors:border"
+    >
       <p id={messageId} className="mb-3 text-body text-text-primary">
         {editor ?? 'Someone'} changed this {subject} while you were editing. Your version is kept as a draft.
       </p>
@@ -134,7 +137,7 @@ function Comparison({ id, subject, current, mine }: { id: string; subject: strin
   const lines = diffLines(current, mine);
   const same = lines.every((line) => line.kind === 'same');
   return (
-    <div id={id} className="mt-3 max-h-120 overflow-y-auto rounded-lg bg-surface-panel py-2">
+    <div id={id} className="mt-3 max-h-120 overflow-y-auto rounded-lg bg-surface-panel py-2 forced-colors:border">
       {same ? (
         <p className="px-3 py-1 text-body text-text-secondary">No differences.</p>
       ) : (

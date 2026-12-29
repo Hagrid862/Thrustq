@@ -13,6 +13,7 @@ import { useFadeBack } from '../lib/writing-motion';
 import { Appear } from './appear';
 import { Button } from './button';
 import { ConfirmDialog } from './confirm-dialog';
+import { DateInput, fromDay, toDay } from './date-input';
 import { FoldList } from './fold-list';
 import { LazyMarkdown } from './lazy-markdown';
 import { MarkdownEditor } from './markdown-editor';
@@ -55,6 +56,12 @@ export function ProjectMilestones({ projectId, readOnly }: Props) {
 /** A name the server takes, else what to say. */
 function nameProblem(name: string): string | null {
   return nameSchema.safeParse(name).success ? null : 'Enter a name of 80 characters or fewer.';
+}
+
+/** A day with a whole year, or none, else what to say: `null` also stands for typed text that is no date. */
+function dateProblem(date: Date | null, typed: string): string | null {
+  if (!date) return typed.trim() ? 'Type the target date like "March 31, 2027".' : null;
+  return date.getFullYear() < 1000 ? 'Enter a full year for the target date.' : null;
 }
 
 /** A filled pill as far along as the milestone, in every browser's own `progress`. */
@@ -209,7 +216,8 @@ function MilestoneForm({
 }) {
   const { unavailable } = useConnectionGuard();
   const [name, setName] = useState(initial.name);
-  const [date, setDate] = useState(initial.date);
+  const [date, setDate] = useState(() => toDay(initial.date));
+  const dateInput = useRef<HTMLInputElement>(null);
   const [description, setDescription] = useState(initial.description ?? '');
   const [error, setError] = useState<string | null>(null);
   // The state updates after the render; the ref stops a second submit in the same tick.
@@ -219,12 +227,14 @@ function MilestoneForm({
     event?.preventDefault();
     if (sending.current || unavailable) return;
     const problem =
-      nameProblem(name) ?? (description.length > MARKDOWN_MAX_LENGTH ? 'This description is too long.' : null);
+      nameProblem(name) ??
+      dateProblem(date, dateInput.current?.value ?? '') ??
+      (description.length > MARKDOWN_MAX_LENGTH ? 'This description is too long.' : null);
     setError(problem);
     if (problem) return;
     sending.current = true;
     try {
-      const failure = await onSubmit(name.trim(), date || null, description);
+      const failure = await onSubmit(name.trim(), date && fromDay(date), description);
       if (failure) toast(failure);
     } finally {
       sending.current = false;
@@ -232,7 +242,7 @@ function MilestoneForm({
   };
 
   return (
-    <form onSubmit={submit} className="flex flex-col gap-1">
+    <form noValidate onSubmit={submit} className="flex flex-col gap-1">
       <div className="flex flex-wrap items-center gap-2">
         <TextInput
           aria-label="Milestone name"
@@ -242,13 +252,17 @@ function MilestoneForm({
           onChange={(event) => setName(event.target.value)}
           className="min-w-40 flex-1"
         />
-        <TextInput
-          type="date"
-          aria-label="Milestone target date"
-          value={date}
-          onChange={(event) => setDate(event.target.value)}
-          className="w-40"
-        />
+        <div className="w-48 max-md:flex-1">
+          <DateInput
+            ref={dateInput}
+            aria-label="Milestone target date"
+            value={date}
+            onValueChange={(next) => {
+              setDate(next);
+              setError(null);
+            }}
+          />
+        </div>
         <Button type="submit" size="small" aria-disabled={unavailable ? true : undefined}>
           {submitLabel}
         </Button>

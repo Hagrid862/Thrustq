@@ -1,6 +1,6 @@
 'use client';
 
-import { Select as LurtSelect, type SelectOptions } from '@lurtia/lurt';
+import type { SelectOptions } from '@lurtia/lurt';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useEffect, useMemo, useRef } from 'react';
@@ -28,7 +28,8 @@ import { useSyncIdentity } from '../lib/sync/provider';
 import { Appear } from './appear';
 import { Button } from './button';
 import { DashboardMenu } from './dashboard-menu';
-import { Field, useFieldControl } from './field';
+import { DropdownSelect } from './dropdown-select';
+import { Field } from './field';
 import { headerLink } from './header-link';
 import { InsightChart } from './insight-chart';
 import { InsightTabs } from './insight-tabs';
@@ -102,12 +103,6 @@ function Card({ workspace, chart, title, onRemove }: CardProps) {
       />
     </InsightTile>
   );
-}
-
-/** The dashboards to pick from: Lurt's `Select`, whose menu is a sheet on a phone. It takes its `Field`'s wiring. */
-function DashboardSelect(props: { value: string; options: SelectOptions; onValueChange: (id: string | null) => void }) {
-  const field = useFieldControl<{ id?: string; 'aria-describedby'?: string }>({});
-  return <LurtSelect size="md" sheetOnPhones popupClassName="min-w-60" {...props} {...field} />;
 }
 
 /** The first one before it is a row has no id, and Lurt's options need a value each. */
@@ -239,12 +234,17 @@ export function DashboardView({ workspace }: { workspace: string }) {
   useListMotion(grid, loaded ? charts : null);
 
   const options: SelectOptions = [
-    ...(own.length === 0 ? [{ value: UNSAVED, label: FIRST_DASHBOARD_NAME }] : []),
-    { label: 'Yours', options: own.map((row) => ({ value: row.id, label: row.name })) },
-    {
-      label: 'Shared with you',
-      options: shared.map(({ dashboard: row, team }) => ({ value: row.id, label: `${row.name} (${team.name})` })),
-    },
+    own.length === 0
+      ? { value: UNSAVED, label: FIRST_DASHBOARD_NAME }
+      : { label: 'Yours', options: own.map((row) => ({ value: row.id, label: row.name })) },
+    ...(shared.length > 0
+      ? [
+          {
+            label: 'Shared with you',
+            options: shared.map(({ dashboard: row, team }) => ({ value: row.id, label: `${row.name} (${team.name})` })),
+          },
+        ]
+      : []),
   ];
 
   return (
@@ -293,10 +293,10 @@ export function DashboardView({ workspace }: { workspace: string }) {
                   <div>
                     <div className="mb-2 flex rounded-lg bg-surface-group-header px-4 py-3 forced-colors:border [&_[data-field-control]]:bg-surface-panel">
                       <Field label="Dashboard" className="w-78 max-md:w-full">
-                        <DashboardSelect
+                        <DropdownSelect
                           value={dashboard?.id ?? UNSAVED}
                           options={options}
-                          onValueChange={(id) => id !== null && select(id === UNSAVED ? null : id)}
+                          onValueChange={(id) => select(id === UNSAVED ? null : id)}
                         />
                       </Field>
                     </div>

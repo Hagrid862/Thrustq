@@ -164,10 +164,10 @@ export function SidebarItem({
   );
 }
 
-/** Quiet words after the label: the team of a view. Read as part of the row's name. */
+/** Quiet words after the label: the team of a view. In full colour on the accent, for contrast. Read as part of the row's name. */
 export function SidebarDetail({ children }: { children: ReactNode }) {
   return (
-    <span className="max-w-24 truncate text-small opacity-70">
+    <span className="max-w-24 truncate text-small opacity-70 motion-state in-aria-[current=page]:opacity-100">
       <span className="sr-only">, </span>
       {children}
     </span>

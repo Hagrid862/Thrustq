@@ -425,10 +425,11 @@ function TeamGroup({
         collapsed ? (
           name
         ) : (
+          // A colour of its own: easing one it inherits would start over on every frame the heading's own eases.
           <Link
             href={href}
             aria-current={pathname === href ? 'page' : undefined}
-            className="-ms-2 block truncate rounded-control px-2 py-2 outline-hidden motion-state hover:text-text-primary focus-visible:shadow-[inset_0_0_0_2px_var(--lurt-accent)] aria-[current=page]:text-accent pointer-coarse:py-4"
+            className="-ms-2 block truncate rounded-control px-2 py-2 text-text-secondary outline-hidden motion-state hover:text-text-primary focus-visible:shadow-[inset_0_0_0_2px_var(--lurt-accent)] aria-[current=page]:text-accent pointer-coarse:py-4"
           >
             {name}
           </Link>

@@ -581,6 +581,8 @@ On 2026-12-29, on the redesign's integration branch (`redesign/lurt`), `route` w
 
 The same day, the redesign of the writing surfaces raised `route` from 624 to 629 kB (644,096 B) and `total` from 1218 to 1232 kB (1,261,568 B). The issue page takes Lurt's `TagGroup` for reactions and its `CollapsiblePanel` for a resolved thread, and measures 628.1 kB in CI; all client JavaScript grew to 1230.4 kB. A local build on macOS measures about 2 and 4 kB less, so set these from CI.
 
+The redesign of the issue page raised `route` from 629 to 630 kB (645,120 B). The page grew by 1.0 kB in a local build (626.4 to 627.4 kB: its blocks' header bars and the rows that fold in and out), which CI measures at about 629.1 kB. `total` grew by the same and was left as it was.
+
 | Change | Effect |
 | --- | --- |
 | `@thrustq/shared` says it has no side effects (`sideEffects: false`), so the build drops the modules a page doesn't use. A module of it that does something on import must be listed there | about 4.5 kB off every first load; `total` grew by about 16 kB, as the chunks split differently |
@@ -593,7 +595,7 @@ Tried and left alone: `experimental.turbopackChunking`. The one setting that low
 | Number | Measured | Budget |
 | --- | --- | --- |
 | `shared` | 168.9 kB (2026-12-24) | 175 kB (179,200 B) |
-| `route` | 628.1 kB (2026-12-29, CI), `/[workspace]/issue/[issue]` | 629 kB (644,096 B) |
+| `route` | about 629.1 kB (2026-12-29, 1.0 kB above the 628.1 kB CI measured before), `/[workspace]/issue/[issue]` | 630 kB (645,120 B) |
 | `total` | 1230.4 kB (2026-12-29, CI) | 1232 kB (1,261,568 B) |
 | `chunk` | 72.2 kB (2026-12-24) | 76 kB (77,824 B) |
 

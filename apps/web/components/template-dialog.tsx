@@ -52,7 +52,7 @@ import { Field } from './field';
 import { Icon } from './icon';
 import { IconButton } from './icon-button';
 import { labelItems } from './labels-picker';
-import { modalSurface, scrimClass } from './overlay';
+import { formDialog, scrimClass } from './overlay';
 import { Picker } from './picker';
 import { PriorityIcon, priorityNames } from './priority-icon';
 import { priorityItems } from './priority-picker';
@@ -166,15 +166,7 @@ export function TemplateDialog({ template, places, onClose, returnFocus }: Props
     <Dialog.Root open onOpenChange={(open) => !open && onClose()} disablePointerDismissal>
       <Dialog.Portal>
         <Dialog.Backdrop className={scrimClass} />
-        <Dialog.Popup
-          aria-modal="true"
-          finalFocus={returnFocus}
-          className={cx(
-            modalSurface,
-            'fixed top-1/2 left-1/2 z-modal w-160 max-w-[calc(100vw-var(--space-16))] -translate-1/2 rounded-xl p-6',
-            'max-h-[calc(100dvh-var(--space-16))] overflow-y-auto wrap-anywhere',
-          )}
-        >
+        <Dialog.Popup aria-modal="true" finalFocus={returnFocus} className={cx(formDialog, 'md:w-160')}>
           <Dialog.Title className="text-section text-text-primary">
             {template ? 'Edit template' : 'New template'}
           </Dialog.Title>

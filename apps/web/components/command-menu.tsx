@@ -23,7 +23,7 @@ import { HighlightedText } from './highlighted-text';
 import { Icon } from './icon';
 import { IconButton } from './icon-button';
 import { Kbd } from './kbd';
-import { modalSurface, overlayItemClass, scrimClass } from './overlay';
+import { modalSurface, overlayItemClass, phoneSheet, scrimClass } from './overlay';
 import { ShortcutKeys } from './shortcut-keys';
 
 type Props = {
@@ -33,15 +33,6 @@ type Props = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
 };
-
-/**
- * Phone web (#447): the menu is a bottom sheet, like a picker (components.md, "Mobile navigation"): 8 px from the
- * edges and from the keyboard (`interactiveWidget` in the layout resizes the page), sliding up instead of scaling.
- */
-const commandSheet = cx(
-  'max-md:inset-x-2 max-md:top-auto max-md:bottom-2 max-md:max-h-[calc(100dvh-16px)] max-md:w-auto max-md:max-w-none max-md:translate-x-0',
-  'max-md:transition-[translate,opacity] max-md:data-ending-style:scale-100 max-md:data-ending-style:translate-y-full max-md:data-starting-style:scale-100 max-md:data-starting-style:translate-y-full',
-);
 
 /** One row (`picker/item` at 36 px): icon, title, a quieter line, then the chevron of a step or the shortcut. */
 function Item({
@@ -238,7 +229,7 @@ export function CommandMenu({ registry, initialStep, open, onOpenChange }: Props
           className={cx(
             modalSurface,
             'fixed top-[18%] left-1/2 z-modal flex max-h-[min(480px,70dvh)] w-160 max-w-[calc(100vw-var(--space-16))] -translate-x-1/2 flex-col rounded-xl',
-            commandSheet,
+            phoneSheet,
           )}
         >
           <Dialog.Title className="sr-only">Command menu</Dialog.Title>

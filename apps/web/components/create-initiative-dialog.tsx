@@ -3,7 +3,6 @@
 import { Dialog } from '@base-ui/react/dialog';
 import { type InitiativeStatus, nameSchema } from '@thrustq/shared';
 import { type FormEvent, type RefObject, useEffect, useRef, useState } from 'react';
-import { cx } from '../lib/cx';
 import { initiativeFailureText } from '../lib/initiative/initiative-mutations';
 import { INITIATIVE_STATUSES, initiativeStatusNames } from '../lib/initiative/status';
 import { uuid7 } from '../lib/local-db/uuid7';
@@ -13,7 +12,7 @@ import { useNeedsConnectionText } from '../lib/sync/use-needs-connection-text';
 import { toast } from '../lib/toast';
 import { Button } from './button';
 import { Field } from './field';
-import { modalSurface, scrimClass } from './overlay';
+import { formDialog, scrimClass } from './overlay';
 import { OwnerSelect } from './owner-select';
 import { Select } from './select';
 import { TextInput } from './text-input';
@@ -46,13 +45,7 @@ export function CreateInitiativeDialog({ open, onOpenChange, onCreated, parentId
     >
       <Dialog.Portal>
         <Dialog.Backdrop className={scrimClass} />
-        <Dialog.Popup
-          aria-modal="true"
-          className={cx(
-            modalSurface,
-            'fixed top-1/2 left-1/2 z-modal max-h-[calc(100dvh-var(--space-32))] w-100 max-w-[calc(100vw-var(--space-16))] -translate-1/2 overflow-y-auto rounded-xl p-6',
-          )}
-        >
+        <Dialog.Popup aria-modal="true" className={formDialog}>
           <Form locked={locked} onClose={() => onOpenChange(false)} onCreated={onCreated} parentId={parentId} />
         </Dialog.Popup>
       </Dialog.Portal>

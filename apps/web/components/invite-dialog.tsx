@@ -4,7 +4,6 @@ import { Dialog } from '@base-ui/react/dialog';
 import { IconLink } from '@tabler/icons-react';
 import { INVITATION_MAX_EMAILS, type WorkspaceRole } from '@thrustq/shared';
 import { type FormEvent, type RefObject, useEffect, useId, useRef, useState } from 'react';
-import { cx } from '../lib/cx';
 import { notifyInvitationsChanged } from '../lib/invitation/changes';
 import {
   copyText,
@@ -32,7 +31,7 @@ import { useNeedsConnectionText } from '../lib/sync/use-needs-connection-text';
 import { toast } from '../lib/toast';
 import { Button } from './button';
 import { Field } from './field';
-import { modalSurface, scrimClass } from './overlay';
+import { formDialog, scrimClass } from './overlay';
 import { SegmentedControl } from './segmented-control';
 import { TextInput } from './text-input';
 import { Textarea } from './textarea';
@@ -73,14 +72,7 @@ export function InviteDialog({ open, onOpenChange, scope, returnFocus }: Props) 
     >
       <Dialog.Portal>
         <Dialog.Backdrop className={scrimClass} />
-        <Dialog.Popup
-          aria-modal="true"
-          finalFocus={returnFocus}
-          className={cx(
-            modalSurface,
-            'fixed top-1/2 left-1/2 z-modal max-h-[calc(100dvh-var(--space-16))] w-100 max-w-[calc(100vw-var(--space-16))] -translate-1/2 overflow-y-auto rounded-xl p-6',
-          )}
-        >
+        <Dialog.Popup aria-modal="true" finalFocus={returnFocus} className={formDialog}>
           <InviteForm scope={scope} locked={locked} onClose={() => onOpenChange(false)} />
         </Dialog.Popup>
       </Dialog.Portal>

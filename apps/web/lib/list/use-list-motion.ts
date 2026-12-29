@@ -87,9 +87,9 @@ function fadeOut(root: HTMLElement, { node, top, left, width, cells }: Drawn) {
 
 /**
  * The motion of a list's rows, or of a grid's tiles: one that comes fades in, one that goes fades out where it was, and
- * the rest slide to their new places. Rows carry `data-motion-key`; the element of `ref` holds them and is positioned. It works for a
- * windowed list too, since only a change of `keys` moves anything, never scrolling. With reduced motion rows only
- * fade. `keys` are all the rows of the list in order, `null` while they aren't known.
+ * the rest slide to their new places. Rows carry `data-motion-key`; the element of `ref` holds them and is positioned.
+ * It works for a windowed list too, since only a change of `keys` moves anything, never scrolling. With reduced motion
+ * rows only fade. `keys` are all the rows of the list in order, `null` while they aren't known.
  */
 export function useListMotion(ref: RefObject<HTMLElement | null>, keys: readonly string[] | null) {
   const last = useRef<Snapshot | null>(null);

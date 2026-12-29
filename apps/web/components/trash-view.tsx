@@ -178,6 +178,9 @@ export function TrashView({ workspace }: { workspace: string }) {
               title={
                 <Checkbox
                   label={chosen.length === 0 ? 'Select all' : `${chosen.length} selected`}
+                  ref={(box) => {
+                    if (box) box.indeterminate = chosen.length > 0 && chosen.length < items.length;
+                  }}
                   checked={chosen.length === items.length}
                   onChange={(event) => setMarked(new Set(event.target.checked ? items.map((item) => item.id) : []))}
                 />

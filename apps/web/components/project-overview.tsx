@@ -123,7 +123,8 @@ function Overview({ workspace, project, userId }: { workspace: string; project: 
           <Properties
             project={project}
             readOnly={archived}
-            className="self-start lg:sticky lg:top-0 lg:col-start-2 lg:row-span-2 lg:row-start-1"
+            // Under 1024 px no wider than the text below it.
+            className="self-start max-lg:max-w-190 lg:sticky lg:top-0 lg:col-start-2 lg:row-span-2 lg:row-start-1"
           />
           <div className="flex min-w-0 max-w-190 flex-col gap-8 px-4 pb-6 max-md:px-2">
             <Description project={project} readOnly={archived} />

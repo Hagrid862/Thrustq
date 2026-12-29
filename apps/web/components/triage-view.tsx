@@ -159,8 +159,9 @@ export function TriageView({ workspace, teamId }: Props) {
           <Appear>
             {(snoozed > 0 || showSnoozed) && (
               <span className="motion-item">
-                {/* On a phone the header leaves 4 px beside its last button, which has room of its own; a label has none. */}
-                <span className="flex max-md:pr-1">
+                {/* On a phone the header leaves 4 px beside its last button, which has room of its own; a label has none.
+                    Taken from the gap before it: 4 px more would put it on a second line. */}
+                <span className="flex max-md:-ml-1 max-md:pr-1">
                   <Toggle
                     label={`Show snoozed (${snoozed})`}
                     checked={showSnoozed}

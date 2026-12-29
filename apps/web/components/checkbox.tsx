@@ -21,6 +21,7 @@ export function ChoiceFrame({
   descriptionId,
   className,
   labelClassName,
+  descriptionClassName = 'pl-6',
 }: {
   control: ReactNode;
   controlId: string;
@@ -30,6 +31,8 @@ export function ChoiceFrame({
   className?: string;
   /** For the clickable row itself: a hit area. */
   labelClassName?: string;
+  /** The indent that puts the description under the label text: the control and the gap (8). A 16 px box by default. */
+  descriptionClassName?: string;
 }) {
   return (
     <div className={cx('group group/choice inline-flex flex-col text-body', className)}>
@@ -38,8 +41,10 @@ export function ChoiceFrame({
         <span className="text-text-primary group-has-disabled:text-text-disabled">{label}</span>
       </label>
       {description && (
-        // Indented by the control (16) and the gap (8), under the label text.
-        <span id={descriptionId} className="pl-6 text-small text-text-tertiary group-has-disabled:text-text-disabled">
+        <span
+          id={descriptionId}
+          className={cx('text-small text-text-tertiary group-has-disabled:text-text-disabled', descriptionClassName)}
+        >
           {description}
         </span>
       )}

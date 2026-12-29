@@ -3,9 +3,11 @@
 import type { NotificationType } from '@thrustq/shared';
 import dynamic from 'next/dynamic';
 import { useId } from 'react';
+import { cx } from '../lib/cx';
 import { useNotificationPreferences } from '../lib/notification/use-preferences';
 import { useStoreStatus, useWorkspace, useWorkspaceRole } from '../lib/store';
 import { useSyncIdentity, useSyncStatus } from '../lib/sync/provider';
+import { SettingsColumn, SettingsMessage, SettingsSection, settingsRow } from './settings-section';
 import { ShellContent } from './shell-content';
 import { ShellHeader } from './shell-header';
 import { ShellNotFound } from './shell-not-found';
@@ -66,42 +68,40 @@ function Preferences({ userId, workspaceId }: { userId: string; workspaceId: str
   const { preferences, canEdit, set } = useNotificationPreferences(userId, workspaceId);
   const workspace = useWorkspace(workspaceId);
   const noteId = useId();
+  const headingId = useId();
 
   return (
     <>
       <ShellHeader title={TITLE} />
       <ShellContent>
-        <div className="flex max-w-190 flex-col gap-4 p-6 pt-4">
-          <div className="flex max-w-140 flex-col gap-2">
-            <p className="m-0 text-reading text-text-secondary">
-              Choose what reaches you{workspace ? ` in ${workspace.name}` : ''}. “In-app” puts it in your Inbox. “Email”
-              sends a digest of what is still unread after 15 minutes, at most one email every 15 minutes. With both
-              off, you are not told.
-            </p>
-            <p className="m-0 text-small text-text-tertiary">
+        <SettingsColumn>
+          <SettingsSection
+            title="What reaches you"
+            headingId={headingId}
+            description={`Choose what reaches you${workspace ? ` in ${workspace.name}` : ''}. “In-app” puts it in your Inbox. “Email” sends a digest of what is still unread after 15 minutes, at most one email every 15 minutes. With both off, you are not told.`}
+          >
+            <p className="m-0 -mt-2 text-small text-text-tertiary">
               These are your own choices for this workspace. Another workspace has its own.
             </p>
-          </div>
-          <ul aria-label="Notification types" className="m-0 flex list-none flex-col p-0">
-            {preferences.map(({ type, in_app, email }) => (
-              <TypeRow
-                key={type}
-                type={type}
-                inApp={in_app}
-                email={email}
-                inert={!canEdit}
-                noteId={noteId}
-                onChange={(switchName, on) => set(type, switchName, on)}
-              />
-            ))}
-          </ul>
-          {!canEdit && (
-            <p id={noteId} className="text-small text-text-tertiary">
-              Sync stopped. Your choices can’t be saved until it runs again.
-            </p>
-          )}
+            <ul aria-label="Notification types" className="-mx-2 my-0 flex list-none flex-col p-0">
+              {preferences.map(({ type, in_app, email }) => (
+                <TypeRow
+                  key={type}
+                  type={type}
+                  inApp={in_app}
+                  email={email}
+                  inert={!canEdit}
+                  noteId={noteId}
+                  onChange={(switchName, on) => set(type, switchName, on)}
+                />
+              ))}
+            </ul>
+            <SettingsMessage id={noteId}>
+              {!canEdit && 'Sync stopped. Your choices can’t be saved until it runs again.'}
+            </SettingsMessage>
+          </SettingsSection>
           <PushSettings userId={userId} />
-        </div>
+        </SettingsColumn>
       </ShellContent>
     </>
   );
@@ -127,17 +127,17 @@ function TypeRow({ type, inApp, email, inert, noteId, onChange }: RowProps) {
   const { name, description } = TYPE_TEXT[type];
   const describedBy = inert ? noteId : undefined;
   return (
-    <li className="border-border-default border-t first:border-t-0">
+    <li>
       <fieldset
         aria-labelledby={nameId}
         aria-describedby={descriptionId}
         data-notification-type={type}
-        className="m-0 flex min-w-0 flex-wrap items-center justify-between gap-x-6 gap-y-3 border-0 p-0 py-4"
+        className={cx(settingsRow, 'm-0 min-w-0 flex-wrap justify-between gap-x-6 gap-y-2 border-0 py-2')}
       >
-        <div className="flex min-w-0 flex-1 basis-[240px] flex-col gap-0.5">
-          <h2 id={nameId} className="m-0 text-body-medium text-text-primary">
+        <div className="flex min-w-0 flex-1 basis-60 flex-col">
+          <h3 id={nameId} className="m-0 text-body-medium text-text-primary">
             {name}
-          </h2>
+          </h3>
           <p id={descriptionId} className="m-0 text-small text-text-tertiary">
             {description}
           </p>

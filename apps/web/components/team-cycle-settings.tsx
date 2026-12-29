@@ -12,7 +12,18 @@ import {
   daysBetween,
   type SyncRow,
 } from '@thrustq/shared';
-import { type FormEvent, type KeyboardEvent, type Ref, useEffect, useId, useMemo, useRef, useState } from 'react';
+import {
+  type FormEvent,
+  type KeyboardEvent,
+  type Ref,
+  type RefObject,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
+import { cx } from '../lib/cx';
 import { cycleRange, cycleStage, liveCycles, todayOf, WEEKDAY_NAMES } from '../lib/cycle/cycles';
 import {
   type CycleOptionsChange,
@@ -26,14 +37,18 @@ import {
   setCycleSettings,
 } from '../lib/cycle/settings';
 import { useNow } from '../lib/issue/use-now';
+import { useListMotion } from '../lib/list/use-list-motion';
 import { useCyclesOf, useRow } from '../lib/store';
 import { useConnectionGuard, useSyncEngine } from '../lib/sync/provider';
 import { useNeedsConnectionText } from '../lib/sync/use-needs-connection-text';
 import { toast } from '../lib/toast';
+import { useKeptDialog } from '../lib/use-kept-dialog';
 import { nameProblem } from '../lib/workspace/rename-workspace';
+import { Fold } from './appear';
 import { Button } from './button';
 import { ConfirmDialog } from './confirm-dialog';
 import { Picker } from './picker';
+import { arrival, SettingRow, SettingsMessage, SettingsSection, settingsRow } from './settings-section';
 import { TextInput } from './text-input';
 import { Toggle } from './toggle';
 
@@ -60,6 +75,9 @@ const settingsKey = (team: SyncRow<'team'>) =>
 
 type Sent = CycleSettingsChange & CycleOptionsChange;
 
+/** The cycle whose early end is being confirmed. */
+type Ending = { id: string; label: string; returnFocus: RefObject<HTMLElement | null> };
+
 /**
  * The Cycles section of team settings (#426, #705, docs/product/cycles.md): on or off, the length (1 to 8 weeks), the
  * day a cycle starts on, the cooldown, auto-add, and the list of the running and upcoming cycles, where one is renamed,
@@ -85,6 +103,13 @@ export function TeamCycleSettings({ teamId }: { teamId: string }) {
   const [error, setError] = useState<string>();
   const headingId = useId();
   const noteId = useId();
+  const [ending, setEnding] = useState<Ending | null>(null);
+  const dialog = useKeptDialog(ending);
+  const list = useRef<HTMLUListElement>(null);
+  useListMotion(
+    list,
+    live.map((cycle) => cycle.id),
+  );
 
   // The stored settings changed since the send: the pull brought ours, or another owner's. Either way it takes over.
   if (sent && team && settingsKey(team) !== sent.replaces) setSent(null);
@@ -118,14 +143,16 @@ export function TeamCycleSettings({ teamId }: { teamId: string }) {
   const changeOptions = (values: CycleOptionsChange) => {
     if (engine) void send(values, () => setCycleOptions(engine, teamId, values));
   };
+  const end = async ({ id, label }: Ending) => {
+    if (!engine) return;
+    const outcome = await endCycle(engine, id);
+    const text = outcome.kind === 'applied' ? `${label} ended` : cycleFailureText(outcome, 'end');
+    if (text) toast(text);
+  };
+  const target = dialog.target;
 
   return (
-    <section aria-labelledby={headingId} className="flex flex-col gap-4 px-6 pb-6">
-      <div className="flex h-11 items-center border-border-default border-t pt-4">
-        <h2 id={headingId} className="text-section text-text-primary">
-          Cycles
-        </h2>
-      </div>
+    <SettingsSection title="Cycles" headingId={headingId}>
       <Toggle
         label="Use cycles"
         description="A cycle is a stretch of whole weeks in which the team plans its work. Turning them off keeps the running cycle and the past ones."
@@ -136,7 +163,7 @@ export function TeamCycleSettings({ teamId }: { teamId: string }) {
           if (!inert) change({ cycles_enabled: event.currentTarget.checked });
         }}
       />
-      <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
+      <div className="flex flex-col gap-1">
         <SettingPicker
           caption="Length"
           label="Cycle length"
@@ -175,25 +202,42 @@ export function TeamCycleSettings({ teamId }: { teamId: string }) {
           if (!inert) changeOptions({ auto_add: event.currentTarget.checked });
         }}
       />
-      {!online && (
-        <p id={noteId} className="text-small text-text-tertiary">
-          {needsConnection}
-        </p>
-      )}
+      <SettingsMessage id={noteId}>{!online && needsConnection}</SettingsMessage>
       {/* Only while there is something to say: the page also holds the rename form's own alert. */}
-      {error && (
-        <p role="alert" className="text-small text-danger-text">
-          {error}
-        </p>
-      )}
-      {live.length > 0 && (
-        <ul aria-label="Current and upcoming cycles" className="-mx-3 flex flex-col">
-          {live.map((cycle) => (
-            <CycleListRow key={cycle.id} cycle={cycle} today={today} online={online} enabled={enabled} />
-          ))}
-        </ul>
-      )}
-    </section>
+      <SettingsMessage role="alert" tone="danger">
+        {error}
+      </SettingsMessage>
+      <Fold outer="-mt-3 -mx-2" className="pt-3">
+        {live.length > 0 ? (
+          <ul ref={list} aria-label="Current and upcoming cycles" className="relative m-0 flex list-none flex-col p-0">
+            {live.map((cycle) => (
+              <CycleListRow
+                key={cycle.id}
+                cycle={cycle}
+                today={today}
+                online={online}
+                enabled={enabled}
+                onEnd={setEnding}
+              />
+            ))}
+          </ul>
+        ) : null}
+      </Fold>
+      <ConfirmDialog
+        title={`End ${target?.label} now?`}
+        confirmLabel="End cycle"
+        tone="danger"
+        open={dialog.open}
+        onOpenChange={(open) => {
+          if (!open) setEnding(null);
+        }}
+        returnFocus={target?.returnFocus}
+        unavailable={online ? undefined : needsConnection}
+        onConfirm={() => (target ? end(target) : undefined)}
+      >
+        Yesterday becomes its last day. Issues that are not done or canceled move to the next cycle.
+      </ConfirmDialog>
+    </SettingsSection>
   );
 }
 
@@ -217,8 +261,7 @@ function SettingPicker({
 }) {
   const shown = items.find((item) => item.value === String(value))?.label ?? String(value);
   return (
-    <div className="flex items-center gap-2">
-      <span className="text-body text-text-secondary">{caption}</span>
+    <SettingRow name={caption}>
       <Picker
         label={label}
         placeholder={placeholder}
@@ -235,7 +278,7 @@ function SettingPicker({
           </Button>
         }
       />
-    </div>
+    </SettingRow>
   );
 }
 
@@ -244,17 +287,19 @@ function CycleListRow({
   today,
   online,
   enabled,
+  onEnd,
 }: {
   cycle: SyncRow<'cycle'>;
   today: string;
   online: boolean;
   /** Cycles are on. Off, the server takes no new dates and no early end. */
   enabled: boolean;
+  onEnd: (ending: Ending) => void;
 }) {
   const needsConnection = useNeedsConnectionText();
   const engine = useSyncEngine();
   const [editing, setEditing] = useState<'name' | 'dates' | null>(null);
-  const [ending, setEnding] = useState(false);
+  const endButton = useRef<HTMLButtonElement>(null);
   const renameButton = useRef<HTMLButtonElement>(null);
   const datesButton = useRef<HTMLButtonElement>(null);
   const returnFocus = useRef<'name' | 'dates' | null>(null);
@@ -278,22 +323,15 @@ function CycleListRow({
     else toast(needsConnection);
   };
 
-  const end = async () => {
-    if (!engine) return;
-    const outcome = await endCycle(engine, cycle.id);
-    const text = outcome.kind === 'applied' ? `${label} ended` : cycleFailureText(outcome, 'end');
-    if (text) toast(text);
-  };
-
   return (
-    <li className="flex min-h-11 flex-wrap items-center gap-x-3 gap-y-1 rounded-lg px-3 py-1 hover:bg-surface-hover">
+    <li data-motion-key={cycle.id} className={cx(settingsRow, 'flex-wrap gap-y-1 py-1')}>
       {editing === 'name' && engine ? (
         <CycleNameForm cycle={cycle} onDone={close} />
       ) : editing === 'dates' && engine ? (
         <CycleDatesForm cycle={cycle} today={today} onDone={close} />
       ) : (
         <>
-          <div className="flex min-w-0 flex-1 flex-col">
+          <div className={cx(arrival, 'flex min-w-0 flex-1 flex-col')}>
             <span className="truncate text-body text-text-primary">{label}</span>
             <span className="text-small text-text-tertiary">
               {current ? 'Current' : 'Upcoming'} · {cycleRange(cycle, today)}
@@ -312,29 +350,17 @@ function CycleListRow({
           {!enabled ? null : current ? (
             // On its first day there is no day left to end it on.
             cycle.starts_on < today && (
-              <>
-                <Button
-                  variant="text"
-                  size="small"
-                  aria-label={`End ${label}`}
-                  aria-haspopup="dialog"
-                  aria-disabled={online ? undefined : true}
-                  onClick={unlessOffline(() => setEnding(true))}
-                >
-                  End
-                </Button>
-                <ConfirmDialog
-                  title={`End ${label} now?`}
-                  confirmLabel="End cycle"
-                  tone="danger"
-                  open={ending}
-                  onOpenChange={setEnding}
-                  unavailable={online ? undefined : needsConnection}
-                  onConfirm={end}
-                >
-                  Yesterday becomes its last day. Issues that are not done or canceled move to the next cycle.
-                </ConfirmDialog>
-              </>
+              <Button
+                ref={endButton}
+                variant="text"
+                size="small"
+                aria-label={`End ${label}`}
+                aria-haspopup="dialog"
+                aria-disabled={online ? undefined : true}
+                onClick={unlessOffline(() => onEnd({ id: cycle.id, label, returnFocus: endButton }))}
+              >
+                End
+              </Button>
             )
           ) : (
             <Button
@@ -437,7 +463,7 @@ function CycleDatesForm({ cycle, today, onDone }: { cycle: SyncRow<'cycle'>; tod
       onSubmit={submit}
       aria-label={`Dates of ${cycleLabel(cycle)}`}
       aria-busy={pending}
-      className="flex min-w-0 flex-1 flex-wrap items-center gap-2"
+      className={cx(arrival, 'flex min-w-0 flex-1 flex-wrap items-center gap-2')}
     >
       {field('First day', `${errorId}-first`, startsOn, setStartsOn, addDays(today, 1), first)}
       {field('Last day', `${errorId}-last`, endsOn, setEndsOn, startsOn)}
@@ -502,7 +528,12 @@ function CycleNameForm({ cycle, onDone }: { cycle: SyncRow<'cycle'>; onDone: () 
   };
 
   return (
-    <form noValidate onSubmit={submit} aria-busy={pending} className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+    <form
+      noValidate
+      onSubmit={submit}
+      aria-busy={pending}
+      className={cx(arrival, 'flex min-w-0 flex-1 flex-wrap items-center gap-2')}
+    >
       <TextInput
         ref={input}
         aria-label={`Name of Cycle ${cycle.number}`}

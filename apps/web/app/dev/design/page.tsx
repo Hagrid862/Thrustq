@@ -1,12 +1,14 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
-import type { CSSProperties, ReactNode } from 'react';
+import type { CSSProperties } from 'react';
 import dark from '../../../tokens/dark.json';
 import dimensions from '../../../tokens/dimensions.json';
 import light from '../../../tokens/light.json';
 import { listTokens, type Token } from '../../../tokens/list';
 import motion from '../../../tokens/motion.json';
 import type from '../../../tokens/type.json';
+import { CatalogHeader } from '../components/catalog-header';
+import { Specimen } from '../components/specimen';
 
 export const metadata: Metadata = { title: 'Design system · Thrustq' };
 
@@ -15,25 +17,16 @@ const lightValues = new Map(listTokens(light).map((token) => [token.cssName, tok
 const inGroup = (tokens: Token[], group: string) => tokens.filter((token) => token.path[0] === group);
 /** Lurt's own, not tokens of ours: the smallest marks, inner boxes, nested boxes, the outer cards, controls. */
 const radii = ['rounded-xs', 'rounded-md', 'rounded-lg', 'rounded-xl', 'rounded-control'];
-const shadows = ['shadow-soft-1', 'shadow-soft-4', 'shadow-soft-5', 'shadow-elevation-6'];
+const shadows = ['shadow-soft-2', 'shadow-soft-4', 'shadow-soft-5', 'shadow-elevation-6'];
 const sizes = listTokens(dimensions);
 const textStyles = Object.keys(type.type);
-
-function Section({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <section className="rounded-xl border border-border-default bg-surface-panel p-4 shadow-soft-1">
-      <h2 className="mb-3 text-section text-text-primary">{title}</h2>
-      {children}
-    </section>
-  );
-}
 
 /** One row per token: a sample, its Figma name, its CSS variable and its value. */
 function Rows({ tokens, sample }: { tokens: Token[]; sample?: (token: Token) => CSSProperties }) {
   return (
-    <ul className="flex flex-col gap-1">
+    <ul className="flex flex-col gap-1 max-md:gap-3">
       {tokens.map((token) => (
-        <li key={token.cssName} className="flex flex-wrap items-center gap-3">
+        <li key={token.cssName} className="flex flex-wrap items-center gap-x-3 gap-y-1 wrap-anywhere">
           {sample && <span aria-hidden className="shrink-0 bg-accent-focus" style={sample(token)} />}
           <span className="w-sidebar text-text-primary">{token.figmaName}</span>
           <code className="w-sidebar">{token.cssName}</code>
@@ -44,19 +37,19 @@ function Rows({ tokens, sample }: { tokens: Token[]; sample?: (token: Token) => 
   );
 }
 
-/** Tokens and, as they are built, the coded components. Not part of the production app. */
+/** The design tokens; the coded components are on `/dev/components`. Not part of the production app. */
 export default function DesignPage() {
   if (process.env.NODE_ENV === 'production') notFound();
 
   return (
     <main className="mx-auto flex max-w-5xl flex-col gap-2 p-2">
-      <h1 className="p-2 text-issue-title text-text-primary">Design system</h1>
+      <CatalogHeader title="Design system" current="/dev/design" />
 
-      <Section title="Colors">
-        <p className="mb-3">The swatch follows the system theme. Values are dark, then light.</p>
-        <ul className="flex flex-col gap-1">
+      <Specimen title="Colors">
+        <p className="mb-3">The swatch is in the theme of the page. Values are dark, then light.</p>
+        <ul className="flex flex-col gap-1 max-md:gap-3">
           {modes.map((token) => (
-            <li key={token.cssName} className="flex flex-wrap items-center gap-3">
+            <li key={token.cssName} className="flex flex-wrap items-center gap-x-3 gap-y-1 wrap-anywhere">
               <span
                 aria-hidden
                 className="size-6 shrink-0 rounded-md border border-border-strong"
@@ -70,9 +63,9 @@ export default function DesignPage() {
             </li>
           ))}
         </ul>
-      </Section>
+      </Specimen>
 
-      <Section title="Typography">
+      <Specimen title="Typography">
         <ul className="flex flex-col gap-3">
           {textStyles.map((style) => (
             <li key={style} className="flex flex-wrap items-baseline gap-3">
@@ -91,27 +84,27 @@ export default function DesignPage() {
             </li>
           ))}
         </ul>
-      </Section>
+      </Specimen>
 
-      <Section title="Spacing">
+      <Specimen title="Spacing">
         <Rows tokens={inGroup(sizes, 'space')} sample={(token) => ({ width: `var(${token.cssName})`, height: 12 })} />
-      </Section>
+      </Specimen>
 
-      <Section title="Radii">
+      <Specimen title="Radii">
         <ul className="flex flex-wrap gap-3">
           {radii.map((radius) => (
-            <li key={radius} className={`grid size-20 place-items-center border border-border-strong ${radius}`}>
+            <li key={radius} className={`grid size-20 place-items-center bg-surface-group-header ${radius}`}>
               {radius.slice('rounded-'.length)}
             </li>
           ))}
         </ul>
-      </Section>
+      </Specimen>
 
-      <Section title="Sizes">
+      <Specimen title="Sizes">
         <Rows tokens={inGroup(sizes, 'size')} sample={(token) => ({ width: `var(${token.cssName})`, height: 12 })} />
-      </Section>
+      </Specimen>
 
-      <Section title="Shadows">
+      <Specimen title="Shadows">
         <ul className="flex flex-wrap gap-6 p-3">
           {shadows.map((shadow) => (
             <li key={shadow} className={`rounded-lg bg-surface-overlay p-4 ${shadow}`}>
@@ -119,17 +112,11 @@ export default function DesignPage() {
             </li>
           ))}
         </ul>
-      </Section>
+      </Specimen>
 
-      <Section title="Motion">
+      <Specimen title="Motion">
         <Rows tokens={listTokens(motion)} />
-      </Section>
-
-      <Section title="Components">
-        <p>
-          The coded components are on <a href="/dev/components">/dev/components</a>.
-        </p>
-      </Section>
+      </Specimen>
     </main>
   );
 }

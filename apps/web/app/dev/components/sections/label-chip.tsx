@@ -20,7 +20,7 @@ export default function LabelChipSection() {
         ))}
       </Row>
       <Row label="truncated">
-        <span className="flex w-col-date">
+        <span className="flex w-28">
           <LabelChip color="blue">A very long label name</LabelChip>
         </span>
       </Row>

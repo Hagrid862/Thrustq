@@ -128,7 +128,8 @@ function MilestoneRow({ milestone, readOnly }: { milestone: SyncRow<'milestone'>
         value={percent}
         className={progressBar}
       />
-      <span className="min-w-28 text-small text-text-tertiary tabular-nums">{progressSentence(progress)}</span>
+      {/* Wide enough for "180 of 180 done (100%)", so the bars and dates of the rows line up. */}
+      <span className="min-w-36 text-small text-text-tertiary tabular-nums">{progressSentence(progress)}</span>
       {!readOnly && (
         <span className="flex items-center gap-2">
           <Button

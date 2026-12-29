@@ -285,7 +285,9 @@ function Properties({
 const propertyRows = cx(
   'flex flex-col gap-1',
   '[&>div]:grid [&>div]:grid-cols-[5.5rem_minmax(0,1fr)] [&>div]:items-center [&>div]:gap-x-2 [&>div]:gap-y-0.5',
-  '[&>div>label]:self-center [&>div>label]:pl-2 [&>div>p]:col-start-2 [&>div>p]:pl-4',
+  // The label has no line of its own here, so no space under it either; the message is what `Field` folds in.
+  '[&>div>label]:mb-0 [&>div>label]:self-center [&>div>label]:pl-2',
+  '[&>div>.motion-fold]:col-start-2 [&>div>.motion-fold]:pl-4 [&>div>.motion-fold>div>div]:pt-0',
   '[&_input]:bg-surface-panel [&_select]:bg-surface-panel',
 );
 

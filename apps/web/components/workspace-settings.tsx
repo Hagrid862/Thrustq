@@ -58,7 +58,6 @@ export function WorkspaceSettings({ rename = renameWorkspace, exportData = start
       <WorkspaceSettingsPage
         owner={role === 'owner'}
         workspaceId={identity.workspaceId}
-        slug={workspace?.slug ?? ''}
         name={workspace?.name ?? ''}
         logoId={workspace?.logo_id}
         deleteAfter={workspace?.delete_after}
@@ -77,7 +76,6 @@ type PageProps = {
   /** The export and the deletion are the owners' alone. */
   owner: boolean;
   workspaceId: string;
-  slug: string;
   name: string;
   logoId: string | null | undefined;
   deleteAfter: string | null | undefined;
@@ -85,7 +83,7 @@ type PageProps = {
   exportData: typeof startExport;
 };
 
-function WorkspaceSettingsPage({ owner, workspaceId, slug, name, logoId, deleteAfter, rename, exportData }: PageProps) {
+function WorkspaceSettingsPage({ owner, workspaceId, name, logoId, deleteAfter, rename, exportData }: PageProps) {
   return (
     <>
       <ShellHeader title={TITLE} />
@@ -96,8 +94,6 @@ function WorkspaceSettingsPage({ owner, workspaceId, slug, name, logoId, deleteA
               label="Logo"
               hint="Shown in the sidebar. The middle square of the file is used."
               name={name}
-              // What the sidebar's avatar goes by, so both have one color.
-              colorKey={slug}
               target={{ kind: 'logo', workspaceId }}
               pictureId={logoId}
             />

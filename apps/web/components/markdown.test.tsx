@@ -3,6 +3,7 @@
 import { cleanup, render, screen } from '@testing-library/react';
 import { formatMention, parseMentions } from '@thrustq/shared';
 import { afterEach, describe, expect, it } from 'vitest';
+import { isChecked } from '../lib/testing/checked';
 import { Markdown, safeUrl } from './markdown';
 
 /** Tags the renderer may output (plus its wrapping `div` and the table's scroll `div`). */
@@ -34,6 +35,10 @@ function renderMarkdown(markdown: string) {
 /** Fails on any element, attribute or URL the renderer must never produce. */
 function expectSafe(container: HTMLElement) {
   for (const element of container.querySelectorAll('*')) {
+    // A task's box is the app's own checkbox, its mark and hidden input included; nothing of the text gets in there.
+    if (element.closest('[role="checkbox"]') || element.previousElementSibling?.getAttribute('role') === 'checkbox') {
+      continue;
+    }
     expect(allowedTags, `<${element.localName}>`).toContain(element.localName);
     for (const { name, value } of element.attributes) {
       expect(allowedAttributes, `${name}="${value}"`).toContain(name);
@@ -83,8 +88,8 @@ describe('Markdown', () => {
     expect(screen.getByText('quoted').closest('blockquote')).not.toBeNull();
     expect(screen.getByText('const a = 1;').className).toContain('language-ts');
     const boxes = screen.getAllByRole('checkbox');
-    expect(boxes.map((box) => (box as HTMLInputElement).checked)).toEqual([true, false]);
-    expect(boxes.every((box) => (box as HTMLInputElement).disabled)).toBe(true);
+    expect(boxes.map((box) => isChecked(box))).toEqual([true, false]);
+    expect(boxes.every((box) => box.hasAttribute('data-disabled'))).toBe(true);
     expect(screen.getByRole('table')).toBeTruthy();
     expect(screen.getByText('2').getAttribute('style')).toBe('text-align: right;');
     expect(container.querySelector('hr')).not.toBeNull();

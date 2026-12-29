@@ -1,5 +1,6 @@
 'use client';
 
+import { ProgressBar } from '@lurtia/lurt';
 import { MARKDOWN_MAX_LENGTH, nameSchema, type SyncRow } from '@thrustq/shared';
 import { type FormEvent, useRef, useState } from 'react';
 import { cx } from '../lib/cx';
@@ -64,14 +65,6 @@ function dateProblem(date: Date | null, typed: string): string | null {
   return date.getFullYear() < 1000 ? 'Enter a full year for the target date.' : null;
 }
 
-/** A filled pill as far along as the milestone, in every browser's own `progress`. */
-const progressBar = cx(
-  'h-1.5 w-22 appearance-none overflow-hidden rounded-full border-0 bg-neutral-soft forced-colors:appearance-auto',
-  '[&::-webkit-progress-bar]:bg-neutral-soft [&::-webkit-progress-value]:rounded-full [&::-webkit-progress-value]:bg-accent-button',
-  '[&::-webkit-progress-value]:[transition:width_var(--lurt-duration-base)]',
-  '[&::-moz-progress-bar]:rounded-full [&::-moz-progress-bar]:bg-accent-button',
-);
-
 function MilestoneRow({ milestone, readOnly }: { milestone: SyncRow<'milestone'>; readOnly: boolean }) {
   const engine = useSyncEngine();
   const { unavailable } = useConnectionGuard();
@@ -128,12 +121,11 @@ function MilestoneRow({ milestone, readOnly }: { milestone: SyncRow<'milestone'>
       <span className="min-w-24 text-right text-small text-text-tertiary max-md:min-w-0 max-md:text-left">
         {dayLabel(milestone.target_date) ?? 'No date'}
       </span>
-      <progress
+      <ProgressBar
         aria-label={`Progress of ${milestone.name}`}
         aria-valuetext={progressSentence(progress)}
-        max={100}
         value={percent}
-        className={progressBar}
+        className="w-22"
       />
       {/* Wide enough for "180 of 180 done (100%)", so the bars and dates of the rows line up. */}
       <span className="min-w-36 text-small text-text-tertiary tabular-nums">{progressSentence(progress)}</span>

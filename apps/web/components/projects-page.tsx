@@ -43,6 +43,7 @@ import { ProjectGlyph } from './project-icon';
 import { ShellContent } from './shell-content';
 import { ShellHeader } from './shell-header';
 import { ShellPlaceholder } from './shell-placeholder';
+import { bodyCell, headCell } from './table-look';
 
 const TITLE = 'Projects';
 
@@ -329,10 +330,6 @@ function SortMenu({ sort, onChange }: { sort: ProjectSort; onChange: (sort: Proj
   );
 }
 
-const headCell =
-  'h-8 whitespace-nowrap bg-surface-group-header px-3 text-left text-small-medium text-text-tertiary first:rounded-l-lg first:pl-4 last:rounded-r-lg last:pr-4';
-const bodyCell =
-  'h-row whitespace-nowrap px-3 motion-state first:rounded-l-lg first:pl-4 last:rounded-r-lg last:pr-4 group-hover/row:bg-surface-hover';
 const cell = cx(bodyCell, 'text-text-secondary');
 
 type RowProps = { workspace: string; row: ProjectListRow; manages: boolean };

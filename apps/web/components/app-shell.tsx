@@ -1,5 +1,6 @@
 import { SidebarContent, SidebarLayout } from '@lurtia/lurt';
 import type { ReactNode } from 'react';
+import { contentId } from '../lib/content-id';
 import { cx } from '../lib/cx';
 import type { SidebarMode } from '../lib/sidebar-state';
 import { SidebarDock } from './sidebar-dock';
@@ -7,8 +8,7 @@ import { SidebarDrawer } from './sidebar-drawer';
 import { SidebarProvider } from './sidebar-provider';
 import { SkipLink } from './skip-link';
 
-/** The id of the content card, the target of the skip link. */
-export const contentId = 'content';
+export { contentId };
 
 type Props = {
   /** The sidebar, bare on `surface/bg` (`Sidebar`). The dock and the overlay or drawer both show it. */

@@ -52,6 +52,7 @@ export const checkboxClass = cx(
   'peer col-start-1 row-start-1 size-4 cursor-pointer appearance-none rounded-[0.3125rem] border-[1.5px] border-line-input bg-surface outline-hidden motion-state focus-visible:shadow-focus-accent',
   'enabled:not-checked:group-hover/choice:bg-surface-hover',
   'checked:border-accent checked:bg-accent enabled:checked:group-hover/choice:border-accent-hover enabled:checked:group-hover/choice:bg-accent-hover',
+  'indeterminate:border-accent indeterminate:bg-accent',
   'aria-invalid:border-danger',
   'disabled:cursor-not-allowed disabled:border-line disabled:bg-disabled-bg',
 );
@@ -98,6 +99,11 @@ export function Checkbox({ label, description, className, id, 'aria-describedby'
           >
             <path d="M4 12l5 5L20 6" pathLength={1} />
           </svg>
+          {/* Some of them, for a "Select all" whose `ref` sets `indeterminate`. */}
+          <span
+            aria-hidden="true"
+            className="pointer-events-none col-start-1 row-start-1 h-0.5 w-2 scale-x-0 rounded-full bg-on-accent motion-state peer-indeterminate:scale-x-100"
+          />
         </>
       }
     />

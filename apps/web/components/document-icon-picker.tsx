@@ -13,6 +13,12 @@ import { projectIconColors, projectIcons } from './project-icon';
 const choice =
   'touch-target flex size-button items-center justify-center rounded-control motion-state hover:bg-surface-overlay-hover focus-visible:outline-1 focus-visible:outline-accent-focus focus-visible:outline-solid';
 
+/** The chosen color is tinted and ringed: Lurt's own fill is the accent, on which a green dot is lost. */
+const colorChoice = cx(
+  'data-pressed:bg-surface-selected data-pressed:inset-ring-1 data-pressed:inset-ring-accent-button',
+  'not-data-disabled:data-pressed:hover:bg-surface-selected not-data-disabled:data-pressed:active:bg-surface-selected',
+);
+
 const colorName = (color: string) => `${color.charAt(0).toUpperCase()}${color.slice(1)}`;
 
 /** The document's icon (#710) as the button that changes it and its color. Works offline. */
@@ -62,7 +68,9 @@ export function DocumentIconPicker({ document, canEdit }: { document: SyncRow<'d
             title={colorName(value)}
             pressed={document.color === value}
             onPressedChange={() => set({ color: value })}
-            icon={<span aria-hidden className={cx('size-3 rounded-full bg-current', projectIconColors[value])} />}
+            className={colorChoice}
+            // `block`: Lurt puts the icon in a span of its own, where an empty inline box has no size.
+            icon={<span aria-hidden className={cx('block size-3 rounded-full bg-current', projectIconColors[value])} />}
           />
         ))}
       </fieldset>

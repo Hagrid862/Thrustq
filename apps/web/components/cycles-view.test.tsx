@@ -57,9 +57,9 @@ describe('CyclesView', () => {
   it('lists the running, the upcoming and the past cycles in their own sections, each a link to its page', () => {
     open();
     expect(screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent)).toEqual([
-      'Current1',
-      'Upcoming1',
-      'Past1',
+      'Current',
+      'Upcoming',
+      'Past',
     ]);
     expect(links('Current')[0]?.getAttribute('href')).toBe(`/acme/team/${TEAM}/cycle/2`);
     expect(links('Upcoming')[0]?.getAttribute('href')).toBe(`/acme/team/${TEAM}/cycle/3`);

@@ -159,7 +159,8 @@ export function TriageView({ workspace, teamId }: Props) {
           <Appear>
             {(snoozed > 0 || showSnoozed) && (
               <span className="motion-item">
-                <span className="flex">
+                {/* On a phone the header leaves 4 px beside its last button, which has room of its own; a label has none. */}
+                <span className="flex max-md:pr-1">
                   <Toggle
                     label={`Show snoozed (${snoozed})`}
                     checked={showSnoozed}
@@ -172,7 +173,8 @@ export function TriageView({ workspace, teamId }: Props) {
         }
       />
       <ShellContent>
-        {kind === 'list' ? (
+        {/* Kept with an empty queue: the last row folds away, and the first one to arrive opens. */}
+        {(kind === 'list' || kind === 'empty') && (
           <FoldList
             aria-label="Issues in triage"
             onFocus={rows.onFocus}
@@ -182,8 +184,10 @@ export function TriageView({ workspace, teamId }: Props) {
           >
             {(issue) => <TriageRow workspace={workspace} issue={issue} now={now} />}
           </FoldList>
-        ) : kind === 'empty' ? (
-          <EmptyState kind="triage" />
+        )}
+        {kind === 'list' ? null : kind === 'empty' ? (
+          // Over the row that is folding, not under it: together they would be taller than the card.
+          <EmptyState kind="triage" className="absolute inset-0" />
         ) : kind === 'offline' ? (
           <EmptyState kind="offline" />
         ) : kind === 'error' ? (

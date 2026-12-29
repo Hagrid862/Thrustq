@@ -24,13 +24,18 @@ function FoldRow({ className, children, ...rest }: ComponentPropsWithRef<'li'>) 
 
 /**
  * A list whose rows open as they arrive and fold away as they leave. What is there at first is simply there. A row that
- * is leaving keeps the item it last had and is `inert`. It draws nothing until there has been a row.
+ * is leaving keeps the item it last had and is `inert`. It draws nothing until there has been a row, and a list whose last
+ * row has left is no list to a screen reader.
  */
 export function FoldList<T>({ items, keyOf, children, rowProps, className, ...rest }: Props<T>) {
   const entries = useEverPresent(items, keyOf);
   if (entries.length === 0) return null;
   return (
-    <ul className={cx('flex flex-col', className)} {...rest}>
+    <ul
+      aria-hidden={entries.some((entry) => entry.present) ? undefined : true}
+      className={cx('flex flex-col', className)}
+      {...rest}
+    >
       {entries.map(({ key, item, present, added }) => (
         <Presence key={key} present={present} appear={added}>
           {/* The row's shadows show while it rests; only what is moving is clipped. */}

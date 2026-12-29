@@ -4,6 +4,7 @@ import { Dialog } from '@base-ui/react/dialog';
 import { IconChevronDown } from '@tabler/icons-react';
 import type { TeamAccess } from '@thrustq/shared';
 import { type FormEvent, type RefObject, useEffect, useId, useRef, useState } from 'react';
+import { cx } from '../lib/cx';
 import { selectVisibleTeams, usePrefixHolder, useQuery } from '../lib/store';
 import { useConnectionGuard, useSyncEngine, useSyncIdentity } from '../lib/sync/provider';
 import { useNeedsConnectionText } from '../lib/sync/use-needs-connection-text';
@@ -17,12 +18,14 @@ import {
   suggestPrefix,
 } from '../lib/team/create-team';
 import { useKeptForm } from '../lib/use-kept-form';
+import { Fold } from './appear';
 import { Button } from './button';
 import { Field } from './field';
+import { Icon } from './icon';
 import { formDialog, scrimClass } from './overlay';
 import { Picker } from './picker';
 import { SegmentedControl } from './segmented-control';
-import { TextInput } from './text-input';
+import { TextInput, textControlEdge } from './text-input';
 
 type Props = {
   open: boolean;
@@ -321,7 +324,7 @@ function CreateTeamForm({
           <p className="m-0 text-small text-text-tertiary">{TEAM_ACCESS_HINT[access]}</p>
         </div>
         {parents.length > 0 && (
-          <div className="flex items-center gap-2">
+          <div className="flex flex-col gap-1.5">
             <span className="text-small-medium text-text-secondary">Parent team</span>
             <Picker
               label="Parent team"
@@ -337,10 +340,18 @@ function CreateTeamForm({
               }}
               disabled={pending}
               trigger={
-                <Button size="small" aria-label={`Parent team: ${parent?.name ?? 'No parent team'}`}>
-                  {parent?.name ?? 'No parent team'}
-                  <IconChevronDown aria-hidden size={14} />
-                </Button>
+                // Drawn as the fields above it, since it holds one value of the form.
+                <button
+                  type="button"
+                  aria-label={`Parent team: ${parent?.name ?? 'No parent team'}`}
+                  className={cx(
+                    'flex h-input w-full min-w-0 cursor-pointer items-center gap-2 rounded-control px-4 max-md:h-11',
+                    textControlEdge,
+                  )}
+                >
+                  <span className="min-w-0 flex-1 truncate text-left">{parent?.name ?? 'No parent team'}</span>
+                  <Icon as={IconChevronDown} className="shrink-0 text-text-tertiary" />
+                </button>
               }
             />
           </div>
@@ -374,9 +385,9 @@ function CreateTeamForm({
         </Button>
       </div>
       {/* Always in the page, so a screen reader announces the message as it appears. */}
-      <p role="alert" className="mt-2 text-small text-danger-text empty:hidden">
-        {errors.form}
-      </p>
+      <div role="alert">
+        <Fold className="pt-2">{errors.form && <p className="text-small text-danger-text">{errors.form}</p>}</Fold>
+      </div>
     </form>
   );
 }

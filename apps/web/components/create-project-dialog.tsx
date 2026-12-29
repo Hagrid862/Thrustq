@@ -9,6 +9,7 @@ import { useConnectionGuard, useSyncEngine } from '../lib/sync/provider';
 import { useNeedsConnectionText } from '../lib/sync/use-needs-connection-text';
 import { nameMessage, prefixMessage, proposePrefix, suggestPrefix } from '../lib/team/create-team';
 import { useKeptForm } from '../lib/use-kept-form';
+import { Fold } from './appear';
 import { Button } from './button';
 import { Checkbox } from './checkbox';
 import { Field } from './field';
@@ -388,6 +389,8 @@ function CreateProjectForm({
               : 'Only the people you pick can see it. Owners always can.'}
           </p>
         </fieldset>
+      </div>
+      <Fold className="pt-4">
         {access === 'private' && (
           <MembersField
             describedBy={membersHintId}
@@ -399,7 +402,7 @@ function CreateProjectForm({
             disabled={pending}
           />
         )}
-      </div>
+      </Fold>
       <div className="mt-6 flex items-center justify-end gap-2">
         {note && (
           <p id={noteId} role={lostConnection ? 'status' : undefined} className="mr-auto text-small text-text-tertiary">
@@ -428,9 +431,9 @@ function CreateProjectForm({
         </Button>
       </div>
       {/* Always in the page, so a screen reader announces the message as it appears. */}
-      <p role="alert" className="mt-2 text-small text-danger-text empty:hidden">
-        {errors.form}
-      </p>
+      <div role="alert">
+        <Fold className="pt-2">{errors.form && <p className="text-small text-danger-text">{errors.form}</p>}</Fold>
+      </div>
     </form>
   );
 }
@@ -463,7 +466,7 @@ function MembersField({
     <fieldset disabled={disabled} aria-describedby={describedBy} className="flex min-w-0 flex-col gap-1.5">
       <legend className="mb-1.5 text-small-medium text-text-secondary">Members</legend>
       {members.length > 0 && (
-        <ul className="flex max-h-40 flex-col gap-2 overflow-y-auto rounded-md border border-border-default p-2">
+        <ul className="flex max-h-40 flex-col gap-2 overflow-y-auto rounded-lg bg-surface-inset p-3">
           {members.map((user) => (
             <li key={user.id}>
               <Checkbox

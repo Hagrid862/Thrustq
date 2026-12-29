@@ -184,13 +184,7 @@ function PanelContent({
         {overlay && <IconButton icon={IconX} label="Close filters" onClick={onClose} className="max-md:size-11" />}
       </div>
       <div className="flex shrink-0 items-center gap-2 pr-2 pl-2 pb-1">
-        <SegmentedControl
-          label="Match"
-          options={MATCHES}
-          value={state.filters.match}
-          onValueChange={state.setMatch}
-          className="w-full"
-        />
+        <SegmentedControl label="Match" options={MATCHES} value={state.filters.match} onValueChange={state.setMatch} />
       </div>
       {/* `relative`: the radios are `sr-only`, absolute, and would stretch the document from outside this box. */}
       <div className="relative flex min-h-0 flex-1 flex-col gap-0.25 overflow-y-auto">

@@ -2,6 +2,7 @@
 
 import { MARKDOWN_MAX_LENGTH, type SyncRow } from '@thrustq/shared';
 import { useRef, useState } from 'react';
+import { cx } from '../lib/cx';
 import { useRelativeTime } from '../lib/issue/use-now';
 import { fullDate } from '../lib/list/format-date';
 import { uuid7 } from '../lib/local-db/uuid7';
@@ -9,6 +10,7 @@ import { sendOverviewMutation } from '../lib/project/overview';
 import { personLabel, useRow, useUpdateCommentIds, useUpdateReactionGroups, useUser } from '../lib/store';
 import { useConnectionGuard, useSyncEngine, useSyncIdentity } from '../lib/sync/provider';
 import { toast } from '../lib/toast';
+import { foldAway, useArrivals, useFadeBack } from '../lib/writing-motion';
 import { Avatar } from './avatar';
 import { Button } from './button';
 import { ConfirmDialog } from './confirm-dialog';
@@ -36,6 +38,7 @@ export function ProjectUpdateComments({
   const comments = useUpdateCommentIds(updateId);
   const { unavailable } = useConnectionGuard();
   const [writing, setWriting] = useState(false);
+  const arrival = useArrivals(comments);
   return (
     <div className="flex flex-col gap-2">
       <UpdateReactions updateId={updateId} commentId={null} readOnly={readOnly} />
@@ -45,7 +48,7 @@ export function ProjectUpdateComments({
           className="flex flex-col gap-3 border-border-default border-t pt-3"
         >
           {comments.map((id) => (
-            <CommentRow key={id} commentId={id} readOnly={readOnly} manages={manages} />
+            <CommentRow key={id} commentId={id} readOnly={readOnly} manages={manages} className={arrival(id)} />
           ))}
         </ul>
       )}
@@ -100,12 +103,17 @@ function UpdateReactions({
   );
 }
 
-function CommentRow({ commentId, readOnly, manages }: Rights & { commentId: string }) {
+function CommentRow({ commentId, ...props }: Rights & { commentId: string; className: string | undefined }) {
   const comment = useRow('project_update_comment', commentId);
-  return comment ? <CommentEntry comment={comment} readOnly={readOnly} manages={manages} /> : null;
+  return comment ? <CommentEntry comment={comment} {...props} /> : null;
 }
 
-function CommentEntry({ comment, readOnly, manages }: Rights & { comment: SyncRow<'project_update_comment'> }) {
+function CommentEntry({
+  comment,
+  readOnly,
+  manages,
+  className,
+}: Rights & { comment: SyncRow<'project_update_comment'>; className: string | undefined }) {
   const engine = useSyncEngine();
   const me = useSyncIdentity()?.userId;
   const { unavailable } = useConnectionGuard();
@@ -114,16 +122,20 @@ function CommentEntry({ comment, readOnly, manages }: Rights & { comment: SyncRo
   const [editing, setEditing] = useState(false);
   const name = author ? personLabel(author) : 'Someone';
   const mine = comment.author_id === me;
+  const back = useFadeBack(editing);
+  const row = useRef<HTMLLIElement>(null);
 
   const remove = async () => {
+    const restore = await foldAway(row.current);
     const failure = await sendOverviewMutation(engine, 'project_update_comment.delete', { comment_id: comment.id });
     if (!failure) return;
+    restore();
     toast(failure);
     throw new Error(failure);
   };
 
   return (
-    <li className="flex flex-col gap-1">
+    <li ref={row} className={cx('flex flex-col gap-1', className)}>
       <div className="flex flex-wrap items-center gap-2">
         <Avatar aria-hidden name={name} userId={comment.author_id} size={16} />
         <span className="text-body-medium text-text-primary">{name}</span>
@@ -135,33 +147,35 @@ function CommentEntry({ comment, readOnly, manages }: Rights & { comment: SyncRo
           {ago}
         </time>
         {comment.edited_at && <span className="text-small text-text-tertiary">(edited)</span>}
-        <span className="flex-1" />
-        {!readOnly && mine && !editing && (
-          <Button
-            size="small"
-            variant="text"
-            aria-label={`Edit the comment by ${name}`}
-            onClick={() => setEditing(true)}
-          >
-            Edit
-          </Button>
-        )}
-        {!readOnly && (mine || manages) && (
-          <ConfirmDialog
-            title="Delete this comment?"
-            confirmLabel="Delete comment"
-            tone="danger"
-            unavailable={unavailable ?? undefined}
-            onConfirm={remove}
-            trigger={
-              <Button size="small" variant="danger-text" aria-label={`Delete the comment by ${name}`}>
-                Delete
-              </Button>
-            }
-          >
-            It can’t be brought back.
-          </ConfirmDialog>
-        )}
+        {/* Together, at the end of the line or of their own on a narrow screen. */}
+        <span className="ml-auto flex items-center gap-1">
+          {!readOnly && mine && !editing && (
+            <Button
+              size="small"
+              variant="text"
+              aria-label={`Edit the comment by ${name}`}
+              onClick={() => setEditing(true)}
+            >
+              Edit
+            </Button>
+          )}
+          {!readOnly && (mine || manages) && (
+            <ConfirmDialog
+              title="Delete this comment?"
+              confirmLabel="Delete comment"
+              tone="danger"
+              unavailable={unavailable ?? undefined}
+              onConfirm={remove}
+              trigger={
+                <Button size="small" variant="danger-text" aria-label={`Delete the comment by ${name}`}>
+                  Delete
+                </Button>
+              }
+            >
+              It can’t be brought back.
+            </ConfirmDialog>
+          )}
+        </span>
       </div>
       {editing ? (
         <CommentForm
@@ -178,7 +192,7 @@ function CommentEntry({ comment, readOnly, manages }: Rights & { comment: SyncRo
           }}
         />
       ) : (
-        <LazyMarkdown>{comment.body}</LazyMarkdown>
+        <LazyMarkdown className={back}>{comment.body}</LazyMarkdown>
       )}
       <UpdateReactions updateId={comment.project_update_id} commentId={comment.id} readOnly={readOnly} />
     </li>
@@ -238,25 +252,25 @@ function CommentForm({
   };
 
   return (
-    <div className="flex flex-col gap-2">
-      <MarkdownEditor
-        aria-label="Comment"
-        // The form opens from a button that leaves with it: the field takes the focus, as a reply to a comment does.
-        autoFocus
-        placeholder="Leave a comment"
-        value={body}
-        onChange={setBody}
-        onSubmit={() => void submit()}
-      />
-      <div className="flex items-center gap-2">
-        <Button size="small" aria-disabled={unavailable || empty ? true : undefined} onClick={() => void submit()}>
-          {submitLabel}
-        </Button>
-        <Button size="small" variant="text" onClick={onCancel}>
-          Cancel
-        </Button>
-        {unavailable && <p className="text-small text-text-tertiary">{unavailable}</p>}
-      </div>
-    </div>
+    <MarkdownEditor
+      aria-label="Comment"
+      // The form opens from a button that leaves with it: the field takes the focus, as a reply to a comment does.
+      autoFocus
+      placeholder="Leave a comment"
+      value={body}
+      onChange={setBody}
+      onSubmit={() => void submit()}
+      footer={
+        <>
+          {unavailable && <p className="min-w-0 flex-1 pl-2 text-small text-text-tertiary">{unavailable}</p>}
+          <Button size="small" variant="text" onClick={onCancel}>
+            Cancel
+          </Button>
+          <Button size="small" aria-disabled={unavailable || empty ? true : undefined} onClick={() => void submit()}>
+            {submitLabel}
+          </Button>
+        </>
+      }
+    />
   );
 }

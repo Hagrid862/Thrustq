@@ -27,7 +27,7 @@ async function settle(page: Page): Promise<void> {
 }
 
 /** How often a screen is scanned again because something moved during the scan. The last scan counts either way. */
-const SCANS = 3;
+const SCANS = 5;
 
 /**
  * Settles the page and runs `scan`. When a fade starts during the scan (the "Syncing…" line comes in a moment after a page

@@ -1,13 +1,13 @@
 'use client';
 
 import { Dialog } from '@base-ui/react/dialog';
-import { TimeField } from '@lurtia/lurt';
 import { useState } from 'react';
 import { cx } from '../lib/cx';
 import { timeChoices, timeLabel, toLocalInput } from '../lib/inbox/times';
 import { Button } from './button';
 import { DateInput } from './date-input';
 import { formDialog, overlayItemClass, scrimClass } from './overlay';
+import { TextInput } from './text-input';
 
 export type TimeChoiceDialogProps = {
   /** What is being timed: "Snooze until", "Remind me". */
@@ -47,7 +47,7 @@ function Choices({ onPick, onClose, current }: Pick<TimeChoiceDialogProps, 'onPi
   const [now] = useState(() => new Date());
   const [day, setDay] = useState<Date | null>(null);
   // A day alone means the morning of it, as the ready times do.
-  const [time, setTime] = useState<string | null>('09:00');
+  const [time, setTime] = useState('09:00');
   const at = day && time ? new Date(`${toLocalInput(day).slice(0, 10)}T${time}`) : null;
   const valid = at !== null && at.getTime() > Date.now();
   const pick = (moment: Date) => {
@@ -81,9 +81,13 @@ function Choices({ onPick, onClose, current }: Pick<TimeChoiceDialogProps, 'onPi
         <div className="min-w-0 flex-1">
           <DateInput aria-label="Date" min={now} value={day} onValueChange={setDay} />
         </div>
-        <div className="w-28 shrink-0">
-          <TimeField aria-label="Time" locale="en-US" value={time} onValueChange={setTime} />
-        </div>
+        <TextInput
+          type="time"
+          aria-label="Time"
+          value={time}
+          onChange={(event) => setTime(event.target.value)}
+          className="w-32 shrink-0"
+        />
         <Button type="submit" variant="secondary" className="mt-1" aria-disabled={!valid || undefined}>
           Set
         </Button>

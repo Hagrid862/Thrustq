@@ -62,7 +62,7 @@ describe('snooze and delete in the Inbox (#704)', () => {
     await user.keyboard('jh');
     const dialog = await screen.findByRole('dialog', { name: 'Snooze until' });
     const date = within(dialog).getByRole('combobox', { name: 'Date' });
-    const time = within(dialog).getByRole('textbox', { name: 'Time' });
+    const time = within(dialog).getByLabelText('Time');
     const set = within(dialog).getByRole('button', { name: 'Set' });
     // The morning of a day that has passed: nothing to set.
     await user.type(date, 'December 14, 2026');

@@ -579,7 +579,7 @@ On 2026-12-24 the parity work was paid back and **all four limits were lowered**
 
 On 2026-12-29, on the redesign's integration branch (`redesign/lurt`), `route` was raised from 575 to 624 kB (638,976 B) and `total` from 1140 to 1218 kB (1,247,232 B): the parts of Lurt a page uses come on top of Base UI. Both are only about 0.1 % above what CI measured, and the owner decides on them before the branch goes to `dev`. `shared` and `chunk` were left as they were.
 
-The same day, the redesign of the writing surfaces raised `route` from 624 to 629 kB (644,096 B) and `total` from 1218 to 1232 kB (1,261,568 B). The issue page takes Lurt's `TagGroup` for reactions and its `CollapsiblePanel` for a resolved thread, and measures 628.1 kB in CI; all client JavaScript grew to 1230.4 kB. A local build on macOS measures about 2 and 4 kB less, so set these from CI.
+The same day, the redesign of the writing surfaces raised `route` from 624 to 629 kB (644,096 B) and `total` from 1218 to 1232 kB (1,261,568 B). The issue page takes Lurt's `TagGroup` for reactions and its `CollapsiblePanel` for a resolved thread, and measures 628.1 kB in CI; all client JavaScript grew to 1230.4 kB. A local build on macOS measures about 2 and 4 kB less, so set these from CI. The issue lists and the board ([#841](https://github.com/Hagrid862/Thrustq/pull/841)) then raised `total` to 1235 kB (1,264,640 B), for the motion of groups, filter chips and board columns: they add about 4 kB.
 
 | Change | Effect |
 | --- | --- |
@@ -594,7 +594,7 @@ Tried and left alone: `experimental.turbopackChunking`. The one setting that low
 | --- | --- | --- |
 | `shared` | 168.9 kB (2026-12-24) | 175 kB (179,200 B) |
 | `route` | 628.1 kB (2026-12-29, CI), `/[workspace]/issue/[issue]` | 629 kB (644,096 B) |
-| `total` | 1230.4 kB (2026-12-29, CI) | 1232 kB (1,261,568 B) |
+| `total` | about 1234 kB (2026-12-29, 1230.1 kB in a local build) | 1235 kB (1,264,640 B) |
 | `chunk` | 72.2 kB (2026-12-24) | 76 kB (77,824 B) |
 
 The routes that sit well under the limit (the sign-in screens load 220 to 261 kB) share it, so a growth on those screens is caught only when it is large. The route limit is one number on purpose; a per-route table can come when a route has a reason for its own limit.

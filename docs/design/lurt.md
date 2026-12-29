@@ -44,6 +44,16 @@ The web app is drawn with the UI library [Lurt](https://www.npmjs.com/package/@l
 | Filter chips, board columns | Each comes and goes on its own (`motion-item`), with `lib/use-ever-present` keeping what left until it has gone. "+ Filter" is a chip with no fill until it is hovered, not a dashed one. |
 | Bulk bar | A floating pill: the count, the actions with their icons, "Clear selection". Under 640 px wide it has no icons, and scrolls if it still doesn't fit. |
 
+## Pages built on issue lists
+
+| Part | Now |
+| --- | --- |
+| Project "Issues \| Overview" | Pills, like the List \| Board switch beside them. |
+| Project overview | The text on the left; from 1024 px the properties are a 300 px filled tile at the right edge of the content card, which stays in view while the page scrolls, and below that the tile stands above the text. In the tile each field is a row: name, then control. |
+| Initiatives and milestones | Rows like a list's, with a hover fill. |
+| Triage queue | Rows like a list's. On a phone the four buttons have no icons and fit one line. |
+| Coming and going | An initiative, a milestone or a queued issue opens its height and folds away (`components/fold-list.tsx`); the description and its editor, a milestone and its form swap with a fade; "Mark all as seen", "Update view" and "Show snoozed" open their width; an empty state fades in. |
+
 ## Kept as it was
 
 The Markdown renderer, the editor, the board's drag and windowing, the timeline and the list's windowing are the app's own. They take the theme, not Lurt's components.

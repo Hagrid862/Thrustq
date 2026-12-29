@@ -14,12 +14,16 @@ export const levelThree =
 /** What stands at an anchor, a popover or a list of suggestions: 24 px corners. Width and padding are the component's own. */
 export const overlaySurface = `rounded-xl ${levelThree}`;
 
-/** A dialog on the scrim: the surface, its shadow, and how it comes and goes. Add the place, the width and `rounded-xl`. */
+/**
+ * A dialog on the scrim: the surface, its shadow, and how it comes and goes. Add the place, the width and `rounded-xl`.
+ * `starting:` repeats where `motion-dialog` starts from: Base UI gives a dialog that is mounted already open (create
+ * issue, the command menu) no `data-starting-style`, and it would be there at once.
+ */
 export const modalSurface =
-  'bg-surface-overlay text-text-primary shadow-elevation-6 outline-hidden motion-dialog forced-colors:outline-1 forced-colors:outline-[CanvasText] forced-colors:outline-solid';
+  'bg-surface-overlay text-text-primary shadow-elevation-6 outline-hidden motion-dialog starting:transform-[translateY(8px)_scale(0.96)] starting:opacity-0 forced-colors:outline-1 forced-colors:outline-[CanvasText] forced-colors:outline-solid';
 
 /** The page behind a dialog, a drawer or the command menu, dimmed. Decorative (Base UI renders it `role="presentation"`). */
-export const scrimClass = 'fixed inset-0 z-modal bg-overlay-scrim motion-backdrop';
+export const scrimClass = 'fixed inset-0 z-modal bg-overlay-scrim motion-backdrop starting:opacity-0';
 
 /**
  * One row of a list on an overlay, as in Lurt's menus and pickers: 40 px, 16 px corners inside the 24 px ones. The

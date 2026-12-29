@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import { announce } from '../lib/announce';
+import { contentId } from '../lib/content-id';
 import { cx } from '../lib/cx';
-import { contentId } from './app-shell';
 import { Button } from './button';
 
 /** Each Figma `empty/state` `Kind`, with the handler of its one action where it has one. */

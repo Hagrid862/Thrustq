@@ -2,7 +2,10 @@ import Link from 'next/link';
 import { cx } from '../lib/cx';
 import { routes } from '../lib/routes';
 
-/** "Initiatives | Timeline" in the header (#709): two pages, so links, the current one marked. */
+/**
+ * "List | Timeline" in the header (#709): two pages, so links, the current one marked. Pills, like the List | Board
+ * switch of an issue list; Lurt's tabs and segments are not links.
+ */
 export function InitiativeTabs({ workspace, current }: { workspace: string; current: 'initiatives' | 'timeline' }) {
   const tabs = [
     { id: 'initiatives', label: 'List', href: routes.initiatives(workspace) },
@@ -16,7 +19,7 @@ export function InitiativeTabs({ workspace, current }: { workspace: string; curr
           href={tab.href}
           aria-current={tab.id === current ? 'page' : undefined}
           className={cx(
-            'touch-target rounded-md px-2 py-1 text-body-medium outline-offset-2',
+            'touch-target flex h-8 items-center rounded-control px-3 text-body-medium outline-offset-2 motion-state',
             tab.id === current
               ? 'bg-surface-selected text-text-primary'
               : 'text-text-tertiary hover:bg-surface-hover hover:text-text-secondary',

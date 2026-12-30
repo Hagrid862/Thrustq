@@ -15,7 +15,7 @@ import { MemberRow } from './member-row';
 import { MemberSearch } from './member-search';
 import { PendingInvitations } from './pending-invitations';
 import { RemoveMemberDialog } from './remove-member-dialog';
-import { SettingsPageColumn } from './settings-nav';
+import { SettingsColumns, SettingsPageColumn } from './settings-page';
 import { ShellContent } from './shell-content';
 import { ShellHeader } from './shell-header';
 import { SkeletonList } from './skeleton-list';
@@ -156,44 +156,47 @@ export function MembersPage() {
       <ShellHeader title="Members" />
       <ShellContent>
         <SettingsPageColumn>
-          {loading ? (
-            <SkeletonList />
-          ) : (
-            <div className="flex flex-col gap-1">
-              <MemberSearch query={query} onQueryChange={setQuery} found={shown.length} />
-              <ListHeading title="Members" count={shown.length} />
-              <ul
-                ref={list}
-                aria-label="Members"
-                onFocus={rows.onFocus}
-                onBlur={rows.onBlur}
-                className="relative flex flex-col"
-              >
-                {shown.map((person) => {
-                  const userId = person.user.id;
-                  const name = personLabel(person.user);
-                  return (
-                    <MemberRow
-                      key={userId}
-                      person={person}
-                      role={pending[userId] ?? person.membership.role}
-                      isYou={userId === identity.userId}
-                      viewerRole={viewerRole}
-                      soleOwner={userId === soleOwner}
-                      unavailable={unavailable}
-                      busy={userId in pending}
-                      onSetRole={(role) => void setRole(userId, name, role)}
-                      onRemove={(returnFocus) => {
-                        openings.current += 1;
-                        setRemoval({ userId, returnFocus, name, asked: openings.current, open: true });
-                      }}
-                    />
-                  );
-                })}
-              </ul>
-            </div>
-          )}
-          <PendingInvitations manages={manages} />
+          <SettingsColumns side={<PendingInvitations manages={manages} />}>
+            {loading ? (
+              <SkeletonList />
+            ) : (
+              <div className="flex flex-col gap-1">
+                <div className="max-w-120 pb-1 max-md:max-w-none">
+                  <MemberSearch query={query} onQueryChange={setQuery} found={shown.length} />
+                </div>
+                <ListHeading title="Members" count={shown.length} />
+                <ul
+                  ref={list}
+                  aria-label="Members"
+                  onFocus={rows.onFocus}
+                  onBlur={rows.onBlur}
+                  className="relative flex flex-col"
+                >
+                  {shown.map((person) => {
+                    const userId = person.user.id;
+                    const name = personLabel(person.user);
+                    return (
+                      <MemberRow
+                        key={userId}
+                        person={person}
+                        role={pending[userId] ?? person.membership.role}
+                        isYou={userId === identity.userId}
+                        viewerRole={viewerRole}
+                        soleOwner={userId === soleOwner}
+                        unavailable={unavailable}
+                        busy={userId in pending}
+                        onSetRole={(role) => void setRole(userId, name, role)}
+                        onRemove={(returnFocus) => {
+                          openings.current += 1;
+                          setRemoval({ userId, returnFocus, name, asked: openings.current, open: true });
+                        }}
+                      />
+                    );
+                  })}
+                </ul>
+              </div>
+            )}
+          </SettingsColumns>
         </SettingsPageColumn>
       </ShellContent>
       {removal && (

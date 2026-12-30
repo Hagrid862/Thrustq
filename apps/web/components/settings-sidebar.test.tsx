@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { StoreProvider } from '../lib/store/hooks';
 import { ANA, BEN, sidebarRows, sidebarStore, WORKSPACE } from '../lib/store/sidebar-fixture';
 import { SyncIdentityProvider } from '../lib/sync/provider';
-import { SettingsPageColumn } from './settings-nav';
+import { SettingsPageColumn } from './settings-page';
 
 const navigation = vi.hoisted(() => ({ push: vi.fn() }));
 const page = vi.hoisted(() => ({ pathname: '' }));

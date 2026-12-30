@@ -4,7 +4,7 @@ import { IconDeviceDesktop, IconMoon, IconSun } from '@tabler/icons-react';
 import { setThemeChoice, type ThemeChoice, themeNames } from '../lib/theme';
 import { useThemeChoice } from '../lib/use-theme';
 import { SegmentedControl, type SegmentedOption } from './segmented-control';
-import { SettingsPageColumn } from './settings-nav';
+import { SettingsPageColumn } from './settings-page';
 import { SettingRow, SettingsSection } from './settings-section';
 import { ShellContent } from './shell-content';
 import { ShellHeader } from './shell-header';

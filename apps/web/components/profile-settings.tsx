@@ -6,7 +6,7 @@ import { useSyncEngine, useSyncIdentity, useSyncStatus } from '../lib/sync/provi
 import { GitBranchPreferences } from './git-branch-preferences';
 import { PictureField } from './picture-field';
 import { RenameForm } from './rename-form';
-import { SettingsPageColumn, SettingsPlaceholder } from './settings-nav';
+import { SettingsColumns, SettingsPageColumn, SettingsPlaceholder } from './settings-page';
 import { SettingsSection } from './settings-section';
 import { ShellContent } from './shell-content';
 import { ShellHeader } from './shell-header';
@@ -39,25 +39,26 @@ export function ProfileSettings({ save = setOwnName }: Props) {
       <ShellHeader title={TITLE} />
       <ShellContent>
         <SettingsPageColumn>
-          <SettingsSection title="General" headingId="profile-general-heading">
-            <PictureField
-              label="Picture"
-              hint="Shown beside your name. The middle square of the file is used."
-              name={user.name ?? user.email}
-              target={{ kind: 'avatar' }}
-              pictureId={user.avatar_id}
-            />
-            <RenameForm
-              label="Display name"
-              hint={`People see it instead of your email address, ${user.email}. It is the same in every workspace.`}
-              name={user.name ?? ''}
-              rename={(value) => (engine ? save(engine, value) : Promise.resolve({ kind: 'failed' }))}
-              message={setNameMessage}
-              renamedToast="Name saved"
-              autoComplete="name"
-            />
-          </SettingsSection>
-          <GitBranchPreferences />
+          <SettingsColumns side={<GitBranchPreferences />}>
+            <SettingsSection title="General" headingId="profile-general-heading">
+              <PictureField
+                label="Picture"
+                hint="Shown beside your name. The middle square of the file is used."
+                name={user.name ?? user.email}
+                target={{ kind: 'avatar' }}
+                pictureId={user.avatar_id}
+              />
+              <RenameForm
+                label="Display name"
+                hint={`People see it instead of your email address, ${user.email}. It is the same in every workspace.`}
+                name={user.name ?? ''}
+                rename={(value) => (engine ? save(engine, value) : Promise.resolve({ kind: 'failed' }))}
+                message={setNameMessage}
+                renamedToast="Name saved"
+                autoComplete="name"
+              />
+            </SettingsSection>
+          </SettingsColumns>
         </SettingsPageColumn>
       </ShellContent>
     </>

@@ -24,7 +24,7 @@ import {
 import { Appear, Fold } from './appear';
 import { Button } from './button';
 import { ConfirmDialog } from './confirm-dialog';
-import { SettingsPageColumn, SettingsPlaceholder } from './settings-nav';
+import { SettingsPageColumn, SettingsPlaceholder } from './settings-page';
 import { arrival, settingsTile } from './settings-section';
 import { ShellContent } from './shell-content';
 import { ShellHeader } from './shell-header';
@@ -236,7 +236,10 @@ function WebhookList({
           <ul
             aria-label="Webhooks"
             onFocus={rows.onFocus}
-            className={cx(arrival, 'm-0 flex list-none flex-col gap-2 p-0')}
+            className={cx(
+              arrival,
+              'm-0 flex list-none flex-col gap-2 p-0 @min-[60rem]:grid @min-[60rem]:grid-cols-2 @min-[60rem]:items-start',
+            )}
           >
             {state.webhooks.map((webhook) => (
               <WebhookItem

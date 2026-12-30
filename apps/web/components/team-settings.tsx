@@ -25,7 +25,7 @@ import { useKeptDialog } from '../lib/use-kept-dialog';
 import { RemoveTeamMemberDialog } from './remove-team-member-dialog';
 import { RenameForm } from './rename-form';
 import { AddMemberButton, SettingsMemberRow } from './settings-members';
-import { SettingsPageColumn, SettingsPlaceholder } from './settings-nav';
+import { SettingsColumns, SettingsPageColumn, SettingsPlaceholder } from './settings-page';
 import { arrival, SettingsSection } from './settings-section';
 import { ShellContent } from './shell-content';
 import { ShellHeader } from './shell-header';
@@ -220,60 +220,67 @@ function TeamSettingsPage({
       />
       <ShellContent>
         <SettingsPageColumn>
-          <SettingsSection title="General" headingId="team-general-heading">
-            <RenameForm
-              label="Team name"
-              hint="Shown in the sidebar. The prefix of the Triage project stays the same."
-              name={name}
-              rename={(value) => (engine ? renameTeam(engine, teamId, value) : Promise.resolve({ kind: 'failed' }))}
-              message={renameTeamMessage}
-              renamedToast="Team renamed"
-            />
-          </SettingsSection>
-          <SettingsSection
-            title="Members"
-            headingId="team-members-heading"
-            headingRef={rows.headingRef}
-            actions={
-              <AddMemberButton
-                people={addable.map((person) => person.user)}
-                unavailable={unavailable}
-                onAdd={(userId) => void add(userId)}
-              />
+          <SettingsColumns
+            side={
+              <>
+                <TeamAccessSettings teamId={teamId} />
+                <TeamTriageSettings teamId={teamId} />
+                <TeamCycleSettings teamId={teamId} />
+                <TeamEstimateSettings teamId={teamId} />
+                <TeamLifecycleSettings teamId={teamId} />
+                {owner && <TeamGitAutomation teamId={teamId} />}
+              </>
             }
           >
-            {/* The box stays when the last row goes, so that row can fade out. */}
-            <div ref={list} className="relative -mx-2">
-              {members.length === 0 ? (
-                <p className={cx(arrival, 'm-0 px-2 text-body text-text-tertiary')}>No one is in this team yet.</p>
-              ) : (
-                <ul
-                  aria-label="Team members"
-                  onFocus={rows.onFocus}
-                  onBlur={rows.onBlur}
-                  className="m-0 flex list-none flex-col p-0"
-                >
-                  {members.map((person) => (
-                    <SettingsMemberRow
-                      key={person.user.id}
-                      user={person.user}
-                      role={person.membership.role}
-                      isYou={person.user.id === identity?.userId}
-                      unavailable={unavailable}
-                      onRemove={(returnFocus) => setRemoval({ userId: person.user.id, returnFocus })}
-                    />
-                  ))}
-                </ul>
-              )}
-            </div>
-          </SettingsSection>
-          <TeamAccessSettings teamId={teamId} />
-          <TeamStatusSettings teamId={teamId} />
-          <TeamTriageSettings teamId={teamId} />
-          <TeamCycleSettings teamId={teamId} />
-          <TeamEstimateSettings teamId={teamId} />
-          <TeamLifecycleSettings teamId={teamId} />
-          {owner && <TeamGitAutomation teamId={teamId} />}
+            <SettingsSection title="General" headingId="team-general-heading">
+              <RenameForm
+                label="Team name"
+                hint="Shown in the sidebar. The prefix of the Triage project stays the same."
+                name={name}
+                rename={(value) => (engine ? renameTeam(engine, teamId, value) : Promise.resolve({ kind: 'failed' }))}
+                message={renameTeamMessage}
+                renamedToast="Team renamed"
+              />
+            </SettingsSection>
+            <SettingsSection
+              title="Members"
+              headingId="team-members-heading"
+              headingRef={rows.headingRef}
+              actions={
+                <AddMemberButton
+                  people={addable.map((person) => person.user)}
+                  unavailable={unavailable}
+                  onAdd={(userId) => void add(userId)}
+                />
+              }
+            >
+              {/* The box stays when the last row goes, so that row can fade out. */}
+              <div ref={list} className="relative -mx-2">
+                {members.length === 0 ? (
+                  <p className={cx(arrival, 'm-0 px-2 text-body text-text-tertiary')}>No one is in this team yet.</p>
+                ) : (
+                  <ul
+                    aria-label="Team members"
+                    onFocus={rows.onFocus}
+                    onBlur={rows.onBlur}
+                    className="m-0 flex list-none flex-col p-0"
+                  >
+                    {members.map((person) => (
+                      <SettingsMemberRow
+                        key={person.user.id}
+                        user={person.user}
+                        role={person.membership.role}
+                        isYou={person.user.id === identity?.userId}
+                        unavailable={unavailable}
+                        onRemove={(returnFocus) => setRemoval({ userId: person.user.id, returnFocus })}
+                      />
+                    ))}
+                  </ul>
+                )}
+              </div>
+            </SettingsSection>
+            <TeamStatusSettings teamId={teamId} />
+          </SettingsColumns>
         </SettingsPageColumn>
       </ShellContent>
       {gone && removing && (

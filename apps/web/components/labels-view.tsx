@@ -21,7 +21,7 @@ import { LabelDot } from './label-chip';
 import { LabelDialog, type LabelDialogState } from './label-dialogs';
 import { ListHeading, listRow, stateArrival } from './list-heading';
 import { DropdownMenu, type MenuItems } from './menu';
-import { SettingsPageColumn } from './settings-nav';
+import { SettingsPageColumn } from './settings-page';
 import { settingsEmpty } from './settings-section';
 import { ShellContent } from './shell-content';
 import { ShellHeader } from './shell-header';
@@ -141,7 +141,7 @@ export function LabelsView() {
                       count={list.ungrouped.length}
                     />
                   </div>
-                  <ul aria-label={list.groups.length > 0 ? 'Labels in no group' : 'Labels'} className="flex flex-col">
+                  <ul aria-label={list.groups.length > 0 ? 'Labels in no group' : 'Labels'} className={labelList}>
                     {list.ungrouped.map((label) => (
                       <LabelRow key={label.id} label={label} {...rowProps} />
                     ))}
@@ -179,6 +179,9 @@ export function LabelsView() {
   );
 }
 
+/** Two labels on a line where there is room. */
+const labelList = 'flex flex-col @min-[60rem]:grid @min-[60rem]:grid-cols-2 @min-[60rem]:gap-x-2';
+
 type RowProps = {
   counts: LabelList['counts'];
   /** An owner or admin: merges and deletes. */
@@ -212,7 +215,7 @@ function Groups({ list, ...props }: RowProps & { list: LabelList }) {
       {labels.length === 0 ? (
         <p className={cx('m-0 px-4 py-2 text-small text-text-tertiary', stateArrival)}>No labels in this group.</p>
       ) : (
-        <ul aria-label={group.name} className="flex flex-col">
+        <ul aria-label={group.name} className={labelList}>
           {labels.map((label) => (
             <LabelRow key={label.id} label={label} {...props} />
           ))}

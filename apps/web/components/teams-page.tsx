@@ -34,7 +34,7 @@ import { Icon } from './icon';
 import { LazyCreateTeamDialog } from './lazy-create-dialogs';
 import { listRow } from './list-heading';
 import { RowMenu } from './row-menu';
-import { SettingsPageColumn, SettingsPlaceholder } from './settings-nav';
+import { SettingsPageColumn, SettingsPlaceholder } from './settings-page';
 import { settingsEmpty } from './settings-section';
 import { ShellContent } from './shell-content';
 import { ShellHeader } from './shell-header';
@@ -196,13 +196,13 @@ function TeamRow({
           {running && <span className="@min-[34rem]:hidden"> · {projectProgressText(progress)} this cycle</span>}
         </p>
       </div>
-      <span className="flex w-28 shrink-0 @max-[44rem]:hidden">
+      <span className="flex w-28 shrink-0 @max-[44rem]:hidden @min-[80rem]:w-[18%]">
         <AvatarStack people={members} />
       </span>
-      <span className="flex w-64 shrink-0 items-center gap-3 text-small text-text-tertiary @max-[34rem]:hidden">
+      <span className="flex w-64 shrink-0 items-center gap-3 text-small text-text-tertiary @max-[34rem]:hidden @min-[80rem]:w-[38%]">
         {running ? (
           <>
-            <span title={running} className="w-28 truncate text-text-secondary">
+            <span title={running} className="w-28 truncate text-text-secondary @min-[80rem]:w-64">
               {running}
             </span>
             <ProgressBar

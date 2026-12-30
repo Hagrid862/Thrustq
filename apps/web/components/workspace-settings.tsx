@@ -15,7 +15,7 @@ import { Button } from './button';
 import { LeaveWorkspace } from './leave-workspace';
 import { PictureField } from './picture-field';
 import { RenameForm } from './rename-form';
-import { SettingsPageColumn, SettingsPlaceholder } from './settings-nav';
+import { SettingsColumns, SettingsPageColumn, SettingsPlaceholder } from './settings-page';
 import { arrival, SettingsSection } from './settings-section';
 import { ShellContent } from './shell-content';
 import { ShellHeader } from './shell-header';
@@ -103,20 +103,27 @@ function WorkspaceSettingsPage({ owner, workspaceId, name, logoId, deleteAfter, 
       <ShellHeader title={TITLE} />
       <ShellContent>
         <SettingsPageColumn>
-          <SettingsSection title="General" headingId="workspace-general-heading">
-            <PictureField
-              label="Logo"
-              hint="Shown in the sidebar. The middle square of the file is used."
-              name={name}
-              target={{ kind: 'logo', workspaceId }}
-              pictureId={logoId}
-            />
-            <WorkspaceRenameForm name={name} rename={rename} />
-          </SettingsSection>
-          {owner && <ExportData workspaceId={workspaceId} exportData={exportData} />}
-          {owner && <Files workspaceId={workspaceId} />}
-          {owner && <DeleteWorkspace name={name} deleteAfter={deleteAfter} />}
-          <LeaveWorkspace />
+          <SettingsColumns
+            side={
+              <>
+                {owner && <ExportData workspaceId={workspaceId} exportData={exportData} />}
+                {owner && <DeleteWorkspace name={name} deleteAfter={deleteAfter} />}
+                <LeaveWorkspace />
+              </>
+            }
+          >
+            <SettingsSection title="General" headingId="workspace-general-heading">
+              <PictureField
+                label="Logo"
+                hint="Shown in the sidebar. The middle square of the file is used."
+                name={name}
+                target={{ kind: 'logo', workspaceId }}
+                pictureId={logoId}
+              />
+              <WorkspaceRenameForm name={name} rename={rename} />
+            </SettingsSection>
+            {owner && <Files workspaceId={workspaceId} />}
+          </SettingsColumns>
         </SettingsPageColumn>
       </ShellContent>
     </>

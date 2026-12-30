@@ -3,7 +3,7 @@
 import { useId, useState } from 'react';
 import { shortcutSheet } from '../lib/shortcuts/sheet';
 import { Fold } from './appear';
-import { SettingsPageColumn } from './settings-nav';
+import { SettingsPageColumn } from './settings-page';
 import { SettingsSection } from './settings-section';
 import { ShellContent } from './shell-content';
 import { ShellHeader } from './shell-header';
@@ -29,37 +29,41 @@ export function KeyboardPage() {
           <SettingsSection title="Typing" headingId={`${headingId}-typing`}>
             <SingleKeyToggle />
           </SettingsSection>
-          <TextInput
-            type="search"
-            aria-label="Search shortcuts"
-            placeholder="Search shortcuts…"
-            value={query}
-            autoComplete="off"
-            spellCheck={false}
-            onChange={(event) => setQuery(event.currentTarget.value)}
-          />
-          <div>
+          <div className="max-w-120 py-1 max-md:max-w-none">
+            <TextInput
+              type="search"
+              aria-label="Search shortcuts"
+              placeholder="Search shortcuts…"
+              value={query}
+              autoComplete="off"
+              spellCheck={false}
+              onChange={(event) => setQuery(event.currentTarget.value)}
+            />
+          </div>
+          <div className="@min-[60rem]:columns-2 @min-[60rem]:gap-2 @min-[100rem]:columns-3">
             {everything.map((section, index) => (
-              <Fold key={section.title} className="pb-2">
-                {section.rows.some((row) => shown.has(row.id)) && (
-                  <SettingsSection title={section.title} headingId={`${headingId}-${index}`}>
-                    <ul aria-labelledby={`${headingId}-${index}`} className="m-0 flex list-none flex-col p-0">
-                      {section.rows.map((row) => (
-                        <li key={row.id}>
-                          <Fold>
-                            {shown.has(row.id) && (
-                              <div className="flex min-h-8 items-center justify-between gap-4 py-0.5">
-                                <span className="min-w-0 text-body text-text-primary">{row.label}</span>
-                                <ShortcutKeys row={row} />
-                              </div>
-                            )}
-                          </Fold>
-                        </li>
-                      ))}
-                    </ul>
-                  </SettingsSection>
-                )}
-              </Fold>
+              <div key={section.title} className="break-inside-avoid">
+                <Fold className="pb-2">
+                  {section.rows.some((row) => shown.has(row.id)) && (
+                    <SettingsSection title={section.title} headingId={`${headingId}-${index}`}>
+                      <ul aria-labelledby={`${headingId}-${index}`} className="m-0 flex list-none flex-col p-0">
+                        {section.rows.map((row) => (
+                          <li key={row.id}>
+                            <Fold>
+                              {shown.has(row.id) && (
+                                <div className="flex min-h-8 items-center justify-between gap-4 py-0.5">
+                                  <span className="min-w-0 text-body text-text-primary">{row.label}</span>
+                                  <ShortcutKeys row={row} />
+                                </div>
+                              )}
+                            </Fold>
+                          </li>
+                        ))}
+                      </ul>
+                    </SettingsSection>
+                  )}
+                </Fold>
+              </div>
             ))}
             <Fold>
               {found.length === 0 && (

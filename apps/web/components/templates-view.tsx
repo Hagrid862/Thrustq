@@ -18,7 +18,7 @@ import { EmptyState } from './empty-state';
 import { IconButton } from './icon-button';
 import { ListHeading, listRow, stateArrival } from './list-heading';
 import { DropdownMenu, type MenuItems } from './menu';
-import { SettingsPageColumn } from './settings-nav';
+import { SettingsPageColumn } from './settings-page';
 import { settingsEmpty } from './settings-section';
 import { ShellContent } from './shell-content';
 import { ShellHeader } from './shell-header';
@@ -104,10 +104,18 @@ export function TemplatesView() {
               <EmptyState kind="templates" />
             </div>
           ) : (
-            <div ref={list} className={cx('relative flex flex-col gap-1', stateArrival)}>
-              {!online && <p className="m-0 px-4 py-2 text-small text-text-tertiary">{needsConnection}</p>}
+            <div
+              ref={list}
+              className={cx(
+                'relative flex flex-col gap-1 @min-[60rem]:grid @min-[60rem]:grid-cols-2 @min-[60rem]:items-start @min-[60rem]:gap-2',
+                stateArrival,
+              )}
+            >
+              {!online && (
+                <p className="col-span-full m-0 px-4 py-2 text-small text-text-tertiary">{needsConnection}</p>
+              )}
               {groups.length === 0 && (
-                <div className={settingsEmpty}>
+                <div className={cx(settingsEmpty, 'col-span-full')}>
                   <EmptyState kind="templates" />
                 </div>
               )}

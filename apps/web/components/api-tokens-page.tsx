@@ -31,7 +31,7 @@ import { ConfirmDialog } from './confirm-dialog';
 import { Field } from './field';
 import { formDialog, scrimClass } from './overlay';
 import { SegmentedControl } from './segmented-control';
-import { SettingsPageColumn } from './settings-nav';
+import { SettingsPageColumn } from './settings-page';
 import { arrival, SettingsSection } from './settings-section';
 import { ShellContent } from './shell-content';
 import { ShellHeader } from './shell-header';

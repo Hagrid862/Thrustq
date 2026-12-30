@@ -30,7 +30,7 @@ import { Button } from './button';
 import { ConfirmDialog } from './confirm-dialog';
 import { Field } from './field';
 import { SentryConnection } from './sentry-connection';
-import { SettingsPageColumn, SettingsPlaceholder } from './settings-nav';
+import { SettingsColumns, SettingsPageColumn, SettingsPlaceholder } from './settings-page';
 import { arrival, besideField, SettingsMessage, SettingsSection } from './settings-section';
 import { ShellContent } from './shell-content';
 import { ShellHeader } from './shell-header';
@@ -63,9 +63,16 @@ export function GithubPage() {
         <ShellHeader title={TITLE} />
         <ShellContent>
           <SettingsPageColumn>
-            <Connection />
-            <BranchFormat />
-            <SentryConnection />
+            <SettingsColumns
+              side={
+                <>
+                  <BranchFormat />
+                  <SentryConnection />
+                </>
+              }
+            >
+              <Connection />
+            </SettingsColumns>
           </SettingsPageColumn>
         </ShellContent>
       </>

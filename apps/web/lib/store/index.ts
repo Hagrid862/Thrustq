@@ -9,6 +9,7 @@ export {
   useCycleDays,
   useCyclePoints,
   useCycleProgress,
+  useCycleShares,
   useCyclesOf,
   useHasNewAssignment,
   useIsBlocked,
@@ -77,6 +78,8 @@ export {
 export { loadStore } from './load';
 export {
   type CommentAuthor,
+  type CycleShare,
+  type CycleShares,
   canSeeProject,
   countAssignedIssues,
   type IssueByKey,
@@ -99,6 +102,7 @@ export {
   selectArchivedIssueIds,
   selectCommentAuthor,
   selectCycleProgress,
+  selectCycleShares,
   selectCyclesOf,
   selectHasNewAssignment,
   selectIsBlocked,

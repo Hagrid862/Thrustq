@@ -4,14 +4,14 @@
  * React access to the store: a provider and selector hooks on `useSyncExternalStore`. Each hook re-renders its
  * component only when the topics its selector read changed and the result differs.
  */
-import type { IssueStatus, SyncEntity, SyncRow } from '@thrustq/shared';
+import type { CycleDay, IssueStatus, SyncEntity, SyncRow } from '@thrustq/shared';
 import { createContext, type ReactNode, useCallback, useContext, useMemo, useSyncExternalStore } from 'react';
-import type { CycleDay } from '../cycle/history';
 import { useFilterClockKey } from '../filters/clock';
 import { filtersKey, type IssueFilters } from '../filters/model';
 import { type IssueRefs, issueKeysIn } from '../markdown/issue-refs';
 import {
   type CommentAuthor,
+  type CycleShares,
   countAssignedIssues,
   type IssueByKey,
   type IssueGroup,
@@ -29,6 +29,7 @@ import {
   selectCycleDays,
   selectCyclePoints,
   selectCycleProgress,
+  selectCycleShares,
   selectCyclesOf,
   selectHasNewAssignment,
   selectIsBlocked,
@@ -258,6 +259,13 @@ export function useCyclePoints(cycleId: string, viewerId?: string): { done: numb
 export function useCycleDays(cycleId: string, viewerId: string | undefined, today: string): CycleDay[] {
   return useQuery(`cycle-days:${cycleId}:${viewerId}:${today}`, (query) =>
     selectCycleDays(query, cycleId, viewerId, today),
+  );
+}
+
+/** A cycle's scope split by assignee, label, priority and project; `null` for no such cycle. */
+export function useCycleShares(cycleId: string, viewerId: string | undefined, today: string): CycleShares | null {
+  return useQuery(`cycle-shares:${cycleId}:${viewerId}:${today}`, (query) =>
+    selectCycleShares(query, cycleId, viewerId, today),
   );
 }
 

@@ -1,11 +1,17 @@
 'use client';
 
 import { Dialog } from '@base-ui/react/dialog';
-import { cycleLabel, isWorkspaceAdmin, MARKDOWN_MAX_LENGTH, type SyncRow } from '@thrustq/shared';
+import {
+  capacityUsed,
+  cycleLabel,
+  isWorkspaceAdmin,
+  MARKDOWN_MAX_LENGTH,
+  type SyncRow,
+  type Velocity,
+} from '@thrustq/shared';
 import { type RefObject, useEffect, useId, useRef, useState } from 'react';
 import { cx } from '../lib/cx';
 import { cycleRange, cycleStage, shortDate, todayOf } from '../lib/cycle/cycles';
-import { capacityUsed, type Velocity } from '../lib/cycle/history';
 import { cycleFailureText, setCycleDescription } from '../lib/cycle/settings';
 import { useNow } from '../lib/issue/use-now';
 import { useCycleDays, useCyclePoints, useStorePartial, useTeamVelocity, useWorkspaceRole } from '../lib/store';

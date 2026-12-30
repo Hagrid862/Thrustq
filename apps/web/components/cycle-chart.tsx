@@ -1,10 +1,9 @@
 'use client';
 
 import { LineChart, type LineChartSeries } from '@lurtia/lurt';
-import { addDays, daysBetween } from '@thrustq/shared';
+import { addDays, type CycleDay, daysBetween } from '@thrustq/shared';
 import { cx } from '../lib/cx';
 import { shortDate } from '../lib/cycle/cycles';
-import type { CycleDay } from '../lib/cycle/history';
 
 /** The series, drawn and named in this order. Each wears the colour of the status it counts. */
 const SERIES: readonly LineChartSeries[] = [

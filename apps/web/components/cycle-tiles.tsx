@@ -1,9 +1,8 @@
 import { ProgressBar } from '@lurtia/lurt';
-import { cycleLabel, daysBetween, type SyncRow } from '@thrustq/shared';
+import { capacityUsed, cycleLabel, daysBetween, type SyncRow, VELOCITY_CYCLES, type Velocity } from '@thrustq/shared';
 import type { ReactNode } from 'react';
 import { cx } from '../lib/cx';
 import { cycleRange } from '../lib/cycle/cycles';
-import { capacityUsed, VELOCITY_CYCLES, type Velocity } from '../lib/cycle/history';
 import { useQuery } from '../lib/store';
 import { selectCompletedCycles } from '../lib/store/query';
 import { useSyncIdentity } from '../lib/sync/provider';

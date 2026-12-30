@@ -338,6 +338,31 @@ describe.runIf(hasTestDatabase)('API tokens on the API', () => {
     });
   });
 
+  describe('a token revoking itself', () => {
+    it('ends a token of either scope, and no other', async () => {
+      const { make } = await person();
+      const kept = await make('read_write', 30, 'kept');
+      for (const scope of ['read', 'read_write'] as const) {
+        const { token, secret } = await make(scope, 30, `${scope} token`);
+        const response = await http().delete('/api/tokens/self').set(bearer(secret));
+        expect(response.status, scope).toBe(200);
+        expect(response.body).toMatchObject({ id: token.id, scope });
+        expect((await http().get('/api/auth/me').set(bearer(secret))).status).toBe(401);
+        expect((await http().delete('/api/tokens/self').set(bearer(secret))).status).toBe(401);
+        const [row] = await database.db.select().from(apiToken).where(eq(apiToken.id, token.id));
+        expect(row?.revokedAt).toBeInstanceOf(Date);
+      }
+      expect((await http().get('/api/auth/me').set(bearer(kept.secret))).status).toBe(200);
+    });
+
+    it('is 404 for a browser session, which has no token of its own', async () => {
+      const { browser, make } = await person();
+      const { secret } = await make('read');
+      expect((await http().delete('/api/tokens/self').set(browser)).status).toBe(404);
+      expect((await http().get('/api/auth/me').set(bearer(secret))).status).toBe(200);
+    });
+  });
+
   describe('a token on the routes of tokens', () => {
     it('POST /api/tokens, GET /api/tokens and DELETE /api/tokens/{tokenId} are 403 for a token of either scope, and change nothing', async () => {
       const { userId, make } = await person();

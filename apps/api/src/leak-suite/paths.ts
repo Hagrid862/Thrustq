@@ -65,6 +65,7 @@ export const ROUTES: Readonly<Record<string, RouteEntry>> = {
   'POST /api/tokens': { reach: 'cookie', kind: 'own', testedIn: 'token-reach.spec.ts' },
   'GET /api/tokens': { reach: 'cookie', kind: 'own', testedIn: 'token-reach.spec.ts' },
   'GET /api/tokens/self': { reach: 'read', kind: 'own', testedIn: 'token-reach.spec.ts' },
+  'DELETE /api/tokens/self': { reach: 'read', kind: 'own', testedIn: 'token-reach.spec.ts' },
   'DELETE /api/tokens/{tokenId}': { reach: 'cookie', kind: 'own', testedIn: 'token-reach.spec.ts' },
   'POST /api/sync/pull': { reach: 'cookie', kind: 'read', testedIn: 'pull-paths.spec.ts' },
   'POST /api/sync/push': { reach: 'cookie', kind: 'write', testedIn: 'owner-actions.spec.ts' },

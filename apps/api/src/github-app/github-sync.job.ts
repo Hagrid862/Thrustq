@@ -222,6 +222,8 @@ export class GithubSyncJob implements OnModuleInit {
       const swept = await this.trySweep(context);
       if (!swept || (await this.pauseOf(swept))) return;
       context = { ...context, sync: swept };
+      // What kept the sweep from working is over.
+      await this.clearProblem(swept.id);
     }
 
     const due = await this.database.db
@@ -289,20 +291,22 @@ export class GithubSyncJob implements OnModuleInit {
         if (until) return;
       }
     }
-    // An error of the sync as a whole is over once nothing of it is failing. One that names an issue is its own.
-    if (due.length > 0) {
-      await this.database.db
-        .update(githubSync)
-        .set({ problem: null })
-        .where(
-          and(
-            eq(githubSync.id, context.sync.id),
-            sql`not starts_with(${githubSync.problem}, '#')`,
-            sql`not exists (select 1 from ${githubSyncedIssue} where ${githubSyncedIssue.syncId} = ${githubSync.id}
-              and ${githubSyncedIssue.attempts} > 0)`,
-          ),
-        );
-    }
+    if (due.length > 0) await this.clearProblem(context.sync.id);
+  }
+
+  /** An error of the sync as a whole is over once nothing of it is failing. One that names an issue is its own. */
+  private async clearProblem(syncId: string): Promise<void> {
+    await this.database.db
+      .update(githubSync)
+      .set({ problem: null })
+      .where(
+        and(
+          eq(githubSync.id, syncId),
+          sql`not starts_with(${githubSync.problem}, '#')`,
+          sql`not exists (select 1 from ${githubSyncedIssue} where ${githubSyncedIssue.syncId} = ${githubSync.id}
+            and ${githubSyncedIssue.attempts} > 0)`,
+        ),
+      );
   }
 
   private async problem(syncId: string, problem: string): Promise<void> {

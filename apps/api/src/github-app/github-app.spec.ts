@@ -660,6 +660,25 @@ describe.runIf(hasTestDatabase)('GitHub App', () => {
       expect(s.repository.issues.size).toBe(1);
     });
 
+    it('sends nothing of an issue that moves away while the job is asking GitHub', async () => {
+      const s = await synced();
+      const hidden = await createProject(db(), { workspaceId: s.workspace.id, teamId: s.team.id, access: 'private' });
+      await db().execute(sql`insert into project_member (project_id, user_id) values (${hidden.id}, ${s.owner})`);
+      const { id, onGithub } = await published(s);
+      await mutate(s.owner, s, 'issue.set_title', { issue_id: id, title: 'Still public' });
+      github.before = async (method, path) => {
+        if (method !== 'GET' || !path.endsWith('/comments')) return;
+        github.before = null;
+        await mutate(s.owner, s, 'issue.move', { issue_id: id, project_id: hidden.id });
+        await mutate(s.owner, s, 'comment.create', { id: uuid7(), issue_id: id, body: 'Private', parent_id: null });
+      };
+      await run();
+      await run();
+      expect(github.before).toBeNull();
+      expect(onGithub.comments).toEqual([]);
+      expect(await db().select().from(issueGithub).where(eq(issueGithub.issueId, id))).toEqual([]);
+    });
+
     it('asks again about a repository that was taken away and given back', async () => {
       const s = await synced();
       const { id, onGithub } = await published(s);

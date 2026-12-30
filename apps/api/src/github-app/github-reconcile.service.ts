@@ -155,6 +155,7 @@ export class GithubReconcile {
     // Brought over once and purged here since: it is not made again.
     if (synced.issueId === null && (synced.localSnapshot !== null || synced.number === null)) {
       if (synced.number === null) return this.forget(synced);
+      await this.note(synced.syncId, synced.number, null);
       return this.setIssue(synced.id, { unlinked: true, dirtyAt: null });
     }
     if (synced.issueId === null) return this.import(context, synced);
@@ -174,11 +175,15 @@ export class GithubReconcile {
     );
   }
 
-  /** Whether the sync may send anything now: asked again each time, so a project made private sends nothing more. */
-  private async maySend(context: SyncContext): Promise<boolean> {
+  /**
+   * Whether the sync may send anything of this issue now. Asked after the text to send was read: a project made private
+   * or an issue moved away meanwhile sends nothing of it (a move unlinks in its own transaction, by a trigger).
+   */
+  private async maySend(context: SyncContext, syncedId: string): Promise<boolean> {
     const [row] = await this.database.db
       .select({ sync: githubSync, projectAccess: project.access, teamAccess: team.access })
       .from(githubSync)
+      .innerJoin(githubSyncedIssue, and(eq(githubSyncedIssue.id, syncedId), eq(githubSyncedIssue.unlinked, false)))
       .innerJoin(project, eq(project.id, githubSync.projectId))
       .innerJoin(team, eq(team.id, project.teamId))
       .where(eq(githubSync.id, context.sync.id));
@@ -249,7 +254,7 @@ export class GithubReconcile {
       .from(issueAlias)
       .where(eq(issueAlias.issueId, issueId));
     if (aliases.length !== 1 || aliases[0]?.projectId !== sync.projectId) return this.forget(synced);
-    if (!(await this.maySend(context))) {
+    if (!(await this.maySend(context, synced.id))) {
       const [now] = await this.database.db
         .select({ lostAccess: githubSync.lostAccess })
         .from(githubSync)
@@ -352,7 +357,7 @@ export class GithubReconcile {
       github: synced.githubSnapshot ?? github,
       local: synced.localSnapshot ?? local.snapshot,
     };
-    const push = await this.maySend(context);
+    const push = await this.maySend(context, synced.id);
     const merge = mergeIssue(github, local.snapshot, seen, push);
     const onGithub = await this.push(context, token, number, issueId, local, github, merge.toGithub);
     const problems = await this.apply(context, synced.id, local, onGithub, merge, push);
@@ -572,7 +577,7 @@ export class GithubReconcile {
       .where(eq(comment.issueId, issueId))
       .orderBy(asc(comment.createdAt), asc(comment.id));
     const local = new Map(ours.map((c) => [c.id, c]));
-    const send = await this.maySend(context);
+    const send = await this.maySend(context, syncedId);
 
     for (const link of links) {
       if (link.dropped) continue;
@@ -694,7 +699,7 @@ export class GithubReconcile {
     link: CommentLink,
     mine: typeof comment.$inferSelect,
   ): Promise<void> {
-    if (!(await this.maySend(context))) return;
+    if (!(await this.maySend(context, link.syncedIssueId))) return;
     const answer = await this.github.request('POST', `${base}/${number}/comments`, {
       schema: createdCommentSchema,
       token,

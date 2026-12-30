@@ -337,7 +337,7 @@ export class GithubAppWebhookService {
   ): Promise<void> {
     await this.database.db
       .update(githubSync)
-      .set({ lostAccess: lost, updatedAt: sql`now()` })
+      .set({ lostAccess: lost, updatedAt: sql`now()`, ...(!lost && { sweptAt: SWEEP_DUE }) })
       .where(
         and(
           eq(githubSync.appId, app.id),

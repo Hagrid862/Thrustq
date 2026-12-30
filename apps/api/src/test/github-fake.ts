@@ -74,6 +74,8 @@ export class FakeGithub {
   private nextId = 1000;
   /** Set to answer every request with this status, as a GitHub that is down does. */
   failWith: number | null = null;
+  /** Awaited before a request is answered: what happens here meanwhile. */
+  before: ((method: string, path: string) => Promise<void>) | null = null;
 
   get privateKey(): string {
     return this.keys.privateKey;
@@ -175,6 +177,7 @@ export class FakeGithub {
     };
     try {
       if (this.failWith) return send(this.failWith, { message: 'down' });
+      await this.before?.(method, url.pathname);
       if (method !== 'GET' && !url.pathname.includes('access_token')) this.writes.push(`${method} ${url.pathname}`);
       const body = text ? JSON.parse(text) : {};
       this.route(method, url, body, request.headers.authorization?.replace('Bearer ', '') ?? '', send);

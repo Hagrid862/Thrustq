@@ -8,25 +8,19 @@ import {
   IconCalendarEvent,
   IconChartBar,
   IconChevronDown,
-  IconDoorExit,
   IconEdit,
   IconFileText,
   IconFilter2,
   IconInbox,
-  IconKeyboard,
   IconLock,
   IconLogout,
   IconPlus,
   IconRefresh,
   IconSettings,
   IconStack2,
-  IconSunMoon,
-  IconTag,
   IconTarget,
-  IconTemplate,
   IconUserCircle,
   IconUserPlus,
-  IconUsers,
   IconUsersGroup,
 } from '@tabler/icons-react';
 import { isWorkspaceAdmin, picturePath, type SyncRow, type WorkspaceRole } from '@thrustq/shared';
@@ -63,7 +57,6 @@ import { useRefusedChange } from '../lib/sync/use-refused-change';
 import { nestTeams } from '../lib/team/tree';
 import { isSnoozed } from '../lib/triage/model';
 import { openWorkspacePage, useUnreadByWorkspace, useWorkspaces } from '../lib/workspace/use-workspaces';
-import { AppearanceDialog } from './appearance-dialog';
 import { Avatar } from './avatar';
 import { useOpenIssueSearch } from './command-menu-provider';
 import { CountBadge } from './count-badge';
@@ -75,12 +68,10 @@ import { LazyCreateProjectDialog, LazyCreateTeamDialog } from './lazy-create-dia
 import { LazyInviteDialog } from './lazy-invite-dialog';
 import { DropdownMenu, type MenuItems } from './menu';
 import { projectIconColors, projectIconOf } from './project-icon';
-import { ShortcutSheet } from './shortcut-sheet';
 import { CurrentFavorite, SidebarDetail, SidebarItem, SidebarRowAction } from './sidebar-item';
 import { useSidebar } from './sidebar-provider';
 import { SidebarSearchRow } from './sidebar-search-row';
 import { SyncIndicator } from './sync-indicator';
-import { useLeaveWorkspace } from './use-leave-workspace';
 import { useSignOut } from './use-sign-out';
 
 type Props = {
@@ -94,11 +85,9 @@ function isAt(pathname: string | null, href: string) {
 }
 
 /**
- * The workspace menu (components.md, `menu` `workspace`): Members, Teams, Labels, Templates and Settings, which has every
- * settings page beside its content (`SettingsPageColumn`), then Theme and Keyboard shortcuts (the person's own, #699 and
- * #590), then Sign out last behind a divider, in the danger tone. "Invite people" is not repeated here: it is at the
- * bottom of the sidebar and in `⌘K`. Choosing an item that opens a page also closes the phone drawer, which a link
- * click does by itself (`SidebarDrawer`).
+ * The workspace menu (components.md, `menu` `workspace`): the workspaces to switch between, Settings, which lists every
+ * page about the person and the workspace (`SettingsPageColumn`), and Sign out last behind a divider, in the danger tone.
+ * Choosing an item that opens a page also closes the phone drawer, which a link click does by itself (`SidebarDrawer`).
  */
 function WorkspaceMenu({
   workspace,
@@ -114,10 +103,6 @@ function WorkspaceMenu({
   const router = useRouter();
   const sidebar = useSidebar();
   const { start, dialog } = useSignOut();
-  const [keyboardOpen, setKeyboardOpen] = useState(false);
-  const [themeOpen, setThemeOpen] = useState(false);
-  const trigger = useRef<HTMLButtonElement>(null);
-  const leave = useLeaveWorkspace(trigger);
 
   const open = (href: string) => () => {
     sidebar?.setDrawerOpen(false);
@@ -164,10 +149,6 @@ function WorkspaceMenu({
     {
       id: 'pages',
       items: [
-        { id: 'members', label: 'Members', icon: IconUsers, onSelect: open(routes.members(workspace)) },
-        { id: 'teams', label: 'Teams', icon: IconUsersGroup, onSelect: open(routes.teams(workspace)) },
-        { id: 'labels', label: 'Labels', icon: IconTag, onSelect: open(routes.labels(workspace)) },
-        { id: 'templates', label: 'Templates', icon: IconTemplate, onSelect: open(routes.templates(workspace)) },
         {
           id: 'settings',
           label: 'Settings',
@@ -178,33 +159,8 @@ function WorkspaceMenu({
       ],
     },
     {
-      // Personal, so for every member and apart from the workspace's own pages above (#404).
-      id: 'personal',
-      items: [
-        { id: 'theme', label: 'Theme', icon: IconSunMoon, onSelect: () => setThemeOpen(true) },
-        {
-          id: 'keyboard',
-          label: 'Keyboard shortcuts',
-          icon: IconKeyboard,
-          shortcut: 'help',
-          onSelect: () => setKeyboardOpen(true),
-        },
-      ],
-    },
-    {
       id: 'session',
-      items: [
-        {
-          id: 'leave',
-          label: 'Leave workspace',
-          icon: IconDoorExit,
-          tone: 'danger',
-          disabled: leave.disabled !== undefined,
-          disabledReason: leave.disabled,
-          onSelect: leave.start,
-        },
-        { id: 'sign-out', label: 'Sign out', icon: IconLogout, tone: 'danger', onSelect: () => void start() },
-      ],
+      items: [{ id: 'sign-out', label: 'Sign out', icon: IconLogout, tone: 'danger', onSelect: () => void start() }],
     },
   ];
 
@@ -218,7 +174,6 @@ function WorkspaceMenu({
         }}
         trigger={
           <button
-            ref={trigger}
             type="button"
             className="group/workspace flex h-11 min-w-0 flex-1 cursor-pointer items-center gap-3 rounded-control ps-0.5 text-start outline-hidden motion-state hover:bg-surface-hover focus-visible:shadow-focus-accent data-popup-open:bg-surface-hover"
           >
@@ -244,9 +199,6 @@ function WorkspaceMenu({
         }
       />
       {dialog}
-      {leave.dialog}
-      <ShortcutSheet open={keyboardOpen} onOpenChange={setKeyboardOpen} returnFocus={trigger} />
-      <AppearanceDialog open={themeOpen} onOpenChange={setThemeOpen} returnFocus={trigger} />
     </>
   );
 }
@@ -717,13 +669,6 @@ export function Sidebar({ workspace }: Props) {
             selected={isAt(pathname, routes.insights(workspace))}
           />
           <SidebarItem
-            key="members"
-            icon={IconUsers}
-            label="Members"
-            href={routes.members(workspace)}
-            selected={isAt(pathname, routes.members(workspace))}
-          />
-          <SidebarItem
             key="archive"
             icon={IconArchive}
             label="Archive"
@@ -746,7 +691,7 @@ export function Sidebar({ workspace }: Props) {
                 icon={IconUsersGroup}
                 label="Browse teams"
                 href={routes.teams(workspace)}
-                selected={isAt(pathname, routes.teams(workspace))}
+                selected={pathname === routes.teams(workspace)}
               />
             )}
             {manages && <CreateTeamItem key="create" workspace={workspace} />}

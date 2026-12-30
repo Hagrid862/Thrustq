@@ -15,7 +15,6 @@ import type { Store } from '../lib/store/store';
 import { rememberWorkspaces } from '../lib/sync/identity-hint';
 import { SyncEngineProvider, SyncIdentityProvider } from '../lib/sync/provider';
 import type { SyncStatus } from '../lib/sync/status';
-import { isChecked } from '../lib/testing/checked';
 import { description } from '../lib/testing/description';
 import { setViewportWidth } from '../lib/testing/viewport';
 import { AppShell } from './app-shell';
@@ -422,7 +421,7 @@ describe('Sidebar', () => {
     it('links each team to its settings page for an owner only', () => {
       renderSidebar(ANA);
       expect(screen.getByRole('link', { name: 'Settings of Web' }).getAttribute('href')).toBe(
-        `/acme/team/${TEAM}/settings`,
+        `/acme/settings/teams/${TEAM}`,
       );
       cleanup();
       renderSidebar(BEN);
@@ -448,7 +447,7 @@ describe('Sidebar', () => {
     });
 
     it('marks the team settings entry as the current page while it is open', () => {
-      navigation.pathname = `/acme/team/${TEAM}/settings`;
+      navigation.pathname = `/acme/settings/teams/${TEAM}`;
       renderSidebar(ANA);
       expect(screen.getByRole('link', { name: 'Settings of Web' }).getAttribute('aria-current')).toBe('page');
       expect(screen.getByRole('link', { name: 'Web' }).getAttribute('aria-current')).toBeNull();
@@ -529,7 +528,7 @@ describe('Sidebar', () => {
       await invite(`/acme/team/${TEAM}`);
       expect(await screen.findByRole('dialog', { name: 'Invite people to Web' })).toBeDefined();
       cleanup();
-      await invite(`/acme/team/${TEAM}/settings`);
+      await invite(`/acme/settings/teams/${TEAM}`);
       expect(await screen.findByRole('dialog', { name: 'Invite people to Web' })).toBeDefined();
     });
 
@@ -623,71 +622,13 @@ describe('Sidebar', () => {
       });
     });
 
-    it('offers the pages, Settings, and Sign out last', async () => {
-      const { menu } = await open(ANA);
-      expect(
-        within(menu)
-          .getAllByRole('menuitem')
-          .map((item) => item.textContent),
-      ).toEqual([
-        'Members',
-        'Teams',
-        'Labels',
-        'Templates',
-        'Settings',
-        'Theme',
-        'Keyboard shortcuts?',
-        'Leave workspaceNot available yet',
-        'Sign out',
-      ]);
-    });
-
-    it('offers a member the same', async () => {
-      const { menu } = await open(BEN);
-      expect(
-        within(menu)
-          .getAllByRole('menuitem')
-          .map((item) => item.textContent),
-      ).toEqual([
-        'Members',
-        'Teams',
-        'Labels',
-        'Templates',
-        'Settings',
-        'Theme',
-        'Keyboard shortcuts?',
-        'Leave workspaceNot available yet',
-        'Sign out',
-      ]);
-    });
-
-    it('keeps the only owner from leaving, and says why (#700)', async () => {
-      const engine = fakeEngine();
-      const { user, nav } = renderSidebar(ANA, sidebarStore(), engine);
-      await user.click(within(nav).getByRole('button', { name: 'Acme' }));
-      const item = await screen.findByRole('menuitem', { name: /Leave workspace/ });
-      expect(item.getAttribute('aria-disabled')).toBe('true');
-      await user.click(item);
-      expect(screen.queryByRole('alertdialog')).toBeNull();
-      expect(engine.mutate).not.toHaveBeenCalled();
-    });
-
-    it('asks before leaving, then sends workspace.leave (#700)', async () => {
-      const engine = fakeEngine();
-      const { user, nav } = renderSidebar(BEN, sidebarStore(), engine);
-      await user.click(within(nav).getByRole('button', { name: 'Acme' }));
-      await user.click(await screen.findByRole('menuitem', { name: 'Leave workspace' }));
-      const dialog = await screen.findByRole('alertdialog', { name: 'Leave Acme?' });
-      expect(engine.mutate).not.toHaveBeenCalled();
-      await user.click(within(dialog).getByRole('button', { name: 'Leave workspace' }));
-      expect(engine.mutate).toHaveBeenCalledWith('workspace.leave', {});
-      await waitFor(() => expect(engine.pull).toHaveBeenCalled());
-    });
-
-    it('opens the members page', async () => {
-      const { user, menu } = await open(BEN);
-      await user.click(within(menu).getByRole('menuitem', { name: 'Members' }));
-      expect(navigation.push).toHaveBeenCalledWith('/acme/settings/members');
+    it.each([
+      ['an owner', ANA],
+      ['a member', BEN],
+    ])('offers %s Settings, and Sign out last', async (_who, userId) => {
+      const { menu } = await open(userId);
+      const items = within(menu).getAllByRole('menuitem');
+      expect(items.map((item) => item.textContent)).toEqual(['Settings', 'Sign out']);
     });
 
     it('opens the person’s own settings for a member, who runs no workspace', async () => {
@@ -702,27 +643,13 @@ describe('Sidebar', () => {
       expect(navigation.push).toHaveBeenCalledWith('/acme/settings');
     });
 
-    it('has the switch for the single-key shortcuts, on by default, and gives focus back on close', async () => {
-      window.localStorage.removeItem('thrustq-single-key-shortcuts');
-      const { user } = await open(BEN);
-      const trigger = () => screen.getByRole('button', { name: 'Acme' });
-      const create = () => screen.getByRole('button', { name: 'Create issue' });
-      await user.click(screen.getByRole('menuitem', { name: 'Keyboard shortcuts' }));
-      const box = await screen.findByRole('dialog', { name: 'Keyboard shortcuts' });
-      const toggle = within(box).getByRole('switch', { name: /Single-key shortcuts/ }) as HTMLInputElement;
-      expect(isChecked(toggle)).toBe(true);
-
-      await user.click(toggle);
-      expect(isChecked(toggle)).toBe(false);
-      expect(window.localStorage.getItem('thrustq-single-key-shortcuts')).toBe('off');
-      await user.click(within(box).getByRole('button', { name: 'Done' }));
-      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-      await waitFor(() => expect(document.activeElement).toBe(trigger()));
-      // No key is offered that does nothing: `C` is gone from the row.
-      expect(create().getAttribute('aria-keyshortcuts')).toBeNull();
-
+    it('offers no key that does nothing: `C` goes from its row with the single-key shortcuts', () => {
+      renderSidebar(BEN);
+      const create = screen.getByRole('button', { name: 'Create issue' });
+      act(() => setSingleKeyShortcuts(false));
+      expect(create.getAttribute('aria-keyshortcuts')).toBeNull();
       act(() => setSingleKeyShortcuts(true));
-      expect(create().getAttribute('aria-keyshortcuts')).toBe('C');
+      expect(create.getAttribute('aria-keyshortcuts')).toBe('C');
     });
 
     it('signs out from the menu, and the sidebar has no separate Sign out entry', async () => {
@@ -754,7 +681,6 @@ describe('Sidebar', () => {
         'Initiatives',
         'Documents',
         'Insights',
-        'Members',
         'Archive',
         'Apps',
         'Create project in Apps',
@@ -785,9 +711,9 @@ describe('Sidebar', () => {
       await user.keyboard('{Enter}');
       const menu = await screen.findByRole('menu', { name: 'Workspace menu' });
       await waitFor(() => expect(menu.contains(document.activeElement)).toBe(true));
-      expect(document.activeElement?.textContent).toBe('Members');
+      expect(document.activeElement?.textContent).toBe('Settings');
       await user.keyboard('{ArrowDown}');
-      expect(document.activeElement?.textContent).toBe('Teams');
+      expect(document.activeElement?.textContent).toBe('Sign out');
       await user.keyboard('{Escape}');
       await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
       expect(document.activeElement).toBe(trigger);
@@ -1122,6 +1048,6 @@ describe('Sidebar, roles and sub-teams (#715)', () => {
     cleanup();
     const [web, apps] = sidebarRows.team as [(typeof sidebarRows.team)[number], (typeof sidebarRows.team)[number]];
     renderSidebar(BEN, sidebarStore({ team: [web, { ...apps, access: 'public' as const }] }));
-    expect(screen.getByRole('link', { name: 'Browse teams' }).getAttribute('href')).toBe('/acme/teams');
+    expect(screen.getByRole('link', { name: 'Browse teams' }).getAttribute('href')).toBe('/acme/settings/teams');
   });
 });

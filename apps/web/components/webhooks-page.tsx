@@ -41,7 +41,7 @@ type State = { status: 'loading' } | { status: 'failed' } | { status: 'ready'; w
 
 /**
  * The "Webhooks" page (#446, P12 to P14, no Figma frame: built from `docs/design` with the API tokens page, #404): the
- * workspace's webhooks for owners, from the workspace menu. The page decides from the local copy who may see it, like
+ * workspace's webhooks for owners, in the settings. The page decides from the local copy who may see it, like
  * workspace settings: a member who opens the address gets Not found, and until the copy says who they are the skeleton shows.
  *
  * Each webhook shows its address, what it is sent for, and whether it is on (with the reason when the server turned it

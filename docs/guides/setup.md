@@ -511,6 +511,8 @@ Every variable a deployment reads. Set the ones marked **you** in the Railway da
 | `api` | `ATTACHMENT_WORKSPACE_LIMIT_MB`, `S3_ENDPOINT`, `S3_BUCKET`, `S3_REGION`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | **you** | Optional: the room for attached files and their bucket ([Attachments](#attachments)). |
 | `api` | `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | **you** | Optional: the key pair that turns on web push ([Web push](#web-push)). Without it push is off. |
 | `api`, `web` | `SENTRY_DSN` | **you** | Optional: the DSN of the service's own project in Sentry ([Monitoring](monitoring.md#error-tracking)). Without it nothing is sent. `web` reads it when it is built. |
+| `api` | `GITHUB_API_URL` | nobody | Optional, `https://api.github.com`: where the [GitHub App](github-app.md) asks. Only for another GitHub server; https in production. |
+| `api`, `web` | `GITHUB_WEB_URL` | nobody | Optional, `https://github.com`: where the app is registered and people sign in. `web` allows posting the registration form there. |
 | `api`, `web` | `RAILWAY_GIT_COMMIT_SHA`, `RAILWAY_ENVIRONMENT_NAME` | Railway | The release and the environment of an error ([Monitoring](monitoring.md#error-tracking)). |
 | `db-backup` | `DATABASE_URL` | `railway.ts` | A reference to the `postgres` service. |
 | `db-backup` | `R2_ACCOUNT_ID`, `R2_BUCKET`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` | **you** | The R2 bucket the dumps go to ([backups](backups.md#variables-of-the-db-backup-service)). Required. |

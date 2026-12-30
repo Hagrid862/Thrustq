@@ -22,6 +22,7 @@ import {
 const READ_TOOLS = [
   'get_attachment',
   'get_cycle',
+  'get_cycle_progress',
   'get_document',
   'get_initiative',
   'get_issue',
@@ -92,6 +93,7 @@ const WRITE_TOOLS = [
   'save_dashboard',
   'save_view',
   'set_initiative_project',
+  'set_issues_cycle',
   'set_issue_archived',
   'set_issue_status',
   'set_project_archived',
@@ -473,6 +475,7 @@ describe('read tools', () => {
         starts_on: '2026-12-14',
         ends_on: '2026-12-27',
         current: true,
+        state: 'current',
       },
     ]);
     expect(data.next_cursor).not.toBeNull();
@@ -483,6 +486,57 @@ describe('read tools', () => {
     expect(
       (await client.listTools()).tools.find((tool) => tool.name === 'list_cycles')?.annotations?.readOnlyHint,
     ).toBe(true);
+  });
+
+  it('reads how far a cycle is', async () => {
+    const counts = { scope: 2, started: 1, completed: 1 };
+    const progress = {
+      ...counts,
+      cycle_id: ids.cycle,
+      team_id: ids.team,
+      number: 5,
+      name: null,
+      starts_on: '2026-12-14',
+      ends_on: '2026-12-27',
+      state: 'current',
+      points: null,
+      days: [{ date: '2026-12-14', ...counts }],
+      assignees: [{ id: ids.user, name: 'Ada Lovelace', ...counts }],
+      labels: [{ id: null, name: null, ...counts }],
+      projects: [{ id: ids.project, name: 'Web', ...counts }],
+      priorities: [{ priority: 'high', ...counts }],
+    };
+    const { client } = await start(
+      api('read', (request) =>
+        path(request) === `/api/cycles/${ids.cycle}/progress` ? { body: progress } : undefined,
+      ),
+    );
+    const result = await client.callTool({ name: 'get_cycle_progress', arguments: { cycle_id: ids.cycle } });
+    expect(dataOf(result)).toEqual(progress);
+  });
+
+  it('puts several issues in a cycle, says which were refused, and stops at the write limit', async () => {
+    const refused = { error: 'conflict', code: 'invalid_cycle', message: 'Not a cycle of this team' };
+    const { client, fake } = await start(
+      api('read_write', (request) => {
+        if (request.method !== 'PATCH') return undefined;
+        if (path(request) === '/api/issues/WEB-1') return { body: issueFull({ key: 'WEB-1' }) };
+        if (path(request) === '/api/issues/API-2') return { status: 409, body: refused };
+        return { status: 429, body: { error: 'rate_limited', message: 'Too many requests' } };
+      }),
+    );
+    const result = await client.callTool({
+      name: 'set_issues_cycle',
+      arguments: { cycle_id: ids.cycle, issues: ['WEB-1', 'API-2', 'WEB-1', 'WEB-3', 'WEB-4'] },
+    });
+
+    const data = dataOf(result);
+    expect(data.changed).toEqual(['WEB-1']);
+    expect(data.failed.map((each: { issue: string }) => each.issue)).toEqual(['API-2', 'WEB-3']);
+    expect(data.not_tried).toEqual(['WEB-4']);
+    const sent = fake.seen.filter((request) => request.method === 'PATCH');
+    expect(sent.map(path)).toEqual(['/api/issues/WEB-1', '/api/issues/API-2', '/api/issues/WEB-3']);
+    expect(query(sent[0] as Seen)).toEqual({ workspace_id: ids.workspace });
   });
 
   it('reads one issue with its description, version and first comments', async () => {

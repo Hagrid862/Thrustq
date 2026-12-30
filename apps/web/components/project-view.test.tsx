@@ -472,7 +472,7 @@ describe('ProjectView', () => {
   describe('a project that cannot be loaded', () => {
     it('says it is offline when the copy has not arrived and there is no connection', () => {
       open('ZZZ', { status: { ...pulled, state: 'offline', hasCopy: false } });
-      expect(screen.getByText("You're offline. This opens when you're back online.")).toBeTruthy();
+      expect(screen.getByText("You're offline.")).toBeTruthy();
       expect(screen.queryByRole('button', { name: 'Reload' })).toBeNull();
     });
 

@@ -133,7 +133,7 @@ describe('MyIssuesView', () => {
 
     it('says the person is in no team, when they are in none', () => {
       open({ userId: CAL });
-      expect(screen.getByText("You're not in a team yet. Ask an owner to add you.")).toBeTruthy();
+      expect(screen.getByText("You're not in a team yet.")).toBeTruthy();
     });
   });
 
@@ -146,7 +146,7 @@ describe('MyIssuesView', () => {
 
     it('says it is offline when nothing is on the device and there is no connection', () => {
       open({ userId: CAL, status: { ...pulled, hasCopy: false, state: 'offline' } });
-      expect(screen.getByText("You're offline. This opens when you're back online.")).toBeTruthy();
+      expect(screen.getByText("You're offline.")).toBeTruthy();
     });
   });
 

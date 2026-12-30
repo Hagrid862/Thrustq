@@ -8,6 +8,7 @@ import { fetchTrash, purgeTrash, trashNote } from '../lib/issue/trash';
 import { useBulkChange } from '../lib/issue/use-bulk-change';
 import { useIssueMutation } from '../lib/issue/use-issue-mutation';
 import { useListMotion } from '../lib/list/use-list-motion';
+import { routes } from '../lib/routes';
 import { useWorkspaceRole } from '../lib/store';
 import { useSyncIdentity, useSyncStatus } from '../lib/sync/provider';
 import { useNeedsConnectionText } from '../lib/sync/use-needs-connection-text';
@@ -19,7 +20,7 @@ import { ConfirmDialog } from './confirm-dialog';
 import { EmptyState } from './empty-state';
 import { KeptIssueRow } from './kept-issue-row';
 import { KeptIssuesHeader } from './kept-issues-header';
-import { ListHeading, stateArrival } from './list-heading';
+import { ListHeading } from './list-heading';
 import { ShellContent } from './shell-content';
 import { SkeletonList } from './skeleton-list';
 
@@ -171,7 +172,7 @@ export function TrashView({ workspace }: { workspace: string }) {
         ) : trash.kind === 'error' ? (
           <EmptyState kind="load-error" action="Try again" onReload={() => setAttempt((n) => n + 1)} />
         ) : trash.items.length === 0 ? (
-          <EmptyState kind="trash" className={stateArrival} />
+          <EmptyState kind="trash" link={{ label: 'See archived issues', href: routes.archive(workspace) }} />
         ) : (
           <div className="flex flex-col gap-1">
             <ListHeading

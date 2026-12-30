@@ -12,7 +12,6 @@ import { Button } from './button';
 import { EmptyState } from './empty-state';
 import { KeptIssueRow } from './kept-issue-row';
 import { KeptIssuesHeader } from './kept-issues-header';
-import { stateArrival } from './list-heading';
 import { ShellContent } from './shell-content';
 import { SkeletonList } from './skeleton-list';
 
@@ -36,7 +35,7 @@ export function ArchiveView({ workspace }: { workspace: string }) {
         {!ready ? (
           <SkeletonList />
         ) : ids.length === 0 ? (
-          <EmptyState kind="archive" className={stateArrival} />
+          <EmptyState kind="archive" link={{ label: 'Go to My issues', href: routes.myIssues(workspace) }} />
         ) : (
           <>
             <ul ref={list} aria-label="Archived issues" className="relative flex flex-col">

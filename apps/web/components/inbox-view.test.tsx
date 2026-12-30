@@ -230,7 +230,7 @@ describe('InboxView', () => {
 
     it('says it is offline when nothing is on the device and there is no connection', () => {
       open({ store: inboxStore({ notification: [] }), status: { ...pulled, hasCopy: false, state: 'offline' } });
-      expect(screen.getByText("You're offline. This opens when you're back online.")).toBeTruthy();
+      expect(screen.getByText("You're offline.")).toBeTruthy();
     });
   });
 

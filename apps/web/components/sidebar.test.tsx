@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 import { Sidebar as LurtSidebar } from '@lurtia/lurt';
-import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import type { ReactNode } from 'react';
+import { type ReactNode, startTransition, useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { notification, preference } from '../lib/inbox/inbox-fixture';
 import { id, rows } from '../lib/local-db/testing';
@@ -1136,5 +1136,238 @@ describe('Sidebar, in the settings and back', () => {
     renderSidebar(ANA);
     expect(screen.getByRole('navigation', { name: 'Settings' })).toBeDefined();
     expect(screen.queryByRole('button', { name: 'Create issue' })).toBeNull();
+  });
+});
+
+describe('Sidebar, the rows stay where the person left them', () => {
+  const ROW = 30;
+  const VIEW = 100;
+  /** Where each row lies in the box, by its address: jsdom lays nothing out. */
+  let at: Record<string, number> = {};
+  const scrollTo = vi.fn();
+
+  beforeEach(() => {
+    navigation.pathname = '/acme/my-issues';
+    at = {};
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      const box = this.closest('[data-box]') as HTMLElement | null;
+      if (this === box) return new DOMRect(0, 0, 200, VIEW);
+      const y = at[this.getAttribute('href') ?? ''] ?? 0;
+      return new DOMRect(0, y - (box?.scrollTop ?? 0), 200, ROW);
+    });
+  });
+  afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+    vi.clearAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  /** The sidebar in a box that scrolls its rows, as Lurt's nav does when they don't fit. */
+  function renderScrolling(store = sidebarStore()) {
+    const user = userEvent.setup();
+    const view = () => (
+      <Providers store={store} userId={BEN}>
+        {/* The address stays as it is: there is no router here to follow the link. */}
+        <div data-box="" data-scrolls="" role="none" onClick={(event) => event.preventDefault()}>
+          <Sidebar workspace="acme" />
+        </div>
+      </Providers>
+    );
+    const { container, rerender, unmount } = render(view());
+    const box = container.querySelector('[data-box]') as HTMLElement;
+    Object.defineProperties(box, {
+      scrollHeight: { value: 1000 },
+      clientHeight: { value: VIEW },
+      scrollTop: { value: 0, writable: true },
+      scrollTo: { value: scrollTo },
+    });
+    return {
+      user,
+      box,
+      unmount,
+      go(pathname: string) {
+        navigation.pathname = pathname;
+        rerender(view());
+      },
+    };
+  }
+
+  /** Longer than a row is watched. */
+  const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 600)));
+  const link = (name: string | RegExp) => screen.getByRole('link', { name });
+
+  const lessMotion = (wanted: boolean) =>
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: wanted && query.includes('reduced-motion'),
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }));
+
+  it('scrolls smoothly, once, to a row out of sight when the page was reached from elsewhere', async () => {
+    lessMotion(false);
+    const { go } = renderScrolling();
+    at['/acme/projects'] = 500;
+    go('/acme/projects');
+    await settle();
+    expect(scrollTo.mock.calls).toEqual([[{ top: 434, behavior: 'smooth' }]]);
+  });
+
+  it('does not animate it for someone who asked for less motion', async () => {
+    lessMotion(true);
+    const { go } = renderScrolling();
+    at['/acme/projects'] = 500;
+    go('/acme/projects');
+    await settle();
+    expect(scrollTo).toHaveBeenCalledWith({ top: 434, behavior: 'auto' });
+  });
+
+  it('leaves a row that is in sight where it is, however close to the edge', async () => {
+    const { go } = renderScrolling();
+    at['/acme/projects'] = VIEW - ROW;
+    go('/acme/projects');
+    await settle();
+    expect(scrollTo).not.toHaveBeenCalled();
+  });
+
+  it('leaves the rows to a person who scrolls while the new row is still watched', async () => {
+    const { box, go } = renderScrolling();
+    go('/acme/projects');
+    fireEvent.wheel(link('Projects'));
+    box.scrollTop = 400;
+    await settle();
+    expect(scrollTo).not.toHaveBeenCalled();
+  });
+
+  it('never moves for a row picked in the sidebar, clipped as it was, and moves again for another page', async () => {
+    const { user, go } = renderScrolling();
+    at['/acme/projects'] = VIEW - ROW / 2;
+    await user.click(link('Projects'));
+    go('/acme/projects');
+    await settle();
+    expect(scrollTo).not.toHaveBeenCalled();
+
+    go('/acme/my-issues');
+    go('/acme/projects');
+    await settle();
+    expect(scrollTo).toHaveBeenCalledTimes(1);
+  });
+
+  it('counts a link opened in a new tab as nothing picked here', async () => {
+    const { user, go } = renderScrolling();
+    at['/acme/projects'] = 500;
+    await user.keyboard('{Meta>}');
+    await user.click(link('Projects'));
+    await user.keyboard('{/Meta}');
+    go('/acme/projects');
+    await settle();
+    expect(scrollTo).toHaveBeenCalledTimes(1);
+  });
+
+  it('stays in the reopened sidebar as it did when the row was picked', async () => {
+    const first = renderScrolling();
+    at['/acme/projects'] = 500;
+    await first.user.click(link('Projects'));
+    first.go('/acme/projects');
+    first.unmount();
+    renderScrolling();
+    await settle();
+    expect(scrollTo).not.toHaveBeenCalled();
+  });
+
+  const favorite = { ...rows.favorite(id('f1'), WEBSITE, { kind: 'project' }), user_id: BEN };
+
+  it('does not go to the favorite of a project picked further down, among its team’s', async () => {
+    const { user, box, go } = renderScrolling(sidebarStore({ favorite: [favorite] }));
+    // Until the first page's row is watched no longer: it too would be scrolled back to.
+    await settle();
+    at['/acme/project/SITE'] = 0;
+    box.scrollTop = 400;
+    const inTeam = screen.getAllByRole('link', { name: 'Website' }).at(-1) as HTMLElement;
+    await user.click(inTeam);
+    go('/acme/project/SITE');
+    await settle();
+    expect(scrollTo).not.toHaveBeenCalled();
+  });
+
+  it('does not move when another row of the same page becomes current', async () => {
+    const store = sidebarStore({ favorite: [favorite] });
+    navigation.pathname = '/acme/project/SITE';
+    const { box } = renderScrolling(store);
+    await settle();
+    box.scrollTop = 400;
+    act(() => {
+      store.batch((tx) => tx.deleteConfirmed('favorite', favorite.id));
+    });
+    await settle();
+    expect(screen.getByRole('link', { name: 'Website' }).getAttribute('aria-current')).toBe('page');
+    expect(scrollTo).not.toHaveBeenCalled();
+  });
+});
+
+/** How the page that is shown is changed, as the router does it. */
+let route: (pathname: string) => void = () => {};
+/** What happens while the next page is still being drawn. */
+let meanwhile: () => void = () => {};
+
+/** A part of the page slow enough that React stops for breath after it, in the middle of drawing. */
+function Slow({ pathname }: { pathname: string }) {
+  if (pathname === '/acme/settings') {
+    meanwhile();
+    const until = performance.now() + 10;
+    while (performance.now() < until);
+  }
+  return null;
+}
+
+function Routed({ store }: { store: Store }) {
+  const [pathname, setPathname] = useState('/acme/settings/profile');
+  navigation.pathname = pathname;
+  route = setPathname;
+  return (
+    <>
+      <Providers store={store} userId={BEN}>
+        <Sidebar workspace="acme" />
+      </Providers>
+      <Slow pathname={pathname} />
+      <Slow pathname="" />
+    </>
+  );
+}
+
+describe('Sidebar, the app’s rows and the settings’ slide past each other', () => {
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+    Reflect.deleteProperty(Element.prototype, 'getAnimations');
+    meanwhile = () => {};
+  });
+
+  it('keeps the settings that come back just as they have slid out', async () => {
+    // A panel on its way out is there until the test says it has arrived.
+    const arrive: (() => void)[] = [];
+    Object.defineProperty(Element.prototype, 'getAnimations', {
+      configurable: true,
+      value(this: Element) {
+        if (!this.hasAttribute('data-ending-style')) return [];
+        const finished = new Promise<void>((resolve) => arrive.push(resolve));
+        return [{ effect: { getComputedTiming: () => ({ endTime: 300 }) }, finished }];
+      },
+    });
+    render(<Routed store={sidebarStore()} />);
+    act(() => route('/acme/my-issues'));
+    const settingsArrive = arrive.at(-1) as () => void;
+
+    // As in a browser: the way back to the settings is being drawn when their way out ends.
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', false);
+    meanwhile = () => {
+      meanwhile = () => {};
+      settingsArrive();
+    };
+    startTransition(() => route('/acme/settings'));
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    vi.unstubAllGlobals();
+
+    expect(screen.getByRole('link', { name: 'Back to app' })).toBeDefined();
   });
 });

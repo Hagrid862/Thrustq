@@ -1,6 +1,6 @@
 'use client';
 
-import { Presence, SidebarAccount, SidebarGroup, SidebarNav, useSidebar as useLurtSidebar } from '@lurtia/lurt';
+import { SidebarAccount, SidebarGroup, SidebarNav, useSidebar as useLurtSidebar, usePresence } from '@lurtia/lurt';
 import {
   IconArchive,
   IconArrowsSplit,
@@ -26,7 +26,7 @@ import {
 import { isWorkspaceAdmin, picturePath, type SyncRow, type WorkspaceRole } from '@thrustq/shared';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { type ComponentPropsWithRef, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { type ComponentPropsWithRef, type Ref, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { cx } from '../lib/cx';
 import { currentCycleOf, todayOf } from '../lib/cycle/cycles';
 import { useFavorites } from '../lib/favorite/use-favorites';
@@ -70,6 +70,7 @@ import { projectIconColors, projectIconOf } from './project-icon';
 import { SettingsSidebar } from './settings-sidebar';
 import { CurrentFavorite, isAt, SidebarDetail, SidebarItem, SidebarRowAction } from './sidebar-item';
 import { useSidebar } from './sidebar-provider';
+import { RevealRow, useSidebarReveal } from './sidebar-reveal';
 import { SidebarSearchRow } from './sidebar-search-row';
 import { SidebarSyncLine } from './sidebar-sync-line';
 import { useSignOut } from './use-sign-out';
@@ -714,11 +715,33 @@ function Panel({ side, children, ref, ...props }: ComponentPropsWithRef<'div'> &
 }
 
 /**
+ * A panel, there while it is the sidebar's and until it has slid out. Not Lurt's `Presence`: that one loses an element
+ * that comes back as it leaves (the end of the exit is applied after the render that brought it back, and nothing
+ * mounts it again: `usePresence` in Lurt's `lib/presence.tsx`), which left the sidebar empty. So a panel that should
+ * be there is drawn, whatever `mounted` says.
+ */
+function Slide({ present, ...props }: ComponentPropsWithRef<typeof Panel> & { present: boolean }) {
+  const { mounted, status, ref } = usePresence(present);
+  if (!present && !mounted && status !== 'ending') return null;
+  return (
+    <Panel
+      {...props}
+      ref={ref as Ref<HTMLDivElement>}
+      inert={status === 'ending'}
+      data-starting-style={status === 'starting' ? '' : undefined}
+      data-ending-style={status === 'ending' ? '' : undefined}
+    />
+  );
+}
+
+/**
  * The Shell C sidebar: the app's own, or while a settings page is open the list of those (`SettingsSidebar`) in its place.
  * The two slide past each other, in the dock and in the open drawer alike.
  */
 export function Sidebar({ workspace }: Props) {
-  const settings = isSettingsPath(usePathname(), workspace);
+  const pathname = usePathname();
+  const settings = isSettingsPath(pathname, workspace);
+  const { reveal, onClickCapture } = useSidebarReveal(pathname);
   const root = useRef<HTMLDivElement>(null);
   const was = useRef(settings);
   // What was used to get here has left with its sidebar: the focus goes to the first thing of the new one.
@@ -736,17 +759,19 @@ export function Sidebar({ workspace }: Props) {
     return () => clearTimeout(timer);
   }, [settings]);
   return (
-    <div ref={root} className="grid min-h-0 flex-1 grid-cols-1 grid-rows-[minmax(0,1fr)]">
-      <Presence present={!settings}>
-        <Panel side="left" data-app-sidebar="">
+    <RevealRow value={reveal}>
+      <div
+        ref={root}
+        className="grid min-h-0 flex-1 grid-cols-1 grid-rows-[minmax(0,1fr)]"
+        onClickCapture={onClickCapture}
+      >
+        <Slide present={!settings} side="left" data-app-sidebar="">
           <AppSidebar workspace={workspace} />
-        </Panel>
-      </Presence>
-      <Presence present={settings}>
-        <Panel side="right">
+        </Slide>
+        <Slide present={settings} side="right">
           <SettingsSidebar workspace={workspace} />
-        </Panel>
-      </Presence>
-    </div>
+        </Slide>
+      </div>
+    </RevealRow>
   );
 }

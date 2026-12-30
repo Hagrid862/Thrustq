@@ -6,11 +6,11 @@ import { useSyncEngine, useSyncIdentity, useSyncStatus } from '../lib/sync/provi
 import { GitBranchPreferences } from './git-branch-preferences';
 import { PictureField } from './picture-field';
 import { RenameForm } from './rename-form';
-import { SettingsColumn, SettingsSection } from './settings-section';
+import { SettingsPageColumn, SettingsPlaceholder } from './settings-nav';
+import { SettingsSection } from './settings-section';
 import { ShellContent } from './shell-content';
 import { ShellHeader } from './shell-header';
 import { ShellNotFound } from './shell-not-found';
-import { ShellPlaceholder } from './shell-placeholder';
 
 const TITLE = 'Profile';
 
@@ -32,13 +32,13 @@ export function ProfileSettings({ save = setOwnName }: Props) {
   const user = useUser(identity?.userId);
   const engine = useSyncEngine();
 
-  if (!identity || status !== 'ready') return <ShellPlaceholder title={TITLE} width="text" />;
-  if (role === null || !user) return sync.hasCopy ? <ShellNotFound /> : <ShellPlaceholder title={TITLE} width="text" />;
+  if (!identity || status !== 'ready') return <SettingsPlaceholder title={TITLE} />;
+  if (role === null || !user) return sync.hasCopy ? <ShellNotFound /> : <SettingsPlaceholder title={TITLE} />;
   return (
     <>
       <ShellHeader title={TITLE} />
       <ShellContent>
-        <SettingsColumn>
+        <SettingsPageColumn>
           <SettingsSection title="General" headingId="profile-general-heading">
             <PictureField
               label="Picture"
@@ -58,7 +58,7 @@ export function ProfileSettings({ save = setOwnName }: Props) {
             />
           </SettingsSection>
           <GitBranchPreferences />
-        </SettingsColumn>
+        </SettingsPageColumn>
       </ShellContent>
     </>
   );

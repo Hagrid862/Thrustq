@@ -14,11 +14,11 @@ import { Appear } from './appear';
 import { Button } from './button';
 import { PictureField } from './picture-field';
 import { RenameForm } from './rename-form';
-import { arrival, SettingsColumn, SettingsSection } from './settings-section';
+import { SettingsPageColumn, SettingsPlaceholder } from './settings-nav';
+import { arrival, SettingsSection } from './settings-section';
 import { ShellContent } from './shell-content';
 import { ShellHeader } from './shell-header';
 import { ShellNotFound } from './shell-not-found';
-import { ShellPlaceholder } from './shell-placeholder';
 import { Tooltip } from './tooltip';
 import { DeleteWorkspace } from './workspace-deletion';
 
@@ -52,7 +52,7 @@ export function WorkspaceSettings({ rename = renameWorkspace, exportData = start
   const role = useWorkspaceRole(identity?.userId);
   const workspace = useWorkspace(identity?.workspaceId ?? '');
 
-  if (!identity || status !== 'ready') return <ShellPlaceholder title={TITLE} width="text" />;
+  if (!identity || status !== 'ready') return <SettingsPlaceholder title={TITLE} />;
   if (isWorkspaceAdmin(role)) {
     return (
       <WorkspaceSettingsPage
@@ -69,7 +69,7 @@ export function WorkspaceSettings({ rename = renameWorkspace, exportData = start
   // A member, or someone with no current membership in a copy that has had its first pull (a row missing from it is
   // then really missing). Before that pull the role may still be on its way.
   if (role !== null || sync.hasCopy) return <ShellNotFound />;
-  return <ShellPlaceholder title={TITLE} width="text" />;
+  return <SettingsPlaceholder title={TITLE} />;
 }
 
 type PageProps = {
@@ -88,7 +88,7 @@ function WorkspaceSettingsPage({ owner, workspaceId, name, logoId, deleteAfter, 
     <>
       <ShellHeader title={TITLE} />
       <ShellContent>
-        <SettingsColumn>
+        <SettingsPageColumn>
           <SettingsSection title="General" headingId="workspace-general-heading">
             <PictureField
               label="Logo"
@@ -102,7 +102,7 @@ function WorkspaceSettingsPage({ owner, workspaceId, name, logoId, deleteAfter, 
           {owner && <ExportData workspaceId={workspaceId} exportData={exportData} />}
           {owner && <Files workspaceId={workspaceId} />}
           {owner && <DeleteWorkspace name={name} deleteAfter={deleteAfter} />}
-        </SettingsColumn>
+        </SettingsPageColumn>
       </ShellContent>
     </>
   );

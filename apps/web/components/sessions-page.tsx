@@ -17,7 +17,8 @@ import { useFocusAfterRemoval } from '../lib/use-focus-after-removal';
 import { useKeptDialog } from '../lib/use-kept-dialog';
 import { Button } from './button';
 import { ConfirmDialog } from './confirm-dialog';
-import { arrival, SettingsColumn, SettingsMessage, SettingsSection, settingsRow } from './settings-section';
+import { SettingsPageColumn } from './settings-nav';
+import { arrival, SettingsMessage, SettingsSection, settingsRow } from './settings-section';
 import { ShellContent } from './shell-content';
 import { ShellHeader } from './shell-header';
 
@@ -68,7 +69,7 @@ export function SessionsPage({
     <>
       <ShellHeader title={TITLE} />
       <ShellContent>
-        <SettingsColumn>
+        <SettingsPageColumn>
           <SettingsSection
             title="Where you’re signed in"
             headingId="sessions-heading"
@@ -85,7 +86,7 @@ export function SessionsPage({
             />
           </SettingsSection>
           <SignOutEverywhere unavailable={unavailable} prepare={prepare} countDrafts={countDrafts} perform={perform} />
-        </SettingsColumn>
+        </SettingsPageColumn>
       </ShellContent>
     </>
   );

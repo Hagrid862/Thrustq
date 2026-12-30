@@ -25,6 +25,11 @@ import { toast } from '../lib/toast';
 import { DELIVERY_POLL_MS } from './webhook-deliveries';
 import { WebhooksPage } from './webhooks-page';
 
+vi.mock('next/navigation', () => ({
+  usePathname: () => '/acme/settings/webhooks',
+  useParams: () => ({ workspace: 'acme' }),
+  useRouter: () => ({ push: vi.fn() }),
+}));
 vi.mock('../lib/api/client', () => ({ api: vi.fn() }));
 vi.mock('../lib/toast', () => ({ toast: vi.fn() }));
 
@@ -178,6 +183,7 @@ function setup({ userId = ANA, webhooks = [], deliveries = [], hasCopy = true, s
 
 const loaded = () => waitFor(() => expect(screen.queryByText('Loading…')).toBeNull());
 const list = () => screen.findByRole('list', { name: 'Webhooks' });
+const rows = () => within(screen.getByRole('list', { name: 'Webhooks' })).getAllByRole('listitem');
 const headerCreate = () => within(screen.getByRole('banner')).getByRole('button', { name: 'Create webhook' });
 const dialog = () => screen.findByRole('dialog');
 const calls = (method: string) => apiMock.mock.calls.filter(([m]) => m === method);
@@ -515,7 +521,7 @@ describe('WebhooksPage', () => {
       await user.click(await screen.findByRole('button', { name: `Turn off ${URL_A}` }));
       expect(calls('patch')[0]?.[2]).toMatchObject({ body: { enabled: false } });
       expect(await screen.findByRole('button', { name: `Turn on ${URL_A}` })).toBeDefined();
-      expect(screen.getByRole('listitem').textContent).toContain('Off');
+      expect(rows()[0]?.textContent).toContain('Off');
       await user.click(screen.getByRole('button', { name: `Turn on ${URL_A}` }));
       expect(await screen.findByRole('button', { name: `Turn off ${URL_A}` })).toBeDefined();
     });
@@ -618,9 +624,9 @@ describe('WebhooksPage', () => {
       const box = await screen.findByRole('alertdialog').catch(() => screen.findByRole('dialog'));
       expect(within(box).getByText(/act with your visibility/)).toBeDefined();
       await user.click(within(box).getByRole('button', { name: 'Take over' }));
-      await waitFor(() => expect(screen.getByRole('listitem').textContent).toContain('Made by you'));
+      await waitFor(() => expect(rows()[0]?.textContent).toContain('Made by you'));
       expect(calls('post')[0]?.[1]).toBe('/api/webhooks/{webhookId}/take-over');
-      expect(screen.getByRole('listitem').textContent).toContain('Off');
+      expect(rows()[0]?.textContent).toContain('Off');
       expect(screen.queryByRole('button', { name: `Take over ${URL_A}` })).toBeNull();
     });
   });
@@ -648,7 +654,7 @@ describe('WebhooksPage', () => {
       await user.click(await screen.findByRole('button', { name: `Delete ${URL_A}` }));
       const box = await screen.findByRole('alertdialog');
       await user.click(within(box).getByRole('button', { name: 'Delete webhook' }));
-      await waitFor(() => expect(screen.getAllByRole('listitem')).toHaveLength(1));
+      await waitFor(() => expect(rows()).toHaveLength(1));
       await waitFor(() => expect(document.activeElement?.closest('li')?.getAttribute('data-row')).toBe(second.id));
     });
 
@@ -664,7 +670,7 @@ describe('WebhooksPage', () => {
         expect(document.activeElement).toBe(within(box).getByRole('button', { name: 'Delete webhook' })),
       );
       await user.keyboard('{Enter}');
-      await waitFor(() => expect(screen.getAllByRole('listitem')).toHaveLength(1));
+      await waitFor(() => expect(rows()).toHaveLength(1));
       await waitFor(() => expect(document.activeElement?.closest('li')?.getAttribute('data-row')).toBe(second.id));
     });
 

@@ -5,18 +5,14 @@ import {
   IconArchive,
   IconArrowsSplit,
   IconBell,
-  IconBellCog,
-  IconBrandGithub,
   IconCalendarEvent,
   IconChartBar,
   IconChevronDown,
-  IconDevices,
   IconDoorExit,
   IconEdit,
   IconFileText,
   IconFilter2,
   IconInbox,
-  IconKey,
   IconKeyboard,
   IconLock,
   IconLogout,
@@ -29,11 +25,9 @@ import {
   IconTarget,
   IconTemplate,
   IconUserCircle,
-  IconUserEdit,
   IconUserPlus,
   IconUsers,
   IconUsersGroup,
-  IconWebhook,
 } from '@tabler/icons-react';
 import { isWorkspaceAdmin, picturePath, type SyncRow, type WorkspaceRole } from '@thrustq/shared';
 import Link from 'next/link';
@@ -100,10 +94,9 @@ function isAt(pathname: string | null, href: string) {
 }
 
 /**
- * The workspace menu (components.md, `menu` `workspace`): Members, Teams, Labels and Templates, Settings for an owner or
- * admin, Webhooks and Integrations for an owner, then Profile,
- * Notifications, Sessions, API tokens, Theme and Keyboard shortcuts (the person's own, #585, #442, #700, #404, #699 and
- * #590, in a group of their own), then Sign out last behind a divider, in the danger tone. "Invite people" is not repeated here: it is at the
+ * The workspace menu (components.md, `menu` `workspace`): Members, Teams, Labels, Templates and Settings, which has every
+ * settings page beside its content (`SettingsPageColumn`), then Theme and Keyboard shortcuts (the person's own, #699 and
+ * #590), then Sign out last behind a divider, in the danger tone. "Invite people" is not repeated here: it is at the
  * bottom of the sidebar and in `⌘K`. Choosing an item that opens a page also closes the phone drawer, which a link
  * click does by itself (`SidebarDrawer`).
  */
@@ -175,30 +168,19 @@ function WorkspaceMenu({
         { id: 'teams', label: 'Teams', icon: IconUsersGroup, onSelect: open(routes.teams(workspace)) },
         { id: 'labels', label: 'Labels', icon: IconTag, onSelect: open(routes.labels(workspace)) },
         { id: 'templates', label: 'Templates', icon: IconTemplate, onSelect: open(routes.templates(workspace)) },
-        ...(isWorkspaceAdmin(role)
-          ? [{ id: 'settings', label: 'Settings', icon: IconSettings, onSelect: open(routes.settings(workspace)) }]
-          : []),
-        ...(role === 'owner'
-          ? [
-              { id: 'webhooks', label: 'Webhooks', icon: IconWebhook, onSelect: open(routes.webhooks(workspace)) },
-              { id: 'github', label: 'Integrations', icon: IconBrandGithub, onSelect: open(routes.github(workspace)) },
-            ]
-          : []),
+        {
+          id: 'settings',
+          label: 'Settings',
+          icon: IconSettings,
+          // All the settings pages are listed there, the person's own first for someone who doesn't run the workspace.
+          onSelect: open(isWorkspaceAdmin(role) ? routes.settings(workspace) : routes.profile(workspace)),
+        },
       ],
     },
     {
       // Personal, so for every member and apart from the workspace's own pages above (#404).
       id: 'personal',
       items: [
-        { id: 'profile', label: 'Profile', icon: IconUserEdit, onSelect: open(routes.profile(workspace)) },
-        {
-          id: 'notifications',
-          label: 'Notifications',
-          icon: IconBellCog,
-          onSelect: open(routes.notifications(workspace)),
-        },
-        { id: 'sessions', label: 'Sessions', icon: IconDevices, onSelect: open(routes.sessions(workspace)) },
-        { id: 'tokens', label: 'API tokens', icon: IconKey, onSelect: open(routes.tokens(workspace)) },
         { id: 'theme', label: 'Theme', icon: IconSunMoon, onSelect: () => setThemeOpen(true) },
         {
           id: 'keyboard',

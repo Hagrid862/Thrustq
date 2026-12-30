@@ -623,7 +623,7 @@ describe('Sidebar', () => {
       });
     });
 
-    it('offers Members, Settings for an owner, and Sign out last', async () => {
+    it('offers the pages, Settings, and Sign out last', async () => {
       const { menu } = await open(ANA);
       expect(
         within(menu)
@@ -635,12 +635,6 @@ describe('Sidebar', () => {
         'Labels',
         'Templates',
         'Settings',
-        'Webhooks',
-        'Integrations',
-        'Profile',
-        'Notifications',
-        'Sessions',
-        'API tokens',
         'Theme',
         'Keyboard shortcuts?',
         'Leave workspaceNot available yet',
@@ -648,13 +642,7 @@ describe('Sidebar', () => {
       ]);
     });
 
-    it('opens the webhooks page for an owner', async () => {
-      const { user, menu } = await open(ANA);
-      await user.click(within(menu).getByRole('menuitem', { name: 'Webhooks' }));
-      expect(navigation.push).toHaveBeenCalledWith('/acme/settings/webhooks');
-    });
-
-    it('offers a member no Settings and no Webhooks', async () => {
+    it('offers a member the same', async () => {
       const { menu } = await open(BEN);
       expect(
         within(menu)
@@ -665,10 +653,7 @@ describe('Sidebar', () => {
         'Teams',
         'Labels',
         'Templates',
-        'Profile',
-        'Notifications',
-        'Sessions',
-        'API tokens',
+        'Settings',
         'Theme',
         'Keyboard shortcuts?',
         'Leave workspaceNot available yet',
@@ -705,22 +690,10 @@ describe('Sidebar', () => {
       expect(navigation.push).toHaveBeenCalledWith('/acme/settings/members');
     });
 
-    it('opens the profile page for a member', async () => {
+    it('opens the person’s own settings for a member, who runs no workspace', async () => {
       const { user, menu } = await open(BEN);
-      await user.click(within(menu).getByRole('menuitem', { name: 'Profile' }));
+      await user.click(within(menu).getByRole('menuitem', { name: 'Settings' }));
       expect(navigation.push).toHaveBeenCalledWith('/acme/settings/profile');
-    });
-
-    it('opens the API tokens page for a member, who has no Settings', async () => {
-      const { user, menu } = await open(BEN);
-      await user.click(within(menu).getByRole('menuitem', { name: 'API tokens' }));
-      expect(navigation.push).toHaveBeenCalledWith('/acme/settings/tokens');
-    });
-
-    it('opens the notifications page for a member, who has no Settings', async () => {
-      const { user, menu } = await open(BEN);
-      await user.click(within(menu).getByRole('menuitem', { name: 'Notifications' }));
-      expect(navigation.push).toHaveBeenCalledWith('/acme/settings/notifications');
     });
 
     it('opens the settings page for an owner', async () => {
@@ -1130,9 +1103,8 @@ describe('Sidebar, roles and sub-teams (#715)', () => {
     expect(within(nav).getByRole('link', { name: 'Settings of Web' })).toBeDefined();
     await user.click(within(nav).getByRole('button', { name: 'Acme' }));
     const menu = await screen.findByRole('menu', { name: 'Workspace menu' });
-    expect(within(menu).getByRole('menuitem', { name: 'Settings' })).toBeDefined();
-    expect(within(menu).queryByRole('menuitem', { name: 'Webhooks' })).toBeNull();
-    expect(within(menu).queryByRole('menuitem', { name: 'Integrations' })).toBeNull();
+    await user.click(within(menu).getByRole('menuitem', { name: 'Settings' }));
+    expect(navigation.push).toHaveBeenCalledWith('/acme/settings');
   });
 
   it('indents a sub-team under its parent', () => {

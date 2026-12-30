@@ -5,23 +5,26 @@
  * them (#696) and an initiative does (#709). The parent sends the changes: it says which mutation each one is.
  */
 
+import { IconPencil, IconPlus, IconTrash } from '@tabler/icons-react';
 import { MARKDOWN_MAX_LENGTH, type ProjectHealth, projectHealthSchema } from '@thrustq/shared';
-import { type ReactNode, useRef, useState } from 'react';
-import { cx } from '../lib/cx';
+import { type ReactNode, useMemo, useRef, useState } from 'react';
 import { useRelativeTime } from '../lib/issue/use-now';
 import { fullDate } from '../lib/list/format-date';
 import { healthNames } from '../lib/project/health';
 import { personLabel, useUser } from '../lib/store';
 import { useSyncIdentity } from '../lib/sync/provider';
 import { toast } from '../lib/toast';
-import { foldAway, useArrivals, useFadeBack } from '../lib/writing-motion';
-import { Appear } from './appear';
+import { useFadeBack } from '../lib/writing-motion';
+import { Appear, Fold } from './appear';
 import { Avatar } from './avatar';
 import { Button } from './button';
 import { ConfirmDialog } from './confirm-dialog';
+import { FoldList } from './fold-list';
 import { HealthBadge } from './health-badge';
 import { LazyMarkdown } from './lazy-markdown';
 import { MarkdownEditor } from './markdown-editor';
+import { RowMenu } from './row-menu';
+import { SectionHeading } from './section-heading';
 import { SegmentedControl } from './segmented-control';
 
 const healthOptions = projectHealthSchema.options.map((value) => ({ value, label: healthNames[value] }));
@@ -60,6 +63,10 @@ type Props = Actions & {
   renderBelow?: (updateId: string, authorName: string) => ReactNode;
 };
 
+/**
+ * The latest update in full, right under how much is done; the ones before it open below. "New update" opens the form,
+ * so an empty field is never what the section starts with.
+ */
 export function Updates({
   headingId,
   listLabel,
@@ -72,13 +79,46 @@ export function Updates({
   renderBelow,
   ...field
 }: Props) {
-  const arrival = useArrivals(updates.map((update) => update.id));
+  const [writing, setWriting] = useState(false);
+  const [all, setAll] = useState(false);
+  const button = useRef<HTMLButtonElement>(null);
+  const shown = useMemo(() => (all ? updates : updates.slice(0, 1)), [all, updates]);
+  const earlier = updates.length - 1;
+  const close = () => {
+    setWriting(false);
+    button.current?.focus();
+  };
   return (
-    <section aria-labelledby={headingId} className="flex flex-col gap-2">
-      <h2 id={headingId} className="text-section text-text-primary">
-        Updates
-      </h2>
-      {!readOnly && <NewUpdate {...field} onPost={onPost} />}
+    <section aria-labelledby={headingId} className="flex flex-col">
+      <SectionHeading id={headingId} title={updates.length > 0 && !all ? 'Latest update' : 'Updates'}>
+        {!readOnly && (
+          <Button
+            ref={button}
+            size="small"
+            icon={IconPlus}
+            aria-expanded={writing}
+            aria-disabled={field.unavailable ? true : undefined}
+            onClick={() => (writing ? close() : setWriting(true))}
+          >
+            New update
+          </Button>
+        )}
+      </SectionHeading>
+      <Fold className="pt-2 pb-1">
+        {writing && !readOnly && (
+          <UpdateForm
+            {...field}
+            initial={{ health: updates[0]?.health ?? 'on_track', body: '' }}
+            submitLabel="Post update"
+            onCancel={close}
+            onSubmit={async (health, body) => {
+              const failure = await onPost(health, body);
+              if (!failure) close();
+              return failure;
+            }}
+          />
+        )}
+      </Fold>
       <Appear>
         {updates.length === 0 && (
           <div className="motion-fold">
@@ -86,12 +126,10 @@ export function Updates({
           </div>
         )}
       </Appear>
-      {updates.length > 0 && (
-        <ul aria-label={listLabel} className="flex flex-col gap-3">
-          {updates.map((update) => (
+      <FoldList aria-label={listLabel} className="[--fold-bleed:2.5rem]" items={shown} keyOf={(update) => update.id}>
+        {(update) => (
+          <div className="pt-2 pb-1">
             <UpdateEntry
-              key={update.id}
-              className={arrival(update.id)}
               update={update}
               {...field}
               readOnly={readOnly}
@@ -100,38 +138,25 @@ export function Updates({
               onDelete={onDelete}
               renderBelow={renderBelow}
             />
-          ))}
-        </ul>
-      )}
+          </div>
+        )}
+      </FoldList>
+      <Appear>
+        {earlier > 0 && (
+          <div className="motion-fold">
+            <div className="flex pt-1">
+              <Button size="small" variant="text" aria-expanded={all} onClick={() => setAll(!all)}>
+                {all ? 'Show only the latest' : `Show ${earlier} earlier ${earlier === 1 ? 'update' : 'updates'}`}
+              </Button>
+            </div>
+          </div>
+        )}
+      </Appear>
     </section>
   );
 }
 
-function NewUpdate({
-  onPost,
-  ...field
-}: {
-  label: string;
-  placeholder: string;
-  unavailable: string | undefined;
-  onPost: Actions['onPost'];
-}) {
-  // A new key empties the form after each update posted.
-  const [posted, setPosted] = useState(0);
-  return (
-    <UpdateForm
-      key={posted}
-      {...field}
-      initial={{ health: 'on_track', body: '' }}
-      submitLabel="Post update"
-      onSubmit={async (health, body) => {
-        const failure = await onPost(health, body);
-        if (!failure) setPosted((count) => count + 1);
-        return failure;
-      }}
-    />
-  );
-}
+const focusOnMount = (field: HTMLTextAreaElement | null) => field?.focus();
 
 function UpdateForm({
   initial,
@@ -175,6 +200,8 @@ function UpdateForm({
     <div className="flex flex-col gap-2">
       <SegmentedControl label="Health" options={healthOptions} value={health} onValueChange={setHealth} />
       <MarkdownEditor
+        // The form opens on a button that asked for it: typing goes on in the field.
+        ref={focusOnMount}
         aria-label={label}
         placeholder={placeholder}
         value={body}
@@ -208,9 +235,7 @@ function UpdateEntry({
   onEdit,
   onDelete,
   renderBelow,
-  className,
 }: {
-  className: string | undefined;
   update: UpdateRow;
   label: string;
   placeholder: string;
@@ -228,25 +253,20 @@ function UpdateEntry({
   const name = author ? personLabel(author) : 'Someone';
   const mine = update.author_id === me;
   const back = useFadeBack(editing);
-  const card = useRef<HTMLLIElement>(null);
+  const menu = useRef<HTMLButtonElement>(null);
+  const [deleting, setDeleting] = useState(false);
+  const editable = !readOnly && mine;
+  const deletable = !readOnly && (mine || manages);
 
   const remove = async () => {
-    const restore = await foldAway(card.current);
     const failure = await onDelete(update.id);
     if (!failure) return;
-    restore();
     toast(failure);
     throw new Error(failure);
   };
 
   return (
-    <li
-      ref={card}
-      className={cx(
-        'flex flex-col gap-2 rounded-xl bg-surface-raised p-4 shadow-soft-4 forced-colors:border',
-        className,
-      )}
-    >
+    <div className="flex flex-col gap-2 rounded-xl bg-surface-raised p-4 shadow-soft-4 forced-colors:border">
       <div className="flex flex-wrap items-center gap-2">
         <Avatar aria-hidden name={name} userId={update.author_id} size={18} />
         <span className="text-body-medium text-text-primary">{name}</span>
@@ -259,35 +279,42 @@ function UpdateEntry({
           {ago}
         </time>
         {update.edited_at && <span className="text-small text-text-tertiary">(edited)</span>}
-        {/* Together, at the end of the line or of their own on a narrow screen. */}
-        <span className="ml-auto flex items-center gap-1">
-          {!readOnly && mine && !editing && (
-            <Button
-              size="small"
-              variant="text"
-              aria-label={`Edit the update by ${name}`}
-              onClick={() => setEditing(true)}
-            >
-              Edit
-            </Button>
-          )}
-          {!readOnly && (mine || manages) && (
-            <ConfirmDialog
-              title="Delete this update?"
-              confirmLabel="Delete update"
-              tone="danger"
-              unavailable={unavailable ?? undefined}
-              onConfirm={remove}
-              trigger={
-                <Button size="small" variant="danger-text" aria-label={`Delete the update by ${name}`}>
-                  Delete
-                </Button>
-              }
-            >
-              It can’t be brought back.
-            </ConfirmDialog>
-          )}
-        </span>
+        {!editing && (editable || deletable) && (
+          <span className="-my-1 ml-auto flex">
+            <RowMenu
+              ref={menu}
+              label={`Actions for the update by ${name}`}
+              items={[
+                ...(editable
+                  ? [{ id: 'edit', label: 'Edit update', icon: IconPencil, onSelect: () => setEditing(true) }]
+                  : []),
+                ...(deletable
+                  ? [
+                      {
+                        id: 'delete',
+                        label: 'Delete update',
+                        icon: IconTrash,
+                        tone: 'danger' as const,
+                        onSelect: () => setDeleting(true),
+                      },
+                    ]
+                  : []),
+              ]}
+            />
+          </span>
+        )}
+        <ConfirmDialog
+          open={deleting}
+          onOpenChange={setDeleting}
+          returnFocus={menu}
+          title="Delete this update?"
+          confirmLabel="Delete update"
+          tone="danger"
+          unavailable={unavailable ?? undefined}
+          onConfirm={remove}
+        >
+          It can’t be brought back.
+        </ConfirmDialog>
       </div>
       {editing ? (
         <UpdateForm
@@ -307,6 +334,6 @@ function UpdateEntry({
         <LazyMarkdown className={back}>{update.body}</LazyMarkdown>
       )}
       {renderBelow?.(update.id, name)}
-    </li>
+    </div>
   );
 }

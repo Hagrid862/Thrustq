@@ -8,9 +8,10 @@ import {
   type SyncRow,
 } from '@thrustq/shared';
 import { cx } from '../lib/cx';
-import { progressSentence } from '../lib/project/format';
+import { localDay } from '../lib/issue/due-date';
+import { useNow } from '../lib/issue/use-now';
+import { targetFact } from '../lib/project/format';
 import { PROJECT_STATUSES, projectStatusNames, sendOverviewMutation } from '../lib/project/overview';
-import { pointsLabel } from '../lib/project/progress';
 import {
   personLabel,
   useProjectByPrefix,
@@ -30,9 +31,9 @@ import { Avatar } from './avatar';
 import { Button } from './button';
 import { DropdownSelect, NONE } from './dropdown-select';
 import { Field } from './field';
-import { HealthBadge } from './health-badge';
 import { ProjectDocuments } from './place-documents';
 import { PriorityIcon, priorityNames } from './priority-icon';
+import { ProgressTile } from './progress-tile';
 import { ProjectActions, ProjectBreadcrumb, ProjectTabs } from './project-header';
 import { ProjectInitiatives } from './project-initiatives';
 import { ProjectMilestones } from './project-milestones';
@@ -55,8 +56,9 @@ type Props = {
 };
 
 /**
- * A project's overview (#696), `/{workspace}/project/ACM/overview`: its description and properties (status, priority,
- * lead, dates, icon and color), its initiatives, milestones and updates. Anyone who sees the project changes them, with a
+ * A project's overview (#696), `/{workspace}/project/ACM/overview`: how it is going (progress and the
+ * latest update), its description and properties (status, priority, lead, dates, icon and color), its milestones and
+ * initiatives. Anyone who sees the project changes them, with a
  * connection; an archived project is read-only. A project the person can't see is Not found like one that doesn't exist
  * (D3), once the copy has had its first pull.
  */
@@ -90,6 +92,13 @@ function Overview({ workspace, project, userId }: { workspace: string; project: 
   const progress = useProjectProgress(project.id);
   const points = useProjectPoints(project.id);
   const archived = project.archived_at !== null;
+  const today = localDay(useNow());
+  const over = project.status === 'completed' || project.status === 'canceled';
+  const facts = [
+    { label: 'Issues left', value: progress.total - progress.done },
+    ...(points ? [{ label: 'Points done', value: `${points.done} of ${points.total}` }] : []),
+    targetFact(project.target_date, today, over),
+  ];
 
   return (
     <>
@@ -100,9 +109,9 @@ function Overview({ workspace, project, userId }: { workspace: string; project: 
       />
       <ShellContent width="page">
         {/* As on the issue page (lurt.md): the text and, beside it, the properties in a tile that stays in view
-            while the page scrolls. Below 1024 px one column, with the tile above the text. */}
+            while the page scrolls. Below 1024 px one column, with the tile after how the project is going. */}
         <div className={cx(propertiesGrid, 'gap-y-6 lg:grid-rows-[auto_1fr]')}>
-          <div className={cx(propertiesColumn, 'flex flex-col gap-4 pt-4')}>
+          <div className={cx(propertiesColumn, 'flex flex-col gap-6')}>
             <Appear>
               {archived && (
                 <div className="motion-fold">
@@ -110,24 +119,16 @@ function Overview({ workspace, project, userId }: { workspace: string; project: 
                 </div>
               )}
             </Appear>
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-              {health ? (
-                <HealthBadge health={health} />
-              ) : (
-                <span className="text-small text-text-tertiary">No updates</span>
-              )}
-              <span className="text-small text-text-tertiary">{progressSentence(progress)}</span>
-              {points && <span className="text-small text-text-tertiary">{pointsLabel(points)}</span>}
-            </div>
+            <ProgressTile health={health} progress={progress} facts={facts} />
+            <ProjectUpdates projectId={project.id} readOnly={archived} manages={manages} />
           </div>
           <div className={cx(propertiesAside, 'lg:row-span-2')}>
             <Properties project={project} readOnly={archived} />
           </div>
           <div className={cx(propertiesColumn, 'flex flex-col gap-8 pb-6')}>
             <Description project={project} readOnly={archived} />
-            <ProjectInitiatives workspace={workspace} projectId={project.id} readOnly={archived} />
             <ProjectMilestones projectId={project.id} readOnly={archived} />
-            <ProjectUpdates projectId={project.id} readOnly={archived} manages={manages} />
+            <ProjectInitiatives workspace={workspace} projectId={project.id} readOnly={archived} />
             <ProjectDocuments workspace={workspace} projectId={project.id} />
           </div>
         </div>

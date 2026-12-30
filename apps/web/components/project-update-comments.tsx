@@ -1,5 +1,6 @@
 'use client';
 
+import { IconPencil, IconTrash } from '@tabler/icons-react';
 import { MARKDOWN_MAX_LENGTH, type SyncRow } from '@thrustq/shared';
 import { useRef, useState } from 'react';
 import { cx } from '../lib/cx';
@@ -18,6 +19,7 @@ import { ConfirmDialog } from './confirm-dialog';
 import { LazyMarkdown } from './lazy-markdown';
 import { MarkdownEditor } from './markdown-editor';
 import { ReactionRow } from './reactions';
+import { RowMenu } from './row-menu';
 
 type Rights = {
   /** The project is archived: comments and reactions are read, not changed. */
@@ -133,6 +135,8 @@ function CommentEntry({
   const mine = comment.author_id === me;
   const back = useFadeBack(editing);
   const row = useRef<HTMLLIElement>(null);
+  const menu = useRef<HTMLButtonElement>(null);
+  const [deleting, setDeleting] = useState(false);
 
   const remove = async () => {
     const restore = await foldAway(row.current);
@@ -156,35 +160,38 @@ function CommentEntry({
           {ago}
         </time>
         {comment.edited_at && <span className="text-small text-text-tertiary">(edited)</span>}
-        {/* Together, at the end of the line or of their own on a narrow screen. */}
-        <span className="ml-auto flex items-center gap-1">
-          {!readOnly && mine && !editing && (
-            <Button
-              size="small"
-              variant="text"
-              aria-label={`Edit the comment by ${name}`}
-              onClick={() => setEditing(true)}
-            >
-              Edit
-            </Button>
-          )}
-          {!readOnly && (mine || manages) && (
-            <ConfirmDialog
-              title="Delete this comment?"
-              confirmLabel="Delete comment"
-              tone="danger"
-              unavailable={unavailable ?? undefined}
-              onConfirm={remove}
-              trigger={
-                <Button size="small" variant="danger-text" aria-label={`Delete the comment by ${name}`}>
-                  Delete
-                </Button>
-              }
-            >
-              It can’t be brought back.
-            </ConfirmDialog>
-          )}
-        </span>
+        {!editing && !readOnly && (mine || manages) && (
+          <span className="-my-1 ml-auto flex">
+            <RowMenu
+              ref={menu}
+              label={`Actions for the comment by ${name}`}
+              items={[
+                ...(mine
+                  ? [{ id: 'edit', label: 'Edit comment', icon: IconPencil, onSelect: () => setEditing(true) }]
+                  : []),
+                {
+                  id: 'delete',
+                  label: 'Delete comment',
+                  icon: IconTrash,
+                  tone: 'danger' as const,
+                  onSelect: () => setDeleting(true),
+                },
+              ]}
+            />
+          </span>
+        )}
+        <ConfirmDialog
+          open={deleting}
+          onOpenChange={setDeleting}
+          returnFocus={menu}
+          title="Delete this comment?"
+          confirmLabel="Delete comment"
+          tone="danger"
+          unavailable={unavailable ?? undefined}
+          onConfirm={remove}
+        >
+          It can’t be brought back.
+        </ConfirmDialog>
       </div>
       {editing ? (
         <CommentForm

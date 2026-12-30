@@ -14,7 +14,7 @@ type Props = {
   workspace: string;
   /** Where one can be made. With one place the button makes it there; with more it asks. */
   places: readonly PlaceOption[];
-  variant?: 'primary' | 'secondary';
+  variant?: 'primary' | 'text';
 };
 
 /** "New document" (#710): makes an untitled one and opens it. Works offline. */

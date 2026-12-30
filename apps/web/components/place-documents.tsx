@@ -6,6 +6,7 @@ import { useQuery } from '../lib/store';
 import { useSyncIdentity } from '../lib/sync/provider';
 import { DocumentRows } from './document-rows';
 import { NewDocumentButton } from './new-document-button';
+import { SectionHeading } from './section-heading';
 
 /** The documents of a project on its overview (#710), with the button that adds one. */
 export function ProjectDocuments({ workspace, projectId }: { workspace: string; projectId: string }) {
@@ -18,17 +19,16 @@ export function ProjectDocuments({ workspace, projectId }: { workspace: string; 
     selectDocumentPlaces(query, userId).filter((place) => place.projectId === projectId),
   );
   return (
-    <section aria-labelledby={heading} className="flex flex-col gap-2">
-      <div className="flex items-center justify-between gap-2">
-        <h2 id={heading} className="text-section text-text-primary">
-          Documents
-        </h2>
-        <NewDocumentButton workspace={workspace} places={places} variant="secondary" />
-      </div>
+    <section aria-labelledby={heading} className="flex flex-col gap-1">
+      <SectionHeading id={heading} title="Documents">
+        <NewDocumentButton workspace={workspace} places={places} variant="text" />
+      </SectionHeading>
       {nodes.length === 0 ? (
         <p className="m-0 text-body text-text-tertiary">No documents yet.</p>
       ) : (
-        <DocumentRows workspace={workspace} nodes={nodes} label="Project documents" />
+        <div className="-mx-2">
+          <DocumentRows workspace={workspace} nodes={nodes} label="Project documents" />
+        </div>
       )}
     </section>
   );

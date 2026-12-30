@@ -3,6 +3,7 @@
 /** The controls of a properties page (a project's overview, an initiative) that send an online change (#696, #709). */
 
 import { ColorDot } from '@lurtia/lurt';
+import { IconPencil } from '@tabler/icons-react';
 import {
   type LabelColor,
   labelColorSchema,
@@ -22,6 +23,7 @@ import { Icon } from './icon';
 import { LazyMarkdown } from './lazy-markdown';
 import { MarkdownEditor } from './markdown-editor';
 import { projectIcons } from './project-icon';
+import { SectionHeading } from './section-heading';
 
 /**
  * The value a control shows: what the person chose until the pull brings the row (the mutation is online, so the row
@@ -235,14 +237,13 @@ export function DescriptionSection({
 
   return (
     <section aria-labelledby={headingId} className="flex flex-col gap-2">
-      <div className="flex items-center justify-between gap-3">
-        <h2 id={headingId} className="text-section text-text-primary">
-          Description
-        </h2>
+      <SectionHeading id={headingId} title="Description">
         {!readOnly && draft === null && (
           <Button
             ref={editButton}
             size="small"
+            variant="text"
+            icon={IconPencil}
             aria-label="Edit description"
             onClick={() => {
               setBase({ text: shown, stored });
@@ -252,7 +253,7 @@ export function DescriptionSection({
             Edit
           </Button>
         )}
-      </div>
+      </SectionHeading>
       <div key={draft === null ? 'read' : 'edit'} className={cx('flex flex-col gap-2', swap)}>
         {body}
       </div>

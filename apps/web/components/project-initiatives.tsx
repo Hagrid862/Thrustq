@@ -1,7 +1,8 @@
 'use client';
 
+import { IconPlus, IconX } from '@tabler/icons-react';
 import Link from 'next/link';
-import { useRef, useState } from 'react';
+import { useRef } from 'react';
 import { sendInitiativeMutation } from '../lib/initiative/initiative-mutations';
 import { selectProjectInitiatives } from '../lib/initiative/select';
 import { initiativeStatusNames } from '../lib/initiative/status';
@@ -11,10 +12,11 @@ import { useConnectionGuard, useSyncEngine } from '../lib/sync/provider';
 import { toast } from '../lib/toast';
 import { Appear } from './appear';
 import { Button } from './button';
-import { DropdownSelect } from './dropdown-select';
-import { Field } from './field';
 import { FoldList } from './fold-list';
+import { Picker } from './picker';
 import { ProjectGlyph } from './project-icon';
+import { RowMenu } from './row-menu';
+import { SectionHeading } from './section-heading';
 
 /**
  * The initiatives a project is in (#709), on its overview: whoever sees the project adds it to one and takes it out,
@@ -34,10 +36,7 @@ export function ProjectInitiatives({
   const { joined, others } = useQuery(`project-initiatives:${projectId}`, (query) =>
     selectProjectInitiatives(query, projectId),
   );
-  const [chosen, setChosen] = useState('');
   const sending = useRef(false);
-  // The one chosen may have been joined or deleted meanwhile.
-  const initiativeId = others.some((initiative) => initiative.id === chosen) ? chosen : '';
 
   const send = async (name: 'initiative.add_project' | 'initiative.remove_project', id: string) => {
     if (sending.current || unavailable || !id) return;
@@ -45,15 +44,33 @@ export function ProjectInitiatives({
     const failure = await sendInitiativeMutation(engine, name, { initiative_id: id, project_id: projectId });
     sending.current = false;
     if (failure) toast(failure);
-    else setChosen('');
   };
 
   if (joined.length === 0 && (readOnly || others.length === 0)) return null;
   return (
-    <section aria-labelledby="project-initiatives-heading" className="flex flex-col gap-2">
-      <h2 id="project-initiatives-heading" className="text-section text-text-primary">
-        Initiatives
-      </h2>
+    <section aria-labelledby="project-initiatives-heading" className="flex flex-col">
+      <SectionHeading id="project-initiatives-heading" title="Initiatives" count={joined.length}>
+        {!readOnly && others.length > 0 && (
+          <Picker
+            label="Add to an initiative"
+            placeholder="Add to an initiative…"
+            value={null}
+            onValueChange={(id) => id && void send('initiative.add_project', id)}
+            items={others.map((initiative) => ({
+              value: initiative.id,
+              label: initiative.name,
+              leading: <ProjectGlyph project={initiative} />,
+              disabled: Boolean(unavailable),
+            }))}
+            footnote={unavailable}
+            trigger={
+              <Button size="small" variant="text" icon={IconPlus}>
+                Add to initiative
+              </Button>
+            }
+          />
+        )}
+      </SectionHeading>
       <Appear>
         {joined.length === 0 && (
           <div className="motion-fold">
@@ -63,7 +80,7 @@ export function ProjectInitiatives({
       </Appear>
       <FoldList
         aria-label="Initiatives of the project"
-        className="-mx-2"
+        className="-mx-2 pt-1"
         items={joined}
         keyOf={(initiative) => initiative.id}
       >
@@ -80,43 +97,23 @@ export function ProjectInitiatives({
             </span>
             <span className="text-small text-text-tertiary">{initiativeStatusNames[initiative.status]}</span>
             {!readOnly && (
-              <Button
-                size="small"
-                variant="text"
-                aria-label={`Remove from ${initiative.name}`}
-                aria-disabled={unavailable ? true : undefined}
-                onClick={() => void send('initiative.remove_project', initiative.id)}
-              >
-                Remove
-              </Button>
+              <RowMenu
+                label={`Actions for ${initiative.name}`}
+                items={[
+                  {
+                    id: 'remove',
+                    label: 'Remove from initiative',
+                    icon: IconX,
+                    disabled: Boolean(unavailable),
+                    disabledReason: unavailable,
+                    onSelect: () => void send('initiative.remove_project', initiative.id),
+                  },
+                ]}
+              />
             )}
           </div>
         )}
       </FoldList>
-      {!readOnly && others.length > 0 && (
-        <div className="flex flex-wrap items-end gap-2">
-          <Field label="Add to an initiative" className="w-60">
-            <DropdownSelect
-              value={initiativeId || null}
-              placeholder="Choose an initiative"
-              onValueChange={setChosen}
-              options={others.map((initiative) => ({
-                value: initiative.id,
-                label: initiative.name,
-                leading: <ProjectGlyph project={initiative} />,
-              }))}
-            />
-          </Field>
-          {/* Lower than the field: on its middle line. */}
-          <Button
-            className="my-1 max-md:my-1.5"
-            aria-disabled={unavailable || !initiativeId ? true : undefined}
-            onClick={() => void send('initiative.add_project', initiativeId)}
-          >
-            Add to initiative
-          </Button>
-        </div>
-      )}
     </section>
   );
 }

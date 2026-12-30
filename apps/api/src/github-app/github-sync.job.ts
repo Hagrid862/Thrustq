@@ -27,7 +27,7 @@ import type { GithubAppRow } from './github-app.service.js';
 import { decryptAppSecret } from './github-app-secrets.js';
 import { type AppKey, GithubClient, GithubError } from './github-client.js';
 import { markGithubIssue } from './github-issue-marks.js';
-import { LEASE } from './github-lease.js';
+import { LEASE, SWEEP_DUE } from './github-lease.js';
 import { keptAfterPause } from './github-merge.js';
 import { GithubPullRequests } from './github-pull-requests.service.js';
 import {
@@ -262,7 +262,11 @@ export class GithubSyncJob implements OnModuleInit {
             .update(githubSyncedIssue)
             .set({ dirtyAt: retryAfter(0) })
             .where(stillTaken);
-          await this.problem(context.sync.id, error.message);
+          // The next run sweeps, which keeps saying so for as long as it is so.
+          await this.database.db
+            .update(githubSync)
+            .set({ problem: error.message, sweptAt: SWEEP_DUE })
+            .where(eq(githubSync.id, context.sync.id));
           return;
         }
         const limited = error instanceof ImportLimitReached;

@@ -77,7 +77,7 @@ test('subscribing and the notification switches decide who is told, from the key
   await openNotifications(ada);
 
   // The defaults of P11: in-app on everywhere, email on for assigned and mentioned only.
-  await expect(ada.getByRole('switch')).toHaveCount(16);
+  await expect(ada.getByRole('switch')).toHaveCount(18);
   await expect(switchOf(ada, 'Assigned to you', 'Email')).toBeChecked();
   await expect(switchOf(ada, 'New comments', 'In-app')).toBeChecked();
   await expect(switchOf(ada, 'New comments', 'Email')).not.toBeChecked();

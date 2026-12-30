@@ -857,12 +857,20 @@ export function selectProjectHealth(query: Query, projectId: string): SyncRow<'p
   return (newest ? query.row('project_update', newest)?.health : undefined) ?? null;
 }
 
+/** The name of a new team's first project (`team.create`). */
+const TRIAGE_NAME = 'Triage';
+
 /** One row of the projects page. */
 export type ProjectListRow = {
   project: SyncRow<'project'>;
   teamName: string;
   leadName: string | null;
   health: SyncRow<'project_update'>['health'] | null;
+  /**
+   * The "Triage" a team is made with, where its new issues land: a place, not work with a plan. One that has been given
+   * another name is a project like the others.
+   */
+  isTriage: boolean;
   done: number;
   total: number;
 };
@@ -875,9 +883,11 @@ export function selectProjectList(query: Query, userId: string): ProjectListRow[
     .filter((project) => canSeeProject(query, project, userId, role))
     .map((project) => {
       const lead = project.lead_id ? query.row('user', project.lead_id) : undefined;
+      const team = query.row('team', project.team_id);
       return {
         project,
-        teamName: query.row('team', project.team_id)?.name ?? '',
+        teamName: team?.name ?? '',
+        isTriage: team?.default_project_id === project.id && project.name === TRIAGE_NAME,
         leadName: lead ? personLabel(lead) : null,
         health: selectProjectHealth(query, project.id),
         ...selectProjectProgress(query, project.id),

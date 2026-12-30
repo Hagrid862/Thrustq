@@ -14,13 +14,27 @@ export type ProjectListFilters = {
   leadId: string;
   /** Archived projects are left out unless asked for. */
   archived: boolean;
+  /** So is the "Triage" each team is made with. */
+  triage: boolean;
 };
 
-export const NO_FILTERS: ProjectListFilters = { status: '', health: '', teamId: '', leadId: '', archived: false };
+export const NO_FILTERS: ProjectListFilters = {
+  status: '',
+  health: '',
+  teamId: '',
+  leadId: '',
+  archived: false,
+  triage: false,
+};
+
+/** Whether something narrows the list. The switches only add to it. */
+export const isNarrowed = ({ status, health, teamId, leadId }: ProjectListFilters) =>
+  [status, health, teamId, leadId].some((value) => value !== '');
 
 export function filterProjects(rows: readonly ProjectListRow[], filters: ProjectListFilters): ProjectListRow[] {
   return rows.filter(
-    ({ project, health }) =>
+    ({ project, health, isTriage }) =>
+      (filters.triage || !isTriage) &&
       (filters.archived || project.archived_at === null) &&
       (filters.status === '' || project.status === filters.status) &&
       (filters.health === '' || (health ?? 'none') === filters.health) &&

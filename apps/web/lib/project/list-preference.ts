@@ -32,6 +32,7 @@ export function parseProjectsView(stored: string | null): ProjectsView {
       teamId: text(filters.teamId),
       leadId: text(filters.leadId),
       archived: filters.archived === true,
+      triage: filters.triage === true,
     },
     sort: {
       key: oneOf(sortKeys, value?.sort?.key, 'name'),

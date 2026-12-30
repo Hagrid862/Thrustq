@@ -165,6 +165,7 @@ export function ProjectView({ workspace, prefix, firstRun = false }: Props) {
               <ProjectCsvMenu
                 project={project}
                 view={{ scope, options: display.options, filters: filterState.filters }}
+                saveAs={{ target: { scope: 'project', projectId: project.id }, layout }}
               />
             </ProjectActions>
           )

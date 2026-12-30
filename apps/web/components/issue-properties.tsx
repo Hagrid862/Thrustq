@@ -17,6 +17,7 @@ import { useAriaKeyShortcuts, useShortcut } from '../lib/shortcuts/hooks';
 import { useIssueStatus } from '../lib/status/use-statuses';
 import { personLabel, useIssueLabels, useMilestonesOf, useProjectViewers, useRow, useUser } from '../lib/store';
 import { useSyncIdentity } from '../lib/sync/provider';
+import { toast } from '../lib/toast';
 import { Appear } from './appear';
 import { AssigneePicker } from './assignee-picker';
 import { Avatar } from './avatar';
@@ -390,12 +391,22 @@ function DueDate({ issueId, value }: { issueId: string; value: string | null }) 
     { enabled: canEdit },
   );
 
+  const send = (next: string | null) => {
+    if (next !== value) void mutate('issue.set_due_date', { issue_id: issueId, due_date: next });
+  };
   const change = (day: Date | null) => {
-    const next = day ? fromDay(day) : null;
+    // `null` comes for an emptied field, and also for text that is no date: that one clears nothing.
+    if (!day) {
+      if (!input.current?.value.trim()) send(null);
+      // With no date saved the field keeps the text and marks it itself.
+      else if (value) toast('Type the due date like "March 31, 2027".');
+      return;
+    }
+    const next = fromDay(day);
     // The column holds a year of four digits.
-    if (next !== null && !(Number(next.slice(0, 4)) >= 1000 && dateSchema.safeParse(next).success)) return;
-    if (next === value) return;
-    void mutate('issue.set_due_date', { issue_id: issueId, due_date: next });
+    if (!(Number(next.slice(0, 4)) >= 1000 && dateSchema.safeParse(next).success))
+      toast('Enter a full year for the due date.');
+    else send(next);
   };
 
   return (
@@ -431,7 +442,7 @@ function DueDate({ issueId, value }: { issueId: string; value: string | null }) 
                   size="small"
                   label="Clear due date"
                   onClick={() => {
-                    change(null);
+                    send(null);
                     input.current?.focus();
                   }}
                 />

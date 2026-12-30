@@ -1,10 +1,10 @@
 import { IconSunMoon } from '@tabler/icons-react';
 import type { Command } from '../lib/command-menu/commands';
 import { setThemeChoice, type ThemeChoice, themeChoices, themeNames } from '../lib/theme';
-import { themeIcons } from './appearance-dialog';
+import { themeIcons } from './appearance-page';
 import { Icon } from './icon';
 
-/** "Change theme…" in the command menu (#699): the same three choices as the workspace menu's dialog. */
+/** "Change theme…" in the command menu (#699): the same three choices as in the settings. */
 export function themeCommand(current: () => ThemeChoice): Command {
   return {
     id: 'change-theme',

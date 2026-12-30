@@ -2,7 +2,7 @@
 
 import { Card, TabLink, TabLinks } from '@lurtia/lurt';
 import Link from 'next/link';
-import { themeIcons } from '../../../components/appearance-dialog';
+import { themeIcons } from '../../../components/appearance-page';
 import { SegmentedControl } from '../../../components/segmented-control';
 import { setThemeChoice, themeChoices, themeNames } from '../../../lib/theme';
 import { useThemeChoice } from '../../../lib/use-theme';

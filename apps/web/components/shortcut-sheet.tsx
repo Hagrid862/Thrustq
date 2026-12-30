@@ -21,7 +21,7 @@ type Props = {
 };
 
 /** The keys of one row: each alternative (`J`, `↓`), or the two of a sequence (`G` then `I`). */
-function Keys({ row }: { row: SheetRow }) {
+export function ShortcutKeys({ row }: { row: SheetRow }) {
   const apple = useIsApplePlatform();
   const keys = row.after ? [row.after, row.keys[0]] : row.keys;
   return (
@@ -40,13 +40,24 @@ function Keys({ row }: { row: SheetRow }) {
   );
 }
 
+/** The switch for the single-key shortcuts (WCAG 2.1.4), on unless turned off. Applied at once, kept in this browser. */
+export function SingleKeyToggle() {
+  return (
+    <Toggle
+      label="Single-key shortcuts"
+      description="Letters and symbols pressed on their own, like C, J or S. Shortcuts with ⌘ or Ctrl, the arrows, Enter and Esc always work. Saved in this browser."
+      checked={useSingleKeyShortcuts()}
+      onCheckedChange={setSingleKeyShortcuts}
+    />
+  );
+}
+
 /**
- * The shortcut sheet (`?`, "Keyboard shortcuts" in the workspace menu and the command menu, #699): every shortcut of
+ * The shortcut sheet (`?`, "Keyboard shortcuts" in the command menu, #699; the settings have the same as a page): every shortcut of
  * the table, narrowed by typing, and the switch for the single-key ones (WCAG 2.1.4), on unless turned off. The switch
  * applies at once and is kept in this browser (`lib/shortcuts/preference.ts`).
  */
 export function ShortcutSheet({ open, onOpenChange, returnFocus }: Props) {
-  const enabled = useSingleKeyShortcuts();
   const [query, setQuery] = useState('');
   const search = useRef<HTMLInputElement>(null);
   const headingId = useId();
@@ -94,7 +105,7 @@ export function ShortcutSheet({ open, onOpenChange, returnFocus }: Props) {
                   {section.rows.map((row) => (
                     <li key={row.id} className="flex min-h-7 items-center justify-between gap-4 py-0.5">
                       <span className="min-w-0 text-body text-text-primary">{row.label}</span>
-                      <Keys row={row} />
+                      <ShortcutKeys row={row} />
                     </li>
                   ))}
                 </ul>
@@ -103,12 +114,7 @@ export function ShortcutSheet({ open, onOpenChange, returnFocus }: Props) {
             {sections.length === 0 && <p className="pb-3 text-body text-text-tertiary">No shortcuts found</p>}
           </section>
           <div className="flex shrink-0 flex-col gap-4 border-border-default border-t px-6 py-4">
-            <Toggle
-              label="Single-key shortcuts"
-              description="Letters and symbols pressed on their own, like C, J or S. Shortcuts with ⌘ or Ctrl, the arrows, Enter and Esc always work. Saved in this browser."
-              checked={enabled}
-              onCheckedChange={setSingleKeyShortcuts}
-            />
+            <SingleKeyToggle />
             <div className="flex justify-end">
               <Button onClick={() => onOpenChange(false)}>Done</Button>
             </div>

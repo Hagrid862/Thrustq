@@ -433,6 +433,7 @@ describe('optimistic mutators', () => {
       parent_id: null,
       resolved_at: null,
       resolved_by: null,
+      external_author: null,
     });
     run(view, 'comment.edit', { comment_id: id('e1'), body: 'Also Firefox.' });
     expect(view.get('comment', id('e1'))).toMatchObject({ body: 'Also Firefox.', edited_at: AT });

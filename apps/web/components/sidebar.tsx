@@ -70,6 +70,7 @@ import { projectIconColors, projectIconOf } from './project-icon';
 import { SettingsSidebar } from './settings-sidebar';
 import { CurrentFavorite, isAt, SidebarDetail, SidebarItem, SidebarRowAction } from './sidebar-item';
 import { useSidebar } from './sidebar-provider';
+import { RevealRow, useSidebarReveal } from './sidebar-reveal';
 import { SidebarSearchRow } from './sidebar-search-row';
 import { SidebarSyncLine } from './sidebar-sync-line';
 import { useSignOut } from './use-sign-out';
@@ -718,7 +719,9 @@ function Panel({ side, children, ref, ...props }: ComponentPropsWithRef<'div'> &
  * The two slide past each other, in the dock and in the open drawer alike.
  */
 export function Sidebar({ workspace }: Props) {
-  const settings = isSettingsPath(usePathname(), workspace);
+  const pathname = usePathname();
+  const settings = isSettingsPath(pathname, workspace);
+  const { reveal, onClickCapture } = useSidebarReveal(pathname);
   const root = useRef<HTMLDivElement>(null);
   const was = useRef(settings);
   // What was used to get here has left with its sidebar: the focus goes to the first thing of the new one.
@@ -736,17 +739,23 @@ export function Sidebar({ workspace }: Props) {
     return () => clearTimeout(timer);
   }, [settings]);
   return (
-    <div ref={root} className="grid min-h-0 flex-1 grid-cols-1 grid-rows-[minmax(0,1fr)]">
-      <Presence present={!settings}>
-        <Panel side="left" data-app-sidebar="">
-          <AppSidebar workspace={workspace} />
-        </Panel>
-      </Presence>
-      <Presence present={settings}>
-        <Panel side="right">
-          <SettingsSidebar workspace={workspace} />
-        </Panel>
-      </Presence>
-    </div>
+    <RevealRow value={reveal}>
+      <div
+        ref={root}
+        className="grid min-h-0 flex-1 grid-cols-1 grid-rows-[minmax(0,1fr)]"
+        onClickCapture={onClickCapture}
+      >
+        <Presence present={!settings}>
+          <Panel side="left" data-app-sidebar="">
+            <AppSidebar workspace={workspace} />
+          </Panel>
+        </Presence>
+        <Presence present={settings}>
+          <Panel side="right">
+            <SettingsSidebar workspace={workspace} />
+          </Panel>
+        </Presence>
+      </div>
+    </RevealRow>
   );
 }

@@ -15,6 +15,7 @@ import type { ShortcutId } from '../lib/shortcuts/definitions';
 import { useAriaKeyShortcuts } from '../lib/shortcuts/hooks';
 import { inertProps } from './button';
 import { Icon } from './icon';
+import { RevealRow } from './sidebar-reveal';
 import { Tooltip } from './tooltip';
 
 /** The `value` of the Lurt sidebar around the items and of the item that is current, so its pill lies under that one. */
@@ -30,10 +31,6 @@ export const CurrentFavorite = createContext(false);
 export function isAt(pathname: string | null, href: string) {
   return pathname === href || Boolean(pathname?.startsWith(`${href}/`));
 }
-
-/** How long a row that became current is kept in sight, and how far from the edge of the box. */
-const REVEAL_MS = 500;
-const REVEAL_ROOM = 4;
 
 type Common = {
   /** The leading icon, 16 px. */
@@ -128,23 +125,10 @@ export function SidebarItem({
     className: cx('**:text-ellipsis', className),
   };
 
-  // The current page's row in sight: the rows scroll on their own. For a moment, as rows that just came are still opening.
+  // The current page's row, brought into sight when the page was reached from elsewhere (`useSidebarReveal`).
   const link = useRef<HTMLAnchorElement>(null);
-  useEffect(() => {
-    if (!current) return;
-    const end = performance.now() + REVEAL_MS;
-    let frame = requestAnimationFrame(function reveal() {
-      const box = link.current?.closest('[data-scrolls]');
-      const row = link.current?.getBoundingClientRect();
-      if (box && row) {
-        const { top, bottom } = box.getBoundingClientRect();
-        if (row.bottom > bottom - REVEAL_ROOM) box.scrollTop += row.bottom - bottom + REVEAL_ROOM;
-        else if (row.top < top + REVEAL_ROOM) box.scrollTop -= top + REVEAL_ROOM - row.top;
-      }
-      if (performance.now() < end) frame = requestAnimationFrame(reveal);
-    });
-    return () => cancelAnimationFrame(frame);
-  }, [current]);
+  const reveal = useContext(RevealRow);
+  useEffect(() => (current ? reveal(link) : undefined), [current, reveal]);
 
   if (target.href !== undefined) {
     const { href, selected: _selected, favorite: _favorite, ...drag } = target;

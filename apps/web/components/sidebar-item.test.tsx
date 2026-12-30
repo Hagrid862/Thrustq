@@ -67,4 +67,19 @@ describe('SidebarItem', () => {
     expect(section?.classList.contains('text-on-accent')).toBe(false);
     expect(section?.classList.contains('text-accent')).toBe(false);
   });
+
+  it('turns an icon of its own color into the pill’s color while current', () => {
+    render(
+      <>
+        <SidebarItem icon={IconSearch} iconClassName="text-label-blue" label="Web" href="/acme/project/WEB" />
+        <SidebarItem icon={IconSearch} iconClassName="text-label-blue" label="API" href="/acme/project/API" selected />
+      </>,
+    );
+    const [web, apiRow] = screen.getAllByRole('link').map((link) => link.querySelector('svg')?.classList);
+    expect(web?.contains('motion-row-icon')).toBe(true);
+    expect(web?.contains('text-label-blue')).toBe(true);
+    expect(apiRow?.contains('motion-row-icon')).toBe(true);
+    expect(apiRow?.contains('text-on-accent')).toBe(true);
+    expect(apiRow?.contains('text-label-blue')).toBe(false);
+  });
 });

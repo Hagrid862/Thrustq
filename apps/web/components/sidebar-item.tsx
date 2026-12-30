@@ -84,8 +84,8 @@ function ItemIcon({ icon, iconClassName, leading, mark }: Pick<Common, 'icon' | 
   if (!mark) return drawn;
   return (
     <span className="grid place-items-center *:col-start-1 *:row-start-1">
-      <span className="motion-state in-data-collapsed:opacity-0">{drawn}</span>
-      <span className="font-semibold text-[10px] uppercase leading-none opacity-0 motion-state in-data-collapsed:opacity-100">
+      <span className="motion-fade in-data-collapsed:opacity-0">{drawn}</span>
+      <span className="font-semibold text-[10px] uppercase leading-none opacity-0 motion-fade in-data-collapsed:opacity-100">
         {mark}
       </span>
     </span>
@@ -113,8 +113,12 @@ export function SidebarItem({
   const favoriteShown = useContext(CurrentFavorite);
   // Lurt lays the pill under one row, and colors every current one as if it lay under it: there is only ever one.
   const current = target.href !== undefined && target.selected === true && (target.favorite === true || !favoriteShown);
+  // A color of its own eases to the pill's as the label does (`motion-row-icon`, globals.css); without one it inherits.
+  const iconColor =
+    iconClassName &&
+    cx('motion-row-icon', current ? 'text-on-accent forced-colors:text-[HighlightText]' : iconClassName);
   const shared = {
-    icon: <ItemIcon icon={icon} iconClassName={current ? undefined : iconClassName} leading={leading} mark={mark} />,
+    icon: <ItemIcon icon={icon} iconClassName={iconColor} leading={leading} mark={mark} />,
     badge: trailing,
     action,
     actionVisibility: 'hover' as const,
@@ -170,7 +174,8 @@ export function SidebarItem({
 /** Quiet words after the label: the team of a view. In full colour on the accent, for contrast. Read as part of the row's name. */
 export function SidebarDetail({ children }: { children: ReactNode }) {
   return (
-    <span className="max-w-24 truncate text-small opacity-70 motion-state in-aria-[current=page]:opacity-100">
+    // Only its opacity eases: the color is the row's, and easing an inherited one again would trail the label.
+    <span className="max-w-24 truncate text-small opacity-70 motion-fade in-aria-[current=page]:opacity-100">
       <span className="sr-only">, </span>
       {children}
     </span>

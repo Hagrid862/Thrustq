@@ -438,21 +438,6 @@ describe('Sidebar', () => {
       expect(screen.queryByRole('link', { name: /^Project settings of/ })).toBeNull();
     });
 
-    it('marks the project settings entry as the current page while it is open', () => {
-      navigation.pathname = '/acme/project/SITE/settings';
-      renderSidebar(ANA);
-      expect(screen.getByRole('link', { name: 'Project settings of Website' }).getAttribute('aria-current')).toBe(
-        'page',
-      );
-    });
-
-    it('marks the team settings entry as the current page while it is open', () => {
-      navigation.pathname = `/acme/settings/teams/${TEAM}`;
-      renderSidebar(ANA);
-      expect(screen.getByRole('link', { name: 'Settings of Web' }).getAttribute('aria-current')).toBe('page');
-      expect(screen.getByRole('link', { name: 'Web' }).getAttribute('aria-current')).toBeNull();
-    });
-
     it('keeps a team whose projects are all hidden, with a quiet line', () => {
       // Ben is in Apps too, whose only project is a private one he isn't in.
       const store = sidebarStore();
@@ -473,8 +458,8 @@ describe('Sidebar', () => {
       expect(within(apps).queryByRole('link', { name: /Mobile/ })).toBeNull();
     });
 
-    it('selects the open project, also on its settings page', () => {
-      navigation.pathname = '/acme/project/SEC/settings';
+    it('selects the open project, also on its overview', () => {
+      navigation.pathname = '/acme/project/SEC/overview';
       renderSidebar(BEN);
       expect(screen.getByRole('link', { name: 'Security, private' }).getAttribute('aria-current')).toBe('page');
       expect(screen.getByRole('link', { name: 'My issues' }).getAttribute('aria-current')).toBeNull();
@@ -524,20 +509,14 @@ describe('Sidebar', () => {
       expect(await screen.findByRole('dialog', { name: 'Invite people to Acme' })).toBeDefined();
     });
 
-    it('opens it for the team on its page and its settings', async () => {
+    it('opens it for the team on its page', async () => {
       await invite(`/acme/team/${TEAM}`);
-      expect(await screen.findByRole('dialog', { name: 'Invite people to Web' })).toBeDefined();
-      cleanup();
-      await invite(`/acme/settings/teams/${TEAM}`);
       expect(await screen.findByRole('dialog', { name: 'Invite people to Web' })).toBeDefined();
     });
 
-    it('opens it for the project on its page and its settings', async () => {
+    it('opens it for the project on its page', async () => {
       await invite('/acme/project/SITE');
       expect(await screen.findByRole('dialog', { name: 'Invite people to Website' })).toBeDefined();
-      cleanup();
-      await invite('/acme/project/WEB/settings');
-      expect(await screen.findByRole('dialog', { name: 'Invite people to Web Triage' })).toBeDefined();
     });
 
     it('falls back to the workspace for a team or project the copy does not have', async () => {
@@ -1049,5 +1028,47 @@ describe('Sidebar, roles and sub-teams (#715)', () => {
     const [web, apps] = sidebarRows.team as [(typeof sidebarRows.team)[number], (typeof sidebarRows.team)[number]];
     renderSidebar(BEN, sidebarStore({ team: [web, { ...apps, access: 'public' as const }] }));
     expect(screen.getByRole('link', { name: 'Browse teams' }).getAttribute('href')).toBe('/acme/settings/teams');
+  });
+});
+
+describe('Sidebar, in the settings and back', () => {
+  beforeEach(() => {
+    navigation.pathname = '/acme/my-issues';
+  });
+  afterEach(() => {
+    cleanup();
+    vi.clearAllMocks();
+  });
+
+  function sidebar(store: Store) {
+    return (
+      <Providers store={store} userId={ANA}>
+        <Sidebar workspace="acme" />
+      </Providers>
+    );
+  }
+
+  it('gives its place to the list of settings and takes it back', async () => {
+    const store = sidebarStore();
+    const { rerender } = render(sidebar(store));
+    expect(screen.queryByRole('navigation', { name: 'Settings' })).toBeNull();
+
+    navigation.pathname = '/acme/settings/members';
+    rerender(sidebar(store));
+    expect(await screen.findByRole('navigation', { name: 'Settings' })).toBeDefined();
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Create issue' })).toBeNull());
+    expect(screen.queryByRole('navigation', { name: 'Pages' })).toBeNull();
+
+    navigation.pathname = '/acme/my-issues';
+    rerender(sidebar(store));
+    expect(await screen.findByRole('navigation', { name: 'Pages' })).toBeDefined();
+    await waitFor(() => expect(screen.queryByRole('navigation', { name: 'Settings' })).toBeNull());
+  });
+
+  it('has it on a project’s settings too', () => {
+    navigation.pathname = '/acme/project/SITE/settings';
+    renderSidebar(ANA);
+    expect(screen.getByRole('navigation', { name: 'Settings' })).toBeDefined();
+    expect(screen.queryByRole('button', { name: 'Create issue' })).toBeNull();
   });
 });

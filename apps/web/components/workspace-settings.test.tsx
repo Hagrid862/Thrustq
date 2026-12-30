@@ -17,8 +17,9 @@ import { SidebarLandmark } from './sidebar-landmark';
 import { DeletionNotice } from './workspace-deletion';
 import { EXPORT_COOLDOWN_MS, WorkspaceSettings } from './workspace-settings';
 
+const page = vi.hoisted(() => ({ pathname: '/acme/settings' }));
 vi.mock('next/navigation', () => ({
-  usePathname: () => '/acme/settings',
+  usePathname: () => page.pathname,
   useParams: () => ({ workspace: 'acme' }),
   useRouter: () => ({ push: vi.fn() }),
 }));
@@ -433,6 +434,14 @@ describe('WorkspaceSettings', () => {
   });
 
   describe('in the sidebar', () => {
+    // On a page of the app: a settings page has the list of settings there.
+    beforeEach(() => {
+      page.pathname = '/acme/my-issues';
+    });
+    afterEach(() => {
+      page.pathname = '/acme/settings';
+    });
+
     it('shows the new name there as soon as the local copy has it, and never before', async () => {
       const { store, wrap, view } = setup();
       view.rerender(

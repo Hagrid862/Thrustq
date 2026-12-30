@@ -1,19 +1,16 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, within } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
+import { Sidebar } from '@lurtia/lurt';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { rememberAppPage } from '../lib/settings/return';
 import { StoreProvider } from '../lib/store/hooks';
 import { ANA, BEN, sidebarRows, sidebarStore, WORKSPACE } from '../lib/store/sidebar-fixture';
 import { SyncIdentityProvider } from '../lib/sync/provider';
-import { SettingsPageColumn } from './settings-page';
+import { SettingsSidebar } from './settings-sidebar';
+import { currentItem } from './sidebar-item';
 
-const navigation = vi.hoisted(() => ({ push: vi.fn() }));
 const page = vi.hoisted(() => ({ pathname: '' }));
-vi.mock('next/navigation', () => ({
-  usePathname: () => page.pathname,
-  useParams: () => ({ workspace: 'acme' }),
-  useRouter: () => navigation,
-}));
+vi.mock('next/navigation', () => ({ usePathname: () => page.pathname }));
 
 const personal = ['Profile', 'Notifications', 'Appearance', 'Keyboard shortcuts', 'Sessions', 'API tokens'];
 const everyone = [...personal, 'General', 'Members', 'Teams', 'Labels', 'Templates'];
@@ -22,23 +19,23 @@ function open(userId: string, store = sidebarStore()) {
   render(
     <StoreProvider store={store}>
       <SyncIdentityProvider value={{ userId, workspaceId: WORKSPACE }}>
-        <SettingsPageColumn>The page</SettingsPageColumn>
+        <Sidebar role="none" variant="docked" value={currentItem}>
+          <SettingsSidebar workspace="acme" />
+        </Sidebar>
       </SyncIdentityProvider>
     </StoreProvider>,
   );
   return within(screen.getByRole('navigation', { name: 'Settings' }));
 }
 
-describe('SettingsPageColumn', () => {
+const names = (nav: ReturnType<typeof open>) => nav.getAllByRole('link').map((link) => link.textContent);
+
+describe('SettingsSidebar', () => {
   beforeEach(() => {
     page.pathname = '/acme/settings/sessions';
+    sessionStorage.clear();
   });
-  afterEach(() => {
-    cleanup();
-    vi.clearAllMocks();
-  });
-
-  const names = (nav: ReturnType<typeof open>) => nav.getAllByRole('link').map((link) => link.textContent);
+  afterEach(cleanup);
 
   it('lists every settings page for an owner, the open one marked', () => {
     const nav = open(ANA);
@@ -64,13 +61,23 @@ describe('SettingsPageColumn', () => {
     expect(open(ANA).getByRole('link', { current: 'page' }).textContent).toBe('General');
   });
 
-  it('has the same pages in the select of a narrow screen, which opens the one picked', async () => {
+  it('has the project whose settings are open on top, and none that the person can’t see', () => {
+    page.pathname = '/acme/project/SITE/settings';
+    const current = open(ANA).getByRole('link', { current: 'page' });
+    expect(current.getAttribute('href')).toBe('/acme/project/SITE/settings');
+    expect(current.textContent).toContain('Website');
+    cleanup();
+    page.pathname = '/acme/project/OPS/settings';
+    expect(names(open(BEN))).toEqual(everyone);
+  });
+
+  it('leads back to the page the person came from, else to My issues', async () => {
     open(ANA);
-    const user = userEvent.setup();
-    const select = screen.getByRole('combobox', { name: 'Settings page' });
-    expect(select.textContent).toBe('Sessions');
-    await user.click(select);
-    await user.click(await screen.findByRole('option', { name: 'Integrations' }));
-    expect(navigation.push).toHaveBeenCalledWith('/acme/settings/github');
+    const back = () => screen.getByRole('link', { name: 'Back to app' }).getAttribute('href');
+    expect(back()).toBe('/acme/my-issues');
+    cleanup();
+    rememberAppPage('acme', '/acme/project/SITE?status=todo');
+    open(ANA);
+    await waitFor(() => expect(back()).toBe('/acme/project/SITE?status=todo'));
   });
 });

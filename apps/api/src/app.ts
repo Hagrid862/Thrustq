@@ -82,7 +82,8 @@ function isPictureUpload(incoming: IncomingMessage): boolean {
 function isSignedDelivery(incoming: IncomingMessage): boolean {
   const request = incoming as Request;
   return (
-    request.method === 'POST' && /^\/api\/integrations\/(github|gitlab|sentry)\/[^/]+\/webhook\/?$/i.test(request.path)
+    request.method === 'POST' &&
+    /^\/api\/integrations\/(github|github-app|gitlab|sentry)\/[^/]+\/webhook\/?$/i.test(request.path)
   );
 }
 

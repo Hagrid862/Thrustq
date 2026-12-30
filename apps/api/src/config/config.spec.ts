@@ -25,6 +25,8 @@ describe('loadConfig', () => {
       CLEANUP_CRON: '0 * * * *',
       CLEANUP_TIME_ZONE: 'UTC',
       ATTACHMENT_WORKSPACE_LIMIT_MB: 1024,
+      GITHUB_API_URL: 'https://api.github.com',
+      GITHUB_WEB_URL: 'https://github.com',
     });
   });
 
@@ -83,6 +85,8 @@ describe('loadConfig', () => {
       CLEANUP_CRON: '30 3 * * *',
       CLEANUP_TIME_ZONE: 'Europe/Warsaw',
       ATTACHMENT_WORKSPACE_LIMIT_MB: 1024,
+      GITHUB_API_URL: 'https://api.github.com',
+      GITHUB_WEB_URL: 'https://github.com',
     });
   });
 

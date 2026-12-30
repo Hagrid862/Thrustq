@@ -9,6 +9,7 @@ import { describe, expect, it } from 'vitest';
 const allowed: Record<string, string> = {
   'leak-suite/workspaces.spec.ts': 'gives one person two workspaces of the leak fixture, then removes them from one',
   'database/schema.ts': 'defines the tables and the views',
+  'github-app/github-app.spec.ts': 'makes its people members of a private project, and takes an ownership away',
   'database/migrate.spec.ts': 'lists the tables and views a migration creates',
   'database/schema.spec.ts': 'tests the constraints of the membership tables',
   'test/factories.ts': 'creates members for tests',

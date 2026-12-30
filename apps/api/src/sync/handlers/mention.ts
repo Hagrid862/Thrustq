@@ -47,9 +47,10 @@ export interface MentionSpec {
  * is still the last lock. A text with no new mention costs no statement at all.
  */
 export async function notifyMentions(
-  context: Pick<MutationContext, 'tx' | 'actor'>,
+  context: Pick<MutationContext, 'tx' | 'actor' | 'external'>,
   spec: MentionSpec,
 ): Promise<MentionResult> {
+  if (context.external) return NONE;
   const { tx, actor } = context;
   const mentioned = newMentions(spec.before, spec.after).filter((id) => id !== actor.userId);
   if (mentioned.length === 0) return NONE;

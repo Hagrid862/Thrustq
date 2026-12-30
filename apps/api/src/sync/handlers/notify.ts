@@ -87,7 +87,7 @@ export function candidates(spec: Pick<NotifySpec, 'issueId' | 'to'>): SQL {
  * Call it after the handler's own checks and its no-op return, never for a change that wrote nothing.
  */
 export async function createNotifications(
-  { tx, actor }: Pick<MutationContext, 'tx' | 'actor'>,
+  { tx, actor, external }: Pick<MutationContext, 'tx' | 'actor' | 'external'>,
   spec: NotifySpec,
 ): Promise<string[]> {
   const issueId = sql`${spec.issueId}::uuid`;
@@ -106,9 +106,9 @@ export async function createNotifications(
   const result = await tx.execute<{ id: string }>(sql`
     insert into ${notification} (workspace_id, user_id, issue_id, type, actor_id, comment_id, data, created_at)
     select ${workspaceId}, c.user_id, ${issueId}, ${type}, ${actorId},
-      ${spec.commentId ?? null}::uuid, ${JSON.stringify(spec.data ?? {})}::jsonb, ${writeTime}
+      ${spec.commentId ?? null}::uuid, ${JSON.stringify({ ...spec.data, ...(external && { via: external.via }) })}::jsonb, ${writeTime}
     from (${candidates(spec)}) as c
-    where ${spec.system ? sql`true` : sql`c.user_id <> ${actor.userId}::uuid`}
+    where ${spec.system || external?.standIn ? sql`true` : sql`c.user_id <> ${actor.userId}::uuid`}
       and ${projectVisibleTo(sql`c.user_id`, sql`${spec.projectId}::uuid`)}
       ${unsubscribed}
       and coalesce((

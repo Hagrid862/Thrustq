@@ -20,6 +20,13 @@ export interface MutationContext {
   readonly clientId?: string;
   /** Made by the server itself: for an integration's delivery, or on a schedule. Unset: a person asked for it. */
   readonly origin?: 'integration' | 'schedule';
+  /**
+   * A change brought over from GitHub (docs/architecture/github-app.md). Its Activity says so, and its text mentions
+   * and references nobody: names and keys written there are GitHub's. `actor` is the connected member who made it, or
+   * the person who set the integration up standing in for someone else (`standIn`), who is then told like anyone else.
+   * `author` is that someone's GitHub login, for a comment that names them.
+   */
+  readonly external?: { readonly via: 'github'; readonly standIn: boolean; readonly author?: string | null };
 }
 
 /** The handler of one mutation: its arguments are already validated by the registry's schema. */

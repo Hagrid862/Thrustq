@@ -1,0 +1,703 @@
+import { createHmac, randomUUID } from 'node:crypto';
+import type { INestApplication } from '@nestjs/common';
+import { Test } from '@nestjs/testing';
+import {
+  githubAccountSchema,
+  githubAppSchema,
+  githubAppStateSchema,
+  githubAuthorizeSchema,
+  githubInstallationsSchema,
+  githubManifestSchema,
+  githubSyncSchema,
+} from '@thrustq/shared';
+import { and, asc, eq, sql } from 'drizzle-orm';
+import request from 'supertest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { configureApp } from '../app.js';
+import { AppModule } from '../app.module.js';
+import { CONFIG, loadConfig } from '../config/config.js';
+import {
+  activityEvent,
+  change,
+  comment,
+  githubApp,
+  githubSync,
+  githubSyncedIssue,
+  issue,
+  issueGithub,
+  issueGitLink,
+  issueLabel,
+  issueRelation,
+  label,
+  notification,
+  project,
+  team,
+  workspaceMember,
+} from '../database/schema.js';
+import { as, push, uuid7 } from '../leak-suite/world.js';
+import { hasTestDatabase, setupTestDatabase } from '../test/database.js';
+import {
+  createIssue,
+  createLabel,
+  createProject,
+  createTeam,
+  createWorkspace,
+  createWorkspaceMember,
+} from '../test/factories.js';
+import { APP_ID, FakeGithub, type FakeRepository, type FakeUser } from '../test/github-fake.js';
+import { GithubSyncJob } from './github-sync.job.js';
+
+// The GitHub App through the real endpoints and the real job, against a GitHub in memory (`test/github-fake.ts`).
+
+const APP_URL = 'https://app.thrustq.test';
+
+describe.runIf(hasTestDatabase)('GitHub App', () => {
+  const database = setupTestDatabase();
+  const github = new FakeGithub();
+  let app: INestApplication;
+  const db = () => database.db;
+
+  beforeAll(async () => {
+    await github.start();
+    const config = loadConfig({
+      NODE_ENV: 'test',
+      DATABASE_URL: database.url,
+      PUBLIC_APP_URL: APP_URL,
+      SIGN_IN_CODE_SECRET: 'test-only-sign-in-code-secret-0123456789',
+      GITHUB_API_URL: github.url,
+      GITHUB_WEB_URL: github.url,
+    });
+    const module = await Test.createTestingModule({ imports: [AppModule] })
+      .overrideProvider(CONFIG)
+      .useValue(config)
+      .compile();
+    app = configureApp(module.createNestApplication({ logger: false }));
+    await app.init();
+  });
+
+  afterAll(async () => {
+    await app?.close();
+    await github.stop();
+  });
+
+  const run = () => app.get(GithubSyncJob).run();
+
+  async function workspaceWithOwner() {
+    const workspace = await createWorkspace(db());
+    const owner = await createWorkspaceMember(db(), { workspaceId: workspace.id, role: 'owner' });
+    const member = await createWorkspaceMember(db(), { workspaceId: workspace.id });
+    const openTeam = await createTeam(db(), { workspaceId: workspace.id, access: 'public' });
+    const openProject = await createProject(db(), { workspaceId: workspace.id, teamId: openTeam.id });
+    return { workspace, owner: owner.userId, member: member.userId, team: openTeam, project: openProject };
+  }
+  type Setting = Awaited<ReturnType<typeof workspaceWithOwner>>;
+
+  const at = (s: Setting, path: string) => `${path}?workspace_id=${s.workspace.id}`;
+
+  async function register(s: Setting) {
+    const manifest = await as(app, s.owner).post(at(s, '/api/integrations/github-app/manifest'), {});
+    expect(manifest.status, JSON.stringify(manifest.body)).toBe(200);
+    const { action } = githubManifestSchema.parse(manifest.body);
+    const state = new URL(action).searchParams.get('state') as string;
+    const made = await as(app, s.owner).post(at(s, '/api/integrations/github-app/conversion'), { code: 'abc', state });
+    expect(made.status, JSON.stringify(made.body)).toBe(201);
+    return githubAppSchema.parse(made.body);
+  }
+
+  async function sync(
+    s: Setting,
+    repository: FakeRepository,
+    values: { direction?: 'import' | 'two_way'; projectId?: string; publicConfirmed?: boolean } = {},
+  ) {
+    return as(app, s.owner).post(at(s, '/api/integrations/github-app/syncs'), {
+      installationId: repository.installationId,
+      repositoryId: repository.id,
+      projectId: values.projectId ?? s.project.id,
+      direction: values.direction ?? 'two_way',
+      ...(values.publicConfirmed !== undefined && { publicConfirmed: values.publicConfirmed }),
+    });
+  }
+
+  let repositories = 0;
+  /** A workspace with an app and one synced private repository of its own. */
+  async function synced(options: { direction?: 'import' | 'two_way'; private?: boolean } = {}) {
+    const s = await workspaceWithOwner();
+    await register(s);
+    const repository = github.repository(`acme/repo-${++repositories}`, {
+      private: options.private ?? true,
+      installationId: 100 + repositories,
+    });
+    const made = await sync(s, repository, {
+      ...(options.direction && { direction: options.direction }),
+      publicConfirmed: true,
+    });
+    expect(made.status, JSON.stringify(made.body)).toBe(201);
+    return { ...s, repository, sync: githubSyncSchema.parse(made.body) };
+  }
+  type Synced = Awaited<ReturnType<typeof synced>>;
+
+  function deliver(workspaceId: string, event: string, payload: object, secret = github.webhookSecret) {
+    const body = JSON.stringify(payload);
+    return request(app.getHttpServer())
+      .post(`/api/integrations/github-app/${workspaceId}/webhook`)
+      .set('content-type', 'application/json')
+      .set('x-github-event', event)
+      .set('x-github-delivery', randomUUID())
+      .set('x-hub-signature-256', `sha256=${createHmac('sha256', secret).update(body).digest('hex')}`)
+      .send(body);
+  }
+
+  const repositoryOf = (r: FakeRepository) => ({
+    id: r.id,
+    full_name: r.fullName,
+    private: r.private,
+    default_branch: 'main',
+  });
+
+  /** The `issues` delivery about an issue of the fake, then a run of the job. */
+  async function told(s: Synced, number: number) {
+    const found = s.repository.issues.get(number);
+    const answer = await deliver(s.workspace.id, 'issues', {
+      action: 'edited',
+      issue: { number, created_at: found?.created_at },
+      repository: repositoryOf(s.repository),
+      installation: { id: s.repository.installationId },
+    });
+    expect(answer.status, JSON.stringify(answer.body)).toBe(200);
+    await run();
+  }
+
+  const issuesOf = (projectId: string) =>
+    db().select().from(issue).where(eq(issue.projectId, projectId)).orderBy(asc(issue.number));
+  const issueById = async (id: string) => {
+    const [row] = await db().select().from(issue).where(eq(issue.id, id));
+    if (!row) throw new Error('no issue');
+    return row;
+  };
+  const commentsOf = (issueId: string) =>
+    db().select().from(comment).where(eq(comment.issueId, issueId)).orderBy(asc(comment.createdAt), asc(comment.id));
+
+  async function mutate(userId: string, s: Setting, name: string, args: Record<string, unknown>) {
+    const [result] = await push(app, userId, s.workspace.id, [{ name, args }]);
+    expect(result?.status, JSON.stringify(result)).toBe('applied');
+  }
+
+  /** A new issue made in Thrustq, published by the job; its GitHub issue. */
+  async function published(s: Synced, values: Record<string, unknown> = {}) {
+    const id = uuid7();
+    await mutate(s.owner, s, 'issue.create', { id, project_id: s.project.id, title: 'From Thrustq', ...values });
+    await run();
+    const [link] = await db().select().from(issueGithub).where(eq(issueGithub.issueId, id));
+    if (!link) throw new Error('not published');
+    const onGithub = s.repository.issues.get(link.number);
+    if (!onGithub) throw new Error('not on GitHub');
+    return { id, onGithub };
+  }
+
+  async function connect(s: Setting, userId: string, account: FakeUser) {
+    const started = await as(app, userId).post(at(s, '/api/me/github-account/authorize'), {});
+    const state = new URL(githubAuthorizeSchema.parse(started.body).url).searchParams.get('state') as string;
+    const code = `code-${account.id}`;
+    github.oauthCodes.set(code, account);
+    return as(app, userId).post(at(s, '/api/me/github-account'), { code, state });
+  }
+
+  describe('registering the app', () => {
+    it('is for owners, keeps the keys and takes a state only once', async () => {
+      const s = await workspaceWithOwner();
+      const path = at(s, '/api/integrations/github-app/manifest');
+      expect((await as(app, s.member).post(path, {})).status).toBe(403);
+      expect((await as(app, null).post(path, {})).status).toBe(401);
+      const stranger = await workspaceWithOwner();
+      expect((await as(app, stranger.owner).post(path, {})).status).toBe(404);
+
+      const answer = githubManifestSchema.parse((await as(app, s.owner).post(path, {})).body);
+      const manifest = JSON.parse(answer.manifest);
+      expect(manifest).toMatchObject({
+        public: false,
+        hook_attributes: { url: `${APP_URL}/api/integrations/github-app/${s.workspace.id}/webhook` },
+      });
+      expect(manifest.default_permissions).not.toHaveProperty('administration');
+      const state = new URL(answer.action).searchParams.get('state') as string;
+      const conversion = at(s, '/api/integrations/github-app/conversion');
+      const forged = await as(app, s.owner).post(conversion, { code: 'abc', state: 'x'.repeat(43) });
+      expect(forged.status).toBe(400);
+      const made = await as(app, s.owner).post(conversion, { code: 'abc', state });
+      expect(made.status).toBe(201);
+      expect((await as(app, s.owner).post(conversion, { code: 'abc', state })).status).toBe(400);
+
+      const state2 = githubAppStateSchema.parse(
+        (await as(app, s.owner).get(at(s, '/api/integrations/github-app'))).body,
+      );
+      for (const text of [JSON.stringify(made.body), JSON.stringify(state2)]) {
+        expect(text).not.toContain('PRIVATE KEY');
+        expect(text).not.toContain('fake-client-secret');
+        expect(text).not.toContain(github.webhookSecret);
+      }
+      const [row] = await db().select().from(githubApp).where(eq(githubApp.workspaceId, s.workspace.id));
+      expect(row?.privateKeyEncrypted.toString('latin1')).not.toContain('PRIVATE KEY');
+      expect(row?.webhookSecretEncrypted.toString('latin1')).not.toContain(github.webhookSecret);
+    });
+
+    it('lists where the app is installed', async () => {
+      const s = await workspaceWithOwner();
+      await register(s);
+      github.repository('acme/listed', { installationId: 55 });
+      const answer = await as(app, s.owner).get(at(s, '/api/integrations/github-app/installations'));
+      expect(answer.status, JSON.stringify(answer.body)).toBe(200);
+      const { installations } = githubInstallationsSchema.parse(answer.body);
+      expect(installations.find((i) => i.id === 55)?.repositories.map((r) => r.name)).toEqual(['acme/listed']);
+      expect((await as(app, s.member).get(at(s, '/api/integrations/github-app/installations'))).status).toBe(403);
+    });
+
+    it('refuses syncs that would show private work, or a public repository unconfirmed', async () => {
+      const s = await workspaceWithOwner();
+      await register(s);
+      const hidden = await createProject(db(), {
+        workspaceId: s.workspace.id,
+        teamId: s.team.id,
+        access: 'private',
+      });
+      const open = github.repository('acme/open', { private: false, installationId: 56 });
+      const closed = github.repository('acme/closed', { installationId: 56 });
+      // The owner sees the private project only as its member.
+      await db().execute(sql`insert into project_member (project_id, user_id) values (${hidden.id}, ${s.owner})`);
+
+      expect((await sync(s, closed, { projectId: hidden.id })).status).toBe(409);
+      expect((await sync(s, closed, { projectId: hidden.id, direction: 'import' })).status).toBe(201);
+      expect((await sync(s, open)).status).toBe(409);
+      expect((await sync(s, open, { publicConfirmed: true })).status).toBe(201);
+      expect((await sync(s, open, { publicConfirmed: true })).status).toBe(409);
+      const unknown = { ...closed, id: 1 };
+      expect((await sync(s, unknown)).status).toBe(404);
+    });
+  });
+
+  describe('the webhook', () => {
+    it('takes only deliveries signed with the app’s secret', async () => {
+      const s = await workspaceWithOwner();
+      await register(s);
+      expect((await deliver(s.workspace.id, 'ping', {}, 'wrong')).status).toBe(401);
+      expect((await deliver(randomUUID(), 'ping', {})).status).toBe(401);
+      expect((await deliver(s.workspace.id, 'ping', {})).status).toBe(200);
+    });
+  });
+
+  describe('issue sync', () => {
+    it('brings a new GitHub issue over once, without mentions or references', async () => {
+      const s = await synced();
+      const bug = await createLabel(db(), { workspaceId: s.workspace.id, name: 'Bug' });
+      const other = await createIssue(db(), { projectId: s.project.id });
+      const author = github.user('outsider');
+      const onGithub = github.issue(s.repository, {
+        user: author,
+        title: 'Crash on save',
+        body: `It crashes.\r\nSee ${s.project.prefix}-${other.number} @someone <!-- thrustq:issue:${randomUUID()} -->`,
+        labels: [{ name: 'bug' }, { name: 'unknown-here' }],
+        state: 'closed',
+        state_reason: 'not_planned',
+      });
+      await told(s, onGithub.number);
+      await told(s, onGithub.number);
+
+      const rows = (await issuesOf(s.project.id)).filter((row) => row.id !== other.id);
+      expect(rows).toHaveLength(1);
+      const [row] = rows;
+      expect(row).toMatchObject({ title: 'Crash on save', status: 'canceled', creatorId: s.owner });
+      expect(row?.description).toBe(`It crashes.\nSee ${s.project.prefix}-${other.number} @someone`);
+      const labels = await db()
+        .select()
+        .from(issueLabel)
+        .where(eq(issueLabel.issueId, row?.id as string));
+      expect(labels.map((l) => l.labelId)).toEqual([bug.id]);
+      expect(
+        await db()
+          .select()
+          .from(issueRelation)
+          .where(eq(issueRelation.issueId, row?.id as string)),
+      ).toEqual([]);
+      const [link] = await db()
+        .select()
+        .from(issueGithub)
+        .where(eq(issueGithub.issueId, row?.id as string));
+      expect(link).toMatchObject({ author: 'outsider', number: onGithub.number, twoWay: true });
+      const activity = await db()
+        .select()
+        .from(activityEvent)
+        .where(eq(activityEvent.issueId, row?.id as string));
+      expect(activity.find((e) => e.kind === 'issue_created')?.data).toMatchObject({ via: 'github' });
+      // The import writes nothing back.
+      expect(github.writes.filter((w) => w.includes(s.repository.fullName))).toEqual([]);
+    });
+
+    it('leaves alone what was there before the sync, and a stranger’s issue on a public repository', async () => {
+      const s = await synced({ private: false });
+      const old = github.issue(s.repository, { user: github.user('old'), created_at: '2020-01-01T00:00:00Z' });
+      const spam = github.issue(s.repository, { user: github.user('spam'), author_association: 'NONE' });
+      const own = github.issue(s.repository, { user: github.user('maintainer'), author_association: 'MEMBER' });
+      for (const found of [old, spam, own]) await told(s, found.number);
+      expect((await issuesOf(s.project.id)).map((row) => row.title)).toEqual([own.title]);
+    });
+
+    it('publishes a new Thrustq issue once, and nothing made before the sync', async () => {
+      const s = await workspaceWithOwner();
+      await register(s);
+      const before = await createIssue(db(), { projectId: s.project.id, creatorId: s.owner });
+      const repository = github.repository('acme/publish', { installationId: 300 });
+      expect((await sync(s, repository)).status).toBe(201);
+      const set = { ...s, repository } as Synced;
+
+      const { onGithub, id } = await published(set, { description: 'Hello **there**', status: 'done' });
+      await mutate(s.owner, s, 'issue.set_title', { issue_id: before.id, title: 'Edited old one' });
+      await run();
+      await run();
+      expect(repository.issues.size).toBe(1);
+      expect(onGithub).toMatchObject({ title: 'From Thrustq', state: 'closed', state_reason: 'completed' });
+      expect(onGithub.body).toContain('Hello **there**');
+      expect(onGithub.body).toContain(`<!-- thrustq:issue:${id} -->`);
+      expect(await issuesOf(s.project.id)).toHaveLength(2);
+    });
+
+    it('keeps the fields of both sides together, and settles without a loop', async () => {
+      const s = await synced();
+      const account = github.user('member-gh');
+      expect((await connect(s, s.member, account)).status).toBe(200);
+      s.repository.assignable.add(account.login);
+      await createLabel(db(), { workspaceId: s.workspace.id, name: 'bug' });
+      const urgent = await createLabel(db(), { workspaceId: s.workspace.id, name: 'urgent' });
+      const { id, onGithub } = await published(s);
+
+      // Thrustq to GitHub.
+      await mutate(s.owner, s, 'issue.set_title', { issue_id: id, title: 'Renamed here' });
+      await mutate(s.owner, s, 'issue.set_status', { issue_id: id, status: 'canceled' });
+      await mutate(s.owner, s, 'issue.set_assignee', { issue_id: id, assignee_id: s.member });
+      await mutate(s.owner, s, 'issue.add_label', { issue_id: id, label_id: urgent.id });
+      await run();
+      expect(onGithub).toMatchObject({ title: 'Renamed here', state: 'closed', state_reason: 'not_planned' });
+      expect(onGithub.assignees.map((a) => a.login)).toEqual([account.login]);
+      expect(onGithub.labels).toEqual([{ name: 'urgent' }]);
+
+      // GitHub to Thrustq.
+      Object.assign(onGithub, {
+        title: 'Renamed there',
+        body: 'New text',
+        state: 'open',
+        state_reason: 'reopened',
+        labels: [{ name: 'urgent' }, { name: 'BUG' }],
+        assignees: [],
+      });
+      await told(s, onGithub.number);
+      expect(await issueById(id)).toMatchObject({
+        title: 'Renamed there',
+        description: 'New text',
+        status: 'todo',
+        assigneeId: null,
+      });
+      expect(await db().select().from(issueLabel).where(eq(issueLabel.issueId, id))).toHaveLength(2);
+
+      const writes = github.writes.length;
+      const seqBefore = await lastSeq(s.workspace.id);
+      await run();
+      await told(s, onGithub.number);
+      expect(github.writes.length).toBe(writes);
+      expect(await lastSeq(s.workspace.id)).toBe(seqBefore);
+    });
+
+    it('lets Thrustq win a field both sides changed', async () => {
+      const s = await synced();
+      const { id, onGithub } = await published(s);
+      await mutate(s.owner, s, 'issue.set_title', { issue_id: id, title: 'Ours' });
+      onGithub.title = 'Theirs';
+      await told(s, onGithub.number);
+      expect(onGithub.title).toBe('Ours');
+      expect((await issueById(id)).title).toBe('Ours');
+    });
+
+    it('only brings issues over when the sync is one way', async () => {
+      const s = await synced({ direction: 'import' });
+      const onGithub = github.issue(s.repository, { user: github.user('a'), title: 'One way' });
+      await told(s, onGithub.number);
+      const [row] = await issuesOf(s.project.id);
+      await mutate(s.owner, s, 'issue.set_title', { issue_id: row?.id, title: 'Changed here' });
+      await mutate(s.owner, s, 'issue.create', { id: uuid7(), project_id: s.project.id, title: 'Stays here' });
+      await run();
+      expect(onGithub.title).toBe('One way');
+      expect(s.repository.issues.size).toBe(1);
+      expect(github.writes.filter((w) => w.includes(s.repository.fullName))).toEqual([]);
+      onGithub.body = 'More';
+      await told(s, onGithub.number);
+      expect(await issueById(row?.id as string)).toMatchObject({ title: 'Changed here', description: 'More' });
+    });
+
+    it('keeps comments both ways, each owned by the side that wrote it', async () => {
+      const s = await synced();
+      const account = github.user('commenter');
+      await connect(s, s.member, account);
+      const { id, onGithub } = await published(s);
+
+      const commentId = uuid7();
+      await mutate(s.owner, s, 'comment.create', { id: commentId, issue_id: id, body: 'From here' });
+      const theirs = github.comment(onGithub, account, 'From a member');
+      const stranger = github.comment(onGithub, github.user('passer-by'), 'From a stranger');
+      await told(s, onGithub.number);
+      await told(s, onGithub.number);
+
+      expect(onGithub.comments).toHaveLength(3);
+      const posted = onGithub.comments.find((c) => c.performed_via_github_app?.id === APP_ID);
+      expect(posted?.body).toContain('commented:\n\nFrom here');
+      let rows = await commentsOf(id);
+      expect(rows.map((c) => [c.body, c.authorId, c.externalAuthor])).toEqual(
+        expect.arrayContaining([
+          ['From here', s.owner, null],
+          ['From a member', s.member, null],
+          ['From a stranger', s.owner, 'passer-by'],
+        ]),
+      );
+      expect(rows).toHaveLength(3);
+      // The owner is told of a stranger's comment, though it is written in their name.
+      const commented = await db()
+        .select()
+        .from(notification)
+        .where(and(eq(notification.userId, s.owner), eq(notification.type, 'commented')));
+      expect(commented.length).toBeGreaterThan(0);
+
+      // Edits and deletions follow the side the comment was written on.
+      theirs.body = 'Edited there';
+      await mutate(s.owner, s, 'comment.edit', { comment_id: commentId, body: 'Edited here' });
+      await told(s, onGithub.number);
+      expect(posted?.body).toContain('Edited here');
+      expect((await commentsOf(id)).map((c) => c.body)).toContain('Edited there');
+
+      onGithub.comments = onGithub.comments.filter((c) => c.id !== stranger.id);
+      await mutate(s.owner, s, 'comment.delete', { comment_id: commentId });
+      await told(s, onGithub.number);
+      await told(s, onGithub.number);
+      rows = await commentsOf(id);
+      expect(rows.map((c) => c.body)).toEqual(['Edited there']);
+      expect(onGithub.comments.map((c) => c.body)).toEqual(['Edited there']);
+    });
+
+    it('sends nothing of a private time, even once the project is public again', async () => {
+      const s = await synced();
+      const { id, onGithub } = await published(s);
+      await db().update(project).set({ access: 'private' }).where(eq(project.id, s.project.id));
+      await db().execute(sql`insert into project_member (project_id, user_id) values (${s.project.id}, ${s.owner})`);
+      const writes = github.writes.length;
+      await mutate(s.owner, s, 'issue.set_title', { issue_id: id, title: 'Secret title' });
+      await mutate(s.owner, s, 'comment.create', { id: uuid7(), issue_id: id, body: 'Secret comment' });
+      await mutate(s.owner, s, 'issue.create', { id: uuid7(), project_id: s.project.id, title: 'Secret issue' });
+      await run();
+      const state = githubAppStateSchema.parse(
+        (await as(app, s.owner).get(at(s, '/api/integrations/github-app'))).body,
+      );
+      expect(state.syncs[0]?.paused).toBe('private_project');
+      expect(github.writes.length).toBe(writes);
+
+      await db().update(project).set({ access: 'public' }).where(eq(project.id, s.project.id));
+      await run();
+      await told(s, onGithub.number);
+      expect(JSON.stringify([...s.repository.issues.values()])).not.toContain('Secret');
+      expect(s.repository.issues.size).toBe(1);
+      // What is written from now on goes out again.
+      await mutate(s.owner, s, 'comment.create', { id: uuid7(), issue_id: id, body: 'Public again' });
+      await run();
+      expect(onGithub.comments.at(-1)?.body).toContain('Public again');
+    });
+
+    it('pauses when the team turns private or the repository public', async () => {
+      const s = await synced();
+      await db().update(team).set({ access: 'private' }).where(eq(team.id, s.team.id));
+      const path = at(s, '/api/integrations/github-app');
+      const state = async () => githubAppStateSchema.parse((await as(app, s.owner).get(path)).body).syncs[0];
+      expect((await state())?.paused).toBe('private_project');
+      await db().update(team).set({ access: 'public' }).where(eq(team.id, s.team.id));
+
+      s.repository.private = false;
+      await deliver(s.workspace.id, 'repository', { action: 'publicized', repository: repositoryOf(s.repository) });
+      expect((await state())?.paused).toBe('repository_public');
+      const resumed = await as(app, s.owner).post(at(s, `/api/integrations/github-app/syncs/${s.sync.id}/resume`), {});
+      expect(githubSyncSchema.parse(resumed.body).paused).toBeNull();
+    });
+
+    it('unlinks an issue moved out of the project', async () => {
+      const s = await synced();
+      const elsewhere = await createProject(db(), { workspaceId: s.workspace.id, teamId: s.team.id });
+      const { id, onGithub } = await published(s);
+      await mutate(s.owner, s, 'issue.move', { issue_id: id, project_id: elsewhere.id });
+      await mutate(s.owner, s, 'issue.set_title', { issue_id: id, title: 'Elsewhere' });
+      await run();
+      expect(onGithub.title).toBe('From Thrustq');
+      expect(await db().select().from(issueGithub).where(eq(issueGithub.issueId, id))).toEqual([]);
+    });
+
+    it('finds what a lost delivery was about', async () => {
+      const s = await synced();
+      const onGithub = github.issue(s.repository, { user: github.user('quiet'), title: 'Never delivered' });
+      await db()
+        .update(githubSync)
+        .set({ sweptAt: new Date(Date.now() - 3_600_000) })
+        .where(eq(githubSync.id, s.sync.id));
+      await run();
+      expect((await issuesOf(s.project.id)).map((row) => row.title)).toEqual([onGithub.title]);
+    });
+
+    it('waits and tries again when GitHub is down', async () => {
+      const s = await synced();
+      const id = uuid7();
+      await mutate(s.owner, s, 'issue.create', { id, project_id: s.project.id, title: 'Later' });
+      github.failWith = 502;
+      await run();
+      github.failWith = null;
+      const [row] = await db().select().from(githubSyncedIssue).where(eq(githubSyncedIssue.issueId, id));
+      expect(row?.attempts).toBe(1);
+      await db().update(githubSyncedIssue).set({ dirtyAt: new Date() }).where(eq(githubSyncedIssue.issueId, id));
+      await run();
+      expect([...s.repository.issues.values()].map((i) => i.title)).toEqual(['Later']);
+    });
+
+    it('takes the links off when the sync is removed', async () => {
+      const s = await synced();
+      const { id } = await published(s);
+      const answer = await as(app, s.owner).delete(at(s, `/api/integrations/github-app/syncs/${s.sync.id}`));
+      expect(githubAppStateSchema.parse(answer.body).syncs).toEqual([]);
+      expect(await db().select().from(issueGithub).where(eq(issueGithub.issueId, id))).toEqual([]);
+      const gone = await db()
+        .select()
+        .from(change)
+        .where(and(eq(change.workspaceId, s.workspace.id), eq(change.entity, 'issue_github'), eq(change.op, 'delete')));
+      expect(gone).toHaveLength(1);
+    });
+
+    it('does nothing once the owner who connected it is no owner, until another takes it over', async () => {
+      const s = await synced();
+      const second = await createWorkspaceMember(db(), { workspaceId: s.workspace.id, role: 'owner' });
+      await db()
+        .update(workspaceMember)
+        .set({ role: 'member' })
+        .where(and(eq(workspaceMember.workspaceId, s.workspace.id), eq(workspaceMember.userId, s.owner)));
+      expect((await deliver(s.workspace.id, 'ping', {})).status).toBe(403);
+      const taken = await as(app, second.userId).post(at(s, '/api/integrations/github-app/take-over'), {});
+      expect(githubAppSchema.parse(taken.body).paused).toBe(false);
+      expect((await deliver(s.workspace.id, 'ping', {})).status).toBe(200);
+    });
+  });
+
+  describe('pull requests and commits', () => {
+    const pullRequest = (s: Synced, title: string, values: object = {}) => ({
+      action: 'opened',
+      pull_request: {
+        number: 5,
+        title,
+        body: null,
+        state: 'open',
+        draft: false,
+        merged: false,
+        html_url: `https://github.com/${s.repository.fullName}/pull/5`,
+        updated_at: new Date().toISOString(),
+        user: { login: 'dev' },
+        author_association: 'OWNER',
+        head: { ref: 'work', sha: 'a'.repeat(40), repo: { full_name: s.repository.fullName } },
+        base: { ref: 'main' },
+      },
+      repository: repositoryOf(s.repository),
+      installation: { id: s.repository.installationId },
+      ...values,
+    });
+
+    it('links, comments back once and shows checks and reviews', async () => {
+      const s = await synced();
+      const row = await createIssue(db(), { projectId: s.project.id, creatorId: s.owner, title: 'Fix login' });
+      const key = `${s.project.prefix}-${row.number}`;
+      expect((await deliver(s.workspace.id, 'pull_request', pullRequest(s, `Closes ${key}`))).status).toBe(200);
+      await run();
+      await run();
+      const comments = () => s.repository.linkbacks.get('pr-5') ?? [];
+      expect(comments()).toHaveLength(1);
+      expect(comments()[0]?.body).toContain(`[${key}](${APP_URL}/${s.workspace.slug}/issue/${key}) Fix login`);
+      expect((await issueById(row.id)).status).toBe('in_progress');
+
+      s.repository.checkRuns.set('a'.repeat(40), [{ status: 'completed', conclusion: 'failure' }]);
+      s.repository.reviews.set(5, [{ user: github.user('reviewer'), state: 'APPROVED', author_association: 'MEMBER' }]);
+      await deliver(s.workspace.id, 'check_suite', {
+        action: 'completed',
+        check_suite: { head_sha: 'a'.repeat(40) },
+        repository: repositoryOf(s.repository),
+      });
+      await run();
+      const [link] = await db().select().from(issueGitLink).where(eq(issueGitLink.issueId, row.id));
+      expect(link).toMatchObject({ checks: 'failure', review: 'approved' });
+
+      // No longer named: the comment says so.
+      await deliver(s.workspace.id, 'pull_request', pullRequest(s, 'Something else', { action: 'edited' }));
+      await run();
+      expect(comments()).toHaveLength(1);
+      expect(comments()[0]?.body).toContain('No Thrustq issue is linked');
+    });
+
+    it('keeps the title of a private project’s issue out of GitHub', async () => {
+      const s = await synced({ direction: 'import' });
+      await db().update(project).set({ access: 'private' }).where(eq(project.id, s.project.id));
+      const row = await createIssue(db(), { projectId: s.project.id, creatorId: s.owner, title: 'Secret plan' });
+      await deliver(s.workspace.id, 'pull_request', pullRequest(s, `Closes ${s.project.prefix}-${row.number}`));
+      await run();
+      const [posted] = s.repository.linkbacks.get('pr-5') ?? [];
+      expect(posted?.body).toContain(`${s.project.prefix}-${row.number}`);
+      expect(posted?.body).not.toContain('Secret plan');
+    });
+
+    it('comments on a pushed commit, unless the owner turned that off', async () => {
+      const s = await synced();
+      const row = await createIssue(db(), { projectId: s.project.id, creatorId: s.owner });
+      const push_ = (sha: string) => ({
+        ref: 'refs/heads/main',
+        repository: repositoryOf(s.repository),
+        installation: { id: s.repository.installationId },
+        commits: [
+          {
+            id: sha,
+            message: `fixes ${s.project.prefix}-${row.number}`,
+            url: `https://github.com/${s.repository.fullName}/commit/${sha}`,
+          },
+        ],
+      });
+      await deliver(s.workspace.id, 'push', push_('b'.repeat(40)));
+      await run();
+      expect(s.repository.linkbacks.get('b'.repeat(40))).toHaveLength(1);
+      await as(app, s.owner).patch(at(s, '/api/integrations/github-app'), { linkComments: false });
+      await deliver(s.workspace.id, 'push', push_('c'.repeat(40)));
+      await run();
+      expect(s.repository.linkbacks.get('c'.repeat(40))).toBeUndefined();
+    });
+  });
+
+  describe('a member’s GitHub account', () => {
+    it('is connected by their own sign-in, to one member only', async () => {
+      const s = await workspaceWithOwner();
+      const path = at(s, '/api/me/github-account');
+      expect(githubAccountSchema.parse((await as(app, s.member).get(path)).body)).toEqual({
+        available: false,
+        login: null,
+      });
+      await register(s);
+      const account = github.user('me');
+      const connected = await connect(s, s.member, account);
+      expect(githubAccountSchema.parse(connected.body)).toEqual({ available: true, login: 'me' });
+      expect((await connect(s, s.owner, account)).status).toBe(409);
+      expect(githubAccountSchema.parse((await as(app, s.member).delete(path)).body).login).toBeNull();
+    });
+  });
+
+  async function lastSeq(workspaceId: string): Promise<number> {
+    const { rows } = await db().execute<{ last: string }>(
+      sql`select last_seq as last from workspace_counter where workspace_id = ${workspaceId}`,
+    );
+    return Number(rows[0]?.last);
+  }
+
+  it('makes no label GitHub has and Thrustq lacks', async () => {
+    const s = await synced();
+    const onGithub = github.issue(s.repository, { user: github.user('x'), labels: [{ name: 'brand-new' }] });
+    await told(s, onGithub.number);
+    expect(await db().select().from(label).where(eq(label.workspaceId, s.workspace.id))).toEqual([]);
+  });
+});

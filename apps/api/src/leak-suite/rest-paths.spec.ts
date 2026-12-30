@@ -14,7 +14,15 @@ import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { TEST_USER_HEADER } from '../actor/actor-resolver.js';
 import { SessionService } from '../auth/session.service.js';
-import { documentVersion, issue, issueGitLink, project, pushSubscription, session } from '../database/schema.js';
+import {
+  documentVersion,
+  githubAccount,
+  issue,
+  issueGitLink,
+  project,
+  pushSubscription,
+  session,
+} from '../database/schema.js';
 import { createInvitationToken, hashInvitationToken } from '../invitation/invitation-token.js';
 import { deriveUnsubscribeKey, signUnsubscribeToken } from '../notification-digest/unsubscribe-token.js';
 import { hasTestDatabase, setupTestDatabase } from '../test/database.js';
@@ -27,6 +35,7 @@ import {
   expectPresent,
   startApp,
   type TrackedRow,
+  uuid7,
   type Viewer,
   viewerKinds,
   viewers,
@@ -675,6 +684,50 @@ describe.runIf(hasTestDatabase)('leak suite: routes that read workspace data', (
       // W's own endpoint doesn't take X's token.
       expect((await send(ours.path, theirs.token)).status).toBe(401);
       expect(await linksOfW()).toEqual(before);
+    });
+  });
+
+  describe('POST /api/integrations/github-app/{workspaceId}/webhook', () => {
+    it('answers an unsigned delivery alike for a workspace with no app and for none', async () => {
+      const payload = JSON.stringify({ zen: 'zq' });
+      for (const workspaceId of [world.workspaceId, world.otherWorkspaceId, uuid7()]) {
+        const answer = await as_(null)
+          .raw(`/api/integrations/github-app/${workspaceId}/webhook`, payload)
+          .set('content-type', 'application/json')
+          .set('x-github-event', 'ping')
+          .set('x-hub-signature-256', `sha256=${createHmac('sha256', 'zq').update(payload).digest('hex')}`);
+        expect(answer.status, workspaceId).toBe(401);
+        expect(answer.body.message).toBe('The signature does not match');
+      }
+    });
+  });
+
+  describe('GET /api/me/github-account, POST /api/me/github-account, DELETE /api/me/github-account and POST /api/me/github-account/authorize', () => {
+    it('serves only the members of the workspace named, each their own account', async () => {
+      const at = `/api/me/github-account?workspace_id=${world.workspaceId}`;
+      const authorize = `/api/me/github-account/authorize?workspace_id=${world.workspaceId}`;
+      const code = { code: 'zq', state: 'z'.repeat(43) };
+      await database.db
+        .insert(githubAccount)
+        .values({
+          workspaceId: world.workspaceId,
+          userId: world.people.teamMember,
+          githubUserId: 5,
+          login: 'zq-login',
+        });
+      for (const viewer of viewers) {
+        const inW = ['owner', 'teamMember', 'projectMember', 'nonMember', 'otherTeamMember'].includes(viewer);
+        const read = await as_(viewer).get(at);
+        expect(read.status, label(viewer)).toBe(inW ? 200 : 404);
+        if (viewer !== 'teamMember') expectAbsent(read.text, 'zq-login', `${label(viewer)}, another’s account`);
+        // The workspace has no app: there is nothing to sign in through, and no state to take.
+        expect((await as_(viewer).post(authorize)).status, label(viewer)).toBe(404);
+        expect((await as_(viewer).post(at, code)).status, label(viewer)).toBe(inW ? 400 : 404);
+        if (viewer !== 'teamMember') expect((await as_(viewer).delete(at)).status).toBe(inW ? 200 : 404);
+      }
+      expect((await as_(null).get(at)).status).toBe(401);
+      const [kept] = await database.db.select().from(githubAccount).where(eq(githubAccount.login, 'zq-login'));
+      expect(kept?.userId).toBe(world.people.teamMember);
     });
   });
 

@@ -112,7 +112,7 @@ export const commentCreate: MutationHandler<'comment.create'> = async (
   // check and this insert.
   const created = await tx
     .insert(comment)
-    .values({ id, issueId, authorId: actor.userId, body, parentId })
+    .values({ id, issueId, authorId: actor.userId, body, parentId, externalAuthor: context.external?.author ?? null })
     .onConflictDoNothing()
     .returning({ id: comment.id });
   if (created.length === 0) throw new MutationRejection('id_conflict', 'This id is already in use');

@@ -63,7 +63,7 @@ export async function relateReferences(
   after: string,
 ): Promise<References> {
   const made: References = { relations: [], events: [], refs: [] };
-  if (context.direct) return made;
+  if (context.direct || context.external) return made;
   const known = new Set(referencedIssueKeys(before));
   const keys = referencedIssueKeys(after)
     .filter((key) => !known.has(key))

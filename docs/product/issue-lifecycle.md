@@ -55,10 +55,9 @@ Marked issues can be archived or deleted together from the bar at the bottom (**
 ## In the API and webhooks
 
 - A deleted issue is `404` on every route and in no list or search.
-- Tokens cannot delete, restore or archive an issue: there is no REST route for it yet.
+- A `read_write` token deletes, restores, archives and duplicates an issue ([the routes](../guides/api.md#everything-around-issues)).
 - Webhooks: archiving and unarchiving send `issue.updated` with `{ "field": "archived", "from", "to" }`; a restore sends `issue.updated` with `{ "field": "deleted", "from": true, "to": false }`; a deletion sends nothing. An event that was still waiting when its issue was deleted is not sent.
 
 ## Left out
 
-- REST routes for delete, restore and archive with a token, and the same in MCP.
 - Unarchiving or deleting projects (a separate [open point](../needs-nikodem.md)).

@@ -27,9 +27,12 @@ export const statusEventSchema = z.object({ sha });
 export const pullRequestHeadSchema = z.object({ pull_request: z.object({ number: id, head: z.object({ sha }) }) });
 export const pushShasSchema = z.object({ commits: z.array(z.object({ id: sha })).optional() });
 
-export const installationCreatedEventSchema = z.object({ repositories: z.array(z.object({ id })).optional() });
+const installedRepository = z.object({ id, full_name: z.string().optional(), private: z.boolean().optional() });
+export type InstalledRepository = z.infer<typeof installedRepository>;
+
+export const installationCreatedEventSchema = z.object({ repositories: z.array(installedRepository).optional() });
 
 export const installationRepositoriesEventSchema = z.object({
-  repositories_added: z.array(z.object({ id })).optional(),
+  repositories_added: z.array(installedRepository).optional(),
   repositories_removed: z.array(z.object({ id })).optional(),
 });

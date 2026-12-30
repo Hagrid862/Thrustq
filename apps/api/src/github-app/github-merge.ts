@@ -29,7 +29,23 @@ export interface LocalSnapshot {
   readonly status: IssueStatus;
   readonly labels: readonly string[];
   readonly assigneeId: string | null;
+  /**
+   * Fields changed here while nothing was sent (a pause for privacy). GitHub does not overwrite them; they go there again
+   * once changed again here.
+   */
+  readonly kept?: readonly KeptField[];
 }
+
+export type KeptField = 'title' | 'description' | 'status' | 'assigneeId';
+const KEPT: readonly KeptField[] = ['title', 'description', 'status', 'assigneeId'];
+
+/** What is kept after a pause: what was before, and everything that changed meanwhile. */
+export const keptAfterPause = (seen: LocalSnapshot | null, now: LocalSnapshot): KeptField[] =>
+  KEPT.filter((field) => seen?.kept?.includes(field) || (seen !== null && seen[field] !== now[field]));
+
+/** What stays kept once the two sides were brought together: what was not changed (and so not sent) since. */
+export const stillKept = (seen: LocalSnapshot | null, now: LocalSnapshot): KeptField[] =>
+  (seen?.kept ?? []).filter((field) => seen?.[field] === now[field]);
 
 const MARKER = /<!--\s*thrustq:(issue|comment):[0-9a-f-]{36}\s*-->/gi;
 
@@ -147,18 +163,19 @@ export function mergeIssue(
 ): Merge {
   const toLocal: Merge['toLocal'] = { addLabels: [], removeLabels: [] };
   const toGithub: Merge['toGithub'] = { addLabels: [], removeLabels: [] };
+  const kept = new Set<KeptField>(seen.local.kept);
 
   if (local.title !== seen.local.title) {
     const title = local.title.slice(0, GITHUB_TITLE_MAX);
     if (push && title !== github.title) toGithub.title = title;
-  } else if (github.title !== seen.github.title) {
+  } else if (!kept.has('title') && github.title !== seen.github.title) {
     toLocal.title = github.title;
   }
 
   if (local.description !== seen.local.description) {
     const body = fromGithubText(toGithubBody(local.description));
     if (push && body !== github.body) toGithub.body = toGithubBody(local.description);
-  } else if (github.body !== seen.github.body) {
+  } else if (!kept.has('description') && github.body !== seen.github.body) {
     // What GitHub holds of a longer text is only its start: an edit of that would cut the text here.
     if (isCut(local.description)) toLocal.tooLong = true;
     else toLocal.description = github.body;
@@ -167,7 +184,7 @@ export function mergeIssue(
   if (!sameStatus(githubStatusOf(local.status), githubStatusOf(seen.local.status))) {
     const status = githubStatusOf(local.status);
     if (push && !sameStatus(status, github)) toGithub.status = status;
-  } else if (!sameStatus(github, seen.github)) {
+  } else if (!kept.has('status') && !sameStatus(github, seen.github)) {
     toLocal.status = { state: github.state, stateReason: github.stateReason };
   }
 
@@ -183,7 +200,7 @@ export function mergeIssue(
 
   if (local.assigneeId !== seen.local.assigneeId) {
     if (push) toGithub.assignee = { now: local.assigneeId, before: seen.local.assigneeId };
-  } else {
+  } else if (!kept.has('assigneeId')) {
     const changed = setChange(seen.github.assignees, github.assignees, (id) => id);
     if (changed.added.length > 0 || changed.removed.length > 0) {
       toLocal.assignees = { now: github.assignees, before: seen.github.assignees };

@@ -35,6 +35,7 @@ import {
 } from './github-api.js';
 import { decryptAppSecret, encryptAppSecret } from './github-app-secrets.js';
 import { type AppKey, appJwt, GithubClient, GithubError } from './github-client.js';
+import { SWEEP_DUE } from './github-lease.js';
 import { GithubState } from './github-state.js';
 import { isPrivatePlace, syncPause } from './github-sync-pause.js';
 
@@ -315,6 +316,9 @@ export class GithubAppService {
         .where(and(eq(githubSync.id, syncId), eq(githubSync.workspaceId, actor.workspaceId)))
         .for('update');
       if (!found) throw new NotFoundException();
+      if (found.lostAccess && installationId === null) {
+        throw new ConflictException('The app has no access to that repository yet. Install it there first');
+      }
       await tx
         .update(githubSync)
         .set({
@@ -322,6 +326,7 @@ export class GithubAppService {
           ...(!found.lostAccess && !found.repositoryPrivate && { publicAllowed: true }),
           lostAccess: false,
           ...(installationId !== null && { installationId }),
+          sweptAt: SWEEP_DUE,
           problem: null,
           updatedAt: sql`now()`,
         })
@@ -336,21 +341,23 @@ export class GithubAppService {
    * does not say, and the one kept stays.
    */
   private async installationNow(userId: string, workspaceId: string | undefined, syncId: string) {
-    const { app, row } = await this.appOf(userId, workspaceId);
+    const actor = await this.owner(this.database.db, userId, workspaceId);
     const [sync] = await this.database.db
-      .select({ repository: githubSync.repository })
+      .select({ repository: githubSync.repository, lostAccess: githubSync.lostAccess })
       .from(githubSync)
-      .where(and(eq(githubSync.id, syncId), eq(githubSync.workspaceId, row.workspaceId)));
+      .where(and(eq(githubSync.id, syncId), eq(githubSync.workspaceId, actor.workspaceId)));
     if (!sync) throw new NotFoundException();
     try {
+      const { app } = await this.appOf(userId, workspaceId);
       const found = await this.github.request('GET', `/repos/${sync.repository}/installation`, {
         schema: repositoryInstallationSchema,
         token: appJwt(app),
       });
       return found.id;
     } catch (error) {
-      if (!(error instanceof GithubError)) throw error;
-      return null;
+      // A paused app or keys that can't be read: GitHub can't be asked. Only lost access needs its answer.
+      if (error instanceof GithubError || (error instanceof ConflictException && !sync.lostAccess)) return null;
+      throw error;
     }
   }
 

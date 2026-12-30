@@ -1,7 +1,7 @@
 import { Inject, Injectable, Logger, type OnModuleInit } from '@nestjs/common';
 import { and, asc, eq, gt, inArray, isNull, lte, sql } from 'drizzle-orm';
 import { z } from 'zod';
-import { Database } from '../database/database.js';
+import { Database, type Transaction } from '../database/database.js';
 import {
   activityEvent,
   change,
@@ -28,11 +28,14 @@ import { decryptAppSecret } from './github-app-secrets.js';
 import { type AppKey, GithubClient, GithubError } from './github-client.js';
 import { markGithubIssue } from './github-issue-marks.js';
 import { LEASE } from './github-lease.js';
+import { keptAfterPause } from './github-merge.js';
 import { GithubPullRequests } from './github-pull-requests.service.js';
 import {
   GithubReconcile,
   type GithubSyncRow,
   ImportLimitReached,
+  RepositoryRenamed,
+  RepositoryUnavailable,
   type SyncContext,
 } from './github-reconcile.service.js';
 import { syncPause } from './github-sync-pause.js';
@@ -69,6 +72,8 @@ export const retryAfter = (attempts: number) => sql`now() + make_interval(mins =
 @Injectable()
 export class GithubSyncJob implements OnModuleInit {
   private readonly logger = new Logger(GithubSyncJob.name);
+  /** Syncs whose repository could not be asked, and until when they are left alone. */
+  private readonly backoff = new Map<string, number>();
 
   constructor(
     private readonly database: Database,
@@ -122,7 +127,10 @@ export class GithubSyncJob implements OnModuleInit {
       try {
         const paused = syncPause({ ...sync, projectAccess, teamAccess });
         if (paused) await this.hold(sync, paused !== 'no_access');
-        else if (!archivedAt) await this.sync({ app, key, sync: await this.release(sync) }, signal);
+        else if (!archivedAt) {
+          const released = await this.release(sync);
+          if (released) await this.sync({ app, key, sync: released }, signal);
+        }
       } catch (error) {
         this.report(`sync ${sync.id}`, error);
       }
@@ -139,41 +147,16 @@ export class GithubSyncJob implements OnModuleInit {
 
   /**
    * After a pause for privacy, what Thrustq holds now counts as already seen, and only what is written from here on is
-   * sent. GitHub's changes of the pause still come in.
+   * sent. A field changed meanwhile is kept from GitHub's text too. `null` when the sync is paused after all.
    */
-  private async release(sync: GithubSyncRow): Promise<GithubSyncRow> {
+  private async release(sync: GithubSyncRow): Promise<GithubSyncRow | null> {
     if (sync.heldAt === null) return sync;
     return this.database.transaction(async (tx) => {
-      const mapped = await tx
-        .select()
-        .from(githubSyncedIssue)
-        .where(eq(githubSyncedIssue.syncId, sync.id))
-        .orderBy(asc(githubSyncedIssue.id))
-        .for('update');
-      // A comment edited while nothing was sent counts as seen, and one not posted yet never is.
-      await tx.execute(sql`
-        update ${githubSyncedComment} as s set local_body = c.body
-        from ${comment} as c, ${githubSyncedIssue} as i
-        where c.id = s.comment_id and i.id = s.synced_issue_id and i.sync_id = ${sync.id}::uuid and s.origin = 'thrustq'`);
-      await tx.execute(sql`
-        update ${githubSyncedComment} as s set dropped = true
-        from ${githubSyncedIssue} as i
-        where i.id = s.synced_issue_id and i.sync_id = ${sync.id}::uuid and s.origin = 'thrustq'
-          and s.github_comment_id is null`);
-      for (const row of mapped) {
-        if (!row.issueId) continue;
-        // Waiting to be published: written while nothing may be sent.
-        if (row.number === null) {
-          await tx.delete(githubSyncedIssue).where(eq(githubSyncedIssue.id, row.id));
-          continue;
-        }
-        await tx.execute(sql`
-          update ${githubSyncedIssue} as s set local_snapshot = jsonb_build_object(
-            'title', i.title, 'description', i.description, 'status', i.status, 'assigneeId', i.assignee_id,
-            'labels', coalesce((select jsonb_agg(l.name) from issue_label il join label l on l.id = il.label_id
-              where il.issue_id = i.id), '[]'::jsonb))
-          from issue as i where i.id = s.issue_id and s.id = ${row.id}::uuid`);
-      }
+      // The sync first: a trigger that would hold it again waits until this is done.
+      const [current] = await tx.select().from(githubSync).where(eq(githubSync.id, sync.id)).for('update');
+      if (!current || (await this.pauseOf(current, tx))) return null;
+      // Nothing is sent over an import, so what changed here still counts as changed.
+      if (current.direction === 'two_way') await this.seenNow(tx, sync.id);
       const [counter] = await tx
         .select({ lastSeq: workspaceCounter.lastSeq })
         .from(workspaceCounter)
@@ -183,12 +166,47 @@ export class GithubSyncJob implements OnModuleInit {
         .set({ heldAt: null, localSince: sql`now()`, changeSeq: counter?.lastSeq ?? 0 })
         .where(eq(githubSync.id, sync.id))
         .returning();
-      return released ?? sync;
+      return released ?? null;
     });
   }
 
-  private async pauseOf(sync: GithubSyncRow) {
-    const [place] = await this.database.db
+  private async seenNow(tx: Transaction, syncId: string): Promise<void> {
+    const mapped = await tx
+      .select()
+      .from(githubSyncedIssue)
+      .where(eq(githubSyncedIssue.syncId, syncId))
+      .orderBy(asc(githubSyncedIssue.id))
+      .for('update');
+    // A comment edited while nothing was sent counts as seen, and one not posted yet never is.
+    await tx.execute(sql`
+      update ${githubSyncedComment} as s set local_body = c.body
+      from ${comment} as c, ${githubSyncedIssue} as i
+      where c.id = s.comment_id and i.id = s.synced_issue_id and i.sync_id = ${syncId}::uuid and s.origin = 'thrustq'`);
+    await tx.execute(sql`
+      update ${githubSyncedComment} as s set dropped = true
+      from ${githubSyncedIssue} as i
+      where i.id = s.synced_issue_id and i.sync_id = ${syncId}::uuid and s.origin = 'thrustq'
+        and s.github_comment_id is null`);
+    for (const row of mapped) {
+      if (!row.issueId) continue;
+      // Waiting to be published: written while nothing may be sent.
+      if (row.number === null) {
+        await tx.delete(githubSyncedIssue).where(eq(githubSyncedIssue.id, row.id));
+        continue;
+      }
+      const local = await this.reconcile.local(tx, row.issueId);
+      if (!local) continue;
+      await tx
+        .update(githubSyncedIssue)
+        .set({
+          localSnapshot: { ...local.snapshot, kept: keptAfterPause(row.localSnapshot, local.snapshot) },
+        })
+        .where(eq(githubSyncedIssue.id, row.id));
+    }
+  }
+
+  private async pauseOf(sync: GithubSyncRow, client: Transaction | Database['db'] = this.database.db) {
+    const [place] = await client
       .select({ projectAccess: project.access, teamAccess: team.access })
       .from(project)
       .innerJoin(team, eq(team.id, project.teamId))
@@ -197,11 +215,13 @@ export class GithubSyncJob implements OnModuleInit {
   }
 
   private async sync(context: SyncContext, signal?: AbortSignal): Promise<void> {
+    if ((this.backoff.get(context.sync.id) ?? 0) > Date.now()) return;
     await this.readChanges(context.sync);
     if (Date.now() - context.sync.sweptAt.getTime() >= SWEEP_EVERY_MS) {
       // What the sweep learnt (a new name, a repository now public) holds from this run on.
-      context = { ...context, sync: await this.sweep(context) };
-      if (await this.pauseOf(context.sync)) return;
+      const swept = await this.trySweep(context);
+      if (!swept || (await this.pauseOf(swept))) return;
+      context = { ...context, sync: swept };
     }
 
     const due = await this.database.db
@@ -228,6 +248,23 @@ export class GithubSyncJob implements OnModuleInit {
           })
           .where(eq(githubSyncedIssue.id, row.id));
       } catch (error) {
+        // Only while the row still has this run's mark: one made meanwhile stays.
+        const stillTaken = and(
+          eq(githubSyncedIssue.id, row.id),
+          sql`${githubSyncedIssue.dirtyAt} = ${taken.lease}::timestamptz`,
+        );
+        if (error instanceof RepositoryRenamed) {
+          await this.database.db.update(githubSyncedIssue).set({ dirtyAt: sql`now()` }).where(stillTaken);
+          return;
+        }
+        if (error instanceof RepositoryUnavailable) {
+          await this.database.db
+            .update(githubSyncedIssue)
+            .set({ dirtyAt: retryAfter(0) })
+            .where(stillTaken);
+          await this.problem(context.sync.id, error.message);
+          return;
+        }
         const limited = error instanceof ImportLimitReached;
         const until = error instanceof GithubError ? error.retryAt : null;
         const attempts = limited || until ? row.attempts : row.attempts + 1;
@@ -237,13 +274,13 @@ export class GithubSyncJob implements OnModuleInit {
             attempts,
             dirtyAt: until ?? (attempts >= MAX_ATTEMPTS ? null : limited ? retryAfter(4) : retryAfter(attempts)),
           })
-          .where(eq(githubSyncedIssue.id, row.id));
+          .where(stillTaken);
         if (limited) continue;
         this.report(`sync ${context.sync.id}`, error);
-        await this.database.db
-          .update(githubSync)
-          .set({ problem: error instanceof GithubError ? error.message : 'An issue could not be synced' })
-          .where(eq(githubSync.id, context.sync.id));
+        await this.problem(
+          context.sync.id,
+          error instanceof GithubError ? error.message : 'An issue could not be synced',
+        );
         // The limit is the installation's: nothing else will pass either.
         if (until) return;
       }
@@ -261,6 +298,27 @@ export class GithubSyncJob implements OnModuleInit {
               and ${githubSyncedIssue.attempts} > 0)`,
           ),
         );
+    }
+  }
+
+  private async problem(syncId: string, problem: string): Promise<void> {
+    await this.database.db.update(githubSync).set({ problem }).where(eq(githubSync.id, syncId));
+  }
+
+  /** The sweep, or `null` when the repository can't be asked: the owner is told, and it is asked again later. */
+  private async trySweep(context: SyncContext): Promise<GithubSyncRow | null> {
+    try {
+      return await this.sweep(context);
+    } catch (error) {
+      if (error instanceof GithubError && (error.gone || error.status === 422)) {
+        this.github.forget(context.key.appId);
+        await this.database.db.update(githubSync).set({ lostAccess: true }).where(eq(githubSync.id, context.sync.id));
+        return null;
+      }
+      this.backoff.set(context.sync.id, Date.now() + 60_000);
+      if (!(error instanceof GithubError || error instanceof RepositoryUnavailable)) throw error;
+      await this.problem(context.sync.id, error.message);
+      return null;
     }
   }
 
@@ -333,8 +391,8 @@ export class GithubSyncJob implements OnModuleInit {
             sql`not exists (select 1 from ${activityEvent} where ${activityEvent.issueId} = ${issue.id}
               and ${activityEvent.kind} = 'issue_created' and ${activityEvent.data} ->> 'via' = 'github')`,
             sql`not exists (select 1 from ${githubSyncedIssue} where ${githubSyncedIssue.issueId} = ${issue.id})`,
-            sql`(select ${issueAlias.projectId} from ${issueAlias} where ${issueAlias.issueId} = ${issue.id}
-              order by ${issueAlias.createdAt}, ${issueAlias.id} limit 1) = ${sync.projectId}::uuid`,
+            // Never in another project: what was written there was written for its readers.
+            sql`(select count(*) from ${issueAlias} where ${issueAlias.issueId} = ${issue.id}) = 1`,
           ),
         )
         .orderBy(asc(issue.id));
@@ -354,6 +412,7 @@ export class GithubSyncJob implements OnModuleInit {
     const since = encodeURIComponent(new Date(sync.sweptAt.getTime() - 2 * 60_000).toISOString());
     const base = `/repos/${sync.repository}`;
     const found = await this.github.request('GET', base, { schema: repositorySchema, token });
+    if (found.has_issues === false) throw new RepositoryUnavailable('Issues are turned off in the repository');
     const issues = await this.github.list(`${base}/issues?state=all&sort=updated&direction=asc&since=${since}`, {
       schema: issueSchema.array(),
       token,

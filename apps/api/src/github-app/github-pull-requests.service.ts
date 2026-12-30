@@ -109,7 +109,7 @@ export class GithubPullRequests {
         await this.database.db
           .update(githubLinkback)
           .set({ attempts, dirtyAt: until ?? (attempts >= MAX_ATTEMPTS ? null : later(attempts)) })
-          .where(eq(githubLinkback.id, row.id));
+          .where(and(eq(githubLinkback.id, row.id), sql`${githubLinkback.dirtyAt} = ${taken.lease}::timestamptz`));
         if (until) return;
       }
     }
@@ -224,7 +224,12 @@ export class GithubPullRequests {
             statusAttempts: attempts,
             statusDirtyAt: until ?? (attempts >= MAX_ATTEMPTS ? null : later(attempts)),
           })
-          .where(eq(githubPullRequest.id, row.id));
+          .where(
+            and(
+              eq(githubPullRequest.id, row.id),
+              sql`${githubPullRequest.statusDirtyAt} = ${taken.lease}::timestamptz`,
+            ),
+          );
         if (until) return;
       }
     }

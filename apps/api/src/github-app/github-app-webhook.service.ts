@@ -17,6 +17,7 @@ import type { GithubAppRow } from './github-app.service.js';
 import {
   checkSuiteEventSchema,
   commonSchema,
+  type InstalledRepository,
   installationCreatedEventSchema,
   installationRepositoriesEventSchema,
   issueEventSchema,
@@ -26,6 +27,7 @@ import {
 } from './github-app-payload.js';
 import { decryptAppSecret } from './github-app-secrets.js';
 import { markGithubIssue } from './github-issue-marks.js';
+import { SWEEP_DUE } from './github-lease.js';
 
 /**
  * Signed deliveries one app may send. Far above a repository webhook's: one app serves every repository, and GitHub
@@ -106,13 +108,8 @@ export class GithubAppWebhookService {
         if (installation) {
           // `created` is the app installed anew, under another id, and it names the repositories.
           const { repositories } = installationCreatedEventSchema.safeParse(payload).data ?? {};
-          if (action === 'created' && repositories) {
-            await this.restored(
-              app,
-              installation.id,
-              repositories.map((r) => r.id),
-            );
-          } else await this.access(app, installation.id, null, action === 'deleted' || action === 'suspend');
+          if (action === 'created' && repositories) await this.restored(app, installation.id, repositories);
+          else await this.access(app, installation.id, null, action === 'deleted' || action === 'suspend');
         }
         break;
       case 'installation_repositories': {
@@ -126,12 +123,7 @@ export class GithubAppWebhookService {
               removed.map((r) => r.id),
               true,
             );
-          if (added.length > 0)
-            await this.restored(
-              app,
-              installation.id,
-              added.map((r) => r.id),
-            );
+          await this.restored(app, installation.id, added);
         }
         break;
       }
@@ -319,12 +311,21 @@ export class GithubAppWebhookService {
   }
 
   /** An installation holds these repositories (again): their syncs read them through it from now on. */
-  private async restored(app: GithubAppRow, installationId: number, repositoryIds: number[]): Promise<void> {
-    if (repositoryIds.length === 0) return;
-    await this.database.db
-      .update(githubSync)
-      .set({ installationId, lostAccess: false, updatedAt: sql`now()` })
-      .where(and(eq(githubSync.appId, app.id), inArray(githubSync.repositoryId, repositoryIds)));
+  private async restored(app: GithubAppRow, installationId: number, found: InstalledRepository[]): Promise<void> {
+    for (const repository of found) {
+      await this.database.db
+        .update(githubSync)
+        .set({
+          installationId,
+          lostAccess: false,
+          // It may have been renamed or made public while it was away.
+          ...(repository.full_name !== undefined && { repository: repository.full_name }),
+          ...(repository.private !== undefined && { repositoryPrivate: repository.private }),
+          sweptAt: SWEEP_DUE,
+          updatedAt: sql`now()`,
+        })
+        .where(and(eq(githubSync.appId, app.id), eq(githubSync.repositoryId, repository.id)));
+    }
   }
 
   /** The installation lost (or got back) its repositories, all of them or the ones named. */

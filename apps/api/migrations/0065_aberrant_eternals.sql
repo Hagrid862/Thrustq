@@ -177,3 +177,15 @@ CREATE TRIGGER "github_sync_hold_project" AFTER UPDATE OF "access", "team_id" ON
 --> statement-breakpoint
 CREATE TRIGGER "github_sync_hold_team" AFTER UPDATE OF "access" ON "team"
   FOR EACH ROW WHEN (OLD."access" IS DISTINCT FROM NEW."access") EXECUTE FUNCTION "github_sync_hold"();
+--> statement-breakpoint
+-- An issue that moves leaves its GitHub issue at once, also when it is moved back before the sync job looks: what is
+-- written while it is elsewhere must not follow it to GitHub.
+CREATE FUNCTION "github_synced_issue_moved"() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  UPDATE "github_synced_issue" SET "unlinked" = true, "dirty_at" = now() WHERE "issue_id" = NEW."id";
+  RETURN NULL;
+END $$;
+--> statement-breakpoint
+CREATE TRIGGER "github_synced_issue_moved" AFTER UPDATE OF "project_id" ON "issue"
+  FOR EACH ROW WHEN (OLD."project_id" IS DISTINCT FROM NEW."project_id")
+  EXECUTE FUNCTION "github_synced_issue_moved"();

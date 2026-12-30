@@ -22,6 +22,7 @@ import {
   comment,
   githubApp,
   githubSync,
+  githubSyncedComment,
   githubSyncedIssue,
   issue,
   issueGithub,
@@ -635,6 +636,108 @@ describe.runIf(hasTestDatabase)('GitHub App', () => {
       await run();
       expect(onGithub.title).toBe('From Thrustq');
       expect(await db().select().from(issueGithub).where(eq(issueGithub.issueId, id))).toEqual([]);
+    });
+
+    it('takes the link off an issue moved away and back before the job looked', async () => {
+      const s = await synced();
+      const hidden = await createProject(db(), { workspaceId: s.workspace.id, teamId: s.team.id, access: 'private' });
+      await db().execute(sql`insert into project_member (project_id, user_id) values (${hidden.id}, ${s.owner})`);
+      const { id, onGithub } = await published(s);
+      await mutate(s.owner, s, 'issue.move', { issue_id: id, project_id: hidden.id });
+      await mutate(s.owner, s, 'issue.set_title', { issue_id: id, title: 'Written in private' });
+      await mutate(s.owner, s, 'comment.create', {
+        id: uuid7(),
+        issue_id: id,
+        body: 'Said in private',
+        parent_id: null,
+      });
+      await mutate(s.owner, s, 'issue.move', { issue_id: id, project_id: s.project.id });
+      await run();
+      await run();
+      expect(onGithub.title).toBe('From Thrustq');
+      expect(onGithub.comments).toEqual([]);
+      expect(await db().select().from(issueGithub).where(eq(issueGithub.issueId, id))).toEqual([]);
+      expect(s.repository.issues.size).toBe(1);
+    });
+
+    it('asks again about a repository that was taken away and given back', async () => {
+      const s = await synced();
+      const { id, onGithub } = await published(s);
+      const about = { installation: { id: s.repository.installationId } };
+      await deliver(s.workspace.id, 'installation_repositories', {
+        ...about,
+        action: 'removed',
+        repositories_removed: [{ id: s.repository.id }],
+      });
+      s.repository.private = false;
+      await deliver(s.workspace.id, 'installation_repositories', {
+        ...about,
+        action: 'added',
+        repositories_added: [{ id: s.repository.id, full_name: s.repository.fullName, private: false }],
+      });
+      await mutate(s.owner, s, 'issue.set_title', { issue_id: id, title: 'Still ours' });
+      await run();
+      const state = githubAppStateSchema.parse(
+        (await as(app, s.owner).get(at(s, '/api/integrations/github-app'))).body,
+      );
+      expect(state.syncs[0]?.paused).toBe('repository_public');
+      expect(onGithub.title).toBe('From Thrustq');
+    });
+
+    it('does not let GitHub overwrite what was written in a private time', async () => {
+      const s = await synced();
+      const { id, onGithub } = await published(s);
+      await db().update(project).set({ access: 'private' }).where(eq(project.id, s.project.id));
+      await db().execute(sql`insert into project_member (project_id, user_id) values (${s.project.id}, ${s.owner})`);
+      await mutate(s.owner, s, 'issue.set_title', { issue_id: id, title: 'Rewritten in private' });
+      await db().update(project).set({ access: 'public' }).where(eq(project.id, s.project.id));
+      await run();
+      onGithub.title = 'Renamed there';
+      onGithub.body = 'Described there';
+      await told(s, onGithub.number);
+      expect(await issueById(id)).toMatchObject({ title: 'Rewritten in private', description: 'Described there' });
+      expect(onGithub.title).toBe('Renamed there');
+      // Written again since, it goes to GitHub as any change does.
+      await mutate(s.owner, s, 'issue.set_title', { issue_id: id, title: 'Said in public' });
+      await run();
+      expect(onGithub.title).toBe('Said in public');
+      onGithub.title = 'Answered there';
+      await told(s, onGithub.number);
+      expect((await issueById(id)).title).toBe('Answered there');
+    });
+
+    it('keeps what is to be published while the repository is out of reach', async () => {
+      const s = await synced();
+      const about = { installation: { id: s.repository.installationId } };
+      await db().update(githubSync).set({ lostAccess: true }).where(eq(githubSync.id, s.sync.id));
+      const id = uuid7();
+      await mutate(s.owner, s, 'issue.create', { id, project_id: s.project.id, title: 'Waits' });
+      await run();
+      await deliver(s.workspace.id, 'installation_repositories', {
+        ...about,
+        action: 'added',
+        repositories_added: [{ id: s.repository.id, full_name: s.repository.fullName, private: true }],
+      });
+      await db().update(githubSyncedIssue).set({ dirtyAt: new Date() }).where(eq(githubSyncedIssue.issueId, id));
+      await run();
+      expect([...s.repository.issues.values()].map((i) => i.title)).toEqual(['Waits']);
+    });
+
+    it('sends the newer text of a comment it finds already posted', async () => {
+      const s = await synced();
+      const { id, onGithub } = await published(s);
+      const commentId = uuid7();
+      await mutate(s.owner, s, 'comment.create', { id: commentId, issue_id: id, body: 'First', parent_id: null });
+      await run();
+      // As after a run that posted it and died before writing the id down.
+      await db()
+        .update(githubSyncedComment)
+        .set({ githubCommentId: null })
+        .where(eq(githubSyncedComment.commentId, commentId));
+      await mutate(s.owner, s, 'comment.edit', { comment_id: commentId, body: 'Second' });
+      await run();
+      expect(onGithub.comments).toHaveLength(1);
+      expect(onGithub.comments[0]?.body).toContain('Second');
     });
 
     it('finds what a lost delivery was about', async () => {

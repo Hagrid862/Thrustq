@@ -46,7 +46,7 @@ Adding one asks you to confirm that anyone may read what is synced. Only issues 
 ### Privacy
 
 - A private project, or a project of a private team, can only **import**.
-- If a synced project or its team becomes private, the sync pauses. When it is public again it goes on, and **what was written meanwhile is never sent**.
+- If a synced project or its team becomes private, the sync pauses. When it is public again it goes on, and **what was written meanwhile is never sent**. A title, description, status or assignee changed meanwhile also stays as it is in Thrustq until it is changed again there.
 - If a private repository becomes public, the sync pauses until an owner chooses **Resume**.
 - An issue ID that a person typed into a synced title, description or comment is sent as typed. So are the names of the people who comment (never their email).
 

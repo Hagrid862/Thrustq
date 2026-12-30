@@ -372,7 +372,7 @@ The rows keep the names of the sync protocol (`snake_case`; [data model](../arch
 | Comments, reminders, subscription | `PATCH`, `DELETE /issues/{key}/comments/{id}` (your own); `PUT`, `DELETE …/reminder`; `PUT`, `DELETE …/subscription`. Threads and reactions are [below](#threads-and-reactions) |
 | Files | `GET /issues/{key}/attachments`, `GET /documents/{id}/attachments`, `GET`, `DELETE /attachments/{id}`; `POST /issues/{issueId}/attachments`, `/documents/{id}/attachments`, `/workspaces/{ws}/attachments` with the file as `application/octet-stream`, 10 MB at most, its name percent-encoded in `X-File-Name`. These two upload paths take the issue's id, not its key |
 | Git links | `GET /issues/{key}/git-links` |
-| Notifications | `PUT /notifications/{id}/snooze` (`{ "until" }`, `null` wakes it), `DELETE /notifications/{id}` |
+| Notifications | `PUT /notifications/{id}/snooze` (`{ "until" }`, `null` wakes it), `PUT /notifications/{id}/archived` (`{ "archived" }`), `DELETE /notifications/{id}` |
 
 An issue answers its planning fields too: `milestone_id`, `snoozed_until`, `sla_started_at`, `sla_breaches_at`, `sla_completed_at` and `completed_at`.
 
@@ -402,6 +402,7 @@ A notification is listed only when **all** of these hold, checked on every reque
 
 - It is yours. Nobody's notifications but your own are ever listed or touched, whatever the role.
 - It is about an issue you can **see now** (through its current project, P8). A notification about an issue you can no longer see, because you left the project or the issue moved into a private one, is not listed and cannot be marked: it answers like one that does not exist.
+- It is not **archived**.
 - Its type has the **in-app** switch on **now** (P11). A notification can exist only for the email digest (in-app off, email on): the server writes it so the digest can send it, but it is not an Inbox item, so the API does not list it, exactly as the web app's Inbox and badge do not. With no setting, every type is in-app on.
 
 ```bash
@@ -414,7 +415,7 @@ curl -s -X POST "$TQ/api/notifications/read" -H "Authorization: Bearer $TOKEN" -
   -d '{"all":true,"workspace_id":"'$WS'"}'
 ```
 
-An item is `{ id, type, issue: { id, key, title, status }, actor: { id, name }, comment_id, data, read_at, created_at }`. `type` is `assigned`, `mentioned`, `commented`, `status_changed` or `reacted`; `actor` is who did it (`name` is `null` for someone who left); `comment_id` is set for `commented` (and `mentioned`, and `reacted` on a comment) and names a comment that `GET /api/issues/{idOrKey}/comments` reads, or is `null`; `data` is `{ "from", "to" }` for `status_changed`, `{ "parent_id" }` for `commented` on a reply and `{ "emoji" }` for `reacted`; `read_at` is `null` while unread.
+An item is `{ id, type, issue: { id, key, title, status }, actor: { id, name }, comment_id, data, read_at, created_at }`. `type` is `assigned`, `mentioned`, `commented`, `status_changed`, `reacted`, `reminder`, `due_soon` or `pull_request`; `actor` is who did it (`name` is `null` for someone who left; for `reminder`, `due_soon` and `pull_request`, which no member did, it is you); `comment_id` is set for `commented` (and `mentioned`, and `reacted` on a comment) and names a comment that `GET /api/issues/{idOrKey}/comments` reads, or is `null`; `data` is `{ "from", "to" }` for `status_changed`, `{ "parent_id" }` for `commented` on a reply `{ "emoji" }` for `reacted` and `{ "result", "repository", "number", "title" }` for `pull_request`; `read_at` is `null` while unread.
 
 - **Marking read** is the mutations `notification.mark_read` and `notification.mark_all_read`, run by the push service, so the change reaches your devices as a `notification` row. An id that is not yours, does not exist, or is about an issue you can't see is skipped and counts for nothing in `marked_read`; the answer is the same for all three, so an id says nothing about other people's notifications or hidden issues. Marking one that is read changes nothing. A bad body (neither `ids` nor `all`, both, `all` without `workspace_id`, more than 100 or repeated ids) is `400`; `all` for a workspace you are not a member of is `404`.
 - **The list holds notifications about issues.** Those about initiatives and documents are in the app, the digest and push; the unread counts and `all` include them.

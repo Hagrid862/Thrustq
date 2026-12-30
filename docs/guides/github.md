@@ -73,7 +73,13 @@ How the status moves:
 - A merge finishes the issue only if one of its merged pull requests is closing.
 - The status changes only when the pull requests reach a new moment. A status a person set by hand stays until then.
 - A **canceled** issue is never moved. Issues of **archived** projects and issues in the [trash](../product/issue-lifecycle.md) are never touched. A move to an open status unarchives an archived issue.
-- The change shows in Activity as made by GitHub. It notifies nobody.
+- The change shows in Activity as made by GitHub. The status change itself notifies nobody; how the pull request went does ([Inbox notifications](#inbox-notifications)).
+
+## Inbox notifications
+
+The subscribers of an issue are told in the Inbox when a pull request that closes or fixes it is **merged**, **closed without a merge**, **approved** or **asked for changes**. A pull request that only mentions the issue tells nobody. Reviews count as for the status: not the author's own, and from GitHub only from someone who belongs to the repository. Each result is told once, however often it is delivered. The type is "Pull requests" in the notification settings: in the Inbox by default, not in the email digest.
+
+A member is told only about issues they can see. Nobody is matched to a GitHub user, so whoever did it on GitHub is told too if they follow the issue.
 
 ## Commits
 
@@ -122,4 +128,4 @@ A failed delivery is not retried by GitHub on its own. Redeliver it from the web
 
 ## What is not there
 
-Because there is no GitHub App: Thrustq doesn't comment on pull requests, doesn't read check or approval status, and doesn't sync GitHub Issues. A GitHub user is not matched to a member, so opening a pull request doesn't assign anyone. The workspace export, the issue API and the MCP server don't include the links yet.
+Because there is no GitHub App: Thrustq doesn't comment on pull requests, doesn't read check results, and doesn't sync GitHub Issues. A GitHub user is not matched to a member, so opening a pull request doesn't assign anyone. The workspace export, the issue API and the MCP server don't include the links yet.

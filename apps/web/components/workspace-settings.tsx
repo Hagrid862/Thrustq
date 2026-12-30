@@ -12,6 +12,7 @@ import { startExport } from '../lib/workspace/export-workspace';
 import { renameMessage, renameWorkspace } from '../lib/workspace/rename-workspace';
 import { Appear } from './appear';
 import { Button } from './button';
+import { LeaveWorkspace } from './leave-workspace';
 import { PictureField } from './picture-field';
 import { RenameForm } from './rename-form';
 import { SettingsPageColumn, SettingsPlaceholder } from './settings-nav';
@@ -40,10 +41,10 @@ type Props = {
 };
 
 /**
- * Workspace settings (#224, #133): the logo, the name, the export of the workspace's data and its deletion (#700), for owners and admins; the export and the deletion are for owners only. Reached from the
- * workspace menu, whose Settings item only owners and admins see; the page checks the role again, so a member who opens the address gets the same Not found as for a page that
- * doesn't exist (D3), after the local copy has answered who they are. Until then, the skeleton: a missing role is not
- * yet "not an owner".
+ * Workspace settings (#224, #133), "General" in the list of settings: the logo and the name for owners and admins, the
+ * export, the files and the deletion (#700) for owners, and leaving the workspace for everyone in it, which is all a member
+ * or a guest sees. The page checks the role after the local copy has answered who the person is. Until then, the
+ * skeleton: a missing role is not yet "not an owner".
  */
 export function WorkspaceSettings({ rename = renameWorkspace, exportData = startExport }: Props) {
   const identity = useSyncIdentity();
@@ -66,9 +67,22 @@ export function WorkspaceSettings({ rename = renameWorkspace, exportData = start
       />
     );
   }
-  // A member, or someone with no current membership in a copy that has had its first pull (a row missing from it is
-  // then really missing). Before that pull the role may still be on its way.
-  if (role !== null || sync.hasCopy) return <ShellNotFound />;
+  // Leaving is the one thing here for someone who doesn't run the workspace.
+  if (role !== null) {
+    return (
+      <>
+        <ShellHeader title={TITLE} />
+        <ShellContent>
+          <SettingsPageColumn>
+            <LeaveWorkspace />
+          </SettingsPageColumn>
+        </ShellContent>
+      </>
+    );
+  }
+  // No current membership in a copy that has had its first pull: a row missing from it is then really missing. Before
+  // that pull the role may still be on its way.
+  if (sync.hasCopy) return <ShellNotFound />;
   return <SettingsPlaceholder title={TITLE} />;
 }
 
@@ -102,6 +116,7 @@ function WorkspaceSettingsPage({ owner, workspaceId, name, logoId, deleteAfter, 
           {owner && <ExportData workspaceId={workspaceId} exportData={exportData} />}
           {owner && <Files workspaceId={workspaceId} />}
           {owner && <DeleteWorkspace name={name} deleteAfter={deleteAfter} />}
+          <LeaveWorkspace />
         </SettingsPageColumn>
       </ShellContent>
     </>

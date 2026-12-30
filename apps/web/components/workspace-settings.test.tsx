@@ -94,11 +94,12 @@ describe('WorkspaceSettings', () => {
       expect(nameField().value).toBe('Acme');
     });
 
-    it('is Not found for a member, as for any page that does not exist', () => {
+    it('has only "Leave workspace" for a member', () => {
       setup({ userId: BEN });
-      expect(screen.getByRole('main').textContent).toContain('Not found');
-      expect(screen.getByRole('link', { name: 'Go to My issues' }).getAttribute('href')).toBe('/acme/my-issues');
-      expect(screen.queryByRole('textbox')).toBeNull();
+      const main = within(screen.getByRole('main'));
+      expect(main.getAllByRole('region').map((region) => region.getAttribute('aria-labelledby'))).toHaveLength(1);
+      expect(main.getByRole('region', { name: 'Leave workspace' })).toBeDefined();
+      expect(main.queryByRole('textbox')).toBeNull();
     });
 
     it('is Not found for someone with no current membership once the copy has had its first pull', () => {

@@ -7,6 +7,7 @@ import { emptyDraft, keepCreateDraft, readKeptCreateDraft } from '../issue/creat
 import { applyPullChanges, enqueueMutation, openLocalDatabase, uuid7 } from '../local-db';
 import { ANA, BEN, id, pull, rows, upsert, useFreshIndexedDb, WEB, WORKSPACE } from '../local-db/testing';
 import { rememberQuick } from '../markdown/quick';
+import { lastAppPage, rememberAppPage } from '../settings/return';
 import { readIdentityHint, writeIdentityHint } from '../sync/start';
 import { noteDiscarded, takeDiscarded } from './forget-others';
 import { prepareSignOut, retryPendingSignOut, signOut } from './sign-out';
@@ -96,6 +97,12 @@ describe('signing out', () => {
       keepCreateDraft(owner, { ...emptyDraft(WEB), title: 'half a thought' });
       await signOut(null, { end: async () => true, navigate: vi.fn() });
       expect(readKeptCreateDraft(owner)).toBeNull();
+    });
+
+    it('forgets where “Back to app” leads', async () => {
+      rememberAppPage(ANA, 'acme', '/acme/inbox');
+      await signOut(null, { end: async () => true, navigate: vi.fn() });
+      expect(lastAppPage(ANA, 'acme')).toBe('/acme/my-issues');
     });
 
     it('forgets the hashes of long texts, also against a parse that ends on the way', async () => {

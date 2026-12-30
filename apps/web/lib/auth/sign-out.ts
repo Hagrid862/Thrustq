@@ -8,6 +8,7 @@ import { forgetQuick } from '../markdown/quick';
 import { removeShell } from '../offline/register';
 import { forgetPushOwner } from '../push/owner';
 import { forgetRecentSearches } from '../search/recent';
+import { clearAppPages } from '../settings/return';
 import type { SyncEngine } from '../sync/engine';
 import { clearIdentityHints } from '../sync/start';
 import { endSession } from './end-session';
@@ -115,6 +116,7 @@ export async function signOut(
   clearRecentIssues();
   clearTrails();
   clearKeptForms();
+  clearAppPages();
   forgetQuick();
   forgetPushOwner();
   // A count of discarded changes not yet shown is this person's: the next one in this tab is not told it.

@@ -114,6 +114,49 @@ describe('snooze and delete in the Inbox (#704)', () => {
     ]);
   });
 
+  it('archives the selected notification on E, and takes an archived one back', async () => {
+    const user = open();
+    await user.keyboard('je');
+    expect(user.calls()).toEqual([['notification.set_archived', { notification_id: N3, archived: true }]]);
+    cleanup();
+
+    const again = open(inboxStore({ notification: [notification(N1, LOGIN, { archived_at: NOW.toISOString() })] }));
+    window.localStorage.setItem('thrustq:inbox-filters:acme', JSON.stringify({ showArchived: true }));
+    act(() => void window.dispatchEvent(new StorageEvent('storage')));
+    await again.keyboard('je');
+    expect(again.calls()).toEqual([['notification.set_archived', { notification_id: N1, archived: false }]]);
+    window.localStorage.clear();
+  });
+
+  it('leaves an archived notification out until the filter asks for it, and says it is archived', () => {
+    open(
+      inboxStore({
+        notification: [notification(N1, LOGIN, { archived_at: NOW.toISOString() }), notification(N2, KEYS)],
+      }),
+    );
+    expect(row(N1)).toBeNull();
+    window.localStorage.setItem('thrustq:inbox-filters:acme', JSON.stringify({ showArchived: true }));
+    act(() => void window.dispatchEvent(new StorageEvent('storage')));
+    expect(row(N1)?.getAttribute('aria-label')).toContain('archived');
+    expect(row(N1)?.querySelector('[data-archived]')).not.toBeNull();
+    window.localStorage.clear();
+  });
+
+  it('archives all read from the header menu, up to the newest listed', async () => {
+    const user = open();
+    await user.click(screen.getByRole('button', { name: 'Inbox actions' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Archive all read' }));
+    expect(user.calls()).toEqual([
+      ['notification.archive_all', { read_only: true, before: '2026-12-12T09:00:00.000Z' }],
+    ]);
+  });
+
+  it('marks everything as read on Shift+U', async () => {
+    const user = open();
+    await user.keyboard('{Shift>}U{/Shift}');
+    expect(user.calls()).toEqual([['notification.mark_all_read', {}]]);
+  });
+
   it('lists the same in the command menu', async () => {
     const user = open();
     await user.keyboard('j{Control>}k{/Control}');

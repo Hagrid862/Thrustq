@@ -1,6 +1,6 @@
 /**
  * The filters of the Inbox (#704), per browser and workspace: which types, from whom, about which teams' and
- * projects' issues, only the unread ones, and whether snoozed ones show.
+ * projects' issues, only the unread ones, and whether snoozed and archived ones show.
  */
 import { type NotificationType, notificationTypeSchema } from '@thrustq/shared';
 
@@ -11,6 +11,7 @@ export type InboxFilterField = (typeof INBOX_FILTER_FIELDS)[number];
 export type InboxFilters = Readonly<Record<InboxFilterField, readonly string[]>> & {
   readonly unreadOnly: boolean;
   readonly showSnoozed: boolean;
+  readonly showArchived: boolean;
 };
 
 export const NO_INBOX_FILTERS: InboxFilters = {
@@ -20,6 +21,7 @@ export const NO_INBOX_FILTERS: InboxFilters = {
   project: [],
   unreadOnly: false,
   showSnoozed: false,
+  showArchived: false,
 };
 
 export const INBOX_FIELD_NAMES: Readonly<Record<InboxFilterField, string>> = {
@@ -46,7 +48,8 @@ export function isSystemNotification(type: NotificationType): boolean {
 }
 
 export function isInboxFiltering(filters: InboxFilters): boolean {
-  return INBOX_FILTER_FIELDS.some((field) => filters[field].length > 0) || filters.unreadOnly || filters.showSnoozed;
+  const fields = INBOX_FILTER_FIELDS.some((field) => filters[field].length > 0);
+  return fields || filters.unreadOnly || filters.showSnoozed || filters.showArchived;
 }
 
 export function toggleInboxValue(filters: InboxFilters, field: InboxFilterField, value: string): InboxFilters {
@@ -71,6 +74,7 @@ export function parseInboxFilters(text: string | null): InboxFilters {
       project: strings(stored.project),
       unreadOnly: stored.unreadOnly === true,
       showSnoozed: stored.showSnoozed === true,
+      showArchived: stored.showArchived === true,
     };
   } catch {
     return NO_INBOX_FILTERS;

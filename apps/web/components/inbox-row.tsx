@@ -1,6 +1,6 @@
 'use client';
 
-import { IconAlarm, IconCalendarDue, IconUser } from '@tabler/icons-react';
+import { IconAlarm, IconArchive, IconCalendarDue, IconUser } from '@tabler/icons-react';
 import { hasIssueNumber } from '@thrustq/shared';
 import Link from 'next/link';
 import { memo, useMemo } from 'react';
@@ -84,10 +84,12 @@ export const InboxRow = memo(function InboxRow({ notificationId, workspace, now,
   const snoozed = snoozedUntil !== null && snoozedUntil > now;
   const shownAt = snoozedUntil !== null && !snoozed ? snoozedUntil : notification.created_at;
   const unread = notification.read_at === null;
+  const archived = notification.archived_at !== null;
   const summary = [
     notificationPhrase(who, notification),
     `${key}: ${title}`,
     snoozed ? `snoozed until ${timeLabel(new Date(snoozedUntil))}` : unread ? 'unread' : 'read',
+    ...(archived ? ['archived'] : []),
     fullDate(shownAt),
   ].join(', ');
 
@@ -157,6 +159,14 @@ export const InboxRow = memo(function InboxRow({ notificationId, workspace, now,
           <Icon as={IconAlarm} className="shrink-0 text-text-tertiary" />
         </span>
       )}
+      <Appear>
+        {archived && (
+          // Shown only when the Inbox is asked for the archived ones.
+          <span aria-hidden title="Archived" data-archived="" className="motion-pop">
+            <Icon as={IconArchive} className="shrink-0 text-text-tertiary" />
+          </span>
+        )}
+      </Appear>
       <time
         dateTime={shownAt}
         title={fullDate(shownAt)}

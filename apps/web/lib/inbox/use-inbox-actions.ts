@@ -18,13 +18,17 @@ export type InboxActions = {
   /** Hides a notification until `until`; it comes back unread (#704). `null` shows a snoozed one again now. */
   snooze: (notificationId: string, until: Date | null) => Promise<void>;
   remove: (notificationId: string) => Promise<void>;
+  /** `E`: into the archive, read, or out of it again. */
+  toggleArchived: (notificationId: string) => Promise<void>;
+  /** Archives what the Inbox shows, all of it or only the read ones; `listed` is what the person sees. */
+  archiveAll: (readOnly: boolean, listed: readonly string[]) => Promise<void>;
   /** Deletes what the Inbox shows, all of it or only the read ones; `listed` is what the person sees. */
   removeAll: (readOnly: boolean, listed: readonly string[]) => Promise<void>;
 };
 
 /**
  * The changes of the Inbox as the sync engine's mutations (`notification.mark_read`, `.mark_unread`,
- * `.mark_all_read`, `.snooze`, `.delete`, `.delete_all`). The optimistic change is in the store before a call returns, so the dot, the count and the
+ * `.mark_all_read`, `.snooze`, `.set_archived`, `.archive_all`, `.delete`, `.delete_all`). The optimistic change is in the store before a call returns, so the dot, the count and the
  * sidebar badge change at once; a refusal is rolled back with a toast by the engine. The row's state is read when the
  * action runs, so `U` twice leaves it as it was.
  */
@@ -78,14 +82,49 @@ export function useInboxActions(): InboxActions {
     [canEdit, store, mutate],
   );
 
-  const removeAll = useCallback(
-    async (readOnly: boolean, listed: readonly string[]) => {
-      // The newest one on screen: a queued "delete all" never takes what arrives afterwards.
-      let before = '';
+  const toggleArchived = useCallback(
+    async (notificationId: string) => {
+      const row = store.row('notification', notificationId);
+      if (!canEdit || !row) return;
+      const archived = row.archived_at === null;
+      await mutate(
+        'notification.set_archived',
+        { notification_id: notificationId, archived },
+        archived ? 'Archived' : 'Moved to Inbox',
+      );
+    },
+    [canEdit, store, mutate],
+  );
+
+  // The newest one on screen: a queued "archive all" or "delete all" never takes what arrives afterwards.
+  const newestOf = useCallback(
+    (listed: readonly string[]) => {
+      let newest = '';
       for (const id of listed) {
         const at = store.row('notification', id)?.created_at ?? '';
-        if (at > before) before = at;
+        if (at > newest) newest = at;
       }
+      return newest;
+    },
+    [store],
+  );
+
+  const archiveAll = useCallback(
+    async (readOnly: boolean, listed: readonly string[]) => {
+      const before = newestOf(listed);
+      if (!canEdit || before === '') return;
+      await mutate(
+        'notification.archive_all',
+        { read_only: readOnly, before },
+        readOnly ? 'Archived read notifications' : 'Archived all notifications',
+      );
+    },
+    [canEdit, newestOf, mutate],
+  );
+
+  const removeAll = useCallback(
+    async (readOnly: boolean, listed: readonly string[]) => {
+      const before = newestOf(listed);
       if (!canEdit || before === '') return;
       await mutate(
         'notification.delete_all',
@@ -93,11 +132,11 @@ export function useInboxActions(): InboxActions {
         readOnly ? 'Deleted read notifications' : 'Deleted all notifications',
       );
     },
-    [canEdit, store, mutate],
+    [canEdit, newestOf, mutate],
   );
 
   return useMemo(
-    () => ({ canEdit, markRead, toggleRead, markAllRead, snooze, remove, removeAll }),
-    [canEdit, markRead, toggleRead, markAllRead, snooze, remove, removeAll],
+    () => ({ canEdit, markRead, toggleRead, markAllRead, snooze, remove, toggleArchived, archiveAll, removeAll }),
+    [canEdit, markRead, toggleRead, markAllRead, snooze, remove, toggleArchived, archiveAll, removeAll],
   );
 }

@@ -31,12 +31,15 @@ const declaration = (token: TransformedToken) => `--${token.name}: ${token.$valu
 const block = (selector: string, lines: string[]) => `${selector} {\n${lines.map((line) => `  ${line}`).join('\n')}\n}`;
 
 function variables(shared: TransformedToken[], dark: TransformedToken[], light: TransformedToken[]): string {
-  const lightBlock = block(':root', light.map(declaration));
+  const lightLines = light.map(declaration);
+  const systemLight = block(':root:not([data-theme="dark"])', lightLines);
   return [
     header,
-    // Dark first. The system setting picks the mode, so there is no script and no flash.
+    // Dark first. The system setting picks the mode unless the person chose one (`data-theme` on `<html>`, set by the
+    // server from a cookie, `lib/theme.ts`), so there is no script and no flash.
     block(':root', [...shared, ...dark].map(declaration)),
-    `@media (prefers-color-scheme: light) {\n${lightBlock.replace(/^/gm, '  ')}\n}`,
+    `@media (prefers-color-scheme: light) {\n${systemLight.replace(/^/gm, '  ')}\n}`,
+    block(':root[data-theme="light"]', lightLines),
     '',
   ].join('\n\n');
 }

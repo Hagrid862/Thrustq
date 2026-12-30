@@ -136,7 +136,7 @@ describe.runIf(hasTestDatabase)('schema: issues, labels, comments, Activity', ()
       for (const status of issueStatusSchema.options) await createIssue(database.db, { projectId, status });
       for (const priority of issuePrioritySchema.options) await createIssue(database.db, { projectId, priority });
       await expectViolation(
-        createIssue(database.db, { projectId, status: 'triage' as 'todo' }),
+        createIssue(database.db, { projectId, status: 'blocked' as 'todo' }),
         CHECK,
         'issue_status_check',
       );
@@ -260,7 +260,7 @@ describe.runIf(hasTestDatabase)('schema: issues, labels, comments, Activity', ()
         await createActivityEvent(database.db, { issueId, actorId, kind });
       }
       await expectViolation(
-        createActivityEvent(database.db, { issueId, actorId, kind: 'archived' as 'moved' }),
+        createActivityEvent(database.db, { issueId, actorId, kind: 'pinned' as 'moved' }),
         CHECK,
         'activity_event_kind_check',
       );

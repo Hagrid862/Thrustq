@@ -10,11 +10,6 @@ export type CreateWorkspaceOutcome =
   | { kind: 'created'; to: string }
   /** Not a name, by our check or the API's (400). */
   | { kind: 'invalid-name'; reason: 'empty' | 'too-long' | 'unusable' }
-  /**
-   * 409: already in a workspace (D13), made in another tab or by a request whose answer was lost. The other 409, a
-   * taken address, can't happen: no `slug` is sent, so the API picks a free one.
-   */
-  | { kind: 'in-workspace' }
   /** 403: this person may not create one (D17). */
   | { kind: 'invite-only' }
   /** 429. */
@@ -56,8 +51,6 @@ export async function createWorkspace(input: string, send: Send = api): Promise<
     switch (error.code) {
       case 'validation_failed':
         return { kind: 'invalid-name', reason: 'unusable' };
-      case 'conflict':
-        return { kind: 'in-workspace' };
       case 'forbidden':
         return { kind: 'invite-only' };
       case 'rate_limited':
@@ -77,8 +70,6 @@ export function createWorkspaceMessage(outcome: CreateWorkspaceOutcome): string 
       if (outcome.reason === 'empty') return 'Enter a name for your workspace.';
       if (outcome.reason === 'too-long') return `Use ${NAME_MAX_LENGTH} characters or fewer.`;
       return "This name can't be used. Enter a different one.";
-    case 'in-workspace':
-      return "You're already in a workspace.";
     case 'rate-limited':
       return outcome.retryAfterSeconds === undefined
         ? 'Too many tries. Wait a few minutes and try again.'

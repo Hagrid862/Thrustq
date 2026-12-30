@@ -1,7 +1,8 @@
 import { createHash } from 'node:crypto';
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { gzipSync } from 'node:zlib';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { type Budget, measure, overBudget, readBudget, report } from './bundle-size';
 
@@ -19,8 +20,24 @@ async function write(file: string, content: string | Buffer) {
   await writeFile(path.join(directory, file), content);
 }
 
-function pageManifest(route: string, entries: Record<string, string[]>) {
-  return `globalThis.__RSC_MANIFEST ??= {};\nglobalThis.__RSC_MANIFEST[${JSON.stringify(route)}] = ${JSON.stringify({ entryJSFiles: entries })};\n`;
+function pageManifest(route: string, entries: Record<string, string[]>, clientChunks: string[] = []) {
+  const manifest = {
+    entryJSFiles: entries,
+    clientModules: { component: { chunks: clientChunks.map((file) => `/_next/${file}`) } },
+  };
+  return `globalThis.__RSC_MANIFEST ??= {};\nglobalThis.__RSC_MANIFEST[${JSON.stringify(route)}] = ${JSON.stringify(manifest)};\n`;
+}
+
+/** The loader of a dynamic `import()`, as the build writes it: the files to fetch, by name. */
+const loader = (...files: string[]) => `load(${JSON.stringify(files)});`;
+
+/** What the files of the made-up build add up to, as the script counts them. */
+async function sizeOfChunks(...names: string[]) {
+  let sum = 0;
+  for (const name of names) {
+    sum += gzipSync(await readFile(path.join(directory, 'static/chunks', name)), { level: 9 }).length;
+  }
+  return sum;
 }
 
 beforeAll(async () => {
@@ -30,6 +47,17 @@ beforeAll(async () => {
   await write('static/chunks/layout.js', random(2000));
   await write('static/chunks/issues.js', random(10_000));
   await write('static/chunks/dev-only.js', random(30_000));
+  // Loaded on demand by a `/dev` page only.
+  await write('static/chunks/dev-loader.js', loader('static/chunks/dev-lazy.js', 'static/chunks/lazy.js'));
+  await write('static/chunks/dev-lazy.js', random(7000));
+  // A `/dev` page loads these too, and so can a real page: in its first load, as a client component, or on demand.
+  await write('static/chunks/both.js', random(1000));
+  await write('static/chunks/component.js', random(1100));
+  await write('static/chunks/loader.js', loader('static/chunks/lazy.js'));
+  await write('static/chunks/lazy.js', loader('static/chunks/lazier.js'));
+  await write('static/chunks/lazier.js', random(1200));
+  // Named by no page.
+  await write('static/chunks/unnamed.js', random(1300));
   await write('static/chunks/map.js.map', random(50_000));
   await write(
     'build-manifest.json',
@@ -37,10 +65,19 @@ beforeAll(async () => {
   );
   await write(
     'server/app/(app)/[workspace]/my-issues/page_client-reference-manifest.js',
-    pageManifest('/(app)/[workspace]/my-issues/page', {
-      '[project]/apps/web/app/layout': ['static/chunks/layout.js'],
-      '[project]/apps/web/app/(app)/[workspace]/my-issues/page': ['static/chunks/layout.js', 'static/chunks/issues.js'],
-    }),
+    pageManifest(
+      '/(app)/[workspace]/my-issues/page',
+      {
+        '[project]/apps/web/app/layout': ['static/chunks/layout.js'],
+        '[project]/apps/web/app/(app)/[workspace]/my-issues/page': [
+          'static/chunks/layout.js',
+          'static/chunks/issues.js',
+          'static/chunks/both.js',
+          'static/chunks/loader.js',
+        ],
+      },
+      ['static/chunks/component.js'],
+    ),
   );
   await write(
     'server/app/page_client-reference-manifest.js',
@@ -51,25 +88,51 @@ beforeAll(async () => {
   );
   await write(
     'server/app/dev/board/page_client-reference-manifest.js',
-    pageManifest('/dev/board/page', { '[project]/apps/web/app/dev/board/page': ['static/chunks/dev-only.js'] }),
+    pageManifest(
+      '/dev/board/page',
+      {
+        '[project]/apps/web/app/dev/board/page': [
+          'static/chunks/dev-only.js',
+          'static/chunks/dev-loader.js',
+          'static/chunks/both.js',
+        ],
+      },
+      ['static/chunks/component.js'],
+    ),
   );
 });
 
 afterAll(() => rm(directory, { recursive: true, force: true }));
 
 describe('measure', () => {
-  it('adds up the shared files, each route and every client chunk, and leaves out source maps and /dev routes', async () => {
+  it('adds up the shared files and each route, and leaves out source maps and /dev routes', async () => {
     const result = await measure(directory);
     expect(Object.keys(result.routes).sort()).toEqual(['/', '/[workspace]/my-issues']);
     // A route loads the shared files, the layout and its own chunk, each once.
     expect(result.routes['/[workspace]/my-issues']).toBeGreaterThan(result.shared + 9000);
-    expect(result.routes['/[workspace]/my-issues']).toBeLessThan(result.shared + 13_000);
+    expect(result.routes['/[workspace]/my-issues']).toBeLessThan(result.shared + 14_000);
     expect(result.routes['/']).toBeLessThan(result.routes['/[workspace]/my-issues'] as number);
     expect(result.route).toBe(result.routes['/[workspace]/my-issues']);
     expect(result.largestChunk).toBe('static/chunks/dev-only.js');
-    // All five chunks, no `.map` file.
-    expect(result.total).toBeGreaterThan(50_000);
-    expect(result.total).toBeLessThan(55_000);
+  });
+
+  it('counts in the total every client chunk except those only /dev pages can load', async () => {
+    const result = await measure(directory);
+    // Not `dev-only`, `dev-loader` or `dev-lazy`, and no `.map` file.
+    expect(result.total).toBe(
+      await sizeOfChunks(
+        'runtime.js',
+        'main.js',
+        'layout.js',
+        'issues.js',
+        'both.js',
+        'component.js',
+        'loader.js',
+        'lazy.js',
+        'lazier.js',
+        'unnamed.js',
+      ),
+    );
   });
 
   it('fails clearly when there is no build', async () => {

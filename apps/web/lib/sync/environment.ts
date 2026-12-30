@@ -57,7 +57,7 @@ const alwaysVisible: SyncEnvironment = {
 
 /**
  * An environment a test drives: `hidden`, `wake()`, and `goOffline()` / `goOnline()`, which also wakes, as the
- * browser's `online` event does.
+ * browser's `online` event does: wake-up and connection listeners run in the order they were added.
  */
 export type ManualEnvironment = SyncEnvironment & {
   hidden: boolean;
@@ -70,30 +70,34 @@ export type ManualEnvironment = SyncEnvironment & {
 export function manualEnvironment(): ManualEnvironment {
   const listeners = new Set<() => void>();
   const connection = new Set<() => void>();
+  /** Everything an `online` event reaches, in the order it was added. */
+  const online = new Set<() => void>();
+  const add = (to: Set<() => void>, listener: () => void) => {
+    const added = () => listener();
+    to.add(added);
+    online.add(added);
+    return () => {
+      to.delete(added);
+      online.delete(added);
+    };
+  };
   const environment: ManualEnvironment = {
     hidden: false,
     offline: false,
     isVisible: () => !environment.hidden,
-    onWake(wake) {
-      listeners.add(wake);
-      return () => listeners.delete(wake);
-    },
+    onWake: (wake) => add(listeners, wake),
     wake() {
       for (const listener of [...listeners]) listener();
     },
     isOnline: () => !environment.offline,
-    onConnectionChange(change) {
-      connection.add(change);
-      return () => connection.delete(change);
-    },
+    onConnectionChange: (change) => add(connection, change),
     goOffline() {
       environment.offline = true;
       for (const listener of [...connection]) listener();
     },
     goOnline() {
       environment.offline = false;
-      for (const listener of [...connection]) listener();
-      environment.wake();
+      for (const listener of [...online]) listener();
     },
   };
   return environment;

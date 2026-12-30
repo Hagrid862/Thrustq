@@ -1,10 +1,21 @@
 /**
  * Every keyboard shortcut of the web app, once (the README table, platform-differences.md). Key handling,
  * keycaps, tooltips, menus and `aria-keyshortcuts` all read this table; nothing writes a key as a string.
- * No customization (Later) and no key sequences: the docs define neither.
+ * No customization (Later). A sequence (`G` then `I`, #699) is a shortcut with `after`: the registry waits for the
+ * second key.
  */
-import { ariaChord, type Chord, chordId, formatChord, isTypedCharacter, matchesChord, speakChord } from './keys';
+import {
+  ariaChord,
+  type Chord,
+  chordId,
+  formatChord,
+  isCharacterKey,
+  isTypedCharacter,
+  matchesChord,
+  speakChord,
+} from './keys';
 import { isApplePlatform } from './platform';
+import { singleKeyShortcutsEnabled } from './preference';
 
 /**
  * Where a shortcut works. `issue` acts on the selected or open issue, `dialog` inside an open dialog. In
@@ -20,6 +31,8 @@ export type ShortcutDefinition = {
   label: string;
   /** Any of these presses it. The first is the one hints show. */
   keys: readonly [Chord, ...Chord[]];
+  /** The key pressed first: `keys` then counts only as the second of a sequence (`G` then `I`). */
+  after?: Chord;
   /** Also works while typing in a field. Never for a character a field would receive. */
   whileTyping?: boolean;
   /** Keeps firing while the key is held (moving a selection). */
@@ -29,23 +42,41 @@ export type ShortcutDefinition = {
 /** Checks the table and returns it: a key may mean one thing per scope. */
 export function defineShortcuts<Id extends string>(definitions: Record<Id, ShortcutDefinition>) {
   const taken = new Map<string, string>();
-  for (const [id, { scope, keys, whileTyping }] of Object.entries<ShortcutDefinition>(definitions)) {
+  const all = Object.entries<ShortcutDefinition>(definitions);
+  for (const [id, { scope, keys, after, whileTyping }] of all) {
     for (const chord of keys) {
-      if (whileTyping && isTypedCharacter(chord)) {
+      if (whileTyping && isTypedCharacter(after ?? chord)) {
         throw new Error(`Shortcut "${id}" types a character, so it can't work while typing.`);
       }
-      const press = `${scope} ${chordId(chord)}`;
+      const press = `${scope} ${pressId(chord, after)}`;
       const other = taken.get(press);
       if (other) throw new Error(`Duplicate shortcut in scope "${scope}": "${other}" and "${id}".`);
       taken.set(press, id);
     }
   }
+  // A key that starts a sequence can't also act alone: it would never be clear which was meant.
+  for (const [id, { scope, after }] of all) {
+    const other = after && taken.get(`${scope} ${chordId(after)}`);
+    if (other) throw new Error(`"${other}" uses the key that starts "${id}".`);
+  }
   return definitions;
 }
+
+/** One press, or the two of a sequence, as one string. */
+export const pressId = (chord: Chord, after?: Chord) =>
+  after ? `${chordId(after)} ${chordId(chord)}` : chordId(chord);
 
 const letter = (scope: ShortcutScope, key: string, label: string): ShortcutDefinition => ({
   scope,
   label,
+  keys: [{ key }],
+});
+
+/** `G` then a letter goes to a page; `O` then a letter opens something picked from a list. */
+const sequence = (leader: 'g' | 'o', key: string, label: string): ShortcutDefinition => ({
+  scope: 'global',
+  label,
+  after: { key: leader },
   keys: [{ key }],
 });
 
@@ -58,12 +89,33 @@ export const shortcuts = defineShortcuts({
   },
   'create-issue': letter('global', 'c', 'Create issue'),
   search: { scope: 'global', label: 'Search issues', keys: [{ key: '/' }] },
+  /** Narrows the list or board on screen (#706). In its field the key is the browser's again. */
+  'find-in-view': { scope: 'global', label: 'Find in view', keys: [{ key: 'f', mod: true }] },
+  /** The Display menu of the list or board on screen (#775), as in Linear. */
+  'view.display': { scope: 'global', label: 'Display options', keys: [{ key: 'v', shift: true }] },
   'toggle-sidebar': {
     scope: 'global',
     label: 'Toggle sidebar',
     keys: [{ key: '\\', mod: true, code: 'Backslash' }],
     whileTyping: true,
   },
+  /** The sheet of every shortcut (#699). */
+  help: { scope: 'global', label: 'Keyboard shortcuts', keys: [{ key: '?' }] },
+
+  'go.inbox': sequence('g', 'i', 'Go to Inbox'),
+  'go.my-issues': sequence('g', 'm', 'Go to My issues'),
+  'go.triage': sequence('g', 't', 'Go to Triage'),
+  'go.current-cycle': sequence('g', 'v', 'Go to current cycle'),
+  'go.cycles': sequence('g', 'c', 'Go to cycles'),
+  'go.settings': sequence('g', 's', 'Go to settings'),
+  'open.issue': sequence('o', 'i', 'Open issue…'),
+  'open.project': sequence('o', 'p', 'Open project…'),
+  'open.team': sequence('o', 't', 'Open team…'),
+  'open.view': sequence('o', 'v', 'Open view…'),
+  'open.favorite': sequence('o', 'f', 'Open favorite…'),
+  /** For someone in several workspaces (#716). */
+  'open.workspace': sequence('o', 'w', 'Switch workspace…'),
+
   /** Handled by the `Esc` order of the registry (`registerEscape`), not as an ordinary shortcut. */
   close: { scope: 'global', label: 'Close / go back', keys: [{ key: 'Escape' }] },
 
@@ -80,8 +132,13 @@ export const shortcuts = defineShortcuts({
   },
   'list.extend-up': { scope: 'list', label: 'Extend selection up', keys: [{ key: 'k', shift: true }], repeat: true },
   'list.select-all': { scope: 'list', label: 'Select all issues', keys: [{ key: 'a', mod: true }] },
+  /** A side panel with the selected issue (#699); it follows the selection. `Space` or `Esc` closes it. */
+  'list.peek': { scope: 'list', label: 'Peek at issue', keys: [{ key: ' ' }] },
   /** The Inbox (#436): the selected notification, unread to read and read to unread. */
   'inbox.toggle-read': letter('list', 'u', 'Mark notification as read or unread'),
+  /** As in Linear (#704). */
+  'inbox.snooze': letter('list', 'h', 'Snooze notification'),
+  'inbox.delete': { scope: 'list', label: 'Delete notification', keys: [{ key: 'Backspace' }, { key: 'Delete' }] },
 
   'board.down': { scope: 'board', label: 'Move down', keys: [{ key: 'ArrowDown' }, { key: 'j' }], repeat: true },
   'board.up': { scope: 'board', label: 'Move up', keys: [{ key: 'ArrowUp' }, { key: 'k' }], repeat: true },
@@ -106,6 +163,20 @@ export const shortcuts = defineShortcuts({
   'issue.assign': letter('issue', 'a', 'Assign to…'),
   'issue.assign-to-me': letter('issue', 'i', 'Assign to me'),
   'issue.add-labels': letter('issue', 'l', 'Add labels'),
+  /** As in Linear (#775). */
+  'issue.set-estimate': { scope: 'issue', label: 'Set estimate…', keys: [{ key: 'e', shift: true }] },
+  'issue.set-due-date': { scope: 'issue', label: 'Set due date…', keys: [{ key: 'd', shift: true }] },
+  'issue.remind': { scope: 'issue', label: 'Remind me…', keys: [{ key: 'h', shift: true }] },
+  /** #693, as in Linear. */
+  'issue.copy-branch': {
+    scope: 'issue',
+    label: 'Copy git branch name',
+    keys: [{ key: '.', mod: true, shift: true, code: 'Period' }],
+    whileTyping: true,
+  },
+  /** On the issue page, through the list it was opened from (#699). */
+  'issue.next': letter('issue', 'j', 'Next issue (on an issue’s page)'),
+  'issue.previous': letter('issue', 'k', 'Previous issue (on an issue’s page)'),
 
   submit: {
     scope: 'dialog',
@@ -127,6 +198,12 @@ export const shortcuts = defineShortcuts({
   'editor.bold': { scope: 'editor', label: 'Bold', keys: [{ key: 'b', mod: true }], whileTyping: true },
   'editor.italic': { scope: 'editor', label: 'Italic', keys: [{ key: 'i', mod: true }], whileTyping: true },
   'editor.code': { scope: 'editor', label: 'Code', keys: [{ key: 'e', mod: true }], whileTyping: true },
+  'editor.strikethrough': {
+    scope: 'editor',
+    label: 'Strikethrough',
+    keys: [{ key: 'x', mod: true, shift: true }],
+    whileTyping: true,
+  },
   'editor.indent': {
     scope: 'editor',
     label: 'Indent',
@@ -145,26 +222,46 @@ export type ShortcutId = keyof typeof shortcuts;
 
 export const shortcutDefinition = (id: ShortcutId): ShortcutDefinition => shortcuts[id];
 
-/** For a key handled where it happens (`⌘Enter` in a comment field): is this event that shortcut? */
+/**
+ * For a key handled where it happens (`⌘Enter` in a comment field, `P` on a chip of the create dialog): is this event
+ * that shortcut? A single character is not while the person has those off.
+ */
 export function matchesShortcut(event: KeyboardEvent, id: ShortcutId, apple = isApplePlatform()) {
-  return shortcutDefinition(id).keys.some((chord) => matchesChord(event, chord, apple));
+  const { keys, after } = shortcutDefinition(id);
+  // A sequence takes two events: only the registry can tell.
+  if (after) return false;
+  return keys.some(
+    (chord) => (!isCharacterKey(chord) || singleKeyShortcutsEnabled()) && matchesChord(event, chord, apple),
+  );
+}
+
+/** The keys of a shortcut's hint, one keycap each: `['⌘K']`, or `['G', 'I']` for a sequence. */
+export function shortcutKeycaps(id: ShortcutId, apple: boolean): string[] {
+  const { keys, after } = shortcutDefinition(id);
+  return (after ? [after, keys[0]] : [keys[0]]).map((chord) => formatChord(chord, apple));
 }
 
 /** The keycap text of a shortcut. */
 export function shortcutText(id: ShortcutId, apple: boolean) {
-  return formatChord(shortcutDefinition(id).keys[0], apple);
+  return shortcutKeycaps(id, apple).join(' then ');
 }
 
 export function shortcutSpokenText(id: ShortcutId, apple: boolean) {
-  return speakChord(shortcutDefinition(id).keys[0], apple);
+  const { keys, after } = shortcutDefinition(id);
+  return (after ? [after, keys[0]] : [keys[0]]).map((chord) => speakChord(chord, apple)).join(' then ');
 }
 
 /**
  * The `aria-keyshortcuts` value, every key of the shortcut. Without `apple` (a server render, where the
- * platform is unknown) a `⌘` / `Ctrl` shortcut lists both.
+ * platform is unknown) a `⌘` / `Ctrl` shortcut lists both. Without `characterKeys` (the person turned single-key
+ * shortcuts off) the keys that no longer work are left out; `undefined` when none is left.
  */
-export function ariaKeyShortcuts(id: ShortcutId, apple?: boolean) {
+export function ariaKeyShortcuts(id: ShortcutId, apple?: boolean, characterKeys = true) {
+  // `aria-keyshortcuts` lists alternatives: it has no way to write a sequence.
+  if (shortcutDefinition(id).after) return undefined;
   const platforms = apple === undefined ? [true, false] : [apple];
-  const values = shortcutDefinition(id).keys.flatMap((chord) => platforms.map((value) => ariaChord(chord, value)));
-  return [...new Set(values)].join(' ');
+  const values = shortcutDefinition(id)
+    .keys.filter((chord) => characterKeys || !isCharacterKey(chord))
+    .flatMap((chord) => platforms.map((value) => ariaChord(chord, value)));
+  return values.length === 0 ? undefined : [...new Set(values)].join(' ');
 }

@@ -1,9 +1,11 @@
-import { type IssueStatus, issueStatusSchema, type NotificationType, type SyncRow } from '@thrustq/shared';
+import { type IssueStatus, isEmoji, issueStatusSchema, type NotificationType, type SyncRow } from '@thrustq/shared';
 import { statusNames } from '../../components/status-icon';
 import { listDate } from '../list/format-date';
+import { isSystemNotification } from './filters';
 
 /**
- * What a notification says after who did it (P7): "commented", "assigned you", "mentioned you", "Status: In Review".
+ * What a notification says after who did it (P7): "commented", "replied", "reacted 👍", "assigned you", "mentioned you",
+ * "Status: In Review".
  * The status is the one the change set (`data.to`, written by the server); a row whose `data` isn't that, which a
  * newer server could send, says "Status changed" rather than failing.
  */
@@ -12,9 +14,24 @@ export function notificationWhat(notification: Pick<SyncRow<'notification'>, 'ty
     assigned: 'assigned you',
     mentioned: 'mentioned you',
     commented: 'commented',
+    reacted: 'reacted',
+    reminder: 'Reminder',
+    due_soon: 'Due soon',
+    initiative_updated: 'posted an update',
   };
+  // A job's notices about triage and SLAs share the types of a reminder and a due date (#708).
+  if (notification.type === 'reminder' && notification.data.snooze === true) return 'Back in triage';
+  if (notification.type === 'due_soon' && notification.data.sla === 'at_risk') return 'SLA at risk';
+  if (notification.type === 'due_soon' && notification.data.sla === 'breached') return 'SLA breached';
+  if (notification.type === 'due_soon' && notification.data.overdue === true) return 'Overdue';
+  if (notification.type === 'commented' && typeof notification.data.parent_id === 'string') return 'replied';
+  const { emoji } = notification.data;
+  if (notification.type === 'reacted' && typeof emoji === 'string' && isEmoji(emoji)) return `reacted ${emoji}`;
   if (notification.type !== 'status_changed') return labels[notification.type];
   const to = issueStatusSchema.safeParse(notification.data.to);
+  // The team's name (#714) where the notification has it.
+  const { to_name: name } = notification.data;
+  if (typeof name === 'string' && name) return `Status: ${name}`;
   return to.success ? `Status: ${statusNames[to.data as IssueStatus]}` : 'Status changed';
 }
 
@@ -38,5 +55,6 @@ export function inboxTime(iso: string, now: Date = new Date()): string {
  */
 export function notificationPhrase(who: string, notification: Pick<SyncRow<'notification'>, 'type' | 'data'>): string {
   const what = notificationWhat(notification);
+  if (isSystemNotification(notification.type)) return what;
   return notification.type === 'status_changed' ? `${who}, ${what}` : `${who} ${what}`;
 }

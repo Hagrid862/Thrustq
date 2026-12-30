@@ -1,6 +1,9 @@
 'use client';
 
 import { IconDownload } from '@tabler/icons-react';
+import { isWorkspaceAdmin } from '@thrustq/shared';
+import dynamic from 'next/dynamic';
+import { useParams } from 'next/navigation';
 import { useEffect, useId, useState } from 'react';
 import { useStoreStatus, useWorkspace, useWorkspaceRole } from '../lib/store';
 import { useConnectionGuard, useSyncEngine, useSyncIdentity, useSyncStatus } from '../lib/sync/provider';
@@ -8,14 +11,21 @@ import { toast } from '../lib/toast';
 import { startExport } from '../lib/workspace/export-workspace';
 import { renameMessage, renameWorkspace } from '../lib/workspace/rename-workspace';
 import { Button } from './button';
+import { PictureField } from './picture-field';
 import { RenameForm } from './rename-form';
 import { ShellContent } from './shell-content';
 import { ShellHeader } from './shell-header';
 import { ShellNotFound } from './shell-not-found';
 import { ShellPlaceholder } from './shell-placeholder';
 import { Tooltip } from './tooltip';
+import { DeleteWorkspace } from './workspace-deletion';
 
 const TITLE = 'Settings';
+
+/** Loaded when an owner asks for the list. */
+const WorkspaceFiles = dynamic(() => import('./workspace-files').then((module) => module.WorkspaceFiles), {
+  ssr: false,
+});
 
 /** How long Export data stays off after a click. */
 export const EXPORT_COOLDOWN_MS = 5000;
@@ -28,8 +38,8 @@ type Props = {
 };
 
 /**
- * Workspace settings (#224, #133): the name and the export of the workspace's data, owners only. Reached from the workspace menu, whose Settings item only owners
- * see; the page checks the role again, so a member who opens the address gets the same Not found as for a page that
+ * Workspace settings (#224, #133): the logo, the name, the export of the workspace's data and its deletion (#700), for owners and admins; the export and the deletion are for owners only. Reached from the
+ * workspace menu, whose Settings item only owners and admins see; the page checks the role again, so a member who opens the address gets the same Not found as for a page that
  * doesn't exist (D3), after the local copy has answered who they are. Until then, the skeleton: a missing role is not
  * yet "not an owner".
  */
@@ -41,11 +51,14 @@ export function WorkspaceSettings({ rename = renameWorkspace, exportData = start
   const workspace = useWorkspace(identity?.workspaceId ?? '');
 
   if (!identity || status !== 'ready') return <ShellPlaceholder title={TITLE} />;
-  if (role === 'owner') {
+  if (isWorkspaceAdmin(role)) {
     return (
       <WorkspaceSettingsPage
+        owner={role === 'owner'}
         workspaceId={identity.workspaceId}
         name={workspace?.name ?? ''}
+        logoId={workspace?.logo_id}
+        deleteAfter={workspace?.delete_after}
         rename={rename}
         exportData={exportData}
       />
@@ -58,19 +71,33 @@ export function WorkspaceSettings({ rename = renameWorkspace, exportData = start
 }
 
 type PageProps = {
+  /** The export and the deletion are the owners' alone. */
+  owner: boolean;
   workspaceId: string;
   name: string;
+  logoId: string | null | undefined;
+  deleteAfter: string | null | undefined;
   rename: typeof renameWorkspace;
   exportData: typeof startExport;
 };
 
-function WorkspaceSettingsPage({ workspaceId, name, rename, exportData }: PageProps) {
+function WorkspaceSettingsPage({ owner, workspaceId, name, logoId, deleteAfter, rename, exportData }: PageProps) {
   return (
     <>
       <ShellHeader title={TITLE} />
       <ShellContent>
+        <PictureField
+          label="Logo"
+          hint="Shown in the sidebar. The middle square of the file is used."
+          name={name}
+          colorKey={workspaceId}
+          target={{ kind: 'logo', workspaceId }}
+          pictureId={logoId}
+        />
         <WorkspaceRenameForm name={name} rename={rename} />
-        <ExportData workspaceId={workspaceId} exportData={exportData} />
+        {owner && <ExportData workspaceId={workspaceId} exportData={exportData} />}
+        {owner && <Files workspaceId={workspaceId} />}
+        {owner && <DeleteWorkspace name={name} deleteAfter={deleteAfter} />}
       </ShellContent>
     </>
   );
@@ -93,6 +120,32 @@ function WorkspaceRenameForm({ name, rename }: { name: string; rename: typeof re
       renamedToast="Workspace renamed"
       autoComplete="organization"
     />
+  );
+}
+
+/** The workspace's files (#776), listed on request: most visits to the settings are for something else. */
+function Files({ workspaceId }: { workspaceId: string }) {
+  const { workspace } = useParams<{ workspace: string }>();
+  const [shown, setShown] = useState(false);
+  const headingId = useId();
+  return (
+    <section aria-labelledby={headingId} className="flex w-480 max-w-full flex-col gap-12 p-24 pt-8">
+      <div className="flex flex-col gap-4">
+        <h2 id={headingId} className="m-0 text-body-medium text-text-primary">
+          Files
+        </h2>
+        <p className="m-0 text-small text-text-secondary">
+          Everything attached to issues and documents, with the ones no text links to any more.
+        </p>
+      </div>
+      {shown ? (
+        <WorkspaceFiles workspaceId={workspaceId} workspace={workspace} />
+      ) : (
+        <Button variant="secondary" className="self-start" onClick={() => setShown(true)}>
+          Show files
+        </Button>
+      )}
+    </section>
   );
 }
 
@@ -139,8 +192,8 @@ function ExportData({ workspaceId, exportData }: { workspaceId: string; exportDa
           Export data
         </h2>
         <p className="m-0 text-small text-text-secondary">
-          Download everything in the workspace as one JSON file: people, teams, projects, labels, and every issue with
-          its comments and Activity.
+          Download everything in the workspace as one JSON file: people, teams, projects, labels, templates, every issue
+          with its comments and Activity, and the attached files.
         </p>
       </div>
       <div className="flex items-center gap-12">

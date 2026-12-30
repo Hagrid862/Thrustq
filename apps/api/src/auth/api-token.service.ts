@@ -13,6 +13,7 @@ import {
 import { and, count, desc, eq, gt, isNull, sql } from 'drizzle-orm';
 import { Database, transaction } from '../database/database.js';
 import { type ApiTokenRow, apiToken } from '../database/schema.js';
+import { PermissionService } from '../permission/permission.service.js';
 import { type RateLimit, RateLimiter } from '../rate-limit/rate-limiter.js';
 
 // Personal access tokens (epic #403): the session design again. A random opaque secret, only its SHA-256 stored.
@@ -38,19 +39,36 @@ export interface ActiveApiToken {
   readonly tokenId: string;
   readonly userId: string;
   readonly scope: ApiTokenScope;
+  /** The one workspace it reaches (#716), or null when there is none. Membership is still asked on every request. */
+  readonly workspaceId: string | null;
 }
 
 /** The row as the API shows it: no hash, dates as ISO strings. */
-export function toApiToken(row: Omit<ApiTokenRow, 'tokenHash' | 'userId' | 'revokedAt'>): ApiToken {
+export function toApiToken(
+  row: Pick<ApiTokenRow, 'id' | 'name' | 'scope' | 'expiresAt' | 'lastUsedAt' | 'createdAt'>,
+  workspace: ApiToken['workspace'],
+): ApiToken {
   return {
     id: row.id,
     name: row.name,
     scope: row.scope,
+    workspace,
     expiresAt: row.expiresAt.toISOString(),
     lastUsedAt: row.lastUsedAt?.toISOString() ?? null,
     createdAt: row.createdAt.toISOString(),
   };
 }
+
+/** The columns of a token, the one workspace it reaches (#716) among them. */
+const tokenColumns = {
+  id: apiToken.id,
+  name: apiToken.name,
+  scope: apiToken.scope,
+  expiresAt: apiToken.expiresAt,
+  lastUsedAt: apiToken.lastUsedAt,
+  createdAt: apiToken.createdAt,
+  workspaceId: apiToken.workspaceId,
+};
 
 /**
  * Makes, lists, revokes and finds personal access tokens. `ApiTokenController` serves the person's own tokens (browser
@@ -67,13 +85,36 @@ export class ApiTokenService {
   constructor(
     private readonly database: Database,
     private readonly rateLimiter: RateLimiter,
+    private readonly permissions: PermissionService,
   ) {}
 
+  /** `rows` as their owner sees them: a workspace they are no longer in is not named. */
+  private async views(
+    userId: string,
+    rows: readonly (Parameters<typeof toApiToken>[0] & { workspaceId: string | null })[],
+  ): Promise<ApiToken[]> {
+    const mine = await this.permissions.memberships(this.database.db, userId);
+    const byId = new Map(mine.map(({ id, name, slug }) => [id, { id, name, slug }]));
+    return rows.map((row) => toApiToken(row, (row.workspaceId && byId.get(row.workspaceId)) || null));
+  }
+
   /**
-   * A new token for `userId`. The secret is in the answer and nowhere else: it is not stored. A person has at most
-   * `API_TOKEN_MAX_ACTIVE` tokens that are not revoked and not expired: the 21st is `409`.
+   * The workspace a new token is for (`PermissionService.actingWorkspace`), or null for a person who names none and is
+   * in none: such a token reaches no workspace, ever.
    */
-  async create(userId: string, input: CreateApiToken): Promise<CreateApiTokenResult> {
+  private async workspaceForNewToken(userId: string, requested?: string): Promise<string | null> {
+    const db = this.database.db;
+    if (requested === undefined && (await this.permissions.memberships(db, userId)).length === 0) return null;
+    return (await this.permissions.actingWorkspace(db, userId, requested)).workspaceId;
+  }
+
+  /**
+   * A new token for `userId` in one workspace. The secret is in the answer and
+   * nowhere else: it is not stored. A person has at most `API_TOKEN_MAX_ACTIVE` tokens that are not revoked and not
+   * expired: the 21st is `409`.
+   */
+  async create(userId: string, input: CreateApiToken, requested?: string): Promise<CreateApiTokenResult> {
+    const workspaceId = await this.workspaceForNewToken(userId, requested);
     await this.rateLimiter.enforce(API_TOKEN_CREATE_LIMIT, userId);
     const secret = createApiTokenSecret();
     const row = await transaction(this.database.db, async (tx) => {
@@ -90,6 +131,7 @@ export class ApiTokenService {
         .insert(apiToken)
         .values({
           userId,
+          workspaceId,
           name: input.name,
           tokenHash: hashApiToken(secret),
           scope: input.scope,
@@ -101,27 +143,30 @@ export class ApiTokenService {
     });
     if (!row) throw new Error('The API token was not created');
     this.logger.log({ event: 'api_token_created', tokenId: row.id, userId, scope: row.scope });
-    return { token: toApiToken(row), secret };
+    const [token] = await this.views(userId, [row]);
+    if (!token) throw new Error('The API token was not created');
+    return { token, secret };
   }
 
   /** The token `tokenId` of `userId`: what `GET /api/tokens/self` tells a token about itself. */
   async find(userId: string, tokenId: string): Promise<ApiToken> {
-    const [row] = await this.database.db
-      .select()
+    const rows = await this.database.db
+      .select(tokenColumns)
       .from(apiToken)
       .where(and(eq(apiToken.id, tokenId), eq(apiToken.userId, userId)));
-    if (!row) throw new NotFoundException('Token not found');
-    return toApiToken(row);
+    const [token] = await this.views(userId, rows);
+    if (!token) throw new NotFoundException('Token not found');
+    return token;
   }
 
   /** The person's tokens that are not revoked, newest first. An expired one stays listed until it is cleaned up. */
   async list(userId: string): Promise<ApiTokenList> {
     const rows = await this.database.db
-      .select()
+      .select(tokenColumns)
       .from(apiToken)
       .where(and(eq(apiToken.userId, userId), isNull(apiToken.revokedAt)))
       .orderBy(desc(apiToken.createdAt), desc(apiToken.id));
-    return { tokens: rows.map(toApiToken) };
+    return { tokens: await this.views(userId, rows) };
   }
 
   /**
@@ -134,14 +179,10 @@ export class ApiTokenService {
       .update(apiToken)
       .set({ revokedAt: sql`now()` })
       .where(and(mine, isNull(apiToken.revokedAt)))
-      .returning();
-    if (revoked) {
-      this.logger.log({ event: 'api_token_revoked', tokenId, userId });
-      return toApiToken(revoked);
-    }
-    const [existing] = await this.database.db.select().from(apiToken).where(mine);
-    if (!existing) throw new NotFoundException('Token not found');
-    return toApiToken(existing);
+      .returning({ id: apiToken.id });
+    if (revoked) this.logger.log({ event: 'api_token_revoked', tokenId, userId });
+    // Revoked now or before: the token as it is. None of the person's by this id: 404.
+    return this.find(userId, tokenId);
   }
 
   /**
@@ -164,6 +205,7 @@ export class ApiTokenService {
         userId: apiToken.userId,
         scope: apiToken.scope,
         storedHash: apiToken.tokenHash,
+        workspaceId: apiToken.workspaceId,
         stale: sql<boolean>`${apiToken.lastUsedAt} is null or ${apiToken.lastUsedAt} < now() - ${LAST_USED_AFTER}`,
       })
       .from(apiToken)
@@ -171,7 +213,8 @@ export class ApiTokenService {
     // The index already matched the hash; comparing again in constant time keeps the check itself free of a timing
     // difference should the lookup ever change (a prefix search, a cache).
     if (!current || !timingSafeEqual(current.storedHash, tokenHash)) return null;
-    const active = { tokenId: current.tokenId, userId: current.userId, scope: current.scope };
+    const { tokenId, userId, scope, workspaceId } = current;
+    const active = { tokenId, userId, scope, workspaceId };
     if (!current.stale) return active;
     // The same conditions again, so a token revoked in between stays revoked.
     const [touched] = await db

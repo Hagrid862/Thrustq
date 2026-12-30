@@ -21,7 +21,7 @@ async function comment(ben: Page, key: string, text: string) {
   await ben.goto(`/acme-rockets/issue/${key}`);
   await expect(ben.getByRole('heading', { level: 1 })).toBeVisible();
   await ben.getByRole('textbox', { name: 'Add a comment' }).fill(text);
-  await ben.getByRole('button', { name: 'Comment' }).click();
+  await ben.getByRole('button', { name: 'Comment', exact: true }).click();
   await expect(ben.getByRole('article').getByText(text)).toBeVisible();
 }
 
@@ -61,7 +61,7 @@ test('subscribing and the notification switches decide who is told, from the key
   await expect(ada.getByRole('heading', { level: 1, name: 'Notifications' })).toBeVisible();
 
   // The defaults of P11: in-app on everywhere, email on for assigned and mentioned only.
-  await expect(ada.getByRole('switch')).toHaveCount(8);
+  await expect(ada.getByRole('switch')).toHaveCount(16);
   await expect(switchOf(ada, 'Assigned to you', 'Email')).toBeChecked();
   await expect(switchOf(ada, 'New comments', 'In-app')).toBeChecked();
   await expect(switchOf(ada, 'New comments', 'Email')).not.toBeChecked();
@@ -102,7 +102,7 @@ test('subscribing and the notification switches decide who is told, from the key
     await expect(row).toBeFocused({ timeout: 500 });
   }).toPass({ intervals: [100, 250, 500], timeout: 10_000 });
   await ada.keyboard.press('Enter');
-  await expect(ada).toHaveURL(/\/acme-rockets\/issue\/ACM-1$/);
+  await expect(ada).toHaveURL(/\/acme-rockets\/issue\/ACM-1#comment-[0-9a-f-]+$/);
   await expect(inbox).toHaveAccessibleName('Inbox');
 
   // Ada made the issue, so the header says "Unsubscribe". She presses it with the keyboard.

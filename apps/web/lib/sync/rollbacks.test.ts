@@ -75,6 +75,47 @@ describe('rollback notices', () => {
     ]);
   });
 
+  it('takes a refused estimate for a scale that changed, not for a bug', () => {
+    const report = vi.fn();
+    vi.stubGlobal('reportError', report);
+    const raise = vi.fn(() => 'toast');
+    const estimate: Rollback = { ...rejected('validation_failed'), name: 'issue.set_estimate', args: { estimate: 4 } };
+    showRollbackNotices([estimate], raise);
+    expect(raise.mock.calls).toEqual([
+      ['Couldn’t save WEB-42: the team’s estimate scale changed.', { kind: 'rollback' }],
+    ]);
+    expect(report).not.toHaveBeenCalled();
+    vi.unstubAllGlobals();
+  });
+
+  it('says an issue was saved without the estimate the server left out, and reports nothing', () => {
+    const report = vi.fn();
+    vi.stubGlobal('reportError', report);
+    const raise = vi.fn(() => 'toast');
+    const dropped: Rollback = {
+      mutationId: 'm-create',
+      name: 'issue.create',
+      args: { estimate: 4 },
+      reason: { kind: 'estimate_dropped' },
+      issue: web42,
+    };
+    showRollbackNotices([dropped], raise);
+    expect(raise.mock.calls).toEqual([
+      ['Saved WEB-42 without its estimate: the team’s estimate scale changed.', { kind: 'rollback' }],
+    ]);
+    expect(report).not.toHaveBeenCalled();
+    vi.unstubAllGlobals();
+  });
+
+  it('says an issue was saved without the milestone the server left out, or without both', () => {
+    const create = { mutationId: 'm-create', name: 'issue.create' as const, args: {}, issue: web42 };
+    const milestone: Rollback = { ...create, reason: { kind: 'milestone_dropped' } };
+    expect(rollbackNotices([milestone])).toEqual(['Saved WEB-42 without its milestone: that milestone is gone.']);
+    expect(rollbackNotices([{ ...create, reason: { kind: 'estimate_dropped' } }, milestone])).toEqual([
+      'Saved WEB-42 without its estimate and milestone.',
+    ]);
+  });
+
   it('raises rollback toasts and reports rejections that mean a bug here', () => {
     const report = vi.fn();
     vi.stubGlobal('reportError', report);

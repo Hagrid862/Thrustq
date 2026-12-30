@@ -26,6 +26,9 @@ describe('the signed-in route group', () => {
     const me = {
       user: { id: '0193f100-0000-7000-8000-000000000001', email: 'a@example.test', name: null },
       workspace: { id: '0193f100-0000-7000-8000-000000000002', name: 'Acme', slug: 'acme', role: 'owner' },
+      workspaces: [
+        { id: '0193f100-0000-7000-8000-000000000002', name: 'Acme', slug: 'acme', role: 'owner', logoId: null },
+      ],
       canCreateWorkspace: false,
     };
     const fetch = vi.fn(async () => Response.json(me));

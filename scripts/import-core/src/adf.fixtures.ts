@@ -207,6 +207,16 @@ export const adfFixtures: readonly AdfFixture[] = [
     visible: 'above below',
   },
   {
+    name: 'list item that starts with a rule, in a nested list',
+    adf: doc({
+      type: 'bulletList',
+      content: [li(p(t('outer')), { type: 'bulletList', content: [li({ type: 'rule' }, p(t('after the rule')))] })],
+    }),
+    // Not `- ---`, which is a rule by itself and leaves no item.
+    markdown: '- outer\n  - ***\n\n    after the rule',
+    visible: 'outer after the rule',
+  },
+  {
     name: 'panel is a quote and says so',
     adf: doc({ type: 'panel', attrs: { panelType: 'warning' }, content: [p(t('Careful with the migration.'))] }),
     markdown: '> Careful with the migration.',

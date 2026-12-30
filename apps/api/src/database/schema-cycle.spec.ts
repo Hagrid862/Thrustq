@@ -20,7 +20,8 @@ describe.runIf(hasTestDatabase)('schema: cycle', () => {
 
   it.each([
     ['a length of 0 weeks', { cycleLengthWeeks: 0 }, 'team_cycle_length_weeks_check'],
-    ['a length of 5 weeks', { cycleLengthWeeks: 5 }, 'team_cycle_length_weeks_check'],
+    ['a length of 9 weeks', { cycleLengthWeeks: 9 }, 'team_cycle_length_weeks_check'],
+    ['a cooldown of 5 weeks', { cycleCooldownWeeks: 5 }, 'team_cycle_cooldown_weeks_check'],
     ['a start day of 7', { cycleStartWeekday: 7 }, 'team_cycle_start_weekday_check'],
     ['a start day of -1', { cycleStartWeekday: -1 }, 'team_cycle_start_weekday_check'],
   ])('refuses %s', async (_, change, constraint) => {

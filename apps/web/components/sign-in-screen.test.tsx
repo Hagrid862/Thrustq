@@ -24,6 +24,11 @@ describe('SignInScreen', () => {
     await vi.waitFor(() => expect(navigate).toHaveBeenCalledExactlyOnceWith('/acme/issue/WEB-42'));
   });
 
+  it('opens with the email field focused', () => {
+    render(<SignInScreen returnTo="/" check={signedOut} />);
+    expect(document.activeElement).toBe(screen.getByRole('textbox', { name: 'Email' }));
+  });
+
   it('stays on the form without a session', async () => {
     const navigate = vi.fn();
     const check = vi.fn(signedOut);
@@ -38,8 +43,8 @@ describe('SignInScreen', () => {
     const user = userEvent.setup();
     render(<SignInScreen returnTo="/acme/my-issues" check={signedOut} />);
     await user.type(screen.getByRole('textbox', { name: 'Email' }), 'Ana@Example.com{Enter}');
-    const heading = await screen.findByRole('heading', { level: 1, name: 'Check your email' });
-    expect(document.activeElement).toBe(heading);
+    await screen.findByRole('heading', { level: 1, name: 'Check your email' });
+    expect(document.activeElement).toBe(screen.getByRole('textbox', { name: 'Sign-in code' }));
     expect(screen.getByText('ana@example.com')).toBeTruthy();
     expect(fetch).toHaveBeenCalledWith('/api/auth/sign-in', expect.objectContaining({ method: 'POST' }));
     expect(JSON.parse(String(fetch.mock.calls[0]?.[1]?.body))).toEqual({

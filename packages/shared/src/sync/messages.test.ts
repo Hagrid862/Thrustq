@@ -69,7 +69,7 @@ describe('the examples of the sync protocol spec', () => {
     const codes = examples
       .filter((example) => 'mutation' in example)
       .map((example) => (example as unknown as { result: { code: string } }).result.code);
-    expect(new Set(codes).size).toBe(16);
+    expect(new Set(codes).size).toBe(17);
   });
 });
 
@@ -110,7 +110,7 @@ describe('pull', () => {
       purge: { teams: [], projects: [] },
       bootstrap: { workspace: false, teams: [], projects: [] },
       changes: [
-        { entity: 'reaction', id: issueId, op: 'delete' },
+        { entity: 'attachment', id: issueId, op: 'delete' },
         { entity: 'comment', id: issueId, op: 'delete', reason: 'later' },
       ],
       poke_after: 5,

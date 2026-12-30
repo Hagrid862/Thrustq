@@ -6,10 +6,14 @@ import {
   type IssueStatus,
   isoDay,
   type Mapping,
+  type PlannedRelation,
   parseHeader as parseCoreHeader,
   planStructure,
+  type RelationSide,
   TEXT_MAX,
   TITLE_MAX,
+  type Unreadable,
+  unreadableLinks,
 } from '../../import-core/src/index.ts';
 import type { JiraComment, JiraIssue } from './jira.ts';
 
@@ -110,6 +114,26 @@ export function epicFact(issue: JiraIssue): string | null {
   return issue.epicLink === null ? null : `Epic: ${issue.epicLink}`;
 }
 
+/**
+ * The link types of Jira that Thrustq has, by the phrase Jira shows on the issue's side (those of its built-in Blocks,
+ * Duplicate and Relates types). Any other phrase ("clones", "causes", a renamed one) stays text in the header.
+ */
+const RELATION_PHRASES: ReadonlyMap<string, RelationSide> = new Map([
+  ['blocks', 'blocks'],
+  ['is blocked by', 'blocked_by'],
+  ['duplicates', 'duplicate_of'],
+  ['is duplicated by', 'duplicated_by'],
+  ['relates to', 'related'],
+]);
+
+export const relationSide = (phrase: string): RelationSide | undefined => RELATION_PHRASES.get(normalise(phrase));
+
+export const relationsOf = (issue: Pick<JiraIssue, 'links'>): PlannedRelation[] =>
+  issue.links.flatMap((link) => {
+    const type = relationSide(link.phrase);
+    return type === undefined ? [] : [{ type, ref: link.key }];
+  });
+
 const capitalise = (value: string): string => value.charAt(0).toUpperCase() + value.slice(1);
 
 /** `Blocks: PLAT-4, PLAT-5`, `Is blocked by: PLAT-2`: one line per phrase of Jira, in the order Jira lists them. */
@@ -129,9 +153,9 @@ const sprintFact = (sprints: JiraIssue['sprints']): string =>
 
 /**
  * The description: the header and the facts Thrustq has no field for, then the Jira description converted to Markdown.
- * Thrustq has no assignee that is not a person of the workspace, no story points, sprint or due date to import into, and
- * no relation that the core can make after the issues, so those are here (see the guide: a link is text, not a Thrustq
- * relation).
+ * Thrustq has no assignee that is not a person of the workspace and no story points, sprint or due date to import into,
+ * so those are here. The links are named too: the run makes the ones Thrustq has as relations (`relationsOf`), but only
+ * between issues that are both in Thrustq.
  */
 export function describe(issue: JiraIssue, ancestors: readonly string[], body: string): string {
   const facts = [`Opened ${isoDay(issue.createdAt)}${issue.reporter ? ` by ${issue.reporter}` : ''}`];
@@ -164,9 +188,11 @@ export interface PlannedIssue {
   /** Left out (not sent) when Jira has no priority or one this script does not map. */
   readonly priority: IssuePriority | undefined;
   readonly labels: readonly string[];
+  /** Made as Thrustq relations once both issues exist. */
+  readonly relations: readonly PlannedRelation[];
   /** The sub-issue link Thrustq keeps: the key of the parent, or null for a top-level issue. */
   readonly parentKey: string | null;
-  /** The key of `mapping.projects` that picks the project of a top-level issue, or null for Triage. */
+  /** The key of `mapping.projects` that picks the issue's project, or null: Triage, or the parent's project. */
   readonly projectKey: string | null;
   /** Oldest first, each with its text converted. */
   readonly comments: readonly { readonly comment: JiraComment; readonly body: string }[];
@@ -201,9 +227,17 @@ export function projectKeyOf(issue: Pick<JiraIssue, 'project'>, mapping: Mapping
  * sub-tasks, so nothing is dropped unless a site's own hierarchy gives a sub-task children. A parent that is not among
  * the issues (another project, or a query that did not return it) is named in the header too.
  */
-export function buildPlan(issues: readonly JiraIssue[], mapping: Mapping): Plan {
-  const known = new Set(issues.map((issue) => issue.key));
-  const structure = planStructure(issues.map((issue) => ({ ref: issue.key, parentRef: parentKeyOf(issue) })));
+export function buildPlan(
+  issues: readonly JiraIssue[],
+  mapping: Mapping,
+  unreadable: readonly Unreadable[] = [],
+): Plan {
+  const left = unreadableLinks(unreadable);
+  const known = new Set([...issues.map((issue) => issue.key), ...left.map((link) => link.ref)]);
+  const structure = planStructure([
+    ...issues.map((issue) => ({ ref: issue.key, parentRef: parentKeyOf(issue) })),
+    ...left,
+  ]);
   const planned = new Map<string, PlannedIssue>();
   for (const issue of issues) {
     const ref = issue.key;
@@ -220,7 +254,9 @@ export function buildPlan(issues: readonly JiraIssue[], mapping: Mapping): Plan 
       status: importStatus(issue.status, issue.resolution).status,
       priority: importPriority(issue.priority),
       labels: [...new Set(issue.labels)],
+      relations: relationsOf(issue),
       parentKey: parent,
+      // Jira keeps a sub-task in its parent's project, so it follows the parent also when that was moved in Thrustq.
       projectKey: parent !== null ? null : projectKeyOf(issue, mapping),
       comments: comments.map(({ comment, converted }) => ({ comment, body: commentBody(comment, converted) })),
       losses: [...description.losses, ...comments.flatMap(({ converted }) => converted.losses)],
@@ -229,6 +265,6 @@ export function buildPlan(issues: readonly JiraIssue[], mapping: Mapping): Plan 
   }
   return {
     issues: structure.order.map((ref) => planned.get(ref)).filter((entry) => entry !== undefined),
-    droppedLinks: [...structure.dropped],
+    droppedLinks: structure.dropped.filter((ref) => planned.has(ref)),
   };
 }

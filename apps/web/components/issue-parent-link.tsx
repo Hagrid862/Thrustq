@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { issueKey } from '../lib/issue/issue-key';
 import { routes } from '../lib/routes';
 import { useIssue, useRow } from '../lib/store';
-import { StatusIcon } from './status-icon';
+import { IssueStatusIcon } from './issue-status-icon';
 
 /**
  * The parent link of a sub-issue (F9): "Sub-issue of", the parent's status, ID and title, above the title. The whole
@@ -30,7 +30,7 @@ export function IssueParentLink({
         className="-mx-8 flex min-w-0 items-center gap-8 rounded-6 px-8 py-4 outline-none -outline-offset-2 hover:bg-surface-hover focus-visible:outline-2 focus-visible:outline-accent-focus"
       >
         <span className="shrink-0">Sub-issue of</span>
-        <StatusIcon status={parent.status} />
+        <IssueStatusIcon issue={parent} />
         <span className="shrink-0 whitespace-nowrap tabular-nums">{key}</span>
         <span className="min-w-0 truncate text-text-secondary">{parent.title}</span>
       </Link>

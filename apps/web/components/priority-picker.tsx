@@ -2,7 +2,7 @@
 
 import { issuePrioritySchema } from '@thrustq/shared';
 import { priorityChangeText } from '../lib/issue/change-announcement';
-import { useIssueMutation } from '../lib/issue/use-issue-mutation';
+import { useIssueEditing } from '../lib/issue/use-archived';
 import { useIssue } from '../lib/store';
 import type { IssuePickerProps } from './issue-picker';
 import { Picker, type PickerItem } from './picker';
@@ -21,7 +21,7 @@ export const priorityItems: readonly PickerItem[] = issuePrioritySchema.options.
  */
 export function PriorityPicker({ issueId, trigger, open, onOpenChange, returnFocusTo }: IssuePickerProps) {
   const issue = useIssue(issueId);
-  const { canEdit, mutate } = useIssueMutation();
+  const { canEdit, mutate } = useIssueEditing(issueId);
   if (!issue) return trigger;
 
   const pick = (value: string | null) => {

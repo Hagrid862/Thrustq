@@ -49,7 +49,8 @@ export class TokenActorResolver {
     const secret = bearerOf(request);
     const active = await this.tokens.authenticate(secret);
     if (active) {
-      return { userId: active.userId, credential: { kind: 'api_token', id: active.tokenId, scope: active.scope } };
+      const { tokenId: id, userId, scope, workspaceId } = active;
+      return { userId, credential: { kind: 'api_token', id, scope, workspaceId } };
     }
     await this.countFailure(request, secret ?? '');
     return null;

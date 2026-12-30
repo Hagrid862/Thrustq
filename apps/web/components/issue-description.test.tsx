@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { SyncRow } from '@thrustq/shared';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -12,10 +12,13 @@ import type { Store } from '../lib/store/store';
 import type { SyncEngine } from '../lib/sync';
 import { DraftStore } from '../lib/sync/drafts';
 import { SyncEngineProvider, SyncIdentityProvider } from '../lib/sync/provider';
+import { HAND_OVER_EVENT } from '../lib/sync/upgrade';
 import { IssueDescription } from './issue-description';
 import { fakeEngine } from './issue-picker-testing';
 
 vi.mock('../lib/toast', () => ({ toast: vi.fn() }));
+const upload = vi.hoisted(() => vi.fn());
+vi.mock('../lib/attachment/upload', () => ({ uploadAttachment: upload }));
 
 const WORKSPACE = id('1');
 
@@ -172,11 +175,15 @@ describe('IssueDescription', () => {
       await user.type(field(), 'Steps to reproduce');
       await user.tab();
       expect(mutate).toHaveBeenCalledTimes(1);
-      expect(mutate).toHaveBeenCalledWith('issue.set_description', {
-        issue_id: ISSUE,
-        description: 'Steps to reproduce',
-        base_version: 3,
-      });
+      expect(mutate).toHaveBeenCalledWith(
+        'issue.set_description',
+        {
+          issue_id: ISSUE,
+          description: 'Steps to reproduce',
+          base_version: 3,
+        },
+        { over: '' },
+      );
       // The field is gone and the page shows what was saved (the store applied the change).
       expect(screen.queryByRole('textbox')).toBeNull();
     });
@@ -185,23 +192,60 @@ describe('IssueDescription', () => {
       const { user, mutate } = setup();
       await open(user);
       await user.type(field(), 'Done{Control>}{Enter}{/Control}');
-      expect(mutate).toHaveBeenCalledWith('issue.set_description', {
-        issue_id: ISSUE,
-        description: 'Done',
-        base_version: 3,
-      });
+      expect(mutate).toHaveBeenCalledWith(
+        'issue.set_description',
+        {
+          issue_id: ISSUE,
+          description: 'Done',
+          base_version: 3,
+        },
+        { over: '' },
+      );
       expect(screen.queryByRole('textbox')).toBeNull();
+    });
+
+    it.each(['{Control>}{Enter}{/Control}', '{Escape}'])(
+      'moves focus to "Edit description" after %s, not to the page',
+      async (key) => {
+        const { user } = setup();
+        await open(user);
+        await user.type(field(), `Done${key}`);
+        expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Edit description' }));
+      },
+    );
+
+    it('keeps the editor in place until a press outside it is over (#689)', async () => {
+      const { user, mutate } = setup();
+      await open(user);
+      await user.type(field(), 'Saved at once');
+      await user.pointer({ keys: '[MouseLeft>]', target: document.body });
+      // The text is saved on leaving; only the editor waits, so that nothing moves under the pointer.
+      expect(mutate).toHaveBeenCalledTimes(1);
+      expect(screen.queryByRole('textbox')).not.toBeNull();
+      await user.pointer({ keys: '[/MouseLeft]' });
+      await waitFor(() => expect(screen.queryByRole('textbox')).toBeNull());
+    });
+
+    it('moves focus back to the placeholder when the field is left empty', async () => {
+      const { user } = setup();
+      await open(user);
+      await user.keyboard('{Escape}');
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Add a description…' }));
     });
 
     it('keeps the text and saves it on Esc', async () => {
       const { user, mutate } = setup();
       await open(user);
       await user.type(field(), 'Kept{Escape}');
-      expect(mutate).toHaveBeenCalledWith('issue.set_description', {
-        issue_id: ISSUE,
-        description: 'Kept',
-        base_version: 3,
-      });
+      expect(mutate).toHaveBeenCalledWith(
+        'issue.set_description',
+        {
+          issue_id: ISSUE,
+          description: 'Kept',
+          base_version: 3,
+        },
+        { over: '' },
+      );
       expect(screen.getByText('Kept')).toBeDefined();
     });
 
@@ -214,11 +258,15 @@ describe('IssueDescription', () => {
       expect(mutate).not.toHaveBeenCalled();
       await act(() => vi.advanceTimersByTimeAsync(1100));
       expect(mutate).toHaveBeenCalledTimes(1);
-      expect(mutate).toHaveBeenLastCalledWith('issue.set_description', {
-        issue_id: ISSUE,
-        description: 'Typed',
-        base_version: 3,
-      });
+      expect(mutate).toHaveBeenLastCalledWith(
+        'issue.set_description',
+        {
+          issue_id: ISSUE,
+          description: 'Typed',
+          base_version: 3,
+        },
+        { over: '' },
+      );
       // Leaving the field with the same text sends nothing more.
       await user.tab();
       expect(mutate).toHaveBeenCalledTimes(1);
@@ -233,10 +281,25 @@ describe('IssueDescription', () => {
       await act(() => vi.advanceTimersByTimeAsync(1100));
       await user.type(field(), ' two');
       await act(() => vi.advanceTimersByTimeAsync(1100));
-      expect(mutate.mock.calls.map(([, args]) => [args.description, args.base_version])).toEqual([
-        ['One', 3],
-        ['One two', 4],
+      const calls = mutate.mock.calls as unknown as [string, Record<string, unknown>, { over: string }][];
+      // Each save says what it was typed on top of.
+      expect(calls.map(([, args, options]) => [args.description, args.base_version, options.over])).toEqual([
+        ['One', 3, ''],
+        ['One two', 4, 'One'],
       ]);
+    });
+
+    it('does not save on a pause while an issue ID is still being typed', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+      const { mutate } = setup();
+      await open(user);
+      await user.type(field(), 'See WEB-1');
+      await act(() => vi.advanceTimersByTimeAsync(1100));
+      expect(mutate).not.toHaveBeenCalled();
+      await user.type(field(), '2 ');
+      await act(() => vi.advanceTimersByTimeAsync(1100));
+      expect(mutate).toHaveBeenCalledTimes(1);
     });
 
     it('sends nothing when the text did not change', async () => {
@@ -256,12 +319,34 @@ describe('IssueDescription', () => {
         document.dispatchEvent(new Event('visibilitychange'));
       });
       Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true });
-      expect(mutate).toHaveBeenCalledWith('issue.set_description', {
-        issue_id: ISSUE,
-        description: 'Unsaved',
-        base_version: 3,
-      });
+      expect(mutate).toHaveBeenCalledWith(
+        'issue.set_description',
+        {
+          issue_id: ISSUE,
+          description: 'Unsaved',
+          base_version: 3,
+        },
+        { over: '' },
+      );
       expect(store.row('issue', ISSUE)).toBeDefined();
+    });
+
+    it('hands the text over before an upgrade closes the engine', async () => {
+      const { user, mutate } = setup();
+      await open(user);
+      await user.type(field(), 'Last words');
+      act(() => {
+        window.dispatchEvent(new Event(HAND_OVER_EVENT));
+      });
+      expect(mutate).toHaveBeenCalledWith(
+        'issue.set_description',
+        {
+          issue_id: ISSUE,
+          description: 'Last words',
+          base_version: 3,
+        },
+        { over: '' },
+      );
     });
 
     it('hands the text over when the description leaves the page', async () => {
@@ -269,11 +354,15 @@ describe('IssueDescription', () => {
       await open(user);
       await user.type(field(), 'Leaving');
       cleanup();
-      expect(mutate).toHaveBeenCalledWith('issue.set_description', {
-        issue_id: ISSUE,
-        description: 'Leaving',
-        base_version: 3,
-      });
+      expect(mutate).toHaveBeenCalledWith(
+        'issue.set_description',
+        {
+          issue_id: ISSUE,
+          description: 'Leaving',
+          base_version: 3,
+        },
+        { over: '' },
+      );
     });
 
     it('limits the text to what the server takes', async () => {
@@ -297,11 +386,15 @@ describe('IssueDescription', () => {
       expect(document.activeElement).toBe(field());
       // The save is against the version the text was written against: the server will refuse it and keep the text.
       await user.tab();
-      expect(mutate).toHaveBeenCalledWith('issue.set_description', {
-        issue_id: ISSUE,
-        description: 'Start and mine!',
-        base_version: 3,
-      });
+      expect(mutate).toHaveBeenCalledWith(
+        'issue.set_description',
+        {
+          issue_id: ISSUE,
+          description: 'Start and mine!',
+          base_version: 3,
+        },
+        { over: 'Start' },
+      );
     });
 
     it('shows the pulled text once the person is out of the field', async () => {
@@ -423,7 +516,7 @@ describe('IssueDescription', () => {
       await user.type(field(), ' again');
       await user.tab();
       expect(mutate).not.toHaveBeenCalled();
-      expect(editDraft).toHaveBeenLastCalledWith(ISSUE, 'My text again');
+      expect(editDraft).toHaveBeenLastCalledWith(ISSUE, 'My text again', 'My text');
     });
 
     it('turns to the draft when the save is refused while the person is still typing', async () => {
@@ -439,7 +532,27 @@ describe('IssueDescription', () => {
       expect(field().value).toBe('First second');
       await user.tab();
       expect(mutate).toHaveBeenCalledTimes(1);
-      expect(editDraft).toHaveBeenLastCalledWith(ISSUE, 'First second');
+      expect(editDraft).toHaveBeenLastCalledWith(ISSUE, 'First second', 'First');
+    });
+
+    it('follows the draft of another tab in a field nobody typed in, and writes nothing into it', async () => {
+      const { user, mutate, editDraft, drafts } = setup({ description: 'Ben’s text', version: 1 });
+      await user.click(screen.getByText('Ben’s text'));
+      act(() => drafts.set(draft('My paragraphs')));
+      expect(field().value).toBe('My paragraphs');
+      await user.tab();
+      expect(editDraft).not.toHaveBeenCalled();
+      expect(mutate).not.toHaveBeenCalled();
+    });
+
+    it('does not send a draft discarded in another tab when an untouched field is left', async () => {
+      const { user, mutate, drafts } = setup({ description: 'Ben’s text', version: 1, draft: draft('My text') });
+      await user.click(screen.getByText('Ben’s text'));
+      expect(field().value).toBe('My text');
+      act(() => drafts.remove([ISSUE]));
+      expect(field().value).toBe('Ben’s text');
+      await user.tab();
+      expect(mutate).not.toHaveBeenCalled();
     });
 
     it('does not let the person use or discard while sync cannot take a change', () => {
@@ -447,5 +560,58 @@ describe('IssueDescription', () => {
       // Without an engine there is no draft to show at all: the copy is read-only.
       expect(screen.queryByRole('button', { name: 'Use mine' })).toBeNull();
     });
+  });
+});
+
+describe('IssueDescription attachments (#701)', () => {
+  afterEach(cleanup);
+
+  const FILE = new File(['x'], 'log.txt', { type: 'text/plain' });
+  const LINK = '[log.txt](/api/attachments/1)';
+  const section = () => screen.getByRole('region', { name: 'Description' });
+  const picker = () => section().querySelector(':scope > div > input[type="file"]') as HTMLInputElement;
+
+  it('adds a chosen file after the text of a description that was only read, and saves it', async () => {
+    upload.mockResolvedValue({ kind: 'done', markdown: LINK });
+    const { user, mutate } = setup({ description: 'Steps' });
+    await user.upload(picker(), FILE);
+
+    await waitFor(() => expect(field().value).toBe(`Steps\n\n${LINK}\n`));
+    expect(upload).toHaveBeenCalledWith({ issueId: ISSUE }, FILE);
+    await user.tab();
+    await waitFor(() =>
+      expect(mutate).toHaveBeenCalledWith(
+        'issue.set_description',
+        { issue_id: ISSUE, description: `Steps\n\n${LINK}\n`, base_version: 3 },
+        { over: 'Steps' },
+      ),
+    );
+  });
+
+  it('takes a file dropped on the description', async () => {
+    upload.mockResolvedValue({ kind: 'done', markdown: LINK });
+    setup();
+    fireEvent.drop(section(), { dataTransfer: { files: [FILE], types: ['Files'] } });
+    await waitFor(() => expect(field().value).toBe(`${LINK}\n`));
+  });
+
+  it('keeps the field while a file is on its way, then saves and closes when the person has left', async () => {
+    let done: (outcome: unknown) => void = () => {};
+    upload.mockImplementation(() => new Promise((resolve) => (done = resolve)));
+    const { user, mutate } = setup({ description: 'Steps' });
+    await user.upload(picker(), FILE);
+    await waitFor(() => expect(upload).toHaveBeenCalled());
+    act(() => field().blur());
+    expect(field()).toBeDefined();
+
+    await act(async () => done({ kind: 'done', markdown: LINK }));
+
+    await waitFor(() => expect(screen.queryByRole('textbox')).toBeNull());
+    expect(mutate.mock.calls.at(-1)?.[1]).toMatchObject({ description: `Steps\n\n${LINK}\n` });
+  });
+
+  it('offers nothing to attach to without a running engine', () => {
+    setup({ description: 'Some text', engine: null });
+    expect(screen.queryByRole('button', { name: 'Attach a file' })).toBeNull();
   });
 });

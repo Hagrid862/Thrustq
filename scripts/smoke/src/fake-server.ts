@@ -1,5 +1,6 @@
 import { createServer, type IncomingMessage, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
+import { SYNC_USER_HEADER } from '@thrustq/shared';
 
 // A local stand-in for a deployed Thrustq: records every request and answers from settable handlers.
 
@@ -7,6 +8,7 @@ export interface Recorded {
   readonly method: string;
   readonly path: string;
   readonly cookie: string | undefined;
+  readonly syncUser: string | string[] | undefined;
   readonly body: unknown;
 }
 
@@ -34,12 +36,13 @@ export const pullChanges = (changes: unknown[] = []) => ({
 export function healthy(): Record<string, Handler> {
   return {
     'GET /': () => ({ raw: '<html></html>', headers: { 'content-type': 'text/html' } }),
-    'GET /api/health': () => ({ body: { status: 'ok', database: 'ok' } }),
+    'GET /api/health': () => ({ body: { status: 'ok', database: 'ok', migrations: 'current' } }),
     'POST /api/auth/sign-in': () => ({ body: { status: 'email_sent' } }),
     'GET /api/auth/me': () => ({
       body: {
         user: { id: '0192f0a0-0000-7000-8000-000000000002', email: 'ada@example.com', name: null },
         workspace: { id: WORKSPACE_ID, name: 'Acme', slug: 'acme', role: 'owner' },
+        workspaces: [{ id: WORKSPACE_ID, name: 'Acme', slug: 'acme', role: 'owner', logoId: null }],
         canCreateWorkspace: false,
       },
     }),
@@ -76,6 +79,7 @@ export class FakeServer {
       method: request.method ?? 'GET',
       path: request.url ?? '/',
       cookie: request.headers.cookie,
+      syncUser: request.headers[SYNC_USER_HEADER],
       body: text ? JSON.parse(text) : undefined,
     };
     this.requests.push(recorded);

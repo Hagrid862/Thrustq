@@ -309,6 +309,19 @@ describe('searchIssues in descriptions and comments (#131)', () => {
     expect(hits(BEN, 'web-2', store).map((hit) => hit.key)).toEqual(['WEB-2', 'WEB-1']);
   });
 
+  it('finds Polish words in a comment with or without the Polish letters, newest comment first', () => {
+    const store = textStore({
+      comment: [
+        comment(id('e74'), OTHER, 'Zażółć gęślą jaźń w Łodzi', '2026-12-01T00:00:00.000Z'),
+        comment(id('e75'), OTHER, 'ZAZOLC w LODZI', '2026-12-02T00:00:00.000Z'),
+      ],
+    });
+    for (const typed of ['zażółć łodzi', 'zazolc lodzi', 'ŻÓŁĆ']) {
+      expect(hits(BEN, typed, store)[0]?.match?.snippet).toBe('ZAZOLC w LODZI');
+    }
+    expect(hits(BEN, 'gesla', store)[0]?.match?.snippet).toBe('Zażółć gęślą jaźń w Łodzi');
+  });
+
   it('takes the newest comment that has the words', () => {
     const store = textStore({
       comment: [

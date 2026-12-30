@@ -1,4 +1,5 @@
-import { and, asc, eq, inArray, isNull } from 'drizzle-orm';
+import { and, asc, eq, isNull } from 'drizzle-orm';
+import { isAnyUuid } from '../../database/database.js';
 import { assignmentMarker, issue, project } from '../../database/schema.js';
 import { changes } from '../change-writer.js';
 import type { MutationHandler } from '../mutation.js';
@@ -70,7 +71,7 @@ export const assignmentMarkAllSeen: MutationHandler<'assignment.mark_all_seen'> 
   if (unseen.length === 0) return {};
 
   const ids = unseen.map((row) => row.id);
-  await tx.update(assignmentMarker).set({ assignmentSeenAt: new Date() }).where(inArray(assignmentMarker.id, ids));
+  await tx.update(assignmentMarker).set({ assignmentSeenAt: new Date() }).where(isAnyUuid(assignmentMarker.id, ids));
   await changes.upsert(tx, 'assignment_marker', ids);
   return {};
 };

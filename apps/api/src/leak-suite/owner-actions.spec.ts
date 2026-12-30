@@ -1,11 +1,13 @@
 import type { INestApplication } from '@nestjs/common';
 import { apiErrorSchema } from '@thrustq/shared';
-import { eq } from 'drizzle-orm';
+import { and, eq, gt } from 'drizzle-orm';
 import type request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   assignmentMarker,
+  change,
   notification,
+  pageNotification,
   webhook,
   webhookDelivery,
   workspace,
@@ -82,6 +84,22 @@ describe.runIf(hasTestDatabase)('leak suite: owner actions', () => {
     }
 
     const cases: readonly EndpointCase[] = [
+      // The owner's list of files (#776).
+      {
+        route: 'GET /api/workspaces/{workspaceId}/attachments',
+        send: (who, w) => who.get(`/api/workspaces/${w.workspaceId}/attachments`),
+        ok: 200,
+        sees: CURRENT,
+        namesRow: true,
+      },
+      // Emptying the trash early (#776). Nothing of the world is in the trash, so the owner removes nothing.
+      {
+        route: 'POST /api/workspaces/{workspaceId}/trash/purge',
+        send: (who, w) => who.post(`/api/workspaces/${w.workspaceId}/trash/purge`, {}),
+        ok: 200,
+        sees: CURRENT,
+        namesRow: true,
+      },
       {
         route: 'POST /api/invitations',
         send: (who, w) =>
@@ -185,11 +203,110 @@ describe.runIf(hasTestDatabase)('leak suite: owner actions', () => {
         sees: CURRENT,
         namesRow: true,
       },
+      // The GitHub integration (#693). In this order: the owner connects, changes and disconnects it.
+      {
+        route: 'POST /api/integrations/github',
+        send: (who) => who.post('/api/integrations/github'),
+        ok: 201,
+        sees: CURRENT,
+        namesRow: false,
+      },
+      {
+        route: 'GET /api/integrations/github',
+        send: (who) => who.get('/api/integrations/github'),
+        ok: 200,
+        sees: CURRENT,
+        namesRow: false,
+      },
+      {
+        route: 'PATCH /api/integrations/github',
+        send: (who) => who.patch('/api/integrations/github', { linkCommits: false }),
+        ok: 200,
+        sees: CURRENT,
+        namesRow: false,
+      },
+      {
+        route: 'POST /api/integrations/github/rotate-secret',
+        send: (who) => who.post('/api/integrations/github/rotate-secret'),
+        ok: 200,
+        sees: CURRENT,
+        namesRow: false,
+      },
+      {
+        route: 'DELETE /api/integrations/github',
+        send: (who) => who.delete('/api/integrations/github'),
+        ok: 200,
+        sees: CURRENT,
+        namesRow: false,
+      },
+      // The Sentry integration (#707): the owner connects it to a project, reads and disconnects it.
+      {
+        route: 'PUT /api/integrations/sentry',
+        send: (who, w) =>
+          who.put('/api/integrations/sentry', { projectId: w.ids.projectS, clientSecret: 'zq-sentry-client-secret' }),
+        ok: 200,
+        sees: CURRENT,
+        namesRow: true,
+      },
+      {
+        route: 'GET /api/integrations/sentry',
+        send: (who) => who.get('/api/integrations/sentry'),
+        ok: 200,
+        sees: CURRENT,
+        namesRow: false,
+      },
+      {
+        route: 'DELETE /api/integrations/sentry',
+        send: (who) => who.delete('/api/integrations/sentry'),
+        ok: 200,
+        sees: CURRENT,
+        namesRow: false,
+      },
+      {
+        route: 'PUT /api/git/settings',
+        send: (who) => who.put('/api/git/settings', { branchFormat: 'zq-leak/{key}' }),
+        ok: 200,
+        sees: CURRENT,
+        namesRow: false,
+      },
+      {
+        route: 'GET /api/teams/{teamId}/git-automation',
+        send: (who, w) => who.get(`/api/teams/${w.ids.teamT}/git-automation`),
+        ok: 200,
+        sees: CURRENT,
+        namesRow: true,
+      },
+      {
+        route: 'PUT /api/teams/{teamId}/git-automation',
+        send: (who, w) =>
+          who.put(`/api/teams/${w.ids.teamT}/git-automation`, {
+            draft: 'none',
+            open: 'in_progress',
+            review: 'in_review',
+            merged: 'done',
+            branchRules: [],
+          }),
+        ok: 200,
+        sees: CURRENT,
+        namesRow: true,
+      },
       {
         route: 'GET /api/teams/{teamId}/members/{userId}/removal-impact',
         send: (who, w) => who.get(`/api/teams/${w.ids.teamT}/members/${w.people.teamMember}/removal-impact`),
         ok: 200,
         // The team is looked up first: someone who can't see it gets 404, someone who can gets 403.
+        sees: ['owner', 'teamMember', 'projectMember'],
+        namesRow: true,
+      },
+      // A team's new status (#776): the settings' own check, `team_status.create`.
+      {
+        route: 'POST /api/workspaces/{workspaceId}/teams/{teamId}/statuses',
+        send: (who, w) =>
+          who.post(`/api/workspaces/${w.workspaceId}/teams/${w.ids.teamT}/statuses`, {
+            name: 'zq-leak-status',
+            category: 'todo',
+          }),
+        ok: 201,
         sees: ['owner', 'teamMember', 'projectMember'],
         namesRow: true,
       },
@@ -397,6 +514,20 @@ describe.runIf(hasTestDatabase)('leak suite: owner actions', () => {
     // Anything that names the private project's issue, comment or saved view is `not_found` to someone who can't see
     // it: the same answer as for an id that does not exist, so a write confirms nothing. (The pull's `inconsistent` and
     // purge paths are in `pull-paths.spec.ts`.)
+    const template = (w: World) => ({
+      name: 'zq-planted template',
+      title: '',
+      description: '',
+      status: null,
+      priority: null,
+      assignee_id: null,
+      label_ids: [],
+      project_id: w.ids.projectS,
+      due_in_days: null,
+      estimate: null,
+      sub_issues: [],
+      repeat: null,
+    });
     const writes: readonly { name: string; args: (w: World, viewer: Viewer) => Record<string, unknown> }[] = [
       { name: 'issue.create', args: (w) => ({ id: uuid7(), project_id: w.ids.projectS, title: 'zq-planted issue' }) },
       { name: 'issue.set_title', args: (w) => ({ issue_id: w.ids.issueS, title: 'zq-planted title' }) },
@@ -409,8 +540,103 @@ describe.runIf(hasTestDatabase)('leak suite: owner actions', () => {
       { name: 'issue.set_assignee', args: (w, viewer) => ({ issue_id: w.ids.issueS, assignee_id: w.people[viewer] }) },
       { name: 'issue.set_due_date', args: (w) => ({ issue_id: w.ids.issueS, due_date: '2030-01-01' }) },
       { name: 'issue.set_parent', args: (w) => ({ issue_id: w.ids.issueS, parent_id: null }) },
+      { name: 'issue.set_estimate', args: (w) => ({ issue_id: w.ids.issueS, estimate: 3 }) },
       { name: 'issue.set_cycle', args: (w) => ({ issue_id: w.ids.issueS, cycle_id: w.ids.cycleT }) },
+      { name: 'issue.set_milestone', args: (w) => ({ issue_id: w.ids.issueS, milestone_id: w.ids.milestoneS }) },
+      { name: 'issue.snooze', args: (w) => ({ issue_id: w.ids.issueS, until: '2099-01-01T09:00:00.000Z' }) },
+      { name: 'issue.mark_duplicate', args: (w) => ({ issue_id: w.ids.issueS, duplicate_of_id: w.ids.issueP }) },
+      { name: 'issue.mark_duplicate', args: (w) => ({ issue_id: w.ids.issueP, duplicate_of_id: w.ids.issueS }) },
+      { name: 'project.set_overview', args: (w) => ({ project_id: w.ids.projectS, description: 'zq-planted' }) },
+      {
+        name: 'milestone.create',
+        args: (w) => ({ id: uuid7(), project_id: w.ids.projectS, name: 'zq-planted milestone' }),
+      },
+      { name: 'milestone.update', args: (w) => ({ milestone_id: w.ids.milestoneS, name: 'zq-planted milestone' }) },
+      { name: 'milestone.delete', args: (w) => ({ milestone_id: w.ids.milestoneS }) },
+      {
+        name: 'project_update.create',
+        args: (w) => ({ id: uuid7(), project_id: w.ids.projectS, health: 'off_track', body: 'zq-planted update' }),
+      },
+      { name: 'project_update.edit', args: (w) => ({ project_update_id: w.ids.updateS, body: 'zq-planted edit' }) },
+      { name: 'project_update.delete', args: (w) => ({ project_update_id: w.ids.updateS }) },
+      { name: 'document.create', args: (w) => ({ id: uuid7(), project_id: w.ids.projectS, title: 'zq-planted' }) },
+      {
+        name: 'document.create',
+        args: (w) => ({ id: uuid7(), parent_id: w.ids.documentS, project_id: w.ids.projectS, title: 'zq-planted' }),
+      },
+      {
+        name: 'document.set_title',
+        args: (w) => ({
+          document_id: w.ids.documentS,
+          title: 'zq-planted',
+          base_title: 'Document zq-document-in-secret',
+        }),
+      },
+      {
+        name: 'document.set_content',
+        args: (w) => ({ document_id: w.ids.documentS, content: 'zq-planted', base_version: 0 }),
+      },
+      {
+        name: 'document.move',
+        args: (w) => ({ document_id: w.ids.documentS, team_id: null, project_id: null, parent_id: null }),
+      },
+      { name: 'document.delete', args: (w) => ({ document_id: w.ids.documentS }) },
+      { name: 'document.restore', args: (w) => ({ document_id: w.ids.documentS }) },
+      { name: 'document.subscribe', args: (w) => ({ document_id: w.ids.documentS }) },
+      { name: 'document.unsubscribe', args: (w) => ({ document_id: w.ids.documentS }) },
+      {
+        name: 'document_comment.create',
+        args: (w) => ({ id: uuid7(), document_id: w.ids.documentS, body: 'zq-planted' }),
+      },
+      {
+        name: 'document_comment.edit',
+        args: (w) => ({ document_comment_id: w.ids.documentCommentS, body: 'zq-planted' }),
+      },
+      { name: 'document_comment.delete', args: (w) => ({ document_comment_id: w.ids.documentCommentS }) },
+      {
+        name: 'document_comment.set_resolved',
+        args: (w) => ({ document_comment_id: w.ids.documentCommentS, resolved: true }),
+      },
+      {
+        name: 'document_comment.react',
+        args: (w) => ({ document_comment_id: w.ids.documentCommentS, emoji: '👍', reacted: true }),
+      },
+      {
+        name: 'initiative.add_project',
+        args: (w) => ({ initiative_id: w.ids.initiativeId, project_id: w.ids.projectS }),
+      },
+      {
+        name: 'initiative.remove_project',
+        args: (w) => ({ initiative_id: w.ids.initiativeId, project_id: w.ids.projectS }),
+      },
+      {
+        name: 'project_update_comment.create',
+        args: (w) => ({ id: uuid7(), project_update_id: w.ids.updateS, body: 'zq-planted comment' }),
+      },
+      {
+        name: 'project_update_comment.edit',
+        args: (w) => ({ comment_id: w.ids.updateCommentS, body: 'zq-planted edit' }),
+      },
+      { name: 'project_update_comment.delete', args: (w) => ({ comment_id: w.ids.updateCommentS }) },
+      {
+        name: 'project_update_reaction.add',
+        args: (w) => ({ id: uuid7(), project_update_id: w.ids.updateS, emoji: '👍' }),
+      },
+      {
+        name: 'project_update_reaction.remove',
+        args: (w) => ({ project_update_id: w.ids.updateS, comment_id: w.ids.updateCommentS, emoji: '👍' }),
+      },
+      {
+        name: 'issue_template.create',
+        args: (w) => ({ ...template(w), id: uuid7(), team_id: w.ids.teamT }),
+      },
+      { name: 'issue_template.update', args: (w) => ({ ...template(w), template_id: w.ids.templateS }) },
+      { name: 'issue_template.delete', args: (w) => ({ template_id: w.ids.templateS }) },
       { name: 'issue.move', args: (w) => ({ issue_id: w.ids.issueS, project_id: w.ids.projectP }) },
+      { name: 'issue.delete', args: (w) => ({ issue_id: w.ids.issueS }) },
+      { name: 'issue.restore', args: (w) => ({ issue_id: w.ids.issueS }) },
+      { name: 'issue.archive', args: (w) => ({ issue_id: w.ids.issueS }) },
+      { name: 'issue.unarchive', args: (w) => ({ issue_id: w.ids.issueS }) },
       ...(built('assignment.mark_seen')
         ? [{ name: 'assignment.mark_seen', args: (w: World) => ({ issue_id: w.ids.issueS }) }]
         : []),
@@ -419,8 +645,26 @@ describe.runIf(hasTestDatabase)('leak suite: owner actions', () => {
       { name: 'comment.create', args: (w) => ({ id: uuid7(), issue_id: w.ids.issueS, body: 'zq-planted comment' }) },
       { name: 'comment.edit', args: (w) => ({ comment_id: w.ids.commentS, body: 'zq-planted edit' }) },
       { name: 'comment.delete', args: (w) => ({ comment_id: w.ids.commentS }) },
+      { name: 'comment.set_resolved', args: (w) => ({ comment_id: w.ids.commentS, resolved: true }) },
+      {
+        name: 'reaction.add',
+        args: (w) => ({ id: uuid7(), issue_id: w.ids.issueS, comment_id: w.ids.commentS, emoji: '👍' }),
+      },
+      { name: 'reaction.remove', args: (w) => ({ issue_id: w.ids.issueS, emoji: '👍' }) },
       { name: 'issue.subscribe', args: (w) => ({ issue_id: w.ids.issueS }) },
       { name: 'issue.unsubscribe', args: (w) => ({ issue_id: w.ids.issueS }) },
+      {
+        name: 'issue.set_reminder',
+        args: (w) => ({ issue_id: w.ids.issueS, remind_at: '2099-01-01T09:00:00.000Z' }),
+      },
+      { name: 'issue.set_reminder', args: (w) => ({ issue_id: w.ids.issueS, remind_at: null }) },
+      {
+        name: 'notification.snooze',
+        args: (w) => ({
+          notification_id: notificationNamed(w, 'projectMember', 'secret'),
+          until: '2099-01-01T09:00:00.000Z',
+        }),
+      },
       // Someone else's notification (the project member's, about the private issue): not_found, as for one that is not there.
       {
         name: 'notification.mark_read',
@@ -527,6 +771,26 @@ describe.runIf(hasTestDatabase)('leak suite: owner actions', () => {
       expect(await lastSeq()).toEqual(before);
     });
 
+    it('notification.delete and delete_all: leave another person’s notifications alone', async () => {
+      const before = await lastSeq();
+      const theirs = notificationNamed(world, 'projectMember', 'secret');
+      for (const viewer of ['owner', 'nonMember', 'otherTeamMember'] as const) {
+        const results = await push(app, world.people[viewer], world.workspaceId, [
+          // A no-op, as for one that is not there: the answer says nothing about the id.
+          { name: 'notification.delete', args: { notification_id: theirs } },
+          { name: 'notification.delete_all', args: { read_only: false, before: '2099-01-01T00:00:00.000Z' } },
+        ]);
+        expect(results.map((result) => result.status)).toEqual(['applied', 'applied']);
+      }
+      // The outsider's own, about the initiative, is all that goes (#810).
+      const written = await database.db
+        .select({ entity: change.entity, op: change.op, userId: change.userId })
+        .from(change)
+        .where(and(eq(change.workspaceId, world.workspaceId), gt(change.seq, before ?? 0)));
+      expect(written).toEqual([{ entity: 'page_notification', op: 'delete', userId: world.people.nonMember }]);
+      expect(await database.db.select().from(notification).where(eq(notification.id, theirs))).toHaveLength(1);
+    });
+
     it('notification.mark_read and mark_all_read: a notification about an issue the person can’t see is not_found, and is left alone (P8)', async () => {
       const hidden = notificationNamed(world, 'teamMember', 'hidden-secret');
       const before = await lastSeq();
@@ -536,8 +800,19 @@ describe.runIf(hasTestDatabase)('leak suite: owner actions', () => {
       ]);
       expect(read, JSON.stringify(read)).toMatchObject({ status: 'rejected', code: 'not_found' });
       expect(all, JSON.stringify(all)).toMatchObject({ status: 'applied' });
-      // Their own notification about the open issue was marked; the hidden one was not, and no change names it.
-      expect(await lastSeq()).toEqual((before ?? 0) + 1);
+      // Their own notifications about the open issue and the open project's document were marked; the hidden ones were
+      // not, and no change names them.
+      expect(await lastSeq()).toEqual((before ?? 0) + 2);
+      const pages = await database.db
+        .select()
+        .from(pageNotification)
+        .where(eq(pageNotification.userId, world.people.teamMember));
+      expect(pages.map((row) => [row.data, row.readAt === null])).toEqual(
+        expect.arrayContaining([
+          [{ note: 'zq-page-notification-teamMember-in-secret' }, true],
+          [{ note: 'zq-page-notification-teamMember-in-open' }, false],
+        ]),
+      );
       const rows = await database.db
         .select()
         .from(notification)
@@ -574,6 +849,7 @@ describe.runIf(hasTestDatabase)('leak suite: owner actions', () => {
         for (const [name, args] of [
           ['saved_view.update', { saved_view_id: view?.id, name: 'zq-planted rename' }],
           ['saved_view.delete', { saved_view_id: view?.id }],
+          ['saved_view.set_display', { saved_view_id: view?.id, display: null }],
         ] as const) {
           const [result] = await push(app, world.people[viewer], world.workspaceId, [{ name, args }]);
           expect(result, `${label(viewer)} ${name}`).toMatchObject({ status: 'rejected', code: 'not_found' });
@@ -584,7 +860,7 @@ describe.runIf(hasTestDatabase)('leak suite: owner actions', () => {
     });
   });
 
-  it('saved_view.update, .delete and .set_sharing on a view shared with T: forbidden to those who receive it, not_found to the rest, nothing written', async () => {
+  it('saved_view.update, .delete, .set_sharing and .set_display on a view shared with T: forbidden to those who receive it, not_found to the rest, nothing written', async () => {
     // Shared with T, so the people of T and the owners name it (P5); only its creator changes it (#444).
     const [view] = world.rows.filter(
       (row) => row.entity === 'saved_view' && row.name === 'saved view of T shared with T',
@@ -594,6 +870,7 @@ describe.runIf(hasTestDatabase)('leak suite: owner actions', () => {
       ['saved_view.update', { saved_view_id: view?.id, name: 'zq-planted rename' }],
       ['saved_view.delete', { saved_view_id: view?.id }],
       ['saved_view.set_sharing', { saved_view_id: view?.id, team_id: null }],
+      ['saved_view.set_display', { saved_view_id: view?.id, display: null }],
     ] as const;
     for (const viewer of ['owner', 'projectMember', 'nonMember', 'otherTeamMember'] as const) {
       for (const [name, args] of calls) {

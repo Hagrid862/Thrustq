@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, render, screen, within } from '@testing-library/react';
 import type { IssueStatus, SyncRow } from '@thrustq/shared';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { id, rows, WEB } from '../lib/local-db/testing';
 import { StoreProvider } from '../lib/store/hooks';
 import { issueRows } from '../lib/store/issue-fixture';
@@ -10,10 +10,15 @@ import { Store } from '../lib/store/store';
 import { SyncIdentityProvider } from '../lib/sync/provider';
 import { setViewportWidth } from '../lib/testing/viewport';
 import { BLOCKED_TEXT } from './blocked-mark';
+import { loadIssueBoard } from './lazy-issue-board';
 import { ProjectBoard } from './project-board';
 import { ProjectIssueList } from './project-issue-list';
 
 vi.mock('./create-issue-provider', () => ({ useCreateIssue: () => ({ open: vi.fn() }) }));
+vi.mock('next/navigation', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('next/navigation')>()),
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
+}));
 
 const issueId = (n: number) => id(`1${n.toString(16).padStart(5, '0')}`);
 const issue = (n: number, status: IssueStatus): SyncRow<'issue'> => ({
@@ -69,6 +74,9 @@ const blockedTitles = () =>
     .queryAllByRole('img', { name: BLOCKED_TEXT })
     .map((icon) => icon.closest('[data-issue-id]')?.querySelector('a')?.textContent);
 
+// The board is loaded on demand; these tests are about the board once it is there (lazy-issue-board.test.tsx).
+beforeAll(() => loadIssueBoard());
+
 describe('the blocked icon (P15)', () => {
   beforeEach(() => setViewportWidth(1440));
   afterEach(cleanup);
@@ -88,6 +96,13 @@ describe('the blocked icon (P15)', () => {
       expect(blockedTitles().sort()).toEqual(['Task 3', 'Task 6']);
     },
   );
+
+  it('says so in the name of a board card, which hides what is inside it', () => {
+    withIdentity(storeWith('in_progress'), 'board');
+    const card = (n: number) => screen.getByRole('listitem', { name: new RegExp(`^WEB-${n}: `) });
+    expect(card(1).getAttribute('aria-label')).toContain(', blocked');
+    expect(card(2).getAttribute('aria-label')).not.toContain('blocked');
+  });
 
   it('updates live: closing the blocker removes the icon, reopening it brings it back', () => {
     const store = storeWith('in_progress');

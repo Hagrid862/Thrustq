@@ -1,6 +1,6 @@
 'use client';
 
-import type { SavedViewLayout } from '@thrustq/shared';
+import type { DisplayOptions, SavedViewLayout } from '@thrustq/shared';
 import { useState } from 'react';
 import type { IssueFilters } from '../lib/filters/model';
 import type { SavedViewTarget } from '../lib/saved-views/model';
@@ -19,14 +19,16 @@ type Props = {
   filters: IssueFilters;
   /** The layout on screen. */
   layout: SavedViewLayout;
+  /** The display options on screen (#694). */
+  display?: DisplayOptions;
 };
 
 /**
  * "Save view" in the filter bar (F19 step 1): a small text button that opens a popover with one field, the name. The
- * view stores the page's scope, the filters and the layout on screen. Saving opens the new view, which is in the
+ * view stores the page's scope, the filters, the layout and the display options on screen. Saving opens the new view, which is in the
  * sidebar from then on. It works offline.
  */
-export function SaveViewButton({ workspace, target, filters, layout }: Props) {
+export function SaveViewButton({ workspace, target, filters, layout, display }: Props) {
   const [open, setOpen] = useState(false);
   const save = useCreateView(workspace);
   const { canEdit } = useSavedViewActions();
@@ -48,7 +50,7 @@ export function SaveViewButton({ workspace, target, filters, layout }: Props) {
         disabled={!canEdit}
         onCancel={() => setOpen(false)}
         onSubmit={async (name) => {
-          if (await save({ name, target, filters, layout })) setOpen(false);
+          if (await save({ name, target, filters, layout, display })) setOpen(false);
         }}
       />
     </Popover>

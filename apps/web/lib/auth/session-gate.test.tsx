@@ -3,6 +3,8 @@ import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createApiClient } from '../api/client';
 import { ApiRequestError } from '../api/error';
+import { clearToasts, getToasts } from '../toast';
+import { discardedText, noteDiscarded, takeDiscarded } from './forget-others';
 import { checkSession, SessionGate } from './session-gate';
 import { announceSignOut } from './sign-out-state';
 
@@ -48,6 +50,32 @@ describe('SessionGate', () => {
     );
     await vi.waitFor(() => expect(check).toHaveBeenCalledOnce());
     expect(navigate).not.toHaveBeenCalled();
+  });
+
+  it('tells a person in a workspace, once, of changes that were deleted unsent', async () => {
+    noteDiscarded(2);
+    const check = async () => ({ workspace: { slug: 'acme' } });
+    render(
+      <SessionGate check={check} keepShell={vi.fn()}>
+        Issues
+      </SessionGate>,
+    );
+    await vi.waitFor(() => expect(getToasts().map((entry) => entry.text)).toEqual([discardedText(2)]));
+    expect(takeDiscarded()).toBe(0);
+    clearToasts();
+  });
+
+  it('leaves that to the start page for someone in no workspace', async () => {
+    noteDiscarded(1);
+    const navigate = vi.fn();
+    render(
+      <SessionGate check={async () => ({ workspace: null })} navigate={navigate}>
+        Issues
+      </SessionGate>,
+    );
+    await vi.waitFor(() => expect(navigate).toHaveBeenCalledOnce());
+    expect(getToasts()).toEqual([]);
+    expect(takeDiscarded()).toBe(1);
   });
 
   it('keeps the app for an offline reload only once the session is confirmed (#457)', async () => {

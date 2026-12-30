@@ -23,6 +23,7 @@ import { transaction } from '../database/database.js';
 import { apiToken, rateLimitCounter } from '../database/schema.js';
 import { hasTestDatabase, setupTestDatabase } from '../test/database.js';
 import { createUser } from '../test/factories.js';
+import { setCounts } from '../test/rate-limit.js';
 import { API_TOKEN_CREATE_LIMIT, ApiTokenService, createApiTokenSecret, hashApiToken } from './api-token.service.js';
 import { SessionService } from './session.service.js';
 import { SessionCookie } from './session-cookie.js';
@@ -183,7 +184,7 @@ describe.runIf(hasTestDatabase)('API tokens on the API', () => {
       }
       expect(apiTokenListSchema.parse(list.body).tokens).toEqual([token]);
       expect(Object.keys(list.body.tokens[0]).sort()).toEqual(
-        ['createdAt', 'expiresAt', 'id', 'lastUsedAt', 'name', 'scope'].sort(),
+        ['createdAt', 'expiresAt', 'id', 'lastUsedAt', 'name', 'scope', 'workspace'].sort(),
       );
     });
 
@@ -288,17 +289,13 @@ describe.runIf(hasTestDatabase)('API tokens on the API', () => {
     });
 
     it('makes at most 20 tokens an hour, with Retry-After', async () => {
-      const { userId, browser } = await person();
-      // Revoked tokens don't count against the active limit, so only the hourly limit is in play.
-      for (let i = 0; i < API_TOKEN_CREATE_LIMIT.limit; i++) {
-        const made = await http().post('/api/tokens').set(browser).send({ name: 'x', scope: 'read', expiresInDays: 1 });
-        expect(made.status).toBe(201);
-        await database.db.update(apiToken).set({ revokedAt: sql`now()` }).where(eq(apiToken.userId, userId));
-      }
-      const response = await http()
-        .post('/api/tokens')
-        .set(browser)
-        .send({ name: 'x', scope: 'read', expiresInDays: 1 });
+      const { browser } = await person();
+      const create = () => http().post('/api/tokens').set(browser).send({ name: 'x', scope: 'read', expiresInDays: 1 });
+      expect((await create()).status).toBe(201);
+      await setCounts(database.db, API_TOKEN_CREATE_LIMIT, API_TOKEN_CREATE_LIMIT.limit - 1);
+      expect((await create()).status).toBe(201);
+      await setCounts(database.db, API_TOKEN_CREATE_LIMIT, API_TOKEN_CREATE_LIMIT.limit);
+      const response = await create();
       expect(response.status).toBe(429);
       expect(Number(response.headers['retry-after'])).toBeGreaterThan(0);
     });
@@ -359,7 +356,7 @@ describe.runIf(hasTestDatabase)('API tokens on the API', () => {
           });
         }
       }
-      const rows = await database.db.select().from(apiToken).where(eq(apiToken.userId, userId));
+      const rows = await database.db.select().from(apiToken).where(eq(apiToken.userId, userId)).orderBy(apiToken.name);
       expect(rows.map((row) => [row.name, row.revokedAt, row.lastUsedAt])).toEqual([
         ['read token', null, null],
         ['read_write token', null, null],
@@ -518,11 +515,12 @@ describe.runIf(hasTestDatabase)('API tokens on the API', () => {
     it('counts failed lookups per address: the 31st is 429 with Retry-After, and a valid token still gets 200', async () => {
       const { make } = await person();
       const { secret } = await make('read');
-      for (let i = 0; i < API_TOKEN_FAILURE_IP_LIMIT.limit; i++) {
-        const response = await http().get('/api/auth/me').set(bearer(createApiTokenSecret()));
-        expect(response.status, `failure ${i + 1}`).toBe(401);
-      }
-      const limited = await http().get('/api/auth/me').set(bearer(createApiTokenSecret()));
+      const guess = () => http().get('/api/auth/me').set(bearer(createApiTokenSecret()));
+      expect((await guess()).status).toBe(401);
+      await setCounts(database.db, API_TOKEN_FAILURE_IP_LIMIT, API_TOKEN_FAILURE_IP_LIMIT.limit - 1);
+      expect((await guess()).status).toBe(401);
+      await setCounts(database.db, API_TOKEN_FAILURE_IP_LIMIT, API_TOKEN_FAILURE_IP_LIMIT.limit);
+      const limited = await guess();
       expect(limited.status).toBe(429);
       expect(apiErrorSchema.parse(limited.body).code).toBe('rate_limited');
       expect(Number(limited.headers['retry-after'])).toBeGreaterThan(0);
@@ -531,10 +529,12 @@ describe.runIf(hasTestDatabase)('API tokens on the API', () => {
 
     it('counts failed lookups of one and the same value, whatever the address: the 11th is 429', async () => {
       const guess = createApiTokenSecret();
-      for (let i = 0; i < API_TOKEN_FAILURE_TOKEN_LIMIT.limit; i++) {
-        expect((await http().get('/api/auth/me').set(bearer(guess))).status).toBe(401);
-      }
-      const limited = await http().get('/api/auth/me').set(bearer(guess));
+      const attempt = () => http().get('/api/auth/me').set(bearer(guess));
+      expect((await attempt()).status).toBe(401);
+      await setCounts(database.db, API_TOKEN_FAILURE_TOKEN_LIMIT, API_TOKEN_FAILURE_TOKEN_LIMIT.limit - 1);
+      expect((await attempt()).status).toBe(401);
+      await setCounts(database.db, API_TOKEN_FAILURE_TOKEN_LIMIT, API_TOKEN_FAILURE_TOKEN_LIMIT.limit);
+      const limited = await attempt();
       expect(limited.status).toBe(429);
       expect(Number(limited.headers['retry-after'])).toBeGreaterThan(0);
       // A different value from the same address is still a plain 401.
@@ -608,10 +608,10 @@ describe.runIf(hasTestDatabase)('API tokens on the API', () => {
       responses.push(await http().get('/api/tokens/self').set(bearer(secret)));
       responses.push(await http().get('/api/tokens').set(bearer(secret)));
       responses.push(await http().delete(`/api/tokens/${token.id}`).set(browser));
-      // Failed use of the now revoked canary, until the limit on the presented value answers 429.
-      for (let i = 0; i <= API_TOKEN_FAILURE_TOKEN_LIMIT.limit; i++) {
-        responses.push(await http().get('/api/auth/me').set(bearer(secret)));
-      }
+      // Failed use of the now revoked canary, then again with the limit on the presented value already reached.
+      responses.push(await http().get('/api/auth/me').set(bearer(secret)));
+      await setCounts(database.db, API_TOKEN_FAILURE_TOKEN_LIMIT, API_TOKEN_FAILURE_TOKEN_LIMIT.limit);
+      responses.push(await http().get('/api/auth/me').set(bearer(secret)));
       expect(responses.at(-1)?.status).toBe(429);
 
       const hash = row?.tokenHash as Buffer;

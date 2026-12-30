@@ -58,7 +58,7 @@ export function renameMessage(outcome: RenameOutcome): string | undefined {
       if (outcome.reason === 'too-long') return `Use ${NAME_MAX_LENGTH} characters or fewer.`;
       return "This name can't be used. Enter a different one.";
     case 'not-owner':
-      return 'Only owners can rename the workspace.';
+      return 'Only owners and admins can rename the workspace.';
     case 'failed':
       return "Couldn't rename the workspace. Try again.";
     default:

@@ -7,6 +7,7 @@ import {
 } from '@thrustq/shared';
 import { describe, expect, it } from 'vitest';
 import { type ActivityNames, activityText, dueDateLabel } from './activity-text';
+import { estimateName } from './estimate';
 
 const ANA = '01939000-0000-7000-8000-0000000000a1';
 const BEN = '01939000-0000-7000-8000-0000000000a2';
@@ -14,12 +15,16 @@ const BUG = '01939000-0000-7000-8000-0000000000e1';
 const PARENT = '01939000-0000-7000-8000-0000000000d3';
 const CYCLE_2 = '01939000-0000-7000-8000-0000000000e2';
 const CYCLE_3 = '01939000-0000-7000-8000-0000000000e3';
+const MILESTONE_1 = '01939000-0000-7000-8000-0000000000f1';
+const MILESTONE_2 = '01939000-0000-7000-8000-0000000000f2';
 
 const names: ActivityNames = {
   person: (id) => ({ [ANA]: 'Ana', [BEN]: 'Ben' })[id] ?? null,
   label: (id) => (id === BUG ? 'Bug' : null),
   issueKey: (id) => (id === PARENT ? 'WEB-3' : null),
   cycle: (id) => ({ [CYCLE_2]: 'Cycle 2', [CYCLE_3]: 'Launch' })[id] ?? null,
+  milestone: (id) => ({ [MILESTONE_1]: 'Alpha', [MILESTONE_2]: 'Beta' })[id] ?? null,
+  estimate: (value) => estimateName('tshirt', value),
 };
 
 const text = (kind: ActivityEventKind, data: Record<string, unknown> = {}, actor = ANA) =>
@@ -61,6 +66,34 @@ describe('activityText', () => {
     expect(text('cycle_changed', { from: null, to: gone })).toBe('added the issue to a cycle');
     expect(text('cycle_changed', { from: gone, to: null })).toBe('removed the issue from its cycle');
     expect(text('cycle_changed', { from: gone, to: CYCLE_2 })).toBe('changed the cycle');
+  });
+
+  it('reads the estimate changes as the team reads estimates', () => {
+    expect(text('estimate_changed', { from: null, to: 3 })).toBe('set the estimate to M');
+    expect(text('estimate_changed', { from: 3, to: 8 })).toBe('changed the estimate from M to XL');
+    expect(text('estimate_changed', { from: 8, to: null })).toBe('removed the estimate');
+    expect(text('estimate_changed', {})).toBe('changed the estimate');
+  });
+
+  it('reads the milestone changes: added, moved, removed, and cleared by a move or a deletion', () => {
+    expect(text('milestone_changed', { from: null, to: MILESTONE_1 })).toBe('added the issue to milestone Alpha');
+    expect(text('milestone_changed', { from: MILESTONE_1, to: MILESTONE_2 })).toBe(
+      'moved the issue from milestone Alpha to Beta',
+    );
+    expect(text('milestone_changed', { from: MILESTONE_2, to: null })).toBe('removed the issue from milestone Beta');
+    expect(text('milestone_changed', { from: null, to: null, reason: 'moved' })).toBe(
+      'removed the issue from its milestone (moved to another project)',
+    );
+    expect(text('milestone_changed', { from: MILESTONE_1, to: null, reason: 'deleted' })).toBe(
+      'removed the issue from its milestone (milestone deleted)',
+    );
+  });
+
+  it('says "a milestone" for one the copy does not hold', () => {
+    const gone = '01939000-0000-7000-8000-0000000000f9';
+    expect(text('milestone_changed', { from: null, to: gone })).toBe('added the issue to a milestone');
+    expect(text('milestone_changed', { from: gone, to: null })).toBe('removed the issue from its milestone');
+    expect(text('milestone_changed', { from: gone, to: MILESTONE_2 })).toBe('changed the milestone');
   });
 
   it('reads the rollover of a cycle by the cycle it moved to, and "the next cycle" for one the copy does not hold', () => {
@@ -177,6 +210,8 @@ describe('the Activity wording and the mutation registry', () => {
     due_date_changed: { from: '2026-12-01', to: '2026-12-02' },
     parent_changed: { from: null, to: PARENT },
     cycle_changed: { from: null, to: CYCLE_2 },
+    milestone_changed: { from: null, to: MILESTONE_1 },
+    estimate_changed: { from: 1, to: 5 },
     cycle_rollover: { from: CYCLE_2, to: CYCLE_3 },
     moved: {},
     relation_added: { type: 'blocks' },
@@ -184,6 +219,12 @@ describe('the Activity wording and the mutation registry', () => {
     comment_created: {},
     comment_edited: {},
     comment_deleted: {},
+    archived: {},
+    unarchived: {},
+    deleted: {},
+    restored: {},
+    comment_resolved: {},
+    comment_unresolved: {},
   };
 
   it('has a readable sentence for every mutation type of the registry', () => {

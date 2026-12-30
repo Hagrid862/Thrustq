@@ -1,32 +1,38 @@
 'use client';
 
-import { IconCalendar, IconRefresh, IconUser } from '@tabler/icons-react';
+import { IconCalendar, IconFlag, IconRefresh, IconTriangle, IconUser } from '@tabler/icons-react';
 import { cycleLabel, dateSchema, type SyncRow } from '@thrustq/shared';
 import Link from 'next/link';
-import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { Fragment, type ReactNode, useEffect, useRef, useState } from 'react';
 import { madeRecentChange } from '../lib/announce';
 import { cx } from '../lib/cx';
 import { cycleRange } from '../lib/cycle/cycles';
 import { assigneeChangeText } from '../lib/issue/change-announcement';
-import { useIssueMutation } from '../lib/issue/use-issue-mutation';
+import { estimateName } from '../lib/issue/estimate';
+import { useIssueEditing } from '../lib/issue/use-archived';
+import { useEstimateScale } from '../lib/issue/use-estimate-scale';
 import { routes } from '../lib/routes';
-import { ariaKeyShortcuts, type ShortcutId } from '../lib/shortcuts/definitions';
-import { useShortcut } from '../lib/shortcuts/hooks';
-import { personLabel, useIssueLabels, useProjectViewers, useRow, useUser } from '../lib/store';
+import type { ShortcutId } from '../lib/shortcuts/definitions';
+import { useAriaKeyShortcuts, useShortcut } from '../lib/shortcuts/hooks';
+import { useIssueStatus } from '../lib/status/use-statuses';
+import { personLabel, useIssueLabels, useMilestonesOf, useProjectViewers, useRow, useUser } from '../lib/store';
 import { useSyncIdentity } from '../lib/sync/provider';
 import { AssigneePicker } from './assignee-picker';
 import { Avatar } from './avatar';
 import { CyclePicker, useCycleChoices } from './cycle-picker';
+import { EstimatePicker } from './estimate-picker';
 import { Icon } from './icon';
 import type { IssuePickerProps } from './issue-picker';
+import { IssueStatusIcon } from './issue-status-icon';
 import { LabelChip } from './label-chip';
 import { LabelsPicker } from './labels-picker';
+import { MilestonePicker } from './milestone-picker';
 import { PriorityIcon, priorityNames } from './priority-icon';
 import { PriorityPicker } from './priority-picker';
-import { StatusIcon, statusNames } from './status-icon';
+import { SlaBadge } from './sla-badge';
 import { StatusPicker } from './status-picker';
 
-type PickerName = 'status' | 'priority' | 'assignee' | 'labels' | 'cycle';
+type PickerName = 'status' | 'priority' | 'assignee' | 'labels' | 'estimate' | 'cycle' | 'milestone';
 
 type Props = {
   issue: SyncRow<'issue'>;
@@ -45,8 +51,9 @@ type Props = {
  * (layout.md). A change to any value is announced politely, by you or by a pull (accessibility.md).
  */
 export function IssueProperties({ issue, workspace, className }: Props) {
+  const status = useIssueStatus(issue);
   const [open, setOpen] = useState<PickerName | null>(null);
-  const { canEdit, mutate } = useIssueMutation();
+  const { canEdit, mutate } = useIssueEditing(issue.id);
   const myId = useSyncIdentity()?.userId;
   const viewers = useProjectViewers(issue.project_id);
 
@@ -55,6 +62,8 @@ export function IssueProperties({ issue, workspace, className }: Props) {
   useShortcut('issue.set-priority', toggle('priority'), { enabled: canEdit });
   useShortcut('issue.assign', toggle('assignee'), { enabled: canEdit });
   useShortcut('issue.add-labels', toggle('labels'), { enabled: canEdit });
+  const estimates = useEstimateScale(issue.project_id) !== 'none';
+  useShortcut('issue.set-estimate', toggle('estimate'), { enabled: canEdit && estimates });
   // `I` assigns to you without a picker. It declines the key when it would do nothing, like the picker's own row.
   const canAssignMe = canEdit && !!myId && issue.assignee_id !== myId && viewers.some((user) => user.id === myId);
   useShortcut(
@@ -87,9 +96,9 @@ export function IssueProperties({ issue, workspace, className }: Props) {
             issueId={issue.id}
             {...picker('status')}
             trigger={
-              <ValueButton name="Status" text={statusNames[issue.status]} shortcut="issue.set-status">
-                <StatusIcon status={issue.status} />
-                {statusNames[issue.status]}
+              <ValueButton name="Status" text={status.name} shortcut="issue.set-status">
+                <IssueStatusIcon issue={issue} />
+                {status.name}
               </ValueButton>
             }
           />
@@ -122,9 +131,18 @@ export function IssueProperties({ issue, workspace, className }: Props) {
         <Row name="Labels">
           <LabelsPicker issueId={issue.id} {...picker('labels')} trigger={<LabelsButton issueId={issue.id} />} />
         </Row>
+        <EstimateRow issue={issue} {...picker('estimate')} />
         <ProjectRow projectId={issue.project_id} workspace={workspace} />
         <CycleRow issue={issue} {...picker('cycle')} />
+        <MilestoneRow issue={issue} {...picker('milestone')} />
         <DueDate issueId={issue.id} value={issue.due_date} />
+        {issue.sla_breaches_at && (
+          <Row name="SLA">
+            <span className="flex h-menu-item items-center px-8 max-md:h-44">
+              <SlaBadge times={issue} />
+            </span>
+          </Row>
+        )}
       </dl>
       <ChangeAnnouncer issue={issue} />
     </section>
@@ -161,12 +179,13 @@ type ValueButtonProps = {
  * carries the property too, because the visible text is only the value.
  */
 function ValueButton({ name, text, muted, shortcut, children, ...rest }: ValueButtonProps) {
+  const keyShortcuts = useAriaKeyShortcuts(shortcut);
   return (
     <button
       type="button"
       aria-label={`${name}: ${text}`}
       aria-haspopup="dialog"
-      aria-keyshortcuts={shortcut ? ariaKeyShortcuts(shortcut) : undefined}
+      aria-keyshortcuts={keyShortcuts}
       className={cx(valueClass, muted ? 'text-text-tertiary' : 'text-text-primary')}
       {...rest}
     >
@@ -195,10 +214,11 @@ function LabelsButton({ issueId, ...rest }: { issueId: string }) {
         'No labels'
       ) : (
         <span className="flex flex-wrap gap-4 py-4">
+          {/* The space keeps the names apart in the text: "Bug UI", not "BugUI", which the button's name has (WCAG 2.5.3). */}
           {labels.map((label) => (
-            <LabelChip key={label.id} color={label.color}>
-              {label.name}
-            </LabelChip>
+            <Fragment key={label.id}>
+              <LabelChip color={label.color}>{label.name}</LabelChip>{' '}
+            </Fragment>
           ))}
         </span>
       )}
@@ -224,6 +244,57 @@ function CycleRow({ issue, ...picker }: { issue: SyncRow<'issue'> } & Pick<Issue
         trigger={
           <ValueButton name="Cycle" text={cycle ? `${text}, ${cycleRange(cycle, today)}` : text} muted={!cycle}>
             <Icon as={IconRefresh} className="shrink-0 text-text-secondary" />
+            <span className="truncate">{text}</span>
+          </ValueButton>
+        }
+      />
+    </Row>
+  );
+}
+
+/** The estimate (#702): a picker button, there while the team uses estimates. An issue without one says so. */
+function EstimateRow({
+  issue,
+  ...picker
+}: { issue: SyncRow<'issue'> } & Pick<IssuePickerProps, 'open' | 'onOpenChange'>) {
+  const scale = useEstimateScale(issue.project_id);
+  if (scale === 'none') return null;
+  const text = issue.estimate === null ? 'No estimate' : estimateName(scale, issue.estimate);
+  return (
+    <Row name="Estimate">
+      <EstimatePicker
+        issueId={issue.id}
+        {...picker}
+        trigger={
+          <ValueButton name="Estimate" text={text} muted={issue.estimate === null} shortcut="issue.set-estimate">
+            <Icon as={IconTriangle} className="shrink-0 text-text-secondary" />
+            <span className="truncate">{text}</span>
+          </ValueButton>
+        }
+      />
+    </Row>
+  );
+}
+
+/**
+ * The issue's milestone (#696): a picker button, there while its project has milestones. An issue in none says so.
+ */
+function MilestoneRow({
+  issue,
+  ...picker
+}: { issue: SyncRow<'issue'> } & Pick<IssuePickerProps, 'open' | 'onOpenChange'>) {
+  const milestones = useMilestonesOf(issue.project_id);
+  const milestone = milestones.find((entry) => entry.id === issue.milestone_id);
+  if (milestones.length === 0) return null;
+  const text = milestone?.name ?? 'No milestone';
+  return (
+    <Row name="Milestone">
+      <MilestonePicker
+        issueId={issue.id}
+        {...picker}
+        trigger={
+          <ValueButton name="Milestone" text={text} muted={!milestone}>
+            <Icon as={IconFlag} className="shrink-0 text-text-secondary" />
             <span className="truncate">{text}</span>
           </ValueButton>
         }
@@ -268,9 +339,26 @@ function ProjectRow({ projectId, workspace }: { projectId: string; workspace: st
  * year has four digits (the date schema decides; a fifth digit is not sent either).
  */
 function DueDate({ issueId, value }: { issueId: string; value: string | null }) {
-  const { canEdit, mutate } = useIssueMutation();
+  const { canEdit, mutate } = useIssueEditing(issueId);
   const [draft, setDraft] = useState(value ?? '');
   const [editing, setEditing] = useState(false);
+  const input = useRef<HTMLInputElement>(null);
+  // Where the focus came from: `Esc` gives it back, as closing a picker does, so the issue's keys work again.
+  const cameFrom = useRef<EventTarget | null>(null);
+  const dueKeys = useAriaKeyShortcuts('issue.set-due-date');
+  // `⇧D` goes to the field and opens the browser's calendar (#775).
+  useShortcut(
+    'issue.set-due-date',
+    () => {
+      input.current?.focus();
+      try {
+        input.current?.showPicker();
+      } catch {
+        // Not every browser opens it from a key: the field has the focus, to type in.
+      }
+    },
+    { enabled: canEdit },
+  );
 
   // Not typing: follow the stored date (a pull, a rollback).
   useEffect(() => {
@@ -289,12 +377,24 @@ function DueDate({ issueId, value }: { issueId: string; value: string | null }) 
       <span className="flex items-center gap-8 px-8">
         <Icon as={IconCalendar} className="shrink-0 text-text-secondary" />
         <input
+          ref={input}
           type="date"
           aria-label="Due date"
+          aria-keyshortcuts={dueKeys}
           value={draft}
           disabled={!canEdit}
-          onFocus={() => setEditing(true)}
+          onFocus={(event) => {
+            cameFrom.current = event.relatedTarget;
+            setEditing(true);
+          }}
           onBlur={() => setEditing(false)}
+          onKeyDown={(event) => {
+            if (event.key !== 'Escape') return;
+            event.preventDefault();
+            event.stopPropagation();
+            event.currentTarget.blur();
+            if (cameFrom.current instanceof HTMLElement) cameFrom.current.focus();
+          }}
           onChange={(event) => change(event.currentTarget.value)}
           className={cx(
             'h-menu-item min-w-0 flex-1 rounded-6 bg-transparent max-md:h-44 text-body -outline-offset-2 hover:bg-surface-hover disabled:text-text-disabled',
@@ -313,24 +413,31 @@ function DueDate({ issueId, value }: { issueId: string; value: string | null }) 
  */
 function ChangeAnnouncer({ issue }: { issue: SyncRow<'issue'> }) {
   const assignee = useUser(issue.assignee_id);
+  const status = useIssueStatus(issue);
   const labels = useIssueLabels(issue.id);
   const cycle = useRow('cycle', issue.cycle_id);
+  const milestone = useRow('milestone', issue.milestone_id);
+  const scale = useEstimateScale(issue.project_id);
   const values: Record<string, string> = {
-    Status: statusNames[issue.status],
+    Status: status.name,
     Priority: priorityNames[issue.priority],
     Assignee: assignee ? personLabel(assignee) : 'Unassigned',
     Labels: labels.length === 0 ? 'No labels' : labels.map((label) => label.name).join(', '),
     'Due date': issue.due_date ?? 'No due date',
+    Estimate: issue.estimate === null ? 'No estimate' : estimateName(scale, issue.estimate),
     Cycle: cycle ? cycleLabel(cycle) : 'No cycle',
+    Milestone: milestone?.name ?? 'No milestone',
   };
-  const key = JSON.stringify(values);
-  const previous = useRef(values);
+  // The estimate is compared as stored: an owner changing the scale rewords it without changing the issue.
+  const compared: Record<string, string> = { ...values, Estimate: String(issue.estimate) };
+  const key = JSON.stringify(compared);
+  const previous = useRef(compared);
   const [message, setMessage] = useState('');
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `key` stands for `values`, which is a new object each render.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `key` stands for `compared`, which is a new object each render.
   useEffect(() => {
-    const changed = Object.keys(values).filter((name) => values[name] !== previous.current[name]);
-    previous.current = values;
+    const changed = Object.keys(compared).filter((name) => compared[name] !== previous.current[name]);
+    previous.current = compared;
     // Your own change is said by `announce` ('Status set to Done'): not again, in other words.
     if (changed.length > 0 && !madeRecentChange(issue.id))
       setMessage(changed.map((name) => `${name} changed to ${values[name]}`).join('. '));

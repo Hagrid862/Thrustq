@@ -21,25 +21,82 @@ describe('the mutation registry', () => {
 
   it('has the named mutations of the data model, with the online ones marked', () => {
     const online = mutationRegistry.definitions.filter((definition) => definition.online).map((d) => d.name);
-    expect(mutationRegistry.names).toHaveLength(46);
+    expect(mutationRegistry.names).toHaveLength(138);
     expect(online).toEqual([
+      'document.move',
+      'document.restore',
+      'document.subscribe',
+      'document.unsubscribe',
+      'document_template.create',
+      'document_template.update',
+      'document_template.delete',
       'issue.move',
+      'issue.restore',
       'label.create',
+      'label.update',
+      'label.delete',
+      'label.merge',
+      'user.set_name',
       'workspace.rename',
+      'workspace.leave',
+      'workspace.delete',
+      'workspace.restore',
       'workspace_member.set_role',
       'workspace_member.remove',
       'team.create',
+      'team.set_access',
+      'team.set_parent',
+      'team.join',
+      'team.leave',
       'team.rename',
       'team_member.add',
       'team_member.remove',
       'team.set_cycle_settings',
+      'team_status.create',
+      'team_status.update',
+      'team_status.delete',
+      'team_status.reorder',
+      'team.set_estimate_scale',
+      'team.set_triage',
+      'team.set_sla_rules',
+      'team.set_lifecycle_settings',
       'cycle.rename',
+      'team.set_cycle_options',
+      'cycle.set_description',
+      'cycle.set_dates',
+      'cycle.end',
       'project.create',
       'project.rename',
       'project.set_access',
       'project.archive',
       'project_member.add',
       'project_member.remove',
+      'project.set_overview',
+      'project.unarchive',
+      'milestone.create',
+      'milestone.update',
+      'milestone.delete',
+      'project_update.create',
+      'project_update.edit',
+      'project_update.delete',
+      'project_update_comment.create',
+      'project_update_comment.edit',
+      'project_update_comment.delete',
+      'project_update_reaction.add',
+      'project_update_reaction.remove',
+      'initiative.create',
+      'initiative.update',
+      'initiative.delete',
+      'initiative.subscribe',
+      'initiative.unsubscribe',
+      'initiative.add_project',
+      'initiative.remove_project',
+      'initiative_update.create',
+      'initiative_update.edit',
+      'initiative_update.delete',
+      'issue_template.create',
+      'issue_template.update',
+      'issue_template.delete',
     ]);
   });
 
@@ -130,6 +187,17 @@ describe('mutation arguments', () => {
     );
   });
 
+  it('name a favorite by kind and target, and never the person (#699)', () => {
+    const target = { kind: 'issue', target_id: id('d1') };
+    expect(valid('favorite.add', target)).toBe(true);
+    expect(valid('favorite.remove', target)).toBe(true);
+    expect(valid('favorite.move', { ...target, before_target_id: null })).toBe(true);
+    expect(valid('favorite.move', { ...target, before_target_id: id('d2') })).toBe(true);
+    expect(valid('favorite.move', target)).toBe(false);
+    expect(valid('favorite.add', { ...target, kind: 'team' })).toBe(false);
+    expect(valid('favorite.add', { ...target, user_id: id('a1') })).toBe(false);
+  });
+
   it('tie saved view scopes to project_id and team_id', () => {
     const base = { id: id('f9'), name: 'Mine', filters: { status: ['todo'] }, layout: 'board' };
     expect(valid('saved_view.create', { ...base, scope: 'project', project_id: id('c1') })).toBe(true);
@@ -170,7 +238,7 @@ describe('mutation arguments', () => {
       valid('saved_view.create', { ...base, filters: v2([{ field: 'status', op: 'is_any_of', values: [] }]) }),
     ).toBe(false);
     expect(valid('saved_view.create', { ...base, filters: v2([some], 'some') })).toBe(false);
-    expect(valid('saved_view.create', { ...base, filters: { version: 3, match: 'all', conditions: [] } })).toBe(false);
+    expect(valid('saved_view.create', { ...base, filters: { version: 4, match: 'all', conditions: [] } })).toBe(false);
     const many = Array.from({ length: 21 }, () => some);
     expect(valid('saved_view.create', { ...base, filters: v2(many) })).toBe(false);
   });

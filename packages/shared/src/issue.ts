@@ -14,6 +14,9 @@ export const labelColorSchema = z.enum(['red', 'blue', 'purple', 'orange', 'gree
 
 export type LabelColor = z.infer<typeof labelColorSchema>;
 
+/** The longest label description, in code points after trimming. Empty is none. */
+export const LABEL_DESCRIPTION_MAX_LENGTH = 255;
+
 /** What an Activity entry records. The shape of its `data` follows from it (data model, `activity_event`). */
 export const activityEventKindSchema = z.enum([
   'issue_created',
@@ -32,8 +35,16 @@ export const activityEventKindSchema = z.enum([
   'comment_created',
   'comment_edited',
   'comment_deleted',
+  'comment_resolved',
+  'comment_unresolved',
   'relation_added',
   'relation_removed',
+  'milestone_changed',
+  'estimate_changed',
+  'archived',
+  'unarchived',
+  'deleted',
+  'restored',
 ]);
 
 export type ActivityEventKind = z.infer<typeof activityEventKindSchema>;

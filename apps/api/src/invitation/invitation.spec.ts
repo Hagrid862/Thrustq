@@ -34,6 +34,7 @@ import {
   createWorkspaceMember,
 } from '../test/factories.js';
 import { lastInvitationEmail, sentEmails } from '../test/mail.js';
+import { carryCounts, setCounts } from '../test/rate-limit.js';
 import { INVITATION_LIMIT, InvitationService } from './invitation.service.js';
 import { InvitationEmailWorker } from './invitation-email.worker.js';
 import { hashInvitationToken } from './invitation-token.js';
@@ -97,6 +98,23 @@ describe.runIf(hasTestDatabase)('invitations', { timeout: 30_000 }, () => {
     );
     return Number(rows[0]?.count);
   };
+  /**
+   * Drops the invitation emails that earlier tests left in the queue and waits for the one being sent, so that from here
+   * on only the test itself sends: a count of the emails holds only then.
+   */
+  const quietQueue = async () => {
+    const name = sendInvitationEmailJob.name;
+    await database.db.execute(sql`delete from pgboss.job where name = ${name} and state in ('created', 'retry')`);
+    await vi.waitFor(
+      async () => {
+        const { rows } = await database.db.execute<{ count: string }>(
+          sql`select count(*) from pgboss.job where name = ${name} and state = 'active'`,
+        );
+        expect(Number(rows[0]?.count)).toBe(0);
+      },
+      { timeout: 20_000, interval: 100 },
+    );
+  };
   /** Waits for the worker, which polls the queue. */
   const emailTo = (to: string, count = 1) =>
     vi.waitFor(
@@ -137,7 +155,7 @@ describe.runIf(hasTestDatabase)('invitations', { timeout: 30_000 }, () => {
       await http.delete(`/api/invitations/${pending.id}`).expect(401);
 
       // Another workspace's owner can't see or revoke it either: not found, as if it didn't exist.
-      await as(stranger).revoke(pending.id).expect(403);
+      await as(stranger).revoke(pending.id).expect(404);
       const otherOwner = (await createWorkspaceMember(database.db, { role: 'owner' })).userId;
       await as(otherOwner).revoke(pending.id).expect(404);
       expect((await as(otherOwner).list().expect(200)).body.invitations).toEqual([]);
@@ -162,7 +180,7 @@ describe.runIf(hasTestDatabase)('invitations', { timeout: 30_000 }, () => {
         .invite({ emails: [`  ${email.toUpperCase()} `] })
         .expect(201);
       const { results } = createEmailInvitationsResultSchema.parse(response.body);
-      expect(results).toMatchObject([{ email, status: 'invited', inOtherWorkspace: false }]);
+      expect(results).toMatchObject([{ email, status: 'invited' }]);
       const id = results[0]?.invitation?.id ?? '';
 
       const stored = await row(id);
@@ -233,15 +251,15 @@ describe.runIf(hasTestDatabase)('invitations', { timeout: 30_000 }, () => {
         })
         .expect(201);
       const { results } = createEmailInvitationsResultSchema.parse(body);
-      expect(results.map(({ email, status, inOtherWorkspace }) => ({ email, status, inOtherWorkspace }))).toEqual([
-        { email: 'not an address', status: 'invalid_email', inOtherWorkspace: false },
+      expect(results.map(({ email, status }) => ({ email, status }))).toEqual([
+        { email: 'not an address', status: 'invalid_email' },
         // Owners are in every team.
-        { email: ownerEmail, status: 'already_in_scope', inOtherWorkspace: false },
+        { email: ownerEmail, status: 'already_in_scope' },
         // In the workspace, not in the team: added directly with a mutation, no invitation.
-        { email: memberEmail, status: 'in_workspace', inOtherWorkspace: false },
-        // The invitation is still sent: the owner only gets the hint (D19).
-        { email: elsewhere, status: 'invited', inOtherWorkspace: true },
-        { email: fresh, status: 'invited', inOtherWorkspace: false },
+        { email: memberEmail, status: 'in_workspace' },
+        // Someone of another workspace is invited like anyone else, and the answer says nothing about it (#716).
+        { email: elsewhere, status: 'invited' },
+        { email: fresh, status: 'invited' },
       ]);
       expect(results.filter((r) => r.invitation === null).map((r) => r.status)).toEqual([
         'invalid_email',
@@ -322,7 +340,8 @@ describe.runIf(hasTestDatabase)('invitations', { timeout: 30_000 }, () => {
     it.each([
       ['no addresses', { emails: [] }],
       ['too many addresses', { emails: Array.from({ length: 51 }, (_, i) => `a${i}@example.test`) }],
-      ['an unknown field', { emails: ['a@example.test'], role: 'owner' }],
+      ['an unknown field', { emails: ['a@example.test'], colour: 'red' }],
+      ['a role that does not exist', { emails: ['a@example.test'], role: 'superuser' }],
       ['a malformed team id', { emails: ['a@example.test'], teamId: 'nope' }],
     ])('refuses %s with the validation error', async (_, body) => {
       const { owner } = await setup();
@@ -333,13 +352,15 @@ describe.runIf(hasTestDatabase)('invitations', { timeout: 30_000 }, () => {
     it('is limited per workspace, counted per address, and a member can not use the limit up', async () => {
       const { owner, member, workspaceId } = await setup();
       const limiter = app.get(RateLimiter);
-      for (let hit = 0; hit < INVITATION_LIMIT.limit - 1; hit++) await limiter.hit(INVITATION_LIMIT, workspaceId);
+      await limiter.hit(INVITATION_LIMIT, workspaceId);
+      await setCounts(database.db, INVITATION_LIMIT, INVITATION_LIMIT.limit - 1);
       await as(member)
         .invite({ emails: [address()] })
         .expect(403);
       await as(owner)
         .invite({ emails: [address()] })
         .expect(201);
+      await carryCounts(database.db, INVITATION_LIMIT);
       const limited = await as(owner)
         .invite({ emails: [address()] })
         .expect(429);
@@ -450,6 +471,57 @@ describe.runIf(hasTestDatabase)('invitations', { timeout: 30_000 }, () => {
     });
   });
 
+  describe('the role (#700)', () => {
+    it('invites a member unless the owner says owner, and a resend keeps the role until told otherwise', async () => {
+      const { owner } = await setup();
+      const email = address();
+      const invite = async (role?: string) =>
+        (
+          await as(owner)
+            .invite({ emails: [email], ...(role ? { role } : {}) })
+            .expect(201)
+        ).body.results[0];
+      const first = await invite();
+      expect(first.invitation.role).toBe('member');
+      expect((await invite('owner')).invitation).toMatchObject({ id: first.invitation.id, role: 'owner' });
+      expect((await invite()).invitation.role).toBe('owner');
+      expect((await invite('member')).invitation.role).toBe('member');
+      expect((await row(first.invitation.id))?.role).toBe('member');
+      await as(owner)
+        .invite({ emails: [address()], role: 'superuser' })
+        .expect(400);
+    });
+
+    it('keeps the role of an expired invitation that is sent again', async () => {
+      const { owner, workspaceId } = await setup();
+      const email = address();
+      await createInvitation(database.db, {
+        workspaceId,
+        email,
+        role: 'owner',
+        invitedById: owner,
+        expiresAt: sql`now() - interval '1 minute'` as never,
+      });
+      const again = (
+        await as(owner)
+          .invite({ emails: [email] })
+          .expect(201)
+      ).body.results[0];
+      expect(again).toMatchObject({ status: 'invited', invitation: { role: 'owner' } });
+      await emailTo(email);
+    });
+
+    it('lets no member invite an owner, and no link carry a role', async () => {
+      const { owner, member, workspaceId } = await setup();
+      await as(member)
+        .invite({ emails: [address()], role: 'owner' })
+        .expect(403);
+      await as(owner).link({ role: 'owner' }).expect(400);
+      expect(await database.db.select().from(invitation).where(eq(invitation.workspaceId, workspaceId))).toEqual([]);
+      expect((await as(owner).link().expect(201)).body.invitation.role).toBe('member');
+    });
+  });
+
   describe('invitation links', () => {
     it('makes a single-use link: the token shown once, only its hash stored, 7 days', async () => {
       const { owner, workspaceId, team } = await setup();
@@ -524,7 +596,6 @@ describe.runIf(hasTestDatabase)('invitations', { timeout: 30_000 }, () => {
     it('revokes at once, twice is fine, and the worker then sends nothing', async () => {
       const { owner } = await setup();
       const email = address();
-      // Inside a lock on the job, so it can't run before the revoke: take the row, revoke, then run the worker.
       const created = (
         await as(owner)
           .invite({ emails: [email] })
@@ -536,6 +607,8 @@ describe.runIf(hasTestDatabase)('invitations', { timeout: 30_000 }, () => {
       const again = await as(owner).revoke(created.id).expect(200);
       expect(again.body.id).toBe(created.id);
 
+      // The queued job may have run before the revoke; from here on only the run below could send.
+      await quietQueue();
       const before = sentEmails(app).length;
       expect(await app.get(InvitationEmailWorker).send(created.id)).toBe(false);
       expect(sentEmails(app).length).toBe(before);
@@ -639,7 +712,9 @@ describe.runIf(hasTestDatabase)('invitations', { timeout: 30_000 }, () => {
       async function pendingInvitation(overrides: Parameters<typeof createInvitation>[1] = {}) {
         const { owner, workspaceId } = await setup();
         // Created straight in the table: no job is queued, so the test runs the worker itself.
-        return createInvitation(database.db, { workspaceId, invitedById: owner, ...overrides });
+        const created = await createInvitation(database.db, { workspaceId, invitedById: owner, ...overrides });
+        await quietQueue();
+        return created;
       }
 
       it('makes the token, stores its hash and sends the email once, however often the job runs', async () => {
@@ -682,6 +757,7 @@ describe.runIf(hasTestDatabase)('invitations', { timeout: 30_000 }, () => {
       });
 
       it('sends nothing for an invitation that does not exist', async () => {
+        await quietQueue();
         const before = sentEmails(app).length;
         expect(await worker().send('0193f300-0000-7000-8000-0000000000aa')).toBe(false);
         expect(sentEmails(app).length).toBe(before);

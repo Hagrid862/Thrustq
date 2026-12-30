@@ -11,7 +11,7 @@ import {
 import pg from 'pg';
 import type { z } from 'zod';
 import { CONFIG, type Config } from '../config/config.js';
-import { type Transaction, trackConnections } from '../database/database.js';
+import { type Transaction, tolerateLostConnections, trackConnections } from '../database/database.js';
 import type { JobDefinition, JobHandler, JobSchedule } from './job.js';
 import { JobRunner } from './job-runner.js';
 
@@ -51,8 +51,8 @@ export class Jobs implements OnApplicationBootstrap, OnModuleDestroy, OnApplicat
       return;
     }
     const pool = new pg.Pool({ connectionString: url, max: JOBS_POOL_SIZE, connectionTimeoutMillis: 5000 });
-    // An idle connection that drops must not crash the process; pg-boss reports failed statements itself.
-    pool.on('error', () => {});
+    // pg-boss reports failed statements itself.
+    tolerateLostConnections(pool);
     this.pool = trackConnections(pool);
     this.runner = new JobRunner(pool, {
       logger: new Logger('Jobs'),

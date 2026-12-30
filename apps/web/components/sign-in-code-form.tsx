@@ -13,6 +13,10 @@ type Props = {
   onSignedIn: (to: string) => void;
   /** The address may not sign in (any more): the screen shows the invite-only state. */
   onInviteOnly: () => void;
+  /** Focus the field when shown. */
+  autoFocus?: boolean;
+  /** The id of the text that says where the code went, read with the field. */
+  describedBy?: string;
   /** For tests. */
   confirm?: typeof confirmWithCode;
 };
@@ -24,7 +28,14 @@ type Props = {
  * to the field and moves focus there; every other failure is announced under the button. While the request runs
  * (and while the next page loads after `signed-in`) the button says so and a second submit does nothing.
  */
-export function SignInCodeForm({ email, onSignedIn, onInviteOnly, confirm = confirmWithCode }: Props) {
+export function SignInCodeForm({
+  email,
+  onSignedIn,
+  onInviteOnly,
+  autoFocus = false,
+  describedBy,
+  confirm = confirmWithCode,
+}: Props) {
   const [fieldError, setFieldError] = useState<string>();
   const [formError, setFormError] = useState<string>();
   const [pending, setPending] = useState(false);
@@ -72,6 +83,8 @@ export function SignInCodeForm({ email, onSignedIn, onInviteOnly, confirm = conf
           // Room for a pasted code with spaces ("123 456"); the API drops them.
           maxLength={16}
           readOnly={pending}
+          autoFocus={autoFocus}
+          aria-describedby={describedBy}
           className="max-lg:h-44 [&_input]:tabular-nums"
         />
       </Field>

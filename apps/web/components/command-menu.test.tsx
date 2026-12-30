@@ -5,6 +5,9 @@ import userEvent from '@testing-library/user-event';
 import { type ReactNode, useMemo } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Command, CommandSource } from '../lib/command-menu/commands';
+import { STILL_LOADING_NOTICE } from '../lib/issue/create-issue';
+import type { SyncEngine } from '../lib/sync/engine';
+import { SyncEngineProvider } from '../lib/sync/provider';
 import { CommandMenuProvider, useRegisterCommands } from './command-menu-provider';
 
 const command = (id: string, title: string, extra: Partial<Command> = {}): Command => ({
@@ -183,6 +186,32 @@ describe('CommandMenu', () => {
     expect(menu()).toBeTruthy();
   });
 
+  it('says the workspace is loading, not "No results", while the first pull has not arrived', async () => {
+    const status = { state: 'syncing', pending: 0, stopped: null, hasCopy: false };
+    const engine = { subscribeStatus: () => () => {}, getStatus: () => status } as unknown as SyncEngine;
+    const user = userEvent.setup();
+    render(
+      <SyncEngineProvider value={engine}>
+        <CommandMenuProvider>
+          <Page source={source} />
+        </CommandMenuProvider>
+      </SyncEngineProvider>,
+    );
+    await open(user);
+    await user.keyboard('zzzz');
+    expect(within(menu()).getByRole('status').textContent).toBe(STILL_LOADING_NOTICE);
+  });
+
+  it('says how many results there are for what was typed, and nothing before that', async () => {
+    const { user } = setup(source);
+    await open(user);
+    const status = within(menu()).getByRole('status');
+    expect(status.textContent).toBe('');
+    await user.keyboard('o');
+    const count = options().length;
+    expect(status.textContent).toBe(`${count} ${count === 1 ? 'result' : 'results'}`);
+  });
+
   describe('nested steps', () => {
     const enterStep = async () => {
       const view = setup(source);
@@ -194,8 +223,9 @@ describe('CommandMenu', () => {
     it('replaces the list with the step, puts a chip in the input and renames the input', async () => {
       await enterStep();
       expect(options().map((option) => option.textContent)).toEqual(['TriageWeb', 'SecurityWeb']);
-      const chip = within(menu()).getByRole('button', { name: 'Back' });
+      const chip = within(menu()).getByRole('button', { name: /, back$/ });
       expect(chip.textContent).toBe('Move to project');
+      expect(chip.getAttribute('aria-label')).toBe('Move to project, back');
       expect(input().getAttribute('placeholder')).toBe('Find a project…');
       expect(input().getAttribute('aria-label')).toBe('Move to project, Find a project…');
       expect(screen.getByRole('listbox').getAttribute('aria-label')).toBe('Move to project');
@@ -227,23 +257,33 @@ describe('CommandMenu', () => {
     it('goes back one step with Esc, with Backspace on an empty query and with the chip, then Esc closes', async () => {
       const { user } = await enterStep();
       await user.keyboard('{Escape}');
-      expect(within(menu()).queryByRole('button', { name: 'Back' })).toBeNull();
+      expect(within(menu()).queryByRole('button', { name: /, back$/ })).toBeNull();
       expect(options()).toHaveLength(4);
 
       await user.keyboard('{ArrowDown}{ArrowDown}{Enter}x');
       // Backspace first deletes the text, and only an empty query goes back.
       await user.keyboard('{Backspace}');
-      expect(within(menu()).getByRole('button', { name: 'Back' })).toBeTruthy();
+      expect(within(menu()).getByRole('button', { name: /, back$/ })).toBeTruthy();
       await user.keyboard('{Backspace}');
-      expect(within(menu()).queryByRole('button', { name: 'Back' })).toBeNull();
+      expect(within(menu()).queryByRole('button', { name: /, back$/ })).toBeNull();
 
       await user.keyboard('{ArrowDown}{ArrowDown}{Enter}');
-      await user.click(within(menu()).getByRole('button', { name: 'Back' }));
+      await user.click(within(menu()).getByRole('button', { name: /, back$/ }));
       expect(options()).toHaveLength(4);
       expect(document.activeElement).toBe(input());
 
       await user.keyboard('{Escape}');
       await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    });
+
+    it('gives focus back to the input when Esc is pressed on the step chip', async () => {
+      const { user } = await enterStep();
+      within(menu())
+        .getByRole('button', { name: /, back$/ })
+        .focus();
+      await user.keyboard('{Escape}');
+      expect(within(menu()).queryByRole('button', { name: /, back$/ })).toBeNull();
+      expect(document.activeElement).toBe(input());
     });
 
     it('shows the chevron of a command that opens a step, and Close or Back in the footer', async () => {
@@ -256,6 +296,13 @@ describe('CommandMenu', () => {
           .parentElement?.querySelector('svg'),
       ).toBeTruthy();
     });
+  });
+
+  it('has a Close button for a phone, which has no Esc', async () => {
+    const { user } = setup(source);
+    await open(user);
+    await user.click(screen.getByRole('button', { name: 'Close' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   });
 
   it('closes on a click on the scrim', async () => {

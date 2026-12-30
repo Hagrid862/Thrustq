@@ -2,6 +2,7 @@ import 'reflect-metadata';
 import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import {
+  DEFAULT_DISPLAY_OPTIONS,
   type MutationEnvelope,
   type MutationResultEntry,
   pullResponseSchema,
@@ -20,6 +21,7 @@ import {
   projectMember,
   savedView,
   teamMember as teamMemberTable,
+  workspaceMember,
 } from '../../database/schema.js';
 import { hasTestDatabase, setupTestDatabase } from '../../test/database.js';
 import {
@@ -364,7 +366,7 @@ describe.runIf(hasTestDatabase)('saved view mutations', () => {
       const bad = [
         { version: 2, match: 'some', conditions: [] },
         { version: 2, match: 'all' },
-        { version: 3, match: 'all', conditions: [] },
+        { version: 4, match: 'all', conditions: [] },
         { version: 2, match: 'all', conditions: [{ field: 'status', op: 'is_any_of', values: ['blocked'] }] },
         { version: 2, match: 'all', conditions: [{ field: 'status', op: 'is_any_of', values: [] }] },
         { version: 2, match: 'all', conditions: [{ field: 'label', op: 'is_empty', values: [] }] },
@@ -459,7 +461,7 @@ describe.runIf(hasTestDatabase)('saved view mutations', () => {
   });
 
   describe('a view of a project the person lost', () => {
-    it('keeps working: it is still delivered, still editable, and never names more than the person can see', async () => {
+    it('keeps working: it is still delivered and editable, but can no longer be shared', async () => {
       const person = await createProjectMember(database.db, { projectId: privateProjectId() });
       const userId = person.userId;
       const id = await makeView(userId, {
@@ -490,6 +492,11 @@ describe.runIf(hasTestDatabase)('saved view mutations', () => {
       );
 
       expect(await update(userId, id, { name: 'Security, renamed' })).toMatchObject({ status: 'applied' });
+      // Still a member of the team, but not of the project: not theirs to share with it.
+      expect(code(await run(userId, 'saved_view.set_sharing', { saved_view_id: id, team_id: fixture.team.id }))).toBe(
+        'not_found',
+      );
+      expect(await rowOf(id)).toMatchObject({ name: 'Security, renamed', sharedWithTeamId: null });
       expect(await remove(userId, id)).toMatchObject({ status: 'applied' });
     });
 
@@ -725,6 +732,70 @@ describe.runIf(hasTestDatabase)('saved view mutations', () => {
     });
   });
 
+  describe('a shared view whose creator lost access to it', () => {
+    const share = (userId: string, savedViewId: string, teamId: string | null) =>
+      run(userId, 'saved_view.set_sharing', { saved_view_id: savedViewId, team_id: teamId });
+    const teamId = () => fixture.team.id;
+
+    /** A view somebody shared, the row that gives them the access they are about to lose, and the changes so far. */
+    const sharedBy = async (of: 'team' | 'project') => {
+      const person =
+        of === 'team'
+          ? await createTeamMember(database.db, { teamId: teamId() })
+          : await createProjectMember(database.db, { projectId: privateProjectId() });
+      const id = await makeView(person.userId, {
+        name: 'Left behind',
+        scope: of,
+        ...(of === 'team' ? { team_id: teamId() } : { project_id: privateProjectId() }),
+      });
+      expect((await share(person.userId, id, teamId())).status).toBe('applied');
+      const lose = () =>
+        of === 'team'
+          ? database.db.delete(teamMemberTable).where(eq(teamMemberTable.id, person.id))
+          : database.db.delete(projectMember).where(eq(projectMember.id, person.id));
+      return { id, creator: person.userId, lose, logged: (await changesOf(id)).length };
+    };
+
+    it.each(['team', 'project'] as const)('refuses its creator every change (%s view)', async (of) => {
+      const { id, creator, lose, logged } = await sharedBy(of);
+      await lose();
+
+      expect(code(await update(creator, id, { name: 'zq-changed from outside' }))).toBe('not_found');
+      expect(code(await share(creator, id, null))).toBe('not_found');
+      expect(code(await share(creator, id, teamId()))).toBe('not_found');
+      expect(code(await remove(creator, id))).toBe('not_found');
+      expect(await rowOf(id)).toMatchObject({ name: 'Left behind', sharedWithTeamId: teamId() });
+      expect(await changesOf(id)).toHaveLength(logged);
+    });
+
+    it.each(['team', 'project'] as const)('can be deleted by an owner of the workspace (%s view)', async (of) => {
+      const { id, lose } = await sharedBy(of);
+      const reader = projectMemberId();
+      // Not while the creator can still look after it.
+      expect(code(await remove(owner(), id))).toBe('forbidden');
+      await lose();
+      // Not by anybody else who receives it, and an owner may delete it, not change it.
+      expect(code(await remove(reader, id))).toBe('forbidden');
+      expect(code(await update(owner(), id, { name: 'zq-taken over' }))).toBe('forbidden');
+      expect(code(await share(owner(), id, null))).toBe('forbidden');
+      const held = await baseline(reader);
+
+      expect(await remove(owner(), id)).toMatchObject({ status: 'applied' });
+      expect(await rowOf(id)).toBeUndefined();
+      expect((await changesOf(id)).at(-1)).toMatchObject({ op: 'delete', teamId: teamId(), userId: null });
+      expect(viewChanges(await since(reader, held))).toEqual([expect.objectContaining({ id, op: 'delete' })]);
+    });
+
+    it('can be deleted by an owner when the creator left the workspace', async () => {
+      const { id, creator } = await sharedBy('team');
+      await database.db
+        .update(workspaceMember)
+        .set({ removedAt: new Date() })
+        .where(eq(workspaceMember.userId, creator));
+      expect(await remove(owner(), id)).toMatchObject({ status: 'applied' });
+    });
+  });
+
   describe('the table', () => {
     it('refuses rows the checks forbid, whatever wrote them', async () => {
       const valid = { userId: owner(), workspaceId: workspaceId() };
@@ -766,6 +837,53 @@ describe.runIf(hasTestDatabase)('saved view mutations', () => {
           sharedWithTeamId: fixture.team.id,
         }),
       ).resolves.toBeDefined();
+    });
+  });
+
+  describe('saved_view.set_display (#694)', () => {
+    const display = { ...DEFAULT_DISPLAY_OPTIONS, group_by: 'assignee', order_by: 'due_date', reverse: true };
+    const setDisplay = (userId: string, savedViewId: string, value: unknown) =>
+      run(userId, 'saved_view.set_display', { saved_view_id: savedViewId, display: value });
+
+    it('stores the options, delivers them to the owner, clears them with null and writes nothing for no change', async () => {
+      const id = await makeView(owner());
+      const from = await baseline(owner());
+      expect(await setDisplay(owner(), id, display)).toMatchObject({ status: 'applied', result: {} });
+      expect((await rowOf(id))?.display).toEqual(display);
+      const [delivered] = viewChanges(await since(owner(), from));
+      expect(delivered).toMatchObject({ id, op: 'upsert', row: { display } });
+
+      const logged = (await changesOf(id)).length;
+      expect(code(await setDisplay(owner(), id, display))).toBe('applied');
+      expect(await changesOf(id)).toHaveLength(logged);
+
+      expect(code(await setDisplay(owner(), id, null))).toBe('applied');
+      expect((await rowOf(id))?.display).toBeNull();
+    });
+
+    it('refuses options the schema does not know, and somebody else’s view', async () => {
+      const id = await makeView(owner());
+      for (const bad of [
+        { ...display, group_by: 'milestone' },
+        { ...display, version: 2 },
+        { ...display, extra: true },
+        { ...display, hidden_columns: ['nope'] },
+        { ...display, properties: { mood: true } },
+        {},
+      ]) {
+        expect(code(await setDisplay(owner(), id, bad)), JSON.stringify(bad)).toBe('validation_failed');
+      }
+      expect(code(await setDisplay(teamMember(), id, display))).toBe('not_found');
+      expect((await rowOf(id))?.display).toBeNull();
+    });
+
+    it('lets only the creator change a shared view', async () => {
+      const id = await makeView(teamMember(), { scope: 'team', team_id: fixture.team.id });
+      expect(
+        code(await run(teamMember(), 'saved_view.set_sharing', { saved_view_id: id, team_id: fixture.team.id })),
+      ).toBe('applied');
+      expect(code(await setDisplay(projectMemberId(), id, display))).toBe('forbidden');
+      expect((await rowOf(id))?.display).toBeNull();
     });
   });
 });

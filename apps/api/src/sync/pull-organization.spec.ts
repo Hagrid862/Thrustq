@@ -310,7 +310,7 @@ describe.runIf(hasTestDatabase)('POST /api/sync/pull: organization rows', () => 
     }
   });
 
-  it('the user directory holds the people of the workspace only, with id, email and name and nothing else', async () => {
+  it('the user directory holds the people of the workspace only, with id, email, name and picture and nothing else', async () => {
     const inW = await pull(sessionOf('nonMember'));
     const directory = upserts(inW.answer, 'user');
     for (const person of w) {
@@ -320,7 +320,12 @@ describe.runIf(hasTestDatabase)('POST /api/sync/pull: organization rows', () => 
       ).toBe(true);
     }
     for (const entry of directory) {
-      expect(Object.keys(entry.row).sort(), `directory entry ${entry.id}`).toEqual(['email', 'id', 'name']);
+      expect(Object.keys(entry.row).sort(), `directory entry ${entry.id}`).toEqual([
+        'avatar_id',
+        'email',
+        'id',
+        'name',
+      ]);
     }
     // Nobody of workspace X is in W's directory, `dual` (who is in both) aside, and no email or name of theirs either.
     for (const person of ['outsider', 'xOnly'] as Person[]) {

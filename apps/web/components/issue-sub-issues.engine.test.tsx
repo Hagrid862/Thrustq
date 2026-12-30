@@ -15,7 +15,7 @@ import { SyncEngine } from '../lib/sync/engine';
 import { processLock } from '../lib/sync/lock';
 import { SyncEngineProvider, SyncIdentityProvider } from '../lib/sync/provider';
 import { showRollbackNotices } from '../lib/sync/rollbacks';
-import { fakeServer } from '../lib/sync/testing';
+import { fakeServer, hurriedClock } from '../lib/sync/testing';
 import { clearToasts, getToasts } from '../lib/toast';
 import { CommandMenuProvider } from './command-menu-provider';
 import { IssueView } from './issue-view';
@@ -40,6 +40,7 @@ async function open() {
       throw new Error('No pull in these tests');
     },
     lock: processLock,
+    now: hurriedClock(),
     onRollback: showRollbackNotices,
     pushDelay: 0,
     environment: {
@@ -155,7 +156,9 @@ describe('Sub-issues on the sync engine', () => {
       release = resolve;
     });
     await user.click(screen.getByRole('button', { name: 'Add existing issue…' }));
-    await screen.findByRole('dialog', { name: 'Command menu' });
+    const menu = await screen.findByRole('dialog', { name: 'Command menu' });
+    // The search field takes the focus a frame after the menu appears.
+    await waitFor(() => expect(document.activeElement).toBe(within(menu).getByRole('combobox')));
     await user.keyboard('plan{Enter}');
     // In the block before the server has answered, with the parent set in the local copy.
     await waitFor(() => expect(titles()).toHaveLength(1));

@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import type { InvitationDetails } from '@thrustq/shared';
 import { describe, expect, it, vi } from 'vitest';
 import { createApiClient } from '../api/client';
@@ -39,10 +40,7 @@ describe('lookupInvitation', () => {
     expect(JSON.parse(String(init?.body))).toEqual({ token });
   });
 
-  it.each([
-    ['wrong_account', 'wrong-account'],
-    ['blocked', 'blocked'],
-  ])('reads %s with its details', async (status, kind) => {
+  it.each([['wrong_account', 'wrong-account']])('reads %s with its details', async (status, kind) => {
     const { api } = client(json({ status, invitation }));
     expect(await lookupInvitation(token, api)).toEqual({ kind, invitation });
   });
@@ -74,7 +72,6 @@ describe('acceptInvitation', () => {
 
   it.each([
     ['wrong_account', 'wrong-account'],
-    ['blocked', 'blocked'],
     ['expired', 'expired'],
     ['revoked', 'revoked'],
     ['used', 'used'],
@@ -94,8 +91,28 @@ describe('acceptInvitation', () => {
   });
 });
 
+describe('whoIsLooking and the copies on this device', () => {
+  const kept = () => Object.keys(localStorage).filter((key) => key.startsWith('thrustq:workspace:'));
+  const remember = () =>
+    localStorage.setItem('thrustq:workspace:acme', JSON.stringify({ userId: 'someone-else', workspaceId: id }));
+  const me = { user: { id, email: 'ana@example.com', name: null }, workspace: null, workspaces: [] };
+
+  it('forgets who was here when someone is signed in', async () => {
+    remember();
+    await whoIsLooking(client(json(me)).api);
+    expect(kept()).toEqual([]);
+  });
+
+  it('keeps them without an answer', async () => {
+    remember();
+    await whoIsLooking(client(new TypeError('offline')).api);
+    expect(kept()).toHaveLength(1);
+    localStorage.clear();
+  });
+});
+
 describe('whoIsLooking', () => {
-  const me = { user: { id, email: 'ana@example.com', name: null }, workspace: null };
+  const me = { user: { id, email: 'ana@example.com', name: null }, workspace: null, workspaces: [] };
 
   it('knows a signed-in person with and without a workspace', async () => {
     expect(await whoIsLooking(client(json(me)).api)).toEqual({

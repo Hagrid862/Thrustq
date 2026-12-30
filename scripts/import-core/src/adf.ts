@@ -28,10 +28,14 @@ interface AdfNode {
   readonly marks?: readonly Json[];
 }
 
-/** How deep the tree may nest before the rest is read as text; a real document nests a dozen levels at most. */
+/** How deep the tree may nest before the rest is written flat; a real document nests a dozen levels at most. */
 const MAX_DEPTH = 40;
-/** How far down the words of a node are collected once it nests too deep to keep its structure. */
-const MAX_TEXT_DEPTH = 400;
+/**
+ * A table is padded to its widest row, so its cells are rows times columns, which a small document can make millions of.
+ * It stays a table up to this many cells, or this many for each row and cell it has.
+ */
+const FREE_GRID = 1_000;
+const GRID_PER_NODE = 4;
 const SAFE_PROTOCOLS = new Set(['http:', 'https:', 'mailto:']);
 
 /** Nodes that sit inside a paragraph (a line of text). Everything else starts a block. */
@@ -61,6 +65,8 @@ interface Context {
   readonly lose: (what: string) => void;
   /** On one line only (a table cell, a heading): a line break is a space. */
   readonly flat: boolean;
+  /** Below a table cell, where a second table cannot be one. */
+  readonly inCell?: boolean;
 }
 
 function parseDocument(input: unknown, lose: (what: string) => void): AdfNode | null {
@@ -133,7 +139,7 @@ function escapeLineStarts(value: string): string {
  * characters starts (the look-behind), so a long word with no `@` is read once, not from every position.
  */
 const ADDRESS =
-  /(?<![A-Za-z])https?:\/\/[^\s<]+|(?<![^\s\p{P}\p{S}])www\.(?=[A-Za-z0-9])[^\s<]+|(?<![A-Za-z0-9._+-])[A-Za-z0-9._+-]+@[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)+/giu;
+  /(?<![A-Za-z])https?:\/\/[^\s<]+|(?<![^\s\p{P}\p{S}])www\.(?=[^\s<])[^\s<]+|(?<![A-Za-z0-9._+-])[A-Za-z0-9._+-]+@[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)+/giu;
 /** What the renderer does not count into an address when it comes last, and `]`, which would only be misread. */
 const TRAILING = '?!.,:;*_~\'"]>';
 
@@ -166,10 +172,34 @@ function addressLink(found: string): { readonly markdown: string; readonly lengt
     return href === null ? null : { markdown: `[${escapeText(address)}](${href})`, length: address.length };
   }
   // Only an e-mail address with an underscore needs this: without one, the escaping leaves it as it is.
-  const email = found.replace(/[-_]+$/, '');
+  // The look-behind: without it a long run of `_` before the address is read again from each of them.
+  const email = found.replace(/(?<![-_])[-_]+$/, '');
   if (!email.includes('_')) return null;
   const href = safeHref(`mailto:${email}`, true);
   return href === null ? null : { markdown: `[${escapeText(email)}](${href})`, length: email.length };
+}
+
+/** An e-mail address with an underscore, the one kind of address that is looked for inside a run that is no address. */
+const EMAIL = /(?<![A-Za-z0-9._+-])[A-Za-z0-9._+-]+@[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)+/g;
+
+/** Text the renderer must not link: a backslash before the `.` of each `www.` and the `:` of each `http:`. */
+const unlinked = (value: string): string => escapeText(value).replace(/www(?=\.)|https?(?=:)/gi, '$&\\');
+
+/**
+ * A run that looks like an address and that `safeHref` does not take (`www.x.test[`). The renderer would still link it,
+ * or an address further in it, with the backslashes of the escaping in the text, so no `www.` or `http:` in it is left
+ * to link. It is read once: looking for an address again from each of them is quadratic.
+ */
+function escapeBrokenAddress(run: string): string {
+  let out = '';
+  let from = 0;
+  for (const match of run.matchAll(EMAIL)) {
+    const link = addressLink(match[0]);
+    if (link === null) continue;
+    out += unlinked(run.slice(from, match.index)) + link.markdown;
+    from = match.index + link.length;
+  }
+  return out + unlinked(run.slice(from));
 }
 
 /** Text that is not code and not inside a link: escaped, except for the addresses in it, which are links. */
@@ -179,11 +209,17 @@ function escapeProse(value: string): string {
   let from = 0;
   for (const match of clean.matchAll(ADDRESS)) {
     const link = addressLink(match[0]);
-    if (link === null) continue;
-    out += escapeText(clean.slice(from, match.index)) + link.markdown;
-    from = match.index + link.length;
+    // An e-mail address that is left as it is has nothing to break.
+    if (link === null && !/^(?:www\.|https?:)/i.test(match[0])) continue;
+    out += escapeText(clean.slice(from, match.index)) + (link?.markdown ?? escapeBrokenAddress(match[0]));
+    from = match.index + (link?.length ?? match[0].length);
   }
-  return out + escapeText(clean.slice(from));
+  return guardImage(out + escapeText(clean.slice(from)));
+}
+
+/** `!` right before a `[` starts an image, so `Done!https://…` would lose its `!`: it gets a backslash. */
+function guardImage(markdown: string): string {
+  return markdown.replace(/!(?=\[)/g, '\\!');
 }
 
 const BREAK = '\\\n';
@@ -192,7 +228,8 @@ const BREAK = '\\\n';
 function codeSpan(value: string): string {
   const text = value.replace(CONTROL, '').replace(/\n/g, ' ');
   if (text.trim() === '') return text;
-  const longest = Math.max(0, ...(text.match(/`+/g) ?? []).map((run) => run.length));
+  // Not `Math.max(...)`, here and for the width of a table: one argument for each run of the input overflows the stack.
+  const longest = (text.match(/`+/g) ?? []).reduce((most, run) => Math.max(most, run.length), 0);
   const fence = '`'.repeat(longest + 1);
   const pad = text.startsWith('`') || text.endsWith('`') || (text.startsWith(' ') && text.endsWith(' ')) ? ' ' : '';
   return `${fence}${pad}${text}${pad}${fence}`;
@@ -200,7 +237,8 @@ function codeSpan(value: string): string {
 
 /**
  * A link target that is safe to print inside `(...)`, or null when the scheme is not http, https or mailto. A character
- * that would end or open something is percent-encoded. With `literalParens` a parenthesis gets a backslash instead, which
+ * that would end or open something is percent-encoded (a backtick
+ * too: a code span binds tighter than a link, so one in the target would pair with the next code span). With `literalParens` a parenthesis gets a backslash instead, which
  * the renderer reads back as the parenthesis: the target of an address written in the text is the address itself. An `&`
  * that would be read as an entity (`&amp;`) gets a backslash too.
  */
@@ -214,7 +252,7 @@ function safeHref(value: unknown, literalParens = false): string | null {
   }
   if (!SAFE_PROTOCOLS.has(url.protocol)) return null;
   return url.href
-    .replace(/[()\\<>\s]/g, (char) =>
+    .replace(/[()\\<>`\s]/g, (char) =>
       literalParens && (char === '(' || char === ')')
         ? `\\${char}`
         : `%${char.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0')}`,
@@ -233,6 +271,8 @@ interface Piece {
   /** The text with no marks yet, only for a `text` node. */
   readonly raw: string | null;
   readonly marks: readonly Mark[];
+  /** The note of an attachment, `_..._`. */
+  readonly note?: boolean;
 }
 
 interface Mark {
@@ -266,22 +306,23 @@ function marksOf(node: AdfNode, ctx: Context): readonly Mark[] {
   }
   // One order whatever the document says: code inside, then emphasis, then the link around it all.
   const order = ['code', 'em', 'strong', 'strike', 'link'];
-  return found
-    .filter((mark, index) => found.findIndex((other) => other.type === mark.type) === index)
-    .sort((a, b) => order.indexOf(a.type) - order.indexOf(b.type));
+  // The first mark of each type. Not a search for each mark: that is quadratic on a long list of them.
+  return order.flatMap((type) => found.find((mark) => mark.type === type) ?? []);
 }
 
 /** Emphasis markers must hug the text, so the spaces around the text stay outside them. */
 function wrap(open: string, text: string, close = open): string {
-  const lead = /^\s*/.exec(text)?.[0] ?? '';
-  const trail = text.trim() === '' ? '' : (/\s*$/.exec(text)?.[0] ?? '');
+  // Not `/\s*$/`: it is quadratic on a long run of spaces inside the text.
+  const lead = text.slice(0, text.length - text.trimStart().length);
+  const trail = text.trim() === '' ? '' : text.slice(text.trimEnd().length);
   const body = text.trim();
   return body === '' ? text : `${lead}${open}${body}${close}${trail}`;
 }
 
 const EMPHASIS_DROPPED = 'emphasis dropped next to a letter and a punctuation mark';
 
-const isPunctuation = (char: string): boolean => /[\p{P}\p{S}]/u.test(char);
+/** As the parser sees it: it reads one UTF-16 code unit, so an emoji or another astral symbol counts as a letter. */
+const isPunctuation = (char: string): boolean => char.length === 1 && /[\p{P}\p{S}]/u.test(char);
 const isSpace = (char: string): boolean => char === '' || /\s/u.test(char);
 
 /**
@@ -299,8 +340,10 @@ function emphasis(text: string, open: string, before: string, after: string, ctx
   const last = [...body].at(-1) ?? '';
   const lead = /^\s/.test(text) ? ' ' : before;
   const trail = /\s$/.test(text) ? ' ' : after;
-  const opens = (!isPunctuation(first) && !strict) || isSpace(lead) || isPunctuation(lead);
-  const closes = (!isPunctuation(last) && !strict) || isSpace(trail) || isPunctuation(trail);
+  // Next to the `~` of a strikethrough, or an escaped one, the parser lets `*` and `**` open and close whatever is beside.
+  const star = open === '*' || open === '**';
+  const opens = (!isPunctuation(first) && !strict) || (star && first === '~') || isSpace(lead) || isPunctuation(lead);
+  const closes = (!isPunctuation(last) && !strict) || (star && last === '~') || isSpace(trail) || isPunctuation(trail);
   if (!opens || !closes) {
     ctx.lose(EMPHASIS_DROPPED);
     return text;
@@ -338,15 +381,63 @@ function dateText(node: AdfNode): string {
   return Number.isFinite(millis) && !Number.isNaN(date.getTime()) ? date.toISOString().slice(0, 10) : '';
 }
 
-/** The words of a node and everything below it, for the nodes this file does not know. */
-function plainText(node: AdfNode, depth = 0): string {
-  if (typeof node.text === 'string') return node.text;
-  if (depth > MAX_TEXT_DEPTH) return '';
-  const own = ['text', 'title', 'url', 'shortName', 'alt'].map((name) => stringAttr(node, name)).find((v) => v !== '');
-  const children = childrenOf(node);
-  if (children.length === 0) return own ?? '';
-  const block = children.some((child) => !INLINE.has(child.type));
-  return children.map((child) => plainText(child, depth + 1)).join(block ? '\n' : '');
+/** The words of a node and everything below it, for the nodes this file does not know. A loop: no depth is too deep. */
+function plainText(node: AdfNode): string {
+  const parts: string[] = [];
+  // What is still to be written, the last first: a node, or what goes between two of them.
+  const open: (AdfNode | string)[] = [node];
+  for (let next = open.pop(); next !== undefined; next = open.pop()) {
+    if (typeof next === 'string') {
+      parts.push(next);
+      continue;
+    }
+    if (typeof next.text === 'string') {
+      parts.push(next.text);
+      continue;
+    }
+    const current = next;
+    const children = childrenOf(current);
+    if (children.length === 0) {
+      const own = ['text', 'title', 'url', 'shortName', 'alt'].map((name) => stringAttr(current, name));
+      parts.push(own.find((value) => value !== '') ?? '');
+      continue;
+    }
+    const between = children.some((child) => !INLINE.has(child.type)) ? '\n' : '';
+    for (let index = children.length - 1; index >= 0; index -= 1) {
+      open.push(children[index] as AdfNode);
+      if (index > 0) open.push(between);
+    }
+  }
+  return parts.join('');
+}
+
+/**
+ * The text of a code block. It holds only text, so whatever else a broken one has keeps its lines: a node that is on a
+ * line of its own (`OWN_LINE`), at any depth, and a hard break. A loop: no depth is too deep.
+ */
+function codeText(block: AdfNode): string {
+  const parts: string[] = [];
+  let ended = true;
+  let apart = false;
+  // What is still to be written, the last first; null is the end of a node on a line of its own.
+  const open: (AdfNode | null)[] = [...childrenOf(block)].reverse();
+  for (let next = open.pop(); next !== undefined; next = open.pop()) {
+    if (next === null || OWN_LINE.has(next.type)) apart = true;
+    if (next === null) continue;
+    if (OWN_LINE.has(next.type)) open.push(null);
+    const children = typeof next.text === 'string' ? [] : childrenOf(next);
+    if (children.length > 0) {
+      for (let index = children.length - 1; index >= 0; index -= 1) open.push(children[index] as AdfNode);
+      continue;
+    }
+    const own = next.type === 'hardBreak' ? '\n' : plainText(next);
+    if (own === '') continue;
+    if (apart && !ended) parts.push('\n');
+    apart = false;
+    ended = own.endsWith('\n');
+    parts.push(own);
+  }
+  return parts.join('');
 }
 
 function mediaNote(node: AdfNode, ctx: Context): string {
@@ -362,8 +453,57 @@ function mediaNote(node: AdfNode, ctx: Context): string {
   return name === '' ? '_Attachment not imported_' : `_Attachment not imported: ${escapeText(name)}_`;
 }
 
+const breakPiece = (ctx: Context): Piece => ({ text: ctx.flat ? ' ' : BREAK, key: '', raw: null, marks: [] });
+
+/**
+ * The nodes that start a line of their own. A broken document can hold them inside a line, and their words must not run
+ * into the words next to them.
+ */
+const OWN_LINE = new Set([
+  'paragraph',
+  'heading',
+  'codeBlock',
+  'blockquote',
+  'panel',
+  'rule',
+  'bulletList',
+  'orderedList',
+  'listItem',
+  'taskList',
+  'taskItem',
+  'decisionList',
+  'decisionItem',
+  'table',
+  'tableRow',
+  'tableHeader',
+  'tableCell',
+  'expand',
+  'nestedExpand',
+  'layoutSection',
+  'layoutColumn',
+]);
+
+/** The start or the end of such a node among the pieces: `lineBreaks` makes a break of it where there is text to part. */
+const BOUNDARY: Piece = { text: '', key: '', raw: null, marks: [] };
+
+/** One break wherever a boundary has text on both sides, however many boundaries meet there. */
+function lineBreaks(pieces: readonly Piece[], ctx: Context): Piece[] {
+  const out: Piece[] = [];
+  let due = false;
+  for (const piece of pieces) {
+    if (piece === BOUNDARY) {
+      due = out.length > 0;
+      continue;
+    }
+    if (due) out.push(breakPiece(ctx));
+    due = false;
+    out.push(piece);
+  }
+  return out;
+}
+
 /** The pieces of one inline node (a text node with its marks is one piece; a node with children can be several). */
-function inlinePieces(node: AdfNode, depth: number, ctx: Context): Piece[] {
+function inlinePieces(node: AdfNode, ctx: Context): Piece[] {
   const plain = (text: string): Piece[] => [{ text, key: '', raw: null, marks: [] }];
   switch (node.type) {
     case 'text': {
@@ -372,7 +512,7 @@ function inlinePieces(node: AdfNode, depth: number, ctx: Context): Piece[] {
       return raw === '' ? [] : [{ text: '', key: markKey(marks), raw, marks }];
     }
     case 'hardBreak':
-      return plain(ctx.flat ? ' ' : BREAK);
+      return [breakPiece(ctx)];
     case 'mention': {
       const name = stringAttr(node, 'text').replace(/^@/, '').trim();
       return plain(`@${name === '' ? 'unknown' : escapeText(name)}`);
@@ -392,23 +532,55 @@ function inlinePieces(node: AdfNode, depth: number, ctx: Context): Piece[] {
       return [];
     }
     case 'mediaInline':
-    case 'media':
-      return plain(mediaNote(node, ctx));
+    case 'media': {
+      const text = mediaNote(node, ctx);
+      return [{ text, key: '', raw: null, marks: [], note: text.startsWith('_') }];
+    }
     case 'placeholder':
       return plain(escapeText(stringAttr(node, 'text')));
     case 'inlineExtension': {
       ctx.lose(`macro "${stringAttr(node, 'extensionKey') || 'unknown'}" read as text`);
       return plain(escapeText(stringAttr(node, 'text')));
     }
-    default: {
-      // Not known: its text, and a note that it was not understood.
-      ctx.lose(`node "${node.type}" read as text`);
-      if (depth >= MAX_DEPTH) return plain(escapeText(plainText(node)));
-      const inner = childrenOf(node);
-      if (inner.length === 0) return plain(escapeText(typeof node.text === 'string' ? node.text : plainText(node)));
-      return inner.flatMap((child) => inlinePieces(child, depth + 1, ctx));
-    }
+    default:
+      return unknownPieces(node, ctx);
   }
+}
+
+/** The nodes `inlinePieces` reads by itself; it asks `unknownPieces` about every other one. */
+const isKnownInline = (node: AdfNode): boolean =>
+  INLINE.has(node.type) || node.type === 'blockCard' || node.type === 'embedCard' || node.type === 'media';
+
+/**
+ * A node this file does not know, in a line of text: what is inside it, and a note that it was not understood. The nodes
+ * below it keep their marks, links and line breaks. A loop, not a recursion: no depth is too deep for it.
+ */
+function unknownPieces(root: AdfNode, ctx: Context): Piece[] {
+  const pieces: Piece[] = [];
+  // What is still to be read, the last first: a node, or the end of one that has a line of its own.
+  const open: (AdfNode | null)[] = [root];
+  for (let node = open.pop(); node !== undefined; node = open.pop()) {
+    if (node === null) {
+      pieces.push(BOUNDARY);
+      continue;
+    }
+    if (isKnownInline(node)) {
+      for (const piece of inlinePieces(node, ctx)) pieces.push(piece);
+      continue;
+    }
+    ctx.lose(`node "${node.type}" read as text`);
+    if (OWN_LINE.has(node.type)) {
+      pieces.push(BOUNDARY);
+      open.push(null);
+    }
+    const inner = childrenOf(node);
+    if (inner.length === 0) {
+      const text = escapeText(typeof node.text === 'string' ? node.text : plainText(node));
+      if (text !== '') pieces.push({ text, key: '', raw: null, marks: [] });
+    }
+    for (let index = inner.length - 1; index >= 0; index -= 1) open.push(inner[index] as AdfNode);
+  }
+  return pieces;
 }
 
 /** The first character a piece prints, for the piece before it: a marked piece starts with its mark, which is punctuation. */
@@ -449,12 +621,18 @@ const without = (piece: Piece, type: string): Piece => {
  * `outerBefore` and `outerAfter` are the characters around the run.
  */
 function renderPieces(input: readonly Piece[], ctx: Context, outerBefore: string, outerAfter: string): string {
-  let pieces = input;
-  let text = '';
+  // Its own copy: the members of a dropped span are written back in place, so a long run is not copied for each one.
+  const pieces = [...input];
+  // Joined at the end: changing the end of one growing string copies all of it each time.
+  const parts: string[] = [];
   let last = outerBefore;
   const add = (part: string) => {
     if (part === '') return;
-    text += part;
+    // Only an unescaped `!` can end the text here: nothing this file writes ends in one.
+    const before = parts.at(-1);
+    if (part.startsWith('[') && last === '!' && before !== undefined)
+      parts[parts.length - 1] = `${before.slice(0, -1)}\\!`;
+    parts.push(part);
     last = [...part].at(-1) ?? last;
   };
   let index = 0;
@@ -487,7 +665,7 @@ function renderPieces(input: readonly Piece[], ctx: Context, outerBefore: string
         // left of their marks is judged next to what is really there, and next to the pieces that follow. Each member has
         // one mark less, so this ends.
         ctx.lose(EMPHASIS_DROPPED);
-        pieces = [...pieces.slice(0, index), ...members, ...pieces.slice(end)];
+        for (const [offset, member] of members.entries()) pieces[index + offset] = member;
         continue;
       } else {
         for (const what of inside) ctx.lose(what);
@@ -498,30 +676,165 @@ function renderPieces(input: readonly Piece[], ctx: Context, outerBefore: string
     }
     index = end;
   }
-  return text;
+  return parts.join('');
 }
 
-/** One line of text from a run of inline nodes: neighbouring text with the same marks is one piece, so `**a****b**` never happens. */
-function inlineOf(nodes: readonly AdfNode[], depth: number, ctx: Context): string {
-  const pieces: Piece[] = [];
-  for (const node of nodes) {
-    for (const piece of inlinePieces(node, depth, ctx)) {
-      const last = pieces[pieces.length - 1];
-      if (piece.raw !== null && last !== undefined && last.raw !== null && last.key === piece.key) {
-        pieces[pieces.length - 1] = { ...last, raw: `${last.raw}${piece.raw}` };
-      } else pieces.push(piece);
+/** What the parser takes a character to be next to a `*`, `_` or `~`: the start and the end of a line count as a space. */
+function kindOf(char: string): 'space' | 'punctuation' | 'other' {
+  if (isSpace(char)) return 'space';
+  return isPunctuation(char) ? 'punctuation' : 'other';
+}
+
+interface Delimiter {
+  readonly char: string;
+  length: number;
+  readonly opens: boolean;
+  readonly closes: boolean;
+}
+
+/** Whether a run of `char` between `previous` and `next` can open and close, as micromark (the renderer's parser) has it. */
+function delimiter(char: string, length: number, previous: string, next: string): Delimiter {
+  const before = kindOf(previous);
+  const after = kindOf(next);
+  // Next to the `~` of a strikethrough, `*` and `_` may open and close whatever is on the other side.
+  const emphasisChar = char !== '~';
+  const left = after === 'other' || (after === 'punctuation' && before !== 'other') || (emphasisChar && next === '~');
+  const right =
+    before === 'other' || (before === 'punctuation' && after !== 'other') || (emphasisChar && previous === '~');
+  const strict = char === '_';
+  return {
+    char,
+    length,
+    opens: strict ? left && (before !== 'other' || !right) : left,
+    closes: strict ? right && (after !== 'other' || !left) : right,
+  };
+}
+
+const runEnd = (text: string, from: number): number => {
+  let end = from + 1;
+  while (text[end] === text[from]) end += 1;
+  return end;
+};
+
+/** The index after the code span that starts at `from`, or -1 when it has none, or when two code spans run into one. */
+function codeSpanEnd(text: string, from: number): number {
+  const open = runEnd(text, from);
+  const fence = open - from;
+  let at = text.indexOf('`', open);
+  while (at !== -1) {
+    const end = runEnd(text, at);
+    if (end - at === fence) return end;
+    // `codeSpan` makes a fence longer than every run inside, so a longer one is the end of one span and the next.
+    if (end - at > fence) return -1;
+    at = text.indexOf('`', end);
+  }
+  return -1;
+}
+
+/**
+ * Whether the parser reads every `*`, `_`, `~` and backtick this file wrote as a mark, so that none shows as text. The
+ * words are escaped by then, so whatever is not behind a backslash, in a code span or in a link target is a mark. It
+ * reads the line once, with a stack of what is open: a mark that does not pair with the one on top is a failure.
+ */
+function marksPair(markdown: string): boolean {
+  const open: (Delimiter | '[')[] = [];
+  let at = 0;
+  while (at < markdown.length) {
+    const char = markdown[at] as string;
+    if (char === '\\') {
+      at += 2;
+    } else if (char === '`') {
+      at = codeSpanEnd(markdown, at);
+      if (at === -1) return false;
+    } else if (char === '[') {
+      open.push('[');
+      at += 1;
+    } else if (char === ']' && markdown[at + 1] === '(') {
+      if (open.pop() !== '[') return false;
+      for (at += 2; at < markdown.length && markdown[at] !== ')'; at += 1) if (markdown[at] === '\\') at += 1;
+      at += 1;
+    } else if (char === '*' || char === '_' || char === '~') {
+      const start = at;
+      const end = runEnd(markdown, start);
+      const run = delimiter(char, end - start, markdown[start - 1] ?? '', markdown[end] ?? '');
+      at = end;
+      if (char === '~' && run.length !== 2) return false;
+      while (run.closes && run.length > 0) {
+        const top = open.at(-1);
+        if (top === undefined || top === '[' || top.char !== char || !top.opens) break;
+        // The "rule of three" of CommonMark.
+        if ((top.closes || run.opens) && run.length % 3 !== 0 && (top.length + run.length) % 3 === 0) break;
+        const used = char === '~' || (top.length > 1 && run.length > 1) ? 2 : 1;
+        top.length -= used;
+        run.length -= used;
+        if (top.length === 0) open.pop();
+      }
+      if (run.length > 0) {
+        // A run that closed something and still opens: this file never means that, so it is read as a failure.
+        if (!run.opens || run.length < end - start) return false;
+        open.push(run);
+      }
+    } else {
+      at += 1;
     }
   }
-  const text = renderPieces(pieces, ctx, '', '');
+  return open.length === 0;
+}
+
+/** Neighbouring text with the same marks is one piece, so `**a****b**` never happens. */
+function mergePieces(input: Iterable<Piece>): Piece[] {
+  const pieces: Piece[] = [];
+  for (const piece of input) {
+    const last = pieces[pieces.length - 1];
+    if (piece.raw !== null && last !== undefined && last.raw !== null && last.key === piece.key) {
+      pieces[pieces.length - 1] = { ...last, raw: `${last.raw}${piece.raw}` };
+    } else pieces.push(piece);
+  }
+  return pieces;
+}
+
+/** A `_` does not open or close next to a letter or a digit, so a note that would touch one gets a space. */
+function spaceNotes(pieces: readonly Piece[]): Piece[] {
+  const touches = (neighbour: Piece | undefined, at: 0 | -1): boolean => {
+    if (neighbour === undefined) return false;
+    // The note next to it starts and ends with `_`, and two of them would run together.
+    return neighbour.note === true || kindOf((neighbour.raw ?? neighbour.text).slice(at).charAt(0)) === 'other';
+  };
+  return pieces.map((piece, index) => {
+    if (piece.note !== true) return piece;
+    const previous = pieces[index - 1];
+    // Of two notes, the second one adds the space between them.
+    const lead = touches(previous, -1) ? ' ' : '';
+    const next = pieces[index + 1];
+    const trail = next?.note !== true && touches(next, 0) ? ' ' : '';
+    return { ...piece, text: `${lead}${piece.text}${trail}` };
+  });
+}
+
+/** One line of text from a run of inline nodes. */
+function inlineOf(nodes: readonly AdfNode[], ctx: Context): string {
+  const read = nodes.flatMap((node) => inlinePieces(node, ctx));
+  const pieces = mergePieces(spaceNotes(lineBreaks(read, ctx)));
+  let text = renderPieces(pieces, ctx, '', '');
+  if (!marksPair(text)) {
+    // A mix of marks `emphasis` does not foresee (the next piece loses its mark, two code spans meet): the line is made
+    // again with no bold, italic or strike, so that no mark of ours shows as text.
+    ctx.lose(EMPHASIS_DROPPED);
+    const plain = pieces.map((piece) => ['em', 'strong', 'strike'].reduce(without, piece));
+    text = renderPieces(mergePieces(plain), ctx, '', '');
+  }
   // A break at the start or the end of a block says nothing, and a line may not start with spaces (four make code).
   const lines = text
     .split('\n')
     .map((line) => line.replace(/^[ \t]+/, ''))
     .join('\n');
-  return lines
-    .replace(/(\\\n)+$/, '')
-    .replace(/^(\\\n)+/, '')
-    .trim();
+  return (
+    lines
+      // The look-behind: without it a long run of breaks inside the text is read again from each of them.
+      .replace(/(?<!\\\n)(\\\n)+$/, '')
+      .replace(/^(\\\n)+/, '')
+      .trim()
+  );
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -534,10 +847,11 @@ function blocksOf(nodes: readonly Json[] | undefined, depth: number, ctx: Contex
   const out: string[] = [];
   let run: AdfNode[] = [];
   const flush = () => {
-    if (run.length > 0) out.push(escapeLineStarts(inlineOf(run, depth, ctx)));
+    if (run.length > 0) out.push(escapeLineStarts(inlineOf(run, ctx)));
     run = [];
   };
-  for (const raw of nodes ?? []) {
+  // `content` of a broken document need not be a list, and the converter never throws.
+  for (const raw of Array.isArray(nodes) ? nodes : []) {
     const node = asNode(raw);
     if (node === null) continue;
     if (INLINE.has(node.type)) {
@@ -545,7 +859,8 @@ function blocksOf(nodes: readonly Json[] | undefined, depth: number, ctx: Contex
       continue;
     }
     flush();
-    out.push(...blockOf(node, depth + 1, ctx));
+    // Not `push(...)`: a node that holds many blocks would give one argument for each.
+    for (const block of blockOf(node, depth + 1, ctx)) out.push(block);
   }
   flush();
   return out.filter((block) => block !== '');
@@ -558,25 +873,104 @@ const indentLines = (text: string, prefix: string, firstPrefix = prefix): string
     .join('\n');
 
 /** A paragraph's line, as a block of its own. Used for the content of headings, cells and items. */
-const paragraphText = (node: AdfNode, depth: number, ctx: Context): string =>
-  escapeLineStarts(inlineOf(childrenOf(node), depth, ctx));
+const paragraphText = (node: AdfNode, ctx: Context): string => escapeLineStarts(inlineOf(childrenOf(node), ctx));
+
+/** The title of an expand, in bold, as a block before its content. */
+const titleOf = (node: AdfNode): string[] => {
+  const title = node.type === 'expand' || node.type === 'nestedExpand' ? stringAttr(node, 'title') : '';
+  return title === '' ? [] : [wrap('**', escapeLineStarts(escapeText(title)))];
+};
+
+const taskMarker = (item: AdfNode): string => `- [${stringAttr(item, 'state') === 'DONE' ? 'x' : ' '}] `;
+
+/** A list item behind its marker, the lines after the first one under the text. */
+const markedItem = (marker: string, body: string): string => {
+  if (body === '') return marker.trimEnd();
+  // `- ---` is a rule by itself, not an item that holds one. Only a rule starts a body with `---`: text is escaped.
+  const text = marker === '- ' ? body.replace(/^---(?=\n|$)/, '***') : body;
+  return indentLines(text, ' '.repeat(marker.length), marker);
+};
+
+/** The nodes `blockOf` writes without going further down the tree. */
+const FLAT_BLOCKS = new Set([
+  'paragraph',
+  'heading',
+  'codeBlock',
+  'rule',
+  'media',
+  'blockCard',
+  'embedCard',
+  'extension',
+]);
+
+/**
+ * A node that nests past `MAX_DEPTH`: everything below it in document order, with nothing around it. The words, marks,
+ * links, dates, line breaks and checkboxes stay, the levels do not. A loop, not a recursion: no depth is too deep for it.
+ */
+function flatBlocks(root: AdfNode, ctx: Context): string[] {
+  type Work = { readonly node: AdfNode } | { readonly run: readonly AdfNode[]; readonly marker: string };
+  // What is still to be written, the last first.
+  const open: Work[] = [{ node: root }];
+  let text = '';
+  let afterTask = false;
+  const add = (block: string, task = false) => {
+    if (block === '') return;
+    // Tasks that follow each other are one list.
+    if (text !== '') text += task && afterTask ? '\n' : '\n\n';
+    text += block;
+    afterTask = task;
+  };
+  for (let next = open.pop(); next !== undefined; next = open.pop()) {
+    if ('run' in next) {
+      const line = next.run.length === 0 ? '' : escapeLineStarts(inlineOf(next.run, ctx));
+      if (next.marker === '') add(line);
+      else add(markedItem(next.marker, line), true);
+      continue;
+    }
+    const { node } = next;
+    const children = childrenOf(node);
+    let marker = node.type === 'taskItem' ? taskMarker(node) : '';
+    if (FLAT_BLOCKS.has(node.type) || (children.length === 0 && marker === '')) {
+      for (const block of blockOf(node, MAX_DEPTH, ctx)) add(block);
+      continue;
+    }
+    for (const title of titleOf(node)) add(title);
+    const inside: Work[] = [];
+    let run: AdfNode[] = [];
+    const flush = () => {
+      if (run.length > 0 || marker !== '') inside.push({ run, marker });
+      run = [];
+      marker = '';
+    };
+    for (const child of children) {
+      if (INLINE.has(child.type)) run.push(child);
+      else {
+        flush();
+        inside.push({ node: child });
+      }
+    }
+    flush();
+    for (let index = inside.length - 1; index >= 0; index -= 1) open.push(inside[index] as Work);
+  }
+  return text === '' ? [] : [text];
+}
 
 function blockOf(node: AdfNode, depth: number, ctx: Context): string[] {
   const { lose } = ctx;
   if (depth > MAX_DEPTH) {
-    lose('nesting too deep, read as text');
-    return [escapeLineStarts(escapeText(plainText(node)).trim())];
+    lose('nesting too deep, written without the deeper levels');
+    return flatBlocks(node, ctx);
   }
   const kids = () => childrenOf(node);
   switch (node.type) {
     case 'paragraph': {
-      const text = paragraphText(node, depth, ctx);
+      const text = paragraphText(node, ctx);
       return text === '' ? [] : [text];
     }
     case 'heading': {
       const raw = attr(node, 'level');
       const level = typeof raw === 'number' ? Math.min(6, Math.max(1, Math.trunc(raw))) : 1;
-      const text = inlineOf(kids(), depth, { ...ctx, flat: true }).replace(/\n/g, ' ');
+      const text = inlineOf(kids(), { ...ctx, flat: true }).replace(/\n/g, ' ');
       return text === '' ? [] : [`${'#'.repeat(level)} ${text}`];
     }
     case 'bulletList':
@@ -585,14 +979,20 @@ function blockOf(node: AdfNode, depth: number, ctx: Context): string[] {
     case 'decisionList':
       return listOf(node, depth, ctx);
     case 'codeBlock': {
-      const text = childrenOf(node)
-        .map((child) => (typeof child.text === 'string' ? child.text : plainText(child)))
-        .join('')
+      const text = codeText(node)
         .replace(CONTROL, '')
-        .replace(/\n+$/, '');
+        // The look-behind: without it a long run of empty lines inside the code is read again from each of them.
+        .replace(/(?<!\n)\n+$/, '');
+      // A table cell is one line. A fence joined into it ends at the first run of as many backticks, and what follows is
+      // Markdown again, so there the code is a code span, whose fence is longer than every run inside.
+      if (ctx.flat) {
+        lose('code block in a table cell written as inline code');
+        return text === '' ? [] : [codeSpan(text)];
+      }
       const language = stringAttr(node, 'language').toLowerCase();
       const info = /^[a-z0-9_+-]{1,30}$/.test(language) ? language : '';
-      const longest = Math.max(2, ...(text.match(/^ {0,3}`{3,}/gm) ?? []).map((run) => run.trim().length));
+      // Not `Math.max(...)`: one argument for each fence line of the code overflows the stack.
+      const longest = (text.match(/^ {0,3}`{3,}/gm) ?? []).reduce((most, run) => Math.max(most, run.trim().length), 2);
       const fence = '`'.repeat(longest + 1);
       return [`${fence}${info}\n${text}\n${fence}`];
     }
@@ -614,15 +1014,12 @@ function blockOf(node: AdfNode, depth: number, ctx: Context): string[] {
       return blocksOf([{ type: 'paragraph', content: node.content }], depth, ctx);
     case 'blockCard':
     case 'embedCard': {
-      const text = inlineOf([node], depth, ctx);
+      const text = inlineOf([node], ctx);
       return text === '' ? [] : [text];
     }
     case 'expand':
-    case 'nestedExpand': {
-      const title = stringAttr(node, 'title');
-      const head = title === '' ? [] : [wrap('**', escapeLineStarts(escapeText(title)))];
-      return [...head, ...blocksOf(node.content, depth, ctx)];
-    }
+    case 'nestedExpand':
+      return [...titleOf(node), ...blocksOf(node.content, depth, ctx)];
     case 'layoutSection':
     case 'layoutColumn':
     case 'bodiedExtension':
@@ -667,7 +1064,8 @@ function listOf(node: AdfNode, depth: number, ctx: Context): string[] {
     if (item.type !== 'listItem' && item.type !== 'taskItem' && item.type !== 'decisionItem') {
       // A task list may hold a nested task list next to its items: it goes under the item before it.
       if (item.type === 'taskList' && items.length > 0) {
-        const nested = listOf(item, depth + 1, ctx).join('\n');
+        // Through `blockOf`, for its limit on depth: a list that calls itself has none.
+        const nested = blockOf(item, depth + 1, ctx).join('\n');
         items[items.length - 1] = `${items[items.length - 1]}\n${indentLines(nested, '  ')}`;
         continue;
       }
@@ -676,10 +1074,10 @@ function listOf(node: AdfNode, depth: number, ctx: Context): string[] {
     const body = itemBody(item, depth, ctx);
     let marker = '- ';
     if (ordered) marker = `${number}. `;
-    if (isTask) marker = `- [${stringAttr(item, 'state') === 'DONE' ? 'x' : ' '}] `;
+    if (isTask) marker = taskMarker(item);
     number += 1;
     any = true;
-    items.push(body === '' ? marker.trimEnd() : indentLines(body, ' '.repeat(marker.length), marker));
+    items.push(markedItem(marker, body));
   }
   return any ? [items.join('\n')] : [];
 }
@@ -698,34 +1096,75 @@ function itemBody(item: AdfNode, depth: number, ctx: Context): string {
 
 /** One line from the blocks of a table cell: a cell holds a line of text in Markdown. */
 function cellText(cell: AdfNode, depth: number, ctx: Context): string {
-  const blocks = blocksOf(cell.content, depth, { ...ctx, flat: true });
-  return blocks
-    .join(' ')
-    .replace(/\s*\n\s*/g, ' ')
-    .replace(/\|/g, '\\|')
-    .trim();
+  const blocks = blocksOf(cell.content, depth, { ...ctx, flat: true, inCell: true });
+  // Not `/\s*\n\s*/`: it is quadratic on a long run of spaces.
+  return (
+    blocks
+      .join(' ')
+      .split('\n')
+      .map((line) => line.trim())
+      .filter((line) => line !== '')
+      .join(' ')
+      // A pipe stays in its cell with an odd number of backslashes before it (parsers differ on an even one). Text has its
+      // backslashes escaped, so one more does it; code does not, and may need two: one then shows, but nothing splits.
+      // The look-behind: without it a long run of backslashes is read again from each of them.
+      .replace(/(?<!\\)\\*\|/g, (run) => {
+        const slashes = run.slice(0, -1);
+        if (slashes.length % 2 === 0) return `${slashes}\\|`;
+        ctx.lose('backslash added before a pipe in a table cell');
+        return `${slashes}\\\\|`;
+      })
+      .trim()
+  );
 }
+
+/** A table that cannot be one: the content of its cells, one block after another. */
+const cellBlocks = (rows: readonly (readonly AdfNode[])[], depth: number, ctx: Context): string[] =>
+  rows.flat().flatMap((cell) => blocksOf(cell.content, depth + 1, ctx));
+
+/** How many columns a cell takes. */
+const columnsOf = (cell: AdfNode): number => {
+  const colspan = attr(cell, 'colspan');
+  return typeof colspan === 'number' && colspan > 1 ? Math.min(Math.trunc(colspan), 50) : 1;
+};
 
 function tableOf(node: AdfNode, depth: number, ctx: Context): string[] {
   const rows = childrenOf(node)
     .filter((row) => row.type === 'tableRow')
     .map((row) => childrenOf(row).filter((cell) => cell.type === 'tableCell' || cell.type === 'tableHeader'));
   if (rows.length === 0) return blocksOf(node.content, depth, ctx);
+  // A cell is one line, so a table in it would show its pipes as text, and each level of cells would escape them again.
+  if (ctx.inCell) {
+    ctx.lose('table inside a table cell, written without its rows and columns');
+    return cellBlocks(rows, depth, ctx);
+  }
+  // Counted before any cell is made: the grid that is too large is never built.
+  const columns = rows.reduce(
+    (most, cells) =>
+      Math.max(
+        most,
+        cells.reduce((sum, cell) => sum + columnsOf(cell), 0),
+      ),
+    1,
+  );
+  const nodes = rows.reduce((sum, cells) => sum + 1 + cells.length, 0);
+  if (rows.length * columns > Math.max(FREE_GRID, GRID_PER_NODE * nodes)) {
+    ctx.lose('table with too many empty cells, written without its rows and columns');
+    return cellBlocks(rows, depth, ctx);
+  }
   const grid = rows.map((cells) =>
     cells.flatMap((cell) => {
-      const colspan = attr(cell, 'colspan');
       const rowspan = attr(cell, 'rowspan');
-      const span = typeof colspan === 'number' && colspan > 1 ? Math.min(Math.trunc(colspan), 50) : 1;
+      const span = columnsOf(cell);
       if (span > 1 || (typeof rowspan === 'number' && rowspan > 1)) ctx.lose('merged table cells split');
       return [cellText(cell, depth + 1, ctx), ...Array.from({ length: span - 1 }, () => '')];
     }),
   );
-  const width = Math.max(1, ...grid.map((row) => row.length));
-  const full = grid.map((row) => [...row, ...Array.from({ length: width - row.length }, () => '')]);
+  const full = grid.map((row) => [...row, ...Array.from({ length: columns - row.length }, () => '')]);
   // GFM wants a header row. A first row of header cells is it; otherwise the header is empty and every row is a body row.
   const firstIsHeader = (rows[0] ?? []).length > 0 && (rows[0] ?? []).every((cell) => cell.type === 'tableHeader');
-  const header = firstIsHeader ? (full[0] ?? []) : Array.from({ length: width }, () => '');
+  const header = firstIsHeader ? (full[0] ?? []) : Array.from({ length: columns }, () => '');
   const body = firstIsHeader ? full.slice(1) : full;
-  const line = (cells: readonly string[]) => `| ${cells.join(' | ')} |`.replace(/ {2,}\|/g, ' |');
-  return [[line(header), line(Array.from({ length: width }, () => '---')), ...body.map(line)].join('\n')];
+  const line = (cells: readonly string[]) => `| ${cells.join(' | ')} |`.replace(/(?<! ) {2,}\|/g, ' |');
+  return [[line(header), line(Array.from({ length: columns }, () => '---')), ...body.map(line)].join('\n')];
 }

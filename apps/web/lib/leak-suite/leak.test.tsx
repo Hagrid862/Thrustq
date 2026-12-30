@@ -11,14 +11,19 @@
  */
 import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { IssueJumpCommands } from '../../components/command-menu-issues';
 import { CommandMenuProvider } from '../../components/command-menu-provider';
+import { InitiativePage } from '../../components/initiative-page';
+import { InitiativesPage } from '../../components/initiatives-page';
 import { IssueView } from '../../components/issue-view';
+import { loadIssueBoard } from '../../components/lazy-issue-board';
 import { fakeEngine, ListProviders, pulled } from '../../components/list-view-testing';
 import { MyIssuesView } from '../../components/my-issues-view';
 import { ProjectView } from '../../components/project-view';
 import { SavedViewPage } from '../../components/saved-view-page';
+import { TimelinePage } from '../../components/timeline-page';
+import { selectFavorites } from '../favorite/select';
 import { selectActivityLine, selectThread } from '../issue/activity';
 import { buildIssuePrompt } from '../issue/prompt';
 import { searchIssues } from '../issue/search';
@@ -43,7 +48,9 @@ import {
   createWorld,
   DEE,
   EVE,
+  FAVORITES,
   GROUP_COLLAPSE,
+  INITIATIVE,
   ISSUES,
   type LeakServer,
   NOTIFICATIONS,
@@ -104,6 +111,10 @@ async function everyone() {
   return clients;
 }
 
+/** The projects whose link to an initiative the copy holds (#709). */
+const linkedIn = (client: Client) =>
+  [...client.store.confirmed.initiative_project.values()].map((link) => link.project_id).sort();
+
 /** The titles of the issues of groups, to read what a list or a board shows. */
 const titlesIn = (client: Client, scope: IssueScope, order = WORKFLOW_STATUS_ORDER) =>
   selectIssueGroups(client.query(), scope, order)
@@ -115,6 +126,9 @@ function expectNothingHidden(text: string, client: Client, where: string) {
     expect(text.includes(needle), `${NAME[client.person]}: "${needle}" in ${where}`).toBe(false);
   }
 }
+
+// The board is loaded on demand; the board's case is about what it shows once it is there (lazy-issue-board.test.tsx).
+beforeAll(() => loadIssueBoard());
 
 beforeEach(() => {
   useFreshIndexedDb();
@@ -236,6 +250,37 @@ describe('client leak suite: list, board and My issues', () => {
     await ana.engine.pull();
     expect(titlesIn(ana, { assigneeId: ANA })).toEqual([]);
     expect(selectNewAssignmentCount(ana.query(), ANA)).toBe(0);
+  });
+});
+
+describe('client leak suite: initiatives and the timeline', () => {
+  it('shows, counts and draws only the projects the person may see', async () => {
+    const visible: Record<string, string[]> = {
+      [OLGA]: [OPEN, SECRET, ARCHIVED, OTHER],
+      [ANA]: [OPEN, SECRET, ARCHIVED],
+      [BEN]: [OPEN],
+      [CAL]: [],
+    };
+    for (const client of await everyone()) {
+      const links = [...client.store.confirmed.initiative_project.values()].map((link) => link.project_id);
+      expect(links.sort(), `${NAME[client.person]} holds the links`).toEqual(
+        [...(visible[client.person] ?? [])].sort(),
+      );
+      for (const [where, page] of [
+        ['the list of initiatives', <InitiativesPage key="list" workspace="acme" />],
+        ['the initiative', <InitiativePage key="page" workspace="acme" initiativeId={INITIATIVE} />],
+        ['the timeline', <TimelinePage key="timeline" workspace="acme" />],
+      ] as const) {
+        renderIn(client, page);
+        const text = `${document.body.textContent}${document.body.innerHTML}`;
+        expectNothingHidden(text, client, where);
+        cleanup();
+      }
+      renderIn(client, <InitiativesPage workspace="acme" />);
+      const row = screen.getByRole('row', { name: /Initiative of the workspace/ });
+      expect(within(row).getByText(String(visible[client.person]?.length))).toBeTruthy();
+      cleanup();
+    }
   });
 });
 
@@ -562,6 +607,7 @@ describe('client leak suite: losing access and being removed', () => {
     expect(selectIssueByKey(ana.query(), 'SECR-3')).toBeNull();
     expect(buildIssuePrompt(ana.query(), { issueId: ISSUES.secret, userId: ANA, link: 'x' })).toBeNull();
     expect(selectThread(ana.query(), ISSUES.secret)).toEqual([]);
+    expect(linkedIn(ana)).toEqual([OPEN, ARCHIVED].sort());
     // The archived private project is another one: Ana is still in it.
     expect(text).toContain('zq-archived');
   });
@@ -573,6 +619,7 @@ describe('client leak suite: losing access and being removed', () => {
     expect((await ben.engine.pull()).status).toBe('pulled');
     expectNothingHidden(textOf(ben.store), { ...ben, person: CAL } as Client, 'the copy of someone who left the team');
     expect(searchIssues(ben.query(), BEN, 'zq-open')).toEqual([]);
+    expect(linkedIn(ben)).toEqual([]);
   });
 
   it('a project made private: someone outside it loses its issues at the next pull', async () => {
@@ -628,12 +675,14 @@ describe('client leak suite: losing access and being removed', () => {
     const ana = await openClient(server, ANA);
     expect([...ana.store.confirmed.notification.keys()]).toEqual([NOTIFICATIONS.anaSecret]);
     expect([...ana.store.confirmed.issue_subscription.keys()]).toEqual([NOTIFICATIONS.anaSubscription]);
+    expect([...ana.store.confirmed.issue_reminder.keys()]).toEqual([NOTIFICATIONS.anaReminder]);
     expect([...ana.store.confirmed.notification_preference.keys()]).toEqual([NOTIFICATIONS.anaSwitch]);
     expect(textOf(ana.store)).not.toContain('zq-note-ben');
     server.removeFromProject(SECRET, ANA);
     expect((await ana.engine.pull()).status).toBe('pulled');
     expect([...ana.store.confirmed.notification.values()]).toEqual([]);
     expect([...ana.store.confirmed.issue_subscription.values()]).toEqual([]);
+    expect([...ana.store.confirmed.issue_reminder.values()]).toEqual([]);
     expect([...ana.store.confirmed.notification_preference.keys()]).toEqual([NOTIFICATIONS.anaSwitch]);
     expect(textOf(ana.store)).not.toContain('zq-note-secret');
   });
@@ -644,6 +693,19 @@ describe('client leak suite: losing access and being removed', () => {
     server.removeFromProject(SECRET, ANA);
     expect((await ana.engine.pull()).status).toBe('pulled');
     expect([...ana.store.confirmed.group_collapse.keys()]).toEqual([GROUP_COLLAPSE.ana]);
+  });
+
+  it('favorites (#699): Ana holds her own and never Ben’s, and one of a project she lost is listed nowhere', async () => {
+    const ana = await openClient(server, ANA);
+    const listed = () => selectFavorites(ana.query(), ANA, 'acme').map((entry) => entry.label);
+    expect([...ana.store.confirmed.favorite.keys()]).toEqual([FAVORITES.anaSecret, FAVORITES.anaOpen]);
+    expect(listed().join()).toContain('zq-secret');
+    server.removeFromProject(SECRET, ANA);
+    expect((await ana.engine.pull()).status).toBe('pulled');
+    // The row holds only an id: it stays, and names nothing while she can't see the issue.
+    expect([...ana.store.confirmed.favorite.keys()]).toEqual([FAVORITES.anaSecret, FAVORITES.anaOpen]);
+    expect(listed()).toHaveLength(1);
+    expectNothingHidden(listed().join(), { ...ana, person: BEN }, 'favorites');
   });
 
   it('a queued change to a private project is dropped with the purge, and never reaches the server', async () => {

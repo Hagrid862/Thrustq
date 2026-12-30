@@ -1,13 +1,14 @@
 'use client';
 
+import { isWorkspaceAdmin } from '@thrustq/shared';
 import { useRouter } from 'next/navigation';
 import { useRef, useState } from 'react';
 import { routes } from '../lib/routes';
 import { useQuery, useWorkspaceRole } from '../lib/store';
 import { useSyncIdentity } from '../lib/sync/provider';
 import { useCreateIssue } from './create-issue-provider';
-import { CreateProjectDialog } from './create-project-dialog';
 import { EmptyState } from './empty-state';
+import { LazyCreateProjectDialog } from './lazy-create-dialogs';
 
 type Props = {
   /** The workspace slug from the address. */
@@ -26,7 +27,7 @@ export function FirstRunEmptyState({ workspace, prefix }: Props) {
   const router = useRouter();
   const createIssue = useCreateIssue();
   const identity = useSyncIdentity();
-  const owner = useWorkspaceRole(identity?.userId) === 'owner';
+  const manages = isWorkspaceAdmin(useWorkspaceRole(identity?.userId));
   const teamId = useQuery(`team-of-prefix:${prefix}`, (query) => {
     const projectId = query.lookup('projectByPrefix', prefix);
     return projectId ? query.row('project', projectId)?.team_id : undefined;
@@ -41,7 +42,7 @@ export function FirstRunEmptyState({ workspace, prefix }: Props) {
         kind="first-run"
         onCreateIssue={() => createIssue.open()}
         onCreateProject={
-          owner
+          manages
             ? () => {
                 returnFocus.current = document.activeElement as HTMLElement | null;
                 setOpen(true);
@@ -49,8 +50,8 @@ export function FirstRunEmptyState({ workspace, prefix }: Props) {
             : undefined
         }
       />
-      {owner && (
-        <CreateProjectDialog
+      {manages && (
+        <LazyCreateProjectDialog
           open={open}
           onOpenChange={setOpen}
           teamId={teamId}

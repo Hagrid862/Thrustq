@@ -1,6 +1,8 @@
+import { ISSUE_FILTER_FIELDS } from '@thrustq/shared';
 import { describe, expect, it } from 'vitest';
 import { EMPTY_FILTERS, filtersFromFields, filterValues, type IssueFilters, NO_ASSIGNEE } from '../filters/model';
 import {
+  CYCLE_PAGE_FILTER_FIELDS,
   filterFieldsOf,
   fromStoredFilters,
   isChanged,
@@ -81,6 +83,28 @@ describe('filters of a saved view', () => {
     expect(filterFieldsOf('project')).toBe(PROJECT_FILTER_FIELDS);
     expect(filterFieldsOf('team')).toBe(TEAM_FILTER_FIELDS);
     expect(filterFieldsOf('my_issues')).toBe(MY_ISSUES_FILTER_FIELDS);
+  });
+});
+
+describe('the filter fields of the issue pages', () => {
+  // A field a page leaves out is dropped from a view and from the address, and "Update view" erases it from the view.
+  it('are all of them, but those the page itself already decides', () => {
+    const without = (...left: string[]) => ISSUE_FILTER_FIELDS.filter((field) => !left.includes(field)).sort();
+    expect([...PROJECT_FILTER_FIELDS].sort()).toEqual(without('project', 'team'));
+    expect([...TEAM_FILTER_FIELDS].sort()).toEqual(without('team'));
+    expect([...MY_ISSUES_FILTER_FIELDS].sort()).toEqual(without('assignee'));
+    expect([...CYCLE_PAGE_FILTER_FIELDS].sort()).toEqual(without('team', 'cycle'));
+  });
+
+  it('keep the SLA condition of a stored view', () => {
+    const stored: IssueFilters = {
+      version: 3,
+      match: 'all',
+      conditions: [{ field: 'sla', op: 'is_any_of', values: ['breached'] }],
+    };
+    for (const scope of ['project', 'team', 'my_issues'] as const) {
+      expect(fromStoredFilters(stored, filterFieldsOf(scope))).toEqual(stored);
+    }
   });
 });
 

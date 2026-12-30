@@ -7,7 +7,7 @@ import {
   pullResponseSchema,
   pushResponseSchema,
 } from '@thrustq/shared';
-import { and, asc, eq, isNull } from 'drizzle-orm';
+import { and, asc, eq, isNull, sql } from 'drizzle-orm';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { TEST_USER_HEADER } from '../../actor/actor-resolver.js';
@@ -344,6 +344,26 @@ describe.runIf(hasTestDatabase)('assignment markers', () => {
         { op: 'upsert', userId: ana() },
         { op: 'delete', userId: ana() },
       ]);
+    });
+  });
+  // Last: it leaves tens of thousands of rows behind. PostgreSQL takes at most 65,535 bind parameters in a statement.
+  describe('assignment.mark_all_seen with more markers than that', () => {
+    it('marks them all', { timeout: 120_000 }, async () => {
+      const many = 65_536;
+      // Seeded with triggers off: the rows only have to be there, and a search row per issue is slow to write here.
+      await database.db.transaction(async (tx) => {
+        await tx.execute(sql`set local session_replication_role = replica`);
+        await tx.execute(sql`
+          with made as (
+            insert into issue (project_id, number, title, creator_id)
+            select ${fixture.public.project.id}, 1000000 + n, 'Issue ' || n, ${owner()}
+            from generate_series(1, ${many}::int) as n
+            returning id)
+          insert into assignment_marker (issue_id, user_id, assigned_at) select id, ${ben()}, now() from made`);
+      });
+
+      expect((await markAllSeen(ben())).status).toBe('applied');
+      expect(await unseenOf(ben())).toHaveLength(0);
     });
   });
 });

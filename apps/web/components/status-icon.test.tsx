@@ -6,12 +6,14 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { StatusIcon } from './status-icon';
 
 const expected = {
+  triage: ['Triage', 'text-label-orange'],
   backlog: ['Backlog', 'text-status-backlog'],
   todo: ['Todo', 'text-status-todo'],
   in_progress: ['In Progress', 'text-status-in-progress'],
   in_review: ['In Review', 'text-status-in-review'],
   done: ['Done', 'text-status-done'],
   canceled: ['Canceled', 'text-status-canceled'],
+  duplicate: ['Duplicate', 'text-status-canceled'],
 } as const;
 
 describe('StatusIcon', () => {

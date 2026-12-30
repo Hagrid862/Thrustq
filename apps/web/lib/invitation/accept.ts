@@ -1,17 +1,20 @@
 import type { InvitationDetails } from '@thrustq/shared';
 import { createApiClient } from '../api/client';
 import { ApiRequestError } from '../api/error';
+import { askAndForgetOthers } from '../auth/forget-others';
 import { routes } from '../routes';
+import { clearIdentityHints } from '../sync/identity-hint';
 
 /**
  * Its own client: `/invite` is public, so a 401 is an answer here (the person is signed out), not a reason to leave
- * for sign-in with the page as `returnTo` before the invitation was even shown.
+ * for sign-in with the page as `returnTo` before the invitation was even shown. Who was here is still forgotten, as
+ * after every 401: no local copy opens without a session.
  */
-const quietApi = createApiClient({ onUnauthorized: () => {} });
+const quietApi = createApiClient({ onUnauthorized: () => clearIdentityHints() });
 
 type Send = typeof quietApi;
 
-/** Who is looking at the invitation: nobody signed in, or someone, with the workspace they are in (D13). */
+/** Who is looking at the invitation: nobody signed in, or someone, with the first workspace they are in. */
 export type Visitor =
   | { signedIn: false }
   | { signedIn: true; email: string; workspace: { name: string; slug: string } | null };
@@ -41,11 +44,11 @@ function troubleOf(error: unknown): Trouble {
 
 /** What a lookup says: the same states as the API's, with the details where there are any. */
 export type LookupOutcome =
-  | { kind: 'pending' | 'wrong-account' | 'blocked'; invitation: InvitationDetails }
+  | { kind: 'pending' | 'wrong-account'; invitation: InvitationDetails }
   | { kind: 'expired' | 'revoked' | 'used' }
   | Trouble;
 
-/** `POST /api/invitations/lookup`. Public; with a session it also says `wrong_account` and `blocked`. Never throws. */
+/** `POST /api/invitations/lookup`. Public; with a session it also says `wrong_account`. Never throws. */
 export async function lookupInvitation(token: string, send: Send = quietApi): Promise<LookupOutcome> {
   try {
     const result = await send('post', '/api/invitations/lookup', { body: { token } });
@@ -54,8 +57,6 @@ export async function lookupInvitation(token: string, send: Send = quietApi): Pr
         return { kind: 'pending', invitation: result.invitation };
       case 'wrong_account':
         return { kind: 'wrong-account', invitation: result.invitation };
-      case 'blocked':
-        return { kind: 'blocked', invitation: result.invitation };
       default:
         return { kind: result.status };
     }
@@ -67,7 +68,7 @@ export async function lookupInvitation(token: string, send: Send = quietApi): Pr
 /** What accepting says. `accepted` carries where to go; `signed-out` means the session ended meanwhile. */
 export type AcceptOutcome =
   | { kind: 'accepted'; workspaceSlug: string; teamId: string | null }
-  | { kind: 'wrong-account' | 'blocked' }
+  | { kind: 'wrong-account' }
   | { kind: 'expired' | 'revoked' | 'used' }
   | { kind: 'signed-out' }
   | Trouble;
@@ -94,7 +95,7 @@ export async function acceptInvitation(token: string, send: Send = quietApi): Pr
  */
 export async function whoIsLooking(send: Send = quietApi): Promise<Visitor | undefined> {
   try {
-    const me = await send('get', '/api/auth/me');
+    const me = await askAndForgetOthers(() => send('get', '/api/auth/me'));
     return {
       signedIn: true,
       email: me.user.email,

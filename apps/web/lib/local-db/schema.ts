@@ -14,7 +14,7 @@ import type { Dexie, EntityTable, Table } from 'dexie';
  * The `queue`, `meta` and `drafts` tables must keep their primary keys across versions, so an upgrade can keep them in
  * place: the queue and the drafts hold what the person wrote, which a schema change must not take.
  */
-export const LOCAL_SCHEMA_VERSION = 8;
+export const LOCAL_SCHEMA_VERSION = 31;
 
 /** Every Thrustq database name starts with it, so a full delete finds all of them. */
 export const LOCAL_DATABASE_PREFIX = 'thrustq';
@@ -30,22 +30,43 @@ export const ENTITY_INDEXES = {
   label: [],
   team: [],
   team_member: ['team_id'],
+  team_status: ['team_id'],
   cycle: ['team_id'],
   project: [],
   project_member: ['project_id'],
+  milestone: ['project_id'],
+  project_update: ['project_id'],
+  initiative: [],
+  initiative_project: ['project_id'],
+  initiative_update: [],
+  project_update_comment: ['project_id'],
+  project_update_reaction: ['project_id'],
   issue: ['project_id'],
   issue_alias: ['issue_id', 'project_id'],
   issue_label: ['issue_id'],
   issue_relation: ['issue_id', 'related_issue_id'],
   comment: ['issue_id'],
+  reaction: ['issue_id'],
   activity_event: ['issue_id'],
   activity_event_ref: ['activity_event_id', 'project_id'],
   assignment_marker: ['issue_id'],
   saved_view: ['shared_with_team_id', 'project_id'],
-  notification: ['issue_id'],
+  dashboard: ['shared_with_team_id'],
+  // Also the initiative and document ones (#810), which the client keeps here: `asNotificationChanges`.
+  notification: ['issue_id', 'document_id'],
+  page_notification: [],
+  page_subscription: ['document_id'],
   issue_subscription: ['issue_id'],
+  issue_reminder: ['issue_id'],
   notification_preference: [],
   group_collapse: [],
+  favorite: [],
+  issue_git_link: ['issue_id'],
+  git_settings: [],
+  issue_template: ['team_id', 'project_id'],
+  document: ['team_id', 'project_id'],
+  document_comment: ['document_id'],
+  document_template: ['team_id'],
 } as const satisfies { [E in SyncEntity]: readonly (keyof SyncRow<E> & string)[] };
 
 /** The synced tables, in snapshot order. */
@@ -54,8 +75,18 @@ export const ENTITY_TABLES = Object.keys(ENTITY_INDEXES) as SyncEntity[];
 /** Where a queue entry stands. `applied` entries are not sent again and leave with the next pull (spec, The queue). */
 export type QueueEntryState = 'pending' | 'applied';
 
+/** A mutation on its way into the queue: what is sent, and what only this device needs to know about it. */
+export type QueuedMutation = MutationEnvelope & {
+  /**
+   * For a description save: the text it was typed on top of, or `null` for "Use mine", which no field typed. It tells
+   * a save that continues a refused one from one made without seeing it, which must not replace its text in the draft
+   * (`foldSave`). Never sent.
+   */
+  over?: string | null;
+};
+
 /** One queued mutation. `seq` orders the queue: the order the person made the mutations in. */
-export type QueueEntry = MutationEnvelope & {
+export type QueueEntry = QueuedMutation & {
   seq: number;
   state: QueueEntryState;
   /** The `applied` result (e.g. the issue `number`), once known. */
@@ -67,17 +98,35 @@ export type QueueEntry = MutationEnvelope & {
    * `getResultMark`.
    */
   applied_mark: number | null;
+  /**
+   * The server answered a push of this entry alone with a `400` about it (#678). Sync stops at it until the person
+   * discards it, or a later push of it gets a result. Not indexed: no schema version of its own.
+   */
+  refused?: true;
 };
 
 /**
  * A description the person wrote that the server did not take, kept on this device until they choose what happens to
- * it (ADR 0002, Conflicts): one per issue. Not synced, never sent by itself: "Use mine" queues it as a new
- * `issue.set_description`. It lives in this database, so sign-out and removal from the workspace delete it with the
+ * it (ADR 0002, Conflicts): one per issue, and one per document for its text (#710). Not synced, never sent by itself:
+ * "Use mine" queues it as a new `issue.set_description` or `document.set_content`. It lives in this database, so sign-out and removal from the workspace delete it with the
  * rest.
  */
 export type DescriptionDraft = {
+  /** The issue's id; a document's when `kind` says so. The table's key, which stays across schema versions. */
   issue_id: string;
+  /** `document`: the text is a document's content. Absent: an issue's description. */
+  kind?: 'document';
   text: string;
+  /**
+   * The texts `text` is made of, when saves that did not see each other (two tabs) are kept one after the other: a
+   * later save replaces only the one it was typed on. Absent when `text` is one.
+   */
+  parts?: string[];
+  /**
+   * The lengths of earlier texts of this draft that the person typed on at the end of: each is still its beginning. It
+   * tells a text typed further from one that only happens to be longer (`foldSave`).
+   */
+  grew_from?: number[];
   /** The `description_version` the text was written against. */
   base_version: number;
   /** The version the server had when it refused the save (`details.current_version`). */
@@ -108,6 +157,25 @@ export type SyncMeta = {
   protocol_version: number;
   /** Counts stored `applied` results; see `getResultMark`. */
   result_mark: number;
+  /** Set after a failed push, gone after one that got through. Not indexed: no schema version of its own. */
+  push_hold?: PushHold;
+};
+
+/**
+ * Nothing is pushed before `until` (sync-protocol.md, Retries). It is in the database so that every tab, and a
+ * reloaded page, keeps to it. Times are milliseconds since the epoch.
+ */
+export type PushHold = {
+  /** When it was written: one from the future (the clock was set back since) doesn't count. */
+  at: number;
+  until: number;
+  /** Failed pushes in a row: the backoff's attempt. */
+  failures: number;
+  /**
+   * The end of the wait that coming back online doesn't cut short: the server's `Retry-After`, or the backoff after an
+   * `error` result. `0` when there was none.
+   */
+  firm_until: number;
 };
 
 type EntityTables = { [E in SyncEntity]: Table<SyncRow<E>, string> };

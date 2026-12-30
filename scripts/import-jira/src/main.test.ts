@@ -67,6 +67,38 @@ describe('the command', () => {
     expect(missing.text).toContain('no Jira project with the key NOPE');
   });
 
+  it('leaves comments with restricted visibility out unless asked, and counts them', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'import-jira-restricted-'));
+    cpSync(FIXTURES, dir, { recursive: true });
+    const file = join(dir, 'search-1.json');
+    const page = JSON.parse(readFileSync(file, 'utf8'));
+    const comments = page.issues.flatMap(
+      (entry: { fields: { comment?: { comments: Record<string, unknown>[] } } }) =>
+        entry.fields.comment?.comments ?? [],
+    );
+    const paragraph = (text: string) => ({ type: 'paragraph', content: [{ type: 'text', text }] });
+    const body = (text: string) => ({ type: 'doc', version: 1, content: [paragraph(text)] });
+    Object.assign(comments[0], { body: body('ROLEONLY'), visibility: { type: 'role', value: 'Administrators' } });
+    Object.assign(comments[1], { body: body('INTERNALNOTE'), jsdPublic: false });
+    writeFileSync(file, JSON.stringify(page));
+    const server = await startFakeJira({ dir: `${dir}/` });
+    const environment = { ...env(), JIRA_URL: server.url };
+    const written = (fake: FakeThrustq) => JSON.stringify(fake.issues);
+    try {
+      const left = await run(['--mapping', mapping], new FakeThrustq(), environment);
+      expect(left.code).toBe(0);
+      expect(left.text).toContain('Left out: 2 comments with restricted visibility');
+      expect(left.text).toContain('--include-restricted-comments');
+      expect(written(left.fake)).not.toMatch(/ROLEONLY|INTERNALNOTE/);
+      const all = await run(['--mapping', mapping, '--include-restricted-comments'], new FakeThrustq(), environment);
+      expect(written(all.fake)).toMatch(/ROLEONLY/);
+      expect(written(all.fake)).toMatch(/INTERNALNOTE/);
+      expect(all.text).not.toContain('Left out:');
+    } finally {
+      await server.close();
+    }
+  });
+
   it('warns about a mapping entry that no project of the site has, by key or by name', async () => {
     const file = join(mkdtempSync(join(tmpdir(), 'import-jira-')), 'mapping.json');
     writeFileSync(
@@ -147,5 +179,65 @@ describe('the command', () => {
     const output: string[] = [];
     expect(await main(['--help'], {}, (line) => output.push(line))).toBe(0);
     expect(output.join('\n')).toContain('JIRA_API_TOKEN');
+  });
+});
+
+describe('a bad token or mapping', () => {
+  const nobody = () => {
+    const file = join(mkdtempSync(join(tmpdir(), 'import-jira-')), 'mapping.json');
+    writeFileSync(file, JSON.stringify({ triageTeam: 'Nobody', projects: {} }));
+    return file;
+  };
+  const readOnly = () => {
+    const fake = new FakeThrustq();
+    fake.tokenScope = 'read';
+    return fake;
+  };
+
+  it.each([
+    ['a token Thrustq refuses', () => new FakeThrustq(), `${TOKEN}x`, () => mapping, 'does not accept THRUSTQ_TOKEN'],
+    ['a token that can only read', readOnly, TOKEN, () => mapping, 'can only read'],
+    ['a team that is not there', () => new FakeThrustq(), TOKEN, nobody, 'no team called "Nobody"'],
+  ])('is told before Jira is read: %s', async (_name, thrustq, token, file, problem) => {
+    jira.requests.length = 0;
+    const { code, text } = await run(['--mapping', file()], thrustq(), { ...env(), THRUSTQ_TOKEN: token });
+    expect(code).toBe(1);
+    expect(text).toContain(problem);
+    expect(jira.requests).toEqual([]);
+  });
+});
+
+describe('what the preflight asks of the token', () => {
+  it.each(['--dry-run', '--verify'])('lets a token that can only read %s', async (flag) => {
+    const thrustq = new FakeThrustq();
+    thrustq.tokenScope = 'read';
+    jira.requests.length = 0;
+    const { text } = await run([flag, '--mapping', mapping], thrustq);
+    expect(text).not.toContain('can only read');
+    expect(jira.requests).not.toEqual([]);
+  });
+});
+
+describe('an issue that cannot be read', () => {
+  it('is listed at the end of a run and of a verify, which then fail', async () => {
+    const jiraFetch: typeof fetch = async (input, init) =>
+      String(input).includes('/issue/PLAT-4/comment') ? new Response('{}', { status: 404 }) : fetch(input, init);
+    const fake = new FakeThrustq();
+    for (const [argv, expected] of [
+      [[], 'Issues:   12 created'],
+      [['--verify'], 'Checked 12 issues against Jira: all match'],
+    ] as const) {
+      const output: string[] = [];
+      const code = await main([...argv, '--mapping', mapping], env(), (line) => output.push(line), {
+        fetch: fake.fetch,
+        jiraFetch,
+        sleep: async () => {},
+      });
+      expect(code).toBe(1);
+      expect(output.join('\n')).toContain(expected);
+      expect(output.join('\n')).toMatch(
+        /Could not be read from Jira, so left out \(1\)[\s\S]*\n {2}PLAT-4: Jira 404: /,
+      );
+    }
   });
 });

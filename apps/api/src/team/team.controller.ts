@@ -17,13 +17,13 @@ export class TeamController {
   /**
    * The impact of removing a person from a team, for the confirm dialog (F15): how many of the team's projects they
    * would lose and how many issues would be unassigned (D9). A dry run of the removal mutation: nothing changes.
-   * Owners only. Online, like the mutation.
+   * Owners and admins. Online, like the mutation.
    */
   @Get(':teamId/members/:userId/removal-impact')
   @Header('Cache-Control', 'no-store')
   @ApiOkResponse({ standardSchema: teamMemberRemovalImpactSchema })
   @ApiUnauthorizedResponse({ description: 'Not signed in' })
-  @ApiForbiddenResponse({ description: 'The person sees the team but is not an owner (D3)' })
+  @ApiForbiddenResponse({ description: 'The person sees the team but is not an owner or admin' })
   @ApiNotFoundResponse({ description: 'No such team in the person’s workspace, or they cannot see it' })
   removalImpact(
     @SignedIn() signedIn: RequestUser,

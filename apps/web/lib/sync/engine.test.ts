@@ -1,4 +1,10 @@
-import { type PushRequest, SYNC_LIMITS, type SyncRow, UNASSIGNED_ISSUE_NUMBER } from '@thrustq/shared';
+import {
+  type PushRequest,
+  type PushResponse,
+  SYNC_LIMITS,
+  type SyncRow,
+  UNASSIGNED_ISSUE_NUMBER,
+} from '@thrustq/shared';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   applyPullChanges,
@@ -7,13 +13,14 @@ import {
   openLocalDatabase,
   readQueue,
   recordPushResults,
+  removeMutations,
   uuid7,
 } from '../local-db';
 import { ANA, id, pull, rows, upsert, useFreshIndexedDb, WEB, WORKSPACE } from '../local-db/testing';
 import { Store } from '../store/store';
 import { SyncEngine, type SyncEngineOptions } from './engine';
 import { processLock } from './lock';
-import { type FakeServer, fakeServer } from './testing';
+import { type FakeServer, fakeServer, hurriedClock } from './testing';
 
 const ISSUE = id('d1');
 const OTHER = id('d2');
@@ -28,6 +35,7 @@ async function openTab(server: FakeServer, options: Partial<SyncEngineOptions> =
   const engine = new SyncEngine({
     db,
     store,
+    now: hurriedClock(),
     userId: ANA,
     workspaceId: WORKSPACE,
     send: (request, signal) => server.send(request, signal),
@@ -119,6 +127,28 @@ describe('the sync engine', () => {
       expect(await settled).toEqual({ status: 'applied', result: { number: 1 } });
       expect(store.row('issue', issueId)?.number).toBe(1);
       expect(store.unique('issueByNumber', `${WEB}:1`)).toBe(issueId);
+    });
+
+    it('tells that the server made an issue without the estimate it was given', async () => {
+      const send = server.send;
+      server.send = async (request, signal) => {
+        const response = (await send(request, signal)) as Extract<PushResponse, { type: 'results' }>;
+        return {
+          ...response,
+          results: response.results.map((result) =>
+            result.status === 'applied' ? { ...result, result: { ...result.result, estimate_dropped: true } } : result,
+          ),
+        };
+      };
+      const onRollback = vi.fn();
+      const { store, engine } = await openTab(server, { onRollback });
+      const issueId = uuid7();
+      await engine.mutate('issue.create', { id: issueId, project_id: WEB, title: 'Sized', estimate: 3 });
+      await engine.push();
+      expect(store.row('issue', issueId)).toMatchObject({ number: 1, estimate: null });
+      expect(onRollback).toHaveBeenCalledWith([
+        expect.objectContaining({ reason: { kind: 'estimate_dropped' }, issue: { id: issueId, key: 'WEB-1' } }),
+      ]);
     });
 
     it('does not apply an online mutation optimistically, only queues it', async () => {
@@ -399,6 +429,27 @@ describe('the sync engine', () => {
       expect(await failing.settled).toEqual({ status: 'dropped' });
       expect(store.row('issue', ISSUE)).toMatchObject({ status: 'todo', priority: 'high' });
       expect(await queued(db)).toEqual([{ name: 'issue.set_priority', state: 'applied', error_count: 0 }]);
+    });
+  });
+
+  describe('a watched comment', () => {
+    it('is not reported by a closed engine, so nothing is taken for refused', async () => {
+      const { db, engine } = await openTab(server);
+      const { mutationId } = await engine.mutate('comment.create', { id: id('c9'), issue_id: ISSUE, body: 'Hello' });
+      const early = vi.fn();
+      const stop = engine.watchComment(id('c9'), early);
+      await vi.waitFor(() => expect(early).toHaveBeenCalledWith('queued'));
+
+      engine.close();
+      const late = vi.fn();
+      const stopLate = engine.watchComment(id('c9'), late);
+      await removeMutations(db, [mutationId]);
+      // Time for a watcher to hear of the change.
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      expect(early).not.toHaveBeenCalledWith('gone');
+      expect(late).not.toHaveBeenCalled();
+      stop();
+      stopLate();
     });
   });
 

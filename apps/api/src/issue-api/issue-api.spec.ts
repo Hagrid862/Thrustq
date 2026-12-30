@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
 import type { INestApplication } from '@nestjs/common';
 import {
   type ApiTokenScope,
@@ -19,24 +21,34 @@ import {
   searchResultSchema,
   statusListSchema,
   teamListSchema,
+  teamStatusRefSchema,
   utcDate,
 } from '@thrustq/shared';
-import { and, asc, count, eq, gt } from 'drizzle-orm';
+import { and, asc, count, eq, gt, sql } from 'drizzle-orm';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { TEST_USER_HEADER } from '../actor/actor-resolver.js';
 import { ApiTokenService } from '../auth/api-token.service.js';
 import {
   activityEvent,
   assignmentMarker,
   change,
   clientMutationResult,
+  cycle,
+  issue,
+  label,
   notification,
   project,
   rateLimitCounter,
+  team,
+  teamStatus,
 } from '../database/schema.js';
 import { as, startApp, uuid7 } from '../leak-suite/world.js';
+import { mutationHandlers } from '../sync/handlers/index.js';
+import { PushService } from '../sync/push.service.js';
 import { hasTestDatabase, setupTestDatabase } from '../test/database.js';
 import {
+  createComment,
   createCycle,
   createIssue,
   createLabel,
@@ -47,6 +59,19 @@ import {
   createWorkspace,
   createWorkspaceMember,
 } from '../test/factories.js';
+import { carryCounts } from '../test/rate-limit.js';
+import { apiClientId, RequestIds } from './idempotency.js';
+import { IssueReader } from './issue-reader.service.js';
+import { API_WRITE_LIMIT } from './issue-writer.service.js';
+
+/** The client id API writes were stored under before migration 0032: a UUID v7 shaped hash of the person's id. */
+function formerClientId(userId: string): string {
+  const b = createHash('sha256').update(`thrustq-api-client\u0000${userId}`, 'utf8').digest().subarray(0, 16);
+  b[6] = ((b[6] ?? 0) & 0x0f) | 0x70;
+  b[8] = ((b[8] ?? 0) & 0x3f) | 0x80;
+  const hex = b.toString('hex');
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+}
 
 // The issue endpoints (#405): the contract of every route, the idempotency of writes, the parity with the web app's
 // writes, and the limits. Who may see what is in `leak-suite/issue-api-paths.spec.ts`.
@@ -268,12 +293,29 @@ describe.runIf(hasTestDatabase)('issue endpoints', () => {
           }),
         );
       }
+      // Running SLAs on 3 (later) and 1 (sooner), a finished one on 2, none on the others. The trigger leaves these
+      // columns alone when nothing else of the issue changes.
+      const hour = (count: number) => new Date(Date.parse('2030-06-01T00:00:00.000Z') + count * 3_600_000);
+      for (const [index, breaches, completed] of [
+        [1, 24, null],
+        [2, 1, 2],
+        [3, 48, null],
+      ] as const) {
+        await database.db
+          .update(issue)
+          .set({
+            slaStartedAt: hour(0),
+            slaBreachesAt: hour(breaches),
+            slaCompletedAt: completed === null ? null : hour(completed),
+          })
+          .where(eq(issue.id, made[index]?.id as string));
+      }
       const all = await get(`${base()}/issues?limit=100&q=paged&sort=created_at&order=asc`);
       expect(issuePageSchema.parse(all.body).items.map((entry) => entry.title)).toEqual(
         made.map((entry) => entry.title),
       );
 
-      for (const sort of ['updated_at', 'created_at', 'priority', 'due_date'] as const) {
+      for (const sort of ['updated_at', 'created_at', 'priority', 'due_date', 'sla'] as const) {
         for (const order of ['asc', 'desc'] as const) {
           const seen: string[] = [];
           let cursor: string | null = null;
@@ -301,6 +343,13 @@ describe.runIf(hasTestDatabase)('issue endpoints', () => {
       ]);
       const byDue = await get(`${base()}/issues?q=paged&sort=due_date&limit=100`);
       expect(byDue.body.items.at(-1).due_date).toBeNull();
+      // Only a running SLA has a place in the order: a finished one sorts with the issues that have none, in both.
+      const titles = async (order: string) =>
+        (await get(`${base()}/issues?q=paged&sort=sla&order=${order}&limit=100`)).body.items.map(
+          (entry: { title: string }) => entry.title,
+        );
+      expect((await titles('asc')).slice(0, 2)).toEqual(['Paged 1', 'Paged 3']);
+      expect((await titles('desc')).slice(0, 2)).toEqual(['Paged 3', 'Paged 1']);
 
       const done = await get(`${base()}/issues?q=paged&status=done&limit=100`);
       expect(done.body.items.map((entry: { status: string }) => entry.status)).toEqual(['done', 'done']);
@@ -459,9 +508,15 @@ describe.runIf(hasTestDatabase)('issue endpoints', () => {
         number: 1,
         title: 'Twin',
       });
-      const ambiguous = await get('/api/issues/API-1');
+      const browser = (path: string) => http().get(path).set(TEST_USER_HEADER, member);
+      const ambiguous = await browser('/api/issues/API-1');
       expect(ambiguous.status).toBe(400);
-      expect((await get(`/api/issues/API-1?workspace_id=${second.id}`)).body.id).toBe(twin.id);
+      expect((await browser(`/api/issues/API-1?workspace_id=${second.id}`)).body.id).toBe(twin.id);
+      expect((await browser(`/api/issues/API-1?workspace_id=${workspaceId}`)).body.title).toBe('First issue');
+    });
+
+    it('finds a key only in the workspace of the token, however many the person is in (#716)', async () => {
+      expect((await get('/api/issues/API-1')).body.title).toBe('First issue');
       expect((await get(`/api/issues/API-1?workspace_id=${workspaceId}`)).body.title).toBe('First issue');
     });
   });
@@ -531,13 +586,18 @@ describe.runIf(hasTestDatabase)('issue endpoints', () => {
     it('stops at the first field the rules refuse and leaves the earlier ones changed', async () => {
       const issue = await create({ title: 'Partial' });
       const outsider = (await createUser(database.db)).id;
-      const response = await patch(`/api/issues/${issue.id}`, {
-        title: 'Changed anyway',
-        status: 'done',
-        assignee_id: outsider,
-        priority: 'urgent',
-      });
+      const body = { title: 'Changed anyway', status: 'done', assignee_id: outsider, priority: 'urgent' };
+      const headers = { 'Idempotency-Key': 'partial-1' };
+      const response = await patch(`/api/issues/${issue.id}`, body, 'member', headers);
       expect(response.status).toBe(409);
+      // The answer names what was changed and what was not, and a retry says it is the stored one.
+      const report = { applied_fields: ['title', 'status', 'priority'], failed_field: 'assignee_id' };
+      expect(apiErrorSchema.parse(response.body)).toMatchObject(report);
+      expect(response.headers['idempotent-replayed']).toBeUndefined();
+      const again = await patch(`/api/issues/${issue.id}`, body, 'member', headers);
+      expect(again.status).toBe(409);
+      expect(again.body).toMatchObject(report);
+      expect(again.headers['idempotent-replayed']).toBe('true');
       const after = (await get(`/api/issues/${issue.id}`)).body;
       // In the order of the docs: title, description, status, priority, then the assignee, which stopped it.
       expect(after).toMatchObject({ title: 'Changed anyway', status: 'done', priority: 'urgent', assignee: null });
@@ -776,6 +836,64 @@ describe.runIf(hasTestDatabase)('issue endpoints', () => {
     });
   });
 
+  describe('threads and reactions (#695)', () => {
+    const put = (path: string, who = 'member') => http().put(path).set(bearer(who));
+    const del = (path: string, who = 'member') => http().delete(path).set(bearer(who));
+    const emoji = encodeURIComponent('👍');
+
+    it('replies in a thread, resolves and reopens it, and shows both', async () => {
+      const issue = await create({ title: 'Threaded' });
+      const root = commentSchema.parse((await post(`/api/issues/${issue.key}/comments`, { body: 'Why?' })).body);
+      const path = `/api/issues/${issue.key}/comments`;
+      const reply = await post(path, { body: 'Because.', parent_id: root.id }, 'other');
+      expect(reply.status).toBe(201);
+      expect(commentSchema.parse(reply.body)).toMatchObject({ parent_id: root.id, resolved_at: null });
+      const deeper = await post(path, { body: 'And?', parent_id: reply.body.id });
+      expect([deeper.status, deeper.body.code]).toEqual([409, 'conflict']);
+
+      const resolved = await put(`${path}/${root.id}/resolution`, 'other');
+      expect(resolved.status).toBe(200);
+      expect(commentSchema.parse(resolved.body)).toMatchObject({
+        resolved_at: expect.any(String),
+        resolved_by: { id: other },
+      });
+      const written = await maxSeq();
+      expect((await put(`${path}/${root.id}/resolution`)).status).toBe(200);
+      expect(await maxSeq()).toBe(written);
+      expect((await put(`${path}/${reply.body.id}/resolution`)).status).toBe(409);
+
+      const reopened = await del(`${path}/${root.id}/resolution`);
+      expect(commentSchema.parse(reopened.body)).toMatchObject({ resolved_at: null, resolved_by: null });
+
+      const elsewhere = await create({ title: 'Another one' });
+      expect((await put(`/api/issues/${elsewhere.key}/comments/${root.id}/resolution`)).status).toBe(404);
+      expect((await put(`${path}/${uuid7()}/resolution`)).status).toBe(404);
+    });
+
+    it('adds and removes the caller’s own emoji, on a comment and on the description', async () => {
+      const issue = await create({ title: 'Reacted' });
+      const root = commentSchema.parse((await post(`/api/issues/${issue.key}/comments`, { body: 'Ship it' })).body);
+      const onComment = `/api/issues/${issue.key}/reactions/${emoji}?comment_id=${root.id}`;
+      const onIssue = `/api/issues/${issue.id}/reactions/${encodeURIComponent('🚀')}`;
+
+      expect((await put(onComment)).body).toEqual({
+        reactions: [{ emoji: '👍', count: 1, users: [expect.objectContaining({ id: member })] }],
+      });
+      expect((await put(onComment)).body.reactions[0]).toMatchObject({ count: 1 });
+      expect((await put(onComment, 'other')).body.reactions[0]).toMatchObject({ count: 2 });
+      expect((await put(onIssue)).body.reactions).toEqual([expect.objectContaining({ emoji: '🚀', count: 1 })]);
+
+      const read = issueDetailSchema.parse((await get(`/api/issues/${issue.key}`)).body);
+      expect(read.reactions.map((entry) => [entry.emoji, entry.count])).toEqual([['🚀', 1]]);
+      expect(read.comments.items[0]?.reactions.map((entry) => [entry.emoji, entry.count])).toEqual([['👍', 2]]);
+
+      expect((await del(onComment)).body.reactions[0]).toMatchObject({ count: 1, users: [{ id: other }] });
+      expect((await del(onComment)).status).toBe(200);
+      expect((await put(`/api/issues/${issue.key}/reactions/nope`)).status).toBe(400);
+      expect((await put(`/api/issues/${issue.key}/reactions/${emoji}?comment_id=${uuid7()}`)).status).toBe(404);
+    });
+  });
+
   describe('GET /api/issues/{idOrKey}/comments', () => {
     it('pages the comments, oldest first, and refuses a cursor that is not a comments cursor with 400, never a 500', async () => {
       const issue = await create({ title: 'Many comments' });
@@ -814,6 +932,33 @@ describe.runIf(hasTestDatabase)('issue endpoints', () => {
       expect(rest.items.map((entry) => entry.kind)).toEqual(['priority_changed']);
       const listCursor = (await get(`${base()}/issues?limit=1&sort=due_date`)).body.next_cursor;
       expect((await get(`/api/issues/${issue.id}/activity?cursor=${listCursor}`)).status).toBe(400);
+    });
+
+    it('reads a cycle_rollover entry as a line with the cycle, and names no cycle of a team the caller can’t see', async () => {
+      const issue = await create({ title: 'Rolled over' });
+      const rollover = (from: string, to: string) =>
+        database.db
+          .insert(activityEvent)
+          .values({ issueId: issue.id, actorId: owner, kind: 'cycle_rollover', data: { from, to } });
+      await rollover(cycles.current, cycles.next);
+      await rollover(cycles.next, cycles.current);
+      await rollover(cycles.next, cycles.hidden);
+
+      const numbers = new Map(
+        (await database.db.select({ id: cycle.id, number: cycle.number }).from(cycle)).map((row) => [
+          row.id,
+          row.number,
+        ]),
+      );
+      const current = { number: numbers.get(cycles.current) as number, name: 'Launch' };
+      const next = { number: numbers.get(cycles.next) as number, name: null };
+      const page = activityPageSchema.parse((await get(`/api/issues/${issue.id}/activity`)).body);
+      expect(page.items.filter((entry) => entry.kind === 'cycle_rollover').map((entry) => entry.rollover)).toEqual([
+        { from: current, to: next, text: `Moved to Cycle ${next.number} (rollover)` },
+        { from: next, to: current, text: 'Moved to Launch (rollover)' },
+        { from: next, to: null, text: 'Moved to the next cycle (rollover)' },
+      ]);
+      expect(page.items[0]?.rollover).toBeNull();
     });
   });
 
@@ -858,6 +1003,76 @@ describe.runIf(hasTestDatabase)('issue endpoints', () => {
       const response = await patch(`/api/issues/${issue.id}`, { priority: 'urgent', cycle_id: cycles.hidden }, 'owner');
       expect(response.status).toBe(409);
       expect((await get(`/api/issues/${issue.id}`)).body).toMatchObject({ priority: 'urgent', cycle: null });
+    });
+  });
+
+  describe('the team statuses (#714)', () => {
+    const addStatus = async (name: string, forTeam = teamId) => {
+      const [row] = await database.db
+        .insert(teamStatus)
+        .values({ workspaceId, teamId: forTeam, category: 'in_progress', name, color: 'purple', position: 1 })
+        .returning({ id: teamStatus.id });
+      if (!row) throw new Error('No status');
+      return row.id;
+    };
+
+    it('lists them, sets one by id and says which an issue has', async () => {
+      const qa = await addStatus('In QA');
+      const catalog = statusListSchema.parse((await get(`${base()}/statuses`)).body);
+      expect(catalog.team_statuses).toContainEqual({
+        id: qa,
+        team_id: teamId,
+        category: 'in_progress',
+        name: 'In QA',
+        color: 'purple',
+      });
+
+      const made = await create({ title: 'Checked', status_id: qa });
+      expect(made).toMatchObject({ status: 'in_progress', status_id: qa, status_name: 'In QA' });
+
+      const done = await patch(`/api/issues/${made.id}`, { status: 'done' });
+      expect(done.body).toMatchObject({ status: 'done', status_name: 'Done' });
+      const back = await patch(`/api/issues/${made.id}`, { status_id: qa });
+      expect(back.body).toMatchObject({ status: 'in_progress', status_id: qa });
+    });
+
+    it('is 400 for a status the team does not have, and for both a status and an id', async () => {
+      const made = await create({ title: 'Kept' });
+      const other = await createTeam(database.db, { workspaceId });
+      const elsewhere = await addStatus('Elsewhere', other.id);
+      expect((await patch(`/api/issues/${made.id}`, { status_id: elsewhere })).status).toBe(400);
+      expect((await post(`${base()}/issues`, { title: 'No', team_id: teamId, status_id: elsewhere })).status).toBe(400);
+      expect((await patch(`/api/issues/${made.id}`, { status: 'done', status_id: elsewhere })).status).toBe(400);
+      expect((await get(`/api/issues/${made.id}`)).body).toMatchObject({ status: 'backlog', status_name: 'Backlog' });
+    });
+  });
+
+  describe('the estimate (POST, PATCH and GET)', () => {
+    const giveScale = (estimateScale: 'none' | 'fibonacci') =>
+      database.db.update(team).set({ estimateScale }).where(eq(team.id, teamId));
+    afterAll(() => giveScale('none'));
+
+    it('takes a value of the team’s scale on create and update, answers it, and names the scale with the teams', async () => {
+      await giveScale('fibonacci');
+      const issue = await create({ title: 'Sized', estimate: 3 });
+      expect(issue.estimate).toBe(3);
+      const set = await patch(`/api/issues/${issue.key}`, { estimate: 8 });
+      expect(set.status, JSON.stringify(set.body)).toBe(200);
+      expect(issueSchema.parse(set.body).estimate).toBe(8);
+      expect((await patch(`/api/issues/${issue.id}`, { estimate: null })).body.estimate).toBeNull();
+      const teams = teamListSchema.parse((await get(`${base()}/teams`)).body).teams;
+      expect(teams.find((entry) => entry.id === teamId)?.estimate_scale).toBe('fibonacci');
+    });
+
+    it('is 400 for a value off the scale and for a number that is no estimate', async () => {
+      await giveScale('fibonacci');
+      const issue = await create({ title: 'Unsized' });
+      expect((await patch(`/api/issues/${issue.id}`, { estimate: 4 })).status).toBe(400);
+      expect((await patch(`/api/issues/${issue.id}`, { estimate: 0 })).status).toBe(400);
+      expect((await get(`/api/issues/${issue.id}`)).body.estimate).toBeNull();
+      // Unlike a create queued offline, which drops the estimate and keeps the issue: a request is refused whole.
+      const sized = await post(`${base()}/issues`, { project_id: projectId, title: 'Off the scale', estimate: 4 });
+      expect(sized.status, JSON.stringify(sized.body)).toBe(400);
     });
   });
 
@@ -969,6 +1184,36 @@ describe.runIf(hasTestDatabase)('issue endpoints', () => {
     });
   });
 
+  describe('POST /api/workspaces/{workspaceId}/teams/{teamId}/statuses', () => {
+    const path = () => `${base()}/teams/${teamId}/statuses`;
+
+    it('adds a status for an owner, once per Idempotency-Key, and refuses a used name', async () => {
+      const key = { 'Idempotency-Key': 'status-retry-1' };
+      const body = { name: ' Verifying ', category: 'in_review' };
+      const made = await post(path(), body, 'owner', key);
+      expect(made.status, JSON.stringify(made.body)).toBe(201);
+      const created = teamStatusRefSchema.parse(made.body);
+      expect(created).toMatchObject({ team_id: teamId, category: 'in_review', name: 'Verifying', color: null });
+      const again = await post(path(), body, 'owner', key);
+      expect(again.headers['idempotent-replayed']).toBe('true');
+      expect(again.body.id).toBe(created.id);
+      const catalog = statusListSchema.parse((await get(`${base()}/statuses`)).body);
+      expect(catalog.team_statuses.filter((row) => row.name === 'Verifying')).toHaveLength(1);
+
+      const taken = await post(path(), { name: 'VERIFYING', category: 'todo' }, 'owner');
+      expect(taken.status).toBe(409);
+    });
+
+    it('is 403 for a member and for a read token, and 400 for what is not a status', async () => {
+      expect((await post(path(), { name: 'Mine', category: 'todo' })).status).toBe(403);
+      const readOnly = await http().post(path()).set(bearer('owner', 'read')).send({ name: 'Mine', category: 'todo' });
+      expect(readOnly.status).toBe(403);
+      for (const body of [{ name: '', category: 'todo' }, { name: 'x' }, { name: 'x', category: 'doing' }]) {
+        expect((await post(path(), body, 'owner')).status, JSON.stringify(body)).toBe(400);
+      }
+    });
+  });
+
   describe('GET /api/workspaces/{workspaceId}/labels', () => {
     it('lists the labels by name', async () => {
       // The tests above make labels of their own, so the two of the setup are among them.
@@ -982,12 +1227,14 @@ describe.runIf(hasTestDatabase)('issue endpoints', () => {
     it('lists the statuses in workflow order and the priorities, highest first', async () => {
       const statuses = statusListSchema.parse((await get(`${base()}/statuses`)).body);
       expect(statuses.statuses.map((entry) => entry.id)).toEqual([
+        'triage',
         'backlog',
         'todo',
         'in_progress',
         'in_review',
         'done',
         'canceled',
+        'duplicate',
       ]);
       expect(statuses.priorities.map((entry) => entry.id)).toEqual(['urgent', 'high', 'medium', 'low', 'none']);
     });
@@ -1030,6 +1277,70 @@ describe.runIf(hasTestDatabase)('issue endpoints', () => {
     });
   });
 
+  describe('input the database can not hold', () => {
+    it('is 400 for U+0000 in a search, a year 0000 and a cursor with a day that does not exist, never a 500', async () => {
+      const issue = await create({ title: 'Boundaries' });
+      for (const path of [`${base()}/issues?q=a%00b`, `${base()}/search?q=a%00b`]) {
+        expect((await get(path)).status, path).toBe(400);
+      }
+      expect((await patch(`/api/issues/${issue.id}`, { due_date: '0000-01-01' })).status).toBe(400);
+      expect(
+        (await post(`${base()}/issues`, { title: 'x', project_id: projectId, due_date: '0000-12-31' })).status,
+      ).toBe(400);
+      expect((await patch(`/api/issues/${issue.id}`, { due_date: '0001-01-01' })).status).toBe(200);
+      const forged = (sort: string, order: string, key: string) =>
+        Buffer.from(JSON.stringify({ sort, order, key, id: issue.id })).toString('base64url');
+      for (const [sort, order, key] of [
+        ['due_date', 'asc', '2026-02-30'],
+        ['due_date', 'asc', '0000-01-01'],
+        ['due_date', 'asc', '-infinity'],
+        ['due_date', 'desc', 'infinity'],
+        ['updated_at', 'desc', '2026-13-01 00:00:00+00'],
+        ['updated_at', 'desc', '0000-01-01 00:00:00+00'],
+        ['created_at', 'desc', '2026-01-01 25:00:00+00'],
+        ['created_at', 'desc', '2026-01-01 00:00:00+99'],
+      ] as const) {
+        const response = await get(`${base()}/issues?sort=${sort}&order=${order}&cursor=${forged(sort, order, key)}`);
+        expect(response.status, key).toBe(400);
+      }
+      for (const key of ['2026-02-30 00:00:00+00', '2026-01-01 00:61:00+00']) {
+        const cursor = Buffer.from(JSON.stringify({ sort: 'created_at', order: 'asc', key, id: issue.id }));
+        const response = await get(`/api/issues/${issue.id}/comments?cursor=${cursor.toString('base64url')}`);
+        expect(response.status, key).toBe(400);
+      }
+    });
+  });
+
+  describe('sort=due_date', () => {
+    it('keeps the issues without a date last in both orders, page by page', async () => {
+      const parent = await create({ title: 'Dated parent' });
+      const dates = [null, '2031-05-01', null, '2031-01-01', '2031-03-01'];
+      for (const [index, due_date] of dates.entries()) {
+        await create({ title: `Dated ${index}`, parent_id: parent.id, due_date });
+      }
+      for (const [order, expected] of [
+        ['asc', ['2031-01-01', '2031-03-01', '2031-05-01', null, null]],
+        ['desc', ['2031-05-01', '2031-03-01', '2031-01-01', null, null]],
+      ] as const) {
+        const seen: (string | null)[] = [];
+        let cursor: string | null = null;
+        do {
+          const page = issuePageSchema.parse(
+            (
+              await get(
+                `${base()}/issues?parent_id=${parent.id}&sort=due_date&order=${order}&limit=2` +
+                  (cursor ? `&cursor=${cursor}` : ''),
+              )
+            ).body,
+          );
+          seen.push(...page.items.map((entry) => entry.due_date));
+          cursor = page.next_cursor;
+        } while (cursor);
+        expect(seen, order).toEqual(expected);
+      }
+    });
+  });
+
   describe('the search of the text', () => {
     it('looks at the first 50,000 characters of a description, in the list and the search alike, and at eight words', async () => {
       const far = await create({ title: 'Far word', description: `${'x '.repeat(27_500)}zebrafish` });
@@ -1057,6 +1368,101 @@ describe.runIf(hasTestDatabase)('issue endpoints', () => {
   });
 
   describe('Idempotency-Key', () => {
+    it('keeps the results of API writes under a client id that no push can use', async () => {
+      const pushAsOther = (clientId: string) =>
+        http()
+          .post('/api/sync/push')
+          .set(TEST_USER_HEADER, other)
+          .send({
+            protocol_version: 1,
+            workspace_id: workspaceId,
+            client_id: clientId,
+            mutations: [{ mutation_id: uuid7(), name: 'test.unknown', args: {} }],
+          });
+      await pushAsOther(apiClientId(member)).expect(400);
+      // The former id is an ordinary client id: a push may use it, and it has no effect on the API.
+      await pushAsOther(formerClientId(member)).expect(200);
+      await create({ title: 'Still written' });
+    });
+
+    it('meets the answer the former release stored after the rows were copied', async () => {
+      const issue = await create({ title: 'Handled by the old API', status: 'todo' });
+      const patchKey = { 'Idempotency-Key': 'late-old-patch' };
+      const createKey = { 'Idempotency-Key': 'late-old-create' };
+      const body = { title: 'Late', project_id: projectId };
+      expect((await patch(`/api/issues/${issue.id}`, { status: 'done' }, 'member', patchKey)).status).toBe(200);
+      const first = await post(`${base()}/issues`, body, 'member', createKey);
+      expect(first.status).toBe(201);
+      // What the former release wrote is under its client id only.
+      await database.db
+        .update(clientMutationResult)
+        .set({ clientId: formerClientId(member) })
+        .where(eq(clientMutationResult.clientId, apiClientId(member)));
+      expect((await patch(`/api/issues/${issue.id}`, { status: 'in_progress' })).status).toBe(200);
+
+      const patched = await patch(`/api/issues/${issue.id}`, { status: 'done' }, 'member', patchKey);
+      expect(patched.status, JSON.stringify(patched.body)).toBe(200);
+      expect(patched.body.status).toBe('in_progress');
+      expect(patched.headers['idempotent-replayed']).toBe('true');
+      const created = await post(`${base()}/issues`, body, 'member', createKey);
+      expect(created.status, JSON.stringify(created.body)).toBe(201);
+      expect(created.body.id).toBe(first.body.id);
+      const reused = await post(`${base()}/issues`, { ...body, title: 'Other' }, 'member', createKey);
+      expect(reused.status).toBe(422);
+      await database.db.delete(clientMutationResult).where(eq(clientMutationResult.clientId, formerClientId(member)));
+    });
+
+    it('copies stored results to the new client id, so a retry gets its first answer from either API', async () => {
+      const headers = { 'Idempotency-Key': 'moved-client-1' };
+      const body = { title: 'Written before the move', project_id: projectId };
+      const first = await post(`${base()}/issues`, body, 'member', headers);
+      expect(first.status).toBe(201);
+      // The rows as the API stored them before, and a row of another person under the same id.
+      await database.db
+        .update(clientMutationResult)
+        .set({ clientId: formerClientId(member) })
+        .where(eq(clientMutationResult.clientId, apiClientId(member)));
+      const foreign = uuid7();
+      await database.db.insert(clientMutationResult).values({
+        clientId: formerClientId(member),
+        mutationId: foreign,
+        userId: other,
+        name: 'test.unknown',
+        outcome: 'rejected',
+        result: {},
+      });
+
+      const stored = (clientId: string) =>
+        database.db
+          .select()
+          .from(clientMutationResult)
+          .where(and(eq(clientMutationResult.clientId, clientId), eq(clientMutationResult.userId, member)))
+          .orderBy(clientMutationResult.mutationId);
+      const before = await stored(formerClientId(member));
+      expect(before.length).toBeGreaterThan(0);
+
+      const migration = new URL('../../migrations/0032_move-api-client-ids.sql', import.meta.url);
+      await database.db.execute(sql.raw(await readFile(migration, 'utf8')));
+
+      // What the API that is still serving reads stays as it was; the new one reads a copy, as old.
+      expect(await stored(formerClientId(member))).toEqual(before);
+      expect(await stored(apiClientId(member))).toEqual(
+        before.map((row) => ({ ...row, clientId: apiClientId(member) })),
+      );
+
+      const second = await post(`${base()}/issues`, body, 'member', headers);
+      expect(second.status).toBe(201);
+      expect(second.headers['idempotent-replayed']).toBe('true');
+      expect(second.body.id).toBe(first.body.id);
+      const untouched = await database.db
+        .select({ clientId: clientMutationResult.clientId })
+        .from(clientMutationResult)
+        .where(eq(clientMutationResult.mutationId, foreign));
+      expect(untouched).toEqual([{ clientId: formerClientId(member) }]);
+      // The former rows go with the cleanup job; here, so that the tests after this one see the person's own client.
+      await database.db.delete(clientMutationResult).where(eq(clientMutationResult.clientId, formerClientId(member)));
+    });
+
     it('gives a retried create the first answer and creates nothing more', async () => {
       const key = 'retry-create-1';
       const before = await maxSeq();
@@ -1111,26 +1517,243 @@ describe.runIf(hasTestDatabase)('issue endpoints', () => {
       expect((await get(`/api/issues/${issue.id}/comments`)).body.items).toHaveLength(1);
     });
 
-    it('replays a rejection too, and answers the first request again for a key sent with other arguments', async () => {
+    it('replays a rejection too, and marks the answer as replayed', async () => {
       const issue = await create({ title: 'Reject me', description: 'x' });
-      const rejected = await patch(`/api/issues/${issue.id}`, { description: 'y', description_version: 5 }, 'member', {
-        'Idempotency-Key': 'k-reject',
-      });
+      const send = () =>
+        patch(`/api/issues/${issue.id}`, { description: 'y', description_version: 5 }, 'member', {
+          'Idempotency-Key': 'k-reject',
+        });
+      const rejected = await send();
       expect(rejected.status).toBe(409);
       expect(rejected.body.current_version).toBe(0);
-      expect(
-        (
-          await patch(`/api/issues/${issue.id}`, { description: 'y', description_version: 5 }, 'member', {
-            'Idempotency-Key': 'k-reject',
-          })
-        ).body,
-      ).toMatchObject({ code: 'conflict', current_version: 0 });
-      // The key names the request: the same key with other arguments is the first request's answer, not a new change.
-      const changed = await patch(`/api/issues/${issue.id}`, { description: 'z', description_version: 0 }, 'member', {
-        'Idempotency-Key': 'k-reject',
-      });
-      expect(changed.status).toBe(409);
-      expect((await get(`/api/issues/${issue.id}`)).body.description).toBe('x');
+      expect(rejected.headers['idempotent-replayed']).toBeUndefined();
+      const again = await send();
+      expect(again.body).toMatchObject({ code: 'conflict', current_version: 0 });
+      expect(again.headers['idempotent-replayed']).toBe('true');
+    });
+
+    it('is 422 and writes nothing for a key sent again with another target or body, on every write', async () => {
+      const issue = await create({ title: 'First target' });
+      const second = await create({ title: 'Second target' });
+      const key = (name: string) => ({ 'Idempotency-Key': `reuse-${name}` });
+      const made = async (path: string, body: object, name: string) => {
+        const response = await post(path, body, 'member', key(name));
+        expect(response.status, JSON.stringify(response.body)).toBeLessThan(300);
+        return response.body;
+      };
+      const created = await made(`${base()}/issues`, { title: 'Keyed', project_id: projectId }, 'create');
+      const comment = await made(`/api/issues/${issue.id}/comments`, { body: 'note' }, 'comment');
+      const label = await made(`${base()}/labels`, { name: 'Keyed label', color: 'red' }, 'label');
+      await made(`/api/issues/${issue.id}/labels`, { label_id: labelId }, 'add');
+      await made(`/api/issues/${issue.id}/relations`, { type: 'blocks', related_issue: second.key }, 'relate');
+      expect((await patch(`/api/issues/${issue.id}`, { status: 'done' }, 'member', key('status'))).status).toBe(200);
+
+      const before = await maxSeq();
+      // [what is sent again, what the 422 says the first request made: only a create with the same target]
+      const reused: readonly [() => ReturnType<typeof post>, string | undefined][] = [
+        [
+          () => post(`${base()}/issues`, { title: 'Other', project_id: projectId }, 'member', key('create')),
+          created.id,
+        ],
+        [() => post(`/api/issues/${issue.id}/comments`, { body: 'other' }, 'member', key('comment')), comment.id],
+        [() => post(`/api/issues/${second.id}/comments`, { body: 'note' }, 'member', key('comment')), undefined],
+        [() => post(`${base()}/labels`, { name: 'Another', color: 'red' }, 'member', key('label')), label.id],
+        [() => post(`/api/issues/${second.id}/labels`, { label_id: labelId }, 'member', key('add')), undefined],
+        [() => post(`/api/issues/${issue.id}/labels`, { label_id: otherLabelId }, 'member', key('add')), undefined],
+        [
+          () => http().delete(`/api/issues/${issue.id}/labels/${labelId}`).set(bearer('member')).set(key('add')),
+          undefined,
+        ],
+        [
+          () =>
+            post(
+              `/api/issues/${issue.id}/relations`,
+              { type: 'related', related_issue: second.key },
+              'member',
+              key('relate'),
+            ),
+          undefined,
+        ],
+        [() => patch(`/api/issues/${second.id}`, { status: 'done' }, 'member', key('status')), undefined],
+        [() => patch(`/api/issues/${issue.id}`, { status: 'todo' }, 'member', key('status')), undefined],
+        // A field more is another request too.
+        [
+          () => patch(`/api/issues/${issue.id}`, { status: 'done', priority: 'low' }, 'member', key('status')),
+          undefined,
+        ],
+        // And so is another operation with the same key.
+        [() => post(`/api/issues/${issue.id}/comments`, { body: 'note' }, 'member', key('status')), undefined],
+      ];
+      for (const [index, [send, resourceId]] of reused.entries()) {
+        const response = await send();
+        expect(response.status, `${index} ${JSON.stringify(response.body)}`).toBe(422);
+        const body = apiErrorSchema.parse(response.body);
+        expect(body.code, String(index)).toBe('idempotency_key_reused');
+        expect(body.resource_id, String(index)).toBe(resourceId);
+      }
+      expect(await maxSeq()).toBe(before);
+      // The same request still gets its answer, whatever the order of its keys and labels.
+      const same = await post(`${base()}/issues`, { project_id: projectId, title: ' Keyed ' }, 'member', key('create'));
+      expect(same.body.id).toBe(created.id);
+      expect(same.headers['idempotent-replayed']).toBe('true');
+      expect(await maxSeq()).toBe(before);
+    });
+
+    it('creates under a spare id when the id the key gives is taken', async () => {
+      const db = database.db;
+      const issue = await create({ title: 'Target of a comment' });
+      const rowId = (key: string, row: string) => new RequestIds(member, key).row(row);
+      // Rows of another member already have the ids the keys give.
+      await createIssue(db, { id: rowId('held-issue', 'issue'), projectId, creatorId: other });
+      await createComment(db, { id: rowId('held-comment', 'comment'), issueId: issue.id, authorId: other });
+      const elsewhere = (await createWorkspace(db)).id;
+      await createLabel(db, { id: rowId('held-label', 'label'), workspaceId: elsewhere, name: 'Held' });
+
+      for (const [path, body, key, changed, row] of [
+        [`${base()}/issues`, { title: 'Mine', project_id: projectId }, 'held-issue', { title: 'Other' }, 'issue'],
+        [`/api/issues/${issue.id}/comments`, { body: 'mine' }, 'held-comment', { body: 'other' }, 'comment'],
+        [`${base()}/labels`, { name: 'Mine', color: 'red' }, 'held-label', { name: 'Other' }, 'label'],
+      ] as const) {
+        const headers = { 'Idempotency-Key': key };
+        const first = await post(path, body, 'member', headers);
+        expect(first.status, `${key} ${JSON.stringify(first.body)}`).toBe(201);
+        expect(first.body.id, key).not.toBe(rowId(key, row));
+
+        const again = await post(path, body, 'member', headers);
+        expect(again.body.id, key).toBe(first.body.id);
+        expect(again.headers['idempotent-replayed'], key).toBe('true');
+
+        const reused = await post(path, { ...body, ...changed }, 'member', headers);
+        expect(apiErrorSchema.parse(reused.body).resource_id, key).toBe(first.body.id);
+      }
+    });
+
+    it('is 409 when the person’s own earlier row holds the id and its stored result is gone', async () => {
+      const issue = await create({ title: 'Expired results' });
+      const headers = { 'Idempotency-Key': 'expired-results-1' };
+      const send = () => post(`/api/issues/${issue.id}/comments`, { body: 'once' }, 'member', headers);
+      expect((await send()).status).toBe(201);
+      await database.db.delete(clientMutationResult).where(eq(clientMutationResult.userId, member));
+
+      const late = await send();
+
+      expect(late.status).toBe(409);
+      expect(apiErrorSchema.parse(late.body)).toMatchObject({ code: 'conflict', message: 'This id is already in use' });
+      expect((await get(`/api/issues/${issue.id}/comments`)).body.items).toHaveLength(1);
+    });
+
+    it('is 409 for a label create sent again after its stored result is gone, also once renamed', async () => {
+      const headers = { 'Idempotency-Key': 'expired-results-label' };
+      const send = () => post(`${base()}/labels`, { name: 'Kept once', color: 'red' }, 'member', headers);
+      const first = await send();
+      expect(first.status).toBe(201);
+      await database.db.delete(clientMutationResult).where(eq(clientMutationResult.userId, member));
+      const count = async () =>
+        (await database.db.select().from(label).where(eq(label.workspaceId, workspaceId))).length;
+      const before = await count();
+
+      for (const name of ['Kept once', 'Renamed since']) {
+        await database.db.update(label).set({ name }).where(eq(label.id, first.body.id));
+        const late = await send();
+        expect(late.status, name).toBe(409);
+        expect(apiErrorSchema.parse(late.body), name).toMatchObject({
+          code: 'conflict',
+          message: 'This id is already in use',
+        });
+      }
+      expect(await count()).toBe(before);
+    });
+
+    it('names the row under the spare id when its stored result is gone', async () => {
+      const key = 'held-and-expired';
+      const taken = new RequestIds(member, key).row('issue');
+      await createIssue(database.db, { id: taken, projectId, creatorId: other });
+      const send = () =>
+        post(`${base()}/issues`, { title: 'Mine', project_id: projectId }, 'member', { 'Idempotency-Key': key });
+      const first = await send();
+      expect(first.status).toBe(201);
+      await database.db.delete(clientMutationResult).where(eq(clientMutationResult.userId, member));
+
+      const late = await send();
+      const again = await send();
+
+      for (const answer of [late, again]) {
+        expect(answer.status).toBe(409);
+        expect(apiErrorSchema.parse(answer.body)).toMatchObject({ code: 'conflict', resource_id: first.body.id });
+      }
+      expect(again.headers['idempotent-replayed']).toBe('true');
+    });
+
+    it('does not name a row under the spare id that is in another workspace', async () => {
+      const db = database.db;
+      const second = await createWorkspace(db, { name: 'Left behind' });
+      await createWorkspaceMember(db, { workspaceId: second.id, userId: member });
+      const team = await createTeam(db, { workspaceId: second.id });
+      await createTeamMember(db, { teamId: team.id, userId: member });
+      const elsewhere = await createProject(db, { teamId: team.id, workspaceId: second.id });
+      const key = 'held-across-workspaces';
+      await createIssue(db, { id: new RequestIds(member, key).row('issue'), projectId, creatorId: other });
+      const send = (workspace: string, project: string) =>
+        post(`/api/workspaces/${workspace}/issues`, { title: 'Mine', project_id: project }, 'member', {
+          'Idempotency-Key': key,
+        });
+      // The person's browser: their token reaches only the first workspace (#716).
+      const first = await http()
+        .post(`/api/workspaces/${second.id}/issues`)
+        .set(TEST_USER_HEADER, member)
+        .set('Idempotency-Key', key)
+        .send({ title: 'Mine', project_id: elsewhere.id });
+      expect(first.status).toBe(201);
+      await db.delete(clientMutationResult).where(eq(clientMutationResult.userId, member));
+
+      const late = await send(workspaceId, projectId);
+
+      expect(late.status).toBe(409);
+      expect(apiErrorSchema.parse(late.body).resource_id).toBeUndefined();
+    });
+
+    it('leaves the key free when a request failed and nothing was stored', async () => {
+      const issue = await create({ title: 'Failed first' });
+      const headers = { 'Idempotency-Key': 'failed-first-1' };
+      const send = (body: string) => post(`/api/issues/${issue.id}/comments`, { body }, 'member', headers);
+      vi.spyOn(mutationHandlers, 'comment.create').mockRejectedValueOnce(new Error('connection lost'));
+      expect((await send('first text')).status).toBe(500);
+      // Nothing was written, so the same key may carry another text.
+      expect((await send('second text')).status).toBe(201);
+      expect((await send('first text')).status).toBe(422);
+      expect((await get(`/api/issues/${issue.id}/comments`)).body.items).toHaveLength(1);
+    });
+
+    it('says how far a PATCH got when it failed outside the rules', async () => {
+      const issue = await create({ title: 'Half way' });
+      const headers = { 'Idempotency-Key': 'half-way-1' };
+      const body = { title: 'Changed', priority: 'low' };
+      const pushes = app.get(PushService);
+      const push = pushes.push.bind(pushes);
+      // The second field fails before its transaction, as a lost connection would.
+      const spy = vi.spyOn(pushes, 'push').mockImplementationOnce(push).mockRejectedValueOnce(new Error('lost'));
+      const half = await patch(`/api/issues/${issue.id}`, body, 'member', headers);
+      spy.mockRestore();
+      expect(half.status).toBe(500);
+      expect(apiErrorSchema.parse(half.body)).toMatchObject({ applied_fields: ['title'], failed_field: 'priority' });
+      // The read of the answer fails: every field is changed, none is said to have failed.
+      const read = vi.spyOn(app.get(IssueReader), 'issueNow').mockRejectedValueOnce(new Error('lost'));
+      const unread = await patch(`/api/issues/${issue.id}`, body, 'member', headers);
+      read.mockRestore();
+      expect(unread.status).toBe(500);
+      expect(unread.body.applied_fields).toEqual(['title', 'priority']);
+      expect(unread.body.failed_field).toBeUndefined();
+      expect((await patch(`/api/issues/${issue.id}`, body, 'member', headers)).status).toBe(200);
+    });
+
+    it('lets one of two different requests racing on one key write', async () => {
+      const issue = await create({ title: 'Raced' });
+      const headers = { 'Idempotency-Key': 'race-1' };
+      const [one, two] = await Promise.all([
+        post(`/api/issues/${issue.id}/comments`, { body: 'one' }, 'member', headers),
+        patch(`/api/issues/${issue.id}`, { status: 'done' }, 'member', headers),
+      ]);
+      expect([one.status, two.status].filter((status) => status === 422)).toHaveLength(1);
     });
 
     it('is 400 for a key that is empty, too long or not printable, and a write without a key is a new write', async () => {
@@ -1266,7 +1889,12 @@ describe.runIf(hasTestDatabase)('issue endpoints', () => {
         [other, 'commented', member],
         [other, 'status_changed', member],
       ]);
-      expect(fromApi.notifications[2]?.data).toEqual({ from: 'in_progress', to: 'done' });
+      expect(fromApi.notifications[2]?.data).toEqual({
+        from: 'in_progress',
+        to: 'done',
+        from_id: expect.any(String),
+        to_id: expect.any(String),
+      });
       expect(api.filter((row) => row.entity === 'notification').map(scope)).toHaveLength(3);
     });
 
@@ -1448,10 +2076,8 @@ describe.runIf(hasTestDatabase)('issue endpoints', () => {
 
     it('limits the writes of one token to 60 a minute, with Retry-After, and leaves another token and every read alone', async () => {
       await database.db.delete(rateLimitCounter);
-      // The limit counts in fixed windows of a minute: start where the burst below can't cross the end of one.
-      const second = new Date().getSeconds();
-      if (second >= 45) await new Promise((resolve) => setTimeout(resolve, (61 - second) * 1000));
       const issue = await create({ title: 'Busy' }, 'other');
+      await carryCounts(database.db, API_WRITE_LIMIT);
       const used = 1;
       let limited = 0;
       for (let attempt = used; attempt < 70; attempt++) {
@@ -1463,6 +2089,7 @@ describe.runIf(hasTestDatabase)('issue endpoints', () => {
         } else {
           expect(response.status).toBe(201);
         }
+        await carryCounts(database.db, API_WRITE_LIMIT);
       }
       expect(limited).toBe(70 - 60);
       expect((await get(`${base()}/issues`, 'other')).status).toBe(200);

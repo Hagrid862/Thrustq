@@ -1,0 +1,1524 @@
+{
+  "format": 1,
+  "protocol_version": 1,
+  "name": "41-roles-and-public-teams",
+  "title": "Public teams, sub-teams, joining and leaving, and what a guest receives",
+  "source": "#715",
+  "actors": {
+    "nora": {
+      "user_id": "01939000-0000-7000-8000-0000000000a0",
+      "client_id": "01939000-0000-7000-8000-00000000c1a0"
+    },
+    "ana": {
+      "user_id": "01939000-0000-7000-8000-0000000000a1",
+      "client_id": "01939000-0000-7000-8000-00000000c1a1"
+    },
+    "gus": {
+      "user_id": "01939000-0000-7000-8000-0000000000a2",
+      "client_id": "01939000-0000-7000-8000-00000000c1a2"
+    }
+  },
+  "clients": ["ana"],
+  "seed": {
+    "workspace": [
+      {
+        "id": "01939000-0000-7000-8000-000000000001",
+        "name": "Acme",
+        "slug": "acme",
+        "created_at": "2026-12-01T08:00:00.000Z",
+        "updated_at": "2026-12-01T08:00:00.000Z",
+        "logo_id": null,
+        "delete_after": null
+      }
+    ],
+    "user": [
+      {
+        "id": "01939000-0000-7000-8000-0000000000a0",
+        "email": "nora@example.com",
+        "name": "Nora",
+        "avatar_id": null
+      },
+      {
+        "id": "01939000-0000-7000-8000-0000000000a1",
+        "email": "ana@example.com",
+        "name": "Ana",
+        "avatar_id": null
+      },
+      {
+        "id": "01939000-0000-7000-8000-0000000000a2",
+        "email": "gus@example.com",
+        "name": "Gus",
+        "avatar_id": null
+      }
+    ],
+    "workspace_member": [
+      {
+        "id": "01939000-0000-7000-8000-0000000000a4",
+        "workspace_id": "01939000-0000-7000-8000-000000000001",
+        "user_id": "01939000-0000-7000-8000-0000000000a0",
+        "role": "owner",
+        "removed_at": null,
+        "created_at": "2026-12-01T08:00:00.000Z",
+        "updated_at": "2026-12-01T08:00:00.000Z"
+      },
+      {
+        "id": "01939000-0000-7000-8000-0000000000a5",
+        "workspace_id": "01939000-0000-7000-8000-000000000001",
+        "user_id": "01939000-0000-7000-8000-0000000000a1",
+        "role": "member",
+        "removed_at": null,
+        "created_at": "2026-12-01T08:00:00.000Z",
+        "updated_at": "2026-12-01T08:00:00.000Z"
+      },
+      {
+        "id": "01939000-0000-7000-8000-0000000000a6",
+        "workspace_id": "01939000-0000-7000-8000-000000000001",
+        "user_id": "01939000-0000-7000-8000-0000000000a2",
+        "role": "guest",
+        "removed_at": null,
+        "created_at": "2026-12-01T08:00:00.000Z",
+        "updated_at": "2026-12-01T08:00:00.000Z"
+      }
+    ],
+    "team": [
+      {
+        "id": "01939000-0000-7000-8000-0000000000b1",
+        "workspace_id": "01939000-0000-7000-8000-000000000001",
+        "name": "Web",
+        "default_project_id": "01939000-0000-7000-8000-0000000000c1",
+        "cycles_enabled": false,
+        "cycle_length_weeks": 2,
+        "cycle_start_weekday": 1,
+        "cycle_settings_by": null,
+        "created_at": "2026-12-01T08:00:00.000Z",
+        "updated_at": "2026-12-01T08:00:00.000Z",
+        "estimate_scale": "none",
+        "access": "private",
+        "parent_id": null
+      },
+      {
+        "id": "01939000-0000-7000-8000-0000000000b2",
+        "workspace_id": "01939000-0000-7000-8000-000000000001",
+        "name": "Design",
+        "default_project_id": "01939000-0000-7000-8000-0000000000c2",
+        "cycles_enabled": false,
+        "cycle_length_weeks": 2,
+        "cycle_start_weekday": 1,
+        "cycle_settings_by": null,
+        "created_at": "2026-12-01T08:00:00.000Z",
+        "updated_at": "2026-12-01T08:00:00.000Z",
+        "estimate_scale": "none",
+        "access": "private",
+        "parent_id": null
+      }
+    ],
+    "team_member": [
+      {
+        "id": "01939000-0000-7000-8000-0000000000d1",
+        "team_id": "01939000-0000-7000-8000-0000000000b1",
+        "user_id": "01939000-0000-7000-8000-0000000000a2",
+        "created_at": "2026-12-01T08:00:00.000Z"
+      }
+    ],
+    "project": [
+      {
+        "id": "01939000-0000-7000-8000-0000000000c1",
+        "workspace_id": "01939000-0000-7000-8000-000000000001",
+        "team_id": "01939000-0000-7000-8000-0000000000b1",
+        "name": "Triage",
+        "prefix": "WEB",
+        "access": "public",
+        "archived_at": null,
+        "description": "",
+        "icon": null,
+        "color": null,
+        "status": "backlog",
+        "priority": "none",
+        "lead_id": null,
+        "start_date": null,
+        "target_date": null,
+        "created_at": "2026-12-01T08:00:00.000Z",
+        "updated_at": "2026-12-01T08:00:00.000Z"
+      },
+      {
+        "id": "01939000-0000-7000-8000-0000000000c2",
+        "workspace_id": "01939000-0000-7000-8000-000000000001",
+        "team_id": "01939000-0000-7000-8000-0000000000b2",
+        "name": "Triage",
+        "prefix": "DES",
+        "access": "public",
+        "archived_at": null,
+        "description": "",
+        "icon": null,
+        "color": null,
+        "status": "backlog",
+        "priority": "none",
+        "lead_id": null,
+        "start_date": null,
+        "target_date": null,
+        "created_at": "2026-12-01T08:00:00.000Z",
+        "updated_at": "2026-12-01T08:00:00.000Z"
+      }
+    ]
+  },
+  "server_values": ["0193b000-0000-7000-8000-000000000001", "0193b000-0000-7000-8000-000000000002"],
+  "steps": [
+    {
+      "do": "pull",
+      "note": "Nora is an owner.",
+      "actor": "nora",
+      "request": {
+        "protocol_version": 1,
+        "workspace_id": "01939000-0000-7000-8000-000000000001",
+        "cursor": null,
+        "held": {
+          "teams": [],
+          "projects": []
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "type": "changes",
+          "cursor": "nora-1",
+          "purge": {
+            "teams": [],
+            "projects": []
+          },
+          "bootstrap": {
+            "workspace": true,
+            "teams": ["01939000-0000-7000-8000-0000000000b1", "01939000-0000-7000-8000-0000000000b2"],
+            "projects": ["01939000-0000-7000-8000-0000000000c1", "01939000-0000-7000-8000-0000000000c2"]
+          },
+          "changes": [
+            {
+              "entity": "workspace",
+              "id": "01939000-0000-7000-8000-000000000001",
+              "op": "upsert",
+              "row": {
+                "id": "01939000-0000-7000-8000-000000000001",
+                "name": "Acme",
+                "slug": "acme",
+                "logo_id": null,
+                "delete_after": null,
+                "created_at": "2026-12-01T08:00:00.000Z",
+                "updated_at": "2026-12-01T08:00:00.000Z"
+              }
+            },
+            {
+              "entity": "user",
+              "id": "01939000-0000-7000-8000-0000000000a0",
+              "op": "upsert",
+              "row": {
+                "id": "01939000-0000-7000-8000-0000000000a0",
+                "email": "nora@example.com",
+                "name": "Nora",
+                "avatar_id": null
+              }
+            },
+            {
+              "entity": "user",
+              "id": "01939000-0000-7000-8000-0000000000a1",
+              "op": "upsert",
+              "row": {
+                "id": "01939000-0000-7000-8000-0000000000a1",
+                "email": "ana@example.com",
+                "name": "Ana",
+                "avatar_id": null
+              }
+            },
+            {
+              "entity": "user",
+              "id": "01939000-0000-7000-8000-0000000000a2",
+              "op": "upsert",
+              "row": {
+                "id": "01939000-0000-7000-8000-0000000000a2",
+                "email": "gus@example.com",
+                "name": "Gus",
+                "avatar_id": null
+              }
+            },
+            {
+              "entity": "workspace_member",
+              "id": "01939000-0000-7000-8000-0000000000a4",
+              "op": "upsert",
+              "row": {
+                "id": "01939000-0000-7000-8000-0000000000a4",
+                "workspace_id": "01939000-0000-7000-8000-000000000001",
+                "user_id": "01939000-0000-7000-8000-0000000000a0",
+                "role": "owner",
+                "removed_at": null,
+                "created_at": "2026-12-01T08:00:00.000Z",
+                "updated_at": "2026-12-01T08:00:00.000Z"
+              }
+            },
+            {
+              "entity": "workspace_member",
+              "id": "01939000-0000-7000-8000-0000000000a5",
+              "op": "upsert",
+              "row": {
+                "id": "01939000-0000-7000-8000-0000000000a5",
+                "workspace_id": "01939000-0000-7000-8000-000000000001",
+                "user_id": "01939000-0000-7000-8000-0000000000a1",
+                "role": "member",
+                "removed_at": null,
+                "created_at": "2026-12-01T08:00:00.000Z",
+                "updated_at": "2026-12-01T08:00:00.000Z"
+              }
+            },
+            {
+              "entity": "workspace_member",
+              "id": "01939000-0000-7000-8000-0000000000a6",
+              "op": "upsert",
+              "row": {
+                "id": "01939000-0000-7000-8000-0000000000a6",
+                "workspace_id": "01939000-0000-7000-8000-000000000001",
+                "user_id": "01939000-0000-7000-8000-0000000000a2",
+                "role": "guest",
+                "removed_at": null,
+                "created_at": "2026-12-01T08:00:00.000Z",
+                "updated_at": "2026-12-01T08:00:00.000Z"
+              }
+            },
+            {
+              "entity": "team",
+              "id": "01939000-0000-7000-8000-0000000000b1",
+              "op": "upsert",
+              "row": {
+                "id": "01939000-0000-7000-8000-0000000000b1",
+                "workspace_id": "01939000-0000-7000-8000-000000000001",
+                "name": "Web",
+                "default_project_id": "01939000-0000-7000-8000-0000000000c1",
+                "access": "private",
+                "parent_id": null,
+                "cycles_enabled": false,
+                "cycle_length_weeks": 2,
+                "cycle_start_weekday": 1,
+                "cycle_settings_by": null,
+                "cycle_cooldown_weeks": 0,
+                "cycle_auto_add": false,
+                "estimate_scale": "none",
+                "auto_close_months": null,
+                "auto_archive_months": null,
+                "lifecycle_settings_by": null,
+                "created_at": "2026-12-01T08:00:00.000Z",
+                "updated_at": "2026-12-01T08:00:00.000Z"
+              }
+            },
+            {
+              "entity": "team",
+              "id": "01939000-0000-7000-8000-0000000000b2",
+              "op": "upsert",
+              "row": {
+                "id": "01939000-0000-7000-8000-0000000000b2",
+                "workspace_id": "01939000-0000-7000-8000-000000000001",
+                "name": "Design",
+                "default_project_id": "01939000-0000-7000-8000-0000000000c2",
+                "access": "private",
+                "parent_id": null,
+                "cycles_enabled": false,
+                "cycle_length_weeks": 2,
+                "cycle_start_weekday": 1,
+                "cycle_settings_by": null,
+                "cycle_cooldown_weeks": 0,
+                "cycle_auto_add": false,
+                "estimate_scale": "none",
+                "auto_close_months": null,
+                "auto_archive_months": null,
+                "lifecycle_settings_by": null,
+                "created_at": "2026-12-01T08:00:00.000Z",
+                "updated_at": "2026-12-01T08:00:00.000Z"
+              }
+            },
+            {
+              "entity": "team_member",
+              "id": "01939000-0000-7000-8000-0000000000d1",
+              "op": "upsert",
+              "row": {
+                "id": "01939000-0000-7000-8000-0000000000d1",
+                "team_id": "01939000-0000-7000-8000-0000000000b1",
+                "user_id": "01939000-0000-7000-8000-0000000000a2",
+                "created_at": "2026-12-01T08:00:00.000Z"
+              }
+            },
+            {
+              "entity": "project",
+              "id": "01939000-0000-7000-8000-0000000000c1",
+              "op": "upsert",
+              "row": {
+                "id": "01939000-0000-7000-8000-0000000000c1",
+                "workspace_id": "01939000-0000-7000-8000-000000000001",
+                "team_id": "01939000-0000-7000-8000-0000000000b1",
+                "name": "Triage",
+                "prefix": "WEB",
+                "access": "public",
+                "archived_at": null,
+                "description": "",
+                "icon": null,
+                "color": null,
+                "status": "backlog",
+                "priority": "none",
+                "lead_id": null,
+                "start_date": null,
+                "target_date": null,
+                "created_at": "2026-12-01T08:00:00.000Z",
+                "updated_at": "2026-12-01T08:00:00.000Z"
+              }
+            },
+            {
+              "entity": "project",
+              "id": "01939000-0000-7000-8000-0000000000c2",
+              "op": "upsert",
+              "row": {
+                "id": "01939000-0000-7000-8000-0000000000c2",
+                "workspace_id": "01939000-0000-7000-8000-000000000001",
+                "team_id": "01939000-0000-7000-8000-0000000000b2",
+                "name": "Triage",
+                "prefix": "DES",
+                "access": "public",
+                "archived_at": null,
+                "description": "",
+                "icon": null,
+                "color": null,
+                "status": "backlog",
+                "priority": "none",
+                "lead_id": null,
+                "start_date": null,
+                "target_date": null,
+                "created_at": "2026-12-01T08:00:00.000Z",
+                "updated_at": "2026-12-01T08:00:00.000Z"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "do": "pull",
+      "note": "Ana is a member of no team: no team and no project yet.",
+      "actor": "ana",
+      "request": {
+        "protocol_version": 1,
+        "workspace_id": "01939000-0000-7000-8000-000000000001",
+        "cursor": null,
+        "held": {
+          "teams": [],
+          "projects": []
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "type": "changes",
+          "cursor": "ana-1",
+          "purge": {
+            "teams": [],
+            "projects": []
+          },
+          "bootstrap": {
+            "workspace": true,
+            "teams": [],
+            "projects": []
+          },
+          "changes": [
+            {
+              "entity": "workspace",
+              "id": "01939000-0000-7000-8000-000000000001",
+              "op": "upsert",
+              "row": {
+                "id": "01939000-0000-7000-8000-000000000001",
+                "name": "Acme",
+                "slug": "acme",
+                "logo_id": null,
+                "delete_after": null,
+                "created_at": "2026-12-01T08:00:00.000Z",
+                "updated_at": "2026-12-01T08:00:00.000Z"
+              }
+            },
+            {
+              "entity": "user",
+              "id": "01939000-0000-7000-8000-0000000000a0",
+              "op": "upsert",
+              "row": {
+                "id": "01939000-0000-7000-8000-0000000000a0",
+                "email": "nora@example.com",
+                "name": "Nora",
+                "avatar_id": null
+              }
+            },
+            {
+              "entity": "user",
+              "id": "01939000-0000-7000-8000-0000000000a1",
+              "op": "upsert",
+              "row": {
+                "id": "01939000-0000-7000-8000-0000000000a1",
+                "email": "ana@example.com",
+                "name": "Ana",
+                "avatar_id": null
+              }
+            },
+            {
+              "entity": "user",
+              "id": "01939000-0000-7000-8000-0000000000a2",
+              "op": "upsert",
+              "row": {
+                "id": "01939000-0000-7000-8000-0000000000a2",
+                "email": "gus@example.com",
+                "name": "Gus",
+                "avatar_id": null
+              }
+            },
+            {
+              "entity": "workspace_member",
+              "id": "01939000-0000-7000-8000-0000000000a4",
+              "op": "upsert",
+              "row": {
+                "id": "01939000-0000-7000-8000-0000000000a4",
+                "workspace_id": "01939000-0000-7000-8000-000000000001",
+                "user_id": "01939000-0000-7000-8000-0000000000a0",
+                "role": "owner",
+                "removed_at": null,
+                "created_at": "2026-12-01T08:00:00.000Z",
+                "updated_at": "2026-12-01T08:00:00.000Z"
+              }
+            },
+            {
+              "entity": "workspace_member",
+              "id": "01939000-0000-7000-8000-0000000000a5",
+              "op": "upsert",
+              "row": {
+                "id": "01939000-0000-7000-8000-0000000000a5",
+                "workspace_id": "01939000-0000-7000-8000-000000000001",
+                "user_id": "01939000-0000-7000-8000-0000000000a1",
+                "role": "member",
+                "removed_at": null,
+                "created_at": "2026-12-01T08:00:00.000Z",
+                "updated_at": "2026-12-01T08:00:00.000Z"
+              }
+            },
+            {
+              "entity": "workspace_member",
+              "id": "01939000-0000-7000-8000-0000000000a6",
+              "op": "upsert",
+              "row": {
+                "id": "01939000-0000-7000-8000-0000000000a6",
+                "workspace_id": "01939000-0000-7000-8000-000000000001",
+                "user_id": "01939000-0000-7000-8000-0000000000a2",
+                "role": "guest",
+                "removed_at": null,
+                "created_at": "2026-12-01T08:00:00.000Z",
+                "updated_at": "2026-12-01T08:00:00.000Z"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "do": "pull",
+      "note": "Gus is a guest in Web: Web and, of the people, only Nora and himself.",
+      "actor": "gus",
+      "request": {
+        "protocol_version": 1,
+        "workspace_id": "01939000-0000-7000-8000-000000000001",
+        "cursor": null,
+        "held": {
+          "teams": [],
+          "projects": []
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "type": "changes",
+          "cursor": "gus-1",
+          "purge": {
+            "teams": [],
+            "projects": []
+          },
+          "bootstrap": {
+            "workspace": true,
+            "teams": ["01939000-0000-7000-8000-0000000000b1"],
+            "projects": ["01939000-0000-7000-8000-0000000000c1"]
+          },
+          "changes": [
+            {
+              "entity": "workspace",
+              "id": "01939000-0000-7000-8000-000000000001",
+              "op": "upsert",
+              "row": {
+                "id": "01939000-0000-7000-8000-000000000001",
+                "name": "Acme",
+                "slug": "acme",
+                "logo_id": null,
+                "delete_after": null,
+                "created_at": "2026-12-01T08:00:00.000Z",
+                "updated_at": "2026-12-01T08:00:00.000Z"
+              }
+            },
+            {
+              "entity": "user",
+              "id": "01939000-0000-7000-8000-0000000000a0",
+              "op": "upsert",
+              "row": {
+                "id": "01939000-0000-7000-8000-0000000000a0",
+                "email": "nora@example.com",
+                "name": "Nora",
+                "avatar_id": null
+              }
+            },
+            {
+              "entity": "user",
+              "id": "01939000-0000-7000-8000-0000000000a2",
+              "op": "upsert",
+              "row": {
+                "id": "01939000-0000-7000-8000-0000000000a2",
+                "email": "gus@example.com",
+                "name": "Gus",
+                "avatar_id": null
+              }
+            },
+            {
+              "entity": "workspace_member",
+              "id": "01939000-0000-7000-8000-0000000000a4",
+              "op": "upsert",
+              "row": {
+                "id": "01939000-0000-7000-8000-0000000000a4",
+                "workspace_id": "01939000-0000-7000-8000-000000000001",
+                "user_id": "01939000-0000-7000-8000-0000000000a0",
+                "role": "owner",
+                "removed_at": null,
+                "created_at": "2026-12-01T08:00:00.000Z",
+                "updated_at": "2026-12-01T08:00:00.000Z"
+              }
+            },
+            {
+              "entity": "workspace_member",
+              "id": "01939000-0000-7000-8000-0000000000a6",
+              "op": "upsert",
+              "row": {
+                "id": "01939000-0000-7000-8000-0000000000a6",
+                "workspace_id": "01939000-0000-7000-8000-000000000001",
+                "user_id": "01939000-0000-7000-8000-0000000000a2",
+                "role": "guest",
+                "removed_at": null,
+                "created_at": "2026-12-01T08:00:00.000Z",
+                "updated_at": "2026-12-01T08:00:00.000Z"
+              }
+            },
+            {
+              "entity": "team",
+              "id": "01939000-0000-7000-8000-0000000000b1",
+              "op": "upsert",
+              "row": {
+                "id": "01939000-0000-7000-8000-0000000000b1",
+                "workspace_id": "01939000-0000-7000-8000-000000000001",
+                "name": "Web",
+                "default_project_id": "01939000-0000-7000-8000-0000000000c1",
+                "access": "private",
+                "parent_id": null,
+                "cycles_enabled": false,
+                "cycle_length_weeks": 2,
+                "cycle_start_weekday": 1,
+                "cycle_settings_by": null,
+                "cycle_cooldown_weeks": 0,
+                "cycle_auto_add": false,
+                "estimate_scale": "none",
+                "auto_close_months": null,
+                "auto_archive_months": null,
+                "lifecycle_settings_by": null,
+                "created_at": "2026-12-01T08:00:00.000Z",
+                "updated_at": "2026-12-01T08:00:00.000Z"
+              }
+            },
+            {
+              "entity": "team_member",
+              "id": "01939000-0000-7000-8000-0000000000d1",
+              "op": "upsert",
+              "row": {
+                "id": "01939000-0000-7000-8000-0000000000d1",
+                "team_id": "01939000-0000-7000-8000-0000000000b1",
+                "user_id": "01939000-0000-7000-8000-0000000000a2",
+                "created_at": "2026-12-01T08:00:00.000Z"
+              }
+            },
+            {
+              "entity": "project",
+              "id": "01939000-0000-7000-8000-0000000000c1",
+              "op": "upsert",
+              "row": {
+                "id": "01939000-0000-7000-8000-0000000000c1",
+                "workspace_id": "01939000-0000-7000-8000-000000000001",
+                "team_id": "01939000-0000-7000-8000-0000000000b1",
+                "name": "Triage",
+                "prefix": "WEB",
+                "access": "public",
+                "archived_at": null,
+                "description": "",
+                "icon": null,
+                "color": null,
+                "status": "backlog",
+                "priority": "none",
+                "lead_id": null,
+                "start_date": null,
+                "target_date": null,
+                "created_at": "2026-12-01T08:00:00.000Z",
+                "updated_at": "2026-12-01T08:00:00.000Z"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "do": "push",
+      "note": "Nora opens Design to the workspace and makes a private sub-team of it.",
+      "actor": "nora",
+      "request": {
+        "protocol_version": 1,
+        "workspace_id": "01939000-0000-7000-8000-000000000001",
+        "client_id": "01939000-0000-7000-8000-00000000c1a0",
+        "mutations": [
+          {
+            "mutation_id": "0193a000-0000-7000-8000-000000000001",
+            "name": "team.set_access",
+            "args": {
+              "team_id": "01939000-0000-7000-8000-0000000000b2",
+              "access": "public"
+            }
+          },
+          {
+            "mutation_id": "0193a000-0000-7000-8000-000000000002",
+            "name": "team.create",
+            "args": {
+              "id": "01939000-0000-7000-8000-0000000000b3",
+              "name": "Design ops",
+              "default_project": {
+                "id": "01939000-0000-7000-8000-0000000000c3",
+                "prefix": "OPS"
+              },
+              "member_ids": [],
+              "parent_id": "01939000-0000-7000-8000-0000000000b2"
+            }
+          },
+          {
+            "mutation_id": "0193a000-0000-7000-8000-000000000003",
+            "name": "team.set_parent",
+            "args": {
+              "team_id": "01939000-0000-7000-8000-0000000000b2",
+              "parent_id": "01939000-0000-7000-8000-0000000000b1"
+            }
+          },
+          {
+            "mutation_id": "0193a000-0000-7000-8000-000000000004",
+            "name": "team.set_access",
+            "args": {
+              "team_id": "01939000-0000-7000-8000-0000000000b3",
+              "access": "public"
+            }
+          },
+          {
+            "mutation_id": "0193a000-0000-7000-8000-000000000005",
+            "name": "team.set_access",
+            "args": {
+              "team_id": "01939000-0000-7000-8000-0000000000b3",
+              "access": "private"
+            }
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "type": "results",
+          "results": [
+            {
+              "mutation_id": "0193a000-0000-7000-8000-000000000001",
+              "status": "applied",
+              "result": {}
+            },
+            {
+              "mutation_id": "0193a000-0000-7000-8000-000000000002",
+              "status": "applied",
+              "result": {}
+            },
+            {
+              "mutation_id": "0193a000-0000-7000-8000-000000000003",
+              "status": "rejected",
+              "code": "invalid_team",
+              "message": "A team with sub-teams can\u2019t be a sub-team"
+            },
+            {
+              "mutation_id": "0193a000-0000-7000-8000-000000000004",
+              "status": "applied",
+              "result": {}
+            },
+            {
+              "mutation_id": "0193a000-0000-7000-8000-000000000005",
+              "status": "applied",
+              "result": {}
+            }
+          ]
+        }
+      }
+    },
+    {
+      "do": "pull",
+      "note": "Design is public: Ana receives it and its Triage project without joining, and nothing of the private sub-team.",
+      "actor": "ana",
+      "request": {
+        "protocol_version": 1,
+        "workspace_id": "01939000-0000-7000-8000-000000000001",
+        "cursor": "ana-1",
+        "held": {
+          "teams": [],
+          "projects": []
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "type": "changes",
+          "cursor": "ana-2",
+          "purge": {
+            "teams": [],
+            "projects": []
+          },
+          "bootstrap": {
+            "workspace": false,
+            "teams": ["01939000-0000-7000-8000-0000000000b2"],
+            "projects": ["01939000-0000-7000-8000-0000000000c2"]
+          },
+          "changes": [
+            {
+              "entity": "team",
+              "id": "01939000-0000-7000-8000-0000000000b2",
+              "op": "upsert",
+              "row": {
+                "id": "01939000-0000-7000-8000-0000000000b2",
+                "workspace_id": "01939000-0000-7000-8000-000000000001",
+                "name": "Design",
+                "default_project_id": "01939000-0000-7000-8000-0000000000c2",
+                "access": "public",
+                "parent_id": null,
+                "cycles_enabled": false,
+                "cycle_length_weeks": 2,
+                "cycle_start_weekday": 1,
+                "cycle_settings_by": null,
+                "cycle_cooldown_weeks": 0,
+                "cycle_auto_add": false,
+                "estimate_scale": "none",
+                "auto_close_months": null,
+                "auto_archive_months": null,
+                "lifecycle_settings_by": null,
+                "created_at": "2026-12-01T08:00:00.000Z",
+                "updated_at": "2026-12-09T10:00:00.000Z"
+              }
+            },
+            {
+              "entity": "project",
+              "id": "01939000-0000-7000-8000-0000000000c2",
+              "op": "upsert",
+              "row": {
+                "id": "01939000-0000-7000-8000-0000000000c2",
+                "workspace_id": "01939000-0000-7000-8000-000000000001",
+                "team_id": "01939000-0000-7000-8000-0000000000b2",
+                "name": "Triage",
+                "prefix": "DES",
+                "access": "public",
+                "archived_at": null,
+                "description": "",
+                "icon": null,
+                "color": null,
+                "status": "backlog",
+                "priority": "none",
+                "lead_id": null,
+                "start_date": null,
+                "target_date": null,
+                "created_at": "2026-12-01T08:00:00.000Z",
+                "updated_at": "2026-12-01T08:00:00.000Z"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "do": "expect_client",
+      "actor": "ana",
+      "view": {
+        "team": [
+          {
+            "id": "01939000-0000-7000-8000-0000000000b2",
+            "name": "Design",
+            "access": "public",
+            "parent_id": null
+          }
+        ],
+        "project": [
+          {
+            "id": "01939000-0000-7000-8000-0000000000c2",
+            "prefix": "DES"
+          }
+        ]
+      },
+      "absent": {
+        "team": ["01939000-0000-7000-8000-0000000000b1", "01939000-0000-7000-8000-0000000000b3"],
+        "project": ["01939000-0000-7000-8000-0000000000c3"]
+      },
+      "lacks": ["Design ops"],
+      "pending": 0
+    },
+    {
+      "do": "act",
+      "actor": "ana",
+      "mutation": {
+        "mutation_id": "0193a000-0000-7000-8000-000000000006",
+        "name": "team.join",
+        "args": {
+          "team_id": "01939000-0000-7000-8000-0000000000b2"
+        }
+      }
+    },
+    {
+      "do": "act",
+      "actor": "ana",
+      "mutation": {
+        "mutation_id": "0193a000-0000-7000-8000-000000000007",
+        "name": "team.join",
+        "args": {
+          "team_id": "01939000-0000-7000-8000-0000000000b1"
+        }
+      }
+    },
+    {
+      "do": "act",
+      "actor": "ana",
+      "mutation": {
+        "mutation_id": "0193a000-0000-7000-8000-000000000008",
+        "name": "team.set_access",
+        "args": {
+          "team_id": "01939000-0000-7000-8000-0000000000b2",
+          "access": "private"
+        }
+      }
+    },
+    {
+      "do": "push",
+      "note": "Ana joins Design. Web is private, so it does not exist to her; and only owners and admins change access.",
+      "actor": "ana",
+      "request": {
+        "protocol_version": 1,
+        "workspace_id": "01939000-0000-7000-8000-000000000001",
+        "client_id": "01939000-0000-7000-8000-00000000c1a1",
+        "mutations": [
+          {
+            "mutation_id": "0193a000-0000-7000-8000-000000000006",
+            "name": "team.join",
+            "args": {
+              "team_id": "01939000-0000-7000-8000-0000000000b2"
+            }
+          },
+          {
+            "mutation_id": "0193a000-0000-7000-8000-000000000007",
+            "name": "team.join",
+            "args": {
+              "team_id": "01939000-0000-7000-8000-0000000000b1"
+            }
+          },
+          {
+            "mutation_id": "0193a000-0000-7000-8000-000000000008",
+            "name": "team.set_access",
+            "args": {
+              "team_id": "01939000-0000-7000-8000-0000000000b2",
+              "access": "private"
+            }
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "type": "results",
+          "results": [
+            {
+              "mutation_id": "0193a000-0000-7000-8000-000000000006",
+              "status": "applied",
+              "result": {}
+            },
+            {
+              "mutation_id": "0193a000-0000-7000-8000-000000000007",
+              "status": "rejected",
+              "code": "not_found",
+              "message": "Not found"
+            },
+            {
+              "mutation_id": "0193a000-0000-7000-8000-000000000008",
+              "status": "rejected",
+              "code": "forbidden",
+              "message": "Forbidden"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "do": "pull",
+      "note": "Her membership arrives.",
+      "actor": "ana",
+      "request": {
+        "protocol_version": 1,
+        "workspace_id": "01939000-0000-7000-8000-000000000001",
+        "cursor": "ana-2",
+        "held": {
+          "teams": ["01939000-0000-7000-8000-0000000000b2"],
+          "projects": ["01939000-0000-7000-8000-0000000000c2"]
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "type": "changes",
+          "cursor": "ana-3",
+          "purge": {
+            "teams": [],
+            "projects": []
+          },
+          "bootstrap": {
+            "workspace": false,
+            "teams": [],
+            "projects": []
+          },
+          "changes": [
+            {
+              "entity": "team_member",
+              "id": "0193b000-0000-7000-8000-000000000001",
+              "op": "upsert",
+              "row": {
+                "id": "0193b000-0000-7000-8000-000000000001",
+                "team_id": "01939000-0000-7000-8000-0000000000b2",
+                "user_id": "01939000-0000-7000-8000-0000000000a1",
+                "created_at": "2026-12-09T10:00:00.000Z"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "do": "expect_client",
+      "actor": "ana",
+      "view": {
+        "team": [
+          {
+            "id": "01939000-0000-7000-8000-0000000000b2"
+          }
+        ]
+      },
+      "absent": {
+        "team": ["01939000-0000-7000-8000-0000000000b1"]
+      },
+      "pending": 0
+    },
+    {
+      "do": "act",
+      "actor": "ana",
+      "mutation": {
+        "mutation_id": "0193a000-0000-7000-8000-000000000009",
+        "name": "team.leave",
+        "args": {
+          "team_id": "01939000-0000-7000-8000-0000000000b2"
+        }
+      }
+    },
+    {
+      "do": "act",
+      "actor": "ana",
+      "mutation": {
+        "mutation_id": "0193a000-0000-7000-8000-000000000010",
+        "name": "team.leave",
+        "args": {
+          "team_id": "01939000-0000-7000-8000-0000000000b2"
+        }
+      }
+    },
+    {
+      "do": "push",
+      "note": "She leaves again: the team is public, so she keeps seeing it.",
+      "actor": "ana",
+      "request": {
+        "protocol_version": 1,
+        "workspace_id": "01939000-0000-7000-8000-000000000001",
+        "client_id": "01939000-0000-7000-8000-00000000c1a1",
+        "mutations": [
+          {
+            "mutation_id": "0193a000-0000-7000-8000-000000000009",
+            "name": "team.leave",
+            "args": {
+              "team_id": "01939000-0000-7000-8000-0000000000b2"
+            }
+          },
+          {
+            "mutation_id": "0193a000-0000-7000-8000-000000000010",
+            "name": "team.leave",
+            "args": {
+              "team_id": "01939000-0000-7000-8000-0000000000b2"
+            }
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "type": "results",
+          "results": [
+            {
+              "mutation_id": "0193a000-0000-7000-8000-000000000009",
+              "status": "applied",
+              "result": {}
+            },
+            {
+              "mutation_id": "0193a000-0000-7000-8000-000000000010",
+              "status": "applied",
+              "result": {}
+            }
+          ]
+        }
+      }
+    },
+    {
+      "do": "pull",
+      "note": "Only the membership goes.",
+      "actor": "ana",
+      "request": {
+        "protocol_version": 1,
+        "workspace_id": "01939000-0000-7000-8000-000000000001",
+        "cursor": "ana-3",
+        "held": {
+          "teams": ["01939000-0000-7000-8000-0000000000b2"],
+          "projects": ["01939000-0000-7000-8000-0000000000c2"]
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "type": "changes",
+          "cursor": "ana-4",
+          "purge": {
+            "teams": [],
+            "projects": []
+          },
+          "bootstrap": {
+            "workspace": false,
+            "teams": [],
+            "projects": []
+          },
+          "changes": [
+            {
+              "entity": "team_member",
+              "id": "0193b000-0000-7000-8000-000000000001",
+              "op": "delete"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "do": "expect_client",
+      "actor": "ana",
+      "view": {
+        "team": [
+          {
+            "id": "01939000-0000-7000-8000-0000000000b2"
+          }
+        ],
+        "project": [
+          {
+            "id": "01939000-0000-7000-8000-0000000000c2"
+          }
+        ]
+      },
+      "pending": 0
+    },
+    {
+      "do": "push",
+      "note": "Design ops leaves Design and comes back under it, and Nora makes Design private again.",
+      "actor": "nora",
+      "request": {
+        "protocol_version": 1,
+        "workspace_id": "01939000-0000-7000-8000-000000000001",
+        "client_id": "01939000-0000-7000-8000-00000000c1a0",
+        "mutations": [
+          {
+            "mutation_id": "0193a000-0000-7000-8000-000000000011",
+            "name": "team.set_parent",
+            "args": {
+              "team_id": "01939000-0000-7000-8000-0000000000b3",
+              "parent_id": null
+            }
+          },
+          {
+            "mutation_id": "0193a000-0000-7000-8000-000000000012",
+            "name": "team.set_parent",
+            "args": {
+              "team_id": "01939000-0000-7000-8000-0000000000b3",
+              "parent_id": "01939000-0000-7000-8000-0000000000b2"
+            }
+          },
+          {
+            "mutation_id": "0193a000-0000-7000-8000-000000000013",
+            "name": "team.set_access",
+            "args": {
+              "team_id": "01939000-0000-7000-8000-0000000000b2",
+              "access": "private"
+            }
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "type": "results",
+          "results": [
+            {
+              "mutation_id": "0193a000-0000-7000-8000-000000000011",
+              "status": "applied",
+              "result": {}
+            },
+            {
+              "mutation_id": "0193a000-0000-7000-8000-000000000012",
+              "status": "applied",
+              "result": {}
+            },
+            {
+              "mutation_id": "0193a000-0000-7000-8000-000000000013",
+              "status": "applied",
+              "result": {}
+            }
+          ]
+        }
+      }
+    },
+    {
+      "do": "pull",
+      "note": "Design is private again: it and its project are purged.",
+      "actor": "ana",
+      "request": {
+        "protocol_version": 1,
+        "workspace_id": "01939000-0000-7000-8000-000000000001",
+        "cursor": "ana-4",
+        "held": {
+          "teams": ["01939000-0000-7000-8000-0000000000b2"],
+          "projects": ["01939000-0000-7000-8000-0000000000c2"]
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "type": "changes",
+          "cursor": "ana-5",
+          "purge": {
+            "teams": ["01939000-0000-7000-8000-0000000000b2"],
+            "projects": ["01939000-0000-7000-8000-0000000000c2"]
+          },
+          "bootstrap": {
+            "workspace": false,
+            "teams": [],
+            "projects": []
+          },
+          "changes": []
+        }
+      }
+    },
+    {
+      "do": "expect_client",
+      "actor": "ana",
+      "absent": {
+        "team": [
+          "01939000-0000-7000-8000-0000000000b2",
+          "01939000-0000-7000-8000-0000000000b1",
+          "01939000-0000-7000-8000-0000000000b3"
+        ],
+        "project": ["01939000-0000-7000-8000-0000000000c2", "01939000-0000-7000-8000-0000000000c3"]
+      },
+      "pending": 0
+    },
+    {
+      "do": "pull",
+      "note": "Nothing of what changed is in a team of the guest, and nobody changed role: nothing to receive.",
+      "actor": "gus",
+      "request": {
+        "protocol_version": 1,
+        "workspace_id": "01939000-0000-7000-8000-000000000001",
+        "cursor": "gus-1",
+        "held": {
+          "teams": ["01939000-0000-7000-8000-0000000000b1"],
+          "projects": ["01939000-0000-7000-8000-0000000000c1"]
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "type": "changes",
+          "cursor": "gus-2",
+          "purge": {
+            "teams": [],
+            "projects": []
+          },
+          "bootstrap": {
+            "workspace": false,
+            "teams": [],
+            "projects": []
+          },
+          "changes": []
+        }
+      }
+    },
+    {
+      "do": "push",
+      "note": "Nora adds Ana to Web.",
+      "actor": "nora",
+      "request": {
+        "protocol_version": 1,
+        "workspace_id": "01939000-0000-7000-8000-000000000001",
+        "client_id": "01939000-0000-7000-8000-00000000c1a0",
+        "mutations": [
+          {
+            "mutation_id": "0193a000-0000-7000-8000-000000000014",
+            "name": "team_member.add",
+            "args": {
+              "team_id": "01939000-0000-7000-8000-0000000000b1",
+              "user_id": "01939000-0000-7000-8000-0000000000a1"
+            }
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "type": "results",
+          "results": [
+            {
+              "mutation_id": "0193a000-0000-7000-8000-000000000014",
+              "status": "applied",
+              "result": {}
+            }
+          ]
+        }
+      }
+    },
+    {
+      "do": "pull",
+      "note": "Who Gus may know of changed: his copy starts over.",
+      "actor": "gus",
+      "request": {
+        "protocol_version": 1,
+        "workspace_id": "01939000-0000-7000-8000-000000000001",
+        "cursor": "gus-2",
+        "held": {
+          "teams": ["01939000-0000-7000-8000-0000000000b1"],
+          "projects": ["01939000-0000-7000-8000-0000000000c1"]
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "type": "reset",
+          "reason": "cursor_expired"
+        }
+      }
+    },
+    {
+      "do": "pull",
+      "note": "And now holds Ana too.",
+      "actor": "gus",
+      "request": {
+        "protocol_version": 1,
+        "workspace_id": "01939000-0000-7000-8000-000000000001",
+        "cursor": null,
+        "held": {
+          "teams": [],
+          "projects": []
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "type": "changes",
+          "cursor": "gus-3",
+          "purge": {
+            "teams": [],
+            "projects": []
+          },
+          "bootstrap": {
+            "workspace": true,
+            "teams": ["01939000-0000-7000-8000-0000000000b1"],
+            "projects": ["01939000-0000-7000-8000-0000000000c1"]
+          },
+          "changes": [
+            {
+              "entity": "workspace",
+              "id": "01939000-0000-7000-8000-000000000001",
+              "op": "upsert",
+              "row": {
+                "id": "01939000-0000-7000-8000-000000000001",
+                "name": "Acme",
+                "slug": "acme",
+                "logo_id": null,
+                "delete_after": null,
+                "created_at": "2026-12-01T08:00:00.000Z",
+                "updated_at": "2026-12-01T08:00:00.000Z"
+              }
+            },
+            {
+              "entity": "user",
+              "id": "01939000-0000-7000-8000-0000000000a0",
+              "op": "upsert",
+              "row": {
+                "id": "01939000-0000-7000-8000-0000000000a0",
+                "email": "nora@example.com",
+                "name": "Nora",
+                "avatar_id": null
+              }
+            },
+            {
+              "entity": "user",
+              "id": "01939000-0000-7000-8000-0000000000a1",
+              "op": "upsert",
+              "row": {
+                "id": "01939000-0000-7000-8000-0000000000a1",
+                "email": "ana@example.com",
+                "name": "Ana",
+                "avatar_id": null
+              }
+            },
+            {
+              "entity": "user",
+              "id": "01939000-0000-7000-8000-0000000000a2",
+              "op": "upsert",
+              "row": {
+                "id": "01939000-0000-7000-8000-0000000000a2",
+                "email": "gus@example.com",
+                "name": "Gus",
+                "avatar_id": null
+              }
+            },
+            {
+              "entity": "workspace_member",
+              "id": "01939000-0000-7000-8000-0000000000a4",
+              "op": "upsert",
+              "row": {
+                "id": "01939000-0000-7000-8000-0000000000a4",
+                "workspace_id": "01939000-0000-7000-8000-000000000001",
+                "user_id": "01939000-0000-7000-8000-0000000000a0",
+                "role": "owner",
+                "removed_at": null,
+                "created_at": "2026-12-01T08:00:00.000Z",
+                "updated_at": "2026-12-01T08:00:00.000Z"
+              }
+            },
+            {
+              "entity": "workspace_member",
+              "id": "01939000-0000-7000-8000-0000000000a5",
+              "op": "upsert",
+              "row": {
+                "id": "01939000-0000-7000-8000-0000000000a5",
+                "workspace_id": "01939000-0000-7000-8000-000000000001",
+                "user_id": "01939000-0000-7000-8000-0000000000a1",
+                "role": "member",
+                "removed_at": null,
+                "created_at": "2026-12-01T08:00:00.000Z",
+                "updated_at": "2026-12-01T08:00:00.000Z"
+              }
+            },
+            {
+              "entity": "workspace_member",
+              "id": "01939000-0000-7000-8000-0000000000a6",
+              "op": "upsert",
+              "row": {
+                "id": "01939000-0000-7000-8000-0000000000a6",
+                "workspace_id": "01939000-0000-7000-8000-000000000001",
+                "user_id": "01939000-0000-7000-8000-0000000000a2",
+                "role": "guest",
+                "removed_at": null,
+                "created_at": "2026-12-01T08:00:00.000Z",
+                "updated_at": "2026-12-01T08:00:00.000Z"
+              }
+            },
+            {
+              "entity": "team",
+              "id": "01939000-0000-7000-8000-0000000000b1",
+              "op": "upsert",
+              "row": {
+                "id": "01939000-0000-7000-8000-0000000000b1",
+                "workspace_id": "01939000-0000-7000-8000-000000000001",
+                "name": "Web",
+                "default_project_id": "01939000-0000-7000-8000-0000000000c1",
+                "access": "private",
+                "parent_id": null,
+                "cycles_enabled": false,
+                "cycle_length_weeks": 2,
+                "cycle_start_weekday": 1,
+                "cycle_settings_by": null,
+                "cycle_cooldown_weeks": 0,
+                "cycle_auto_add": false,
+                "estimate_scale": "none",
+                "auto_close_months": null,
+                "auto_archive_months": null,
+                "lifecycle_settings_by": null,
+                "created_at": "2026-12-01T08:00:00.000Z",
+                "updated_at": "2026-12-01T08:00:00.000Z"
+              }
+            },
+            {
+              "entity": "team_member",
+              "id": "01939000-0000-7000-8000-0000000000d1",
+              "op": "upsert",
+              "row": {
+                "id": "01939000-0000-7000-8000-0000000000d1",
+                "team_id": "01939000-0000-7000-8000-0000000000b1",
+                "user_id": "01939000-0000-7000-8000-0000000000a2",
+                "created_at": "2026-12-01T08:00:00.000Z"
+              }
+            },
+            {
+              "entity": "team_member",
+              "id": "0193b000-0000-7000-8000-000000000002",
+              "op": "upsert",
+              "row": {
+                "id": "0193b000-0000-7000-8000-000000000002",
+                "team_id": "01939000-0000-7000-8000-0000000000b1",
+                "user_id": "01939000-0000-7000-8000-0000000000a1",
+                "created_at": "2026-12-09T10:00:00.000Z"
+              }
+            },
+            {
+              "entity": "project",
+              "id": "01939000-0000-7000-8000-0000000000c1",
+              "op": "upsert",
+              "row": {
+                "id": "01939000-0000-7000-8000-0000000000c1",
+                "workspace_id": "01939000-0000-7000-8000-000000000001",
+                "team_id": "01939000-0000-7000-8000-0000000000b1",
+                "name": "Triage",
+                "prefix": "WEB",
+                "access": "public",
+                "archived_at": null,
+                "description": "",
+                "icon": null,
+                "color": null,
+                "status": "backlog",
+                "priority": "none",
+                "lead_id": null,
+                "start_date": null,
+                "target_date": null,
+                "created_at": "2026-12-01T08:00:00.000Z",
+                "updated_at": "2026-12-01T08:00:00.000Z"
+              }
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

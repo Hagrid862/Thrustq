@@ -3,7 +3,7 @@
 import { z } from 'zod';
 import { type IssueStatus, issueStatusSchema } from './issue-status.js';
 
-const collapsedByDefault: ReadonlySet<IssueStatus> = new Set(['done', 'canceled']);
+const collapsedByDefault: ReadonlySet<IssueStatus> = new Set(['done', 'canceled', 'duplicate']);
 
 /** What the person chose. A status that is missing follows the default. */
 export const groupCollapseSchema = z.partialRecord(issueStatusSchema, z.boolean());

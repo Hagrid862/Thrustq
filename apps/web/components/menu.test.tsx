@@ -4,6 +4,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import userEvent from '@testing-library/user-event';
 import { useRef, useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { setSingleKeyShortcuts } from '../lib/shortcuts/preference';
 import { Button } from './button';
 import { ConfirmDialog } from './confirm-dialog';
 import { ContextMenu, DropdownMenu, type MenuItems, type MenuSection } from './menu';
@@ -100,7 +101,10 @@ function Controlled() {
 }
 
 describe('DropdownMenu', () => {
-  afterEach(cleanup);
+  afterEach(() => {
+    cleanup();
+    setSingleKeyShortcuts(true);
+  });
 
   it('has a menu button trigger and opens a named menu of menu items', async () => {
     const { user, trigger } = renderDropdown();
@@ -145,6 +149,23 @@ describe('DropdownMenu', () => {
     expect(active()).toBe('Assign to…A');
     await user.keyboard('{ArrowUp}');
     expect(active()).toBe('Set priorityP');
+  });
+
+  it('leaves J and K alone and shows no letter keycaps with the single-key shortcuts off', async () => {
+    setSingleKeyShortcuts(false);
+    const { user, trigger } = renderDropdown();
+    trigger.focus();
+    await user.keyboard('{Enter}');
+    await waitFor(() => expect(active()).toBe('Set status'));
+    await user.keyboard('{ArrowDown}');
+    await user.keyboard('j');
+    expect(active()).toBe('Set priority');
+    await user.keyboard('k');
+    expect(active()).toBe('Set priority');
+    expect(screen.getByRole('menuitem', { name: 'Set priority' }).getAttribute('aria-keyshortcuts')).toBeNull();
+    act(() => setSingleKeyShortcuts(true));
+    await user.keyboard('j');
+    expect(active()).toBe('Assign to…A');
   });
 
   it('marks the disabled item aria-disabled, with its reason, and never runs it', async () => {

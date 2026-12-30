@@ -2,7 +2,7 @@ import 'reflect-metadata';
 import { readFileSync, writeFileSync } from 'node:fs';
 import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
-import { type SyncVector, syncEntities } from '@thrustq/shared';
+import { asNotificationChanges, type SyncVector, syncEntities } from '@thrustq/shared';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { TEST_USER_HEADER } from '../actor/actor-resolver.js';
@@ -161,7 +161,10 @@ describe.runIf(hasTestDatabase && inputPath && outputPath)('record a vector', ()
     );
     for (const step of vector.steps) {
       const changes = step.do === 'pull' && step.response.status === 200 ? (step.response.body.changes ?? []) : [];
-      for (const change of changes) if (change.op === 'upsert') answered[change.entity]?.push(change.row);
+      // As a client holds them: a `page_notification` is a `notification`.
+      for (const change of asNotificationChanges(changes)) {
+        if (change.op === 'upsert') answered[change.entity]?.push(change.row);
+      }
     }
     for (const step of vector.steps) {
       if (step.do !== 'expect_client') continue;

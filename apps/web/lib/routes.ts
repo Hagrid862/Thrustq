@@ -36,8 +36,18 @@ export function isCycleNumber(value: string): boolean {
   return /^[1-9][0-9]{0,8}$/.test(value);
 }
 
+/** An initiative's address names it by its UUID: initiatives have no slug. */
+export function isInitiativeId(value: string): boolean {
+  return uuidPattern.test(value);
+}
+
 /** A saved view's address names it by its UUID too (F19). */
 export function isSavedViewId(value: string): boolean {
+  return uuidPattern.test(value);
+}
+
+/** A document's address names it by its UUID (#710). */
+export function isDocumentId(value: string): boolean {
   return uuidPattern.test(value);
 }
 
@@ -48,6 +58,9 @@ export function isProjectPrefix(value: string): boolean {
 
 const segment = encodeURIComponent;
 
+/** Another workspace for someone who has one (#716): the start page with its form, so outside the table below. */
+export const createWorkspacePath = '/?new-workspace';
+
 /** Builders for every page of the shell. Arguments are raw values; each is encoded once, here. */
 export const routes = {
   /** The workspace root. It sends the person on to My issues, the start page. */
@@ -55,8 +68,24 @@ export const routes = {
   /** The person's notifications (P7 to P11, #436). */
   inbox: (workspace: string) => `/${segment(workspace)}/inbox`,
   myIssues: (workspace: string) => `/${segment(workspace)}/my-issues`,
+  /** The archived issues, and the deleted ones that can still be restored (#697). */
+  archive: (workspace: string) => `/${segment(workspace)}/archive`,
+  trash: (workspace: string) => `/${segment(workspace)}/trash`,
+  /** The workspace's labels and label groups (#697): every member has the page. */
+  labels: (workspace: string) => `/${segment(workspace)}/labels`,
+  /** Issue templates and recurring issues (#703): every member has the page. */
+  templates: (workspace: string) => `/${segment(workspace)}/templates`,
+  /** Charts over the issues (#711), and with `?view=dashboard` the ones a person kept: every member has the page. */
+  insights: (workspace: string) => `/${segment(workspace)}/insights`,
+  /** The documents of the workspace, its teams and projects (#710). `?team=` narrows it to one team. */
+  documents: (workspace: string) => `/${segment(workspace)}/documents`,
+  document: (workspace: string, documentId: string) => `/${segment(workspace)}/documents/${segment(documentId)}`,
+  /** Every team the person can see, to join and leave (#715): every member has the page. */
+  teams: (workspace: string) => `/${segment(workspace)}/teams`,
   team: (workspace: string, teamId: string) => `/${segment(workspace)}/team/${segment(teamId)}`,
   teamSettings: (workspace: string, teamId: string) => `/${segment(workspace)}/team/${segment(teamId)}/settings`,
+  /** A team's triage queue (#708). */
+  triage: (workspace: string, teamId: string) => `/${segment(workspace)}/team/${segment(teamId)}/triage`,
   /** A team's cycle by its number (P1, #427): its issues, list or board, with dates and progress. */
   cycle: (workspace: string, teamId: string, number: number) =>
     `/${segment(workspace)}/team/${segment(teamId)}/cycle/${segment(String(number))}`,
@@ -64,16 +93,34 @@ export const routes = {
   cycles: (workspace: string, teamId: string) => `/${segment(workspace)}/team/${segment(teamId)}/cycles`,
   project: (workspace: string, prefix: string) => `/${segment(workspace)}/project/${segment(prefix)}`,
   projectSettings: (workspace: string, prefix: string) => `/${segment(workspace)}/project/${segment(prefix)}/settings`,
+  /** A project's description, properties, milestones and updates (#696). */
+  projectOverview: (workspace: string, prefix: string) => `/${segment(workspace)}/project/${segment(prefix)}/overview`,
+  /** Every project the person can see, with sorting and filtering (#696). */
+  projects: (workspace: string) => `/${segment(workspace)}/projects`,
+  /** The workspace's initiatives (#709): every member has the page. */
+  initiatives: (workspace: string) => `/${segment(workspace)}/initiatives`,
+  /** An initiative: its properties, projects, timeline and updates (#709). */
+  initiative: (workspace: string, initiativeId: string) => `/${segment(workspace)}/initiative/${segment(initiativeId)}`,
+  /** The projects and milestones on a time axis, grouped by initiative (#709). */
+  timeline: (workspace: string) => `/${segment(workspace)}/timeline`,
+  /** Search issues and projects, with filters and recent searches (#706). `?q=` carries the words. */
+  search: (workspace: string) => `/${segment(workspace)}/search`,
   issue: (workspace: string, issue: string) => `/${segment(workspace)}/issue/${segment(issue)}`,
   /** A saved view (F19, #129): personal, so the address only opens for the person who made it. */
   view: (workspace: string, viewId: string) => `/${segment(workspace)}/views/${segment(viewId)}`,
   /** Workspace settings: the name (#224). Members is its own page beside it (#95). */
   settings: (workspace: string) => `/${segment(workspace)}/settings`,
   members: (workspace: string) => `/${segment(workspace)}/settings/members`,
+  /** The person's own display name (#585): every member has the page. */
+  profile: (workspace: string) => `/${segment(workspace)}/settings/profile`,
+  /** Where the person is signed in (#700): their own sessions, so every member has the page. */
+  sessions: (workspace: string) => `/${segment(workspace)}/settings/sessions`,
   /** The person's own API tokens (#404): not the workspace's, so every member has the page. */
   tokens: (workspace: string) => `/${segment(workspace)}/settings/tokens`,
   /** The workspace's webhooks, their delivery log, test events and redeliveries (#446): owners only. */
   webhooks: (workspace: string) => `/${segment(workspace)}/settings/webhooks`,
+  /** The GitHub integration and the branch name format (#693): owners only. */
+  github: (workspace: string) => `/${segment(workspace)}/settings/github`,
   /** The person's own notification switches for the workspace (#442): every member has the page. */
   notifications: (workspace: string) => `/${segment(workspace)}/settings/notifications`,
 } as const;
@@ -96,17 +143,35 @@ export const routePatterns: Record<RouteName, string> = {
   workspace: '/[workspace]',
   inbox: '/[workspace]/inbox',
   myIssues: '/[workspace]/my-issues',
+  archive: '/[workspace]/archive',
+  trash: '/[workspace]/trash',
+  labels: '/[workspace]/labels',
+  templates: '/[workspace]/templates',
+  insights: '/[workspace]/insights',
+  documents: '/[workspace]/documents',
+  document: '/[workspace]/documents/[documentId]',
+  teams: '/[workspace]/teams',
   team: '/[workspace]/team/[teamId]',
   teamSettings: '/[workspace]/team/[teamId]/settings',
+  triage: '/[workspace]/team/[teamId]/triage',
   cycle: '/[workspace]/team/[teamId]/cycle/[number]',
   cycles: '/[workspace]/team/[teamId]/cycles',
   project: '/[workspace]/project/[prefix]',
   projectSettings: '/[workspace]/project/[prefix]/settings',
+  projectOverview: '/[workspace]/project/[prefix]/overview',
+  projects: '/[workspace]/projects',
+  initiatives: '/[workspace]/initiatives',
+  initiative: '/[workspace]/initiative/[initiativeId]',
+  timeline: '/[workspace]/timeline',
+  search: '/[workspace]/search',
   issue: '/[workspace]/issue/[issue]',
   view: '/[workspace]/views/[viewId]',
   settings: '/[workspace]/settings',
   members: '/[workspace]/settings/members',
+  profile: '/[workspace]/settings/profile',
+  sessions: '/[workspace]/settings/sessions',
   tokens: '/[workspace]/settings/tokens',
   webhooks: '/[workspace]/settings/webhooks',
+  github: '/[workspace]/settings/github',
   notifications: '/[workspace]/settings/notifications',
 };

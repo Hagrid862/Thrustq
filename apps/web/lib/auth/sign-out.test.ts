@@ -1,10 +1,14 @@
 // @vitest-environment jsdom
 import { Dexie } from 'dexie';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { legacyDashboard, legacyKey } from '../insights/dashboard';
 import { readCommentDraft, writeCommentDraft } from '../issue/comment-drafts';
+import { emptyDraft, keepCreateDraft, readKeptCreateDraft } from '../issue/create-issue';
 import { applyPullChanges, enqueueMutation, openLocalDatabase, uuid7 } from '../local-db';
 import { ANA, BEN, id, pull, rows, upsert, useFreshIndexedDb, WEB, WORKSPACE } from '../local-db/testing';
+import { rememberQuick } from '../markdown/quick';
 import { readIdentityHint, writeIdentityHint } from '../sync/start';
+import { noteDiscarded, takeDiscarded } from './forget-others';
 import { prepareSignOut, retryPendingSignOut, signOut } from './sign-out';
 import { isSignOutPending, onSignedOutElsewhere } from './sign-out-state';
 
@@ -54,6 +58,12 @@ describe('signing out', () => {
       expect(navigate).toHaveBeenCalledExactlyOnceWith('/sign-in');
     });
 
+    it('drops a count of discarded changes that was not shown, so the next person is not told it', async () => {
+      noteDiscarded(2);
+      await signOut(null, { end: async () => true, navigate: vi.fn() });
+      expect(takeDiscarded()).toBe(0);
+    });
+
     it('forgets who was signed in, so nothing opens a copy next time', async () => {
       writeIdentityHint('acme', { userId: ANA, workspaceId: WORKSPACE });
       writeIdentityHint('other', { userId: BEN, workspaceId: OTHER_WORKSPACE });
@@ -67,6 +77,38 @@ describe('signing out', () => {
       writeCommentDraft(owner, 'half a thought');
       await signOut(null, { end: async () => true, navigate: vi.fn() });
       expect(readCommentDraft(owner)).toBe('');
+    });
+
+    it('forgets the dashboards an older version kept here, of every account and workspace', async () => {
+      const owners = [
+        { userId: ANA, workspaceId: WORKSPACE },
+        { userId: BEN, workspaceId: OTHER_WORKSPACE },
+      ];
+      for (const owner of owners) localStorage.setItem(legacyKey(owner), '["slice=project"]');
+      localStorage.setItem('unrelated', 'kept');
+      await signOut(null, { end: async () => true, navigate: vi.fn() });
+      expect(owners.map(legacyDashboard)).toEqual([null, null]);
+      expect(localStorage.getItem('unrelated')).toBe('kept');
+    });
+
+    it('forgets a create form kept across a reload', async () => {
+      const owner = { userId: ANA, workspaceId: WORKSPACE };
+      keepCreateDraft(owner, { ...emptyDraft(WEB), title: 'half a thought' });
+      await signOut(null, { end: async () => true, navigate: vi.fn() });
+      expect(readKeptCreateDraft(owner)).toBeNull();
+    });
+
+    it('forgets the hashes of long texts, also against a parse that ends on the way', async () => {
+      writeIdentityHint('acme', { userId: ANA, workspaceId: WORKSPACE });
+      rememberQuick('a long text');
+      expect(localStorage.getItem('thrustq-quick-markdown')).not.toBeNull();
+      await signOut(null, {
+        clearShell: async () => rememberQuick('parsed while signing out'),
+        end: async () => true,
+        navigate: vi.fn(),
+      });
+      rememberQuick('parsed after it');
+      expect(localStorage.getItem('thrustq-quick-markdown')).toBeNull();
     });
 
     it('deletes the copy before it ends the session, and tells the other tabs in between', async () => {
@@ -199,6 +241,27 @@ describe('signing out', () => {
       (await fill(ANA, WORKSPACE)).close();
       const push = vi.fn(async () => ({ status: 'failed' as const, batches: 0, error: new Error('down') }));
       expect(await prepareSignOut({ push }, { online: () => true })).toBe(1);
+    });
+
+    it('waits out a retry time that fits in the flush, then sends', async () => {
+      const db = await fill(ANA, WORKSPACE);
+      const push = vi
+        .fn()
+        .mockImplementationOnce(async () => ({ status: 'waiting' as const, batches: 0, retryAt: Date.now() + 20 }))
+        .mockImplementation(async () => {
+          await db.queue.clear();
+          return { status: 'pushed' as const, batches: 1 };
+        });
+      expect(await prepareSignOut({ push }, { online: () => true })).toBe(0);
+      expect(push).toHaveBeenCalledTimes(2);
+      db.close();
+    });
+
+    it('does not wait for a retry time beyond the flush', async () => {
+      (await fill(ANA, WORKSPACE)).close();
+      const push = vi.fn(async () => ({ status: 'waiting' as const, batches: 0, retryAt: Date.now() + 60_000 }));
+      expect(await prepareSignOut({ push }, { online: () => true, timeoutMs: 1_000 })).toBe(1);
+      expect(push).toHaveBeenCalledOnce();
     });
 
     it('does not try to send offline, and counts every unsent change', async () => {

@@ -17,6 +17,12 @@ export class TestHeaderActorResolver extends SessionActorResolver {
     if (typeof value === 'string' && UUID.test(value)) return { userId: value };
     return super.resolve(request, response);
   }
+
+  override async stillSignedIn(request: Request): Promise<string | null> {
+    const value = request.headers[TEST_USER_HEADER];
+    if (typeof value === 'string' && UUID.test(value)) return value;
+    return super.stillSignedIn(request);
+  }
 }
 
 type Overloads = { providerOverloadsMap?: Map<unknown, unknown> };

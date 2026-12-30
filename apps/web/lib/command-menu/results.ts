@@ -51,7 +51,7 @@ export function resolveResults({
   };
 
   if (step?.search) {
-    if (trimmed) for (const command of step.search(trimmed)) add(command, 0);
+    for (const command of trimmed ? step.search(trimmed) : step.commands) add(command, 0);
   } else if (step) {
     for (const command of step.commands) {
       const rank = matchRank(command, trimmed);

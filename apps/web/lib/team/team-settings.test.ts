@@ -64,7 +64,7 @@ describe('renameTeamMessage', () => {
     expect(renameTeamMessage({ kind: 'invalid-name', reason: 'unusable' })).toBe(
       "This name can't be used. Enter a different one.",
     );
-    expect(renameTeamMessage({ kind: 'not-owner' })).toBe('Only owners can rename a team.');
+    expect(renameTeamMessage({ kind: 'not-owner' })).toBe('Only owners and admins can rename a team.');
     expect(renameTeamMessage({ kind: 'failed' })).toBe("Couldn't rename the team. Try again.");
     expect(renameTeamMessage({ kind: 'renamed', name: 'Web' })).toBeUndefined();
     expect(renameTeamMessage({ kind: 'elsewhere' })).toBeUndefined();
@@ -128,7 +128,9 @@ describe('teamFailureText', () => {
     expect(teamFailureText(rejected('not_found'), 'Ana', 'remove')).toBe(
       'This team no longer exists, or you can no longer see it.',
     );
-    expect(teamFailureText(rejected('forbidden'), 'Ana', 'add')).toBe('Only owners can change team members.');
+    expect(teamFailureText(rejected('forbidden'), 'Ana', 'add')).toBe(
+      'Only owners and admins can change team members.',
+    );
   });
 
   it('asks to try again for anything else', () => {

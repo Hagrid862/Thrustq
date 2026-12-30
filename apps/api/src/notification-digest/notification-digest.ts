@@ -1,6 +1,8 @@
 import { Inject, Injectable, Logger, type OnModuleInit } from '@nestjs/common';
 import {
   defaultNotificationPreference,
+  type IssueStatus,
+  isEmoji,
   issueStatusSchema,
   type NotificationType,
   notificationTypeSchema,
@@ -9,12 +11,12 @@ import { type SQL, sql } from 'drizzle-orm';
 import { CLOCK, type Clock } from '../common/clock.js';
 import { CONFIG, type Config } from '../config/config.js';
 import { Database } from '../database/database.js';
-import { issue, notification, notificationPreference } from '../database/schema.js';
+import { issue, notification, notificationPreference, pageNotification } from '../database/schema.js';
 import { Jobs } from '../jobs/jobs.js';
 import type { DigestGroup } from '../mail/digest-email.js';
 import { MailService } from '../mail/mail.service.js';
 import { MailDeliveryError } from '../mail/mail-transport.js';
-import { projectVisibleTo } from '../permission/visibility.js';
+import { pageVisibleTo, projectVisibleTo } from '../permission/visibility.js';
 import { DIGEST_CRON, notificationDigestJob } from './digest.job.js';
 import { signUnsubscribeToken, UNSUBSCRIBE_KEY } from './unsubscribe-token.js';
 
@@ -54,9 +56,30 @@ interface ClaimedRow extends Record<string, unknown> {
   type: NotificationType;
   data: Record<string, unknown>;
   title: string;
+  /** The issue's key, or `Initiative` or `Document` (#810). */
   issue_key: string;
+  comment_id: string | null;
   actor_name: string | null;
   recipient: string;
+  created_at: string | Date;
+  /** Set for a `page_notification`. */
+  initiative_id?: string | null;
+  document_id?: string | null;
+}
+
+/** Where the item opens in the web app, under the workspace. */
+export function notificationPath(row: {
+  issueKey: string;
+  commentId: string | null;
+  initiativeId?: string | null;
+  documentId?: string | null;
+}): string {
+  // An initiative's `commentId` is the id of one of its updates, not a comment to scroll to.
+  if (row.initiativeId) return `initiative/${encodeURIComponent(row.initiativeId)}`;
+  // The comment's permalink (#695): the issue or document page scrolls to it.
+  const anchor = row.commentId ? `#comment-${row.commentId}` : '';
+  if (row.documentId) return `documents/${encodeURIComponent(row.documentId)}${anchor}`;
+  return `issue/${encodeURIComponent(row.issueKey)}${anchor}`;
 }
 
 const TYPE_LABELS: Record<NotificationType, string> = {
@@ -64,30 +87,52 @@ const TYPE_LABELS: Record<NotificationType, string> = {
   mentioned: 'Mentions',
   commented: 'Comments',
   status_changed: 'Status changes',
+  reacted: 'Reactions',
+  reminder: 'Reminders',
+  due_soon: 'Due dates',
+  initiative_updated: 'Initiative updates',
 };
 
-const STATUS_LABELS: Record<string, string> = {
+const STATUS_LABELS: Record<IssueStatus, string> = {
+  triage: 'Triage',
   backlog: 'Backlog',
   todo: 'Todo',
   in_progress: 'In Progress',
   in_review: 'In Review',
   done: 'Done',
   canceled: 'Canceled',
+  duplicate: 'Duplicate',
 };
 
 /** What happened, in a few words, from the actor's name. No comment text: the email names the issue and no more. */
-function describeChange(row: Pick<ClaimedRow, 'type' | 'data' | 'actor_name'>): string {
+export function describeChange(row: Pick<ClaimedRow, 'type' | 'data' | 'actor_name'>): string {
   const actor = row.actor_name?.trim() || 'Someone';
   switch (row.type) {
     case 'assigned':
       return `${actor} assigned you`;
     case 'mentioned':
       return `${actor} mentioned you`;
+    // Made by a job: nobody did it (#704).
+    case 'reminder':
+      return row.data.snooze === true ? 'Your snooze ended: it is back in triage' : 'Your reminder';
+    case 'due_soon':
+      if (row.data.sla === 'at_risk') return 'Its SLA is at risk';
+      if (row.data.sla === 'breached') return 'Its SLA is breached';
+      return row.data.overdue === true ? 'It is overdue' : 'It is due soon';
     case 'commented':
-      return `${actor} commented`;
+      return typeof row.data.parent_id === 'string' ? `${actor} replied` : `${actor} commented`;
+    case 'reacted':
+      // Only an emoji is written into an email: a `data` of another shape says no more than that there was one.
+      return typeof row.data.emoji === 'string' && isEmoji(row.data.emoji)
+        ? `${actor} reacted ${row.data.emoji}`
+        : `${actor} reacted`;
+    case 'initiative_updated':
+      return `${actor} posted an update`;
     case 'status_changed': {
       const to = issueStatusSchema.safeParse(row.data.to);
-      return to.success ? `${actor} moved it to ${STATUS_LABELS[to.data]}` : `${actor} changed the status`;
+      // The team's own name for it, where it says more than the category (#714).
+      const name = typeof row.data.to_name === 'string' ? row.data.to_name : undefined;
+      return to.success ? `${actor} moved it to ${name ?? STATUS_LABELS[to.data]}` : `${actor} changed the status`;
     }
   }
 }
@@ -143,9 +188,7 @@ export class NotificationDigest implements OnModuleInit {
   /** One run, as of `asOf` (the clock by default; a test passes the moment it wants). Throws when a send failed. */
   async run(asOf: Date = this.clock.now(), signal?: AbortSignal): Promise<DigestRunResult> {
     const result: DigestRunResult = { emailed: 0, notifications: 0, failed: 0 };
-    const { rows } = await this.database.db.execute<{ user_id: string }>(sql`
-      select n.user_id ${this.eligible(asOf)}
-      group by n.user_id order by min(n.created_at), n.user_id limit ${DIGEST_MAX_PEOPLE}`);
+    const { rows } = await this.database.db.execute<{ user_id: string }>(this.candidates(asOf));
     for (const { user_id: userId } of rows) {
       if (signal?.aborted) break;
       try {
@@ -163,24 +206,54 @@ export class NotificationDigest implements OnModuleInit {
     return result;
   }
 
+  /** The people one run looks at, oldest waiting notification first. A test reads its plan (#500). */
+  candidates(asOf: Date): SQL {
+    return sql`
+      select w.user_id from (
+        select n.user_id, n.created_at ${this.eligible(asOf)}
+        union all
+        select n.user_id, n.created_at ${this.eligiblePages(asOf)}
+      ) as w
+      group by w.user_id order by min(w.created_at), w.user_id limit ${DIGEST_MAX_PEOPLE}`;
+  }
+
   /**
    * The rows a digest may take, as a `from … where` fragment over `notification as n` (and `issue as i`). Used both to
    * find the people and, again inside the claim, to pick their rows, so the two cannot disagree.
    */
   private eligible(asOf: Date, userId?: string): SQL {
-    const iso = (offsetMs: number) => new Date(asOf.getTime() + offsetMs).toISOString();
-    const emailOnByDefault = notificationTypeSchema.options.filter((type) => defaultNotificationPreference(type).email);
     return sql`
       from ${notification} as n
       join ${issue} as i on i.id = n.issue_id
-      where n.read_at is null and n.emailed_at is null
+      where ${this.waiting(asOf, userId)}
+        and i.deleted_at is null
+        and ${projectVisibleTo(sql`n.user_id`, sql`i.project_id`)}`;
+  }
+
+  /** `eligible` for the notifications about initiatives and documents (#810), over `page_notification as n`. */
+  private eligiblePages(asOf: Date, userId?: string): SQL {
+    return sql`
+      from ${pageNotification} as n
+      where ${this.waiting(asOf, userId)}
+        and ${pageVisibleTo(sql`n.user_id`, sql`n.workspace_id`, {
+          initiativeId: sql`n.initiative_id`,
+          documentId: sql`n.document_id`,
+        })}`;
+  }
+
+  /** What holds for a row `n` of either table: unread, unsent and due, no email just now, and the switch on. */
+  private waiting(asOf: Date, userId?: string): SQL {
+    const iso = (offsetMs: number) => new Date(asOf.getTime() + offsetMs).toISOString();
+    const emailOnByDefault = notificationTypeSchema.options.filter((type) => defaultNotificationPreference(type).email);
+    const paused = (table: typeof notification | typeof pageNotification) => sql`not exists (
+      select 1 from ${table} as sent
+      where sent.user_id = n.user_id and sent.emailed_at > ${iso(-DIGEST_INTERVAL_MINUTES * MINUTE)}::timestamptz)`;
+    return sql`n.read_at is null and n.emailed_at is null and n.snoozed_until is null
         and n.created_at <= ${iso(-DIGEST_WAIT_MINUTES * MINUTE)}::timestamptz
         and n.created_at > ${iso(-DIGEST_MAX_AGE_HOURS * HOUR)}::timestamptz
         ${userId === undefined ? sql`` : sql`and n.user_id = ${userId}::uuid`}
-        and not exists (
-          select 1 from ${notification} as sent
-          where sent.user_id = n.user_id and sent.emailed_at > ${iso(-DIGEST_INTERVAL_MINUTES * MINUTE)}::timestamptz)
-        and ${projectVisibleTo(sql`n.user_id`, sql`i.project_id`)}
+        and ${paused(notification)}
+        and ${paused(pageNotification)}
         and coalesce(
           (select p.email from ${notificationPreference} as p
             where p.user_id = n.user_id and p.workspace_id = n.workspace_id and p.type = n.type),
@@ -224,40 +297,76 @@ export class NotificationDigest implements OnModuleInit {
       if (!lock.rows[0]?.locked) return [];
       // Locked rows (a person marking one read at this moment) are skipped. The rest of the checks are repeated here,
       // inside the lock, so the person is emailed only for what is still true.
-      const picked = await tx.execute<{ id: string }>(sql`
-        select n.id ${this.eligible(asOf, userId)}
-        order by n.created_at, n.id limit ${DIGEST_MAX_ITEMS} for update of n skip locked`);
-      if (picked.rows.length === 0) return [];
-      const ids = sql.join(
-        picked.rows.map((row) => sql`${row.id}::uuid`),
-        sql`, `,
-      );
-      await tx.execute(
-        sql`update ${notification} set emailed_at = ${asOf.toISOString()}::timestamptz where id in (${ids})`,
-      );
-      const details = await tx.execute<ClaimedRow>(sql`
-        select n.id, n.workspace_id, w.name as workspace_name, w.slug as workspace_slug, n.type, n.data,
-          i.title, p.prefix || '-' || i.number as issue_key, a.name as actor_name, r.email as recipient
-        from notification as n
-        join issue as i on i.id = n.issue_id
-        join project as p on p.id = i.project_id
-        join workspace as w on w.id = n.workspace_id
-        join "user" as a on a.id = n.actor_id
-        join "user" as r on r.id = n.user_id
-        where n.id in (${ids})
-        order by w.name, w.id, n.created_at, n.id`);
-      return details.rows;
+      const pick = async (from: SQL, page: boolean) => {
+        const found = await tx.execute<{ id: string; created_at: string | Date }>(sql`
+          select n.id, n.created_at ${from}
+          order by n.created_at, n.id limit ${DIGEST_MAX_ITEMS} for update of n skip locked`);
+        return found.rows.map((row) => ({ id: row.id, at: new Date(row.created_at).getTime(), page }));
+      };
+      // The oldest of both tables together.
+      const picked = [
+        ...(await pick(this.eligible(asOf, userId), false)),
+        ...(await pick(this.eligiblePages(asOf, userId), true)),
+      ]
+        .sort((a, b) => a.at - b.at || (a.id < b.id ? -1 : 1))
+        .slice(0, DIGEST_MAX_ITEMS);
+      const idsOf = (page: boolean) => {
+        const ids = picked.filter((row) => row.page === page).map((row) => sql`${row.id}::uuid`);
+        return ids.length > 0 ? sql.join(ids, sql`, `) : null;
+      };
+      const stamp = sql`emailed_at = ${asOf.toISOString()}::timestamptz`;
+      const rows: ClaimedRow[] = [];
+      const issueIds = idsOf(false);
+      if (issueIds) {
+        await tx.execute(sql`update ${notification} set ${stamp} where id in (${issueIds})`);
+        const details = await tx.execute<ClaimedRow>(sql`
+          select n.id, n.workspace_id, w.name as workspace_name, w.slug as workspace_slug, n.type, n.data,
+            i.title, p.prefix || '-' || i.number as issue_key, n.comment_id, a.name as actor_name, r.email as recipient,
+            n.created_at
+          from notification as n
+          join issue as i on i.id = n.issue_id
+          join project as p on p.id = i.project_id
+          join workspace as w on w.id = n.workspace_id
+          join "user" as a on a.id = n.actor_id
+          join "user" as r on r.id = n.user_id
+          where n.id in (${issueIds})`);
+        rows.push(...details.rows);
+      }
+      const pageIds = idsOf(true);
+      if (pageIds) {
+        await tx.execute(sql`update ${pageNotification} set ${stamp} where id in (${pageIds})`);
+        const details = await tx.execute<ClaimedRow>(sql`
+          select n.id, n.workspace_id, w.name as workspace_name, w.slug as workspace_slug, n.type, n.data,
+            coalesce(d.title, g.name) as title,
+            case when n.document_id is null then 'Initiative' else 'Document' end as issue_key,
+            n.comment_id, a.name as actor_name, r.email as recipient, n.created_at, n.initiative_id, n.document_id
+          from page_notification as n
+          left join document as d on d.id = n.document_id
+          left join initiative as g on g.id = n.initiative_id
+          join workspace as w on w.id = n.workspace_id
+          join "user" as a on a.id = n.actor_id
+          join "user" as r on r.id = n.user_id
+          where n.id in (${pageIds})`);
+        rows.push(...details.rows);
+      }
+      // By workspace, then oldest first.
+      const order = (row: ClaimedRow) =>
+        `${row.workspace_name}\u0000${row.workspace_id}\u0000${new Date(row.created_at).toISOString()}${row.id}`;
+      return rows.sort((a, b) => (order(a) < order(b) ? -1 : 1));
     });
   }
 
   /** Puts rows back that this run (`asOf`) marked and could not send. A row someone else marked since is left alone. */
   private async release(ids: readonly string[], asOf: Date): Promise<void> {
-    await this.database.db.execute(sql`
-      update ${notification} set emailed_at = null
-      where id in (${sql.join(
-        ids.map((id) => sql`${id}::uuid`),
-        sql`, `,
-      )}) and emailed_at = ${asOf.toISOString()}::timestamptz`);
+    const list = sql.join(
+      ids.map((id) => sql`${id}::uuid`),
+      sql`, `,
+    );
+    for (const table of [notification, pageNotification]) {
+      await this.database.db.execute(
+        sql`update ${table} set emailed_at = null where id in (${list}) and emailed_at = ${asOf.toISOString()}::timestamptz`,
+      );
+    }
   }
 
   private async send(userId: string, rows: readonly ClaimedRow[]): Promise<void> {
@@ -276,14 +385,17 @@ export class NotificationDigest implements OnModuleInit {
         };
         groups.set(row.workspace_id, group);
       }
+      const path = notificationPath({
+        issueKey: row.issue_key,
+        commentId: row.comment_id,
+        initiativeId: row.initiative_id,
+        documentId: row.document_id,
+      });
       group.items.push({
         issueKey: row.issue_key,
         title: row.title,
         what: describeChange(row),
-        link: new URL(
-          `/${encodeURIComponent(row.workspace_slug)}/issue/${encodeURIComponent(row.issue_key)}`,
-          this.appUrl,
-        ).href,
+        link: new URL(`/${encodeURIComponent(row.workspace_slug)}/${path}`, this.appUrl).href,
       });
       if (!group.unsubscribe.some((entry) => entry.label === TYPE_LABELS[row.type])) {
         group.unsubscribe.push({

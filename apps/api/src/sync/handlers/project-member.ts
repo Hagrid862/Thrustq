@@ -1,16 +1,17 @@
 import { and, eq } from 'drizzle-orm';
 import type { Transaction } from '../../database/database.js';
-import { issue, project, projectMember } from '../../database/schema.js';
+import { invitation, issue, project, projectMember } from '../../database/schema.js';
+import { lockForInvitationRevocation, withdrawInvitations } from '../../invitation/invitation-access.js';
 import { changes } from '../change-writer.js';
 import { type MutationContext, type MutationHandler, MutationRejection } from '../mutation.js';
-import { unassignLostAccess, writeLostAccessChanges } from './lost-access.js';
+import { clearLostLeads, unassignLostAccess, writeLostAccessChanges } from './lost-access.js';
 import { assertTeamMembers } from './project.js';
 
-// The members of a private project (data-model.md, "Named mutations": owners only, online). A public project has no
+// The members of a private project (data-model.md, "Named mutations": owners and admins, online). A public project has no
 // member list (D20), and a private one's members are a subset of its team (D2).
 
 /**
- * Locks the project row, then checks the project visible (step 3), the actor an owner (step 4) and the project private
+ * Locks the project row, then checks the project visible (step 3), the actor an owner or admin (step 4) and the project private
  * (`membership_invalid`: a public one has no members). The first lock of both mutations, so each runs one at a time
  * with `team_member.remove`, `issue.move` into the project and the other changes of its members.
  *
@@ -28,7 +29,7 @@ export async function lockPrivateProject(
     .where(and(eq(project.id, projectId), eq(project.workspaceId, actor.workspaceId)))
     .for('no key update');
   const target = await permissions.assertCanSeeProject(tx, actor, projectId);
-  await permissions.assertOwner(tx, actor);
+  await permissions.assertAdmin(tx, actor);
   if (target.access === 'public') throw new MutationRejection('membership_invalid', 'The project is public');
   return target;
 }
@@ -75,9 +76,10 @@ export const projectMemberAdd: MutationHandler<'project_member.add'> = async ({ 
 /**
  * `project_member.remove`. After the checks of `lockPrivateProject`, removing someone who isn't a member is a no-op.
  * Then D9: issues of the project assigned to someone who can no longer see it are unassigned. An owner keeps seeing it,
- * so nothing of theirs is unassigned.
+ * so nothing of theirs is unassigned. The pending invitations to their address for the project are revoked, and the
+ * pending links for it are closed to the person.
  *
- * Lock order: the project row first, so an `issue.move` into the project can't run at the same time (each would miss
+ * Lock order: the workspace's invitation lock (`invitation-access.ts`), the project row, so an `issue.move` into the project can't run at the same time (each would miss
  * the other's write, and D9 would be skipped), then the issues to unassign in id order, then the change writer's
  * counter.
  */
@@ -86,13 +88,17 @@ export const projectMemberRemove: MutationHandler<'project_member.remove'> = asy
   context,
 ) => {
   const { tx, actor } = context;
+  await lockForInvitationRevocation(tx, actor.workspaceId);
   await lockPrivateProject(context, project_id);
 
   const removed = await deleteProjectMember(tx, project_id, user_id);
   if (removed.length === 0) return {};
+  await withdrawInvitations(tx, actor.workspaceId, user_id, { scope: eq(invitation.projectId, project_id) });
+  const leadless = await clearLostLeads(tx, eq(project.id, project_id));
   const lost = await unassignLostAccess(tx, actor.userId, eq(issue.projectId, project_id));
 
   await changes.delete(tx, 'project_member', removed);
+  if (leadless.length > 0) await changes.upsert(tx, 'project', leadless);
   await writeLostAccessChanges(tx, lost);
   return {};
 };

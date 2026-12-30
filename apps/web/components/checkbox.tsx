@@ -22,6 +22,7 @@ export function ChoiceFrame({
   description,
   descriptionId,
   className,
+  labelClassName,
 }: {
   control: ReactNode;
   controlId: string;
@@ -29,10 +30,12 @@ export function ChoiceFrame({
   description?: ReactNode;
   descriptionId: string;
   className?: string;
+  /** For the clickable row itself: a hit area. */
+  labelClassName?: string;
 }) {
   return (
     <div className={cx('group inline-flex flex-col text-body', className)}>
-      <label htmlFor={controlId} className="flex items-start gap-8">
+      <label htmlFor={controlId} className={cx('flex items-start gap-8', labelClassName)}>
         <span className="grid h-20 shrink-0 place-items-center">{control}</span>
         <span className="text-text-primary group-has-disabled:text-text-disabled">{label}</span>
       </label>

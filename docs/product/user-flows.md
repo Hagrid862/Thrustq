@@ -65,7 +65,7 @@ On a phone, see [phone web](#phone-web).
 - Link opened on another device than the one that asked: that device is signed in; the original screen keeps waiting, and the code still works there until it's used or expires.
 - Email doesn't arrive: "Resend link" after a short delay.
 - Session expired while working: signed-out state. Unsynced local changes are kept and sync after sign-in (F17).
-- User already has a workspace and opens a link to a different one: "Not found" (D13).
+- A link into a workspace the person is not in: "Not found". A link into another of their own workspaces opens it (#716).
 
 **Screens:** `[SIGNIN]`, `[SIGNIN-CONFIRM]`, `[WS-CREATE]`, `[LIST]` empty state, `[SHELL]`.
 
@@ -73,7 +73,7 @@ On a phone, see [phone web](#phone-web).
 
 ### F2. Invite people
 
-**Actor:** owner (D3). **Trigger:** "Invite people" at the bottom of the sidebar (the only entry).
+**Actor:** owner (D3). **Trigger:** "Invite people" at the bottom of the sidebar, or in `⌘K`.
 
 1. `[INVITE]` opens, scoped to the page you are on: a team or a project on its pages and settings, otherwise the workspace.
 2. Owner enters one or more email addresses (sent through Resend, D25), or chooses "Copy invitation link". Email invitations work only for that address, links are single-use, both expire after 7 days (D18).
@@ -81,12 +81,13 @@ On a phone, see [phone web](#phone-web).
    - **Workspace:** joins the workspace only, sees nothing until added to a team.
    - **Team:** joins the workspace and the team, sees the team's public projects.
    - **Project:** joins the workspace, the project's team and the project, sees that project (and the team's public projects).
+   An email invitation can make the person an **owner** of the workspace (#700); a link always invites a member. Someone already in the workspace keeps their role.
 4. Owner sends. The invitation appears as **Pending** in the member list of that scope, with Revoke, Resend and its expiry date.
 
 **Alternatives and errors**
 - Email belongs to someone already in that scope: inline "Already in this workspace" / "Already in this team" / "Already in this project".
 - Email belongs to someone in the workspace but not in this team or project: added directly, no invitation needed. They see it on next sync.
-- Email belongs to someone in **another** workspace: they can't join until they leave it (D19). The owner sees a hint; the invitation is still sent.
+- Email belongs to someone in **another** workspace: invited like anyone else, and they join this one as well (#716). The owner is told nothing about their other workspaces.
 - Invalid email: inline error, the rest of the list still sends.
 - Member (not owner): the sidebar entry isn't shown.
 
@@ -107,9 +108,7 @@ flowchart TD
   D -- expired / revoked / used --> E[Invitation invalid: ask the owner for a new one]
   D -- valid --> F{Email invite: same address? D18}
   F -- no --> G[Wrong account: sign in with the invited address]
-  F -- yes --> H{In another workspace? D19}
-  H -- yes --> I[Blocked: one workspace per user, D13]
-  H -- no --> J[Join workspace / team / project]
+  F -- yes --> J[Join workspace / team / project]
   J --> K[Land on the invited scope]
 ```
 
@@ -121,10 +120,9 @@ flowchart TD
 **Alternatives and errors**
 - Expired (after 7 days), revoked or already used (links are single-use): `[INVITE-ACCEPT]` invalid state with "Ask the owner for a new invitation" (D18).
 - Email invitation, signed in with a different address: wrong-account state with "Sign out and use the invited address" (D18).
-- Already in another workspace: blocked state, "Leave your current workspace first" (D19).
 - Already in that workspace, team or project: goes straight to it.
 
-**Screens:** `[INVITE-ACCEPT]` (valid, invalid, wrong account, blocked), `[SIGNIN]`.
+**Screens:** `[INVITE-ACCEPT]` (valid, invalid, wrong account), `[SIGNIN]`.
 
 ---
 
@@ -147,7 +145,7 @@ flowchart TD
 
 ### F5. Create a project
 
-**Actor:** owner. **Trigger:** `⌘K` → "Create project", or "+" next to a team's projects in the sidebar.
+**Actor:** owner. **Trigger:** `⌘K` → "Create project", "+" next to a team's projects in the sidebar, or "Create project" in the first-run empty state.
 
 1. `[PROJECT-CREATE]` asks for:
    - **Team** (prefilled with the current team, D1).
@@ -182,8 +180,8 @@ The three setups from the scope:
 **Actor:** anyone with access to at least one project. **Trigger:** `⌘K` → "Create issue", or `C` then "Add details" (`⇧Enter`).
 
 1. `[CREATE]` opens with focus in **Title**.
-2. Optional fields, all keyboard-reachable from the open form: **Description** (Markdown), **Project** (prefilled, see F7 rule), **Status** (Backlog by default), **Priority** (`P`), **Assignee** (`A`), **Labels** (`L`).
-3. `⌘Enter` creates. The dialog closes, a toast shows the new ID (`WEB-43`) with "Open".
+2. Optional fields, all keyboard-reachable from the open form: **Description** (Markdown), **Project** (prefilled, see F7 rule), **Status** (Backlog by default), **Priority** (`P`), **Assignee** (`A`), **Labels** (`L`), **Cycle**, **Estimate**, **Due date**, **Parent** and **Relation**.
+3. `⌘Enter` creates. The dialog closes, a toast shows the new ID (`WEB-43`) with "Open". With **Create more** on, it stays open for the next issue instead, keeping every property and the parent.
 4. The issue appears in all open lists that match.
 
 **Alternatives and errors**
@@ -208,7 +206,7 @@ The three setups from the scope:
 2. Otherwise, the last project the user created an issue in.
 3. Otherwise, the Triage project of the user's first team (D8).
 
-The project chip shows the choice. Change it with `Tab` → type to filter.
+The project chip shows the choice. Change it with `Tab` → type to filter; after a pick the focus is back in the title, so `Enter` creates.
 
 **Alternatives and errors**
 - User is in no team: `C` and the Create issue button show a toast, "You're not in a team yet. Ask an owner to add you." (no dead-end form).
@@ -243,7 +241,7 @@ With the mouse: click the status, priority, assignee or label cell to open the s
 **Actor:** anyone. **Trigger:** picks a project or team in the sidebar.
 
 1. `[SHELL]` sidebar lists: My issues, then each team the user is in, with the projects they can see.
-2. A project opens in `[LIST]`, grouped by status: active work first (In Progress, In Review, Todo, Backlog, Done, Canceled), with Done and Canceled collapsed. A click on a group header opens or closes it. In the MVP this resets on the next visit; remembering it per account is [later](../architecture/group-collapse-state.md) (#41). A filtered list hides empty groups. A team opens all its visible projects' issues together.
+2. A project opens in `[LIST]`, grouped by status: active work first (In Progress, In Review, Todo, Backlog, Done, Canceled), with Done and Canceled collapsed. A click on a group header opens or closes it. The choice is [remembered per account](../architecture/group-collapse-state.md) (#41). A filtered list hides empty groups. A team opens all its visible projects' issues together.
 3. `J`/`K` move the selection, `Enter` opens `[ISSUE]`, `Esc` goes back to the list with the selection kept. In `[ISSUE]` the title and description edit in place: the description saves when focus leaves the field or on `⌘Enter` (no Save button); if someone else changed it meanwhile, your text is kept as a draft ([ADR 0002](../architecture/decisions/0002-offline-and-sync-model.md)). Sub-issues (Should) are listed under the description with "Add sub-issue".
 4. `⌘K` → "Switch to board" (or the view toggle) opens `[BOARD]`: all six statuses as columns, scrolling sideways, with the same filters. Inside a column cards sort by priority, then newest. Arrow keys move between cards and columns. A filtered board keeps every column and says "No issues" in the empty ones.
 5. The chosen layout is remembered per project.
@@ -266,6 +264,7 @@ With the mouse: click the status, priority, assignee or label cell to open the s
 1. `[MYISSUES]` lists every issue assigned to the user, across all visible projects, grouped by status in the same order as `[LIST]`. Done and Canceled are collapsed. Rows show the project and no assignee avatar.
 2. Newly assigned issues carry the "new" marker, a dot on the row (F16).
 3. Same keyboard, inline editing and filters as `[LIST]`.
+4. Three more tabs sit above the list, and the address keeps the open one (`?tab=`). **Created**: issues the user created. **Subscribed**: issues the user is subscribed to. **Activity**: issues the user changed or commented on, last updated first; automatic changes (auto-close, auto-archive, cycle rollover) do not count. Archived issues are left out. Saved views and the "new" marker belong to Assigned only.
 
 **Alternatives and errors**
 - Nothing assigned: calm empty state ("Nothing assigned to you").
@@ -284,12 +283,16 @@ With the mouse: click the status, priority, assignee or label cell to open the s
 2. Typing an ID (`WEB-42`) jumps to it as the top result. **Old IDs** (D4) work too and show "moved to API-7".
 3. `J`/`K` or arrows, `Enter` opens `[ISSUE]`.
 
+**Search page** (#706). Trigger: `⌘K` → "Go to Search", "See all N results" in `/`, or a recent search. It lists projects (name, prefix, description) and issues for the words, narrowed by the filters; filters alone list the issues that pass them. `↑`/`↓` move over the results. The last 8 searches are kept in this browser and forgotten on sign-out.
+
+**Find in view** (#706). Trigger: `⌘F` / `Ctrl+F` on a list or a board. A field narrows what is on screen by title and ID, says how many are left and `Esc` closes it. With no list or board on screen the key is the browser's find.
+
 **Filter.** Trigger: `⌘K` → "Filter", or the filter button in `[LIST]` / `[BOARD]`.
-1. `[FILTERS]` is a panel on the right, toggled by the filter button: one collapsible section per field (status, priority, label, assignee, project). Picking a value applies it at once.
-2. Filters combine (AND across fields, OR within a field). Active filters show as removable chips, which stay when the panel is closed.
+1. `[FILTERS]` is a panel on the right, toggled by the filter button: one collapsible section per field (status, priority, label, assignee, creator, project, cycle, due date, created, updated). Picking a value applies it at once.
+2. Filters combine (AND across fields, or OR with "Match any"; OR within a field). Active filters show as removable chips, which stay when the panel is closed.
 3. On first open, Status and Label are expanded. Which sections are collapsed is remembered per browser.
 4. Filters stay while switching between list and board. To keep a set of filters, save it as a view (F19).
-5. Filters are part of the page address (`?status=todo,in_progress&priority=urgent&label=<id>&assignee=<id|none>&project=<id>`), so a reload or a shared link brings the same view back. Each change replaces the address, not adds to the history. A project's list has no Project filter and My issues no Assignee filter; a link that carries one is read without it. Filters v2 (#420) keeps these parameters as they are and adds `f=<field>:<operator>:<values>` for the conditions the MVP had no word for (`in` is any of, `nin` is none of, `empty`, `set` is not empty) and `match=any` for "any of the conditions" instead of all; the panel still writes only "is any of" until #422. A link written before v2 opens with the same issues.
+5. Filters are part of the page address (`?status=todo,in_progress&priority=urgent&label=<id>&assignee=<id|none>&project=<id>`), so a reload or a shared link brings the same view back. Each change replaces the address, not adds to the history. A project's list has no Project filter and My issues no Assignee filter; a link that carries one is read without it. Filters v2 (#420) keeps these parameters as they are and adds `f=<field>:<operator>:<values>` for the conditions the MVP had no word for (`in` is any of, `nin` is none of, `empty`, `set` is not empty) and `match=any` for "any of the conditions" instead of all; the panel also writes "is not" and "match any" (#422). A link written before v2 opens with the same issues.
 
 **Alternatives and errors**
 - No results: empty state with "Clear filters". The chips stay above it. A board that nothing matches keeps its six columns, each saying "No issues"; "Clear filters" in the filter bar is the way out.
@@ -305,14 +308,14 @@ With the mouse: click the status, priority, assignee or label cell to open the s
 **Actor:** anyone. **Trigger:** `⌘K` anywhere.
 
 1. `[CMDK]` opens. Empty query shows context actions first (for the selected issue: set status, assign, move to project…), then navigation.
-2. Typing matches: actions, issues (by ID or title), projects, teams.
+2. Typing matches: actions, issues (by ID, title, description or comment), projects, teams.
 3. `Enter` runs the action or opens the item. Actions that need a value continue in the same menu (e.g. "Set status" → status list); the step shows as a chip in the input.
-4. `Esc` closes, or goes back one step. Clicking the step chip (×, "Back") or `Backspace` on an empty query also goes back one step; clicking outside, on the scrim, closes.
+4. `Esc` closes, or goes back one step. Clicking the step chip (×, "<step>, back") or `Backspace` on an empty query also goes back one step; clicking outside, on the scrim, closes.
 
 Typing "copy" with an issue selected or open lists Copy issue ID, Copy link and Copy prompt (F18).
 
 **Alternatives and errors**
-- Owner-only actions (create team or project, invite, remove member) are hidden for members.
+- The menu has no action to remove a member. "Create team", "Create project", "Invite people" and "Go to Settings" are listed for owners only.
 - No matches: "No results", with "Create issue '…'" as a fallback action _(proposed)_.
 
 **Screens:** `[CMDK]` (root, nested step, no results).
@@ -390,14 +393,14 @@ flowchart LR
 
 **Actor:** the assignee. **Trigger:** someone else assigns them an issue (D7).
 
-1. On next sync, the "new" marker appears: a dot on the issue row in `[MYISSUES]` and a count next to My issues in the sidebar (D24). There is no inbox page.
+1. On next sync, the "new" marker appears: a dot on the issue row in `[MYISSUES]` and a count next to My issues in the sidebar (D24). The assignment also shows in the Inbox (#436).
 2. Opening the issue clears its marker.
 3. "Mark all as seen" clears all: ⌘K, or the button in the `[MYISSUES]` header, shown only while something is unseen.
 
 **Alternatives and errors**
 - Assigning yourself: no marker.
 - Unassigned before seen: the marker disappears with the issue.
-- No email or push (D7).
+- No push. An assignment notification still unread after 15 minutes goes into the email digest, unless the person turns that off (P11).
 
 **Screens:** `[SHELL]` sidebar count, `[MYISSUES]` row marker.
 
@@ -416,6 +419,7 @@ flowchart LR
 - A queued change is rejected (lost access, issue moved or deleted, conflict): rolled back with a toast that names the issue. A description changed by someone else meanwhile is kept as your draft ([conflict rules](../architecture/decisions/0002-offline-and-sync-model.md#conflicts)).
 - Tab closed while offline: the queue survives and syncs on next open (success criterion 9).
 - Offline for a long time: still works with the local copy. Full long-term offline is later (D11).
+- A new device while the server is busy: it keeps loading, and the page says it is waiting for its turn ([layout](../design/layout.md#sync-indicator-441)).
 
 **Screens:** `[SHELL]` offline / syncing indicator, toast for rejected changes, disabled states.
 
@@ -423,7 +427,7 @@ flowchart LR
 
 ### F18. Copy an issue for an AI coding agent
 
-**Should** (D26). **Actor:** anyone who can see the issue. **Trigger:** the "Copy prompt" button in the `[ISSUE]` header, the issue menu ("⋯", right-click or `Shift+F10` on a row) or `⌘K` → "Copy prompt".
+**Should** (D26). **Actor:** anyone who can see the issue. **Trigger:** the "Copy prompt" button in the `[ISSUE]` header, the issue menu ("⋯" in `[ISSUE]`) or `⌘K` → "Copy prompt".
 
 1. Thrustq builds a Markdown prompt: issue ID, link, title, description, status, priority, assignee, labels, project, the parent issue and the sub-issues (ID, title, status, description), the relations (a "Relations" section: how this issue reads each one, and the other issue's ID, title and status), and the comments.
 2. Only what the person copying can see goes in (permission rule): a sub-issue, relation or comment they can't see is left out, never named. A relation shows only when they can see both issues (P15).
@@ -468,12 +472,13 @@ Shared views (post-MVP, P5, [#444](https://github.com/Hagrid862/Thrustq/issues/4
 **Actor:** owner. **Trigger:** the project's settings page.
 
 1. `[PROJECT-SETTINGS]` is a page in the content card: name, access (Public | Private), members of a private project.
-2. Access changes follow F5. Member changes follow F2 and F15.
-3. **Archive** (Should) asks for confirmation, then the project leaves the navigation.
+2. Access changes follow F5. Member changes follow F2 and F15. Making a project private also revokes its pending invitations, and the confirm dialog says so.
+3. **Archive** (Should) asks for confirmation, which says that an owner can unarchive it, then the project leaves the navigation. Its issues stay in team lists, My issues and search, read-only.
 
 **Alternatives and errors**
 - The prefix can't be changed (D15). The Triage project has no access toggle and can't be deleted (D21).
-- Listing and unarchiving archived projects is not designed yet.
+- The projects page lists archived projects when asked to; an owner unarchives one there, on its overview or in its settings.
+- The projects page remembers its sort and filters, per browser and workspace.
 - Offline: these actions need a connection (F17).
 
 **Screens:** `[PROJECT-SETTINGS]`, confirm dialog.
@@ -489,7 +494,7 @@ Shared views (post-MVP, P5, [#444](https://github.com/Hagrid862/Thrustq/issues/4
 3. `[SIGNIN]`.
 
 **Alternatives and errors**
-- Offline with unsent changes: a dialog says they will be lost and asks to confirm _(proposed layout, the destructive dialog)_. The dialog appears only when something is unsent: it also appears online when the queue could not be sent (the server is down), and it counts changes in every local copy on this browser. With nothing unsent there is no dialog.
+- Offline with unsent changes: a dialog says they will be lost and asks to confirm _(proposed layout, the destructive dialog)_. The dialog appears only when something is unsent: it also appears online when the queue could not be sent (the server is down), and it counts changes in every local copy on this browser. A description draft (a text the server refused) counts as unsent, and the dialog names drafts apart from changes. With nothing unsent there is no dialog.
 - Offline with nothing unsent: signs out at once. The session can't be ended without a connection, so the browser deletes its copy and opens `[SIGNIN]`, and ends the session at the next check once online.
 - Other tabs of this browser go to `[SIGNIN]` at once.
 - Removed from the workspace: the next sync answers `404` and the whole local copy is deleted the same way, then the start page opens.
@@ -536,6 +541,7 @@ Derived from the flows above. "Proto" is the Figma prototype issue that should c
 | `[INVITE]` | Invite dialog: emails, copy link, scope explanation | F2 | #29 |
 | `[INVITE-ACCEPT]` | Accept invitation: valid, expired / revoked, wrong account, blocked | F3 | #29 |
 | `[WS-MEMBERS]` | Workspace members: list, roles, pending invitations, remove. Opened from the workspace menu → "Members" | F2, F15 | #29 |
+| `[PROFILE]` | Your display name. Opened from the workspace menu → "Profile". Not prototyped (#585) | | _none yet_ |
 | `[TEAM-CREATE]` / `[TEAM-SETTINGS]` | Create team, team members | F4, F15 | #29 |
 | `[PROJECT-CREATE]` / `[PROJECT-SETTINGS]` | Create project, access toggle, members | F5, F15 | #29 |
 | Confirm dialog | Impact confirmations: access change, move, remove member, delete comment, discard issue, delete view, archive, sign out offline | F5, F6, F13, F14, F15, F19, F20, F21 | #22, #24, #29 |
@@ -560,7 +566,7 @@ Recorded as D16–D25 in the [MVP scope](mvp-scope.md#decisions). Former questio
 | D16 (G1) | Sign-in method | Email magic link, plus a sign-in code in the same email (added in the platform review, #13). |
 | D17 (G2) | Workspace creation | First user or an allowlist only. Everyone else joins through an invitation. |
 | D18 (G3) | Invitation rules | Email invitations work only for that address. Link invitations are single-use. Both expire after 7 days. |
-| D19 (G4) | Already in another workspace | Blocked, with a message to leave the current workspace first (D13). |
+| D19 (G4) | Already in another workspace | Was: blocked, with a message to leave first (D13). Since #716 the person joins it as well. |
 | D20 (G5) | Public project membership | No member list, the whole team is in. Turning private, the owner chooses who stays. |
 | D21 (G6) | Default Triage project | Always public, can't be deleted, prefix chosen when the team is created. The owner can rename it. |
 | D22 (G7) | Label creation | Anyone, from the label picker. |
@@ -582,5 +588,5 @@ Settled in [ADR 0002](../architecture/decisions/0002-offline-and-sync-model.md).
 
 - Deleting issues: not in the Must list. Canceled covers it. Delete can come later.
 - Due dates, sub-issues and Activity on the issue: Should, with no flow of their own. They are fields and blocks of the issue view ([components](../design/components.md#issue-view-blocks-38-page-components-21604)).
-- Leaving a workspace: no screen yet, although D19 asks people to leave before joining another one.
+- Leaving and deleting a workspace: not prototyped. Built since (#700): "Leave workspace" in the workspace menu, and "Delete workspace" in workspace settings, with 14 days to take it back ([deletion](../architecture/data-model.md#deletion)).
 - Allowlist management (who maintains it, where): an operator setting, not a product flow in the MVP.

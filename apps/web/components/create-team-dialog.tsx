@@ -1,11 +1,14 @@
 'use client';
 
 import { Dialog } from '@base-ui/react/dialog';
+import { IconChevronDown } from '@tabler/icons-react';
+import type { TeamAccess } from '@thrustq/shared';
 import { type FormEvent, type RefObject, useEffect, useId, useRef, useState } from 'react';
 import { cx } from '../lib/cx';
-import { usePrefixHolder } from '../lib/store';
-import { NEEDS_CONNECTION_TEXT } from '../lib/sync/connection-guard';
-import { useConnectionGuard, useSyncEngine } from '../lib/sync/provider';
+import { selectVisibleTeams, usePrefixHolder, useQuery } from '../lib/store';
+import { useConnectionGuard, useSyncEngine, useSyncIdentity } from '../lib/sync/provider';
+import { useNeedsConnectionText } from '../lib/sync/use-needs-connection-text';
+import { TEAM_ACCESS_HINT } from '../lib/team/access';
 import {
   type CreateTeamOutcome,
   createTeam,
@@ -14,9 +17,12 @@ import {
   proposePrefix,
   suggestPrefix,
 } from '../lib/team/create-team';
+import { useKeptForm } from '../lib/use-kept-form';
 import { Button } from './button';
 import { Field } from './field';
 import { levelThree, modalMotion, scrimClass } from './overlay';
+import { Picker } from './picker';
+import { SegmentedControl } from './segmented-control';
 import { TextInput } from './text-input';
 
 type Props = {
@@ -26,13 +32,30 @@ type Props = {
   onCreated: (prefix: string) => void;
   /** Where focus goes on close: the "+" that opened the dialog, which is not the element focused when a menu opened it. */
   returnFocus?: RefObject<HTMLElement | null>;
+  /** What the form held when the page loaded again under it. */
+  restored?: KeptTeamForm;
 };
 
 type Errors = { name?: string; prefix?: string; suggestion?: string; form?: string };
 
+/** What an unsent form holds: kept across a page load the app makes itself, and opened again (`KeptDialogs`). */
+export type KeptTeamForm = {
+  name: string;
+  prefix: string;
+  prefixEdited: boolean;
+  access?: TeamAccess;
+  parentId?: string | null;
+};
+
+const NO_PARENT = 'none';
+
+/** The form's way to say what is in it, `null` while there is nothing to keep. */
+type Snapshot = RefObject<() => KeptTeamForm | null>;
+
 /** The line under the form for outcomes that keep the dialog open and are not about a field. */
 function formMessage(outcome: CreateTeamOutcome): string | undefined {
-  if (outcome.kind === 'refused') return "You can't create a team here. Only owners can.";
+  if (outcome.kind === 'invalid-team') return outcome.message;
+  if (outcome.kind === 'refused') return "You can't create a team here. Only owners and admins can.";
   if (outcome.kind === 'failed') return "Couldn't create the team. Try again.";
   return undefined;
 }
@@ -50,9 +73,15 @@ function formMessage(outcome: CreateTeamOutcome): string | undefined {
  * if the connection drops meanwhile the person may close the dialog, and the queued mutation still runs when it is
  * back. Built on Base UI `Dialog`, like `ConfirmDialog`.
  */
-export function CreateTeamDialog({ open, onOpenChange, onCreated, returnFocus }: Props) {
+export function CreateTeamDialog({ open, onOpenChange, onCreated, returnFocus, restored }: Props) {
   // Set by the form while a running mutation holds the dialog open: `Esc` waits for it, as in `ConfirmDialog`.
   const locked = useRef(false);
+  const snapshot = useRef<() => KeptTeamForm | null>(() => null);
+  const forget = useKeptForm('team', () => (open ? (snapshot.current() ?? 'empty') : null));
+  const change = (next: boolean) => {
+    if (!next) forget();
+    onOpenChange(next);
+  };
   return (
     <Dialog.Root
       open={open}
@@ -61,7 +90,7 @@ export function CreateTeamDialog({ open, onOpenChange, onCreated, returnFocus }:
           details.cancel();
           return;
         }
-        onOpenChange(next);
+        change(next);
       }}
       disablePointerDismissal
     >
@@ -74,10 +103,17 @@ export function CreateTeamDialog({ open, onOpenChange, onCreated, returnFocus }:
           className={cx(
             levelThree,
             modalMotion,
-            'fixed top-1/2 left-1/2 z-50 w-400 max-w-[calc(100vw-var(--space-16))] -translate-1/2 rounded-12 p-24',
+            'fixed top-1/2 left-1/2 z-50 max-h-[calc(100dvh-var(--space-16))] w-400 max-w-[calc(100vw-var(--space-16))] -translate-1/2 overflow-y-auto rounded-12 p-24',
           )}
         >
-          <CreateTeamForm locked={locked} onClose={() => onOpenChange(false)} onCreated={onCreated} />
+          <CreateTeamForm
+            locked={locked}
+            restored={restored}
+            snapshot={snapshot}
+            onSent={forget}
+            onClose={() => change(false)}
+            onCreated={onCreated}
+          />
         </Dialog.Popup>
       </Dialog.Portal>
     </Dialog.Root>
@@ -86,22 +122,41 @@ export function CreateTeamDialog({ open, onOpenChange, onCreated, returnFocus }:
 
 function CreateTeamForm({
   locked,
+  restored,
+  snapshot,
+  onSent,
   onClose,
   onCreated,
 }: {
   locked: RefObject<boolean>;
+  restored: KeptTeamForm | undefined;
+  snapshot: Snapshot;
+  /** The form went to the queue: what was kept of it must not open again. */
+  onSent: () => void;
   onClose: () => void;
   onCreated: (prefix: string) => void;
 }) {
+  const needsConnection = useNeedsConnectionText();
+  const lostNote = useNeedsConnectionText("Connection lost. The team is created when you're back online.");
   const engine = useSyncEngine();
   const holder = usePrefixHolder();
   const { online: canCreate } = useConnectionGuard();
   const noteId = useId();
-  const [name, setName] = useState('');
-  const [prefix, setPrefix] = useState('');
-  const [prefixEdited, setPrefixEdited] = useState(false);
+  const [name, setName] = useState(restored?.name ?? '');
+  const [prefix, setPrefix] = useState(restored?.prefix ?? '');
+  const [prefixEdited, setPrefixEdited] = useState(restored?.prefixEdited ?? false);
   const [errors, setErrors] = useState<Errors>({});
   const [pending, setPending] = useState(false);
+  const userId = useSyncIdentity()?.userId ?? '';
+  // Only a top-level team can have sub-teams (#715).
+  const parents = useQuery(`new-team-parents:${userId}`, (query) =>
+    selectVisibleTeams(query, userId).filter((team) => team.parent_id === null),
+  );
+  const [chosenAccess, setAccess] = useState<TeamAccess>(restored?.access ?? 'private');
+  const [parentId, setParentId] = useState<string | null>(restored?.parentId ?? null);
+  const parent = parents.find((team) => team.id === parentId);
+  // A sub-team of a private team is private.
+  const access = parent?.access === 'private' ? 'private' : chosenAccess;
   // The state updates after the render; the ref stops a second submit in the same tick.
   const sending = useRef(false);
   const nameInput = useRef<HTMLInputElement>(null);
@@ -111,6 +166,8 @@ function CreateTeamForm({
   const unavailable = !canCreate && !pending;
   const empty = name.trim() === '';
   const inert = empty || pending || unavailable;
+  snapshot.current = () =>
+    (name === '' && prefix === '') || sending.current ? null : { name, prefix, prefixEdited, access, parentId };
   // Set to be ready for the next `Esc`, not during render (a render can be replayed).
   useEffect(() => {
     locked.current = pending && !lostConnection;
@@ -159,9 +216,10 @@ function CreateTeamForm({
       return;
     }
     sending.current = true;
+    onSent();
     setPending(true);
     setErrors({});
-    const outcome = await createTeam({ name, prefix }, { engine, holder });
+    const outcome = await createTeam({ name, prefix, access, parentId: parent?.id }, { engine, holder });
     sending.current = false;
     setPending(false);
     switch (outcome.kind) {
@@ -193,9 +251,7 @@ function CreateTeamForm({
     }
   }
 
-  const note = lostConnection
-    ? "Connection lost. The team is created when you're back online."
-    : unavailable && NEEDS_CONNECTION_TEXT;
+  const note = lostConnection ? lostNote : unavailable && needsConnection;
 
   return (
     <form noValidate onSubmit={submit} aria-busy={pending} className="flex flex-col">
@@ -255,6 +311,45 @@ function CreateTeamForm({
             readOnly={pending}
           />
         </Field>
+        <div className="flex flex-col gap-6">
+          <span className="text-small-medium text-text-secondary">Access</span>
+          <SegmentedControl
+            label="Access"
+            options={[
+              { value: 'private', label: 'Private', disabled: pending },
+              { value: 'public', label: 'Public', disabled: pending || parent?.access === 'private' },
+            ]}
+            value={access}
+            onValueChange={setAccess}
+            className="self-start"
+          />
+          <p className="m-0 text-small text-text-tertiary">{TEAM_ACCESS_HINT[access]}</p>
+        </div>
+        {parents.length > 0 && (
+          <div className="flex items-center gap-8">
+            <span className="text-small-medium text-text-secondary">Parent team</span>
+            <Picker
+              label="Parent team"
+              placeholder="Find a team…"
+              items={[
+                { value: NO_PARENT, label: 'No parent team' },
+                ...parents.map((team) => ({ value: team.id, label: team.name })),
+              ]}
+              value={parent?.id ?? NO_PARENT}
+              onValueChange={(value) => {
+                if (value !== null) setParentId(value === NO_PARENT ? null : value);
+                setErrors({});
+              }}
+              disabled={pending}
+              trigger={
+                <Button size="small" aria-label={`Parent team: ${parent?.name ?? 'No parent team'}`}>
+                  {parent?.name ?? 'No parent team'}
+                  <IconChevronDown aria-hidden size={14} />
+                </Button>
+              }
+            />
+          </div>
+        )}
       </div>
       <div className="mt-24 flex items-center justify-end gap-8">
         {note && (

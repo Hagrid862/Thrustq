@@ -1,6 +1,6 @@
 import type { INestApplication } from '@nestjs/common';
 import { type ApiTokenScope, addDays, apiErrorSchema, utcDate } from '@thrustq/shared';
-import { and, eq, inArray, sql } from 'drizzle-orm';
+import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { ApiTokenService } from '../auth/api-token.service.js';
@@ -11,6 +11,7 @@ import {
   issueRelation,
   notification,
   notificationPreference,
+  pageNotification,
   project,
   rateLimitCounter,
   workspaceCounter,
@@ -18,6 +19,7 @@ import {
 import { hasTestDatabase, setupTestDatabase } from '../test/database.js';
 import { createCycle } from '../test/factories.js';
 import {
+  as,
   createWorld,
   expectAbsent,
   expectPresent,
@@ -633,6 +635,8 @@ describe.runIf(hasTestDatabase)('leak suite: the issue endpoints, with API token
         const response = await get(viewer, `${base()}/statuses`);
         expect(response.status).toBe(200);
         expect(response.body.statuses.map((entry: { id: string }) => entry.id)).toContain('in_progress');
+        // The statuses of a team are named only to those who see the team.
+        expectNothingHidden(viewer, response.text, 'the statuses');
       }
       for (const viewer of OUTSIDE) expect((await get(viewer, `${base()}/statuses`)).status, label(viewer)).toBe(404);
     });
@@ -781,6 +785,34 @@ describe.runIf(hasTestDatabase)('leak suite: the issue endpoints, with API token
           .post(`/api/issues/${world.ids.issueS}/comments`)
           .set(auth(viewer, scope))
           .send({ body: 'zq-planted comment' }),
+    },
+    {
+      route: 'PUT /api/issues/{idOrKey}/comments/{commentId}/resolution',
+      send: (viewer, scope) =>
+        http()
+          .put(`/api/issues/${world.ids.issueS}/comments/${world.ids.commentS}/resolution`)
+          .set(auth(viewer, scope)),
+    },
+    {
+      route: 'DELETE /api/issues/{idOrKey}/comments/{commentId}/resolution',
+      send: (viewer, scope) =>
+        http()
+          .delete(`/api/issues/${world.ids.issueS}/comments/${world.ids.commentS}/resolution`)
+          .set(auth(viewer, scope)),
+    },
+    {
+      route: 'PUT /api/issues/{idOrKey}/reactions/{emoji}',
+      send: (viewer, scope) =>
+        http()
+          .put(`/api/issues/${world.ids.issueS}/reactions/${encodeURIComponent('🚀')}`)
+          .set(auth(viewer, scope)),
+    },
+    {
+      route: 'DELETE /api/issues/{idOrKey}/reactions/{emoji}',
+      send: (viewer, scope) =>
+        http()
+          .delete(`/api/issues/${world.ids.issueS}/reactions/${encodeURIComponent('👍')}`)
+          .set(auth(viewer, scope)),
     },
   ];
 
@@ -981,6 +1013,12 @@ describe.runIf(hasTestDatabase)('leak suite: the issue endpoints, with API token
       expect(unread.length).toBeGreaterThan(0);
       const userId = unread[0]?.userId ?? '';
       const types = [...new Set(unread.map((row) => row.type))];
+      // "Mark all" takes the ones about documents too (#810): read here, so that the test is about the switch.
+      const pages = await database.db
+        .update(pageNotification)
+        .set({ readAt: new Date() })
+        .where(and(eq(pageNotification.userId, userId), isNull(pageNotification.readAt)))
+        .returning({ id: pageNotification.id });
       const switches = await database.db
         .insert(notificationPreference)
         .values(types.map((type) => ({ userId, workspaceId: world.workspaceId, type, inApp: false, email: true })))
@@ -995,6 +1033,15 @@ describe.runIf(hasTestDatabase)('leak suite: the issue endpoints, with API token
         expect(await lastSeq()).toEqual(before);
       } finally {
         // The rest of the file reads the declared world: put it back.
+        await database.db
+          .update(pageNotification)
+          .set({ readAt: null })
+          .where(
+            inArray(
+              pageNotification.id,
+              pages.map((row) => row.id),
+            ),
+          );
         await database.db.delete(notificationPreference).where(
           and(
             eq(notificationPreference.userId, userId),
@@ -1011,7 +1058,13 @@ describe.runIf(hasTestDatabase)('leak suite: the issue endpoints, with API token
       const reads = await readAts();
       const response = await mark('teamMember', { all: true, workspace_id: world.workspaceId });
       expect(response.status).toBe(200);
-      expect(response.body).toEqual({ marked_read: 1 });
+      // Their one about an issue they see, and their one about the open project's document (#810).
+      expect(response.body).toEqual({ marked_read: 2 });
+      const unreadPages = await database.db
+        .select({ data: pageNotification.data })
+        .from(pageNotification)
+        .where(and(eq(pageNotification.userId, world.people.teamMember), isNull(pageNotification.readAt)));
+      expect(unreadPages).toEqual([{ data: { note: 'zq-page-notification-teamMember-in-secret' } }]);
       const after = await readAts();
       for (const row of notes()) {
         const mine = row.to.includes('teamMember');
@@ -1024,6 +1077,52 @@ describe.runIf(hasTestDatabase)('leak suite: the issue endpoints, with API token
         const hidden = notes().find((row) => row.name === `notification of teamMember about ${name}`);
         expect(after.get(hidden?.id ?? ''), name).toBeNull();
       }
+    });
+  });
+
+  describe('GET /api/workspaces/{workspaceId}/trash', () => {
+    // Every issue goes to the trash for these tests, and comes back after them.
+    beforeAll(async () => {
+      await database.db.update(issue).set({ deletedAt: new Date(), deletedBy: world.people.owner });
+    });
+    afterAll(async () => {
+      await database.db.update(issue).set({ deletedAt: null, deletedBy: null });
+    });
+    const trash = (viewer: Viewer | null) =>
+      as(app, viewer ? world.people[viewer] : null).get(`${base()}/trash?limit=100`);
+
+    it('lists to each member the deleted issues of the projects they see, and nothing of any other', async () => {
+      for (const viewer of CURRENT) {
+        const response = await trash(viewer);
+        expect(response.status, label(viewer)).toBe(200);
+        const listed = new Set((response.body.items as { id: string }[]).map((item) => item.id));
+        const expected = new Set(
+          issueRows()
+            .filter((row) => row.to.includes(viewer))
+            .map((row) => row.id),
+        );
+        expect(listed, label(viewer)).toEqual(expected);
+        expectNothingHidden(viewer, response.text, 'the trash');
+      }
+    });
+
+    it('is 404 to a former member, another workspace’s member and a stranger, 401 without a session', async () => {
+      for (const viewer of OUTSIDE) {
+        const response = await trash(viewer);
+        expect(response.status, label(viewer)).toBe(404);
+        expectNothingHidden(viewer, response.text, 'the trash');
+      }
+      expect((await trash(null)).status).toBe(401);
+    });
+
+    it('lists to a token what it lists to the person’s session, and is 404 to a token from outside', async () => {
+      for (const viewer of CURRENT) {
+        const session = await trash(viewer);
+        const token = await get(viewer, `${base()}/trash?limit=100`);
+        expect(token.status, label(viewer)).toBe(200);
+        expect(token.body, label(viewer)).toEqual(session.body);
+      }
+      for (const viewer of OUTSIDE) expect((await get(viewer, `${base()}/trash`)).status, label(viewer)).toBe(404);
     });
   });
 

@@ -1,8 +1,10 @@
 'use client';
 
 import type { SyncRow } from '@thrustq/shared';
+import { isWorkspaceAdmin } from '@thrustq/shared';
 import { useParams, useRouter } from 'next/navigation';
 import { type RefObject, useEffect, useMemo, useRef, useState } from 'react';
+import { sendOverviewMutation } from '../lib/project/overview';
 import {
   addableToProject,
   addProjectMember,
@@ -28,6 +30,7 @@ import {
 import type { MutationOutcome } from '../lib/sync';
 import { useConnectionGuard, useSyncEngine, useSyncIdentity, useSyncStatus } from '../lib/sync/provider';
 import { toast } from '../lib/toast';
+import { useFocusAfterRemoval } from '../lib/use-focus-after-removal';
 import { Button } from './button';
 import { ConfirmDialog } from './confirm-dialog';
 import { Field } from './field';
@@ -70,7 +73,7 @@ export function ProjectSettings({ prefix }: Props) {
   const project = useProjectByPrefix(prefix, identity?.userId);
 
   if (!identity || status !== 'ready') return <ShellPlaceholder title={TITLE} />;
-  if (role === 'owner') {
+  if (isWorkspaceAdmin(role)) {
     if (project) return <ProjectSettingsPage key={project.id} workspaceId={identity.workspaceId} project={project} />;
     return sync.hasCopy ? <ShellNotFound /> : <ShellPlaceholder title={TITLE} />;
   }
@@ -215,6 +218,11 @@ function ProjectSettingsPage({ workspaceId, project }: { workspaceId: string; pr
     if (workspace) router.push(routes.team(workspace, project.team_id));
   };
 
+  const unarchive = async () => {
+    const failure = await sendOverviewMutation(engine, 'project.unarchive', { project_id: project.id });
+    toast(failure ?? `${project.name} was unarchived.`);
+  };
+
   const add = async (userId: string) => {
     if (!engine) return;
     const personName = nameOf(userId);
@@ -245,6 +253,7 @@ function ProjectSettingsPage({ workspaceId, project }: { workspaceId: string; pr
 
   const removing = flow?.kind === 'remove' ? flow : null;
   const removingName = removing ? nameOf(removing.userId) : '';
+  const rows = useFocusAfterRemoval(members.map((user) => user.id));
 
   return (
     <>
@@ -308,7 +317,12 @@ function ProjectSettingsPage({ workspaceId, project }: { workspaceId: string; pr
         {isPrivate && !triage && (
           <section aria-labelledby="project-members-heading" className="flex flex-col gap-8 px-24 pb-24">
             <div className="flex h-44 items-center justify-between gap-12 border-border-default border-t pt-16">
-              <h2 id="project-members-heading" className="text-section text-text-primary">
+              <h2
+                ref={rows.headingRef}
+                tabIndex={-1}
+                id="project-members-heading"
+                className="text-section text-text-primary"
+              >
                 Members
               </h2>
               <AddMemberButton people={addable} unavailable={unavailable} onAdd={(userId) => void add(userId)} />
@@ -317,7 +331,12 @@ function ProjectSettingsPage({ workspaceId, project }: { workspaceId: string; pr
             {members.length === 0 ? (
               <p className="px-12 text-body text-text-tertiary">No one is listed. Only owners see this project.</p>
             ) : (
-              <ul aria-label="Project members" className="-mx-12 flex flex-col">
+              <ul
+                aria-label="Project members"
+                onFocus={rows.onFocus}
+                onBlur={rows.onBlur}
+                className="-mx-12 flex flex-col"
+              >
                 {members.map((user) => (
                   <SettingsMemberRow
                     key={user.id}
@@ -354,9 +373,21 @@ function ProjectSettingsPage({ workspaceId, project }: { workspaceId: string; pr
             </h2>
           </div>
           {archived ? (
-            <p className="px-12 text-body text-text-secondary">
-              This project is archived. It is hidden from navigation and read-only. Its issues keep their status.
-            </p>
+            <div className="flex flex-col items-start gap-8 px-12">
+              <p className="text-body text-text-secondary">
+                This project is archived. It is hidden from navigation and read-only. Its issues keep their status.
+              </p>
+              <div className="flex items-center gap-12">
+                <Button aria-disabled={unavailable !== null ? true : undefined} onClick={() => void unarchive()}>
+                  Unarchive project
+                </Button>
+                {unavailable && (
+                  <Tooltip label={unavailable}>
+                    <p className="text-small text-text-tertiary">{unavailable}</p>
+                  </Tooltip>
+                )}
+              </div>
+            </div>
           ) : triage ? (
             <p className="px-12 text-body text-text-secondary">The Triage project can’t be archived.</p>
           ) : (
@@ -376,7 +407,7 @@ function ProjectSettingsPage({ workspaceId, project }: { workspaceId: string; pr
                 )}
               </div>
               <p className="text-small text-text-tertiary">
-                Hides the project from navigation and makes it read-only. Only an owner can archive it.
+                Hides the project from navigation and makes it read-only. Only an owner or admin can archive it.
               </p>
             </div>
           )}
@@ -422,7 +453,8 @@ function ProjectSettingsPage({ workspaceId, project }: { workspaceId: string; pr
             if (!open) setFlow(null);
           }}
         >
-          It’s hidden from navigation and becomes read-only. Issues keep their status.
+          It’s hidden from navigation and becomes read-only. Issues keep their status. An owner or admin can unarchive
+          it.
         </ConfirmDialog>
       )}
       {removing && (

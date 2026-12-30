@@ -1,6 +1,7 @@
 'use client';
 
 import { useSyncExternalStore } from 'react';
+import { relativeTime } from './relative-time';
 
 /** How often relative times are redrawn. A minute is the finest unit they show. */
 export const NOW_TICK_MS = 60_000;
@@ -35,4 +36,13 @@ const snapshot = () => (listeners.size === 0 ? minute() : current);
 /** The current time in ms, redrawn once a minute and shared by every caller: one timer for the whole page. */
 export function useNow(): number {
   return useSyncExternalStore(subscribe, snapshot, snapshot);
+}
+
+/**
+ * `relativeTime` of a moment on the same clock, for a page with thousands of times on it: a caller is drawn again only
+ * when its words change, which for most of a long thread is not on every tick.
+ */
+export function useRelativeTime(iso: string): string {
+  const read = () => relativeTime(iso, new Date(snapshot()));
+  return useSyncExternalStore(subscribe, read, read);
 }

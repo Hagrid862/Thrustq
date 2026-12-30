@@ -83,3 +83,21 @@ describe('marking items (bulk edit)', () => {
     expect(pruneMarked([[]], marked).size).toBe(0);
   });
 });
+
+describe('several items of one thing (#694)', () => {
+  // As under label grouping: `<group>~<issue>`.
+  const thingOf = (id: string) => id.slice(id.lastIndexOf('~') + 1);
+  const before: SelectionColumns = [['none~1', 'none~2']];
+  const after: SelectionColumns = [['bug~1', 'none~2']];
+
+  it('keeps the selection and the mark on the thing when its item moves to another group', () => {
+    expect(reconcileSelection(after, at(before, 'none~1'), thingOf)?.id).toBe('bug~1');
+    expect([...pruneMarked(after, new Set(['none~1', 'none~2']), thingOf)]).toEqual(['bug~1', 'none~2']);
+  });
+
+  it('hands over to a neighbor, and drops the mark, when nothing of the thing is left', () => {
+    const left: SelectionColumns = [['none~2']];
+    expect(reconcileSelection(left, at(before, 'none~1'), thingOf)?.id).toBe('none~2');
+    expect([...pruneMarked(left, new Set(['none~1']), thingOf)]).toEqual([]);
+  });
+});

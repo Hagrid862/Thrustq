@@ -1,4 +1,10 @@
-import type { PlannedIssue as CoreIssue, ImportSource, Mapping } from '../../import-core/src/index.ts';
+import {
+  type PlannedIssue as CoreIssue,
+  commentLinePattern,
+  escapeRegExp,
+  type ImportSource,
+  type Mapping,
+} from '../../import-core/src/index.ts';
 import type { JiraData } from './jira.ts';
 import {
   buildPlan,
@@ -8,6 +14,7 @@ import {
   importStatus,
   type PlannedIssue,
   parseHeader,
+  relationSide,
 } from './plan.ts';
 
 // The Jira side of the shared importer core (`scripts/import-core`): what Jira gave, in the shape the core takes.
@@ -66,11 +73,6 @@ export function unmappedNotes(data: JiraData, plan: readonly PlannedIssue[], dro
     'Named in the header, nobody is assigned (the people of Jira are not users of Thrustq)',
   );
   add(
-    issues.filter((issue) => issue.storyPoints !== null).length,
-    'Issues with story points',
-    'In the header, Thrustq has no estimates',
-  );
-  add(
     issues.filter((issue) => issue.sprints.length > 0).length,
     'Issues in a sprint',
     'In the header, the sprints of Jira are not recreated',
@@ -85,10 +87,11 @@ export function unmappedNotes(data: JiraData, plan: readonly PlannedIssue[], dro
     'Issues under an epic (or another parent above a story)',
     'The epic is in the header, Thrustq nests only sub-tasks',
   );
+  const otherLinks = issues.flatMap((issue) => issue.links.filter((link) => relationSide(link.phrase) === undefined));
   add(
-    issues.reduce((sum, issue) => sum + issue.links.length, 0),
-    'Issue links (each is on both issues, when both are imported)',
-    'In the header as text, no Thrustq relation is made',
+    otherLinks.length,
+    `Issue links of another kind (${tally(otherLinks.map((link) => link.phrase))})`,
+    'In the header as text only; only blocks, duplicates and relates to become Thrustq relations',
   );
   add(
     issues.filter((issue) => importStatus(issue.status, issue.resolution).guessed).length,
@@ -130,21 +133,35 @@ export function unmappedNotes(data: JiraData, plan: readonly PlannedIssue[], dro
   return lines;
 }
 
+/**
+ * The name of the issue's status, when the status alone decides the category: not when this script guessed one, or when
+ * the resolution made a Done status Canceled.
+ */
+function statusNameOf(planned: PlannedIssue): string | undefined {
+  const { status, guessed } = importStatus(planned.source.status, null);
+  return !guessed && status === planned.status ? planned.source.status.name : undefined;
+}
+
 const toCoreIssue = (planned: PlannedIssue): CoreIssue => ({
   ref: planned.key,
   title: planned.title,
   description: planned.description,
   status: planned.status,
+  ...(statusNameOf(planned) === undefined ? {} : { statusName: statusNameOf(planned) as string }),
+  ...(planned.source.storyPoints === null ? {} : { estimate: planned.source.storyPoints }),
   ...(planned.priority === undefined ? {} : { priority: planned.priority }),
   // Jira labels have no colour: every one is the colour of a label with none (blue), as a grey label of another source is.
   labels: planned.labels.map((name) => ({ name, color: 'blue' as const })),
   parentRef: planned.parentKey,
+  relations: planned.relations,
   projectKey: planned.projectKey,
   comments: planned.comments.map(({ comment, body }) => ({
     id: comment.id,
     label: comment.url,
     body,
     marker: commentLine(comment),
+    // The link does not change; the author's name can.
+    markerPattern: commentLinePattern('Jira', escapeRegExp(comment.url)),
   })),
   sampleNote:
     planned.source.parent !== null && planned.parentKey !== null ? `, Jira parent ${planned.source.parent.key}` : '',
@@ -157,18 +174,39 @@ export interface JiraSource {
   readonly notes: readonly string[];
 }
 
+export interface JiraSourceOptions {
+  /** Import the comments with restricted visibility too. Without it they are left out and counted. */
+  readonly restrictedComments?: boolean;
+}
+
+/** The line of the report about the comments that were left out, or nothing. */
+const leftOut = (count: number): string =>
+  count === 0
+    ? ''
+    : `\nLeft out: ${plural(count, 'comment')} with restricted visibility (a role, a group or an internal note). --include-restricted-comments imports them: everyone who sees the Thrustq project reads them`;
+
 /** The Jira issues of `data` as an `ImportSource`. The scope of the keys is the site (its host). */
-export function jiraSource(data: JiraData, mapping: Mapping): JiraSource {
-  const plan = buildPlan(data.issues, mapping);
+export function jiraSource(all: JiraData, mapping: Mapping, options: JiraSourceOptions = {}): JiraSource {
+  const issues = all.issues.map((issue) =>
+    options.restrictedComments
+      ? issue
+      : { ...issue, comments: issue.comments.filter((comment) => !comment.restricted) },
+  );
+  const data: JiraData = { ...all, issues };
+  const hidden =
+    all.issues.reduce((sum, issue) => sum + issue.comments.length, 0) -
+    issues.reduce((sum, issue) => sum + issue.comments.length, 0);
+  const plan = buildPlan(data.issues, mapping, data.unreadable);
   const counts = countJira(data);
   const { baseUrl, host } = data.site;
   const source: ImportSource = {
     name: 'Jira',
     keyPrefix: KEY_PREFIX,
     scope: host,
-    summary: `Jira: ${plural(counts.issues, 'issue')} in ${plural(counts.projects, 'project')} (${counts.open} open, ${counts.done} done, ${counts.canceled} canceled), ${plural(counts.comments, 'comment')}`,
+    summary: `Jira: ${plural(counts.issues, 'issue')} in ${plural(counts.projects, 'project')} (${counts.open} open, ${counts.done} done, ${counts.canceled} canceled), ${plural(counts.comments, 'comment')}${leftOut(hidden)}`,
     issues: plan.issues.map(toCoreIssue),
     droppedLinks: plan.droppedLinks,
+    unreadableRefs: new Set(data.unreadable.map((entry) => entry.ref)),
     labelOf: (ref) => ref,
     refOfHeader: (description) => parseHeader(description, baseUrl),
   };

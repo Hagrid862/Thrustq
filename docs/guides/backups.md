@@ -45,11 +45,18 @@ A lost private key makes every encrypted dump unreadable. Never put the private 
 
 ## Run a backup now
 
-In Railway, open the `db-backup` service, Deployments, and use the redeploy action on the latest deployment (a cron service runs once per start). Then check the log for `backup: done …` and the bucket for the new object.
+With the Railway CLI, linked to the project (`railway link`):
+
+```bash
+railway cron run --service db-backup
+railway cron list --service db-backup    # the run shows after a few minutes
+```
+
+`cron run` starts a run outside the schedule ([Railway docs](https://docs.railway.com/cli/cron)). Do not count on a redeploy for this: the docs do not say that it starts one. Then check the log for `backup: done …` and the bucket for the new object.
 
 ## Restore drill
 
-Restore into a throwaway local database, never into production. The drill needs Docker and a dump from the bucket.
+Restore into a throwaway local database, never into production ([that](#restore-into-production) has steps of its own). The drill needs Docker and a dump from the bucket.
 
 ```bash
 # 1. Fetch the newest dump. A token with Object Read is enough (rclone from https://rclone.org, or the Cloudflare dashboard).
@@ -74,3 +81,35 @@ The script ends with `restore-drill: OK` and the list of tables with their row c
 | --- | --- | --- |
 | 2026-12-15 | A test database (50 rows) through the real `backup.sh` into a local S3 (MinIO), plain and encrypted | Passed: upload size check, `age` round trip, `restore-drill.sh` restored 7 tables with 50 issue rows. |
 | 2026-12-15 | Production, `daily/thrustq-20261215T095423Z.dump.age` (137,749 bytes encrypted, 136,058 decrypted, 273 entries), the first run of the `db-backup` service, started by hand | Passed. Nikodem downloaded it from R2, decrypted it with the private `age` key (a post-quantum `age1pq1…` key, age 1.3) and ran `restore-drill.sh`: it ended `restore-drill: OK`, with 13 `pgboss` and 26 `public` tables restored without an error, among them 1 workspace, 1 team, 1 project, 1 user, 1 issue, 3 sessions and 42 rate limit counters. Proves that the key pair works end to end. |
+| 2026-12-25 | Two test databases at migration `0025`, 1,000 issues (1 MB) and 50,000 issues (81 MB) | Passed: dumped in 0.2 s and 4 s, restored in 0.6 s and 4.7 s, every row of every table identical. Then the steps below, with browsers that had synced past the dump. |
+
+## Restore into production
+
+The last resort, and the owner's decision: everything written since the dump is lost. Rehearsed locally on 2026-12-25, **never in production**. It restores beside the damaged database, so that one is kept and `DATABASE_URL` stays as it is.
+
+1. Take one more dump of the damaged database, and write down `select max(last_seq) from workspace_counter;`.
+2. Stop `api` (remove its deployment). Browsers keep what people write meanwhile and send it later.
+3. Restore into a new database on the same server, with `<database>` the name in `DATABASE_URL`:
+
+   ```bash
+   createdb restored
+   pg_restore --dbname=restored --no-owner --exit-on-error restore.dump
+   ```
+
+4. In `restored`, with the number from step 1. Without it, a device that synced past the dump could miss changes for good:
+
+   ```sql
+   update workspace_counter set last_seq = <number> + 1000000, expired_seq = <number> + 1000000;
+   analyze;
+   ```
+
+5. Swap them, connected to the database `postgres`:
+
+   ```sql
+   alter database <database> rename to damaged;
+   alter database restored rename to <database>;
+   ```
+
+6. Start the `api` of the release the dump is from, or a later one, which migrates it first.
+
+Each device then downloads the workspace again and sends the changes it still had queued. Whoever signed in after the dump signs in again; the queue waits for that. Emails and webhooks that were waiting when the dump was made may be sent a second time. Drop `damaged` when nothing is needed from it.

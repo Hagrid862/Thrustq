@@ -11,6 +11,7 @@ import { Store } from '../lib/store/store';
 import type { SyncEngine } from '../lib/sync';
 import { SyncEngineProvider, SyncIdentityProvider } from '../lib/sync/provider';
 import { toast } from '../lib/toast';
+import { CommandMenuProvider } from './command-menu-provider';
 import { fakeEngine, OFFLINE } from './issue-picker-testing';
 import { IssueView } from './issue-view';
 
@@ -41,14 +42,18 @@ function storeWith(issues: SyncRow<'issue'>[], project?: Partial<SyncRow<'projec
   return store;
 }
 
-function setup(store: Store, { issueRef = 'WEB-42', engine }: { issueRef?: string; engine?: SyncEngine | null } = {}) {
+function setup(
+  store: Store,
+  { issueRef = 'WEB-42', engine, menu = false }: { issueRef?: string; engine?: SyncEngine | null; menu?: boolean } = {},
+) {
   const fake = fakeEngine();
   const user = userEvent.setup();
+  const view = <IssueView workspace="acme" issueRef={issueRef} />;
   render(
     <StoreProvider store={store}>
       <SyncIdentityProvider value={{ userId: ANA, workspaceId: WORKSPACE }}>
         <SyncEngineProvider value={engine === undefined ? fake.engine : engine}>
-          <IssueView workspace="acme" issueRef={issueRef} />
+          {menu ? <CommandMenuProvider>{view}</CommandMenuProvider> : view}
         </SyncEngineProvider>
       </SyncIdentityProvider>
     </StoreProvider>,
@@ -69,6 +74,18 @@ describe('Sub-issues block', () => {
     expect(addButton()).not.toBeNull();
     expect(screen.queryByRole('heading', { name: 'Sub-issues' })).toBeNull();
     expect(screen.queryByRole('region', { name: 'Sub-issues' })?.querySelector('ul')).toBeNull();
+  });
+
+  it('keeps the same buttons when the first sub-issue arrives, so focus given back to one is not dropped', () => {
+    const { store } = setup(storeWith([]), { menu: true });
+    const add = addButton() as HTMLElement;
+    const existing = screen.getByRole('button', { name: /Add existing issue/ });
+    existing.focus();
+    act(() => store.batch((tx) => tx.putConfirmed('issue', child(id('c1'), 61))));
+    expect(screen.getByRole('heading', { name: 'Sub-issues' })).toBeDefined();
+    expect(screen.getByRole('button', { name: /Add existing issue/ })).toBe(existing);
+    expect(addButton()).toBe(add);
+    expect(document.activeElement).toBe(existing);
   });
 
   it('lists the sub-issues as links with their status, ID and title, and the progress as done of total', () => {

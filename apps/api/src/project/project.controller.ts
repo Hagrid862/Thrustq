@@ -30,7 +30,7 @@ export class ProjectController {
   /**
    * The impact of `project.set_access`, for the confirm dialog (F5): who would lose access to the project and how many
    * issues would be unassigned (D9). A dry run of the mutation: nothing changes. A `POST` because the "who stays" list
-   * can hold 500 ids. Owners only. Online, like the mutation.
+   * can hold 500 ids. Owners and admins. Online, like the mutation.
    */
   @Post(':projectId/access-impact')
   @HttpCode(200)
@@ -38,7 +38,7 @@ export class ProjectController {
   @ApiOkResponse({ standardSchema: projectAccessImpactSchema })
   @ApiBadRequestResponse({ description: 'A person on the "who stays" list is not in the project’s team' })
   @ApiUnauthorizedResponse({ description: 'Not signed in' })
-  @ApiForbiddenResponse({ description: 'The person sees the project but is not an owner (D3)' })
+  @ApiForbiddenResponse({ description: 'The person sees the project but is not an owner or admin' })
   @ApiNotFoundResponse({ description: 'No such project in the person’s workspace, or they cannot see it' })
   @ApiConflictResponse({ description: 'The Triage project is always public (D21)' })
   accessImpact(
@@ -51,13 +51,13 @@ export class ProjectController {
 
   /**
    * The impact of removing a person from a private project, for the confirm dialog (F15): how many issues would be
-   * unassigned (D9). A dry run of the member removal: nothing changes. Owners only. Online, like the mutation.
+   * unassigned (D9). A dry run of the member removal: nothing changes. Owners and admins. Online, like the mutation.
    */
   @Get(':projectId/members/:userId/removal-impact')
   @Header('Cache-Control', 'no-store')
   @ApiOkResponse({ standardSchema: projectMemberRemovalImpactSchema })
   @ApiUnauthorizedResponse({ description: 'Not signed in' })
-  @ApiForbiddenResponse({ description: 'The person sees the project but is not an owner (D3)' })
+  @ApiForbiddenResponse({ description: 'The person sees the project but is not an owner or admin' })
   @ApiNotFoundResponse({ description: 'No such project in the person’s workspace, or they cannot see it' })
   @ApiConflictResponse({ description: 'The project is public: it has no member list (D20)' })
   removalImpact(

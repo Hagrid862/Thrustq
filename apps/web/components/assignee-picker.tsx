@@ -4,7 +4,7 @@ import { IconUser } from '@tabler/icons-react';
 import type { SyncRow } from '@thrustq/shared';
 import { useMemo } from 'react';
 import { assigneeChangeText } from '../lib/issue/change-announcement';
-import { useIssueMutation } from '../lib/issue/use-issue-mutation';
+import { useIssueEditing } from '../lib/issue/use-archived';
 import { personLabel, useIssue, useProjectViewers } from '../lib/store';
 import { useSyncIdentity } from '../lib/sync/provider';
 import { Avatar } from './avatar';
@@ -72,7 +72,7 @@ export function AssigneePicker({ issueId, trigger, open, onOpenChange, returnFoc
   const issue = useIssue(issueId);
   const viewers = useProjectViewers(issue?.project_id ?? '');
   const myId = useSyncIdentity()?.userId;
-  const { canEdit, mutate } = useIssueMutation();
+  const { canEdit, mutate } = useIssueEditing(issueId);
   const assigneeId = issue?.assignee_id ?? null;
 
   const sections = useMemo(() => assigneeSections(viewers, myId, assigneeId), [viewers, myId, assigneeId]);

@@ -45,7 +45,6 @@ describe('createWorkspace', () => {
 
   it.each([
     [400, 'validation_failed', { kind: 'invalid-name', reason: 'unusable' }],
-    [409, 'conflict', { kind: 'in-workspace' }],
     [403, 'forbidden', { kind: 'invite-only' }],
     [429, 'rate_limited', { kind: 'rate-limited', retryAfterSeconds: undefined }],
     [500, 'internal_error', { kind: 'failed' }],

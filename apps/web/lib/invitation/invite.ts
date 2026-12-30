@@ -4,10 +4,12 @@ import {
   INVITATION_MAX_EMAILS,
   type Invitation,
   type InvitationScope,
+  type WorkspaceRole,
 } from '@thrustq/shared';
 import { api } from '../api/client';
 import { ApiRequestError } from '../api/error';
 import { NEEDS_CONNECTION_TEXT } from '../sync/connection-guard';
+import { inWorkspace } from '../workspace/acting';
 
 /**
  * The owner's side of invitations (F2, #98): what the Invite dialog and the pending list ask the API, and the words
@@ -55,17 +57,48 @@ export function inviteTitle(scope: InviteScope, workspaceName: string): string {
 }
 
 /**
+ * The names as a sentence lists them. A workspace, team and project may share a name ("They join Acme, Acme and Web"),
+ * so when two of them do, each is said with what it is: "the Acme workspace, the Acme team and the Web project".
+ */
+function named(...names: [name: string, kind: string][]): string[] {
+  const shared = new Set(names.map(([name]) => name)).size < names.length;
+  return names.map(([name, kind]) => (shared ? `the ${name} ${kind}` : name));
+}
+
+/**
  * What joining does, in the three rules of F2 step 3. Shown in the dialog before anything is sent, because the owner
  * decides what the invited person sees.
  */
-export function scopeExplanation(scope: InviteScope, workspaceName: string): string {
+export function scopeExplanation(scope: InviteScope, workspaceName: string, role: WorkspaceRole = 'member'): string {
+  if (role === 'owner') return ownerExplanation(scope, workspaceName);
   switch (scope.kind) {
     case 'workspace':
-      return `They join ${workspaceName} and see nothing until you add them to a team.`;
+      return `They join ${workspaceName} and see only its public teams until you add them to a team.`;
+    case 'team': {
+      const [workspace, team] = named([workspaceName, 'workspace'], [scope.teamName, 'team']);
+      return `They join ${workspace} and ${team}, and see the team’s public projects.`;
+    }
+    case 'project': {
+      const [workspace, team, project] = named(
+        [workspaceName, 'workspace'],
+        [scope.teamName, 'team'],
+        [scope.projectName, 'project'],
+      );
+      return `They join ${workspace}, ${team} and ${project}. They see ${project} and the team’s public projects.`;
+    }
+  }
+}
+
+/** For an owner the scope only says what they are added to: they see all of the workspace (D10). */
+function ownerExplanation(scope: InviteScope, workspaceName: string): string {
+  const owner = `They join ${workspaceName} as an owner and can see and change everything in it.`;
+  switch (scope.kind) {
+    case 'workspace':
+      return owner;
     case 'team':
-      return `They join ${workspaceName} and ${scope.teamName}, and see the team’s public projects.`;
+      return `${owner} They are added to the ${scope.teamName} team.`;
     case 'project':
-      return `They join ${workspaceName}, ${scope.teamName} and ${scope.projectName}. They see ${scope.projectName} and the team’s public projects.`;
+      return `${owner} They are added to the ${scope.teamName} team and the ${scope.projectName} project.`;
   }
 }
 
@@ -131,7 +164,7 @@ export function troubleText(trouble: InviteTrouble, what: string): string {
     case 'offline':
       return NEEDS_CONNECTION_TEXT;
     case 'forbidden':
-      return 'Only owners can invite people.';
+      return 'Only owners and admins can invite people.';
     case 'not-found':
       return `Couldn’t ${what}: the team or project is no longer there.`;
     case 'failed':
@@ -149,24 +182,49 @@ async function attempt<T>(run: () => Promise<T>): Promise<Attempt<T>> {
   }
 }
 
-/** `POST /api/invitations`. Never throws. */
+/** `POST /api/invitations`. Without `role` a resend keeps the one the invitation has. Never throws. */
 export function inviteByEmail(
   emails: string[],
   scope: InvitationScope,
+  role?: WorkspaceRole,
 ): Promise<Attempt<CreateEmailInvitationsResult>> {
-  return attempt(() => api('post', '/api/invitations', { body: { emails, ...scope } }));
+  const body = { emails, ...scope, ...(role ? { role } : {}) };
+  return attempt(async () => api('post', '/api/invitations', { body, ...(await inWorkspace()) }));
+}
+
+/** What the dialog says about the role chosen. */
+export const ROLE_EXPLANATION: Record<WorkspaceRole, string> = {
+  member: 'Members see public teams, and the teams and projects they are in.',
+  admin: 'Admins also manage members, teams and projects. Private ones they are not in stay hidden from them.',
+  guest: 'Guests see only the teams they are added to.',
+  owner: 'Owners can see and change everything, members and settings included.',
+};
+
+/** Why a guest can't be invited from a page of no team (#715). */
+export const GUEST_NEEDS_TEAM_TEXT = 'A guest is invited to a team: open a team or a project, then invite.';
+
+/** Why "Copy invitation link" is off while another role than Member is chosen: a link is for whoever holds it. */
+export const LINK_IS_MEMBER_TEXT = 'A link always invites a member. Send an email to give another role.';
+
+/** The hint for an address that is in the workspace already: inviting doesn't change their role. */
+export function keptRoleText(email: string): string {
+  return `${email} is in the workspace already. Change their role on the Members page.`;
 }
 
 /** `POST /api/invitations/link`: a link for one person, shown once. Never throws. */
 export function createInviteLink(scope: InvitationScope): Promise<Attempt<string>> {
-  return attempt(async () => (await api('post', '/api/invitations/link', { body: scope })).link);
+  return attempt(async () => {
+    const options = { body: scope, ...(await inWorkspace()) };
+    return (await api('post', '/api/invitations/link', options)).link;
+  });
 }
 
 /** `GET /api/invitations`: the pending ones, of the team or project when the scope names one. Never throws. */
 export function listPendingInvitations(scope: InvitationScope, signal?: AbortSignal): Promise<Attempt<Invitation[]>> {
-  return attempt(
-    async () => (await api('get', '/api/invitations', { query: scope, ...(signal ? { signal } : {}) })).invitations,
-  );
+  return attempt(async () => {
+    const query = { ...scope, ...(await inWorkspace()).query };
+    return (await api('get', '/api/invitations', { query, ...(signal ? { signal } : {}) })).invitations;
+  });
 }
 
 /** `DELETE /api/invitations/{id}`. Never throws. */
@@ -193,11 +251,6 @@ export function emailProblem(
 export function sentText(emails: readonly string[]): string {
   const [first] = emails;
   return emails.length === 1 && first ? `Invitation sent to ${first}` : `${emails.length} invitations sent`;
-}
-
-/** The hint under a sent address that belongs to another workspace (D19): the invitation went out all the same. */
-export function otherWorkspaceText(email: string): string {
-  return `${email} is in another workspace and can’t join until they leave it.`;
 }
 
 /**

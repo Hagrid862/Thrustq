@@ -1,6 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { id, WEB } from '../local-db/testing';
-import { Query, selectMoveTargets, selectSidebarProjects, selectSidebarTeams, selectWorkspaceRole } from './query';
+import {
+  Query,
+  selectMoveTargets,
+  selectProjectViewers,
+  selectSidebarProjects,
+  selectSidebarTeams,
+  selectTeamOfPerson,
+  selectVisibleTeams,
+  selectWorkspaceRole,
+} from './query';
 import { ANA, APPS, BEN, CAL, DEE, OLD, OTHER_TEAM, SECURITY, sidebarStore, TEAM } from './sidebar-fixture';
 
 // What the sidebar lists (#91): the teams and projects a person can see, from the local copy.
@@ -59,6 +68,42 @@ describe('sidebar selectors', () => {
     expect(visible()).toContain(SECURITY);
     own.batch((tx) => tx.deleteConfirmed('project_member', memberRow));
     expect(visible()).not.toContain(SECURITY);
+  });
+
+  describe('a public team', () => {
+    const opened = (role: 'member' | 'admin' | 'guest') => {
+      const own = sidebarStore();
+      own.batch((tx) => {
+        const team = new Query(own).row('team', OTHER_TEAM);
+        const memberId = new Query(own).lookup('workspaceMemberByUser', BEN);
+        const member = memberId ? new Query(own).row('workspace_member', memberId) : undefined;
+        if (!team || !member) throw new Error('fixture');
+        tx.putConfirmed('team', { ...team, access: 'public' });
+        tx.putConfirmed('workspace_member', { ...member, role });
+      });
+      return new Query(own);
+    };
+
+    it.each(['member', 'admin'] as const)('is one a %s can see and open, but not one of their own', (role) => {
+      const query = opened(role);
+      expect(selectVisibleTeams(query, BEN).map((team) => team.name)).toEqual(['Apps', 'Web']);
+      expect(selectSidebarTeams(query, BEN).map((team) => team.name)).toEqual(['Web']);
+      expect(selectTeamOfPerson(query, OTHER_TEAM, BEN)?.id).toBe(OTHER_TEAM);
+      expect(selectSidebarProjects(query, OTHER_TEAM, BEN).map((project) => project.name)).toEqual(['Mobile']);
+    });
+
+    it('lets everyone but a guest be picked on its public projects', () => {
+      const viewers = (role: 'member' | 'guest') => selectProjectViewers(opened(role), APPS).map((user) => user.id);
+      expect(viewers('member')).toContain(BEN);
+      expect(viewers('guest')).not.toContain(BEN);
+    });
+
+    it('is not there for a guest who is not in it', () => {
+      const query = opened('guest');
+      expect(selectVisibleTeams(query, BEN).map((team) => team.name)).toEqual(['Web']);
+      expect(selectTeamOfPerson(query, OTHER_TEAM, BEN)).toBeUndefined();
+      expect(selectSidebarProjects(query, OTHER_TEAM, BEN)).toEqual([]);
+    });
   });
 
   describe('move targets', () => {

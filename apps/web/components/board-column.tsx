@@ -1,42 +1,52 @@
 'use client';
 
 import { useDraggable, useDragOperation, useDroppable } from '@dnd-kit/react';
-import { IconPlus } from '@tabler/icons-react';
-import type { IssueStatus } from '@thrustq/shared';
+import { IconEyeOff, IconPlus } from '@tabler/icons-react';
+import type { SyncRow } from '@thrustq/shared';
 import { useCallback, useId, useMemo, useRef, useState } from 'react';
-import { type DragData, type DropData, isDragData, landingIndex } from '../lib/board/drag';
+import { canDragIn, type DragData, type DropData, isDragData, landingIndex, movePatch } from '../lib/board/drag';
 import { heightChanged, layoutColumn } from '../lib/board/windowing';
 import { cx } from '../lib/cx';
+import { createInGroupLabel, type DisplayGroup, groupKey, itemKey } from '../lib/display/groups';
+import type { VisibleProperties } from '../lib/display/options';
+import { useCanCreateIn, useGroupName } from '../lib/display/use-display-groups';
 import { issueKey } from '../lib/issue/issue-key';
 import type { OpenRowPicker, RowPicker } from '../lib/list/use-row-shortcuts';
 import { useWindowedRange } from '../lib/list/use-windowed-range';
 import { drawnRuns, listHeight, offsetAt } from '../lib/list/windowing';
-import { personLabel, useIssue, useRow, useStore, useUser } from '../lib/store';
+import { useIssueStatus } from '../lib/status/use-statuses';
+import { personLabel, useIsBlocked, useIssue, useRow, useStore, useUser } from '../lib/store';
+import { useSyncIdentity } from '../lib/sync/provider';
 import type { SelectionItemProps } from '../lib/use-selection';
 import { BoardCard } from './board-card';
+import { GroupIcon } from './group-icon';
 import { IconButton } from './icon-button';
 import { groupLabel } from './issue-group-header';
 import { MeasuredItem } from './measured-item';
 import { priorityNames } from './priority-icon';
-import { StatusIcon, statusNames } from './status-icon';
 
 type Props = {
-  status: IssueStatus;
-  /** The column's issues in display order: priority, then newest. */
-  issueIds: readonly string[];
+  /** What the column stands for and its issues in display order. */
+  group: DisplayGroup;
   workspace: string;
-  /** Opens the create issue form with this status. */
-  onCreate: () => void;
+  /** What a card shows (#694). Keep it stable. */
+  properties: VisibleProperties;
+  /** The board's order of two issues: where a dragged card would land. Keep it stable. */
+  compare: (a: SyncRow<'issue'>, b: SyncRow<'issue'>) => number;
+  /** Opens the create issue form in this column. */
+  onCreate: (group: DisplayGroup) => void;
+  /** Takes the column off the board (#694). Without it the header has no button for it. */
+  onHide?: (group: DisplayGroup) => void;
   /** Whether cards can be dragged: the local copy is confirmed and sync hasn't stopped (#192). */
   canDrag: boolean;
-  /** The keyboard selection (#191): this board's selected issue, if any, and the props that make a card its item. */
+  /** The keyboard selection (#191): this board's selected card (its item key), if any, and the props that make a card its item. */
   selectedId: string | null;
-  itemProps: (issueId: string) => SelectionItemProps;
+  itemProps: (itemKey: string) => SelectionItemProps;
   /** The picker open now, which belongs to one card, and how a card opens or closes one. */
   openPicker: OpenRowPicker | null;
-  onPicker: (issueId: string, picker: RowPicker, open: boolean) => void;
-  /** The card picked up with `Space`, the status it would land in and the one it has, or `null`. */
-  lift: { issueId: string; target: IssueStatus; from: IssueStatus } | null;
+  onPicker: (itemKey: string, picker: RowPicker, open: boolean) => void;
+  /** The card picked up with `Space`, the column it would land in and the one it is in, or `null`. */
+  lift: { issueId: string; target: string; from: string } | null;
 };
 
 /**
@@ -48,6 +58,10 @@ type Props = {
  */
 function CardSlot({
   issueId,
+  cardKey,
+  group,
+  groupName,
+  properties,
   workspace,
   index,
   count,
@@ -60,6 +74,11 @@ function CardSlot({
   onHeight,
 }: {
   issueId: string;
+  /** The card's item key: the issue's ID, but under label grouping. */
+  cardKey: string;
+  group: DisplayGroup;
+  groupName: string;
+  properties: VisibleProperties;
   workspace: string;
   index: number;
   count: number;
@@ -67,20 +86,25 @@ function CardSlot({
   item: SelectionItemProps;
   picker: RowPicker | null;
   targets: readonly string[] | null;
-  onPicker: (issueId: string, picker: RowPicker, open: boolean) => void;
+  onPicker: (itemKey: string, picker: RowPicker, open: boolean) => void;
   lifted: boolean;
   onHeight: (issueId: string, height: number) => void;
 }) {
   const issue = useIssue(issueId);
   const project = useRow('project', issue?.project_id);
   const assignee = useUser(issue?.assignee_id);
+  const blocked = useIsBlocked(issueId, useSyncIdentity()?.userId);
   const key = issue && project ? issueKey(project.prefix, issue) : '';
-  const status = issue?.status;
+  const { grouping, value, status: groupStatus } = group;
   const data = useMemo<DragData | undefined>(
-    () => (status ? { issueId, key, status } : undefined),
-    [issueId, key, status],
+    () => (key ? { issueId, key, grouping, value, status: groupStatus, name: groupName } : undefined),
+    [issueId, key, grouping, value, groupStatus, groupName],
   );
-  const { ref: dragRef, isDragSource } = useDraggable({ id: issueId, data, disabled: !canDrag });
+  const { ref: dragRef, isDragSource } = useDraggable({
+    id: cardKey,
+    data,
+    disabled: !canDrag || project?.archived_at != null,
+  });
 
   // Two owners of the slot's element: the drag library and the selection. The selection's ref hands back its cleanup.
   const { ref: itemRef } = item;
@@ -97,12 +121,14 @@ function CardSlot({
     [dragRef, itemRef],
   );
 
+  const status = useIssueStatus(issue);
   const summary = issue
     ? [
         `${key}: ${issue.title}`,
-        statusNames[issue.status],
+        status.name,
         priorityNames[issue.priority],
         assignee ? `assigned to ${personLabel(assignee)}` : 'unassigned',
+        ...(blocked ? ['blocked'] : []),
         // Bulk edit (#453): which cards are in the selection, said with the card (`aria-selected` is not a role of a list item).
         ...(item['data-marked'] === undefined ? [] : ['selected']),
       ].join(', ')
@@ -112,7 +138,8 @@ function CardSlot({
 
   return (
     <MeasuredItem
-      issueId={issueId}
+      issueId={cardKey}
+      data-item-key={cardKey}
       onHeight={onHeight}
       slotRef={slotRef}
       tabIndex={item.tabIndex}
@@ -126,7 +153,7 @@ function CardSlot({
       role="listitem"
       aria-label={summary}
       aria-current={selected ? 'true' : undefined}
-      aria-roledescription="draggable issue"
+      aria-roledescription={canDragIn(group.grouping) ? 'draggable issue' : 'issue'}
       // The gap between cards (`space/8`) is the slot's own padding, so a slot's height is its stride.
       className="pb-8 outline-none"
       aria-posinset={index + 1}
@@ -134,6 +161,8 @@ function CardSlot({
     >
       <BoardCard
         issueId={issueId}
+        itemKey={cardKey}
+        properties={properties}
         workspace={workspace}
         selected={selected}
         marked={marked}
@@ -148,23 +177,29 @@ function CardSlot({
 
 /**
  * The 2 px `accent/focus` insertion line of a drop target (components.md, `board/column` `drop-target`): where the
- * dragged card will land, which is by priority, then newest, not where the pointer is. A decorative shape.
+ * dragged card will land, which is by the board's ordering, not where the pointer is. A decorative shape.
  */
 function InsertionLine({
   ids,
   top,
   sourceId,
+  group,
+  compare,
 }: {
   ids: readonly string[];
   top: (index: number) => number;
   sourceId: string;
+  group: DisplayGroup;
+  compare: (a: SyncRow<'issue'>, b: SyncRow<'issue'>) => number;
 }) {
   const store = useStore();
   const dragged = useIssue(sourceId);
-  const index = useMemo(
-    () => (dragged ? landingIndex(ids, dragged, (id) => store.row('issue', id)) : 0),
-    [ids, dragged, store],
-  );
+  const index = useMemo(() => {
+    if (!dragged) return 0;
+    // The card as the drop leaves it: with this column's value, and updated now.
+    const moved = { ...dragged, ...movePatch(group), updated_at: new Date().toISOString() };
+    return landingIndex(ids, moved, (id) => store.row('issue', id), compare);
+  }, [ids, dragged, group, store, compare]);
   // The line sits in the middle of the 8 px gap above the card it lands before (at the very top for the first).
   const y = index === 0 ? 0 : top(index) - 5;
   return (
@@ -178,16 +213,18 @@ function InsertionLine({
 }
 
 /**
- * `board/column` (components.md, #111): a 300 px plain lane, a 32 px header (status icon, name, count, "+") and the
- * cards, scrolling on their own. A group labelled by its heading, a list of cards inside (accessibility.md). Only
- * the cards near the viewport are in the DOM: a column of hundreds stays cheap (the MVP budget is 1,000 issues in
- * one project, and one column may hold most of them).
+ * `board/column` (components.md, #111): a 300 px plain lane, a 32 px header (the group's icon, name, count, "+" and
+ * "hide") and the cards, scrolling on their own. A group labelled by its heading, a list of cards inside
+ * (accessibility.md). Only the cards near the viewport are in the DOM: a column of hundreds stays cheap (the MVP budget
+ * is 1,000 issues in one project, and one column may hold most of them).
  */
 export function BoardColumn({
-  status,
-  issueIds,
+  group,
   workspace,
+  properties,
+  compare,
   onCreate,
+  onHide,
   canDrag,
   selectedId,
   itemProps,
@@ -196,31 +233,41 @@ export function BoardColumn({
   lift,
 }: Props) {
   const headingId = useId();
-  const dropData = useMemo<DropData>(() => ({ status }), [status]);
-  const { ref: dropRef, isDropTarget } = useDroppable({ id: status, data: dropData });
+  const { grouping, value, issueIds } = group;
+  const name = useGroupName(group);
+  const canCreate = useCanCreateIn(group);
+  const keys = useMemo(
+    () => issueIds.map((issueId) => itemKey({ key: group.key, grouping }, issueId)),
+    [issueIds, group.key, grouping],
+  );
+  const { status } = group;
+  const dropData = useMemo<DropData>(() => ({ grouping, value, status, name }), [grouping, value, status, name]);
+  const { ref: dropRef, isDropTarget } = useDroppable({ id: group.key, data: dropData, disabled: !canDrag });
   const { source } = useDragOperation();
   const sourceData = isDragData(source?.data) ? source.data : null;
-  // The card on its way: the one the pointer drags, or the one picked up with `Space`, which is over the status chosen
-  // with the arrows. Dropping on the card's own status changes nothing, so that column shows no target.
-  const dragged = sourceData ?? (lift ? { issueId: lift.issueId, status: lift.from } : null);
-  const over = sourceData ? isDropTarget : lift?.target === status;
-  const targeted = over && dragged !== null && dragged.status !== status;
+  // The card on its way: the one the pointer drags, or the one picked up with `Space`, which is over the column chosen
+  // with the arrows. Dropping on the card's own column changes nothing, so that one shows no target.
+  const dragged = sourceData
+    ? { issueId: sourceData.issueId, from: groupKey(sourceData.grouping, sourceData.value) }
+    : lift;
+  const over = sourceData ? isDropTarget : lift?.target === group.key;
+  const targeted = over && dragged !== null && dragged.from !== group.key;
   const [measured, setMeasured] = useState<ReadonlyMap<string, number>>(() => new Map());
-  const layout = useMemo(() => layoutColumn(issueIds, measured), [issueIds, measured]);
+  const layout = useMemo(() => layoutColumn(keys, measured), [keys, measured]);
   const { ref, range } = useWindowedRange<HTMLUListElement>(layout);
 
-  const onHeight = useCallback((issueId: string, height: number) => {
+  const onHeight = useCallback((cardKey: string, height: number) => {
     setMeasured((current) => {
-      if (!heightChanged(current.get(issueId), height)) return current;
-      return new Map(current).set(issueId, height);
+      if (!heightChanged(current.get(cardKey), height)) return current;
+      return new Map(current).set(cardKey, height);
     });
   }, []);
 
   // The card being dragged stays drawn even if the column scrolls it out of view, or the drag would lose its source;
   // so does the selected one, or it would lose its node and its focus (#191). It is its own run when it is far from the
   // window, with a spacer for what lies between.
-  const pinned = sourceData?.issueId ?? selectedId;
-  const runs = drawnRuns(range, issueIds.length, pinned === null ? null : issueIds.indexOf(pinned));
+  const pinned = sourceData ? itemKey({ key: group.key, grouping }, sourceData.issueId) : selectedId;
+  const runs = drawnRuns(range, issueIds.length, pinned === null ? null : keys.indexOf(pinned));
 
   return (
     // A group labelled by its heading (accessibility.md, "Board"): a `fieldset` would be a form control.
@@ -233,17 +280,32 @@ export function BoardColumn({
         'flex h-full w-300 shrink-0 flex-col gap-8 rounded-8 p-8 transition-colors duration-(--motion-hover-out)',
         targeted && 'bg-surface-selected',
       )}
-      data-status={status}
+      data-status={grouping === 'status' ? (group.status?.category ?? value) : undefined}
+      data-column={group.key}
       data-drop-target={targeted || undefined}
     >
       <header className="flex h-32 shrink-0 items-center gap-8 pl-8">
-        <StatusIcon status={status} aria-hidden />
-        <h2 id={headingId} aria-label={groupLabel(status, issueIds.length)} className="m-0 flex items-center gap-8">
-          <span className="text-body-medium text-text-primary">{statusNames[status]}</span>
+        <GroupIcon grouping={grouping} value={value} status={status} />
+        <h2
+          id={headingId}
+          aria-label={groupLabel(name, issueIds.length)}
+          className="m-0 flex min-w-0 items-center gap-8"
+        >
+          <span className="truncate text-body-medium text-text-primary">{name}</span>
           <span className="text-small text-text-tertiary tabular-nums">{issueIds.length}</span>
         </h2>
         <span className="flex-1" />
-        <IconButton icon={IconPlus} size="small" label={`Create ${statusNames[status]} issue`} onClick={onCreate} />
+        {onHide && (
+          <IconButton icon={IconEyeOff} size="small" label={`Hide ${name} column`} onClick={() => onHide(group)} />
+        )}
+        {canCreate && (
+          <IconButton
+            icon={IconPlus}
+            size="small"
+            label={createInGroupLabel(grouping, name)}
+            onClick={() => onCreate(group)}
+          />
+        )}
       </header>
       {/* The 4 px around the cards keep their focus ring from being clipped by the scroll area. */}
       <div className="-m-4 min-h-0 flex-1 overflow-y-auto p-4">
@@ -257,24 +319,29 @@ export function BoardColumn({
                 aria-hidden
                 style={{ height: offsetAt(layout, run.start) - offsetAt(layout, runs[runIndex - 1]?.end ?? 0) }}
               />,
-              ...issueIds
-                .slice(run.start, run.end)
-                .map((issueId, offset) => (
+              ...issueIds.slice(run.start, run.end).map((issueId, offset) => {
+                const cardKey = keys[run.start + offset] ?? issueId;
+                return (
                   <CardSlot
                     key={issueId}
                     issueId={issueId}
+                    cardKey={cardKey}
+                    group={group}
+                    groupName={name}
+                    properties={properties}
                     workspace={workspace}
                     index={run.start + offset}
                     count={issueIds.length}
                     canDrag={canDrag}
-                    item={itemProps(issueId)}
-                    picker={openPicker?.issueId === issueId ? openPicker.picker : null}
-                    targets={openPicker?.issueId === issueId ? openPicker.targets : null}
+                    item={itemProps(cardKey)}
+                    picker={openPicker?.itemKey === cardKey ? openPicker.picker : null}
+                    targets={openPicker?.itemKey === cardKey ? openPicker.targets : null}
                     onPicker={onPicker}
                     lifted={lift?.issueId === issueId}
                     onHeight={onHeight}
                   />
-                )),
+                );
+              }),
             ])}
             <li
               key="gap:end"
@@ -282,7 +349,13 @@ export function BoardColumn({
               style={{ height: listHeight(layout) - offsetAt(layout, runs[runs.length - 1]?.end ?? 0) }}
             />
             {targeted && dragged && (
-              <InsertionLine ids={issueIds} top={(index) => layout.offsets[index] ?? 0} sourceId={dragged.issueId} />
+              <InsertionLine
+                ids={issueIds}
+                top={(index) => layout.offsets[index] ?? 0}
+                sourceId={dragged.issueId}
+                group={group}
+                compare={compare}
+              />
             )}
           </ul>
         )}

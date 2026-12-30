@@ -26,6 +26,7 @@ import { sentEmails } from '../test/mail.js';
 import { cleanupJob } from './cleanup.js';
 import { cycleRolloverJob } from './cycle-rollover.js';
 import { Jobs } from './jobs.js';
+import { recurringIssuesJob } from './recurring-issues.js';
 
 async function startApp(database: TestDatabase, env: Record<string, string> = {}) {
   const config = loadConfig({ NODE_ENV: 'test', JOBS_RUNNER: 'on', DATABASE_URL: database.url, ...env });
@@ -103,6 +104,20 @@ describe.runIf(hasTestDatabase)('background jobs in the API', { timeout: 20_000 
         policy: 'singleton',
         retryLimit: 2,
       });
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('schedule the recurring issues every quarter of an hour, one run at a time', async () => {
+    const app = await startApp(database);
+    try {
+      const jobs = app.get(Jobs);
+      expect(await jobs.jobRunner?.queue.getSchedule(recurringIssuesJob.name)).toMatchObject({
+        cron: '*/15 * * * *',
+        timezone: 'UTC',
+      });
+      expect(await jobs.jobRunner?.queue.getQueue(recurringIssuesJob.name)).toMatchObject({ policy: 'singleton' });
     } finally {
       await app.close();
     }

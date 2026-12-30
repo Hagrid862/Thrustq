@@ -12,6 +12,7 @@ import { type WebhookDeliveryRow, type WebhookRow, webhookDelivery } from '../da
 import { PermissionService } from '../permission/permission.service.js';
 import { type RateLimit, RateLimiter } from '../rate-limit/rate-limiter.js';
 import { WebhookService } from './webhook.service.js';
+import { formerOwners } from './webhook-owners.js';
 import { decryptWebhookSecret, WEBHOOK_SECRET_KEY } from './webhook-secret.js';
 
 /**
@@ -75,7 +76,7 @@ export class WebhookManual {
 
   /** `GET /api/webhooks/{webhookId}/deliveries`: the newest `WEBHOOK_DELIVERY_LOG_SIZE` entries, newest first. */
   async list(userId: string, webhookId: string): Promise<WebhookDeliveryList> {
-    const actor = await this.webhooks.ownerActor(this.database.db, userId);
+    const actor = await this.webhooks.ownerOfWebhook(this.database.db, userId, webhookId);
     await this.webhooks.find(this.database.db, actor, webhookId);
     const rows = await this.database.db
       .select()
@@ -132,6 +133,7 @@ export class WebhookManual {
       return {
         eventId: source.eventId,
         eventType: source.eventType,
+        eventSeq: source.eventSeq,
         origin: 'redeliver',
         attempt: (last?.attempt ?? source.attempt) + 1,
       };
@@ -145,10 +147,15 @@ export class WebhookManual {
   private async queue(
     userId: string,
     webhookId: string,
-    plan: (tx: Transaction) => Promise<Pick<WebhookDeliveryRow, 'eventId' | 'eventType' | 'origin' | 'attempt'>>,
+    plan: (
+      tx: Transaction,
+    ) => Promise<
+      Pick<WebhookDeliveryRow, 'eventId' | 'eventType' | 'origin' | 'attempt'> &
+        Partial<Pick<WebhookDeliveryRow, 'eventSeq'>>
+    >,
   ): Promise<WebhookDelivery> {
     return this.database.transaction(async (tx) => {
-      const actor = await this.webhooks.ownerActor(tx, userId);
+      const actor = await this.webhooks.ownerOfWebhook(tx, userId, webhookId);
       const hook = await this.webhooks.lock(tx, actor, webhookId);
       const entry = await plan(tx);
       await this.assertSendable(tx, hook);
@@ -168,12 +175,13 @@ export class WebhookManual {
   /** 409 for what the delivery job would refuse anyway, so the owner is told now and not by a silent entry later. */
   private async assertSendable(tx: Transaction, hook: WebhookRow): Promise<void> {
     if (!hook.enabled) throw new ConflictException('This webhook is turned off. Turn it on first.');
-    const membership = await this.permissions.findMembership(tx, {
-      userId: hook.createdBy,
-      workspaceId: hook.workspaceId,
-    });
-    if (membership?.role !== 'owner')
+    const former = await formerOwners(this.permissions, tx, hook);
+    if (former.includes(hook.createdBy))
       throw new ConflictException('The person who made this webhook is no longer an owner. Take it over first.');
+    if (former.length > 0)
+      throw new ConflictException(
+        'Someone who set this webhook’s address or secret is no longer an owner. Turn it off and on again to check the address.',
+      );
     if (decryptWebhookSecret(this.key, hook.id, hook.secretEncrypted) === null)
       throw new ConflictException('The signing secret can’t be read any more. Rotate the secret first.');
   }

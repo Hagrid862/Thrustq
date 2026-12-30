@@ -37,6 +37,7 @@ function savedView(overrides: Partial<SyncRow<'saved_view'>> = {}): SyncRow<'sav
     shared_with_team_id: null,
     filters: { status: ['todo'] },
     layout: 'list',
+    display: null,
     created_at: '2026-12-01T08:00:00.000Z',
     updated_at: '2026-12-01T08:00:00.000Z',
     ...overrides,
@@ -131,6 +132,19 @@ describe('SavedViewPage', () => {
     expect(window.location.search).toBe('');
   });
 
+  it('puts focus on the Filters toggle after Update view took itself away, not on the body', async () => {
+    const { user } = open({ view: savedView({ scope: 'my_issues', team_id: null }) });
+    await user.click(screen.getByRole('button', { name: 'Remove Status filter' }));
+    await user.click(screen.getByRole('button', { name: 'Update view' }));
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Update view' })).toBeNull());
+    await waitFor(() => expect(document.activeElement?.textContent).toMatch(/^Filter/));
+  });
+
+  it('names the tab after the view', () => {
+    open();
+    expect(document.title).toBe(`${savedView().name} · Thrustq`);
+  });
+
   it('changes nothing for another person’s view, or one that does not exist: Not found', () => {
     open({ view: savedView({ user_id: ANA }) });
     expect(screen.getByRole('heading', { name: /not found/i })).toBeTruthy();
@@ -161,6 +175,7 @@ describe('SavedViewPage', () => {
       const items = await menu(user);
       expect(items.getAllByRole('menuitem').map((item) => item.textContent)).toEqual([
         'Save as new view',
+        'Export as CSV',
         'Share with team',
         'Delete view',
       ]);
@@ -274,6 +289,7 @@ describe('SavedViewPage', () => {
       const items = await menu(user);
       expect(items.getAllByRole('menuitem').map((item) => item.textContent)).toEqual([
         'Save as new view',
+        'Export as CSV',
         'Delete view',
       ]);
     });
@@ -283,6 +299,7 @@ describe('SavedViewPage', () => {
       const items = await menu(user);
       expect(items.getAllByRole('menuitem').map((item) => item.textContent)).toEqual([
         'Save as new view',
+        'Export as CSV',
         'Stop sharing',
         'Delete view',
       ]);
@@ -306,7 +323,10 @@ describe('SavedViewPage', () => {
       // The issues are the ones the viewer sees, whatever the creator sees.
       expect(rowTitles().sort()).toEqual(['Plan the quarter', 'Rotate keys', 'Wind it down']);
       const items = await menu(user);
-      expect(items.getAllByRole('menuitem').map((item) => item.textContent)).toEqual(['Save as new view']);
+      expect(items.getAllByRole('menuitem').map((item) => item.textContent)).toEqual([
+        'Save as new view',
+        'Export as CSV',
+      ]);
       await user.keyboard('{Escape}');
       // Changing the filters changes what they see, never the view: there is no Update view.
       await user.click(screen.getByRole('button', { name: 'Remove Status filter' }));

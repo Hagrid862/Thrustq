@@ -35,13 +35,17 @@ describe('SignInSent', () => {
     vi.useRealTimers();
   });
 
-  it('names the address the email went to and how long it works, and focuses the title', async () => {
+  it('names the address the email went to and how long it works, and focuses the code field', async () => {
     const { onChangeEmail, user } = setup();
     const heading = screen.getByRole('heading', { level: 1, name: 'Check your email' });
-    expect(document.activeElement).toBe(heading);
+    expect(heading).toBeTruthy();
+    const code = screen.getByRole('textbox', { name: 'Sign-in code' });
+    expect(document.activeElement).toBe(code);
+    // Read with the field, since focus no longer lands on the title.
+    const description = document.getElementById(code.getAttribute('aria-describedby') ?? '');
+    expect(description?.textContent).toMatch(/sign-in link and code to ana@example\.com/);
     expect(document.body.textContent).toMatch(/sign-in link and code to ana@example\.com\./);
     expect(document.body.textContent).toMatch(/They work for 15 minutes/);
-    expect(screen.getByRole('textbox', { name: 'Sign-in code' })).toBeTruthy();
     await user.click(screen.getByRole('button', { name: 'Use a different email' }));
     expect(onChangeEmail).toHaveBeenCalledOnce();
   });

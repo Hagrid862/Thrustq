@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { SyncRow } from '@thrustq/shared';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -11,6 +11,7 @@ import { ISSUE } from '../lib/store/issue-fixture';
 import { ANA } from '../lib/store/sidebar-fixture';
 import type { Store } from '../lib/store/store';
 import { SyncEngineProvider, SyncIdentityProvider } from '../lib/sync/provider';
+import { findPicker } from '../lib/testing/overlay';
 import { fakeEngine } from './issue-picker-testing';
 import { IssueView } from './issue-view';
 
@@ -71,9 +72,10 @@ describe('IssueProperties: Cycle row', () => {
     const { user, mutate } = setup(cycleStore());
     (row() as HTMLElement).focus();
     await user.keyboard('{Enter}');
+    await findPicker('Set cycle');
     await user.keyboard('cycle 3{Enter}');
     expect(mutate).toHaveBeenCalledWith('issue.set_cycle', { issue_id: ISSUE, cycle_id: NEXT_CYCLE });
-    expect(document.activeElement).toBe(row());
+    await waitFor(() => expect(document.activeElement).toBe(row()));
   });
 
   it('says a change that comes from a pull, in the polite region', async () => {

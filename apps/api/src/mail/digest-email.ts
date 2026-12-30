@@ -3,7 +3,7 @@ import type { MailMessage } from './mail-transport.js';
 
 /** One notification of the digest: the issue, what happened and where to open it. No comment text, ever. */
 export interface DigestItem {
-  /** `WEB-42`. */
+  /** `WEB-42`, or `Initiative` or `Document` for a notification about one (#810). */
   issueKey: string;
   title: string;
   /** What happened, as a short sentence with the actor: "Ada commented", "Ada moved it to In Review". */

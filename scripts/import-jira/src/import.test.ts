@@ -45,6 +45,34 @@ async function setup(scope?: JiraScope) {
 }
 
 describe('the import of the fixtures', () => {
+  it('makes each link of Jira that Thrustq has once, and a second run adds none', async () => {
+    const { fake, deps, lines, source } = await setup();
+    const report = await runImport(source, OPTIONS, deps);
+    // Six link entries in the fixtures, two for each link.
+    expect(report.relations).toEqual({ created: 3, skipped: 0, failed: 0, missing: 0 });
+    expect(lines.filter((line) => / (blocks|is related to|is a duplicate of) /.test(line))).toEqual([
+      'created  PLAT-2 blocks PLAT-4',
+      'created  PLAT-6 is a duplicate of PLAT-4',
+      'created  MOB-1 is related to PLAT-4',
+    ]);
+    fake.requests.length = 0;
+    const again = await runImport(source, OPTIONS, deps);
+    expect(again.relations).toEqual({ created: 0, skipped: 3, failed: 0, missing: 0 });
+    expect(fake.requests.filter((request) => request.method !== 'GET')).toEqual([]);
+    expect((await runVerify(await prepare(source, OPTIONS, deps), 20)).mismatches).toEqual([]);
+  });
+
+  it('gives the core the status names that decide a category, and the story points', async () => {
+    const { source } = await setup();
+    const of = (status: string) => source.issues.filter((issue) => issue.status === status);
+    expect(of('in_progress')[0]).toMatchObject({ statusName: 'In Review', estimate: 5 });
+    // A resolution made these Canceled, and "No Category" was guessed: neither name decides a category.
+    expect([...of('canceled'), ...of('backlog').filter((issue) => issue.statusName !== undefined)]).toEqual([
+      expect.not.objectContaining({ statusName: expect.anything() }),
+      expect.not.objectContaining({ statusName: expect.anything() }),
+    ]);
+  });
+
   it('makes every issue with its status, priority, labels, parent, project, comments and header', async () => {
     const { fake, deps, source } = await setup();
     const report = await runImport(source, OPTIONS, deps);
@@ -58,9 +86,9 @@ describe('the import of the fixtures', () => {
     const byTitle = (title: string) => fake.issues.find((entry) => entry.title === title);
     expect(fake.issues.map((entry) => [entry.title, entry.status, entry.priority])).toEqual([
       ['Set up the build pipeline', 'done', 'high'],
-      ['Cache the install step', 'in_progress', 'medium'],
+      ['Cache the install step', 'in_review', 'medium'],
       ['Key the cache by lockfile hash', 'todo', 'low'],
-      ['Login page is slow', 'todo', 'urgent'],
+      ['Login page is slow', 'backlog', 'urgent'],
       ['Remove the old Jenkins job', 'canceled', 'low'],
       ['Login is slow on mobile', 'canceled', 'medium'],
       ['Upgrade the base image', 'backlog', 'none'],
@@ -233,11 +261,9 @@ describe('the import of the fixtures', () => {
     const { notes } = await setup();
     expect(notes).toEqual([
       '  Issues with an assignee: 4. Named in the header, nobody is assigned (the people of Jira are not users of Thrustq)',
-      '  Issues with story points: 1. In the header, Thrustq has no estimates',
       '  Issues in a sprint: 2. In the header, the sprints of Jira are not recreated',
       '  Issues with a due date: 1. In the header, Thrustq has no due dates',
       '  Issues under an epic (or another parent above a story): 4. The epic is in the header, Thrustq nests only sub-tasks',
-      '  Issue links (each is on both issues, when both are imported): 6. In the header as text, no Thrustq relation is made',
       '  Issues in a status with no category (or one this script does not know): 1. Imported as Backlog',
       '  Resolved issues whose resolution is not Done (Cannot Reproduce 1): 1. Imported as Done; only "Won\'t Do" and "Duplicate" are Canceled; the resolution is in the header',
       '  Issues with a priority this script does not map (Blocker 1): 1. Imported with no priority; the Jira priority is in the header',
@@ -246,5 +272,48 @@ describe('the import of the fixtures', () => {
       '  Descriptions and comments with a loss (attachment not imported): 1. The text is kept, see the guide',
       '  Descriptions and comments with a loss (panel shown as a quote): 1. The text is kept, see the guide',
     ]);
+  });
+});
+
+describe('what changes in Jira between runs', () => {
+  it('knows its comments after the authors were renamed, in a run and in a verify', async () => {
+    const { deps, source } = await setup();
+    await runImport(source, OPTIONS, deps);
+    const data = await readFixtures(jira.url, credentials);
+    const renamed = {
+      ...data,
+      issues: data.issues.map((issue) => ({
+        ...issue,
+        comments: issue.comments.map((comment) => ({ ...comment, author: `${comment.author} (renamed)` })),
+      })),
+    };
+    const after = jiraSource(renamed, MAPPING).source;
+    const again = await runImport(after, OPTIONS, deps);
+    expect(again.comments).toEqual({ created: 0, skipped: 14, failed: 0 });
+    const verified = await runVerify(await prepare(after, OPTIONS, deps), 5);
+    expect(verified.mismatches.filter((entry) => entry.problem.includes('comments'))).toEqual([]);
+  });
+
+  it('does not take one comment for another', async () => {
+    const { fake, deps, source } = await setup();
+    await runImport(source, OPTIONS, deps);
+    for (const entry of fake.issues)
+      for (const comment of entry.comments) comment.body = comment.body.replace(/focusedCommentId=\d+/, '$&9');
+    const verified = await runVerify(await prepare(source, OPTIONS, deps), 5);
+    expect(verified.mismatches.map((entry) => entry.problem)).toEqual(
+      expect.arrayContaining([expect.stringContaining('comments missing')]),
+    );
+  });
+});
+
+describe('a site whose sub-tasks have sub-tasks', () => {
+  it('keeps one top-level when its only sub-task cannot be read', async () => {
+    const data = await readFixtures(jira.url, credentials);
+    // PLAT-3 is a sub-task of PLAT-2; give it one of its own, which is the one that fails.
+    const unreadable = [{ ref: 'PLAT-99', message: 'no', parentRef: 'PLAT-3' }];
+    const { source } = jiraSource({ ...data, unreadable }, MAPPING);
+    expect(source.issues.find((issue) => issue.ref === 'PLAT-3')?.parentRef).toBeNull();
+    expect(source.droppedLinks).toContain('PLAT-3');
+    expect(source.droppedLinks).not.toContain('PLAT-99');
   });
 });

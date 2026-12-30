@@ -80,7 +80,8 @@ describe('workspaceExportSchema', () => {
       relations: [],
     };
     const parsed = workspaceExportSchema.parse(file);
-    expect(parsed.cycles).toEqual(file.cycles);
+    // A file made before a cycle had a description reads as one nobody wrote.
+    expect(parsed.cycles).toEqual(file.cycles.map((row) => ({ ...row, description: '' })));
     expect(parsed.teams[0]).toMatchObject({ cyclesEnabled: true, cycleLengthWeeks: 3, cycleStartWeekday: 4 });
     expect(workspaceExportSchema.safeParse({ ...file, version: 3 }).success).toBe(false);
   });

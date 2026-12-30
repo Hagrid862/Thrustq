@@ -1,7 +1,7 @@
 // The value types of the sync protocol (docs/architecture/sync-protocol.md#conventions).
 // Request schemas are strict (unknown keys are refused); response schemas ignore unknown keys.
 import { z } from 'zod';
-import { ISSUE_TITLE_MAX_LENGTH, MARKDOWN_MAX_LENGTH } from '../issue.js';
+import { ISSUE_TITLE_MAX_LENGTH, LABEL_DESCRIPTION_MAX_LENGTH, MARKDOWN_MAX_LENGTH } from '../issue.js';
 import { nameSchema } from '../organization.js';
 import { codePointLength, lengthBetween } from '../text.js';
 
@@ -20,14 +20,17 @@ export const uuid7Schema = z
 /** RFC 3339 in UTC with `Z` and exactly three fractional digits: `2026-12-08T09:00:00.000Z`. */
 export const timestampSchema = z.iso.datetime({ precision: 3 });
 
-/** `YYYY-MM-DD`, no time zone. */
-export const dateSchema = z.iso.date();
+/** `YYYY-MM-DD`, no time zone. From year 1: PostgreSQL's `date` has no year 0000. */
+export const dateSchema = z.iso.date().refine((value) => !value.startsWith('0000'), 'The year must be 0001 or later');
 
 /** Opaque. A client stores it and sends it back unchanged. */
 export const cursorSchema = z.string();
 
 /** Workspace, team, project, label, saved view and person names. Stored trimmed. */
 export const syncNameSchema = nameSchema;
+
+/** Label descriptions. Stored trimmed, may be empty. */
+export const labelDescriptionSchema = lengthBetween(z.string().trim(), 0, LABEL_DESCRIPTION_MAX_LENGTH);
 
 /** Issue titles. Stored trimmed. */
 export const titleSchema = lengthBetween(z.string().trim(), 1, ISSUE_TITLE_MAX_LENGTH);

@@ -12,7 +12,7 @@ import { routes } from '../lib/routes';
 import { type IssueRelationEntry, useIssueRelations, useRow } from '../lib/store';
 import { useSyncIdentity } from '../lib/sync/provider';
 import { IconButton } from './icon-button';
-import { StatusIcon } from './status-icon';
+import { IssueStatusIcon } from './issue-status-icon';
 
 type Props = {
   issue: Pick<SyncRow<'issue'>, 'id' | 'project_id'>;
@@ -109,7 +109,7 @@ function RelationRow({
           'outline-none -outline-offset-2 focus-visible:outline-2 focus-visible:outline-accent-focus',
         )}
       >
-        <StatusIcon status={issue.status} />
+        <IssueStatusIcon issue={issue} />
         <span className="min-w-col-id shrink-0 whitespace-nowrap text-small text-text-tertiary tabular-nums">
           {key}
         </span>

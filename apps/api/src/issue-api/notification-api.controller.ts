@@ -14,8 +14,10 @@ import {
   markNotificationsReadResultSchema,
   type NotificationListQuery,
   type NotificationPage,
+  type NotificationUnread,
   notificationListQuerySchema,
   notificationPageSchema,
+  notificationUnreadSchema,
   type WorkspaceParams,
   workspaceParamsSchema,
 } from '@thrustq/shared';
@@ -28,7 +30,7 @@ import { NotificationWriter } from './notification-writer.service.js';
  * The Inbox for API tokens and agents (#439, epic #403): list the caller's notifications and mark them read. It lists
  * what the web app's Inbox shows and nothing else (P7, P8, P11): the person's own, about an issue they can see now, of a
  * type whose in-app switch is on now. Reading is open to any token, marking read to a `read_write` token. The session
- * cookie works too. See `docs/guides/api.md`.
+ * cookie works too. See `docs/guides/api.md`. The unread counts across workspaces are for the browser alone.
  */
 @Controller()
 @ApiUnauthorizedResponse({ description: 'Not signed in, or the token is unknown, revoked or expired' })
@@ -58,6 +60,17 @@ export class NotificationApiController {
   }
 
   /**
+   * How many unread Inbox items the caller has in each of their workspaces, for the workspace switcher (#716). Browser
+   * session only: an API token is for one workspace.
+   */
+  @Get('notifications/unread')
+  @Header('Cache-Control', 'no-store')
+  @ApiOkResponse({ standardSchema: notificationUnreadSchema })
+  unread(@SignedIn() user: RequestUser): Promise<NotificationUnread> {
+    return this.reader.unreadByWorkspace(user.userId);
+  }
+
+  /**
    * Marks notifications read (`notification.mark_read`): the `ids` named, or, with `all: true` and a `workspace_id`,
    * every unread notification of the caller that the Inbox shows in that workspace (`notification.mark_all_read`: a
    * type whose in-app switch is off stays unread, #491). A notification that is not
@@ -72,7 +85,9 @@ export class NotificationApiController {
   @ApiBadRequestResponse({ description: 'The body is not valid' })
   @ApiForbiddenResponse({ description: 'The API token can only read' })
   @ApiNotFoundResponse({ description: 'With `all`: no such workspace, or the caller is not a current member of it' })
-  @ApiTooManyRequestsResponse({ description: 'Too many writes by this token. `Retry-After` says when.' })
+  @ApiTooManyRequestsResponse({
+    description: 'Too many writes by this token, or requests by this person. `Retry-After` says when.',
+  })
   markRead(
     @SignedIn() user: RequestUser,
     @Body({ schema: markNotificationsReadBodySchema }) body: MarkNotificationsReadBody,

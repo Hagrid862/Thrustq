@@ -9,6 +9,8 @@ import {
   notification,
   session,
   signInRequest,
+  webhook,
+  webhookDelivery,
 } from '../database/schema.js';
 import { hasTestDatabase, setupTestDatabase } from '../test/database.js';
 import { createInvitation, createIssue, createNotification, createUser, createWorkspace } from '../test/factories.js';
@@ -29,6 +31,7 @@ describe.runIf(hasTestDatabase)('the cleanup', () => {
     await database.db.delete(apiToken);
     await database.db.delete(clientMutationResult);
     await database.db.delete(invitation);
+    await database.db.delete(webhookDelivery);
     userId = (await createUser(database.db)).id;
   });
 
@@ -79,7 +82,38 @@ describe.runIf(hasTestDatabase)('the cleanup', () => {
     return createInvitation(database.db, { workspaceId, email: `${label}@example.test`, ...overrides });
   };
 
+  let webhookId: string;
+  /** An entry of a delivery log. `error` is kept as the label, so a test can tell the entries apart. */
+  const addDelivery = async (label: string, createdAt: ReturnType<typeof ago>, waiting = false) => {
+    if (!webhookId) {
+      const { id: workspaceId } = await createWorkspace(database.db);
+      const [made] = await database.db
+        .insert(webhook)
+        .values({
+          workspaceId,
+          createdBy: userId,
+          url: 'https://hooks.example.test/',
+          events: ['issue.created'],
+          secretEncrypted: randomBytes(32),
+        })
+        .returning();
+      webhookId = made?.id ?? '';
+    }
+    await database.db.insert(webhookDelivery).values({
+      webhookId,
+      eventId: randomUUID(),
+      eventType: 'issue.created',
+      attempt: 1,
+      error: label,
+      nextAttemptAt: waiting ? (sql`now()` as never) : null,
+      createdAt: createdAt as never,
+    });
+  };
+
   const remaining = async () => ({
+    webhookDeliveries: (await database.db.select({ label: webhookDelivery.error }).from(webhookDelivery))
+      .map((row) => row.label)
+      .sort(),
     invitations: (await database.db.select({ email: invitation.email }).from(invitation))
       .map((row) => row.email)
       .sort(),
@@ -116,9 +150,13 @@ describe.runIf(hasTestDatabase)('the cleanup', () => {
     await addInvitation('live-revoked', { expiresAt: ahead('3 days') as never, revokedAt: sql`now()` as never });
     await addMutationResult('old', ago('31 days'));
     await addMutationResult('recent', ago('29 days'));
+    // #527: a delivery log entry goes 30 days after it was made, whatever became of it.
+    await addDelivery('old', ago('31 days'));
+    await addDelivery('old-waiting', ago('31 days'), true);
+    await addDelivery('recent', ago('29 days'));
   }
 
-  it('removes only expired rows: past sign-in requests, sessions and unaccepted invitations, mutation results over 30 days old', async () => {
+  it('removes only expired rows: past sign-in requests, sessions and unaccepted invitations, mutation results and webhook deliveries over 30 days old', async () => {
     await seed();
     expect(await cleanUp(database.db)).toEqual({
       signInRequests: 2,
@@ -126,9 +164,16 @@ describe.runIf(hasTestDatabase)('the cleanup', () => {
       sessions: 2,
       apiTokens: 2,
       mutationResults: 1,
+      webhookDeliveries: 2,
       notifications: 0,
+      dueNotices: 0,
+      workspaces: 0,
+      unclaimedAttachments: 0,
+      unlinkedAttachments: 0,
+      attachmentFiles: 0,
     });
     expect(await remaining()).toEqual({
+      webhookDeliveries: ['recent'],
       // An accepted invitation stays, as the record of who joined, even past its expiry.
       invitations: ['expired-accepted@example.test', 'live-revoked@example.test', 'live@example.test'],
       signInRequests: ['live-used@example.test', 'live@example.test'],
@@ -148,7 +193,15 @@ describe.runIf(hasTestDatabase)('the cleanup', () => {
       sessions: first.sessions + second.sessions,
       apiTokens: first.apiTokens + second.apiTokens,
       mutationResults: first.mutationResults + second.mutationResults,
-    }).toEqual({ signInRequests: 2, invitations: 2, sessions: 2, apiTokens: 2, mutationResults: 1 });
+      webhookDeliveries: first.webhookDeliveries + second.webhookDeliveries,
+    }).toEqual({
+      signInRequests: 2,
+      invitations: 2,
+      sessions: 2,
+      apiTokens: 2,
+      mutationResults: 1,
+      webhookDeliveries: 2,
+    });
     const after = await remaining();
 
     expect(await cleanUp(database.db)).toEqual({
@@ -157,7 +210,13 @@ describe.runIf(hasTestDatabase)('the cleanup', () => {
       sessions: 0,
       apiTokens: 0,
       mutationResults: 0,
+      webhookDeliveries: 0,
       notifications: 0,
+      dueNotices: 0,
+      workspaces: 0,
+      unclaimedAttachments: 0,
+      unlinkedAttachments: 0,
+      attachmentFiles: 0,
     });
     expect(await remaining()).toEqual(after);
   });

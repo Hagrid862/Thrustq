@@ -48,17 +48,21 @@ describe('the Notifications page (#442)', () => {
   beforeEach(() => setViewportWidth(1440));
   afterEach(cleanup);
 
-  it('lists the four types of P7 in order, each a group with an In-app and an Email switch', () => {
+  it('lists the types of P7 and reactions in order, each a group with an In-app and an Email switch', () => {
     open();
     expect(screen.getByRole('heading', { level: 1, name: 'Notifications' })).toBeTruthy();
-    expect(screen.getAllByRole('group')).toHaveLength(4);
+    expect(screen.getAllByRole('group')).toHaveLength(8);
     expect(screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent)).toEqual([
       'Assigned to you',
       'Mentions',
       'New comments',
       'Status changes',
+      'Reactions',
+      'Reminders',
+      'Due dates',
+      'Initiative updates',
     ]);
-    expect(screen.getAllByRole('switch')).toHaveLength(8);
+    expect(screen.getAllByRole('switch')).toHaveLength(16);
   });
 
   it('shows the defaults of P11 before anything is set: in-app on, email on for assigned and mentioned only', () => {
@@ -107,9 +111,9 @@ describe('the Notifications page (#442)', () => {
   it('is reached with Tab through all eight switches, type by type', async () => {
     const user = open();
     const seen: string[] = [];
-    // The header's buttons come first; the switches are the next eight stops, in reading order.
+    // The header's buttons come first; the switches are the next ten stops, in reading order.
     toggle('Assigned to you', 'In-app').focus();
-    for (let step = 0; step < 8; step += 1) {
+    for (let step = 0; step < 10; step += 1) {
       if (step > 0) await user.tab();
       const input = document.activeElement as HTMLInputElement;
       seen.push(
@@ -125,6 +129,8 @@ describe('the Notifications page (#442)', () => {
       'commented:Email',
       'status_changed:In-app',
       'status_changed:Email',
+      'reacted:In-app',
+      'reacted:Email',
     ]);
   });
 

@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { Dialog } from '@base-ui/react/dialog';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { clearToasts, dismissToast, TOAST_OUT_MS, toast } from '../lib/toast';
@@ -30,6 +31,31 @@ describe('ToastViewport announcements', () => {
     expect(announcements('status')).toEqual([]);
     expect(announcements('alert')).toEqual([]);
     expect(screen.queryByRole('region', { name: 'Notifications' })).toBeNull();
+  });
+
+  it('keeps both regions out of the hiding a modal dialog does around itself', async () => {
+    const user = userEvent.setup();
+    render(
+      <>
+        <Dialog.Root modal>
+          <Dialog.Trigger>Open</Dialog.Trigger>
+          <Dialog.Portal>
+            <Dialog.Popup>Delete webhook?</Dialog.Popup>
+          </Dialog.Portal>
+        </Dialog.Root>
+        <p>Behind the dialog</p>
+        <ToastViewport />
+      </>,
+    );
+    await user.click(screen.getByRole('button', { name: 'Open' }));
+    await screen.findByRole('dialog');
+    const hidden = (element: Element) => element.closest('[aria-hidden="true"], [inert]') !== null;
+    await waitFor(() => expect(hidden(screen.getByText('Behind the dialog'))).toBe(true));
+    for (const role of ['status', 'alert'] as const) {
+      const region = screen.getByRole(role, { hidden: true });
+      expect(region.getAttribute('aria-live')).toBe(role === 'status' ? 'polite' : 'assertive');
+      expect(hidden(region)).toBe(false);
+    }
   });
 
   it('announces a confirmation politely, with the text that is shown', () => {

@@ -12,6 +12,7 @@ import {
   pushRequestSchema,
   type RejectionCode,
 } from '@thrustq/shared';
+import { ApiRequestError } from '../api/error';
 import type { PullSender, PushSender } from './engine';
 
 type Stored = Exclude<MutationResultEntry, { status: 'error' }>;
@@ -57,6 +58,8 @@ export type FakeServer = {
   rejectWith: Map<string, RejectionCode>;
   /** While set, every request throws it before the server does anything: a `401`, a `500`, a dropped connection. */
   failWith: unknown;
+  /** Mutations the request checks refuse: a request with one is a `400` naming it, and nothing in it runs. */
+  refuse: Set<string>;
   /** Mutations that fail with `error` (not stored) this many more times. */
   failures: Map<string, number>;
   /** Answer, but lose the response on the way back: the next request(s) throw after the server did its work. */
@@ -64,6 +67,27 @@ export type FakeServer = {
   /** While set, requests wait for it before being handled. */
   gate: Promise<void> | null;
 };
+
+/**
+ * A clock on which two minutes pass between any two looks, so every retry time has come: for tests of what an engine
+ * sends, not when.
+ */
+export function hurriedClock(): () => number {
+  let at = Date.now();
+  return () => {
+    at += 120_000;
+    return at;
+  };
+}
+
+/** The API's `400` about the mutation at `index` of a push. */
+export function refusal(index: number): ApiRequestError {
+  return new ApiRequestError('The request is not valid', {
+    code: 'validation_failed',
+    status: 400,
+    issues: [{ path: ['mutations', index, 'name'], message: 'Invalid' }],
+  });
+}
 
 export function fakeServer(): FakeServer {
   const stored = new Map<string, Stored>();
@@ -74,6 +98,7 @@ export function fakeServer(): FakeServer {
     reject: new Set(),
     rejectWith: new Map(),
     failWith: null,
+    refuse: new Set(),
     failures: new Map(),
     loseResponses: 0,
     gate: null,
@@ -82,6 +107,8 @@ export function fakeServer(): FakeServer {
       if (server.failWith !== null) throw server.failWith;
       server.requests.push(request.mutations.map((mutation) => mutation.mutation_id));
       if (server.gate) await server.gate;
+      const refused = request.mutations.findIndex((mutation) => server.refuse.has(mutation.mutation_id));
+      if (refused >= 0) throw refusal(refused);
       const results: MutationResultEntry[] = [];
       for (const { mutation_id, name } of request.mutations) {
         const key = `${request.client_id}:${mutation_id}`;

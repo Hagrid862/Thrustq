@@ -13,6 +13,7 @@ describe('the start page', () => {
     const me = {
       user: { id: '0193f100-0000-7000-8000-000000000001', email: 'a@example.test', name: null },
       workspace: null,
+      workspaces: [],
       canCreateWorkspace: true,
     };
     const fetch = vi.fn(async () => Response.json(me));

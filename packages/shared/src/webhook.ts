@@ -6,17 +6,54 @@ import { timestampSchema } from './sync/types.js';
 // settings page #446 (the delivery log, the test event, the redelivery and the takeover). Webhooks don't sync: like API
 // tokens they are settings data, read through these endpoints only.
 
-/** What a webhook can ask to be told about (P12). */
+/**
+ * What a webhook can ask to be told about (P12). The issue and comment events come from the Activity; the others (#713)
+ * from the change log. A project has `updated` only: `project.created` and a deletion of one don't exist.
+ */
 export const webhookEventSchema = z.enum([
   'issue.created',
   'issue.updated',
   'issue.moved',
+  'issue.deleted',
   'comment.created',
   'comment.updated',
   'comment.deleted',
+  'project.updated',
+  'milestone.created',
+  'milestone.updated',
+  'milestone.deleted',
+  'project_update.created',
+  'project_update.updated',
+  'project_update.deleted',
+  'project_update_comment.created',
+  'project_update_comment.updated',
+  'project_update_comment.deleted',
+  'initiative.created',
+  'initiative.updated',
+  'initiative.deleted',
+  'initiative_update.created',
+  'initiative_update.updated',
+  'initiative_update.deleted',
+  'document.created',
+  'document.updated',
+  'document.deleted',
+  'document_comment.created',
+  'document_comment.updated',
+  'document_comment.deleted',
+  'cycle.created',
+  'cycle.updated',
+  'cycle.deleted',
 ]);
 
 export type WebhookEvent = z.infer<typeof webhookEventSchema>;
+
+/**
+ * What is sent: Thrustq's signed JSON, or a short message in the shape a Slack, Discord or Microsoft Teams incoming
+ * webhook takes (#707). It is chosen when the webhook is made and never changes.
+ */
+export const webhookFormatSchema = z.enum(['json', 'slack', 'discord', 'teams']);
+
+export type WebhookFormat = z.infer<typeof webhookFormatSchema>;
 
 /** The longest `url`, in characters. */
 export const WEBHOOK_URL_MAX_LENGTH = 2048;
@@ -45,18 +82,27 @@ const webhookEventsSchema = z
   .max(webhookEventSchema.options.length)
   .refine((events) => new Set(events).size === events.length, 'Each event can be listed once');
 
-/** `POST /api/webhooks`. `teamId` null (or left out) is the whole workspace. */
+/**
+ * `POST /api/webhooks`. `teamId` null (or left out) is the whole workspace, `format` left out is `json`. A chat webhook
+ * leaves out private projects and private teams' projects unless `includePrivate` is true; a `json` one sends what
+ * its maker sees, as ever.
+ */
 export const createWebhookSchema = z.strictObject({
   url: webhookUrlSchema,
   events: webhookEventsSchema,
   teamId: z.uuid().nullable().optional(),
+  format: webhookFormatSchema.optional(),
+  includePrivate: z.boolean().optional(),
 });
 
 export type CreateWebhook = z.infer<typeof createWebhookSchema>;
 
 /**
  * `PATCH /api/webhooks/{webhookId}`: any of the fields, at least one. `enabled: true` turns a webhook back on and
- * clears its `disabledReason`; `enabled: false` is a manual pause with no reason.
+ * clears its `disabledReason`; `enabled: false` is a manual pause with no reason, which keeps what waits to be sent.
+ * Turning on a webhook that someone who is no longer an owner made, or set the address or secret of, stands the
+ * signed-in owner in for them, so it needs `confirmedUrl`: the address they checked. Without it, or with another, it
+ * is a 409.
  */
 export const updateWebhookSchema = z
   .strictObject({
@@ -64,16 +110,30 @@ export const updateWebhookSchema = z
     events: webhookEventsSchema,
     teamId: z.uuid().nullable(),
     enabled: z.boolean(),
+    includePrivate: z.boolean(),
+    /** Not a field of the webhook: see above. */
+    confirmedUrl: z.string().max(WEBHOOK_URL_MAX_LENGTH),
   })
   .partial()
-  .refine((value) => Object.keys(value).length > 0, 'Change at least one field');
+  .refine((value) => Object.keys(value).some((key) => key !== 'confirmedUrl'), 'Change at least one field');
 
 export type UpdateWebhook = z.infer<typeof updateWebhookSchema>;
+
+/**
+ * `disabledReason` when an owner who set the address or the secret is no longer one. Shared, because the web app asks
+ * before it turns such a webhook on again.
+ */
+export const WEBHOOK_EDITOR_NOT_OWNER_REASON =
+  "Someone who set this webhook's address or secret is no longer an owner of the workspace. Check the address and rotate the secret before you turn it on.";
 
 /** One webhook as an owner sees it. Never the secret, in any form. */
 export const webhookSchema = z.object({
   id: z.uuid(),
+  /** The address of a chat webhook holds its secret: only its host, last 4 characters and a fingerprint are here. */
   url: z.string(),
+  format: webhookFormatSchema,
+  /** Whether a chat webhook sends issues of private projects and teams. False for `json`, which this does not narrow. */
+  includePrivate: z.boolean(),
   events: z.array(webhookEventSchema),
   /** Null: the whole workspace. */
   teamId: z.uuid().nullable(),
@@ -82,6 +142,9 @@ export const webhookSchema = z.object({
   disabledReason: z.string().nullable(),
   /** The owner whose visibility the webhook acts with (P12). */
   createdById: z.uuid(),
+  /** Who last set the address and the secret. Like the maker, they answer for them: null when not recorded. */
+  urlSetById: z.uuid().nullable(),
+  signingKeySetById: z.uuid().nullable(),
   createdAt: timestampSchema,
   updatedAt: timestampSchema,
 });

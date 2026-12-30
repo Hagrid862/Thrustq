@@ -48,7 +48,7 @@ jobs:
           BASE: ${{ github.event.pull_request.base.sha }}
           HEAD: ${{ github.event.pull_request.head.sha }}
         run: pnpm exec commitlint --from "$BASE" --to "$HEAD"
-      - run: pnpm lint
+      - run: pnpm run lint
       - run: pnpm typecheck
       - name: Migrations apply to an empty PostgreSQL
         run: pnpm --filter @thrustq/api migrate
@@ -68,7 +68,7 @@ jobs:
       - name: Build and start the production images
         run: docker compose -f compose.smoke.yaml up -d --build --wait
       - name: The web app reaches the API and the database
-        run: curl --fail --silent http://127.0.0.1:3100/api/health | grep '"database":"ok"'
+        run: curl --fail --silent http://127.0.0.1:3100/api/health | grep '"database":"ok","migrations":"current"'
       - name: Web pages carry a nonce-based Content Security Policy and the security headers
         run: |
           curl --silent --head http://127.0.0.1:3100/sign-in | tr -d '\r' | tee web-headers.txt

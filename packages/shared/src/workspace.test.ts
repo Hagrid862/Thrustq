@@ -26,6 +26,7 @@ describe('workspaceSlugFromName', () => {
   it('never gives a reserved slug', () => {
     expect(workspaceSlugFromName('API')).toBe('api-workspace');
     expect(workspaceSlugFromName('Sign in')).toBe('sign-in-workspace');
+    expect(workspaceSlugFromName('Invite')).toBe('invite-workspace');
   });
 });
 

@@ -3,12 +3,15 @@ import { type ProjectViewInputs, type ProjectViewState, projectViewState } from 
 type MyIssuesInputs = Omit<ProjectViewInputs, 'projectFound'>;
 
 /**
- * What My issues shows (F10, #110): the states of a project's list, with no page to find. Until the copy has had its
- * first pull there is nothing to tell "nothing assigned" from "not here yet", so it is the skeleton (or offline, or
- * the load error) like a project that isn't in the copy; after that the page is always there. Never `not-found`.
+ * What My issues and the Inbox show (F10, #110): the states of a project's list, with no page to find. Until the copy
+ * has had its first pull there is nothing to tell "nothing assigned" from "not here yet", so it is the skeleton (or
+ * offline, or the load error) like a project that isn't in the copy; after that the page is always there. Rows the
+ * copy already holds are shown before sync has said anything: it starts once the whole copy is read and the person is
+ * confirmed. Never `not-found`.
  */
 export function myIssuesViewState(inputs: MyIssuesInputs): ProjectViewState {
-  return projectViewState({ ...inputs, projectFound: inputs.sync.hasCopy });
+  const { sync, issueCount } = inputs;
+  return projectViewState({ ...inputs, projectFound: sync.hasCopy || (sync.stopped === null && issueCount > 0) });
 }
 
 type TeamInputs = Omit<ProjectViewInputs, 'projectFound'> & {

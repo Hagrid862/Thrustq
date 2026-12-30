@@ -9,9 +9,11 @@ import {
   assigneeAfterMove,
   canPickProject,
   createArgs,
+  type Draft,
   defaultProject,
   emptyDraft,
   hasContent,
+  nextDraft,
   readLastProject,
   titleProblem,
   writeLastProject,
@@ -50,6 +52,28 @@ describe('draft', () => {
   });
 });
 
+describe('nextDraft', () => {
+  it('keeps what the next issue shares and drops what was this one', () => {
+    const draft: Draft = {
+      ...emptyDraft(WEB, 'todo'),
+      title: 'Fix',
+      description: 'How',
+      priority: 'high',
+      dueDate: '2026-12-31',
+      estimate: 3,
+      relations: [{ action: 'related', issueId: id('d2') }],
+    };
+    expect(nextDraft(draft)).toEqual({ ...draft, title: '', description: '', relations: [] });
+  });
+
+  it('counts a chosen date, parent or relation as content', () => {
+    const initial = emptyDraft(WEB);
+    expect(hasContent({ ...initial, dueDate: '2026-12-31' }, initial)).toBe(true);
+    expect(hasContent({ ...initial, parentId: id('d1') }, initial)).toBe(true);
+    expect(hasContent({ ...initial, relations: [{ action: 'related', issueId: id('d2') }] }, initial)).toBe(true);
+  });
+});
+
 describe('createArgs', () => {
   const issueId = id('d9');
 
@@ -72,6 +96,12 @@ describe('createArgs', () => {
         assigneeId: BEN,
         labelIds: [id('e1'), id('e2')],
         cycleId: id('e3'),
+        milestoneId: id('e4'),
+        dueDate: '2026-12-31',
+        estimate: 5,
+        parentId: id('d1'),
+        // Sent after the issue, as mutations of their own.
+        relations: [{ action: 'related', issueId: id('d2') }],
       },
       issueId,
     );
@@ -85,6 +115,10 @@ describe('createArgs', () => {
       assignee_id: BEN,
       label_ids: [id('e1'), id('e2')],
       cycle_id: id('e3'),
+      milestone_id: id('e4'),
+      due_date: '2026-12-31',
+      estimate: 5,
+      parent_id: id('d1'),
     });
   });
 

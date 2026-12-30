@@ -179,6 +179,18 @@ describe.runIf(hasTestDatabase)('POST /api/sync/push', () => {
       expect(await titleOf(publicIssue().id)).not.toBe('x');
     });
 
+    // The web relies on both (sync-protocol.md, A refused change): it sends changes one at a time to name the one.
+    it('points every issue of a bad mutation into its entry, and runs nothing of that request', async () => {
+      const userId = viewers().teamMember.actor.userId;
+      const good = setTitle(publicIssue().id, 'x');
+      const response = await send(userId, body([good, { ...setTitle(publicIssue().id, 'y'), name: '' }]));
+      await expectError(response, 400, 'validation_failed');
+      expect(apiErrorSchema.parse(response.body).issues?.map((issue) => issue.path.slice(0, 2))).toEqual([
+        ['mutations', 1],
+      ]);
+      expect(await titleOf(publicIssue().id)).not.toBe('x');
+    });
+
     it('takes a body up to 4 MB and answers 400 bad_request above it', async () => {
       const userId = viewers().teamMember.actor.userId;
       const big = (size: number) =>
@@ -186,6 +198,14 @@ describe.runIf(hasTestDatabase)('POST /api/sync/push', () => {
       const [result] = await push(userId, big(3_000_000));
       expect(result).toMatchObject({ status: 'rejected', code: 'unknown_mutation' });
       await expectError(await send(userId, big(SYNC_LIMITS.requestBytes)), 400, 'bad_request');
+    });
+
+    it('reads the body only of a request that is signed in', async () => {
+      const broken = () =>
+        request(app.getHttpServer()).post(PATH).set('Content-Type', 'application/json').send('{"mutations":');
+      await expectError(await broken(), 401, 'unauthorized');
+      const userId = viewers().teamMember.actor.userId;
+      await expectError(await broken().set(TEST_USER_HEADER, userId), 400, 'bad_request');
     });
 
     it('keeps the 4 MB limit to the sync routes: every other route takes the default 100 kB', async () => {

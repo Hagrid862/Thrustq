@@ -16,7 +16,9 @@ export function MoreChip({ count, className, ...rest }: Props) {
       )}
       {...rest}
     >
-      <span aria-hidden>+{count}</span>
+      {/* By a pseudo-element with an empty text alternative: inside a button ("Labels: Bug, UI, Infra") a "+1" in the
+          text would be a visible word the name doesn't have (WCAG 2.5.3). */}
+      <span aria-hidden data-more={`+${count}`} className={'after:content-[attr(data-more)_/_""]'} />
       <span className="sr-only">
         {count} more {count === 1 ? 'label' : 'labels'}
       </span>

@@ -7,7 +7,7 @@ import { statusNames } from '../../components/status-icon';
  * the ones the rollback toasts and the issue view use for the same values (glossary), so a change reads the same
  * wherever it was made.
  */
-export const statusChangeText = (status: IssueStatus) => `Status set to ${statusNames[status]}`;
+export const statusChangeText = (status: IssueStatus, name: string = statusNames[status]) => `Status set to ${name}`;
 
 export const priorityChangeText = (priority: IssuePriority) => `Priority set to ${priorityNames[priority]}`;
 

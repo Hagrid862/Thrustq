@@ -63,6 +63,13 @@ function parseNumberFromUrl(value: unknown): number | null {
   return found ? Number(found[1]) : null;
 }
 
+/** The number of the native parent, or null: GitHub allows one in another repository, where numbers mean other issues. */
+function parentNumberOf(raw: Record<string, unknown>): number | null {
+  const number = parseNumberFromUrl(raw.parent_issue_url);
+  const here = `${text(raw.repository_url)}/issues/${number}`;
+  return text(raw.parent_issue_url).toLowerCase() === here.toLowerCase() ? number : null;
+}
+
 function toIssue(raw: Record<string, unknown>): GhIssue {
   const number = raw.number;
   if (typeof number !== 'number') throw new Error('A GitHub issue without a number');
@@ -84,7 +91,7 @@ function toIssue(raw: Record<string, unknown>): GhIssue {
       .filter(isRecord)
       .map((entry) => ({ name: text(entry.name), color: text(entry.color) }))
       .filter((entry) => entry.name !== ''),
-    parentNumber: parseNumberFromUrl(raw.parent_issue_url),
+    parentNumber: parentNumberOf(raw),
   };
 }
 

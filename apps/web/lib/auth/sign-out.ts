@@ -1,9 +1,17 @@
+import { forgetLegacyDashboards } from '../insights/dashboard';
 import { clearCommentDrafts } from '../issue/comment-drafts';
+import { clearRecentIssues } from '../issue/recent';
+import { clearTrails } from '../issue/trail';
+import { clearKeptForms } from '../kept-forms';
 import { countUnsentChanges, deleteAllLocalDatabases } from '../local-db';
+import { forgetQuick } from '../markdown/quick';
 import { removeShell } from '../offline/register';
+import { forgetPushOwner } from '../push/owner';
+import { forgetRecentSearches } from '../search/recent';
 import type { SyncEngine } from '../sync/engine';
 import { clearIdentityHints } from '../sync/start';
 import { endSession } from './end-session';
+import { takeDiscarded } from './forget-others';
 import { signInRoute } from './return-to';
 import { announceSignOut, clearSignOutPending, isSignOutPending, markSignOutPending } from './sign-out-state';
 
@@ -24,6 +32,20 @@ type PrepareOptions = {
 };
 
 /**
+ * Pushes, ending the backoff of a failed request: the person leaves now, so it is tried now. What is still held (a
+ * `Retry-After`, the wait after an `error` result) is waited out when it ends before `deadline`, so sign-out doesn't
+ * count as lost what a moment's wait would send.
+ */
+async function flush(engine: Pick<SyncEngine, 'push'>, deadline: number): Promise<void> {
+  let outcome = await engine.push({ endBackoff: true });
+  while (outcome.status === 'waiting' && outcome.retryAt < deadline) {
+    const wait = Math.max(0, outcome.retryAt - Date.now());
+    await new Promise((resolve) => setTimeout(resolve, wait));
+    outcome = await engine.push();
+  }
+}
+
+/**
  * The first half of sign-out (F21, ADR 0002 point 3): online, send the queue first. Then count the changes that
  * would be lost, in every local database: offline, with no running engine (the session is not confirmed), after a
  * push that failed or didn't finish in time. `0` means nothing is lost and sign-out needs no warning.
@@ -38,7 +60,7 @@ export async function prepareSignOut(
       timer = setTimeout(resolve, timeoutMs);
     });
     // `push` never rejects; the race only ends the wait for one that hangs.
-    await Promise.race([engine.push(), timedOut]);
+    await Promise.race([flush(engine, Date.now() + timeoutMs), timedOut]);
     clearTimeout(timer);
   }
   return count();
@@ -88,6 +110,15 @@ export async function signOut(
   }
   clearIdentityHints();
   clearCommentDrafts();
+  forgetRecentSearches();
+  forgetLegacyDashboards();
+  clearRecentIssues();
+  clearTrails();
+  clearKeptForms();
+  forgetQuick();
+  forgetPushOwner();
+  // A count of discarded changes not yet shown is this person's: the next one in this tab is not told it.
+  takeDiscarded();
   announceSignOut();
   if (await end()) clearSignOutPending();
   navigate(signInRoute);

@@ -8,6 +8,7 @@ import type { MutationOutcome } from '../sync';
 import { useConnectionGuard, useSyncEngine } from '../sync/provider';
 import { claimRollbackNotices } from '../sync/rollbacks';
 import { toast } from '../toast';
+import { ARCHIVED_TEXT, changesArchived, skippedText } from './archived';
 import { type BulkRequest, bulkNotice, refusedIssues } from './bulk';
 import { issueKey } from './issue-key';
 
@@ -34,10 +35,18 @@ export function useBulkChange(): BulkChange {
   const { canEdit, online } = useConnectionGuard();
 
   const run = useCallback(
-    async (requests: readonly BulkRequest[], announcement: string): Promise<BulkSent | null> => {
-      if (!engine || requests.length === 0) return null;
+    async (wanted: readonly BulkRequest[], announcement: string): Promise<BulkSent | null> => {
+      if (!engine || wanted.length === 0) return null;
       // The IDs as the person sees them now, for the notice: a refusal rolls the change back, a move changes the ID.
       const query = new Query(store);
+      // A project may have been archived since the picker or the step opened.
+      const requests = wanted.filter(({ request }) => !changesArchived(query, request.name, request.args));
+      const skipped =
+        new Set(wanted.map(({ issueId }) => issueId)).size - new Set(requests.map(({ issueId }) => issueId)).size;
+      if (requests.length === 0) {
+        toast(ARCHIVED_TEXT);
+        return null;
+      }
       const keyOf = (issueId: string) => {
         const issue = query.row('issue', issueId);
         const project = issue && query.row('project', issue.project_id);
@@ -51,6 +60,7 @@ export function useBulkChange(): BulkChange {
         // Claimed before the first push answer can come: the engine's own per-issue toasts stay quiet for these.
         const release = claimRollbackNotices(handles.map(({ mutationId }) => mutationId));
         announce(announcement);
+        if (skipped > 0) toast(skippedText(skipped));
         const outcomes = Promise.all(handles.map((handle) => handle.settled)).then((outcomes) => {
           release();
           const notice = bulkNotice(

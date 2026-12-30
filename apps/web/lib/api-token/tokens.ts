@@ -8,6 +8,7 @@ import {
 import { api } from '../api/client';
 import { ApiRequestError } from '../api/error';
 import { NEEDS_CONNECTION_TEXT } from '../sync/connection-guard';
+import { inWorkspace } from '../workspace/acting';
 
 /**
  * The person's side of API tokens (#404): what the "API tokens" page asks the API, and the words it uses. Tokens are
@@ -87,7 +88,7 @@ export function createToken(input: {
   scope: ApiTokenScope;
   expiresInDays: number;
 }): Promise<Attempt<CreateApiTokenResult>> {
-  return attempt(() => api('post', '/api/tokens', { body: input }));
+  return attempt(async () => api('post', '/api/tokens', { body: input, ...(await inWorkspace()) }));
 }
 
 /** `DELETE /api/tokens/{tokenId}`. Never throws. */

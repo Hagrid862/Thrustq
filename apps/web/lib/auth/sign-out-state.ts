@@ -45,6 +45,15 @@ export function announceSignOut(): void {
   }
 }
 
+/** Changes with every sign-out in this browser. */
+export function signOutMark(): string | null {
+  try {
+    return localStorage.getItem(SIGNAL_KEY);
+  } catch {
+    return null;
+  }
+}
+
 /** Calls `listener` when another tab signs out. Returns a function that stops it. */
 export function onSignedOutElsewhere(listener: () => void): () => void {
   if (typeof window === 'undefined') return () => {};

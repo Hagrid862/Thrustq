@@ -7,7 +7,7 @@ describe('IssueGroupHeader', () => {
   afterEach(cleanup);
 
   it('names the toggle with its visible text first: "In Progress 0 issues" (Label in Name)', () => {
-    render(<IssueGroupHeader status="in_progress" count={0} expanded onToggle={() => {}} />);
+    render(<IssueGroupHeader name="In Progress" icon={null} count={0} expanded onToggle={() => {}} />);
     const toggle = screen.getByRole('button', { name: 'In Progress 0 issues' });
     // The visible text (axe reads the text content) is the start of the name, words separated as on screen.
     expect(toggle.textContent).toBe('In Progress 0');
@@ -16,7 +16,7 @@ describe('IssueGroupHeader', () => {
   });
 
   it('says "issue" for one', () => {
-    expect(groupLabel('done', 1)).toBe('Done 1 issue');
-    expect(groupLabel('todo', 8)).toBe('Todo 8 issues');
+    expect(groupLabel('Done', 1)).toBe('Done 1 issue');
+    expect(groupLabel('Todo', 8)).toBe('Todo 8 issues');
   });
 });

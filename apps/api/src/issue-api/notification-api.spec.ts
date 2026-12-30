@@ -25,6 +25,8 @@ import {
   createWorkspace,
   createWorkspaceMember,
 } from '../test/factories.js';
+import { setCounts } from '../test/rate-limit.js';
+import { API_WRITE_LIMIT } from './issue-writer.service.js';
 
 // The Inbox endpoints (#439): the contract of the two routes. Who may see what is in
 // `leak-suite/issue-api-paths.spec.ts`, which tests the same routes as every kind of person.
@@ -366,9 +368,14 @@ describe.runIf(hasTestDatabase)('notification endpoints', () => {
 
     it('is limited like every write of a token: past the limit it answers 429', async () => {
       const mine = await note(member);
-      let last = 200;
-      for (let count = 0; count < 61; count++) last = (await markRead({ ids: [mine.id] })).status;
-      expect(last).toBe(429);
+      const attempt = () => markRead({ ids: [mine.id] });
+      expect((await attempt()).status).toBe(200);
+      // Not request by request: the windows are fixed, so the whole limit could straddle two and reach it in neither.
+      await setCounts(database.db, API_WRITE_LIMIT, API_WRITE_LIMIT.limit - 1);
+      expect((await attempt()).status).toBe(200);
+
+      await setCounts(database.db, API_WRITE_LIMIT, API_WRITE_LIMIT.limit);
+      expect((await attempt()).status).toBe(429);
     });
   });
 });

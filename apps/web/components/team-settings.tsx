@@ -1,5 +1,6 @@
 'use client';
 
+import { isWorkspaceAdmin } from '@thrustq/shared';
 import { type RefObject, useEffect, useMemo, useRef, useState } from 'react';
 import { safeReportError } from '../lib/report-error';
 import {
@@ -14,6 +15,7 @@ import type { MutationHandle } from '../lib/sync';
 import { useConnectionGuard, useSyncEngine, useSyncIdentity, useSyncStatus } from '../lib/sync/provider';
 import { addablePeople, renameTeam, renameTeamMessage, teamFailureText } from '../lib/team/team-settings';
 import { toast } from '../lib/toast';
+import { useFocusAfterRemoval } from '../lib/use-focus-after-removal';
 import { RemoveTeamMemberDialog } from './remove-team-member-dialog';
 import { RenameForm } from './rename-form';
 import { AddMemberButton, SettingsMemberRow } from './settings-members';
@@ -21,7 +23,13 @@ import { ShellContent } from './shell-content';
 import { ShellHeader } from './shell-header';
 import { ShellNotFound } from './shell-not-found';
 import { ShellPlaceholder } from './shell-placeholder';
+import { TeamAccessSettings } from './team-access-settings';
 import { TeamCycleSettings } from './team-cycle-settings';
+import { TeamEstimateSettings } from './team-estimate-settings';
+import { TeamGitAutomation } from './team-git-automation';
+import { TeamLifecycleSettings } from './team-lifecycle-settings';
+import { TeamStatusSettings } from './team-status-settings';
+import { TeamTriageSettings } from './team-triage-settings';
 
 const TITLE = 'Team settings';
 
@@ -31,11 +39,11 @@ type Props = {
 };
 
 /**
- * Team settings (F4, F15, #180, #426), `[TEAM-SETTINGS]`: rename the team, manage its members and set its cycles, owners only. The entry is
- * the owner's settings icon next to the team in the sidebar; the page checks the role again, so a member who opens the
- * address gets the same Not found as for a page that doesn't exist (D3), as does an owner for a team that isn't in the
+ * Team settings (F4, F15, #180, #426), `[TEAM-SETTINGS]`: rename the team, manage its members and set its cycles, for owners and admins (#715). The entry
+ * is their settings icon next to the team in the sidebar; the page checks the role again, so a member who opens the
+ * address gets the same Not found as for a page that doesn't exist (D3), as do they for a team that isn't in the
  * local copy, once the copy has had its first pull. Until the role is known the skeleton shows: a missing role is not
- * yet "not an owner".
+ * yet "not an admin".
  */
 export function TeamSettings({ teamId }: Props) {
   const identity = useSyncIdentity();
@@ -45,9 +53,17 @@ export function TeamSettings({ teamId }: Props) {
   const team = useRow('team', teamId);
 
   if (!identity || status !== 'ready') return <ShellPlaceholder title={TITLE} />;
-  if (role === 'owner') {
+  if (isWorkspaceAdmin(role)) {
     if (team)
-      return <TeamSettingsPage key={teamId} workspaceId={identity.workspaceId} teamId={teamId} name={team.name} />;
+      return (
+        <TeamSettingsPage
+          key={teamId}
+          workspaceId={identity.workspaceId}
+          teamId={teamId}
+          name={team.name}
+          owner={role === 'owner'}
+        />
+      );
     return sync.hasCopy ? <ShellNotFound /> : <ShellPlaceholder title={TITLE} />;
   }
   // A member, or someone with no current membership in a copy that has had its first pull (a row missing from it is
@@ -58,7 +74,18 @@ export function TeamSettings({ teamId }: Props) {
 
 type Removal = { userId: string; returnFocus: RefObject<HTMLElement | null> };
 
-function TeamSettingsPage({ workspaceId, teamId, name }: { workspaceId: string; teamId: string; name: string }) {
+function TeamSettingsPage({
+  workspaceId,
+  teamId,
+  name,
+  owner,
+}: {
+  workspaceId: string;
+  teamId: string;
+  name: string;
+  /** Git automation is the owners' alone: it holds what answers to GitHub and GitLab. */
+  owner: boolean;
+}) {
   const engine = useSyncEngine();
   const sync = useSyncStatus();
   const identity = useSyncIdentity();
@@ -158,6 +185,7 @@ function TeamSettingsPage({ workspaceId, teamId, name }: { workspaceId: string; 
   }, [offline, stopped, removal, people]);
 
   const removing = removal && people.find((person) => person.user.id === removal.userId);
+  const rows = useFocusAfterRemoval(members.map((person) => person.user.id));
 
   return (
     <>
@@ -173,7 +201,12 @@ function TeamSettingsPage({ workspaceId, teamId, name }: { workspaceId: string; 
         />
         <section aria-labelledby="team-members-heading" className="flex flex-col gap-8 px-24 pb-24">
           <div className="flex h-44 items-center justify-between gap-12 border-border-default border-t pt-16">
-            <h2 id="team-members-heading" className="text-section text-text-primary">
+            <h2
+              ref={rows.headingRef}
+              tabIndex={-1}
+              id="team-members-heading"
+              className="text-section text-text-primary"
+            >
               Members
             </h2>
             <AddMemberButton
@@ -185,7 +218,7 @@ function TeamSettingsPage({ workspaceId, teamId, name }: { workspaceId: string; 
           {members.length === 0 ? (
             <p className="px-12 text-body text-text-tertiary">No one is in this team yet.</p>
           ) : (
-            <ul aria-label="Team members" className="-mx-12 flex flex-col">
+            <ul aria-label="Team members" onFocus={rows.onFocus} onBlur={rows.onBlur} className="-mx-12 flex flex-col">
               {members.map((person) => (
                 <SettingsMemberRow
                   key={person.user.id}
@@ -199,7 +232,13 @@ function TeamSettingsPage({ workspaceId, teamId, name }: { workspaceId: string; 
             </ul>
           )}
         </section>
+        <TeamAccessSettings teamId={teamId} />
+        <TeamStatusSettings teamId={teamId} />
+        <TeamTriageSettings teamId={teamId} />
         <TeamCycleSettings teamId={teamId} />
+        <TeamEstimateSettings teamId={teamId} />
+        <TeamLifecycleSettings teamId={teamId} />
+        {owner && <TeamGitAutomation teamId={teamId} />}
       </ShellContent>
       {removal && removing && (
         <RemoveTeamMemberDialog

@@ -15,7 +15,7 @@ export interface Budget {
   readonly shared: number;
   /** Gzip bytes of the JavaScript one route loads on a first visit, the shared files included. Every route. */
   readonly route: number;
-  /** Gzip bytes of all the client JavaScript of the build (`.next/static/chunks`). */
+  /** Gzip bytes of all the client JavaScript of the build (`.next/static/chunks`), less what only `/dev/*` loads. */
   readonly total: number;
   /** Gzip bytes of the largest single chunk. */
   readonly chunk: number;
@@ -40,12 +40,20 @@ async function walk(directory: string): Promise<string[]> {
   return nested.flat();
 }
 
-/** Routes of the app that only exist for development: the budget is about what people load. */
-const isDevelopmentRoute = (route: string) =>
-  route.startsWith('/dev/') || route === '/_not-found' || route === '/_global-error';
+/** The pages that are only for development (the design catalogue, the test boards): nobody else loads them. */
+const isDevPage = (route: string) => route.startsWith('/dev/');
 
-/** The chunks of a route's entry in a page's client reference manifest (a script that fills `__RSC_MANIFEST`). */
-function readManifest(source: string): { route: string; chunks: string[] } | null {
+/** Routes left out of the route budget: the budget is about the screens people open. */
+const isLeftOutRoute = (route: string) => isDevPage(route) || route === '/_not-found' || route === '/_global-error';
+
+/** The chunk files a text names: a manifest's lists, or the loader of a dynamic `import()`. */
+const chunksNamedIn = (text: string): string[] => text.match(/static\/chunks\/[^"'`\\\s?#]+\.js/g) ?? [];
+
+/**
+ * A page's client reference manifest (a script that fills `__RSC_MANIFEST`): the chunks of its first load, and every
+ * chunk it names at all.
+ */
+function readManifest(source: string): { route: string; chunks: string[]; named: string[] } | null {
   const context: {
     globalThis?: unknown;
     __RSC_MANIFEST?: Record<string, { entryJSFiles?: Record<string, string[]> }>;
@@ -55,11 +63,12 @@ function readManifest(source: string): { route: string; chunks: string[] } | nul
   vm.runInContext(source, context);
   const [route, manifest] = Object.entries(context.__RSC_MANIFEST ?? {})[0] ?? [];
   if (!route || !manifest?.entryJSFiles) return null;
+  const named = chunksNamedIn(JSON.stringify(manifest));
   // The root layout's chunks and the page's own entry (which already lists its layouts' chunks).
   const entries = manifest.entryJSFiles;
   const page = Object.entries(entries).find(([key]) => key.endsWith('/page'));
   const layout = Object.entries(entries).find(([key]) => key.endsWith('/app/layout'));
-  return { route, chunks: [...(layout?.[1] ?? []), ...(page?.[1] ?? [])] };
+  return { route, chunks: [...(layout?.[1] ?? []), ...(page?.[1] ?? [])], named };
 }
 
 /** `/(app)/[workspace]/my-issues/page` is the route `/[workspace]/my-issues`. */
@@ -96,9 +105,9 @@ export async function measure(buildDirectory: string): Promise<Measurement> {
     const size = await sizeOf(file);
     if (size > chunk) [chunk, largestChunk] = [size, file];
   }
-  const total = await sumOf(chunks);
 
-  const build = JSON.parse(await readFile(path.join(buildDirectory, 'build-manifest.json'), 'utf8')) as {
+  const buildManifest = await readFile(path.join(buildDirectory, 'build-manifest.json'), 'utf8');
+  const build = JSON.parse(buildManifest) as {
     polyfillFiles?: string[];
     rootMainFiles?: string[];
   };
@@ -106,16 +115,37 @@ export async function measure(buildDirectory: string): Promise<Measurement> {
   const shared = await sumOf(sharedFiles);
 
   const routes: Record<string, number> = {};
+  // What each side can load, for `total`: the build's own files are for everyone.
+  const forPeople = chunksNamedIn(buildManifest);
+  const forDevPages: string[] = [];
   for (const file of (await walk(path.join(buildDirectory, 'server/app'))).filter((name) =>
     name.endsWith('page_client-reference-manifest.js'),
   )) {
     const manifest = readManifest(await readFile(file, 'utf8'));
     if (!manifest) continue;
     const route = routeOf(manifest.route);
-    if (isDevelopmentRoute(route)) continue;
+    (isDevPage(route) ? forDevPages : forPeople).push(...manifest.named);
+    if (isLeftOutRoute(route)) continue;
     routes[route] = await sumOf([...sharedFiles, ...manifest.chunks]);
   }
   const route = Math.max(0, ...Object.values(routes));
+
+  /** `files` and every chunk they lead to: a chunk that can load another one names it. */
+  const reachedFrom = async (files: readonly string[]) => {
+    const built = new Set(chunks);
+    const reached = new Set(files.filter((file) => built.has(file)));
+    // A `Set` also visits what is added while it is walked.
+    for (const file of reached) {
+      for (const name of chunksNamedIn(await readFile(path.join(buildDirectory, file), 'utf8'))) {
+        if (built.has(name)) reached.add(name);
+      }
+    }
+    return reached;
+  };
+  // Left out of `total`: what only the `/dev/*` pages load. A chunk a real page can load too is counted, and so is one
+  // nothing here names.
+  const [people, developers] = await Promise.all([reachedFrom(forPeople), reachedFrom(forDevPages)]);
+  const total = await sumOf(chunks.filter((file) => people.has(file) || !developers.has(file)));
   return { shared, route, total, chunk, routes, largestChunk };
 }
 

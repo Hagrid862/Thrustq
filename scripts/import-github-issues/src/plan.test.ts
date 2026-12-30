@@ -17,13 +17,13 @@ import { comment, issue, MAPPING, REPO } from './test-support.ts';
 const URL_OF = `https://github.com/${REPO}`;
 
 describe('status', () => {
-  it('maps open to todo, not planned and duplicate to canceled, every other closed issue to done', () => {
+  it('maps open to todo, not planned to canceled, duplicate to duplicate, every other closed issue to done', () => {
     expect(importStatus({ state: 'open', stateReason: null })).toBe('todo');
     expect(importStatus({ state: 'open', stateReason: 'reopened' })).toBe('todo');
     expect(importStatus({ state: 'closed', stateReason: 'completed' })).toBe('done');
     expect(importStatus({ state: 'closed', stateReason: null })).toBe('done');
     expect(importStatus({ state: 'closed', stateReason: 'not_planned' })).toBe('canceled');
-    expect(importStatus({ state: 'closed', stateReason: 'duplicate' })).toBe('canceled');
+    expect(importStatus({ state: 'closed', stateReason: 'duplicate' })).toBe('duplicate');
   });
 });
 
@@ -66,6 +66,8 @@ describe('the header', () => {
     const description = describeIssue(URL_OF, issue(12), []);
     expect(description.split('\n')[0]).toBe(headerLine(`${URL_OF}/issues/12`, 12));
     expect(parseHeader(description, URL_OF)).toBe(12);
+    // GitHub takes the repository in any letter case, so an earlier run may have written it another way.
+    expect(parseHeader(description, URL_OF.toUpperCase())).toBe(12);
     expect(parseHeader(description, 'https://github.com/other/repo')).toBeNull();
     expect(parseHeader('Imported from GitHub #12 · https://github.com/acme/widgets/issues/13', URL_OF)).toBeNull();
     expect(parseHeader('Just text', URL_OF)).toBeNull();
@@ -169,13 +171,39 @@ describe('the plan', () => {
     expect(parents).toEqual({ 1: null, 2: 1, 3: null, 4: null });
   });
 
+  it('reads a body of blank lines in no time, and finds the line after them', () => {
+    const blank = '\n'.repeat(4_000);
+    const started = performance.now();
+    const plan = buildPlan(URL_OF, [issue(1), issue(2, { body: `${blank}x${blank}  > Part of #1` })], [], MAPPING);
+    // The body is read once, not again from every line.
+    expect(performance.now() - started).toBeLessThan(2_000);
+    expect(plan.issues.find((entry) => entry.number === 2)?.parentNumber).toBe(1);
+  });
+
+  it('places a middle sub-issue with no label where its parent goes', () => {
+    const [label] = Object.keys(MAPPING.projects);
+    const plan = buildPlan(
+      URL_OF,
+      [
+        issue(1, { labels: [{ name: label as string, color: 'ffffff' }] }),
+        issue(2, { parentNumber: 1 }),
+        issue(3, { parentNumber: 2 }),
+      ],
+      [],
+      MAPPING,
+    );
+    const placed = Object.fromEntries(plan.issues.map((entry) => [entry.number, entry.projectLabel?.toLowerCase()]));
+    // #2 is made top-level (it has a sub-issue), and #3 follows it.
+    expect(placed).toEqual({ 1: label?.toLowerCase(), 2: label?.toLowerCase(), 3: undefined });
+  });
+
   it('breaks a loop of parents instead of running for ever', () => {
     const plan = buildPlan(URL_OF, [issue(1, { parentNumber: 2 }), issue(2, { parentNumber: 1 })], [], MAPPING);
     expect(plan.issues).toHaveLength(2);
     expect(plan.issues.filter((entry) => entry.parentNumber === null).length).toBeGreaterThanOrEqual(1);
   });
 
-  it('picks the project from the first label of the mapping, only for a top-level issue', () => {
+  it('picks the project from the first label of the mapping, a sub-issue its own too', () => {
     const plan = buildPlan(
       URL_OF,
       [
@@ -192,7 +220,7 @@ describe('the plan', () => {
       MAPPING,
     );
     const labels = Object.fromEntries(plan.issues.map((entry) => [entry.number, entry.projectLabel]));
-    expect(labels).toEqual({ 1: 'backend', 2: null, 3: null });
+    expect(labels).toEqual({ 1: 'backend', 2: 'frontend', 3: null });
   });
 
   it('gives every issue a title that fits, its status and its comments oldest first', () => {

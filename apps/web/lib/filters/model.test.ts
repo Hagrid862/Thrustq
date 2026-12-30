@@ -6,6 +6,7 @@ import {
   type FilterableIssue,
   filterCount,
   filterOperator,
+  filterRange,
   filtersFromFields,
   filtersKey,
   filterValues,
@@ -16,8 +17,10 @@ import {
   parseFilters,
   restrictFilters,
   sameFilters,
+  setFilterGroups,
   setFilterMatch,
   setFilterOperator,
+  setFilterRange,
   setFilterValues,
   toggleFilterValue,
   writeFilters,
@@ -584,5 +587,86 @@ describe('the panel’s choices for the fields of #433', () => {
     );
     expect(filterCount(filters)).toBe(3);
     expect(isFiltering(filters)).toBe(true);
+  });
+});
+
+describe('groups and ranges (#706)', () => {
+  const group = {
+    match: 'any' as const,
+    conditions: [
+      { field: 'status' as const, op: 'is_any_of' as const, values: ['done' as const] },
+      { field: 'assignee' as const, op: 'is_any_of' as const, values: [null] },
+    ],
+  };
+  const grouped = setFilterGroups(filtersFromFields({ priority: ['high'] }), [group]);
+
+  it('writes a group as one `g` parameter and reads it back', () => {
+    const params = writeFilters('?first-run=1', grouped);
+    expect(params.getAll('g')).toHaveLength(1);
+    expect(params.get('priority')).toBe('high');
+    expect(params.get('first-run')).toBe('1');
+    expect(sameFilters(parseFilters(params), grouped)).toBe(true);
+    expect(writeFilters(params, EMPTY_FILTERS).toString()).toBe('first-run=1');
+  });
+
+  it('drops a group it cannot read and keeps the rest', () => {
+    const params = new URLSearchParams({ status: 'todo' });
+    params.append('g', '{');
+    params.append('g', '{"match":"all","conditions":[{"field":"nonsense","op":"is_any_of","values":["x"]}]}');
+    expect(sameFilters(parseFilters(params), filtersFromFields({ status: ['todo'] }))).toBe(true);
+  });
+
+  it('keeps the groups when a section changes, and counts their values', () => {
+    const next = toggleFilterValue(grouped, 'status', 'todo');
+    expect(next.groups).toHaveLength(1);
+    expect(filterCount(next)).toBe(4);
+    expect(clearFilterField(next, 'status').groups).toHaveLength(1);
+    expect(setFilterGroups(next, []).groups ?? []).toEqual([]);
+    expect(isFiltering(setFilterGroups(EMPTY_FILTERS, [group]))).toBe(true);
+    expect(matchesFilters(issue({ status: 'done' }), grouped, () => [])).toBe(true);
+    expect(matchesFilters(issue({ status: 'todo' }), grouped, () => [])).toBe(false);
+  });
+
+  it('leaves a field the page does not honour out of a "match all" group only', () => {
+    const all = setFilterGroups(EMPTY_FILTERS, [{ ...group, match: 'all' }]);
+    expect(restrictFilters(all, ['status']).groups?.[0]?.conditions.map((c) => c.field)).toEqual(['status']);
+    expect(restrictFilters(grouped, ['status', 'priority']).groups?.[0]?.conditions).toHaveLength(2);
+  });
+
+  it('sets a custom range beside the due date values, and instead of an age window', () => {
+    let filters = toggleFilterValue(EMPTY_FILTERS, 'due_date', 'overdue');
+    filters = setFilterRange(filters, 'due_date', { from: '2026-01-01', to: '2026-01-31' });
+    expect(filterValues(filters, 'due_date')).toEqual(['overdue', '2026-01-01..2026-01-31']);
+    expect(filterRange(filters, 'due_date')).toEqual({ from: '2026-01-01', to: '2026-01-31' });
+    expect(filterRange(setFilterRange(filters, 'due_date', undefined), 'due_date')).toBeUndefined();
+    expect(filterValues(setFilterRange(filters, 'due_date', undefined), 'due_date')).toEqual(['overdue']);
+
+    let created = toggleFilterValue(EMPTY_FILTERS, 'created', 'last_7_days');
+    created = setFilterRange(created, 'created', { from: '2026-01-01', to: null });
+    expect(filterValues(created, 'created')).toEqual(['2026-01-01..']);
+    expect(sameFilters(parseFilters(writeFilters('', created)), created)).toBe(true);
+    expect(filterRange(created, 'updated')).toBeUndefined();
+  });
+});
+
+describe('the fields of #775 in the URL', () => {
+  it('keeps a comma and a percent sign of a content text', () => {
+    const filters = setFilterValues(EMPTY_FILTERS, 'content', ['one, two', '50%2C', 'three']);
+    const written = writeFilters('', filters);
+    expect(filterValues(parseFilters(written), 'content')).toEqual(filterValues(filters, 'content'));
+    expect(filterValues(parseFilters(written), 'content')).toHaveLength(3);
+  });
+
+  it('reads team statuses, estimates, the subscriber and the completion date, and drops what is none', () => {
+    const status = '01939000-0000-7000-8000-000000000e01';
+    const parsed = parseFilters(
+      new URLSearchParams(
+        `f=team_status:in:${status},nope&f=estimate:in:3,101,x&f=subscriber:in:me,you&f=completed:in:last_7d,never`,
+      ),
+    );
+    expect(filterValues(parsed, 'team_status')).toEqual([status]);
+    expect(filterValues(parsed, 'estimate')).toEqual(['3']);
+    expect(filterValues(parsed, 'subscriber')).toEqual(['me']);
+    expect(filterValues(parsed, 'completed')).toEqual(['last_7d']);
   });
 });

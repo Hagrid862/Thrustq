@@ -1,4 +1,4 @@
-import type { ActivityEventKind, SyncRow } from '@thrustq/shared';
+import { type ActivityEventKind, cycleRolloverText, type SyncRow } from '@thrustq/shared';
 import { priorityNames } from '../../components/priority-icon';
 import { statusNames } from '../../components/status-icon';
 
@@ -11,6 +11,10 @@ export type ActivityNames = {
   issueKey(issueId: string): string | null;
   /** What people read for a cycle (`Cycle 5`, or its name). `null` for a cycle the viewer's copy doesn't hold. */
   cycle(cycleId: string): string | null;
+  /** A milestone's name. `null` for one the viewer's copy doesn't hold, such as a deleted one. */
+  milestone(milestoneId: string): string | null;
+  /** An estimate as the issue's team reads it ("M", "3 points"). */
+  estimate(value: number): string;
 };
 
 /**
@@ -32,6 +36,7 @@ function codeName<T extends string>(names: Record<T, string>, value: unknown): s
 }
 
 const asId = (value: unknown): string | null => (typeof value === 'string' ? value : null);
+const asName = (value: unknown): string | null => (typeof value === 'string' && value ? value : null);
 
 /** `YYYY-MM-DD` as "Dec 12" (and "Dec 12, 2025" in another year), read as that calendar day wherever the browser is. */
 export function dueDateLabel(value: unknown, now: Date = new Date()): string | null {
@@ -87,6 +92,28 @@ function cycleChange(data: SyncRow<'activity_event'>['data'], names: ActivityNam
   return fromName && toName ? `moved the issue from ${fromName} to ${toName}` : 'changed the cycle';
 }
 
+function milestoneChange(data: SyncRow<'activity_event'>['data'], names: ActivityNames): string {
+  // A move to another project and a deleted milestone clear it, and the entry says which.
+  if (data.reason === 'moved') return 'removed the issue from its milestone (moved to another project)';
+  if (data.reason === 'deleted') return 'removed the issue from its milestone (milestone deleted)';
+  const from = asId(data.from);
+  const to = asId(data.to);
+  const fromName = from ? names.milestone(from) : null;
+  const toName = to ? names.milestone(to) : null;
+  if (to === null)
+    return fromName ? `removed the issue from milestone ${fromName}` : 'removed the issue from its milestone';
+  if (from === null) return toName ? `added the issue to milestone ${toName}` : 'added the issue to a milestone';
+  return fromName && toName ? `moved the issue from milestone ${fromName} to ${toName}` : 'changed the milestone';
+}
+
+function estimateChange(data: SyncRow<'activity_event'>['data'], names: ActivityNames): string {
+  const from = typeof data.from === 'number' ? names.estimate(data.from) : null;
+  const to = typeof data.to === 'number' ? names.estimate(data.to) : null;
+  if (data.to === null) return 'removed the estimate';
+  if (to === null) return 'changed the estimate';
+  return from ? `changed the estimate from ${from} to ${to}` : `set the estimate to ${to}`;
+}
+
 /**
  * The rollover of a cycle (P3): the job moved the issue on when its cycle ended. The entry names the owner who last changed
  * the team's cycle settings only because every entry has a person; the line leaves them out (`IssueActivity`), so this is
@@ -95,7 +122,7 @@ function cycleChange(data: SyncRow<'activity_event'>['data'], names: ActivityNam
 function cycleRollover(data: SyncRow<'activity_event'>['data'], names: ActivityNames): string {
   const to = asId(data.to);
   const toName = to ? names.cycle(to) : null;
-  return toName ? `moved to ${toName} (rollover)` : 'moved to the next cycle (rollover)';
+  return cycleRolloverText(toName);
 }
 
 /**
@@ -170,7 +197,14 @@ export function activityText(
     case 'description_changed':
       return 'edited the description';
     case 'status_changed':
-      return change('status', codeName(statusNames, data.from), codeName(statusNames, data.to));
+      // The auto-close of a team (#697): a job, like the rollover, so the sentence stands without a name.
+      if (data.reason === 'auto') return 'canceled automatically (no activity)';
+      // The team's names (#714), which entries written before don't have.
+      return change(
+        'status',
+        asName(data.from_name) ?? codeName(statusNames, data.from),
+        asName(data.to_name) ?? codeName(statusNames, data.to),
+      );
     case 'priority_changed':
       return change('priority', codeName(priorityNames, data.from), codeName(priorityNames, data.to));
     case 'assignee_changed':
@@ -187,12 +221,16 @@ export function activityText(
       if (!to) return 'removed the due date';
       return from ? `changed the due date from ${from} to ${to}` : `set the due date to ${to}`;
     }
+    case 'estimate_changed':
+      return estimateChange(data, names);
     case 'parent_changed':
       return parent(data, names);
     case 'cycle_changed':
       return cycleChange(data, names);
     case 'cycle_rollover':
       return cycleRollover(data, names);
+    case 'milestone_changed':
+      return milestoneChange(data, names);
     case 'moved':
       return moved(ends);
     case 'relation_added':
@@ -204,6 +242,18 @@ export function activityText(
       return 'edited a comment';
     case 'comment_deleted':
       return 'deleted a comment';
+    case 'archived':
+      return data.reason === 'auto' ? 'archived automatically (no activity)' : 'archived the issue';
+    case 'unarchived':
+      return 'unarchived the issue';
+    case 'deleted':
+      return 'deleted the issue';
+    case 'restored':
+      return 'restored the issue';
+    case 'comment_resolved':
+      return 'resolved a comment thread';
+    case 'comment_unresolved':
+      return 'reopened a comment thread';
     default: {
       const unknown: never = kind;
       return `changed the issue (${String(unknown)})`;

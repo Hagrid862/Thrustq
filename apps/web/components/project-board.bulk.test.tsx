@@ -4,14 +4,15 @@
  * and `←` `→` mark cards across columns, `S P A L I` change all of them as one push, `Esc` clears; a card picked up for
  * a keyboard drag is one card even while others are marked.
  */
-import { cleanup, screen, waitFor, within } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getAnnouncements, resetAnnouncements } from '../lib/announce';
 import { useFreshIndexedDb, WEB } from '../lib/local-db/testing';
 import { setViewportWidth } from '../lib/testing/viewport';
 import { clearToasts, getToasts } from '../lib/toast';
 import { clearSelectionMemory } from '../lib/use-selection';
 import { closeEngines, issue, issueId, openBulk, refuseIssues } from './bulk-testing';
+import { loadIssueBoard } from './lazy-issue-board';
 import { ProjectBoard } from './project-board';
 
 vi.mock('next/navigation', () => ({
@@ -50,6 +51,9 @@ async function pick(user: User, key: string, name: string | RegExp, typed: strin
   await user.keyboard(typed);
 }
 
+// The board is loaded on demand; these tests are about the board once it is there (lazy-issue-board.test.tsx).
+beforeAll(() => loadIssueBoard());
+
 beforeEach(() => {
   useFreshIndexedDb();
   window.localStorage.clear();
@@ -61,6 +65,38 @@ afterEach(() => {
   clearSelectionMemory();
   cleanup();
   clearToasts();
+});
+
+describe('focus after the command menu', () => {
+  it('stays on the card that a status change moved to another column', async () => {
+    const { user } = await openBulk([issue(1), issue(2)], board);
+    await user.keyboard('{ArrowDown}');
+    await user.keyboard('{Control>}k{/Control}');
+    await screen.findByRole('dialog', { name: 'Command menu' });
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('combobox')));
+    await user.keyboard('status{Enter}progress{Enter}');
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await waitFor(() => {
+      expect(selected()).toBe('Task 1');
+      expect(document.activeElement).toBe(document.querySelector('[data-selected]'));
+    });
+  });
+});
+
+describe('focus that the person took elsewhere', () => {
+  it('stays on blank space when the card’s status changes from somewhere else', async () => {
+    const { user, store } = await openBulk([issue(1), issue(2)], board);
+    await user.keyboard('{ArrowDown}');
+    expect(document.activeElement).toBe(document.querySelector('[data-selected]'));
+    await user.click(document.body);
+    expect(document.activeElement).toBe(document.body);
+    const moved = store.row('issue', issueId(1));
+    act(() =>
+      store.batch((tx) => tx.putConfirmed('issue', { ...(moved as NonNullable<typeof moved>), status: 'in_progress' })),
+    );
+    await act(() => new Promise((resolve) => setTimeout(resolve, 30)));
+    expect(document.activeElement).toBe(document.body);
+  });
 });
 
 describe('selecting cards', () => {

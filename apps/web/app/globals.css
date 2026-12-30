@@ -27,9 +27,19 @@
 
   /* Lighter than `surface/skeleton` in both modes. */
   @media (prefers-color-scheme: light) {
-    :root {
+    :root:not([data-theme="dark"]) {
       --skeleton-highlight: var(--surface-panel);
     }
+  }
+
+  /* A theme the person chose (`lib/theme.ts`): the browser's own controls and scrollbars follow it too. */
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+  }
+
+  :root[data-theme="light"] {
+    color-scheme: light;
+    --skeleton-highlight: var(--surface-panel);
   }
 
   body {

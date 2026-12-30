@@ -16,7 +16,7 @@ import {
 import { useIssueMutation } from '../lib/issue/use-issue-mutation';
 import { Query, useIssue, useRow, useStore, useSubIssueIds } from '../lib/store';
 import { useSyncIdentity } from '../lib/sync/provider';
-import { StatusIcon } from './status-icon';
+import { IssueStatusIcon } from './issue-status-icon';
 
 /** What the person can do to the open issue's place in the one-level tree (#451); each part is `null` when it doesn't apply. */
 export type ParentSteps = {
@@ -79,7 +79,7 @@ export function useParentSteps(issueId: string | null): ParentSteps | null {
       reference: hit.movedFrom ?? hit.key,
       description: hit.movedFrom ? `moved to ${hit.key}` : undefined,
       group: 'issues' as const,
-      leading: <StatusIcon status={hit.issue.status} />,
+      leading: <IssueStatusIcon issue={hit.issue} />,
     });
 
     const addExisting =

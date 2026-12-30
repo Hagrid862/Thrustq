@@ -14,6 +14,13 @@ describe('notificationWhat', () => {
     );
   });
 
+  it('says what a triage or SLA notice is about (#708)', () => {
+    expect(notificationWhat({ type: 'reminder', data: { snooze: true } })).toBe('Back in triage');
+    expect(notificationWhat({ type: 'due_soon', data: { sla: 'at_risk' } })).toBe('SLA at risk');
+    expect(notificationWhat({ type: 'due_soon', data: { sla: 'breached' } })).toBe('SLA breached');
+    expect(notificationWhat({ type: 'reminder', data: {} })).toBe('Reminder');
+  });
+
   it('does not fail on a status change whose data it does not know', () => {
     expect(notificationWhat({ type: 'status_changed', data: {} })).toBe('Status changed');
     expect(notificationWhat({ type: 'status_changed', data: { to: 'paused' } })).toBe('Status changed');

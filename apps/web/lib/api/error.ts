@@ -8,7 +8,7 @@ export type ApiRequestErrorCode = ApiErrorCode | 'network_error' | 'invalid_resp
 
 type Init = {
   code: ApiRequestErrorCode;
-  /** The HTTP status, or 0 when there was no response. */
+  /** The HTTP status, or 0 when there was no response. A success cut off halfway keeps its own. */
   status: number;
   requestId?: string;
   issues?: ApiErrorIssue[];

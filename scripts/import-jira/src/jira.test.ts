@@ -55,10 +55,11 @@ describe('reading the fixtures', () => {
     // Projects by startAt (two pages), issues by nextPageToken (two pages), the rest of the comments by startAt (two pages).
     expect(paths.filter((path) => path === 'GET /rest/api/3/project/search')).toHaveLength(2);
     expect(paths.filter((path) => path === 'POST /rest/api/3/search/jql')).toHaveLength(2);
-    expect(paths.filter((path) => path === 'GET /rest/api/3/issue/PLAT-4/comment')).toHaveLength(2);
+    expect(paths.filter((path) => path === 'GET /rest/api/3/issue/PLAT-4/comment')).toHaveLength(3);
     expect(
       fake.requests.filter((request) => request.path.includes('/comment?')).map((request) => request.path),
     ).toEqual([
+      '/rest/api/3/issue/PLAT-4/comment?startAt=0&maxResults=100&orderBy=created',
       '/rest/api/3/issue/PLAT-4/comment?startAt=2&maxResults=100&orderBy=created',
       '/rest/api/3/issue/PLAT-4/comment?startAt=4&maxResults=100&orderBy=created',
     ]);
@@ -289,5 +290,105 @@ describe('small rules', () => {
       ]),
     ).toEqual({ sprint: 'customfield_10003', epicLink: 'customfield_10004', storyPoints: 'customfield_10001' });
     expect(discoverFields('nonsense')).toEqual({ sprint: null, epicLink: null, storyPoints: null });
+  });
+});
+
+// The fake server, with the answers of some routes changed on the way: what the recorded fixtures cannot do by
+// themselves.
+function altered(path: RegExp, change: (response: Response, url: URL, call: number) => Promise<Response> | Response) {
+  let calls = 0;
+  const fetcher: typeof fetch = async (input, init) => {
+    const response = await fetch(input, init);
+    const url = new URL(String(input));
+    return path.test(url.pathname) ? change(response, url, ++calls) : response;
+  };
+  return new JiraClient({
+    baseUrl: fake.url,
+    email: FAKE_JIRA_EMAIL,
+    apiToken: FAKE_JIRA_TOKEN,
+    fetch: fetcher,
+    sleep: async () => {},
+  });
+}
+
+const answer = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
+/** A connection that breaks while the answer comes. */
+const broken = () =>
+  new Response(new ReadableStream({ start: (controller) => controller.error(new TypeError('terminated')) }), {
+    status: 200,
+  });
+const refs = (entries: readonly { ref: string }[]) => entries.map((entry) => entry.ref);
+
+describe('the comments of the search', () => {
+  it.each([
+    ['says how many there are', 5],
+    ['does not say how many there are', undefined],
+  ])('are all read from the first when their page starts later and %s', async (_name, total) => {
+    const all = ['1', '2', '3', '4', '5'].map((id) => ({ id, created: `2026-11-0${id}T09:00:00.000+0000` }));
+    const reader = altered(/search\/jql$|PLAT-2\/comment$/, async (response, url) => {
+      if (url.pathname.endsWith('/comment')) {
+        const from = Number(url.searchParams.get('startAt'));
+        // The second page gives the last of the first again.
+        const pages = [all.slice(0, 2), all.slice(1, 3), all.slice(3)];
+        return answer({ startAt: from, total: 6, comments: pages[from / 2] ?? [] });
+      }
+      const page = (await response.json()) as { issues: { key: string; fields: { comment: unknown } }[] };
+      const plat2 = page.issues.find((issue) => issue.key === 'PLAT-2');
+      // The newest two, as if the search gave the last page of the comments.
+      if (plat2) plat2.fields.comment = { startAt: 3, maxResults: 2, total, comments: all.slice(3) };
+      return answer(page);
+    });
+    const data = await readJira(reader, fake.url, everything);
+    const plat2 = data.issues.find((issue) => issue.key === 'PLAT-2');
+    expect(plat2?.comments.map((comment) => comment.id)).toEqual(['1', '2', '3', '4', '5']);
+  });
+});
+
+describe('what cannot be read', () => {
+  it('asks again when the connection breaks while the answer comes', async () => {
+    const reader = altered(/search\/jql$/, (response, _url, call) => (call === 1 ? broken() : response));
+    expect((await readJira(reader, fake.url, everything)).issues).toHaveLength(13);
+  });
+
+  it.each([
+    ['answer 404', () => answer({ errorMessages: ['Issue does not exist or you do not have permission.'] }, 404)],
+    ['answer 500 every time', () => answer({}, 500)],
+    ['never arrive', broken],
+  ])('leaves out the one issue whose comments %s, and reads the rest', async (_name, failure) => {
+    const data = await readJira(altered(/PLAT-4\/comment$/, failure), fake.url, everything);
+    expect(refs(data.unreadable)).toEqual(['PLAT-4']);
+    expect(data.unreadable[0]?.message).toContain('/rest/api/3/issue/PLAT-4/comment');
+    expect(data.issues).toHaveLength(12);
+  });
+
+  it.each([
+    ['PLAT-2', null, /PLAT-2\/comment$/],
+    ['PLAT-3', 'PLAT-2', /PLAT-3\/comment$/],
+  ])('keeps the parent of %s when it is left out', async (key, parentRef, route) => {
+    const reader = altered(new RegExp(`search/jql$|${route.source}`), async (response, url) => {
+      if (url.pathname.endsWith('/comment')) return answer({}, 404);
+      const page = (await response.json()) as { issues: { key: string; fields: { comment: { total: number } } }[] };
+      const found = page.issues.find((issue) => issue.key === key);
+      if (found) found.fields.comment.total = 10;
+      return answer(page);
+    });
+    const data = await readJira(reader, fake.url, everything);
+    expect(data.unreadable).toEqual([{ ref: key, message: expect.stringContaining(`${key}/comment`), parentRef }]);
+    expect(data.issues).toHaveLength(12);
+  });
+
+  it('reports an issue of the search that has no key', async () => {
+    const reader = altered(/search\/jql$/, async (response) => {
+      const page = (await response.json()) as { issues: unknown[] };
+      return answer({ ...page, issues: [{ id: '999' }, ...page.issues] });
+    });
+    const data = await readJira(reader, fake.url, { projects: ['OPS'], jql: null });
+    expect(refs(data.unreadable)).toContain('an issue with no key (id 999)');
+    expect(data.issues).toHaveLength(1);
+  });
+
+  it.each([401, 429])('stops at a %i, which says nothing about one issue', async (status) => {
+    const reader = altered(/PLAT-4\/comment$/, () => answer({}, status));
+    await expect(readJira(reader, fake.url, everything)).rejects.toThrow(new RegExp(`Jira ${status}`));
   });
 });

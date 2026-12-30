@@ -1,0 +1,9 @@
+{
+  "data": {
+    "issue": {
+      "team": { "key": "OPS", "name": "Operations" },
+      "project": null,
+      "parent": null
+    }
+  }
+}

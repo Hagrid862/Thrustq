@@ -35,8 +35,9 @@ export function usePresence(found: boolean, key: string | null | undefined): Row
     seen.current = key;
     return 'found';
   }
-  if (key && seen.current === key) return 'missing';
+  if (key && seen.current === key && hasCopy) return 'missing';
   if (!key) return 'missing';
+  // Without a copy nothing can be said: a `reset` empties it until the next first sync, which may bring the row back.
   if (storeStatus === 'loading' || !hasCopy) return 'loading';
   return 'missing';
 }

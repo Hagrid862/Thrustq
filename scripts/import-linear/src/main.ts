@@ -5,19 +5,28 @@ import {
   checkToken,
   FatalError,
   formatReport,
+  formatUnreadable,
   formatVerify,
   hasFailed,
   type ImportOptions,
   PreflightError,
   parseBaseUrl,
   parseMapping,
+  preflight,
   prepare,
   runImport,
   runVerify,
   ThrustqClient,
 } from '../../import-core/src/index.ts';
-import { checkLinearKey, LinearClient, type LinearData, parseLinearUrl, readLinear } from './linear.ts';
-import { linearSource } from './source.ts';
+import {
+  checkLinearKey,
+  LinearClient,
+  type LinearData,
+  parseLinearUrl,
+  readLinear,
+  withOutsidePlaces,
+} from './linear.ts';
+import { linearSource, outsideParents } from './source.ts';
 
 const USAGE = `Imports a Linear workspace into Thrustq, once and safely to repeat (#454).
 
@@ -31,6 +40,9 @@ Options:
                      first, every time, so a trial is not quicker to start on a big workspace
   --team KEY         Only the issues of this Linear team (its key, for example ENG). Repeat it for more teams.
                      Default: every team the key can see
+  --include-private-teams
+                     Import the issues of private teams too. Without it they are left out and counted: in Thrustq
+                     everyone who sees the project reads them
   --workspace ID     The Thrustq workspace (default: the one of the token's person)
   --mapping FILE     The Linear team or project to Thrustq project file (default: mapping.json next to this script)
   --sample N         With --verify, how many issues to list by hand (default 20)
@@ -65,7 +77,8 @@ export function mappingWarnings(mappingKeys: readonly string[], data: LinearData
     names.add(team.key.toLowerCase());
     names.add(team.name.toLowerCase());
   }
-  for (const issue of data.issues) if (issue.project) names.add(issue.project.toLowerCase());
+  // Of every issue Linear listed: a project whose issues are all in the trash or unreadable is not a typo.
+  for (const project of data.projects) names.add(project.toLowerCase());
   return mappingKeys
     .filter((key) => !names.has(key.toLowerCase()))
     .map((key) => `warning: the mapping has "${key}", but no Linear team or project with issues is called that`);
@@ -84,6 +97,7 @@ export async function main(
       verify: { type: 'boolean' },
       limit: { type: 'string' },
       team: { type: 'string', multiple: true },
+      'include-private-teams': { type: 'boolean' },
       workspace: { type: 'string' },
       mapping: { type: 'string' },
       sample: { type: 'string' },
@@ -115,11 +129,19 @@ export async function main(
   const clean = (line: string): string => client.scrub(linear.scrub(line));
   try {
     const mapping = parseMapping(JSON.parse(await readFile(values.mapping ?? DEFAULT_MAPPING, 'utf8')));
+    // Before Linear is read, which can take long: a bad token or mapping is told at once.
+    await preflight(client, mapping, {
+      workspaceId: values.workspace ?? null,
+      mode: values.verify ? 'verify' : values['dry-run'] ? 'dry-run' : 'import',
+    });
     write('Reading Linear…');
     const teams = values.team === undefined || values.team.length === 0 ? null : values.team;
-    const data = await readLinear(linear, teams);
+    const sourceOptions = { privateTeams: values['include-private-teams'] === true };
+    const data = await withOutsidePlaces(linear, await readLinear(linear, teams), (read) =>
+      outsideParents(read, mapping, sourceOptions),
+    );
     for (const line of mappingWarnings(Object.keys(mapping.projects), data, teams !== null)) write(clean(line));
-    const { source, notes } = linearSource(data, mapping);
+    const { source, notes } = linearSource(data, mapping, sourceOptions);
     const options: ImportOptions = {
       dryRun: values['dry-run'] === true,
       limit,
@@ -129,7 +151,8 @@ export async function main(
     if (values.verify) {
       const result = await runVerify(await prepare(source, options, deps), sample);
       for (const line of formatVerify(result)) write(clean(line));
-      return result.mismatches.length === 0 ? 0 : 1;
+      for (const line of formatUnreadable('Linear', [...data.unreadable, ...result.leftOut])) write(clean(line));
+      return result.mismatches.length === 0 && data.unreadable.length === 0 && result.leftOut.length === 0 ? 0 : 1;
     }
     const report = await runImport(source, options, deps);
     for (const line of formatReport(report)) write(clean(line));
@@ -137,7 +160,8 @@ export async function main(
       write(clean('Linear data Thrustq has no place for (kept in the description header where it says so):'));
       for (const line of notes) write(clean(line));
     }
-    return hasFailed(report) ? 1 : 0;
+    for (const line of formatUnreadable('Linear', [...data.unreadable, ...report.leftOut])) write(clean(line));
+    return hasFailed(report) || data.unreadable.length > 0 || report.leftOut.length > 0 ? 1 : 0;
   } catch (error) {
     if (error instanceof PreflightError || error instanceof FatalError) {
       write(clean(error.message));

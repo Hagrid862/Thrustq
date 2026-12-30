@@ -2,30 +2,52 @@
 import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { SyncRow } from '@thrustq/shared';
+import { type ReactNode, useMemo, useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ISSUE_JUMP_LIMIT } from '../lib/issue/search';
+import { clearRecentIssues, recordRecentIssue } from '../lib/issue/recent';
+import { ISSUE_JUMP_LIMIT, searchIssues } from '../lib/issue/search';
 import { id, rows, WEB } from '../lib/local-db/testing';
 import { StoreProvider } from '../lib/store/hooks';
-import { KEYS, listRows, listStore, OPS_TASK } from '../lib/store/list-fixture';
+import { KEYS, LOGIN, listRows, listStore, OPS_TASK } from '../lib/store/list-fixture';
 import { ANA, BEN, OPS, SECURITY, sidebarRows } from '../lib/store/sidebar-fixture';
 import { Store } from '../lib/store/store';
 import { SyncIdentityProvider } from '../lib/sync/provider';
 import { slowdown, timeCalibration } from '../lib/testing/budget';
 import { IssueJumpCommands } from './command-menu-issues';
-import { CommandMenuProvider } from './command-menu-provider';
+import { CommandMenuProvider, useRegisterCommands } from './command-menu-provider';
 
 const navigation = vi.hoisted(() => ({ push: vi.fn() }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: navigation.push }), usePathname: () => '/acme' }));
+vi.mock('../lib/issue/search', { spy: true });
 
 const WORKSPACE = sidebarRows.workspace[0]?.id as string;
 
-function setup(userId: string, store: Store = listStore()) {
+/** A screen whose commands change, as the issue commands do when `J` moves the focused issue. */
+function ChangingCommands() {
+  const [focused, setFocused] = useState(0);
+  const source = useMemo(
+    () => ({
+      id: 'focused',
+      commands: [{ id: 'focused', title: `Copy issue ${focused}`, group: 'actions' as const, run: () => {} }],
+    }),
+    [focused],
+  );
+  useRegisterCommands(source);
+  return (
+    <button type="button" onClick={() => setFocused(focused + 1)}>
+      Focus the next issue
+    </button>
+  );
+}
+
+function setup(userId: string, store: Store = listStore(), extra?: ReactNode) {
   const user = userEvent.setup();
   render(
     <StoreProvider store={store}>
       <SyncIdentityProvider value={{ userId, workspaceId: WORKSPACE }}>
         <CommandMenuProvider>
           <IssueJumpCommands workspace="acme" />
+          {extra}
           <button type="button">Page</button>
         </CommandMenuProvider>
       </SyncIdentityProvider>
@@ -51,6 +73,25 @@ describe('IssueJumpCommands in the command menu', () => {
   afterEach(() => {
     cleanup();
     vi.clearAllMocks();
+    window.localStorage.clear(); // Recent searches (#706) would show in the next test's empty search.
+  });
+
+  it('searches again, with the menu open, once the comments are read', async () => {
+    const store = listStore();
+    store.batch((tx) => tx.setPartial(true));
+    const user = setup(BEN, store);
+    await open(user);
+    await user.keyboard('tangerine');
+    expect(issueOptions()).toHaveLength(0);
+
+    act(() => {
+      const issueId = listRows.issue[0]?.id as string;
+      store.stage('comment', [{ ...rows.comment(id('e9'), issueId), body: 'Seen with tangerine' }]);
+      store.batch((tx) => tx.setPartial(false));
+    });
+
+    await waitFor(() => expect(issueOptions()).toHaveLength(1));
+    expect(titles()[0]).toContain('Comment: Seen with tangerine');
   });
 
   it('lists no issue until something is typed', async () => {
@@ -115,6 +156,22 @@ describe('IssueJumpCommands in the command menu', () => {
     expect(screen.getByText('No results')).toBeTruthy();
   });
 
+  it.each([
+    ['/', '/'],
+    ['⌘K', '{Control>}k{/Control}'],
+  ])('runs no search after the menu opened with %s has closed (#605)', async (_, keys) => {
+    const user = setup(BEN, listStore(), <ChangingCommands />);
+    await user.keyboard(keys);
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('combobox')));
+    await user.keyboard('login');
+    expect(titles()).toEqual(['WEB-1Fix the login']);
+    vi.mocked(searchIssues).mockClear();
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await user.click(screen.getByRole('button', { name: 'Focus the next issue' }));
+    expect(searchIssues).not.toHaveBeenCalled();
+  });
+
   it('gives an owner every issue of the copy', async () => {
     const user = setup(ANA);
     await open(user);
@@ -160,6 +217,7 @@ describe('search with / (F11)', () => {
   afterEach(() => {
     cleanup();
     vi.clearAllMocks();
+    window.localStorage.clear(); // Recent searches (#706) would show in the next test's empty search.
   });
 
   it('opens the menu in a search with focus in the field and nothing listed', async () => {
@@ -168,7 +226,7 @@ describe('search with / (F11)', () => {
     expect(screen.getByRole('combobox').getAttribute('placeholder')).toBe('Search issues…');
     expect(options()).toHaveLength(0);
     // It is the first level: there is no chip to leave, and Esc is "Close".
-    expect(screen.queryByRole('button', { name: 'Back' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /, back$/ })).toBeNull();
     expect(screen.getByText('Close')).toBeTruthy();
   });
 
@@ -221,7 +279,7 @@ describe('search with / (F11)', () => {
     const row = screen.getByRole('option', { name: /Search issues/ });
     expect(row.getAttribute('aria-keyshortcuts')).toBe('/');
     await user.click(row);
-    expect(screen.getByRole('button', { name: 'Back' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /, back$/ })).toBeTruthy();
     expect(screen.getByRole('combobox').getAttribute('placeholder')).toBe('Search issues…');
     await user.keyboard('login');
     expect(titles()).toEqual(['WEB-1Fix the login']);
@@ -240,9 +298,13 @@ describe('search with / (F11)', () => {
     );
     const user = setup(BEN, store);
     await open(user);
-    await user.keyboard('search results{Enter}');
+    // A word the command's title has too, so only the command's `idleOnly` keeps it out.
+    await user.keyboard('search');
+    // Read before Enter: Enter closes the menu, so nothing in it can be checked after.
+    expect(options()[0]?.textContent).toBe('WEB-3Search results page');
+    await user.keyboard('{Enter}');
     expect(navigation.push).toHaveBeenCalledWith('/acme/issue/WEB-3');
-    expect(screen.queryByRole('button', { name: 'Back' })).toBeNull();
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   });
 
   it('finds an issue by an old ID, shows "moved to" and opens it by its current ID', async () => {
@@ -317,6 +379,7 @@ describe('search in descriptions and comments (#131)', () => {
   afterEach(() => {
     cleanup();
     vi.clearAllMocks();
+    window.localStorage.clear(); // Recent searches (#706) would show in the next test's empty search.
   });
 
   const textStore = () => {
@@ -481,14 +544,53 @@ describe('the command menu with 1,000 issues', () => {
       const start = performance.now();
       await user.type(input, character);
       times.push(performance.now() - start);
-      expect(options().length).toBeLessThanOrEqual(ISSUE_JUMP_LIMIT);
+      // The issues, and "See all" after them when there are more (#706).
+      expect(options().length).toBeLessThanOrEqual(ISSUE_JUMP_LIMIT + 1);
     }
     calibration.push(timeCalibration());
     const factor = slowdown(calibration);
     console.info(
       `/ search, 1,000 issues: slowest keystroke ${Math.max(...times).toFixed(0)} ms, median ${[...times].sort((a, b) => a - b)[Math.floor(times.length / 2)]?.toFixed(0)} ms, ${options().length} rows in the DOM (bound ${KEYSTROKE_BUDGET_MS * factor} ms)`,
     );
-    expect(options()).toHaveLength(ISSUE_JUMP_LIMIT);
+    expect(options()).toHaveLength(ISSUE_JUMP_LIMIT + 1);
+    expect(options().at(-1)?.textContent).toMatch(/^See all \d+ results$/);
     expect(Math.max(...times)).toBeLessThan(KEYSTROKE_BUDGET_MS * factor);
+  });
+});
+
+describe('Recently viewed (#699)', () => {
+  afterEach(() => {
+    cleanup();
+    clearRecentIssues();
+    vi.clearAllMocks();
+  });
+
+  const recent = () =>
+    within(screen.getByRole('group', { name: 'Recently viewed' }))
+      .getAllByRole('option')
+      .map((option) => option.textContent);
+
+  it('lists the issues opened last that the person may see, until something is typed', async () => {
+    // Ben can't see the private Ops.
+    for (const issueId of [LOGIN, OPS_TASK, KEYS]) recordRecentIssue(WORKSPACE, BEN, issueId);
+    const user = setup(BEN);
+    await open(user);
+    expect(recent()).toEqual(['SEC-1Rotate keys', 'WEB-1Fix the login']);
+    await user.keyboard('rotate');
+    expect(screen.queryByRole('group', { name: 'Recently viewed' })).toBeNull();
+  });
+
+  it('opens the issue', async () => {
+    recordRecentIssue(WORKSPACE, BEN, LOGIN);
+    const user = setup(BEN);
+    await open(user);
+    await user.click(screen.getByRole('option', { name: /Fix the login/ }));
+    expect(navigation.push).toHaveBeenCalledWith('/acme/issue/WEB-1');
+  });
+
+  it('has no section before any issue was opened', async () => {
+    const user = setup(BEN);
+    await open(user);
+    expect(screen.queryByRole('group', { name: 'Recently viewed' })).toBeNull();
   });
 });

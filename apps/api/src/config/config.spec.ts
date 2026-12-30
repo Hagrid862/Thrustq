@@ -17,11 +17,14 @@ describe('loadConfig', () => {
       SIGN_IN_IP_WINDOW_MINUTES: 60,
       SIGN_IN_CONFIRM_IP_LIMIT: 60,
       PERSON_REQUEST_LIMIT: 600,
+      FIRST_SYNC_CONCURRENCY: 2,
+      FIRST_SYNC_WAIT_SECONDS: 15,
       TRUSTED_PROXY_HOPS: 0,
       JOBS_RUNNER: 'on',
       JOBS_STOP_TIMEOUT_SECONDS: 25,
       CLEANUP_CRON: '0 * * * *',
       CLEANUP_TIME_ZONE: 'UTC',
+      ATTACHMENT_WORKSPACE_LIMIT_MB: 1024,
     });
   });
 
@@ -47,6 +50,8 @@ describe('loadConfig', () => {
       SIGN_IN_IP_WINDOW_MINUTES: '15',
       SIGN_IN_CONFIRM_IP_LIMIT: '12',
       PERSON_REQUEST_LIMIT: '900',
+      FIRST_SYNC_CONCURRENCY: '4',
+      FIRST_SYNC_WAIT_SECONDS: '0',
       TRUSTED_PROXY_HOPS: '1',
       JOBS_STOP_TIMEOUT_SECONDS: '50',
       CLEANUP_CRON: ' 30 3 * * * ',
@@ -70,11 +75,14 @@ describe('loadConfig', () => {
       SIGN_IN_IP_WINDOW_MINUTES: 15,
       SIGN_IN_CONFIRM_IP_LIMIT: 12,
       PERSON_REQUEST_LIMIT: 900,
+      FIRST_SYNC_CONCURRENCY: 4,
+      FIRST_SYNC_WAIT_SECONDS: 0,
       TRUSTED_PROXY_HOPS: 1,
       JOBS_RUNNER: 'on',
       JOBS_STOP_TIMEOUT_SECONDS: 50,
       CLEANUP_CRON: '30 3 * * *',
       CLEANUP_TIME_ZONE: 'Europe/Warsaw',
+      ATTACHMENT_WORKSPACE_LIMIT_MB: 1024,
     });
   });
 
@@ -282,11 +290,27 @@ describe('loadConfig', () => {
       ['SIGN_IN_IP_WINDOW_MINUTES', '0'],
       ['SIGN_IN_CONFIRM_IP_LIMIT', '0'],
       ['PERSON_REQUEST_LIMIT', '0'],
+      ['FIRST_SYNC_CONCURRENCY', '0'],
+      ['FIRST_SYNC_WAIT_SECONDS', '26'],
       ['TRUSTED_PROXY_HOPS', '-1'],
       ['TRUSTED_PROXY_HOPS', '11'],
     ])('refuses %s=%s', (name, value) => {
       expect(() => loadConfig({ [name]: value })).toThrow(new RegExp(`${name}:`));
     });
+  });
+
+  it('takes a bucket for files only whole, and names what is missing', () => {
+    const bucket = {
+      S3_ENDPOINT: 'https://account.r2.example.test',
+      S3_BUCKET: 'thrustq-files',
+      S3_ACCESS_KEY_ID: 'key',
+      S3_SECRET_ACCESS_KEY: 'secret',
+    };
+    expect(loadConfig(bucket)).toMatchObject(bucket);
+    expect(() => loadConfig({ S3_BUCKET: 'thrustq-files' })).toThrow(
+      /S3_ENDPOINT: Required.*\n.*S3_ACCESS_KEY_ID: Required.*\n.*S3_SECRET_ACCESS_KEY: Required/,
+    );
+    expect(() => loadConfig({ S3_REGION: 'auto' })).toThrow(/S3_BUCKET: Required/);
   });
 });
 

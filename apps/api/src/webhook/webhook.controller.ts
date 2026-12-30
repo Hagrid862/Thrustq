@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, Header, HttpCode, Param, Patch, Post } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Header, HttpCode, Param, Patch, Post, Query } from '@nestjs/common';
 import {
   ApiBadRequestResponse,
   ApiConflictResponse,
@@ -10,6 +10,8 @@ import {
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
 import {
+  type ActingWorkspaceQuery,
+  actingWorkspaceQuerySchema,
   type CreateWebhook,
   createWebhookSchema,
   type UpdateWebhook,
@@ -43,7 +45,7 @@ import { WebhookManual } from './webhook-manual.service.js';
 @Controller('webhooks')
 @ApiUnauthorizedResponse({ description: 'Not signed in' })
 @ApiForbiddenResponse({ description: 'The person is a member, not an owner (D3), or the request used an API token' })
-@ApiNotFoundResponse({ description: 'The person is in no workspace, or the webhook or team is not theirs' })
+@ApiNotFoundResponse({ description: 'The person is not in the workspace, or the webhook or team is not of it' })
 export class WebhookController {
   constructor(
     private readonly webhooks: WebhookService,
@@ -61,26 +63,30 @@ export class WebhookController {
   create(
     @SignedIn() signedIn: RequestUser,
     @Body({ schema: createWebhookSchema }) body: CreateWebhook,
+    @Query({ schema: actingWorkspaceQuerySchema }) query: ActingWorkspaceQuery,
   ): Promise<WebhookWithSecret> {
-    return this.webhooks.create(signedIn.userId, body);
+    return this.webhooks.create(signedIn.userId, body, query.workspace_id);
   }
 
   /** The workspace's webhooks, newest first. Never the secret. */
   @Get()
   @Header('Cache-Control', 'no-store')
   @ApiOkResponse({ standardSchema: webhookListSchema })
-  list(@SignedIn() signedIn: RequestUser): Promise<WebhookList> {
-    return this.webhooks.list(signedIn.userId);
+  list(
+    @SignedIn() signedIn: RequestUser,
+    @Query({ schema: actingWorkspaceQuerySchema }) query: ActingWorkspaceQuery,
+  ): Promise<WebhookList> {
+    return this.webhooks.list(signedIn.userId, query.workspace_id);
   }
 
-  /** Changes the url, the events, the team (`null` for the whole workspace) or turns the webhook on or off. */
+  /**
+   * Changes the url, the events, the team (`null` for the whole workspace) or turns the webhook on or off. Turning on a
+   * webhook whose creator is no longer an owner makes the signed-in owner its creator.
+   */
   @Patch(':webhookId')
   @Header('Cache-Control', 'no-store')
   @ApiOkResponse({ standardSchema: webhookSchema })
   @ApiBadRequestResponse({ description: 'The url is not an https address (or http://localhost in development)' })
-  @ApiConflictResponse({
-    description: 'Turned on while the person who made it is no longer an owner: take it over first',
-  })
   update(
     @SignedIn() signedIn: RequestUser,
     @Param({ schema: webhookParamsSchema }) params: WebhookParams,
@@ -112,7 +118,7 @@ export class WebhookController {
     return this.webhooks.rotateSecret(signedIn.userId, params.webhookId);
   }
 
-  /** The creator becomes the signed-in owner, so a webhook whose creator left can be turned on. It stays off until then. */
+  /** The creator becomes the signed-in owner: the webhook acts with their visibility. It does not turn it on. */
   @Post(':webhookId/take-over')
   @HttpCode(200)
   @Header('Cache-Control', 'no-store')

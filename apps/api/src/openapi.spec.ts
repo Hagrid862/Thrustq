@@ -114,6 +114,34 @@ describe('the issue endpoints in the OpenAPI contract', () => {
     }
   });
 
+  it('says how to sign in, and which answers carry Retry-After and Idempotent-Replayed', () => {
+    interface Full {
+      security?: Record<string, string[]>[];
+      parameters?: { name: string }[];
+      responses: Record<string, { headers?: Record<string, unknown> }>;
+    }
+    const { components, paths } = contract as unknown as {
+      components: { securitySchemes: Record<string, unknown> };
+      paths: Record<string, Record<string, Full>>;
+    };
+    expect(Object.keys(components.securitySchemes).sort()).toEqual(['apiToken', 'session']);
+    for (const [method, path] of routes) {
+      const operation = paths[path]?.[method] as Full;
+      const route = `${method} ${path}`;
+      expect(operation.security, route).toEqual([{ apiToken: [] }, { session: [] }]);
+      expect(operation.responses['429']?.headers, route).toHaveProperty('Retry-After');
+      expect(operation.responses['400'], route).toBeDefined();
+      if (method === 'get') continue;
+      expect(operation.responses['422'], route).toBeDefined();
+      expect(operation.responses['409'], route).toBeDefined();
+      expect((operation.responses['200'] ?? operation.responses['201'])?.headers, route).toHaveProperty(
+        'Idempotent-Replayed',
+      );
+    }
+    expect(paths['/api/health']?.get?.security).toEqual([]);
+    expect(paths['/api/webhooks']?.post?.security).toEqual([{ session: [] }]);
+  });
+
   it('takes only the 100-item page size, lists by comma and names every filter of the list', () => {
     const names = (contract.paths['/api/workspaces/{workspaceId}/issues']?.get?.parameters ?? []).map(
       (parameter) => parameter.name,

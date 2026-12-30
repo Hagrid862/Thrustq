@@ -102,6 +102,7 @@ A sprite only pays off for hundreds of different icons on one page, which Thrust
   - Backlog is dashed.
   - In Progress and In Review add a pie fill (half and three quarters).
   - Done and Canceled are filled discs with a 1.5 px check or × in `surface/panel`.
+  - Triage is a filled disc with a two-headed arrow, in `label/orange`; Duplicate is a filled disc with two slanted lines, in `status/canceled` (#708; not in Figma).
 - **Priorities.**
   - Three 3 px bars with 1 px radius; filled bars in `text/secondary`, empty bars in `text/disabled`.
   - Urgent is a filled 12 px rounded square with "!".
@@ -123,6 +124,11 @@ Every icon used in the Figma components. All Tabler names were checked against `
 | `icon/chevron-right` | Collapsed team, collapsed status group | `chevron-right` (`IconChevronRight`) | `chevron.right` | |
 | `icon/lock` | Private project | `lock` (`IconLock`) | `lock` | |
 | `icon/filter` | Filter button | `filter-2` (`IconFilter2`) | `line.3.horizontal.decrease` | Lines, not a funnel |
+| `icon/display` | Display button ([display options](components.md#display-options-694)) | `adjustments-horizontal` (`IconAdjustmentsHorizontal`) | `slider.horizontal.3` | Not in Figma (#694), SF Symbol to verify |
+| `icon/mark-all` | "Mark all as seen" below 768 px ([layout](layout.md#breakpoints-web)) | `checks` (`IconChecks`) | `checkmark.circle` | Not in Figma (#694), SF Symbol to verify |
+| `icon/hide` | Board column header: Hide column | `eye-off` (`IconEyeOff`) | `eye.slash` | Not in Figma (#694) |
+| `icon/show` | Hidden columns: Show | `eye` (`IconEye`) | `eye` | Not in Figma (#694) |
+| `icon/label` | "No label" group of a list or board | `tag` (`IconTag`) | `tag` | Not in Figma (#694) |
 | `icon/list` | View switcher: List | `list` (`IconList`) | `list.bullet` | |
 | `icon/board` | View switcher: Board | `layout-kanban` (`IconLayoutKanban`) | `rectangle.split.3x1` | The icon name is fine; the UI says "Board" (glossary) |
 | `icon/project` | Project in the sidebar | `square-rounded` (`IconSquareRounded`) | `square` | Neutral placeholder until projects get colors |
@@ -131,12 +137,15 @@ Every icon used in the Figma components. All Tabler names were checked against `
 | `icon/subscribe` | Subscribe (issue header, `⌘K`) | `bell` (`IconBell`) | `bell` | The same bell as the Inbox: it is the action, not a place. Not in Figma (#442) |
 | `icon/unsubscribe` | Unsubscribe (issue header, `⌘K`) | `bell-off` (`IconBellOff`) | `bell.slash` | Not in Figma (#442), SF Symbol to verify |
 | `icon/notification-settings` | Notifications (workspace menu) | `bell-cog` (`IconBellCog`) | `bell.badge` | A bell with a cog, to tell it from the Inbox. Not in Figma (#442), SF Symbol to verify |
+| `icon/profile` | Profile (workspace menu) | `user-edit` (`IconUserEdit`) | `person.text.rectangle` | A person with a pencil, to tell it from My issues and Members. Not in Figma (#585), SF Symbol to verify |
 | `icon/webhook` | Webhooks (workspace menu, owners) | `webhook` (`IconWebhook`) | `point.3.connected.trianglepath.dotted` | Not in Figma (#446), SF Symbol to verify |
+| `icon/theme` | Theme (workspace menu), "Change theme…" (`⌘K`) | `sun-moon` (`IconSunMoon`) | `circle.lefthalf.filled` | Not in Figma (#699), SF Symbol to verify |
+| `icon/theme/*` (3) | The choices Light, Dark and System | `sun`, `moon`, `device-desktop` (`IconSun`, `IconMoon`, `IconDeviceDesktop`) | `sun.max`, `moon`, `desktopcomputer` | Not in Figma (#699), SF Symbol to verify |
 | `icon/invite` | Invite people | `user-plus` (`IconUserPlus`) | `person.badge.plus` | |
 | `icon/more` | More menu, the issue view's "⋯" | `dots` (`IconDots`) | `ellipsis` | |
 | `icon/sync` | "Syncing…" indicator | `refresh` (`IconRefresh`) | `arrow.triangle.2.circlepath` | Spins only without reduced motion |
 | `icon/sidebar` | Show or hide the sidebar | `layout-sidebar` (`IconLayoutSidebar`) | `sidebar.left` | |
-| `icon/x` | Remove a filter chip (×), the command menu step chip (Back) | `x` (`IconX`) | `xmark` | On page "Components" (`3:1794`), not in frame `1:89`. Tabler `x` checked on jsDelivr (3.55.0); SF Symbol to verify in the SF Symbols app, like the others |
+| `icon/x` | Remove a filter chip (×), the command menu step chip (goes back a step) | `x` (`IconX`) | `xmark` | On page "Components" (`3:1794`), not in frame `1:89`. Tabler `x` checked on jsDelivr (3.55.0); SF Symbol to verify in the SF Symbols app, like the others |
 | `icon/check` | Checked picker item | `check` (`IconCheck`) | `checkmark` | In `accent/text` on the item. On page "Components" (`4:2881`). Tabler `check` checked on jsDelivr (3.55.0) |
 | `icon/user` | "Assign to me", "Unassigned" in the assignee picker | `user` (`IconUser`) | `person` | On page "Components" (`4:2883`). Tabler `user` checked on jsDelivr (3.55.0) |
 | `icon/logout` | Sign out (workspace menu) | `logout` (`IconLogout`) | `rectangle.portrait.and.arrow.right` | On page "Components" (`7:4558`). Tabler `logout` checked on jsDelivr (3.55.0) |
@@ -149,6 +158,7 @@ Every icon used in the Figma components. All Tabler names were checked against `
 | `icon/link` | Copy link | `link` (`IconLink`) | `link` | `15:7758`. Added 2026-12-07; checked on jsDelivr (3.55.0) |
 | `icon/sparkles` | Copy prompt (menu, `⌘K`, issue header button) | `sparkles` (`IconSparkles`) | `sparkles` | `15:7759`. Added 2026-12-07; checked on jsDelivr (3.55.0) |
 | `icon/calendar` | Due date (board card details, issue properties) | `calendar` (`IconCalendar`) | `calendar` | `15:7760`. Added 2026-12-07; checked on jsDelivr (3.55.0). Drawn at 14 px on cards |
+| `icon/calendar-overdue` | A due date that has passed while the issue is open, on list rows and board cards, so that it doesn't rest on the color (#702) | `calendar-exclamation` (`IconCalendarExclamation`) | `calendar.badge.exclamationmark` | No Figma component yet. Drawn at 14 px, in `danger/text` |
 | `icon/subtask` | Sub-issue count on board cards, "Add existing issue…" (#451) | `subtask` (`IconSubtask`) | `list.bullet.indent` | `15:7761`. Added 2026-12-07; checked on jsDelivr (3.55.0). Drawn at 14 px on cards |
 | `icon/blocked` | Blocked mark on list rows and board cards (P15, #429), "Mark as blocked by…", "Mark as blocking…" | `ban` (`IconBan`) | `nosign` | No Figma component yet (relations have no frame). Drawn at 14 px on rows and cards, 16 px in menus |
 | `icon/arrow-merge` | Mark as duplicate of… (#429) | `arrow-merge` (`IconArrowMerge`) | `arrow.triangle.merge` | No Figma component yet. "Relate to…" uses `icon/link` |
@@ -159,7 +169,7 @@ Every icon used in the Figma components. All Tabler names were checked against `
 | `icon/cloud-off` | Offline (#39) | `cloud-off` (`IconCloudOff`) | `icloud.slash` | `7:4561` |
 | `icon/message` | Comments (#38), comment count on board cards | `message` (`IconMessage`) | `bubble.left` | `7:4563`. Reused for the card's comment count instead of adding `message-circle` |
 | `dot/label` | Label color in pickers | custom | `circle.fill` | 8 px dot (`4:3139`), fill bound to a `label/*` color. A helper, not an icon: the picker's leading slot takes it like an icon |
-| `icon/status/*` (6) | Statuses | custom | custom | See "Custom icons" |
+| `icon/status/*` (8) | Statuses | custom | custom | See "Custom icons" |
 | `icon/priority/*` (5) | Priorities | custom | custom | See "Custom icons" |
 
 ## Figma

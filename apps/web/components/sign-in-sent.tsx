@@ -1,7 +1,7 @@
 'use client';
 
 import { SIGN_IN_EXPIRES_IN_MINUTES } from '@thrustq/shared';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import type { confirmWithCode } from '../lib/auth/sign-in-confirm';
 import { requestSignIn, signInErrorMessage } from '../lib/auth/sign-in-request';
 import { cx } from '../lib/cx';
@@ -77,6 +77,7 @@ export function SignInSent({
   // A new email remounts the code form: its value and error belong to the old code.
   const [generation, setGeneration] = useState(0);
   const busy = useRef(false);
+  const bodyId = useId();
   const wait = useCountdown(resendAt);
 
   async function resend() {
@@ -114,7 +115,7 @@ export function SignInSent({
   return (
     <div className="flex flex-col gap-24">
       <AuthHeading
-        focusOnMount
+        bodyId={bodyId}
         body={
           <>
             We sent a sign-in link and code to <span className="break-all text-text-primary">{email}</span>. Open the
@@ -130,6 +131,9 @@ export function SignInSent({
         onSignedIn={onSignedIn}
         onInviteOnly={onInviteOnly}
         confirm={confirm}
+        // The code is what to do here. Not after a resend: focus stays on "Resend link".
+        autoFocus={generation === 0}
+        describedBy={bodyId}
       />
       <div className="flex flex-col gap-8">
         {/* Pulled out by the text buttons' padding, so their labels line up with the column. */}

@@ -30,14 +30,14 @@ describe('IssueActivity', () => {
     const { container } = show('cycle_rollover', { from: PAST_CYCLE, to: CURRENT_CYCLE });
     expect(container.querySelector('p')?.textContent).toBe('Moved to Cycle 2 (rollover)');
     expect(container.textContent).not.toContain('Ana');
-    // The avatar column holds an empty spacer; the initial of the avatar would be text in it.
-    expect(container.querySelector('div > span')?.textContent).toBe('');
+    // The avatar column holds an empty spacer, no avatar with an initial.
+    expect(container.querySelector('[data-initials]')).toBeNull();
   });
 
   it('still names the person for a cycle that someone changed', () => {
     const { container } = show('cycle_changed', { from: PAST_CYCLE, to: CURRENT_CYCLE });
     expect(container.querySelector('p')?.textContent).toBe('Ana moved the issue from Cycle 1 to Cycle 2');
-    expect(container.querySelector('div > span')?.textContent).not.toBe('');
+    expect(container.querySelector('[data-initials]')?.getAttribute('data-initials')).toBe('A');
     expect(screen.getByText(/ago|now|Dec/)).toBeTruthy();
   });
 });

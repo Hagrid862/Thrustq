@@ -7,10 +7,7 @@ import { SignInEmailForm } from './sign-in-email-form';
 import { SignInInviteOnly } from './sign-in-invite-only';
 import { SignInSent } from './sign-in-sent';
 
-type Step =
-  | { kind: 'email'; email: string; returning: boolean }
-  | { kind: 'sent'; email: string }
-  | { kind: 'invite-only'; email: string };
+type Step = { kind: 'email'; email: string } | { kind: 'sent'; email: string } | { kind: 'invite-only'; email: string };
 
 type Props = {
   /** The page to open after sign-in, already `safeReturnTo`. It stays here for every step, and goes with every email. */
@@ -34,7 +31,7 @@ const replace = (path: string) => window.location.replace(path);
  * sign-in pages), and without an answer (offline) the form simply stays.
  */
 export function SignInScreen({ returnTo, check = checkSession, navigate = replace }: Props) {
-  const [step, setStep] = useState<Step>({ kind: 'email', email: '', returning: false });
+  const [step, setStep] = useState<Step>({ kind: 'email', email: '' });
 
   useEffect(() => {
     let active = true;
@@ -47,7 +44,7 @@ export function SignInScreen({ returnTo, check = checkSession, navigate = replac
     };
   }, [check, navigate, returnTo]);
 
-  const changeEmail = (email: string) => () => setStep({ kind: 'email', email, returning: true });
+  const changeEmail = (email: string) => () => setStep({ kind: 'email', email });
 
   switch (step.kind) {
     case 'sent':
@@ -71,7 +68,8 @@ export function SignInScreen({ returnTo, check = checkSession, navigate = replac
           <SignInEmailForm
             returnTo={returnTo}
             defaultEmail={step.email}
-            autoFocus={step.returning}
+            // The one thing to do on this screen: the person types the address at once.
+            autoFocus
             onDone={({ kind, email }) => setStep({ kind, email })}
           />
         </div>

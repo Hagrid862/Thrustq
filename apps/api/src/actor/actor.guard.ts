@@ -1,4 +1,5 @@
 import {
+  applyDecorators,
   type CanActivate,
   createParamDecorator,
   type ExecutionContext,
@@ -8,9 +9,10 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
+import { ApiSecurity } from '@nestjs/swagger';
 import type { ApiTokenScope } from '@thrustq/shared';
 import type { Request, Response } from 'express';
-import { ActorResolver, type RequestUser } from './actor-resolver.js';
+import { ActorResolver, type RequestUser, scopedWorkspace } from './actor-resolver.js';
 import { PersonLimiter } from './person-limiter.js';
 import { bearerOf, TokenActorResolver } from './token-actor-resolver.js';
 
@@ -22,7 +24,9 @@ const PUBLIC = Symbol('public');
  * Marks a route, or every route of a controller, as open without a session. Everything else needs one: `ActorGuard`
  * runs for every route (`AppModule`). The `Origin` check (`OriginGuard`) still applies to a public route.
  */
-export const Public = () => SetMetadata(PUBLIC, true);
+export const Public = () =>
+  // `public` is not a scheme: `openApiDocument` turns it into "no security".
+  applyDecorators(SetMetadata(PUBLIC, true), ApiSecurity('public'));
 
 const ALLOW_API_TOKEN = Symbol('allow-api-token');
 
@@ -35,7 +39,9 @@ const ALLOW_API_TOKEN = Symbol('allow-api-token');
  * that has one open route is not opened by accident. `src/leak-suite/paths.ts` lists every route's reach and
  * `token-reach.spec.ts` fails when a route has a decorator the list doesn't know, or the other way round.
  */
-export const AllowApiToken = (scope: ApiTokenScope) => SetMetadata(ALLOW_API_TOKEN, scope);
+export const AllowApiToken = (scope: ApiTokenScope) =>
+  // Either of the two in the OpenAPI contract. A route without this decorator takes the session alone.
+  applyDecorators(SetMetadata(ALLOW_API_TOKEN, scope), ApiSecurity('apiToken'), ApiSecurity('session'));
 
 /**
  * For the leak suite's reach test (`token-reach.spec.ts`): the markers of a route found from its classes, without a
@@ -68,8 +74,10 @@ export function apiTokenAllowed(reflector: Reflector, context: ExecutionContext)
  *    token never quietly acts as the browser's user.
  *    - A handler without `@AllowApiToken`: `403 forbidden`, with no lookup, no failure counted and no `last_used_at`.
  *    - Otherwise the token is looked up: malformed, unknown, revoked or expired is `401` with the cookie's body, over a
- *      limit `429`; a `read` token on a `read_write` route is `403`. A valid token or session is counted per person (`PersonLimiter`) before that
- *      check, and over the limit the answer is `429`.
+ *      limit `429`; a `read` token on a `read_write` route is `403`. A valid token or session is counted per person, tokens and the cookie apart
+ *      (`PersonLimiter`), before that check, and over the limit the answer is `429`.
+ *      A `{workspaceId}` in the path other than the token's workspace is `404` (#716); routes that name a workspace
+ *      elsewhere use `scopedWorkspace`.
  * 4. No bearer header: the session cookie. Other `Authorization` schemes are ignored.
  */
 @Injectable()
@@ -92,16 +100,19 @@ export class ActorGuard implements CanActivate {
       const tokenUser = await this.tokens.resolve(request);
       if (!tokenUser) throw new UnauthorizedException('Sign in to continue');
       // Counted before the scope check: a read token sent at a write route still cost a lookup.
-      await this.personLimiter.count(tokenUser.userId);
+      await this.personLimiter.count(tokenUser.userId, 'api_token');
       if (allowed === 'read_write' && tokenUser.credential?.scope !== 'read_write') {
         throw new ForbiddenException('This API token can only read');
       }
       request.user = tokenUser;
+      // A token reaches one workspace (#716): a route under another one answers as for one that isn't there.
+      const { workspaceId } = request.params;
+      if (typeof workspaceId === 'string') scopedWorkspace(tokenUser, workspaceId);
       return true;
     }
     const user = await this.resolver.resolve(request, http.getResponse<Response>());
     if (!user) throw new UnauthorizedException('Sign in to continue');
-    await this.personLimiter.count(user.userId);
+    await this.personLimiter.count(user.userId, 'session');
     request.user = user;
     return true;
   }

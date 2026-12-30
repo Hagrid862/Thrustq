@@ -3,8 +3,12 @@ import { groupCollapseSchema, isGroupCollapsed, setGroupCollapsed, setGroupColla
 import { issueStatusSchema } from './issue-status.js';
 
 describe('group collapse', () => {
-  it('starts with only Done and Canceled collapsed', () => {
-    expect(issueStatusSchema.options.filter((status) => isGroupCollapsed({}, status))).toEqual(['done', 'canceled']);
+  it('starts with only the closed groups collapsed', () => {
+    expect(issueStatusSchema.options.filter((status) => isGroupCollapsed({}, status))).toEqual([
+      'done',
+      'canceled',
+      'duplicate',
+    ]);
   });
 
   it('keeps the choice, also when it differs from the default', () => {

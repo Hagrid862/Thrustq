@@ -1,20 +1,12 @@
-import { readdirSync } from 'node:fs';
-import path from 'node:path';
+import { RESERVED_WORKSPACE_SLUGS } from '@thrustq/shared';
 import { describe, expect, it } from 'vitest';
-import { NOT_WORKSPACES, shellConfig } from './config';
+import { shellConfig } from './config';
 import { SHELL_CACHE_PREFIX } from './register';
 import { installWorker, type WorkerScope } from './worker';
 
-const appDir = path.join(import.meta.dirname, '../../app');
-
-describe('the pages the shell never keeps', () => {
-  it('has every top-level folder of app/ that is not the workspace group', () => {
-    const folders = readdirSync(appDir, { withFileTypes: true })
-      .filter((entry) => entry.isDirectory() && !entry.name.startsWith('('))
-      .map((entry) => entry.name);
-    // `sw.js` is the worker itself, served by the shell worker's route, and is not a page.
-    const missing = folders.filter((name) => name !== 'sw.js' && !NOT_WORKSPACES.includes(name));
-    expect(missing).toEqual([]);
+describe('the settings of the shell worker', () => {
+  it('never keeps the pages that are not a workspace', () => {
+    expect(shellConfig('abc').notWorkspaces).toBe(RESERVED_WORKSPACE_SLUGS);
   });
 
   it('names its cache the way sign-out looks for it', () => {

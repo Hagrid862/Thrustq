@@ -2,18 +2,21 @@
 
 /**
  * The status, priority, assignee and labels pickers of several issues at once (bulk edit, #453, P16). They are the pickers
- * of one issue with the same rows (`statusItems`, `priorityItems`, `assigneeSections`, `labelItems`), the same words
+ * of one issue with the same rows (`statusPicker`, `priorityItems`, `assigneeSections`, `labelItems`), the same words
  * and the same keys; a pick sends the normal mutation of each issue as one step (`useBulkChange`). What differs from
  * one issue: the check shows what every selected issue has (nothing when they differ), an issue that already has the
  * value is left alone, the assignees offered are those who can see every project of the selection, and a label goes on
  * every issue that lacks it, or off all of them when they all have it. "Create label" is not offered.
  */
-import { issuePrioritySchema, issueStatusSchema, type SyncRow } from '@thrustq/shared';
-import { useMemo } from 'react';
+import { issuePrioritySchema, type SyncRow } from '@thrustq/shared';
+import { useEffect, useMemo } from 'react';
+import { dueLabel } from '../lib/board/format-due';
 import {
   assigneeRequests,
   bulkAnnouncement,
   commonValue,
+  dueDateRequests,
+  estimateRequests,
   issuesText,
   labelOnAll,
   labelRequests,
@@ -21,15 +24,22 @@ import {
   statusRequests,
 } from '../lib/issue/bulk';
 import { assigneeChangeText, priorityChangeText, statusChangeText } from '../lib/issue/change-announcement';
+import { dueDateChangeText } from '../lib/issue/due-date';
+import { estimateChangeText } from '../lib/issue/estimate';
 import { useBulkChange } from '../lib/issue/use-bulk-change';
+import { useSharedEstimateScale } from '../lib/issue/use-estimate-scale';
+import { useCommonTeamStatuses } from '../lib/status/use-statuses';
 import { personLabel, selectIssueLabels, selectProjectViewers, useLabels, useQuery } from '../lib/store';
 import { useSyncIdentity } from '../lib/sync/provider';
+import { toast } from '../lib/toast';
 import { assigneeOfValue, assigneeSections, NONE } from './assignee-picker';
+import { DueDateChoice } from './due-date-picker';
+import { EstimateChoice } from './estimate-picker';
 import type { IssuePickerProps } from './issue-picker';
 import { labelItems } from './labels-picker';
 import { Picker } from './picker';
 import { priorityItems } from './priority-picker';
-import { statusItems } from './status-picker';
+import { statusPicker } from './status-picker';
 
 type BulkPickerProps = Omit<IssuePickerProps, 'issueId'> & {
   /** The issues a pick changes, in reading order. */
@@ -44,17 +54,22 @@ export function useIssues(issueIds: readonly string[]): SyncRow<'issue'>[] {
 export function BulkStatusPicker({ issueIds, trigger, open, onOpenChange, returnFocusTo }: BulkPickerProps) {
   const issues = useIssues(issueIds);
   const { canEdit, run } = useBulkChange();
+  const rows = useCommonTeamStatuses(issues);
+  const { items, choiceOf } = statusPicker(rows);
   const pick = (value: string | null) => {
-    const status = issueStatusSchema.safeParse(value);
-    if (!status.success) return;
-    void run(statusRequests(issues, status.data), bulkAnnouncement(statusChangeText(status.data), issues.length));
+    const choice = choiceOf(value);
+    if (!choice) return;
+    void run(
+      statusRequests(issues, choice.category, choice.id),
+      bulkAnnouncement(statusChangeText(choice.category, choice.name), issues.length),
+    );
   };
   return (
     <Picker
       label={`Change status of ${issuesText(issues.length)}`}
       placeholder="Change status…"
-      items={statusItems}
-      value={commonValue(issues, (issue) => issue.status) ?? null}
+      items={items}
+      value={commonValue(issues, (issue) => (rows.length > 0 ? issue.status_id : issue.status)) ?? null}
       onValueChange={pick}
       trigger={trigger}
       open={open}
@@ -83,6 +98,66 @@ export function BulkPriorityPicker({ issueIds, trigger, open, onOpenChange, retu
       items={priorityItems}
       value={commonValue(issues, (issue) => issue.priority) ?? null}
       onValueChange={pick}
+      trigger={trigger}
+      open={open}
+      onOpenChange={onOpenChange}
+      returnFocusTo={returnFocusTo}
+      disabled={!canEdit}
+    />
+  );
+}
+
+export function BulkDueDatePicker({ issueIds, trigger, open, onOpenChange, returnFocusTo }: BulkPickerProps) {
+  const issues = useIssues(issueIds);
+  const { canEdit, run } = useBulkChange();
+  return (
+    <DueDateChoice
+      label={`Set due date of ${issuesText(issues.length)}`}
+      value={commonValue(issues, (issue) => issue.due_date)}
+      onPick={(date) =>
+        void run(
+          dueDateRequests(issues, date),
+          bulkAnnouncement(dueDateChangeText(date && dueLabel(date)), issues.length),
+        )
+      }
+      trigger={trigger}
+      open={open}
+      onOpenChange={onOpenChange}
+      returnFocusTo={returnFocusTo}
+      disabled={!canEdit}
+    />
+  );
+}
+
+/**
+ * Only while every issue's team uses the same scale; else the trigger stays a plain button, and a request to open says
+ * why instead. The row's cell asks for that before anything knows the teams differ, and a popup held open from outside
+ * doesn't heed a disabled trigger: it would list "No estimate" alone, and `Enter` would clear every marked issue.
+ */
+export function BulkEstimatePicker({ issueIds, trigger, open, onOpenChange, returnFocusTo }: BulkPickerProps) {
+  const issues = useIssues(issueIds);
+  const projectIds = useMemo(() => [...new Set(issues.map((issue) => issue.project_id))], [issues]);
+  const scale = useSharedEstimateScale(projectIds);
+  const { canEdit, run } = useBulkChange();
+  const mixed = scale === 'none';
+  useEffect(() => {
+    if (!open || !mixed) return;
+    toast('The marked issues don’t share an estimate scale.');
+    onOpenChange?.(false);
+    returnFocusTo?.()?.focus();
+  }, [open, mixed, onOpenChange, returnFocusTo]);
+  if (mixed) return trigger;
+  return (
+    <EstimateChoice
+      label={`Set estimate of ${issuesText(issues.length)}`}
+      scale={scale}
+      value={commonValue(issues, (issue) => issue.estimate)}
+      onPick={(estimate) =>
+        void run(
+          estimateRequests(issues, estimate),
+          bulkAnnouncement(estimateChangeText(scale, estimate), issues.length),
+        )
+      }
       trigger={trigger}
       open={open}
       onOpenChange={onOpenChange}

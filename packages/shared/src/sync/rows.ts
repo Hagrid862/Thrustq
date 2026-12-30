@@ -1,14 +1,22 @@
 // Rows on the wire (docs/architecture/sync-protocol.md#rows-on-the-wire): every synced table, every column sent.
 // Response schemas: unknown keys are dropped, so a newer server's extra columns don't break an older client.
 import { z } from 'zod';
-import { cycleLengthWeeksSchema, cycleStartWeekdaySchema } from '../cycle.js';
+import { cycleCooldownWeeksSchema, cycleLengthWeeksSchema, cycleStartWeekdaySchema } from '../cycle.js';
+import { displayOptionsSchema } from '../display-options.js';
+import { estimateScaleSchema } from '../estimate.js';
+import { favoriteKindSchema } from '../favorite.js';
+import { gitLinkKindSchema, gitLinkRelationSchema, gitLinkStateSchema } from '../git.js';
+import { initiativeStatusSchema } from '../initiative.js';
 import { activityEventKindSchema, activityEventRefSideSchema, labelColorSchema } from '../issue.js';
 import { issueFilterSchema, legacySavedViewFiltersSchema } from '../issue-filter.js';
 import { issuePrioritySchema } from '../issue-priority.js';
 import { issueRelationTypeSchema } from '../issue-relation.js';
 import { issueStatusSchema } from '../issue-status.js';
+import { repeatUnitSchema, templateSubIssueRowSchema } from '../issue-template.js';
+import { lifecycleMonthsSchema } from '../lifecycle.js';
 import { notificationTypeSchema } from '../notification.js';
-import { projectAccessSchema, workspaceRoleSchema } from '../organization.js';
+import { projectAccessSchema, teamAccessSchema, workspaceRoleSchema } from '../organization.js';
+import { projectHealthSchema, projectStatusSchema } from '../project.js';
 import { dateSchema, savedViewLayoutSchema, savedViewScopeSchema, timestampSchema, uuidSchema } from './types.js';
 
 /**
@@ -32,11 +40,15 @@ export const syncRowSchemas = {
     id,
     name: z.string(),
     slug: z.string(),
+    /** The workspace's logo (#700), read at `/api/pictures/{id}`. Missing in a copy from before it. */
+    logo_id: uuidSchema.nullable().optional(),
+    /** When the workspace will be deleted (#700), `null` while it is not scheduled. Missing in an older copy. */
+    delete_after: timestampSchema.nullable().optional(),
     created_at: timestampSchema,
     updated_at: timestampSchema,
   }),
-  /** Only `id`, `email`, `name`. */
-  user: z.object({ id, email: z.string(), name: z.string().nullable() }),
+  /** Only `id`, `email`, `name` and the picture (#700), which a copy from before it has not. */
+  user: z.object({ id, email: z.string(), name: z.string().nullable(), avatar_id: uuidSchema.nullable().optional() }),
   workspace_member: z.object({
     id,
     workspace_id: uuidSchema,
@@ -51,6 +63,12 @@ export const syncRowSchemas = {
     workspace_id: uuidSchema,
     name: z.string(),
     color: labelColorSchema,
+    // Label management (#697). A row without these, from before them, is a plain label in no group.
+    description: z.string().default(''),
+    /** The group the label is in; `null` for a label in none. */
+    parent_id: uuidSchema.nullable().default(null),
+    /** A group holds labels and is never put on an issue. */
+    is_group: z.boolean().default(false),
     created_at: timestampSchema,
     updated_at: timestampSchema,
   }),
@@ -59,6 +77,10 @@ export const syncRowSchemas = {
     workspace_id: uuidSchema,
     name: z.string(),
     default_project_id: uuidSchema,
+    // Teams from before public teams and sub-teams (#715) are private and have no parent.
+    access: teamAccessSchema.default('private'),
+    /** The parent of a sub-team, `null` for a top-level team. */
+    parent_id: uuidSchema.nullable().default(null),
     /** Cycles (docs/product/cycles.md): off until an owner turns them on in team settings. */
     cycles_enabled: z.boolean(),
     cycle_length_weeks: cycleLengthWeeksSchema,
@@ -66,10 +88,37 @@ export const syncRowSchemas = {
     cycle_start_weekday: cycleStartWeekdaySchema,
     /** The owner who last changed the cycle settings, `null` before the first change. */
     cycle_settings_by: uuidSchema.nullable(),
+    // A row without these two, from a server before them, has no cooldown and adds nothing by itself.
+    cycle_cooldown_weeks: cycleCooldownWeeksSchema.default(0),
+    cycle_auto_add: z.boolean().default(false),
+    /** Which estimates the team's issues take; `none` is off. A row from a server before estimates reads as off. */
+    estimate_scale: estimateScaleSchema.default('none'),
+    // Triage and SLA rules (#708). A row without the keys, from before them, reads as off.
+    triage_enabled: z.boolean().default(false),
+    sla_urgent_hours: z.int().positive().nullable().default(null),
+    sla_high_hours: z.int().positive().nullable().default(null),
+    sla_medium_hours: z.int().positive().nullable().default(null),
+    sla_low_hours: z.int().positive().nullable().default(null),
+    // The lifecycle automations (#697); null while off. A row without the key, from before them, reads as off.
+    auto_close_months: lifecycleMonthsSchema.nullable().default(null),
+    auto_archive_months: lifecycleMonthsSchema.nullable().default(null),
+    lifecycle_settings_by: uuidSchema.nullable().default(null),
     created_at: timestampSchema,
     updated_at: timestampSchema,
   }),
   team_member: z.object({ id, team_id: uuidSchema, user_id: uuidSchema, created_at: timestampSchema }),
+  // A team's workflow statuses (#714). `color` null draws the category's own; `position` orders them inside it.
+  team_status: z.object({
+    id,
+    workspace_id: uuidSchema,
+    team_id: uuidSchema,
+    category: issueStatusSchema,
+    name: z.string(),
+    color: labelColorSchema.nullable(),
+    position: z.int(),
+    created_at: timestampSchema,
+    updated_at: timestampSchema,
+  }),
   /** `starts_on` and `ends_on` are whole days in UTC; the end day belongs to the cycle. */
   cycle: z.object({
     id,
@@ -79,6 +128,8 @@ export const syncRowSchemas = {
     name: z.string().nullable(),
     starts_on: dateSchema,
     ends_on: dateSchema,
+    /** Markdown. A row without it, from a server before it, has none. */
+    description: z.string().default(''),
     created_at: timestampSchema,
   }),
   /** Not `next_issue_number`. */
@@ -90,10 +141,105 @@ export const syncRowSchemas = {
     prefix: z.string(),
     access: projectAccessSchema,
     archived_at: timestampSchema.nullable(),
+    // The overview. A row without these keys, from a server before them, reads as a project nobody filled in.
+    /** Markdown. */
+    description: z.string().default(''),
+    /** A name of `projectIconSchema`; a name this build doesn't know draws the default icon. */
+    icon: z.string().nullable().default(null),
+    color: labelColorSchema.nullable().default(null),
+    status: projectStatusSchema.default('backlog'),
+    priority: issuePrioritySchema.default('none'),
+    lead_id: uuidSchema.nullable().default(null),
+    start_date: dateSchema.nullable().default(null),
+    target_date: dateSchema.nullable().default(null),
     created_at: timestampSchema,
     updated_at: timestampSchema,
   }),
   project_member: z.object({ id, project_id: uuidSchema, user_id: uuidSchema, created_at: timestampSchema }),
+  /** A step of a project. Its progress is its issues', which the client counts. */
+  milestone: z.object({
+    id,
+    workspace_id: uuidSchema,
+    project_id: uuidSchema,
+    name: z.string(),
+    /** Markdown. A row without it, from a server before it, has none. */
+    description: z.string().default(''),
+    target_date: dateSchema.nullable(),
+    created_at: timestampSchema,
+    updated_at: timestampSchema,
+  }),
+  /** A status report on a project, with how it is going. The newest one is the project's health. */
+  project_update: z.object({
+    id,
+    workspace_id: uuidSchema,
+    project_id: uuidSchema,
+    author_id: uuidSchema,
+    health: projectHealthSchema,
+    body: z.string(),
+    edited_at: timestampSchema.nullable(),
+    created_at: timestampSchema,
+  }),
+  // Initiatives (#709). The initiative and its updates are in the workspace scope; `initiative_project` is in the
+  // scope of its project, so the projects of an initiative, and everything counted from them, are only what the
+  // person can see.
+  initiative: z.object({
+    id,
+    workspace_id: uuidSchema,
+    name: z.string(),
+    /** Markdown. */
+    description: z.string(),
+    /** A name of `projectIconSchema`; a name this build doesn't know draws the default icon. */
+    icon: z.string().nullable(),
+    color: labelColorSchema.nullable(),
+    status: initiativeStatusSchema,
+    owner_id: uuidSchema.nullable(),
+    creator_id: uuidSchema,
+    target_date: dateSchema.nullable(),
+    /** The initiative this one is part of (#810); a row without the key, from a server before it, has none. */
+    parent_id: uuidSchema.nullable().default(null),
+    created_at: timestampSchema,
+    updated_at: timestampSchema,
+  }),
+  initiative_project: z.object({
+    id,
+    workspace_id: uuidSchema,
+    initiative_id: uuidSchema,
+    project_id: uuidSchema,
+    created_at: timestampSchema,
+  }),
+  /** A status report on an initiative, like a project's. The newest one is the initiative's health. */
+  initiative_update: z.object({
+    id,
+    workspace_id: uuidSchema,
+    initiative_id: uuidSchema,
+    author_id: uuidSchema,
+    health: projectHealthSchema,
+    body: z.string(),
+    edited_at: timestampSchema.nullable(),
+    created_at: timestampSchema,
+  }),
+  /** A comment on a project update (#775), flat: in the project of the update. */
+  project_update_comment: z.object({
+    id,
+    workspace_id: uuidSchema,
+    project_id: uuidSchema,
+    project_update_id: uuidSchema,
+    author_id: uuidSchema,
+    body: z.string(),
+    edited_at: timestampSchema.nullable(),
+    created_at: timestampSchema,
+  }),
+  /** One person's one emoji on a project update, or, with `comment_id`, on a comment of it (#775). */
+  project_update_reaction: z.object({
+    id,
+    workspace_id: uuidSchema,
+    project_id: uuidSchema,
+    project_update_id: uuidSchema,
+    comment_id: uuidSchema.nullable(),
+    user_id: uuidSchema,
+    emoji: z.string(),
+    created_at: timestampSchema,
+  }),
   issue: z.object({
     id,
     project_id: uuidSchema,
@@ -102,6 +248,8 @@ export const syncRowSchemas = {
     description: z.string(),
     description_version: z.int().nonnegative(),
     status: issueStatusSchema,
+    /** The team's status inside the category `status` (#714). A row from a server before it has none. */
+    status_id: uuidSchema.nullable().default(null),
     priority: issuePrioritySchema,
     assignee_id: uuidSchema.nullable(),
     creator_id: uuidSchema,
@@ -109,6 +257,20 @@ export const syncRowSchemas = {
     due_date: dateSchema.nullable(),
     /** The issue's cycle, in the team that owns its project (docs/product/cycles.md, P2). */
     cycle_id: uuidSchema.nullable(),
+    /** The issue's milestone, one of its project's. */
+    milestone_id: uuidSchema.nullable().default(null),
+    /** The issue's size, on its team's `estimate_scale`. */
+    estimate: z.int().positive().nullable().default(null),
+    /** When the issue was last set to Done; `null` while it is in any other status. Written by the database. */
+    completed_at: timestampSchema.nullable().default(null),
+    /** The SLA of the issue (#708), all `null` without one. See `slaAfter` and `slaStateOf`. */
+    sla_started_at: timestampSchema.nullable().default(null),
+    sla_breaches_at: timestampSchema.nullable().default(null),
+    sla_completed_at: timestampSchema.nullable().default(null),
+    /** An issue in triage is out of the queue until then. */
+    snoozed_until: timestampSchema.nullable().default(null),
+    /** Set while the issue is archived (#697). A row without the key reads as not archived. */
+    archived_at: timestampSchema.nullable().default(null),
     created_at: timestampSchema,
     updated_at: timestampSchema,
   }),
@@ -139,6 +301,20 @@ export const syncRowSchemas = {
     author_id: uuidSchema,
     body: z.string(),
     edited_at: timestampSchema.nullable(),
+    created_at: timestampSchema,
+    // Threads (#695): a reply names the first comment of its thread, which may since be deleted. Only that first comment
+    // is resolved. A row without the keys, from a server before them, is a thread of its own and open.
+    parent_id: uuidSchema.nullable().default(null),
+    resolved_at: timestampSchema.nullable().default(null),
+    resolved_by: uuidSchema.nullable().default(null),
+  }),
+  /** One person's one emoji on a comment, or, with `comment_id` `null`, on the issue's description (#695). */
+  reaction: z.object({
+    id,
+    issue_id: uuidSchema,
+    comment_id: uuidSchema.nullable(),
+    user_id: uuidSchema,
+    emoji: z.string(),
     created_at: timestampSchema,
   }),
   activity_event: z.object({
@@ -179,6 +355,21 @@ export const syncRowSchemas = {
     // A response: a shape this build doesn't know reads as no filters rather than failing the pull.
     filters: z.union([issueFilterSchema, z.object(legacySavedViewFiltersSchema.shape)]),
     layout: savedViewLayoutSchema,
+    // Grouping, ordering and properties (#694); null is the default. A row without the key, from a server before it, or
+    // with a shape this build doesn't know, reads as the default too.
+    display: displayOptionsSchema.nullable().default(null).catch(null),
+    created_at: timestampSchema,
+    updated_at: timestampSchema,
+  }),
+  // A dashboard of Insights (#777): personal (user scope) until it is shared with a team (team scope), as a saved view.
+  dashboard: z.object({
+    id,
+    workspace_id: uuidSchema,
+    /** Who made it: the only one who changes it. */
+    user_id: uuidSchema,
+    name: z.string(),
+    shared_with_team_id: uuidSchema.nullable(),
+    charts: z.array(z.string()),
     created_at: timestampSchema,
     updated_at: timestampSchema,
   }),
@@ -192,12 +383,62 @@ export const syncRowSchemas = {
     id,
     workspace_id: uuidSchema,
     user_id: uuidSchema,
-    issue_id: uuidSchema,
+    /** `null` only in a client's copy, for a row that came as a `page_notification` (#810). */
+    issue_id: uuidSchema.nullable(),
+    /** The subject of a `page_notification`; the server leaves both out of a `notification`. */
+    initiative_id: uuidSchema.nullish(),
+    document_id: uuidSchema.nullish(),
     type: notificationTypeSchema,
     actor_id: uuidSchema,
     comment_id: uuidSchema.nullable(),
     data: z.record(z.string(), z.unknown()),
     read_at: timestampSchema.nullable(),
+    /** While it is in the future the Inbox leaves the row out. Once it passed, the row is ordered by it (#704). */
+    snoozed_until: timestampSchema.nullable().default(null),
+    created_at: timestampSchema,
+  }),
+  /**
+   * A notification about an initiative or a document (#810), in the person's user scope; a document's also in the scope
+   * of its place. A client keeps it as a `notification` with `issue_id: null` (`asNotificationChanges`).
+   */
+  page_notification: z.object({
+    id,
+    workspace_id: uuidSchema,
+    user_id: uuidSchema,
+    initiative_id: uuidSchema.nullable(),
+    document_id: uuidSchema.nullable(),
+    type: notificationTypeSchema,
+    actor_id: uuidSchema,
+    /** A comment of the document, or the initiative's update. */
+    comment_id: uuidSchema.nullable(),
+    data: z.record(z.string(), z.unknown()),
+    read_at: timestampSchema.nullable(),
+    snoozed_until: timestampSchema.nullable(),
+    created_at: timestampSchema,
+  }),
+  /**
+   * A manual subscribe or unsubscribe of one person to one initiative or document (#810), as `issue_subscription` is for
+   * an issue.
+   */
+  page_subscription: z.object({
+    id,
+    workspace_id: uuidSchema,
+    user_id: uuidSchema,
+    initiative_id: uuidSchema.nullable(),
+    document_id: uuidSchema.nullable(),
+    subscribed: z.boolean(),
+    created_at: timestampSchema,
+  }),
+  /**
+   * The person's reminder on an issue (#704): at `remind_at` the server makes a `reminder` notification and removes the
+   * row. At most one per person and issue. Delivered only while the person can see the issue.
+   */
+  issue_reminder: z.object({
+    id,
+    workspace_id: uuidSchema,
+    user_id: uuidSchema,
+    issue_id: uuidSchema,
+    remind_at: timestampSchema,
     created_at: timestampSchema,
   }),
   /**
@@ -229,6 +470,134 @@ export const syncRowSchemas = {
     user_id: uuidSchema,
     status: issueStatusSchema,
     collapsed: z.boolean(),
+  }),
+  // The favorites of a person (#699), in the user scope: only the kind and the id of what they chose. A client shows one
+  // while its target is in the local copy.
+  favorite: z.object({
+    id,
+    workspace_id: uuidSchema,
+    user_id: uuidSchema,
+    kind: favoriteKindSchema,
+    target_id: uuidSchema,
+    /** The place in the person's list, from 1 (`compareFavorites`). */
+    position: z.number().int(),
+  }),
+  // The GitHub integration (#693). Both are written by the server alone.
+  /**
+   * A pull request or commit linked to an issue, in the issue's project scope. `number` is a pull request's, `sha` a
+   * commit's; `branch` is the pull request's head branch or the branch the commit was pushed to.
+   */
+  issue_git_link: z.object({
+    id,
+    workspace_id: uuidSchema,
+    issue_id: uuidSchema,
+    kind: gitLinkKindSchema,
+    relation: gitLinkRelationSchema,
+    repository: z.string(),
+    number: z.int().positive().nullable(),
+    sha: z.string().nullable(),
+    title: z.string(),
+    url: z.string(),
+    state: gitLinkStateSchema,
+    author: z.string().nullable(),
+    branch: z.string().nullable(),
+    created_at: timestampSchema,
+    updated_at: timestampSchema,
+  }),
+  /** The workspace's branch name format. No row means `DEFAULT_GIT_BRANCH_FORMAT`. */
+  git_settings: z.object({
+    id,
+    workspace_id: uuidSchema,
+    branch_format: z.string(),
+  }),
+  // Issue templates (#703). Workspace scope without a team or project, team scope with a team only, project scope when
+  // the template names a project.
+  issue_template: z.object({
+    id,
+    workspace_id: uuidSchema,
+    team_id: uuidSchema.nullable(),
+    name: z.string(),
+    title: z.string(),
+    description: z.string(),
+    status: issueStatusSchema.nullable(),
+    /** The team's status inside `status` (#775). A row from a server before it has none. */
+    status_id: uuidSchema.nullable().default(null),
+    priority: issuePrioritySchema.nullable(),
+    assignee_id: uuidSchema.nullable(),
+    label_ids: z.array(uuidSchema),
+    project_id: uuidSchema.nullable(),
+    due_in_days: z.int().nullable(),
+    estimate: z.int().nullable(),
+    sub_issues: z.array(templateSubIssueRowSchema),
+    /** The schedule of a repeating template; all `null` for one that doesn't repeat. */
+    repeat_unit: repeatUnitSchema.nullable(),
+    repeat_every: z.int().nullable(),
+    repeat_from: dateSchema.nullable(),
+    /** The day of the next issue the job makes. */
+    repeat_next: dateSchema.nullable(),
+    /** The day of the last one, kept when the schedule is changed or removed. */
+    repeat_last: dateSchema.nullable(),
+    /** Whom the job makes the issues as: who last saved the schedule. */
+    repeat_by: uuidSchema.nullable(),
+    created_by: uuidSchema,
+    created_at: timestampSchema,
+    updated_at: timestampSchema,
+  }),
+  // Documents (#710). In the project scope when the document is a project's, the team scope when it is a team's, else
+  // the workspace scope. One in the trash is in none. Its comments follow it.
+  document: z.object({
+    id,
+    workspace_id: uuidSchema,
+    team_id: uuidSchema.nullable(),
+    project_id: uuidSchema.nullable(),
+    /** A document of the same place. */
+    parent_id: uuidSchema.nullable(),
+    title: z.string(),
+    /** Markdown. */
+    content: z.string(),
+    /** +1 on every change of `content` (`document.set_content`). */
+    content_version: z.int().nonnegative(),
+    creator_id: uuidSchema,
+    /** Who changed the title or the text last. */
+    updated_by: uuidSchema,
+    /** A name of `projectIconSchema`; a name this build doesn't know draws the default icon. */
+    icon: z.string().nullable(),
+    /** The colour of the icon. Null draws the default. */
+    color: labelColorSchema.nullable(),
+    /** One entry per person and emoji, in the order they were added. */
+    reactions: z.array(z.object({ emoji: z.string(), user_id: uuidSchema })),
+    created_at: timestampSchema,
+    updated_at: timestampSchema,
+  }),
+  document_comment: z.object({
+    id,
+    workspace_id: uuidSchema,
+    document_id: uuidSchema,
+    /** The first comment of the thread this one replies in, which may since be deleted. */
+    parent_id: uuidSchema.nullable(),
+    author_id: uuidSchema,
+    body: z.string(),
+    /** One entry per person and emoji, in the order they were added. */
+    reactions: z.array(z.object({ emoji: z.string(), user_id: uuidSchema })),
+    edited_at: timestampSchema.nullable(),
+    resolved_at: timestampSchema.nullable(),
+    resolved_by: uuidSchema.nullable(),
+    created_at: timestampSchema,
+  }),
+  /** A starting point for a new document (#810): of the workspace (`team_id` null) or of one team. */
+  document_template: z.object({
+    id,
+    workspace_id: uuidSchema,
+    team_id: uuidSchema.nullable(),
+    name: z.string(),
+    title: z.string(),
+    content: z.string(),
+    /** As a document's: a name of `projectIconSchema`. */
+    icon: z.string().nullable(),
+    color: labelColorSchema.nullable(),
+    created_by: uuidSchema,
+    created_at: timestampSchema,
+    updated_at: timestampSchema,
   }),
 } as const;
 

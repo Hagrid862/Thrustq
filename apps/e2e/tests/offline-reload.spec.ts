@@ -1,4 +1,4 @@
-import { expectSynced, goOffline, goOnline, syncState } from '../support/connection';
+import { expectQueued, expectSynced, goOffline, goOnline, syncState } from '../support/connection';
 import { expect, newAddress, test } from '../support/fixtures';
 import { firstRun, signOut } from '../support/flows';
 import { createIssue, issueRow, setStatus } from '../support/issue-ui';
@@ -29,6 +29,7 @@ test('a reload while offline opens the app and the list, and the changes made of
   await goOffline(member.context);
   await expect(syncState(ben)).toContainText('Offline, changes will sync');
   await setStatus(ben, 'ACM-1', 'Backlog', 'Todo');
+  await expectQueued(ben, 1);
 
   // He reloads: the app opens from the kept shell, and the list from the copy, change included.
   await ben.reload();
@@ -75,6 +76,9 @@ test('an address never opened goes to the kept start page while offline, so the 
 }) => {
   const { member } = await ownerAndMember(page, browser);
   const ben = member.page;
+  // The worker is in charge of Ben's first page before he leaves it. A load that starts while the worker is still
+  // activating can end up with no controller at all, and stays so until the next load.
+  await expectShellKept(ben);
   // Ben opens the start page with a full load, so the worker keeps it. The inbox was never loaded in this browser.
   await ben.goto('/acme-rockets/my-issues');
   await expect(ben.getByRole('heading', { level: 1, name: 'My issues' })).toBeVisible();
@@ -98,12 +102,40 @@ test('an address never opened goes to the kept start page while offline, so the 
   await member.context.close();
 });
 
+test('a long text is formatted by the parser worker the shell kept, offline too', async ({ page, context }) => {
+  await firstRun(page, newAddress('ada'), 'Acme Rockets');
+  await createIssue(page, 'Fix the login page');
+  await page.goto('/acme-rockets/issue/ACM-1');
+  // The button, not the words alone: until the session is confirmed they are a line that a click does nothing with.
+  await page.getByRole('button', { name: 'Add a description…' }).click();
+  // Too long for the page to parse for want of a worker (`lib/markdown/trees.ts`), so only the worker can format it.
+  await page.getByRole('textbox', { name: 'Description' }).fill(`**marker** ${'word '.repeat(5_000)}`);
+  // Leaving the field saves it.
+  await page.keyboard.press('Escape');
+  const marker = page.getByRole('main').locator('strong', { hasText: 'marker' });
+  await expect(marker).toBeVisible();
+  await expectSynced(page);
+  await expectShellKept(page);
+
+  // The worker controls this load, so the parser's script is answered from what it kept. The hashes go first: a text
+  // the page knows as quick it parses itself.
+  await goOffline(context);
+  await page.evaluate(() => localStorage.removeItem('thrustq-quick-markdown'));
+  await page.reload();
+  await expect(marker).toBeVisible({ timeout: 20_000 });
+  await goOnline(context);
+});
+
 test('the worker keeps pages and built files, never an answer of the API', async ({ page }) => {
   await firstRun(page, newAddress('ada'), 'Acme Rockets');
   await createIssue(page, 'Fix the login page');
   await expectShellKept(page);
   await page.reload();
   await expectShellKept(page);
+
+  // The worker is told which files the parser of long texts loads, as the bundler of this build names them.
+  const script = await (await page.request.get('/sw.js')).text();
+  expect(script).toMatch(/"workerFiles":\["static\/chunks\/turbopack-worker-/);
 
   const shell = await readShell(page);
   // One cache, named after the build.

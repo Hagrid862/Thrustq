@@ -2,10 +2,15 @@
   "name": "@thrustq/shared",
   "private": true,
   "type": "module",
+  "sideEffects": false,
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
+    },
+    "./sentry": {
+      "types": "./dist/sentry.d.ts",
+      "default": "./dist/sentry.js"
     },
     "./monitoring": {
       "types": "./dist/monitoring.d.ts",

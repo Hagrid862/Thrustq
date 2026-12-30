@@ -1,5 +1,7 @@
+// @vitest-environment jsdom
 import { describe, expect, it, vi } from 'vitest';
 import { createApiClient } from '../api/client';
+import { identityHints, signInMark, writeIdentityHint } from '../sync/identity-hint';
 import { confirmWithCode, confirmWithToken, parseCode, signInConfirmMessage, tokenFromHash } from './sign-in-confirm';
 
 const json = (body: unknown, status = 200, headers?: Record<string, string>) =>
@@ -90,6 +92,20 @@ describe('confirmWithToken', () => {
     const { api, send } = client(json({ status: 'signed_in', redirectPath: null }));
     expect(await confirmWithToken(token, api)).toEqual({ kind: 'signed-in', to: '/' });
     expect(JSON.parse(String(send.mock.calls[0]?.[1]?.body))).toEqual({ token });
+  });
+
+  it.each([
+    ['forgets who was remembered once signed in', { status: 'signed_in', redirectPath: null }, 0],
+    ['keeps who was remembered when nobody is signed in', { status: 'expired' }, 1],
+  ])('%s, so only a confirmed person’s copy opens', async (_, answer, left) => {
+    writeIdentityHint('acme', { userId: 'ana', workspaceId: 'w1' });
+    const { api } = client(json(answer));
+    const mark = signInMark();
+    await confirmWithToken(token, api);
+    expect(identityHints()).toHaveLength(left);
+    // A new mark tells every tab that what it asked before may name someone else.
+    expect(signInMark() !== mark).toBe(left === 0);
+    localStorage.clear();
   });
 
   it('reads a 400 as a broken link', async () => {

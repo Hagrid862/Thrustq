@@ -12,6 +12,8 @@ type Props = { className?: string } & (
   | { kind: 'link-expired'; onSendNewLink: () => void }
   | { kind: 'invite-only' }
   | { kind: 'app-error'; onReload: () => void }
+  | { kind: 'copy-unavailable'; onRetry: () => void }
+  | { kind: 'copy-deleted' | 'app-updated'; onReload: () => void }
 );
 
 const copy: Record<Props['kind'], { title?: string; body: string }> = {
@@ -19,11 +21,17 @@ const copy: Record<Props['kind'], { title?: string; body: string }> = {
   'link-expired': { body: 'This link has expired, send a new one.' },
   'invite-only': { body: 'Thrustq is invite-only for now. Ask someone to invite you.' },
   'app-error': { title: 'Something went wrong', body: 'Reload the page to try again.' },
+  'copy-unavailable': {
+    title: "Can't open your local copy",
+    body: "Thrustq couldn't read its data on this device. Free up storage or allow site data, then try again.",
+  },
+  'copy-deleted': { title: 'Local copy removed', body: "This device's copy of the workspace was deleted." },
+  'app-updated': { title: 'Thrustq was updated', body: 'Reload the page to continue.' },
 };
 
 /**
  * `error/page` (components.md, #39), centered in whatever holds it: the content card for `not-found`,
- * the whole window for `app-error` (see `AppError`).
+ * the whole window for `app-error` (see `AppError`) and the three states of the local copy (`LocalCopyGate`).
  *
  * `not-found` is also what someone without access sees, so private projects don't leak. Never add
  * "Access denied", an error code or the thing's name.
@@ -52,7 +60,10 @@ export function ErrorPage(props: Props) {
         </Link>
       )}
       {props.kind === 'link-expired' && <Button onClick={props.onSendNewLink}>Send a new link</Button>}
-      {props.kind === 'app-error' && <Button onClick={props.onReload}>Reload</Button>}
+      {(props.kind === 'app-error' || props.kind === 'copy-deleted' || props.kind === 'app-updated') && (
+        <Button onClick={props.onReload}>Reload</Button>
+      )}
+      {props.kind === 'copy-unavailable' && <Button onClick={props.onRetry}>Try again</Button>}
     </div>
   );
 }

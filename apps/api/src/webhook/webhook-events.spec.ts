@@ -20,6 +20,10 @@ describe('webhook events from Activity kinds', () => {
     ['parent_changed', 'issue.updated'],
     ['cycle_changed', 'issue.updated'],
     ['cycle_rollover', 'issue.updated'],
+    ['archived', 'issue.updated'],
+    ['unarchived', 'issue.updated'],
+    ['restored', 'issue.updated'],
+    ['deleted', 'issue.deleted'],
     ['relation_added', null],
     ['relation_removed', null],
   ] as const)('%s is %s', (kind, event) => {
@@ -35,6 +39,30 @@ describe('webhook events from Activity kinds', () => {
 
   it('reads the fields from the entry and keeps only plain values', () => {
     expect(changedFieldOf('status_changed', { from: 'todo', to: 'done' })).toEqual({
+      field: 'status',
+      from: 'todo',
+      to: 'done',
+    });
+    // A team's status has its id, and its name where the team's says more than the category's (#810).
+    expect(
+      changedFieldOf('status_changed', {
+        from: 'in_review',
+        to: 'in_review',
+        from_id: 's1',
+        to_id: 's2',
+        to_name: 'QA',
+      }),
+    ).toEqual({
+      field: 'status',
+      from: 'in_review',
+      to: 'in_review',
+      from_status_id: 's1',
+      from_status_name: 'In Review',
+      to_status_id: 's2',
+      to_status_name: 'QA',
+    });
+    // No id, no name: an entry from before the ids, or one whose team the issue left.
+    expect(changedFieldOf('status_changed', { from: 'todo', to: 'done', to_name: 'Shipped' })).toEqual({
       field: 'status',
       from: 'todo',
       to: 'done',

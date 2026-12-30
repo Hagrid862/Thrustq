@@ -6,6 +6,7 @@
  * visible with it. A relation (P15) is listed only when the issue at its other end is one the person sees the same way,
  * so a relation to a hidden issue is never in the prompt, and nothing counts it. The format is fixed in the MVP (a template is Later); a snapshot test pins it.
  */
+
 import {
   type IssueRelationSide,
   issueRelationSide,
@@ -14,7 +15,7 @@ import {
   type SyncRow,
 } from '@thrustq/shared';
 import { priorityNames } from '../../components/priority-icon';
-import { statusNames } from '../../components/status-icon';
+import { selectStatusName } from '../status/team-statuses';
 import {
   canSeeProject,
   type Query,
@@ -90,7 +91,7 @@ export function buildIssuePrompt(
     `- ID: ${key}`,
     `- Link: ${link}`,
     `- Project: ${project.name} (${project.prefix})`,
-    `- Status: ${statusNames[issue.status]}`,
+    `- Status: ${selectStatusName(query, issue)}`,
     `- Priority: ${priorityNames[issue.priority]}`,
     `- Assignee: ${assignee ? assignee.name?.trim() || assignee.email : 'Unassigned'}`,
     `- Labels: ${labels.length > 0 ? labels.join(', ') : 'None'}`,
@@ -106,7 +107,7 @@ export function buildIssuePrompt(
       '',
       '## Parent issue',
       '',
-      `${parent.key}: ${parent.issue.title.trim()} (${statusNames[parent.issue.status]})`,
+      `${parent.key}: ${parent.issue.title.trim()} (${selectStatusName(query, parent.issue)})`,
     );
   }
 
@@ -121,7 +122,7 @@ export function buildIssuePrompt(
         '',
         `### ${sub.key}: ${sub.issue.title.trim()}`,
         '',
-        `Status: ${statusNames[sub.issue.status]}`,
+        `Status: ${selectStatusName(query, sub.issue)}`,
         '',
         quote(sub.issue.description),
       );
@@ -146,7 +147,7 @@ export function buildIssuePrompt(
     lines.push('', '## Relations', '');
     for (const { side, other } of relations) {
       lines.push(
-        `- ${relationNames[side]}: ${other.key}: ${other.issue.title.trim()} (${statusNames[other.issue.status]})`,
+        `- ${relationNames[side]}: ${other.key}: ${other.issue.title.trim()} (${selectStatusName(query, other.issue)})`,
       );
     }
   }

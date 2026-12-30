@@ -24,7 +24,9 @@ import {
   createWorkspaceMember,
 } from '../test/factories.js';
 import { sentEmails } from '../test/mail.js';
+import { setCounts } from '../test/rate-limit.js';
 import { NotificationDigest } from './notification-digest.js';
+import { UNSUBSCRIBE_LIMIT } from './unsubscribe.service.js';
 import { deriveUnsubscribeKey, signUnsubscribeToken } from './unsubscribe-token.js';
 
 // The one-click unsubscribe (#445, P11, RFC 8058), through the real route: what a mail provider sends, what the page
@@ -304,12 +306,17 @@ describe.runIf(hasTestDatabase)('one-click unsubscribe', { timeout: 30_000 }, ()
 
   it('limits how often one address may try, generously enough for a mail provider', async () => {
     const forged = `v1.${randomUUID()}.all.all.${'A'.repeat(43)}`;
-    let limited = 0;
-    for (let i = 0; i < 305; i++) {
-      const response = await request(app.getHttpServer()).post(`${PATH}?token=${forged}`);
-      if (response.status === 429) limited += 1;
-    }
-    expect(limited).toBeGreaterThan(0);
-    expect(limited).toBeLessThan(305);
+    const attempt = () => request(app.getHttpServer()).post(`${PATH}?token=${forged}`);
+    expect(UNSUBSCRIBE_LIMIT.limit).toBeGreaterThanOrEqual(300);
+
+    expect((await attempt()).status).toBe(404);
+    // Not request by request: the windows are fixed, so the whole limit could straddle two and reach it in neither.
+    await setCounts(database.db, UNSUBSCRIBE_LIMIT, UNSUBSCRIBE_LIMIT.limit - 1);
+    expect((await attempt()).status).toBe(404);
+
+    await setCounts(database.db, UNSUBSCRIBE_LIMIT, UNSUBSCRIBE_LIMIT.limit);
+    const limited = await attempt();
+    expect(limited.status).toBe(429);
+    expect(Number(limited.headers['retry-after'])).toBeGreaterThan(0);
   });
 });

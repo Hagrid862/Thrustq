@@ -1,5 +1,5 @@
-import type { SyncEntity } from '@thrustq/shared';
-import { eq, inArray, type SQL, type SQLWrapper, sql } from 'drizzle-orm';
+import { type SyncEntity, syncEntities } from '@thrustq/shared';
+import { eq, type SQL, type SQLWrapper, sql } from 'drizzle-orm';
 import { alias, type PgTable } from 'drizzle-orm/pg-core';
 import { type Client, isAnyUuid } from '../database/database.js';
 import {
@@ -8,20 +8,40 @@ import {
   assignmentMarker,
   comment,
   cycle,
+  dashboard,
+  document,
+  documentComment,
+  documentTemplate,
+  favorite,
+  gitSettings,
   groupCollapse,
+  initiative,
+  initiativeProject,
+  initiativeUpdate,
   issue,
   issueAlias,
+  issueGitLink,
   issueLabel,
   issueRelation,
+  issueReminder,
   issueSubscription,
+  issueTemplate,
   label,
+  milestone,
   notification,
   notificationPreference,
+  pageNotification,
+  pageSubscription,
   project,
   projectMember,
+  projectUpdate,
+  projectUpdateComment,
+  projectUpdateReaction,
+  reaction,
   savedView,
   team,
   teamMember,
+  teamStatus,
   user,
   workspace,
   workspaceMember,
@@ -45,6 +65,8 @@ export interface ChangeScope {
 export interface ChangeTarget extends ChangeScope {
   readonly workspaceId: string;
   readonly entityId: string;
+  /** The row belongs to an issue in the trash: the change writer records a `delete`, whatever the caller asked for. */
+  readonly gone?: true;
 }
 
 /**
@@ -52,9 +74,11 @@ export interface ChangeTarget extends ChangeScope {
  * team's members and the owners. `project`: who can see the project, and with a reference, the named project too.
  * `user`: that person only, and for a row under an issue, only while they can see its project. `shared`: a saved view
  * (P5, #444), in the user scope while it is personal and in the team scope (with its project, when it is a view of
- * one) while it is shared with a team.
+ * one) while it is shared with a team. `template`: an issue template (#703), a document or a comment on one (#710),
+ * in the project scope when it names a project, else in the team scope when it is a team's, else in the workspace
+ * scope.
  */
-export type SyncScope = 'workspace' | 'team' | 'project' | 'user' | 'shared';
+export type SyncScope = 'workspace' | 'team' | 'project' | 'user' | 'shared' | 'template';
 
 type ColumnRule = 'always' | 'maybe' | 'never';
 
@@ -63,10 +87,13 @@ export const scopeColumnRules: { readonly [S in SyncScope]: { readonly [C in key
   workspace: { projectId: 'never', refProjectId: 'never', teamId: 'never', userId: 'never' },
   team: { projectId: 'never', refProjectId: 'never', teamId: 'always', userId: 'never' },
   project: { projectId: 'always', refProjectId: 'maybe', teamId: 'never', userId: 'never' },
-  user: { projectId: 'maybe', refProjectId: 'never', teamId: 'never', userId: 'always' },
+  // `teamId`: a row about a team's document (#810); at most one of it and `projectId`, which `scopeViolations` checks.
+  user: { projectId: 'maybe', refProjectId: 'never', teamId: 'maybe', userId: 'always' },
   // Either the person's own (`userId` alone), or a team's (`teamId`, and `projectId` for a view of a project), never both:
   // `scopeViolations` checks that pair, the table can only say each column may be set.
   shared: { projectId: 'maybe', refProjectId: 'never', teamId: 'maybe', userId: 'maybe' },
+  // At most one of `projectId` and `teamId`: `scopeViolations` checks that.
+  template: { projectId: 'maybe', refProjectId: 'never', teamId: 'maybe', userId: 'never' },
 };
 
 /**
@@ -85,23 +112,50 @@ export const syncScopeOf: { readonly [E in SyncEntity]: SyncScope } = {
   label: 'workspace',
   team: 'team',
   team_member: 'team',
+  team_status: 'team',
   cycle: 'team',
   project: 'project',
   project_member: 'project',
+  milestone: 'project',
+  project_update: 'project',
+  project_update_comment: 'project',
+  project_update_reaction: 'project',
+  initiative: 'workspace',
+  // The project's, not the initiative's: who can't see a project never learns that an initiative holds it (#709).
+  initiative_project: 'project',
+  initiative_update: 'workspace',
   issue: 'project',
   issue_alias: 'project',
   issue_label: 'project',
   issue_relation: 'project',
   comment: 'project',
+  reaction: 'project',
   activity_event: 'project',
   activity_event_ref: 'project',
   assignment_marker: 'user',
   saved_view: 'shared',
+  dashboard: 'shared',
   notification: 'user',
+  page_notification: 'user',
+  page_subscription: 'user',
   issue_subscription: 'user',
+  issue_reminder: 'user',
   notification_preference: 'user',
   group_collapse: 'user',
+  favorite: 'user',
+  issue_git_link: 'project',
+  git_settings: 'workspace',
+  issue_template: 'template',
+  document: 'template',
+  document_comment: 'template',
+  document_template: 'template',
 };
+
+/**
+ * The entities of the user scope. The pull reads all of them with one statement, so a new one costs it none: registering
+ * it above is enough.
+ */
+export const userScopeEntities: readonly SyncEntity[] = syncEntities.filter((entity) => syncScopeOf[entity] === 'user');
 
 /** The columns of `scope` that `entity`'s scope doesn't allow: set where it is `never`, or unset where `always`. */
 export function scopeViolations(entity: SyncEntity, scope: ChangeScope): (keyof ChangeScope)[] {
@@ -120,6 +174,7 @@ export function scopeViolations(entity: SyncEntity, scope: ChangeScope): (keyof 
   }
   return (Object.keys(rules) as (keyof ChangeScope)[]).filter((column) => {
     const set = scope[column] !== null;
+    if (column === 'teamId' && set && scope.projectId !== null && (kind === 'template' || kind === 'user')) return true;
     return (rules[column] === 'never' && set) || (rules[column] === 'always' && !set);
   });
 }
@@ -149,17 +204,26 @@ export interface ScopeRows {
   label: { id: string; workspaceId: string };
   team: { id: string; workspaceId: string };
   team_member: { id: string; teamId: string };
+  team_status: { id: string; teamId: string };
   cycle: { id: string; teamId: string };
   project: { id: string; workspaceId: string };
   project_member: { id: string; projectId: string };
+  milestone: { id: string; workspaceId: string; projectId: string };
+  project_update: { id: string; workspaceId: string; projectId: string };
+  project_update_comment: { id: string; workspaceId: string; projectId: string };
+  project_update_reaction: { id: string; workspaceId: string; projectId: string };
+  initiative: { id: string; workspaceId: string };
+  initiative_project: { id: string; workspaceId: string; projectId: string };
+  initiative_update: { id: string; workspaceId: string };
   /** `projectId` is the issue's project: the current one for an upsert, the old one for a move's delete. */
-  issue: { id: string; projectId: string };
+  issue: { id: string; projectId: string; deletedAt?: Date | null };
   /** `projectId` is the alias's project, not necessarily the issue's. */
   issue_alias: { id: string; issueId: string; projectId: string };
   issue_label: { id: string; issueId: string };
   /** Project, with a reference: the project of `issueId`, and the project of `relatedIssueId` when it is another one. */
   issue_relation: { id: string; issueId: string; relatedIssueId: string };
   comment: { id: string; issueId: string };
+  reaction: { id: string; issueId: string };
   activity_event: { id: string; issueId: string };
   /** `projectId` is the project the reference names. */
   activity_event_ref: { id: string; activityEventId: string; projectId: string };
@@ -175,11 +239,31 @@ export interface ScopeRows {
     sharedWithTeamId: string | null;
     projectId: string | null;
   };
+  dashboard: { id: string; workspaceId: string; userId: string; sharedWithTeamId: string | null };
   /** The issue's project comes from `issueId`; the row is the person's own. */
   notification: { id: string; issueId: string; userId: string };
+  /** A document's place comes from `documentId`; the row is the person's own. */
+  page_notification: { id: string; workspaceId: string; userId: string; documentId: string | null };
+  page_subscription: { id: string; workspaceId: string; userId: string; documentId: string | null };
   issue_subscription: { id: string; issueId: string; userId: string };
+  issue_reminder: { id: string; issueId: string; userId: string };
   notification_preference: { id: string; workspaceId: string; userId: string };
   group_collapse: { id: string; workspaceId: string; userId: string };
+  favorite: { id: string; workspaceId: string; userId: string };
+  issue_git_link: { id: string; issueId: string };
+  git_settings: { id: string; workspaceId: string };
+  issue_template: { id: string; workspaceId: string; teamId: string | null; projectId: string | null };
+  /** `teamId` and `projectId` are the place the change is for: the old one for a move's delete. */
+  document: {
+    id: string;
+    workspaceId: string;
+    teamId: string | null;
+    projectId: string | null;
+    deletedAt?: Date | null;
+  };
+  /** The scope is its document's **current** place. */
+  document_comment: { id: string; documentId: string; deletedAt?: Date | null };
+  document_template: { id: string; workspaceId: string; teamId: string | null };
 }
 
 // Every synced entity has a scope rule: this fails to compile when the shared list gains one.
@@ -195,8 +279,8 @@ interface EntityScope<E extends SyncEntity> {
 
 const NO_SCOPE: ChangeScope = { projectId: null, refProjectId: null, teamId: null, userId: null };
 
-function target(entityId: string, workspaceId: string, scope: Partial<ChangeScope> = {}): ChangeTarget {
-  return { ...NO_SCOPE, ...scope, entityId, workspaceId };
+function target(entityId: string, workspaceId: string, scope: Partial<ChangeScope> = {}, gone = false): ChangeTarget {
+  return { ...NO_SCOPE, ...scope, entityId, workspaceId, ...(gone && { gone }) };
 }
 
 function found<K, V>(map: ReadonlyMap<K, V>, key: K, what: string): V {
@@ -213,7 +297,7 @@ async function projectsById(client: Client, ids: readonly string[]) {
     ? await client
         .select({ id: project.id, workspaceId: project.workspaceId })
         .from(project)
-        .where(inArray(project.id, unique(ids)))
+        .where(isAnyUuid(project.id, ids))
     : [];
   return new Map(rows.map((row) => [row.id, row.workspaceId]));
 }
@@ -221,10 +305,7 @@ async function projectsById(client: Client, ids: readonly string[]) {
 /** Workspace of each team. */
 async function teamsById(client: Client, ids: readonly string[]) {
   const rows = ids.length
-    ? await client
-        .select({ id: team.id, workspaceId: team.workspaceId })
-        .from(team)
-        .where(inArray(team.id, unique(ids)))
+    ? await client.select({ id: team.id, workspaceId: team.workspaceId }).from(team).where(isAnyUuid(team.id, ids))
     : [];
   return new Map(rows.map((row) => [row.id, row.workspaceId]));
 }
@@ -233,15 +314,19 @@ interface IssuePlace {
   readonly workspaceId: string;
   /** The issue's current project: the scope of every row under it. */
   readonly projectId: string;
+  readonly deleted: boolean;
 }
+
+/** Whether the issue of a joined query is in the trash. */
+const inTrash = sql<boolean>`${issue.deletedAt} is not null`;
 
 async function issuesById(client: Client, ids: readonly string[]): Promise<Map<string, IssuePlace>> {
   const rows = ids.length
     ? await client
-        .select({ id: issue.id, projectId: issue.projectId, workspaceId: project.workspaceId })
+        .select({ id: issue.id, projectId: issue.projectId, workspaceId: project.workspaceId, deleted: inTrash })
         .from(issue)
         .innerJoin(project, eq(project.id, issue.projectId))
-        .where(inArray(issue.id, unique(ids)))
+        .where(isAnyUuid(issue.id, ids))
     : [];
   return new Map(rows.map(({ id, ...place }) => [id, place]));
 }
@@ -249,11 +334,16 @@ async function issuesById(client: Client, ids: readonly string[]): Promise<Map<s
 async function activityEventsById(client: Client, ids: readonly string[]): Promise<Map<string, IssuePlace>> {
   const rows = ids.length
     ? await client
-        .select({ id: activityEvent.id, projectId: issue.projectId, workspaceId: project.workspaceId })
+        .select({
+          id: activityEvent.id,
+          projectId: issue.projectId,
+          workspaceId: project.workspaceId,
+          deleted: inTrash,
+        })
         .from(activityEvent)
         .innerJoin(issue, eq(issue.id, activityEvent.issueId))
         .innerJoin(project, eq(project.id, issue.projectId))
-        .where(inArray(activityEvent.id, unique(ids)))
+        .where(isAnyUuid(activityEvent.id, ids))
     : [];
   return new Map(rows.map(({ id, ...place }) => [id, place]));
 }
@@ -264,7 +354,7 @@ async function workspacesOfUsers(client: Client, ids: readonly string[]): Promis
     ? await client
         .select({ userId: workspaceMember.userId, workspaceId: workspaceMember.workspaceId })
         .from(workspaceMember)
-        .where(inArray(workspaceMember.userId, unique(ids)))
+        .where(isAnyUuid(workspaceMember.userId, ids))
         .orderBy(workspaceMember.workspaceId)
     : [];
   const result = new Map<string, string[]>();
@@ -273,7 +363,7 @@ async function workspacesOfUsers(client: Client, ids: readonly string[]): Promis
 }
 
 /** A row under an issue: the issue's current project. */
-function underIssue<E extends 'issue_label' | 'comment' | 'activity_event'>(
+function underIssue<E extends 'issue_label' | 'comment' | 'reaction' | 'activity_event' | 'issue_git_link'>(
   load: EntityScope<E>['load'],
 ): EntityScope<E> {
   return {
@@ -284,8 +374,8 @@ function underIssue<E extends 'issue_label' | 'comment' | 'activity_event'>(
         rows.map((row) => row.issueId),
       );
       return rows.map((row) => {
-        const { workspaceId, projectId } = found(issues, row.issueId, 'issue');
-        return target(row.id, workspaceId, { projectId });
+        const { workspaceId, projectId, deleted } = found(issues, row.issueId, 'issue');
+        return target(row.id, workspaceId, { projectId }, deleted);
       });
     },
   };
@@ -301,8 +391,36 @@ async function underIssueOfUser(
     rows.map((row) => row.issueId),
   );
   return rows.map((row) => {
-    const { workspaceId, projectId } = found(issues, row.issueId, 'issue');
-    return target(row.id, workspaceId, { projectId, userId: row.userId });
+    const { workspaceId, projectId, deleted } = found(issues, row.issueId, 'issue');
+    return target(row.id, workspaceId, { projectId, userId: row.userId }, deleted);
+  });
+}
+
+/**
+ * A row of one person about an initiative or a document (#810): that person's user scope, and for a document its current
+ * place, so who loses the place loses the row. One about a document in the trash is gone until it comes back.
+ */
+async function underPageOfUser(
+  client: Client,
+  rows: readonly { id: string; workspaceId: string; userId: string; documentId: string | null }[],
+): Promise<ChangeTarget[]> {
+  const ids = unique(rows.flatMap((row) => row.documentId ?? []));
+  const documents = ids.length
+    ? await client
+        .select({
+          id: document.id,
+          teamId: document.teamId,
+          projectId: document.projectId,
+          deletedAt: document.deletedAt,
+        })
+        .from(document)
+        .where(isAnyUuid(document.id, ids))
+    : [];
+  const places = new Map(documents.map((row) => [row.id, row]));
+  return rows.map((row) => {
+    if (row.documentId === null) return target(row.id, row.workspaceId, { userId: row.userId });
+    const { teamId, projectId, deletedAt } = found(places, row.documentId, 'document');
+    return target(row.id, row.workspaceId, { teamId, projectId, userId: row.userId }, deletedAt !== null);
   });
 }
 
@@ -312,25 +430,21 @@ function savedViewTarget(row: ScopeRows['saved_view']): ChangeTarget {
   return target(row.id, row.workspaceId, { teamId: row.sharedWithTeamId, projectId: row.projectId });
 }
 
-const byIds = (ids: readonly string[]) => unique(ids);
+/** The change row of a dashboard: its creator's while personal, the team's while shared. */
+function dashboardTarget(row: ScopeRows['dashboard']): ChangeTarget {
+  if (row.sharedWithTeamId === null) return target(row.id, row.workspaceId, { userId: row.userId });
+  return target(row.id, row.workspaceId, { teamId: row.sharedWithTeamId });
+}
 
 /** The scope rule of each entity: the "Sync scopes" table of the data model, row by row. */
 const scopes: { [E in SyncEntity]: EntityScope<E> } = {
   // Workspace scope: no column set, every current member.
   workspace: {
-    load: (client, ids) =>
-      client
-        .select({ id: workspace.id })
-        .from(workspace)
-        .where(inArray(workspace.id, byIds(ids))),
+    load: (client, ids) => client.select({ id: workspace.id }).from(workspace).where(isAnyUuid(workspace.id, ids)),
     targets: async (_client, rows) => rows.map((row) => target(row.id, row.id)),
   },
   user: {
-    load: (client, ids) =>
-      client
-        .select({ id: user.id })
-        .from(user)
-        .where(inArray(user.id, byIds(ids))),
+    load: (client, ids) => client.select({ id: user.id }).from(user).where(isAnyUuid(user.id, ids)),
     async targets(client, rows) {
       const workspaces = await workspacesOfUsers(
         client,
@@ -344,25 +458,19 @@ const scopes: { [E in SyncEntity]: EntityScope<E> } = {
       client
         .select({ id: workspaceMember.id, workspaceId: workspaceMember.workspaceId })
         .from(workspaceMember)
-        .where(inArray(workspaceMember.id, byIds(ids))),
+        .where(isAnyUuid(workspaceMember.id, ids)),
     targets: async (_client, rows) => rows.map((row) => target(row.id, row.workspaceId)),
   },
   label: {
     load: (client, ids) =>
-      client
-        .select({ id: label.id, workspaceId: label.workspaceId })
-        .from(label)
-        .where(inArray(label.id, byIds(ids))),
+      client.select({ id: label.id, workspaceId: label.workspaceId }).from(label).where(isAnyUuid(label.id, ids)),
     targets: async (_client, rows) => rows.map((row) => target(row.id, row.workspaceId)),
   },
 
   // Team scope: `team_id`.
   team: {
     load: (client, ids) =>
-      client
-        .select({ id: team.id, workspaceId: team.workspaceId })
-        .from(team)
-        .where(inArray(team.id, byIds(ids))),
+      client.select({ id: team.id, workspaceId: team.workspaceId }).from(team).where(isAnyUuid(team.id, ids)),
     targets: async (_client, rows) => rows.map((row) => target(row.id, row.workspaceId, { teamId: row.id })),
   },
   team_member: {
@@ -370,7 +478,22 @@ const scopes: { [E in SyncEntity]: EntityScope<E> } = {
       client
         .select({ id: teamMember.id, teamId: teamMember.teamId })
         .from(teamMember)
-        .where(inArray(teamMember.id, byIds(ids))),
+        .where(isAnyUuid(teamMember.id, ids)),
+    async targets(client, rows) {
+      const teams = await teamsById(
+        client,
+        rows.map((row) => row.teamId),
+      );
+      return rows.map((row) => target(row.id, found(teams, row.teamId, 'team'), { teamId: row.teamId }));
+    },
+  },
+
+  team_status: {
+    load: (client, ids) =>
+      client
+        .select({ id: teamStatus.id, teamId: teamStatus.teamId })
+        .from(teamStatus)
+        .where(isAnyUuid(teamStatus.id, ids)),
     async targets(client, rows) {
       const teams = await teamsById(
         client,
@@ -382,10 +505,7 @@ const scopes: { [E in SyncEntity]: EntityScope<E> } = {
 
   cycle: {
     load: (client, ids) =>
-      client
-        .select({ id: cycle.id, teamId: cycle.teamId })
-        .from(cycle)
-        .where(inArray(cycle.id, byIds(ids))),
+      client.select({ id: cycle.id, teamId: cycle.teamId }).from(cycle).where(isAnyUuid(cycle.id, ids)),
     async targets(client, rows) {
       const teams = await teamsById(
         client,
@@ -401,7 +521,7 @@ const scopes: { [E in SyncEntity]: EntityScope<E> } = {
       client
         .select({ id: project.id, workspaceId: project.workspaceId })
         .from(project)
-        .where(inArray(project.id, byIds(ids))),
+        .where(isAnyUuid(project.id, ids)),
     targets: async (_client, rows) => rows.map((row) => target(row.id, row.workspaceId, { projectId: row.id })),
   },
   project_member: {
@@ -409,7 +529,7 @@ const scopes: { [E in SyncEntity]: EntityScope<E> } = {
       client
         .select({ id: projectMember.id, projectId: projectMember.projectId })
         .from(projectMember)
-        .where(inArray(projectMember.id, byIds(ids))),
+        .where(isAnyUuid(projectMember.id, ids)),
     async targets(client, rows) {
       const projects = await projectsById(
         client,
@@ -418,18 +538,97 @@ const scopes: { [E in SyncEntity]: EntityScope<E> } = {
       return rows.map((row) => target(row.id, found(projects, row.projectId, 'project'), { projectId: row.projectId }));
     },
   },
+  milestone: {
+    load: (client, ids) =>
+      client
+        .select({ id: milestone.id, workspaceId: milestone.workspaceId, projectId: milestone.projectId })
+        .from(milestone)
+        .where(isAnyUuid(milestone.id, ids)),
+    targets: async (_client, rows) => rows.map((row) => target(row.id, row.workspaceId, { projectId: row.projectId })),
+  },
+  project_update: {
+    load: (client, ids) =>
+      client
+        .select({
+          id: projectUpdate.id,
+          workspaceId: projectUpdate.workspaceId,
+          projectId: projectUpdate.projectId,
+        })
+        .from(projectUpdate)
+        .where(isAnyUuid(projectUpdate.id, ids)),
+    targets: async (_client, rows) => rows.map((row) => target(row.id, row.workspaceId, { projectId: row.projectId })),
+  },
+  initiative_project: {
+    load: (client, ids) =>
+      client
+        .select({
+          id: initiativeProject.id,
+          workspaceId: initiativeProject.workspaceId,
+          projectId: initiativeProject.projectId,
+        })
+        .from(initiativeProject)
+        .where(isAnyUuid(initiativeProject.id, ids)),
+    targets: async (_client, rows) => rows.map((row) => target(row.id, row.workspaceId, { projectId: row.projectId })),
+  },
+  initiative: {
+    load: (client, ids) =>
+      client
+        .select({ id: initiative.id, workspaceId: initiative.workspaceId })
+        .from(initiative)
+        .where(isAnyUuid(initiative.id, ids)),
+    targets: async (_client, rows) => rows.map((row) => target(row.id, row.workspaceId)),
+  },
+  initiative_update: {
+    load: (client, ids) =>
+      client
+        .select({ id: initiativeUpdate.id, workspaceId: initiativeUpdate.workspaceId })
+        .from(initiativeUpdate)
+        .where(isAnyUuid(initiativeUpdate.id, ids)),
+    targets: async (_client, rows) => rows.map((row) => target(row.id, row.workspaceId)),
+  },
+  project_update_comment: {
+    load: (client, ids) =>
+      client
+        .select({
+          id: projectUpdateComment.id,
+          workspaceId: projectUpdateComment.workspaceId,
+          projectId: projectUpdateComment.projectId,
+        })
+        .from(projectUpdateComment)
+        .where(isAnyUuid(projectUpdateComment.id, ids)),
+    targets: async (_client, rows) => rows.map((row) => target(row.id, row.workspaceId, { projectId: row.projectId })),
+  },
+  project_update_reaction: {
+    load: (client, ids) =>
+      client
+        .select({
+          id: projectUpdateReaction.id,
+          workspaceId: projectUpdateReaction.workspaceId,
+          projectId: projectUpdateReaction.projectId,
+        })
+        .from(projectUpdateReaction)
+        .where(isAnyUuid(projectUpdateReaction.id, ids)),
+    targets: async (_client, rows) => rows.map((row) => target(row.id, row.workspaceId, { projectId: row.projectId })),
+  },
   issue: {
     load: (client, ids) =>
       client
-        .select({ id: issue.id, projectId: issue.projectId })
+        .select({ id: issue.id, projectId: issue.projectId, deletedAt: issue.deletedAt })
         .from(issue)
-        .where(inArray(issue.id, byIds(ids))),
+        .where(isAnyUuid(issue.id, ids)),
     async targets(client, rows) {
       const projects = await projectsById(
         client,
         rows.map((row) => row.projectId),
       );
-      return rows.map((row) => target(row.id, found(projects, row.projectId, 'project'), { projectId: row.projectId }));
+      return rows.map((row) =>
+        target(
+          row.id,
+          found(projects, row.projectId, 'project'),
+          { projectId: row.projectId },
+          row.deletedAt !== null && row.deletedAt !== undefined,
+        ),
+      );
     },
   },
   // Project, with a reference when the alias is from another project (an old ID from before a move).
@@ -438,18 +637,16 @@ const scopes: { [E in SyncEntity]: EntityScope<E> } = {
       client
         .select({ id: issueAlias.id, issueId: issueAlias.issueId, projectId: issueAlias.projectId })
         .from(issueAlias)
-        .where(inArray(issueAlias.id, byIds(ids))),
+        .where(isAnyUuid(issueAlias.id, ids)),
     async targets(client, rows) {
       const issues = await issuesById(
         client,
         rows.map((row) => row.issueId),
       );
       return rows.map((row) => {
-        const { workspaceId, projectId } = found(issues, row.issueId, 'issue');
-        return target(row.id, workspaceId, {
-          projectId,
-          refProjectId: row.projectId === projectId ? null : row.projectId,
-        });
+        const { workspaceId, projectId, deleted } = found(issues, row.issueId, 'issue');
+        const refProjectId = row.projectId === projectId ? null : row.projectId;
+        return target(row.id, workspaceId, { projectId, refProjectId }, deleted);
       });
     },
   },
@@ -460,19 +657,17 @@ const scopes: { [E in SyncEntity]: EntityScope<E> } = {
       client
         .select({ id: issueRelation.id, issueId: issueRelation.issueId, relatedIssueId: issueRelation.relatedIssueId })
         .from(issueRelation)
-        .where(inArray(issueRelation.id, byIds(ids))),
+        .where(isAnyUuid(issueRelation.id, ids)),
     async targets(client, rows) {
       const issues = await issuesById(
         client,
         rows.flatMap((row) => [row.issueId, row.relatedIssueId]),
       );
       return rows.map((row) => {
-        const { workspaceId, projectId } = found(issues, row.issueId, 'issue');
+        const { workspaceId, projectId, deleted } = found(issues, row.issueId, 'issue');
         const related = found(issues, row.relatedIssueId, 'issue');
-        return target(row.id, workspaceId, {
-          projectId,
-          refProjectId: related.projectId === projectId ? null : related.projectId,
-        });
+        const refProjectId = related.projectId === projectId ? null : related.projectId;
+        return target(row.id, workspaceId, { projectId, refProjectId }, deleted || related.deleted);
       });
     },
   },
@@ -480,19 +675,33 @@ const scopes: { [E in SyncEntity]: EntityScope<E> } = {
     client
       .select({ id: issueLabel.id, issueId: issueLabel.issueId })
       .from(issueLabel)
-      .where(inArray(issueLabel.id, byIds(ids))),
+      .where(isAnyUuid(issueLabel.id, ids)),
   ),
   comment: underIssue((client, ids) =>
+    client.select({ id: comment.id, issueId: comment.issueId }).from(comment).where(isAnyUuid(comment.id, ids)),
+  ),
+  issue_git_link: underIssue((client, ids) =>
     client
-      .select({ id: comment.id, issueId: comment.issueId })
-      .from(comment)
-      .where(inArray(comment.id, byIds(ids))),
+      .select({ id: issueGitLink.id, issueId: issueGitLink.issueId })
+      .from(issueGitLink)
+      .where(isAnyUuid(issueGitLink.id, ids)),
+  ),
+  git_settings: {
+    load: (client, ids) =>
+      client
+        .select({ id: gitSettings.id, workspaceId: gitSettings.workspaceId })
+        .from(gitSettings)
+        .where(isAnyUuid(gitSettings.id, ids)),
+    targets: async (_client, rows) => rows.map((row) => target(row.id, row.workspaceId)),
+  },
+  reaction: underIssue((client, ids) =>
+    client.select({ id: reaction.id, issueId: reaction.issueId }).from(reaction).where(isAnyUuid(reaction.id, ids)),
   ),
   activity_event: underIssue((client, ids) =>
     client
       .select({ id: activityEvent.id, issueId: activityEvent.issueId })
       .from(activityEvent)
-      .where(inArray(activityEvent.id, byIds(ids))),
+      .where(isAnyUuid(activityEvent.id, ids)),
   ),
   // Project, with a reference: always both, the issue's project and the project the reference names.
   activity_event_ref: {
@@ -504,15 +713,15 @@ const scopes: { [E in SyncEntity]: EntityScope<E> } = {
           projectId: activityEventRef.projectId,
         })
         .from(activityEventRef)
-        .where(inArray(activityEventRef.id, byIds(ids))),
+        .where(isAnyUuid(activityEventRef.id, ids)),
     async targets(client, rows) {
       const events = await activityEventsById(
         client,
         rows.map((row) => row.activityEventId),
       );
       return rows.map((row) => {
-        const { workspaceId, projectId } = found(events, row.activityEventId, 'activity event');
-        return target(row.id, workspaceId, { projectId, refProjectId: row.projectId });
+        const { workspaceId, projectId, deleted } = found(events, row.activityEventId, 'activity event');
+        return target(row.id, workspaceId, { projectId, refProjectId: row.projectId }, deleted);
       });
     },
   },
@@ -523,15 +732,15 @@ const scopes: { [E in SyncEntity]: EntityScope<E> } = {
       client
         .select({ id: assignmentMarker.id, issueId: assignmentMarker.issueId, userId: assignmentMarker.userId })
         .from(assignmentMarker)
-        .where(inArray(assignmentMarker.id, byIds(ids))),
+        .where(isAnyUuid(assignmentMarker.id, ids)),
     async targets(client, rows) {
       const issues = await issuesById(
         client,
         rows.map((row) => row.issueId),
       );
       return rows.map((row) => {
-        const { workspaceId, projectId } = found(issues, row.issueId, 'issue');
-        return target(row.id, workspaceId, { projectId, userId: row.userId });
+        const { workspaceId, projectId, deleted } = found(issues, row.issueId, 'issue');
+        return target(row.id, workspaceId, { projectId, userId: row.userId }, deleted);
       });
     },
   },
@@ -551,8 +760,21 @@ const scopes: { [E in SyncEntity]: EntityScope<E> } = {
           projectId: savedView.projectId,
         })
         .from(savedView)
-        .where(inArray(savedView.id, byIds(ids))),
+        .where(isAnyUuid(savedView.id, ids)),
     targets: async (_client, rows) => rows.map((row) => savedViewTarget(row)),
+  },
+  dashboard: {
+    load: (client, ids) =>
+      client
+        .select({
+          id: dashboard.id,
+          workspaceId: dashboard.workspaceId,
+          userId: dashboard.userId,
+          sharedWithTeamId: dashboard.sharedWithTeamId,
+        })
+        .from(dashboard)
+        .where(isAnyUuid(dashboard.id, ids)),
+    targets: async (_client, rows) => rows.map((row) => dashboardTarget(row)),
   },
   // User scope, like a marker: `user_id`, and the issue's project, so a person who can't see the issue (any more) is not
   // sent the row and a pull purges it (P8).
@@ -561,7 +783,41 @@ const scopes: { [E in SyncEntity]: EntityScope<E> } = {
       client
         .select({ id: notification.id, issueId: notification.issueId, userId: notification.userId })
         .from(notification)
-        .where(inArray(notification.id, byIds(ids))),
+        .where(isAnyUuid(notification.id, ids)),
+    targets: (client, rows) => underIssueOfUser(client, rows),
+  },
+  page_notification: {
+    load: (client, ids) =>
+      client
+        .select({
+          id: pageNotification.id,
+          workspaceId: pageNotification.workspaceId,
+          userId: pageNotification.userId,
+          documentId: pageNotification.documentId,
+        })
+        .from(pageNotification)
+        .where(isAnyUuid(pageNotification.id, ids)),
+    targets: (client, rows) => underPageOfUser(client, rows),
+  },
+  page_subscription: {
+    load: (client, ids) =>
+      client
+        .select({
+          id: pageSubscription.id,
+          workspaceId: pageSubscription.workspaceId,
+          userId: pageSubscription.userId,
+          documentId: pageSubscription.documentId,
+        })
+        .from(pageSubscription)
+        .where(isAnyUuid(pageSubscription.id, ids)),
+    targets: (client, rows) => underPageOfUser(client, rows),
+  },
+  issue_reminder: {
+    load: (client, ids) =>
+      client
+        .select({ id: issueReminder.id, issueId: issueReminder.issueId, userId: issueReminder.userId })
+        .from(issueReminder)
+        .where(isAnyUuid(issueReminder.id, ids)),
     targets: (client, rows) => underIssueOfUser(client, rows),
   },
   issue_subscription: {
@@ -569,7 +825,7 @@ const scopes: { [E in SyncEntity]: EntityScope<E> } = {
       client
         .select({ id: issueSubscription.id, issueId: issueSubscription.issueId, userId: issueSubscription.userId })
         .from(issueSubscription)
-        .where(inArray(issueSubscription.id, byIds(ids))),
+        .where(isAnyUuid(issueSubscription.id, ids)),
     targets: (client, rows) => underIssueOfUser(client, rows),
   },
   // User scope only, like a saved view: a setting names no issue.
@@ -582,7 +838,7 @@ const scopes: { [E in SyncEntity]: EntityScope<E> } = {
           userId: notificationPreference.userId,
         })
         .from(notificationPreference)
-        .where(inArray(notificationPreference.id, byIds(ids))),
+        .where(isAnyUuid(notificationPreference.id, ids)),
     targets: async (_client, rows) => rows.map((row) => target(row.id, row.workspaceId, { userId: row.userId })),
   },
   // User scope only, the same: the setting of a person names no project and no team.
@@ -591,8 +847,101 @@ const scopes: { [E in SyncEntity]: EntityScope<E> } = {
       client
         .select({ id: groupCollapse.id, workspaceId: groupCollapse.workspaceId, userId: groupCollapse.userId })
         .from(groupCollapse)
-        .where(inArray(groupCollapse.id, byIds(ids))),
+        .where(isAnyUuid(groupCollapse.id, ids)),
     targets: async (_client, rows) => rows.map((row) => target(row.id, row.workspaceId, { userId: row.userId })),
+  },
+  // The same: a favorite names its target by id only, so it needs no project (sync-protocol.md, decision 67).
+  favorite: {
+    load: (client, ids) =>
+      client
+        .select({ id: favorite.id, workspaceId: favorite.workspaceId, userId: favorite.userId })
+        .from(favorite)
+        .where(isAnyUuid(favorite.id, ids)),
+    targets: async (_client, rows) => rows.map((row) => target(row.id, row.workspaceId, { userId: row.userId })),
+  },
+  // An issue template: who sees its project, else who sees its team, else the workspace.
+  issue_template: {
+    load: (client, ids) =>
+      client
+        .select({
+          id: issueTemplate.id,
+          workspaceId: issueTemplate.workspaceId,
+          teamId: issueTemplate.teamId,
+          projectId: issueTemplate.projectId,
+        })
+        .from(issueTemplate)
+        .where(isAnyUuid(issueTemplate.id, ids)),
+    targets: async (_client, rows) =>
+      rows.map((row) =>
+        target(row.id, row.workspaceId, row.projectId !== null ? { projectId: row.projectId } : { teamId: row.teamId }),
+      ),
+  },
+  // A document template: who sees its team, else the workspace.
+  document_template: {
+    load: (client, ids) =>
+      client
+        .select({
+          id: documentTemplate.id,
+          workspaceId: documentTemplate.workspaceId,
+          teamId: documentTemplate.teamId,
+        })
+        .from(documentTemplate)
+        .where(isAnyUuid(documentTemplate.id, ids)),
+    targets: async (_client, rows) => rows.map((row) => target(row.id, row.workspaceId, { teamId: row.teamId })),
+  },
+  // A document: who sees its project, else who sees its team, else the workspace. In the trash, in no copy.
+  document: {
+    load: (client, ids) =>
+      client
+        .select({
+          id: document.id,
+          workspaceId: document.workspaceId,
+          teamId: document.teamId,
+          projectId: document.projectId,
+          deletedAt: document.deletedAt,
+        })
+        .from(document)
+        .where(isAnyUuid(document.id, ids)),
+    targets: async (_client, rows) =>
+      rows.map((row) =>
+        target(
+          row.id,
+          row.workspaceId,
+          { teamId: row.teamId, projectId: row.projectId },
+          (row.deletedAt ?? null) !== null,
+        ),
+      ),
+  },
+  document_comment: {
+    load: (client, ids) =>
+      client
+        .select({
+          id: documentComment.id,
+          documentId: documentComment.documentId,
+          deletedAt: documentComment.deletedAt,
+        })
+        .from(documentComment)
+        .where(isAnyUuid(documentComment.id, ids)),
+    async targets(client, rows) {
+      const documents = rows.length
+        ? await client
+            .select({
+              id: document.id,
+              workspaceId: document.workspaceId,
+              teamId: document.teamId,
+              projectId: document.projectId,
+              deletedAt: document.deletedAt,
+            })
+            .from(document)
+            .where(isAnyUuid(document.id, unique(rows.map((row) => row.documentId))))
+        : [];
+      const places = new Map(documents.map((row) => [row.id, row]));
+      return rows.map((row) => {
+        const place = found(places, row.documentId, 'document');
+        const gone = place.deletedAt !== null || (row.deletedAt ?? null) !== null;
+        return target(row.id, place.workspaceId, { teamId: place.teamId, projectId: place.projectId }, gone);
+      });
+    },
   },
 };
 
@@ -635,14 +984,25 @@ export function changeTargetsOfRows<E extends SyncEntity>(
 // compares a change with the scope of the current row. One function for both (sync-protocol.md, step 8). The change
 // writer's rules above are the source; `change-scope.spec.ts` checks that both give every row the same scope.
 
-/** The columns of a scope query: the row's id, the workspace of its change, and its scope columns. */
+/**
+ * The columns of a scope query: the row's id, the workspace of its change, its scope columns, and `gone` for a row of
+ * an issue in the trash, which no pull gets.
+ */
 const scopeColumns = (
   id: SQLWrapper,
   workspaceId: SQLWrapper,
-  scope: { projectId?: SQLWrapper; refProjectId?: SQLWrapper; teamId?: SQLWrapper; userId?: SQLWrapper } = {},
-) => sql`select ${id} as id, ${workspaceId} as workspace_id,
+  scope: {
+    projectId?: SQLWrapper;
+    refProjectId?: SQLWrapper;
+    teamId?: SQLWrapper;
+    userId?: SQLWrapper;
+    gone?: SQLWrapper;
+  } = {},
+  also?: SQL,
+) => sql`select ${also ? sql`${also}, ` : sql``}${id} as id, ${workspaceId} as workspace_id,
   ${scope.projectId ?? sql`null::uuid`} as project_id, ${scope.refProjectId ?? sql`null::uuid`} as ref_project_id,
-  ${scope.teamId ?? sql`null::uuid`} as team_id, ${scope.userId ?? sql`null::uuid`} as user_id`;
+  ${scope.teamId ?? sql`null::uuid`} as team_id, ${scope.userId ?? sql`null::uuid`} as user_id,
+  ${scope.gone ?? sql`false`} as gone`;
 
 /** A table under an issue, with the issue's current project: `from <table> join issue join project`. */
 const fromUnderIssue = (table: PgTable, issueId: SQLWrapper) =>
@@ -652,7 +1012,7 @@ const fromUnderIssue = (table: PgTable, issueId: SQLWrapper) =>
 const RELATED = 'related_issue';
 const relatedIssue = alias(issue, RELATED);
 
-const scopeQueries: { [E in SyncEntity]: () => SQL } = {
+const scopeQueries: { [E in SyncEntity]: (also?: SQL) => SQL } = {
   workspace: () => sql`${scopeColumns(workspace.id, workspace.id)} from ${workspace}`,
   // One entry per workspace the person is or was a member of.
   user: () =>
@@ -662,38 +1022,80 @@ const scopeQueries: { [E in SyncEntity]: () => SQL } = {
   team: () => sql`${scopeColumns(team.id, team.workspaceId, { teamId: team.id })} from ${team}`,
   team_member: () =>
     sql`${scopeColumns(teamMember.id, team.workspaceId, { teamId: teamMember.teamId })} from ${teamMember} join ${team} on ${team.id} = ${teamMember.teamId}`,
+  team_status: () =>
+    sql`${scopeColumns(teamStatus.id, teamStatus.workspaceId, { teamId: teamStatus.teamId })} from ${teamStatus}`,
   cycle: () => sql`${scopeColumns(cycle.id, cycle.workspaceId, { teamId: cycle.teamId })} from ${cycle}`,
   project: () => sql`${scopeColumns(project.id, project.workspaceId, { projectId: project.id })} from ${project}`,
   project_member: () =>
     sql`${scopeColumns(projectMember.id, project.workspaceId, { projectId: projectMember.projectId })} from ${projectMember} join ${project} on ${project.id} = ${projectMember.projectId}`,
-  issue: () =>
-    sql`${scopeColumns(issue.id, project.workspaceId, { projectId: issue.projectId })} from ${issue} join ${project} on ${project.id} = ${issue.projectId}`,
-  issue_alias: () =>
-    sql`${scopeColumns(issueAlias.id, project.workspaceId, {
-      projectId: issue.projectId,
-      refProjectId: sql`nullif(${issueAlias.projectId}, ${issue.projectId})`,
-    })} ${fromUnderIssue(issueAlias, issueAlias.issueId)}`,
-  issue_label: () =>
-    sql`${scopeColumns(issueLabel.id, project.workspaceId, { projectId: issue.projectId })} ${fromUnderIssue(issueLabel, issueLabel.issueId)}`,
-  issue_relation: () =>
-    sql`${scopeColumns(issueRelation.id, project.workspaceId, {
-      projectId: issue.projectId,
-      refProjectId: sql`nullif(${relatedIssue.projectId}, ${issue.projectId})`,
-    })} ${fromUnderIssue(issueRelation, issueRelation.issueId)} join ${issue} as ${sql.identifier(RELATED)} on ${relatedIssue.id} = ${issueRelation.relatedIssueId}`,
-  comment: () =>
-    sql`${scopeColumns(comment.id, project.workspaceId, { projectId: issue.projectId })} ${fromUnderIssue(comment, comment.issueId)}`,
-  activity_event: () =>
-    sql`${scopeColumns(activityEvent.id, project.workspaceId, { projectId: issue.projectId })} ${fromUnderIssue(activityEvent, activityEvent.issueId)}`,
-  activity_event_ref: () =>
-    sql`${scopeColumns(activityEventRef.id, project.workspaceId, {
-      projectId: issue.projectId,
-      refProjectId: activityEventRef.projectId,
-    })} from ${activityEventRef} join ${activityEvent} on ${activityEvent.id} = ${activityEventRef.activityEventId} join ${issue} on ${issue.id} = ${activityEvent.issueId} join ${project} on ${project.id} = ${issue.projectId}`,
+  milestone: () =>
+    sql`${scopeColumns(milestone.id, milestone.workspaceId, { projectId: milestone.projectId })} from ${milestone}`,
+  project_update: () =>
+    sql`${scopeColumns(projectUpdate.id, projectUpdate.workspaceId, { projectId: projectUpdate.projectId })} from ${projectUpdate}`,
+  initiative: () => sql`${scopeColumns(initiative.id, initiative.workspaceId)} from ${initiative}`,
+  initiative_project: () =>
+    sql`${scopeColumns(initiativeProject.id, initiativeProject.workspaceId, { projectId: initiativeProject.projectId })} from ${initiativeProject}`,
+  initiative_update: () =>
+    sql`${scopeColumns(initiativeUpdate.id, initiativeUpdate.workspaceId)} from ${initiativeUpdate}`,
+  project_update_comment: () =>
+    sql`${scopeColumns(projectUpdateComment.id, projectUpdateComment.workspaceId, { projectId: projectUpdateComment.projectId })} from ${projectUpdateComment}`,
+  project_update_reaction: () =>
+    sql`${scopeColumns(projectUpdateReaction.id, projectUpdateReaction.workspaceId, { projectId: projectUpdateReaction.projectId })} from ${projectUpdateReaction}`,
+  issue: (also) =>
+    sql`${scopeColumns(issue.id, project.workspaceId, { projectId: issue.projectId, gone: inTrash }, also)} from ${issue} join ${project} on ${project.id} = ${issue.projectId}`,
+  issue_alias: (also) =>
+    sql`${scopeColumns(
+      issueAlias.id,
+      project.workspaceId,
+      {
+        projectId: issue.projectId,
+        refProjectId: sql`nullif(${issueAlias.projectId}, ${issue.projectId})`,
+        gone: inTrash,
+      },
+      also,
+    )} ${fromUnderIssue(issueAlias, issueAlias.issueId)}`,
+  issue_label: (also) =>
+    sql`${scopeColumns(issueLabel.id, project.workspaceId, { projectId: issue.projectId, gone: inTrash }, also)} ${fromUnderIssue(issueLabel, issueLabel.issueId)}`,
+  issue_relation: (also) =>
+    sql`${scopeColumns(
+      issueRelation.id,
+      project.workspaceId,
+      {
+        projectId: issue.projectId,
+        refProjectId: sql`nullif(${relatedIssue.projectId}, ${issue.projectId})`,
+        gone: sql`(${issue.deletedAt} is not null or ${relatedIssue.deletedAt} is not null)`,
+      },
+      also,
+    )} ${fromUnderIssue(issueRelation, issueRelation.issueId)} join ${issue} as ${sql.identifier(RELATED)} on ${relatedIssue.id} = ${issueRelation.relatedIssueId}`,
+  comment: (also) =>
+    sql`${scopeColumns(comment.id, project.workspaceId, { projectId: issue.projectId, gone: inTrash }, also)} ${fromUnderIssue(comment, comment.issueId)}`,
+  reaction: (also) =>
+    sql`${scopeColumns(reaction.id, project.workspaceId, { projectId: issue.projectId, gone: inTrash }, also)} ${fromUnderIssue(reaction, reaction.issueId)}`,
+  activity_event: (also) =>
+    sql`${scopeColumns(activityEvent.id, project.workspaceId, { projectId: issue.projectId, gone: inTrash }, also)} ${fromUnderIssue(activityEvent, activityEvent.issueId)}`,
+  activity_event_ref: (also) =>
+    sql`${scopeColumns(
+      activityEventRef.id,
+      project.workspaceId,
+      {
+        projectId: issue.projectId,
+        refProjectId: activityEventRef.projectId,
+        gone: inTrash,
+      },
+      also,
+    )} from ${activityEventRef} join ${activityEvent} on ${activityEvent.id} = ${activityEventRef.activityEventId} join ${issue} on ${issue.id} = ${activityEvent.issueId} join ${project} on ${project.id} = ${issue.projectId}`,
   assignment_marker: () =>
     sql`${scopeColumns(assignmentMarker.id, project.workspaceId, {
       projectId: issue.projectId,
       userId: assignmentMarker.userId,
+      gone: inTrash,
     })} ${fromUnderIssue(assignmentMarker, assignmentMarker.issueId)}`,
+  // The same rule as `dashboardTarget`.
+  dashboard: () =>
+    sql`${scopeColumns(dashboard.id, dashboard.workspaceId, {
+      teamId: dashboard.sharedWithTeamId,
+      userId: sql`case when ${dashboard.sharedWithTeamId} is null then ${dashboard.userId} else null end`,
+    })} from ${dashboard}`,
   // The same rule as `savedViewTarget`: the person's own while personal, the team's (and the project's) while shared.
   saved_view: () =>
     sql`${scopeColumns(savedView.id, savedView.workspaceId, {
@@ -705,25 +1107,97 @@ const scopeQueries: { [E in SyncEntity]: () => SQL } = {
     sql`${scopeColumns(notification.id, project.workspaceId, {
       projectId: issue.projectId,
       userId: notification.userId,
+      gone: inTrash,
     })} ${fromUnderIssue(notification, notification.issueId)}`,
+  page_notification: () =>
+    sql`${scopeColumns(pageNotification.id, pageNotification.workspaceId, {
+      projectId: document.projectId,
+      teamId: document.teamId,
+      userId: pageNotification.userId,
+      gone: sql`${document.deletedAt} is not null`,
+    })} from ${pageNotification} left join ${document} on ${document.id} = ${pageNotification.documentId}`,
+  page_subscription: () =>
+    sql`${scopeColumns(pageSubscription.id, pageSubscription.workspaceId, {
+      projectId: document.projectId,
+      teamId: document.teamId,
+      userId: pageSubscription.userId,
+      gone: sql`${document.deletedAt} is not null`,
+    })} from ${pageSubscription} left join ${document} on ${document.id} = ${pageSubscription.documentId}`,
+  issue_reminder: () =>
+    sql`${scopeColumns(issueReminder.id, project.workspaceId, {
+      projectId: issue.projectId,
+      userId: issueReminder.userId,
+      gone: inTrash,
+    })} ${fromUnderIssue(issueReminder, issueReminder.issueId)}`,
   issue_subscription: () =>
     sql`${scopeColumns(issueSubscription.id, project.workspaceId, {
       projectId: issue.projectId,
       userId: issueSubscription.userId,
+      gone: inTrash,
     })} ${fromUnderIssue(issueSubscription, issueSubscription.issueId)}`,
   notification_preference: () =>
     sql`${scopeColumns(notificationPreference.id, notificationPreference.workspaceId, { userId: notificationPreference.userId })} from ${notificationPreference}`,
   group_collapse: () =>
     sql`${scopeColumns(groupCollapse.id, groupCollapse.workspaceId, { userId: groupCollapse.userId })} from ${groupCollapse}`,
+  favorite: () => sql`${scopeColumns(favorite.id, favorite.workspaceId, { userId: favorite.userId })} from ${favorite}`,
+  issue_git_link: (also) =>
+    sql`${scopeColumns(issueGitLink.id, project.workspaceId, { projectId: issue.projectId, gone: inTrash }, also)} ${fromUnderIssue(issueGitLink, issueGitLink.issueId)}`,
+  git_settings: () => sql`${scopeColumns(gitSettings.id, gitSettings.workspaceId)} from ${gitSettings}`,
+  issue_template: () =>
+    sql`${scopeColumns(issueTemplate.id, issueTemplate.workspaceId, {
+      projectId: issueTemplate.projectId,
+      teamId: sql`case when ${issueTemplate.projectId} is null then ${issueTemplate.teamId} end`,
+    })} from ${issueTemplate}`,
+  document_template: () =>
+    sql`${scopeColumns(documentTemplate.id, documentTemplate.workspaceId, { teamId: documentTemplate.teamId })} from ${documentTemplate}`,
+  document: (also) =>
+    sql`${scopeColumns(
+      document.id,
+      document.workspaceId,
+      { projectId: document.projectId, teamId: document.teamId, gone: sql`${document.deletedAt} is not null` },
+      also,
+    )} from ${document}`,
+  document_comment: (also) =>
+    sql`${scopeColumns(
+      documentComment.id,
+      documentComment.workspaceId,
+      {
+        projectId: document.projectId,
+        teamId: document.teamId,
+        gone: sql`(${document.deletedAt} is not null or ${documentComment.deletedAt} is not null)`,
+      },
+      also,
+    )} from ${documentComment} join ${document} on ${document.id} = ${documentComment.documentId}`,
 };
 
 /**
  * The scope of every current row of `entity`, as a subquery with the columns `id`, `workspace_id`, `project_id`,
- * `ref_project_id`, `team_id` and `user_id`: the change an upsert of the row would get now. A `user` has one entry per
+ * `ref_project_id`, `team_id`, `user_id` and `gone`: the change an upsert of the row would get now. A `user` has one entry per
  * workspace it is or was a member of.
  */
 export function scopeQuery(entity: SyncEntity): SQL {
   return scopeQueries[entity]();
+}
+
+/**
+ * `scopeQuery` with `columns` selected too, from the same joins: a snapshot reads the rows with their scopes. Only the
+ * entities that grow with a workspace have it; the others throw.
+ */
+export function scopeQueryWith(entity: SyncEntity, columns: SQL): SQL {
+  if (scopeQueries[entity].length === 0) throw new Error(`Sync: ${entity} has no scope query with columns`);
+  return scopeQueries[entity](columns);
+}
+
+/** `scopeQuery` of several entities as one, with the entity's name in the column `entity`. */
+export function scopeQueryOfAll(entities: readonly SyncEntity[]): SQL {
+  return sql.join(
+    // The names are the constants of the shared list, so they are written into the text, not bound.
+    entities.map(
+      (entity) =>
+        sql`select ${sql.raw(`'${entity}'`)} as entity, of_entity.* from (${scopeQuery(entity)}) as of_entity`,
+    ),
+    sql` union all `,
+  );
 }
 
 /**
@@ -737,19 +1211,43 @@ export async function currentScopesIn(
   workspaceId: string,
   ids: readonly string[],
 ): Promise<Map<string, ChangeScope>> {
-  if (ids.length === 0) return new Map();
+  const scopesOf = await currentScopesOfAll(client, [entity], workspaceId, ids);
+  return scopesOf.get(entity) ?? new Map();
+}
+
+/**
+ * `currentScopesIn` for several entities in one statement. `ids` is one list for all of them: each entity finds its own
+ * rows in it.
+ */
+export async function currentScopesOfAll(
+  client: Client,
+  entities: readonly SyncEntity[],
+  workspaceId: string,
+  ids: readonly string[],
+): Promise<Map<SyncEntity, Map<string, ChangeScope>>> {
+  const result = new Map<SyncEntity, Map<string, ChangeScope>>();
+  if (ids.length === 0 || entities.length === 0) return result;
   const { rows } = await client.execute<{
+    entity: SyncEntity;
     id: string;
     project_id: string | null;
     ref_project_id: string | null;
     team_id: string | null;
     user_id: string | null;
-  }>(sql`select id, project_id, ref_project_id, team_id, user_id from (${scopeQuery(entity)}) as scope
-    where workspace_id = ${workspaceId} and ${isAnyUuid(sql`id`, ids)}`);
-  return new Map(
-    rows.map((row) => [
-      row.id,
-      { projectId: row.project_id, refProjectId: row.ref_project_id, teamId: row.team_id, userId: row.user_id },
-    ]),
-  );
+  }>(sql`select entity, id, project_id, ref_project_id, team_id, user_id from (${scopeQueryOfAll(entities)}) as scope
+    where workspace_id = ${workspaceId} and not gone and ${isAnyUuid(sql`id`, ids)}`);
+  for (const row of rows) {
+    let scopesOfEntity = result.get(row.entity);
+    if (!scopesOfEntity) {
+      scopesOfEntity = new Map();
+      result.set(row.entity, scopesOfEntity);
+    }
+    scopesOfEntity.set(row.id, {
+      projectId: row.project_id,
+      refProjectId: row.ref_project_id,
+      teamId: row.team_id,
+      userId: row.user_id,
+    });
+  }
+  return result;
 }

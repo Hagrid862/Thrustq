@@ -1,7 +1,7 @@
 'use client';
 
 import { Dialog } from '@base-ui/react/dialog';
-import type { SavedViewLayout } from '@thrustq/shared';
+import type { DisplayOptions, SavedViewLayout } from '@thrustq/shared';
 import type { RefObject } from 'react';
 import { cx } from '../lib/cx';
 import type { IssueFilters } from '../lib/filters/model';
@@ -18,6 +18,8 @@ type Props = {
   target: SavedViewTarget;
   filters: IssueFilters;
   layout: SavedViewLayout;
+  /** The display options on screen (#694). */
+  display?: DisplayOptions;
   /** Where focus goes on close: the view menu's button, which is not the element focused when the menu opened it. */
   returnFocus?: RefObject<HTMLElement | null>;
 };
@@ -27,7 +29,16 @@ type Props = {
  * the menu has no button to anchor a popover to. The new view keeps the filters and the layout on screen; the view it
  * was made from stays as it was.
  */
-export function SaveViewDialog({ open, onOpenChange, workspace, target, filters, layout, returnFocus }: Props) {
+export function SaveViewDialog({
+  open,
+  onOpenChange,
+  workspace,
+  target,
+  filters,
+  layout,
+  display,
+  returnFocus,
+}: Props) {
   const save = useCreateView(workspace);
   const { canEdit } = useSavedViewActions();
   return (
@@ -52,7 +63,7 @@ export function SaveViewDialog({ open, onOpenChange, workspace, target, filters,
             disabled={!canEdit}
             onCancel={() => onOpenChange(false)}
             onSubmit={async (name) => {
-              if (await save({ name, target, filters, layout })) onOpenChange(false);
+              if (await save({ name, target, filters, layout, display })) onOpenChange(false);
             }}
           />
         </Dialog.Popup>

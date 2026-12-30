@@ -8,7 +8,6 @@ import {
   BEN,
   inboxRows,
   inboxStore,
-  KEYS,
   LOGIN,
   LOOSE,
   N1,
@@ -19,7 +18,7 @@ import {
   OPS_TASK,
   preference,
 } from '../lib/inbox/inbox-fixture';
-import { id, pull, upsert } from '../lib/local-db/testing';
+import { id, pull, rows as syncRows, upsert } from '../lib/local-db/testing';
 import type { Store } from '../lib/store/store';
 import type { SyncStatus } from '../lib/sync/status';
 import { setViewportWidth } from '../lib/testing/viewport';
@@ -126,6 +125,22 @@ describe('InboxView', () => {
     expect(within(row(N2)).getByText('assigned you')).toBeTruthy();
     expect(within(row(N2)).getByText('SEC-1')).toBeTruthy();
     expect(within(row(N3)).getByText('Status: In Review')).toBeTruthy();
+  });
+
+  it('links a comment on a document to that comment', () => {
+    const documentId = id('d1');
+    const comment = id('e1');
+    open({
+      store: inboxStore({
+        document: [syncRows.document(documentId, { title: 'Guide' })],
+        notification: [
+          notification(N1, LOGIN, { type: 'commented', issue_id: null, document_id: documentId, comment_id: comment }),
+        ],
+      }),
+    });
+    expect(within(row(N1)).getByRole('link', { name: 'Guide' }).getAttribute('href')).toBe(
+      `/acme/documents/${documentId}#comment-${comment}`,
+    );
   });
 
   it('links each row to its issue by ID', () => {

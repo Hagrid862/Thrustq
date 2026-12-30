@@ -1,7 +1,7 @@
 'use client';
 
-import { IconDots, IconPlus, IconTrash, IconUsers, IconUsersMinus } from '@tabler/icons-react';
-import type { SavedViewLayout, SyncRow } from '@thrustq/shared';
+import { IconDots, IconFileExport, IconPlus, IconTrash, IconUsers, IconUsersMinus } from '@tabler/icons-react';
+import type { DisplayOptions, SavedViewLayout, SyncRow } from '@thrustq/shared';
 import { useRef, useState } from 'react';
 import type { IssueFilters } from '../lib/filters/model';
 import type { SavedViewTarget } from '../lib/saved-views/model';
@@ -19,6 +19,8 @@ type Props = {
   filters: IssueFilters;
   /** The layout on screen: the new view's. */
   layout: SavedViewLayout;
+  /** The display options on screen: the new view's. */
+  display?: DisplayOptions;
   /**
    * What the person may do with the view (P5, #444). Its creator changes, shares and deletes it; a person it is shared
    * with can only save what they see as a view of their own. Leave out for a personal view of the person.
@@ -35,14 +37,26 @@ type Props = {
   };
   /** Deletes the view and leaves its page. Runs after the confirmation. */
   onDelete: () => void | PromiseLike<void>;
+  /** "Export as CSV" (#712): what the view lists now, as a file. */
+  onExport: () => void;
 };
 
 /**
  * The "⋯" menu of a saved view's header (F19 steps 3 and 4, P5): "Save as new view" keeps what is on screen under a new
- * name and leaves this view as it was; "Share with team" and "Stop sharing" (its creator only, each asks first); "Delete
- * view" is last behind a divider, in the danger tone, and asks first. Somebody a view is shared with only gets the first.
+ * name and leaves this view as it was; "Export as CSV" saves what it lists as a file (#712); "Share with team" and "Stop sharing" (its creator only, each asks first); "Delete
+ * view" is last behind a divider, in the danger tone, and asks first. Somebody a view is shared with only gets the first two.
  */
-export function SavedViewMenu({ workspace, view, target, filters, layout, sharing, onDelete }: Props) {
+export function SavedViewMenu({
+  workspace,
+  view,
+  target,
+  filters,
+  layout,
+  display,
+  sharing,
+  onDelete,
+  onExport,
+}: Props) {
   const button = useRef<HTMLButtonElement>(null);
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -55,7 +69,10 @@ export function SavedViewMenu({ workspace, view, target, filters, layout, sharin
   const items: MenuItems = [
     {
       id: 'new',
-      items: [{ id: 'save-as-new', label: 'Save as new view', icon: IconPlus, onSelect: () => setSaving(true) }],
+      items: [
+        { id: 'save-as-new', label: 'Save as new view', icon: IconPlus, onSelect: () => setSaving(true) },
+        { id: 'export', label: 'Export as CSV', icon: IconFileExport, onSelect: onExport },
+      ],
     },
     ...(creator && sharedWith
       ? [
@@ -104,7 +121,9 @@ export function SavedViewMenu({ workspace, view, target, filters, layout, sharin
         label="View menu"
         align="end"
         items={items}
-        trigger={<IconButton ref={button} icon={IconDots} label="View menu" aria-haspopup="menu" />}
+        trigger={
+          <IconButton ref={button} icon={IconDots} label="View menu" aria-haspopup="menu" className="max-md:size-44" />
+        }
       />
       <SaveViewDialog
         open={saving}
@@ -113,6 +132,7 @@ export function SavedViewMenu({ workspace, view, target, filters, layout, sharin
         target={target}
         filters={filters}
         layout={layout}
+        display={display}
         returnFocus={button}
       />
       {shareable && (

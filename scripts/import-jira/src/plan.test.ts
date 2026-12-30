@@ -14,6 +14,7 @@ import {
   parentKeyOf,
   parseHeader,
   projectKeyOf,
+  relationsOf,
 } from './plan.ts';
 
 const issue = (key: string, patch: Partial<JiraIssue> = {}): JiraIssue => ({
@@ -128,6 +129,7 @@ describe('the header and the comment line', () => {
       createdAt: '2026-11-03T08:10:00.000+0100',
       url: 'https://acme.atlassian.net/browse/PLAT-1?focusedCommentId=10100',
       author: 'Ada Lovelace',
+      restricted: false,
     };
     expect(commentLine(comment)).toBe(
       '**Ada Lovelace** commented on 2026-11-03 · [Jira](https://acme.atlassian.net/browse/PLAT-1?focusedCommentId=10100)',
@@ -216,6 +218,21 @@ describe('the description', () => {
     const text = describeIssue(issue('PLAT-4'), [], 'x'.repeat(200_000));
     expect([...text]).toHaveLength(100_000);
     expect(text.startsWith('Imported from Jira PLAT-4 · ')).toBe(true);
+  });
+});
+
+describe('relations', () => {
+  it('are the blocks, duplicate and relates links, by their phrase; other links are not', () => {
+    const links = ['blocks', 'is blocked by', 'duplicates', 'Is duplicated by', 'relates to', 'clones', 'constructor'];
+    expect(
+      relationsOf(issue('PLAT-1', { links: links.map((phrase, at) => ({ phrase, key: `PLAT-${at + 2}` })) })),
+    ).toEqual([
+      { type: 'blocks', ref: 'PLAT-2' },
+      { type: 'blocked_by', ref: 'PLAT-3' },
+      { type: 'duplicate_of', ref: 'PLAT-4' },
+      { type: 'duplicated_by', ref: 'PLAT-5' },
+      { type: 'related', ref: 'PLAT-6' },
+    ]);
   });
 });
 
@@ -331,5 +348,14 @@ describe('the plan', () => {
     const plan = buildPlan([issue('PLAT-1', { labels: ['ci', 'ci', 'CI'], priority: 'Blocker' })], mapping);
     expect(plan.issues[0]?.labels).toEqual(['ci', 'CI']);
     expect(plan.issues[0]?.priority).toBeUndefined();
+  });
+});
+
+describe('an issue that cannot be read', () => {
+  it('is not counted as a dropped link, which is in no header', () => {
+    const subtask = (key: string, parent: string) =>
+      issue(key, { issueType: { name: 'Sub-task', subtask: true }, parent: { key: parent, type: 'Task' } });
+    const unreadable = [{ ref: 'PLAT-2', message: 'no', parentRef: 'PLAT-1' }];
+    expect(buildPlan([issue('PLAT-1'), subtask('PLAT-3', 'PLAT-2')], mapping, unreadable).droppedLinks).toEqual([]);
   });
 });

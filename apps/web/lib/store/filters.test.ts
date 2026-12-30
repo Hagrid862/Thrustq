@@ -18,6 +18,9 @@ const label = (labelId: string, name: string): SyncRow<'label'> => ({
   workspace_id: id('1'),
   name,
   color: 'red',
+  description: '',
+  parent_id: null,
+  is_group: false,
   created_at: at,
   updated_at: at,
 });
@@ -106,7 +109,7 @@ describe('filtered groups', () => {
     );
     expect(groups.map((group) => group.status)).toEqual(WORKFLOW_STATUS_ORDER);
     expect(new Set(groups.find((group) => group.status === 'todo')?.issueIds)).toEqual(new Set([KEYS, OLD_TASK]));
-    expect(groups.filter((group) => group.issueIds.length === 0)).toHaveLength(5);
+    expect(groups.filter((group) => group.issueIds.length === 0)).toHaveLength(7);
   });
 
   it('counts the matches in every status', () => {

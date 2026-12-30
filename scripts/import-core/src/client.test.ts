@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ApiError, checkToken, idempotencyKey, parseBaseUrl, ThrustqClient } from './client.ts';
+import { ApiError, checkToken, createdId, idempotencyKey, parseBaseUrl, ThrustqClient } from './client.ts';
 import { TOKEN } from './test-support.ts';
 
 const answer = (status: number, body: unknown, headers: Record<string, string> = {}) =>
@@ -61,6 +61,16 @@ describe('the address and the token', () => {
   });
 });
 
+describe('the id of what a write created', () => {
+  // The same vector as apps/api/src/issue-api/idempotency.spec.ts: the API derives these ids, the importer repeats it.
+  it('is the one the API derives from the person and the key', () => {
+    const of = (row: 'issue' | 'comment') =>
+      createdId('01900000-0000-7000-8000-000000000001', 'gh-import-0123456789ab-i1', row);
+    expect(of('issue')).toBe('4816ca6f-4887-7602-bfb3-16f3a426babc');
+    expect(of('comment')).toBe('d09e7a64-34c1-7dcf-b356-b1b7720f0909');
+  });
+});
+
 describe('the client', () => {
   it('sends the token only in the Authorization header, and the key with a write', async () => {
     const { made, calls } = client([() => answer(200, { ok: true }), () => answer(201, { id: 1 })]);
@@ -104,6 +114,44 @@ describe('the client', () => {
     expect(error).toBeInstanceOf(ApiError);
     expect(error).toMatchObject({ status: 409, code: 'conflict', requestId: 'r-1' });
     expect(calls).toHaveLength(1);
+  });
+
+  it('says which field a 400 is about', async () => {
+    const { made } = client([
+      () =>
+        answer(400, {
+          code: 'validation_failed',
+          message: 'The request is not valid',
+          requestId: 'r-2',
+          issues: [
+            { path: ['title'], message: 'Too big' },
+            { path: ['label_ids', 0], message: 'Invalid UUID' },
+          ],
+        }),
+    ]);
+    await expect(made.post('/api/x', {}, 'k')).rejects.toThrow(
+      '400 validation_failed: The request is not valid (title: Too big; label_ids.0: Invalid UUID) (request r-2)',
+    );
+  });
+
+  it.each([
+    ['says a create was replayed when the first answer says so', [], true],
+    ['says it too after a 429, which ran nothing', [429], true],
+    ['cannot say it after a 500, which may have run the write', [500], false],
+  ])('%s', async (_, before, replayed) => {
+    const { made } = client([
+      ...before.map((status) => () => answer(status, {})),
+      () => answer(201, { id: 1 }, { 'idempotent-replayed': 'true' }),
+    ]);
+    await expect(made.create('/api/x', {}, 'k')).resolves.toEqual({ value: { id: 1 }, replayed });
+  });
+
+  it('cannot say a create was replayed after a network error, which may have run the write', async () => {
+    const { made } = client([
+      () => Promise.reject(new TypeError('fetch failed')),
+      () => answer(201, { id: 1 }, { 'idempotent-replayed': 'true' }),
+    ]);
+    await expect(made.create('/api/x', {}, 'k')).resolves.toEqual({ value: { id: 1 }, replayed: false });
   });
 
   it('keeps under the writes of a minute: the 3rd write waits until the first two are a minute old', async () => {

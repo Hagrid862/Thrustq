@@ -45,7 +45,7 @@ export function registerNotificationReadTools(server: McpServer, ctx: Context, s
     {
       title: 'List your notifications',
       description:
-        'List your Inbox: the notifications about issues that were assigned to you, mention you, have new comments or changed status, unread first, then read, each newest first. ' +
+        'List your Inbox: the notifications about issues that were assigned to you, mention you, have new comments or replies, reactions to what you wrote or changed status, unread first, then read, each newest first. ' +
         'It lists what the Inbox shows (about issues you can see, in-app switch on) and nothing else: a notification about an issue you can no longer see is never listed, and neither is one of a type whose in-app switch you turned off (email-only notifications are not inbox items). ' +
         'Each has the type, the issue (key, title, status, URL), who did it, `read` and, for a comment, its comment_id (list_comments has the text). ' +
         'If a notification is marked read while you read the pages, the next page can repeat or miss one: read the pages in one go. Pass next_cursor as cursor for more; mark_notifications_read marks them read.',

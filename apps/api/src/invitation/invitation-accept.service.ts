@@ -1,6 +1,6 @@
 import { Injectable, Logger, NotFoundException, UnauthorizedException } from '@nestjs/common';
 import type { AcceptInvitationResult, InvitationDetails, InvitationLookupResult, WorkspaceRole } from '@thrustq/shared';
-import { and, eq, isNull, sql } from 'drizzle-orm';
+import { and, eq, isNotNull, isNull, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import { ipRateLimitSubject } from '../common/client-ip.js';
 import { RateLimitedException } from '../common/errors.js';
@@ -15,10 +15,11 @@ import {
   workspace,
   workspaceMember,
 } from '../database/schema.js';
-import { PermissionService } from '../permission/permission.service.js';
+import { madeBeforeRemovalOf, senderMayInvite } from '../permission/invitation-sender.js';
 import { type RateLimit, RateLimiter } from '../rate-limit/rate-limiter.js';
 import { changes } from '../sync/change-writer.js';
-import { WORKSPACE_CREATION_LOCK } from '../workspace/workspace.service.js';
+import { resendHiddenFromGuests } from '../sync/handlers/workspace-member.js';
+import { closeLinksMadeBeforeRemoval, lockForInvitationRevocation, lockForInvitationUse } from './invitation-access.js';
 import { hashInvitationToken } from './invitation-token.js';
 
 /**
@@ -28,7 +29,10 @@ import { hashInvitationToken } from './invitation-token.js';
 export const INVITATION_LOOKUP_LIMIT: RateLimit = { name: 'invitation_lookup:ip', limit: 60, windowSeconds: 600 };
 
 type Refusal = 'used' | 'revoked' | 'expired';
-type Declined = Refusal | 'wrong_account' | 'blocked';
+type Declined = Refusal | 'wrong_account';
+
+/** Why a pending invitation is not for this person: `revoked` is a link that a removal closed to them. */
+type DeclinedPerson = 'wrong_account' | 'revoked';
 
 /** Thrown inside the accept transaction to roll it back, the invitation's use included, with the answer to give. */
 class Declination extends Error {
@@ -45,6 +49,7 @@ async function findByToken(client: Client, token: string) {
     .select({
       row: invitation,
       expired: sql<boolean>`${invitation.expiresAt} <= now()`,
+      senderHolds: sql<boolean>`${senderMayInvite}`,
       workspace: { id: workspace.id, name: workspace.name, slug: workspace.slug },
       teamName: team.name,
       project: { id: project.id, name: project.name, prefix: project.prefix },
@@ -61,10 +66,13 @@ async function findByToken(client: Client, token: string) {
 
 type Found = NonNullable<Awaited<ReturnType<typeof findByToken>>>;
 
-/** Why an invitation can no longer be accepted, or null when it still can. Used wins over revoked, revoked over expired. */
-function refusalOf({ row, expired }: Found): Refusal | null {
+/**
+ * Why an invitation can no longer be accepted, or null when it still can. Used wins over revoked, revoked over expired.
+ * One whose sender could not send it any more counts as revoked.
+ */
+function refusalOf({ row, expired, senderHolds }: Found): Refusal | null {
   if (row.acceptedAt) return 'used';
-  if (row.revokedAt) return 'revoked';
+  if (row.revokedAt || !senderHolds) return 'revoked';
   return expired ? 'expired' : null;
 }
 
@@ -80,8 +88,7 @@ function detailsOf(found: Found): InvitationDetails {
   return {
     kind: row.kind,
     workspace: found.workspace,
-    // An invitation always gives the Member role (D18).
-    role: 'member' satisfies WorkspaceRole,
+    role: row.role,
     team: row.teamId && found.teamName ? { id: row.teamId, name: found.teamName } : null,
     project: found.project,
     invitedBy: found.inviter,
@@ -91,17 +98,18 @@ function detailsOf(found: Found): InvitationDetails {
 }
 
 /**
- * Looking up and accepting an invitation by its token (F3, D18, D19). Plain endpoints: the person has no local copy
+ * Looking up and accepting an invitation by its token (F3, D18). Plain endpoints: the person has no local copy
  * of the workspace yet, and invitations don't sync.
  *
  * Accepting uses the invitation up with one conditional update (`accepted_at is null and revoked_at is null and
  * expires_at > now()`), so of any number of parallel accepts of one link exactly one gets the membership; the others
- * find nothing to update and answer `used`. The update comes first and the checks that may still refuse (D19) after
- * it: a refusal rolls the transaction back, and the invitation stays pending for the person it is meant for.
+ * find nothing to update and answer `used`. A refusal rolls the transaction back, and the invitation stays pending for
+ * the person it is meant for.
  *
- * Lock order: the invitation row (the update), the project row, the workspace creation lock, the membership rows,
- * then the change counter. Creating a workspace takes the same creation lock, so "in no workspace yet" (D13) holds
- * for one of them at a time.
+ * Lock order: the workspace's invitation lock (`invitation-access.ts`): shared, so no removal or demotion runs
+ * meanwhile, and exclusive for a former member, who closes other links as they join. Then the invitation row (the
+ * update), the project row, the person's lock in this workspace (two invitations of one person accepted at once must
+ * not both insert the membership), the membership rows, then the change counter.
  */
 @Injectable()
 export class InvitationAcceptService {
@@ -109,13 +117,12 @@ export class InvitationAcceptService {
 
   constructor(
     private readonly database: Database,
-    private readonly permissions: PermissionService,
     private readonly rateLimiter: RateLimiter,
   ) {}
 
   /**
    * `POST /api/invitations/lookup`: what the token's invitation is and what could be done with it. Public. With a
-   * signed-in person it also says `wrong_account` and `blocked`, so the page can show them before Accept.
+   * signed-in person it also says `wrong_account`, so the page can show it before Accept.
    */
   async lookup(
     token: string,
@@ -135,7 +142,7 @@ export class InvitationAcceptService {
     if (context.userId) {
       const declined = await this.declinedFor(this.database.db, found, context.userId);
       if (declined === 'wrong_account') return { status: 'wrong_account', invitation: invitationDetails };
-      if (declined === 'blocked') return { status: 'blocked', invitation: invitationDetails };
+      if (declined === 'revoked') return { status: 'revoked' };
     }
     return { status: 'pending', invitation: invitationDetails };
   }
@@ -145,7 +152,8 @@ export class InvitationAcceptService {
    * invitation. Every answer for a token that exists is 200 and says what happened (F3); an unknown token is 404.
    *
    * Someone already in the workspace, team or project is fine: the missing memberships are added and the invitation
-   * is used. The role is never changed: an owner stays one. A former member of the workspace joins again as a Member.
+   * is used. A current member's role is never changed: an owner stays one, and a member is not made an owner this way.
+   * A new or former member gets the invitation's role (#700).
    */
   async accept(userId: string, token: string): Promise<AcceptInvitationResult> {
     let result: AcceptInvitationResult;
@@ -161,11 +169,19 @@ export class InvitationAcceptService {
   }
 
   private async acceptInTransaction(tx: Transaction, userId: string, token: string): Promise<AcceptInvitationResult> {
+    const seen = await findByToken(tx, token);
+    if (!seen) throw new NotFoundException();
+    // A former member's accept may close other links to them (`join`), so it runs alone, as a removal does.
+    const lock = (await this.isFormerMember(tx, seen.row.workspaceId, userId))
+      ? lockForInvitationRevocation
+      : lockForInvitationUse;
+    await lock(tx, seen.row.workspaceId);
+    // Read again: a removal or a demotion that held the lock before has committed, and none can start now.
     const found = await findByToken(tx, token);
     if (!found) throw new NotFoundException();
     const refusal = refusalOf(found);
     if (refusal) throw new Declination(refusal);
-    // Before the update, so a refusal that is already certain takes no lock. Asked again below, under the lock.
+    // Before the update, so a refusal that is already certain takes no row lock. Asked again below, under the lock.
     const declined = await this.declinedFor(tx, found, userId);
     if (declined) throw new Declination(declined);
 
@@ -180,7 +196,12 @@ export class InvitationAcceptService {
           sql`${invitation.expiresAt} > now()`,
         ),
       )
-      .returning({ workspaceId: invitation.workspaceId, teamId: invitation.teamId, projectId: invitation.projectId });
+      .returning({
+        workspaceId: invitation.workspaceId,
+        teamId: invitation.teamId,
+        projectId: invitation.projectId,
+        role: invitation.role,
+      });
     if (!used) {
       // Another accept, a revocation or the clock got there first: what the row says now is the answer.
       const now = await findByToken(tx, token);
@@ -191,9 +212,9 @@ export class InvitationAcceptService {
     if (used.projectId) {
       await tx.select({ id: project.id }).from(project).where(eq(project.id, used.projectId)).for('no key update');
     }
-    await tx.execute(WORKSPACE_CREATION_LOCK);
-    // Read after the lock: a membership or a workspace of a transaction that held it before is visible now.
-    if (await this.permissions.isInOtherWorkspace(tx, used.workspaceId, userId)) throw new Declination('blocked');
+    // `join` reads the membership after this, so it sees one a parallel accept has just committed.
+    const membership = `membership:${used.workspaceId}:${userId}`;
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${membership}, 0))`);
 
     const landing = await this.join(tx, userId, used);
     return {
@@ -204,16 +225,42 @@ export class InvitationAcceptService {
     };
   }
 
-  /** `wrong_account` or `blocked` for this person and a pending invitation, or null. */
-  private async declinedFor(client: Client, found: Found, userId: string): Promise<'wrong_account' | 'blocked' | null> {
+  /** Why this person can't use a pending invitation, or null. */
+  private async declinedFor(client: Client, found: Found, userId: string): Promise<DeclinedPerson | null> {
     const [person] = await client.select({ email: user.email }).from(user).where(eq(user.id, userId));
     // A session belongs to an existing user (the foreign key cascades), so this is only a race with a deletion.
     if (!person) throw new UnauthorizedException('Sign in to continue');
     // D18: an email invitation works only for the address it was sent to.
     if (found.row.kind === 'email' && found.row.email !== person.email) return 'wrong_account';
-    // D19: one workspace per person (D13); leave it first.
-    if (await this.permissions.isInOtherWorkspace(client, found.row.workspaceId, userId)) return 'blocked';
+    // A link has no address a removal could take back, so the removal closes it to the person (`invitation-access.ts`).
+    // While they are still out, when the link was made says it too: that holds for a removal that closed nothing.
+    if (found.row.kind === 'link') {
+      const closed = found.row.excludedUserIds.includes(userId);
+      if (closed || (await this.madeBeforeRemoval(client, found.row.id, userId))) return 'revoked';
+    }
     return null;
+  }
+
+  private async madeBeforeRemoval(client: Client, invitationId: string, userId: string): Promise<boolean> {
+    const [row] = await client
+      .select({ id: invitation.id })
+      .from(invitation)
+      .where(and(eq(invitation.id, invitationId), madeBeforeRemovalOf(userId)));
+    return row !== undefined;
+  }
+
+  private async isFormerMember(client: Client, workspaceId: string, userId: string): Promise<boolean> {
+    const [row] = await client
+      .select({ id: workspaceMember.id })
+      .from(workspaceMember)
+      .where(
+        and(
+          eq(workspaceMember.workspaceId, workspaceId),
+          eq(workspaceMember.userId, userId),
+          isNotNull(workspaceMember.removedAt),
+        ),
+      );
+    return row !== undefined;
   }
 
   /**
@@ -224,7 +271,7 @@ export class InvitationAcceptService {
   private async join(
     tx: Transaction,
     userId: string,
-    scope: { workspaceId: string; teamId: string | null; projectId: string | null },
+    scope: { workspaceId: string; teamId: string | null; projectId: string | null; role: WorkspaceRole },
   ): Promise<string | null> {
     const [existing] = await tx
       .select()
@@ -232,29 +279,43 @@ export class InvitationAcceptService {
       .where(and(eq(workspaceMember.workspaceId, scope.workspaceId), eq(workspaceMember.userId, userId)))
       .for('update');
     let joinedId: string | null = null;
+    // The role they have once this is done: the invitation's for a new or former member, else their own.
+    const role = existing && !existing.removedAt ? existing.role : scope.role;
+    let wasGuest = false;
     if (!existing) {
       const [created] = await tx
         .insert(workspaceMember)
-        .values({ workspaceId: scope.workspaceId, userId, role: 'member' })
+        .values({ workspaceId: scope.workspaceId, userId, role: scope.role })
         .returning({ id: workspaceMember.id });
       joinedId = created?.id ?? null;
       if (!joinedId) throw new Error('The workspace member was not written');
     } else if (existing.removedAt) {
-      // Joining again clears `removed_at` on the same row. Their old role doesn't come back: an invitation is Member.
+      // Joining again clears `removed_at` on the same row. Their old role doesn't come back: the invitation's does.
+      // First, while `removed_at` still says which links were made before the removal.
+      await closeLinksMadeBeforeRemoval(tx, scope.workspaceId, userId);
+      wasGuest = existing.role === 'guest' && scope.role !== 'guest';
       await tx
         .update(workspaceMember)
-        .set({ removedAt: null, role: 'member' })
+        .set({ removedAt: null, role: scope.role })
         .where(eq(workspaceMember.id, existing.id));
       joinedId = existing.id;
     }
 
-    const teamMembers = scope.teamId
-      ? await tx
-          .insert(teamMember)
-          .values({ teamId: scope.teamId, userId })
-          .onConflictDoNothing({ target: [teamMember.teamId, teamMember.userId] })
-          .returning({ id: teamMember.id })
-      : [];
+    // A sub-team's parent too, for anyone but a guest (docs/architecture/permissions.md). The sender sees both
+    // (`senderMayInvite`).
+    let teamIds: string[] = [];
+    if (scope.teamId) {
+      const [invitedTo] = await tx.select({ parentId: team.parentId }).from(team).where(eq(team.id, scope.teamId));
+      teamIds = invitedTo?.parentId && role !== 'guest' ? [scope.teamId, invitedTo.parentId] : [scope.teamId];
+    }
+    const teamMembers =
+      teamIds.length === 0
+        ? []
+        : await tx
+            .insert(teamMember)
+            .values(teamIds.map((teamId) => ({ teamId, userId })))
+            .onConflictDoNothing({ target: [teamMember.teamId, teamMember.userId] })
+            .returning({ id: teamMember.id });
 
     let landing: string | null = null;
     let projectMembers: { id: string }[] = [];
@@ -289,6 +350,8 @@ export class InvitationAcceptService {
         teamMembers.map((row) => row.id),
       );
     }
+    // A former guest who comes back as more gets the rows a guest is not sent.
+    if (wasGuest) await resendHiddenFromGuests(tx, scope.workspaceId, userId);
     if (projectMembers.length > 0) {
       await changes.upsert(
         tx,

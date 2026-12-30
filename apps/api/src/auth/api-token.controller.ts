@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, Header, NotFoundException, Param, Post } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Header, NotFoundException, Param, Post, Query } from '@nestjs/common';
 import {
   ApiConflictResponse,
   ApiCreatedResponse,
@@ -9,9 +9,11 @@ import {
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
 import {
+  type ActingWorkspaceQuery,
   type ApiToken,
   type ApiTokenList,
   type ApiTokenParams,
+  actingWorkspaceQuerySchema,
   apiTokenListSchema,
   apiTokenParamsSchema,
   apiTokenSchema,
@@ -50,17 +52,22 @@ export class ApiTokenController {
     return this.tokens.find(signedIn.userId, signedIn.credential.id);
   }
 
-  /** Makes a token. The secret is in the answer and shown once: only its hash is stored. */
+  /**
+   * Makes a token for one workspace (#716): `workspace_id`, required from someone in several. The secret is in the
+   * answer and shown once: only its hash is stored.
+   */
   @Post()
   @Header('Cache-Control', 'no-store')
   @ApiCreatedResponse({ standardSchema: createApiTokenResultSchema })
   @ApiConflictResponse({ description: 'The person already has 20 active tokens' })
   @ApiTooManyRequestsResponse({ description: 'Too many tokens made by this person. `Retry-After` says when.' })
+  @ApiNotFoundResponse({ description: 'No such workspace, or the person is not a current member of it' })
   create(
     @SignedIn() signedIn: RequestUser,
     @Body({ schema: createApiTokenSchema }) body: CreateApiToken,
+    @Query({ schema: actingWorkspaceQuerySchema }) query: ActingWorkspaceQuery,
   ): Promise<CreateApiTokenResult> {
-    return this.tokens.create(signedIn.userId, body);
+    return this.tokens.create(signedIn.userId, body, query.workspace_id);
   }
 
   /** The person's tokens that are not revoked, newest first. Never the secret. */

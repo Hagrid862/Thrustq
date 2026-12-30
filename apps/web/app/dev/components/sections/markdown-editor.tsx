@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { Field } from '../../../../components/field';
 import { MarkdownEditor } from '../../../../components/markdown-editor';
+import { MentionMarkdown } from '../../../../components/mention-markdown';
 import { Row, Specimen } from '../specimen';
 
 /** The people the `@` picker offers in the specimen (#438). */
@@ -52,7 +53,7 @@ export default function MarkdownEditorSection() {
       <Row label="comment">
         <MarkdownEditor
           aria-label="Add a comment"
-          previewToggle
+          preview={MentionMarkdown}
           value={comment}
           onChange={setComment}
           onSubmit={() => setSent(`Comment sent: ${comment.length} characters`)}

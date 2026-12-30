@@ -41,6 +41,10 @@ function mapView(initial: { [E in SyncEntity]?: SyncRow<E>[] } = {}) {
   const view: SyncView & { all: <E extends SyncEntity>(entity: E) => SyncRow<E>[] } = {
     get: (entity, rowId) => table(entity).get(rowId) as never,
     rows: (entity) => table(entity).values() as never,
+    issueLabels: (issueId) =>
+      [...(table('issue_label').values() as Iterable<SyncRow<'issue_label'>>)].filter(
+        (row) => row.issue_id === issueId,
+      ),
     put: (entity, row) => void table(entity).set(row.id, row),
     delete: (entity, rowId) => void table(entity).delete(rowId),
     all: (entity) => [...table(entity).values()] as never,
@@ -62,6 +66,15 @@ const issue = (overrides: Partial<SyncRow<'issue'>> = {}): SyncRow<'issue'> => (
   parent_id: null,
   due_date: null,
   cycle_id: null,
+  milestone_id: null,
+  status_id: null,
+  estimate: null,
+  completed_at: null,
+  sla_started_at: null,
+  sla_breaches_at: null,
+  sla_completed_at: null,
+  snoozed_until: null,
+  archived_at: null,
   created_at: EARLIER,
   updated_at: EARLIER,
   ...overrides,
@@ -136,6 +149,115 @@ describe('optimistic mutators', () => {
     );
   });
 
+  describe('triage and SLA (#708)', () => {
+    const TEAM = id('b1');
+    const project = { id: WEB, team_id: TEAM } as SyncRow<'project'>;
+    const team = {
+      id: TEAM,
+      triage_enabled: true,
+      sla_urgent_hours: 24,
+      sla_high_hours: 48,
+      sla_medium_hours: null,
+      sla_low_hours: null,
+    } as SyncRow<'team'>;
+    const member = { id: id('b2'), team_id: TEAM, user_id: ANA } as SyncRow<'team_member'>;
+    const NEW = '01a254e1-9680-7000-8000-000000000a01';
+    const create = (view: SyncView, args: Record<string, unknown> = {}) => {
+      run(view, 'issue.create', { id: NEW, project_id: WEB, title: 'New', ...args });
+      return view.get('issue', NEW);
+    };
+
+    it('starts an issue of someone outside the team in triage, and counts its SLA from when it was made', () => {
+      const outside = mapView({ project: [project], team: [team] });
+      expect(create(outside, { priority: 'urgent' })).toMatchObject({
+        status: 'triage',
+        sla_started_at: AT,
+        sla_breaches_at: '2026-12-09T09:00:00.000Z',
+        sla_completed_at: null,
+      });
+      expect(create(mapView({ project: [project], team: [team], team_member: [member] }))).toMatchObject({
+        status: 'backlog',
+        sla_breaches_at: null,
+      });
+      expect(create(mapView({ project: [project], team: [{ ...team, triage_enabled: false }] }))?.status).toBe(
+        'backlog',
+      );
+      expect(create(mapView({ project: [project], team: [team] }), { status: 'todo' })?.status).toBe('todo');
+    });
+
+    it('moves the deadline with the priority, keeps it when done and drops it when canceled', () => {
+      const view = mapView({
+        project: [project],
+        team: [team],
+        issue: [issue({ priority: 'urgent', sla_started_at: EARLIER, sla_breaches_at: AT })],
+      });
+      const now = () => view.get('issue', ISSUE);
+      run(view, 'issue.set_priority', { issue_id: ISSUE, priority: 'high' });
+      expect(now()).toMatchObject({ sla_started_at: EARLIER, sla_breaches_at: '2026-12-03T09:00:00.000Z' });
+      run(view, 'issue.set_status', { issue_id: ISSUE, status: 'done' });
+      expect(now()?.sla_completed_at).toBe(AT);
+      run(view, 'issue.set_status', { issue_id: ISSUE, status: 'canceled' });
+      expect(now()).toMatchObject({ sla_started_at: null, sla_breaches_at: null, sla_completed_at: null });
+    });
+
+    it('snoozes only an issue in triage, until a comment or another status ends it', () => {
+      const until = '2027-01-05T09:00:00.000Z';
+      const view = mapView({ project: [project], team: [team], issue: [issue({ status: 'triage' })] });
+      const snoozed = () => view.get('issue', ISSUE)?.snoozed_until;
+      run(view, 'issue.snooze', { issue_id: ISSUE, until });
+      expect(snoozed()).toBe(until);
+      run(view, 'comment.create', { id: NEW, issue_id: ISSUE, body: 'More news' });
+      expect(snoozed()).toBeNull();
+      run(view, 'issue.snooze', { issue_id: ISSUE, until });
+      run(view, 'issue.set_status', { issue_id: ISSUE, status: 'backlog' });
+      expect(snoozed()).toBeNull();
+      run(view, 'issue.snooze', { issue_id: ISSUE, until });
+      expect(snoozed()).toBeNull();
+    });
+
+    it('marks a duplicate with the status and the relation', () => {
+      const other = id('d2');
+      const view = mapView({ issue: [issue(), issue({ id: other, number: 2 })] });
+      run(view, 'issue.mark_duplicate', { issue_id: ISSUE, duplicate_of_id: other });
+      expect(view.get('issue', ISSUE)?.status).toBe('duplicate');
+      expect([...view.rows('issue_relation')]).toEqual([
+        expect.objectContaining({ issue_id: ISSUE, related_issue_id: other, type: 'duplicate_of' }),
+      ]);
+    });
+  });
+
+  it('gives an issue the status of its team, as the server does (#714)', () => {
+    const TEAM = id('b1');
+    const status = (statusId: string, category: SyncRow<'issue'>['status'], position = 0): SyncRow<'team_status'> => ({
+      id: statusId,
+      workspace_id: id('01'),
+      team_id: TEAM,
+      category,
+      name: statusId,
+      color: null,
+      position,
+      created_at: EARLIER,
+      updated_at: EARLIER,
+    });
+    const view = mapView({
+      issue: [issue({ status: 'in_progress', status_id: id('e1') })],
+      project: [{ id: issue().project_id, team_id: TEAM } as SyncRow<'project'>],
+      team_status: [status(id('e1'), 'in_progress'), status(id('e2'), 'in_progress', 1), status(id('e3'), 'done')],
+    });
+    const shown = () => view.get('issue', ISSUE);
+
+    run(view, 'issue.set_status', { issue_id: ISSUE, status: 'in_progress', status_id: id('e2') });
+    expect(shown()).toMatchObject({ status: 'in_progress', status_id: id('e2') });
+    // The category alone keeps the status inside it, and gives another category its first.
+    run(view, 'issue.set_status', { issue_id: ISSUE, status: 'in_progress' });
+    expect(shown()?.status_id).toBe(id('e2'));
+    run(view, 'issue.set_status', { issue_id: ISSUE, status: 'done' });
+    expect(shown()?.status_id).toBe(id('e3'));
+    // One the team does not have falls back to the category.
+    run(view, 'issue.set_status', { issue_id: ISSUE, status: 'in_progress', status_id: id('e9') });
+    expect(shown()).toMatchObject({ status: 'in_progress', status_id: id('e1') });
+  });
+
   describe('issue.set_parent', () => {
     const TOP = id('d2');
     const OTHER_PROJECT = id('c2');
@@ -190,6 +312,14 @@ describe('optimistic mutators', () => {
       prefix: 'WEB',
       access: 'public',
       archived_at: null,
+      description: '',
+      icon: null,
+      color: null,
+      status: 'backlog',
+      priority: 'none',
+      lead_id: null,
+      start_date: null,
+      target_date: null,
       created_at: EARLIER,
       updated_at: EARLIER,
     });
@@ -201,6 +331,7 @@ describe('optimistic mutators', () => {
       name: null,
       starts_on: '2026-12-14',
       ends_on: '2026-12-27',
+      description: '',
       created_at: EARLIER,
     });
     const rows = (cycleId: string | null = null) => ({
@@ -299,11 +430,61 @@ describe('optimistic mutators', () => {
       body: ' Only in Safari. ',
       edited_at: null,
       created_at: AT,
+      parent_id: null,
+      resolved_at: null,
+      resolved_by: null,
     });
     run(view, 'comment.edit', { comment_id: id('e1'), body: 'Also Firefox.' });
     expect(view.get('comment', id('e1'))).toMatchObject({ body: 'Also Firefox.', edited_at: AT });
     run(view, 'comment.delete', { comment_id: id('e1') });
     expect(view.get('comment', id('e1'))).toBeUndefined();
+  });
+
+  it('keep threads one level deep, and resolve only a thread’s first comment', () => {
+    const view = mapView({ issue: [issue()] });
+    run(view, 'comment.create', { id: id('e1'), issue_id: ISSUE, body: 'First.' });
+    run(view, 'comment.create', { id: id('e2'), issue_id: ISSUE, body: 'A reply.', parent_id: id('e1') });
+    run(view, 'comment.create', { id: id('e3'), issue_id: ISSUE, body: 'Too deep.', parent_id: id('e2') });
+    run(view, 'comment.create', { id: id('e4'), issue_id: ISSUE, body: 'No thread.', parent_id: id('e9') });
+    expect(view.all('comment').map((row) => [row.id, row.parent_id])).toEqual([
+      [id('e1'), null],
+      [id('e2'), id('e1')],
+    ]);
+    run(view, 'comment.set_resolved', { comment_id: id('e2'), resolved: true });
+    expect(view.get('comment', id('e2'))).toMatchObject({ resolved_at: null, resolved_by: null });
+    run(view, 'comment.set_resolved', { comment_id: id('e1'), resolved: true });
+    expect(view.get('comment', id('e1'))).toMatchObject({ resolved_at: AT, resolved_by: ANA });
+    run(view, 'comment.set_resolved', { comment_id: id('e1'), resolved: false });
+    expect(view.get('comment', id('e1'))).toMatchObject({ resolved_at: null, resolved_by: null });
+  });
+
+  it('add a reaction once per person, emoji and target, take it off, and drop a deleted comment’s', () => {
+    const view = mapView({ issue: [issue()] });
+    run(view, 'comment.create', { id: id('e1'), issue_id: ISSUE, body: 'First.' });
+    run(view, 'reaction.add', { id: id('f1'), issue_id: ISSUE, comment_id: id('e1'), emoji: '👍' });
+    run(view, 'reaction.add', { id: id('f2'), issue_id: ISSUE, comment_id: id('e1'), emoji: '👍' });
+    run(view, 'reaction.add', { id: id('f3'), issue_id: ISSUE, emoji: '👍' });
+    run(view, 'reaction.add', { id: id('f4'), issue_id: ISSUE, comment_id: id('e1'), emoji: '🎉' });
+    expect(view.all('reaction').map((row) => [row.id, row.comment_id, row.emoji, row.user_id])).toEqual([
+      [id('f1'), id('e1'), '👍', ANA],
+      [id('f3'), null, '👍', ANA],
+      [id('f4'), id('e1'), '🎉', ANA],
+    ]);
+    run(view, 'reaction.remove', { issue_id: ISSUE, comment_id: id('e1'), emoji: '👍' });
+    expect(view.all('reaction').map((row) => row.id)).toEqual([id('f3'), id('f4')]);
+    run(view, 'comment.delete', { comment_id: id('e1') });
+    expect(view.all('reaction').map((row) => row.id)).toEqual([id('f3')]);
+  });
+
+  it('take the comments, reactions and git links of a deleted issue out of the view', () => {
+    const link = { id: id('91'), issue_id: ISSUE } as SyncRow<'issue_git_link'>;
+    const view = mapView({ issue: [issue()], issue_git_link: [link] });
+    run(view, 'comment.create', { id: id('e1'), issue_id: ISSUE, body: 'First.' });
+    run(view, 'reaction.add', { id: id('f1'), issue_id: ISSUE, comment_id: id('e1'), emoji: '👍' });
+    run(view, 'reaction.add', { id: id('f2'), issue_id: ISSUE, emoji: '🎉' });
+    run(view, 'issue.delete', { issue_id: ISSUE });
+    const left = [view.all('issue'), view.all('comment'), view.all('reaction'), view.all('issue_git_link')];
+    expect(left).toEqual([[], [], [], []]);
   });
 
   it('mark only the person’s unseen markers as seen', () => {
@@ -360,6 +541,7 @@ describe('optimistic mutators', () => {
       shared_with_team_id: null,
       filters: {},
       layout: 'list',
+      display: null,
       created_at: EARLIER,
       updated_at: EARLIER,
       ...overrides,
@@ -372,6 +554,14 @@ describe('optimistic mutators', () => {
       prefix: 'WEB',
       access: 'public',
       archived_at: null,
+      description: '',
+      icon: null,
+      color: null,
+      status: 'backlog',
+      priority: 'none',
+      lead_id: null,
+      start_date: null,
+      target_date: null,
       created_at: EARLIER,
       updated_at: EARLIER,
     });
@@ -521,6 +711,7 @@ describe('notification mutators', () => {
     comment_id: null,
     data: {},
     read_at: null,
+    snoozed_until: null,
     created_at: EARLIER,
     ...overrides,
   });

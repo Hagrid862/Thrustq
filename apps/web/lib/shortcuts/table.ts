@@ -1,8 +1,8 @@
-import { type ShortcutScope, shortcuts } from './definitions';
+import { type ShortcutDefinition, type ShortcutScope, shortcuts } from './definitions';
 import { formatChord } from './keys';
 
 /** Where a shortcut works, in the words of the README table. */
-const where: Record<ShortcutScope, string> = {
+export const shortcutScopeNames: Record<ShortcutScope, string> = {
   global: 'Anywhere',
   list: 'In a list',
   board: 'On the board',
@@ -20,10 +20,12 @@ export const shortcutTableHeader = ['Shortcut', 'Action', 'Where'] as const;
  * the README says the same (#123).
  */
 export function shortcutRows(): string[][] {
-  return Object.values(shortcuts).map(({ scope, label, keys }) => [
-    keys.map((chord) => `\`${formatChord(chord, true)}\``).join(' / '),
+  return Object.values<ShortcutDefinition>(shortcuts).map(({ scope, label, keys, after }) => [
+    keys
+      .map((chord) => (after ? [after, chord] : [chord]).map((key) => `\`${formatChord(key, true)}\``).join(' then '))
+      .join(' / '),
     label,
-    where[scope],
+    shortcutScopeNames[scope],
   ]);
 }
 

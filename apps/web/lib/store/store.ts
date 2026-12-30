@@ -17,6 +17,10 @@ import { DELETED, type OptimisticLayer, type Overlay, overlayKeys, overlayValue,
 export type StoreStatus = 'loading' | 'ready';
 
 export const STATUS_TOPIC = 'status';
+export const PARTIAL_TOPIC = 'partial';
+
+/** For the index topics of staged rows: the batch that follows tells every reader anyway. */
+const UNHEARD = { add: () => {} };
 
 /** Writes inside `Store.batch`. Nothing is visible to subscribers until the batch ends. */
 export interface StoreTransaction {
@@ -38,6 +42,8 @@ export interface StoreTransaction {
   /** Replays every layer again, e.g. after a layer learned its result (the issue `number` of a create). */
   rebase(): void;
   setStatus(status: StoreStatus): void;
+  /** Says whether rows of the local database are still to come (`Store.partial`). */
+  setPartial(partial: boolean): void;
 }
 
 export type BatchResult = {
@@ -54,6 +60,7 @@ type BatchState = {
   rebase: boolean;
   appended: OptimisticLayer[];
   status: StoreStatus | null;
+  partial: boolean | null;
 };
 
 function addKey(keys: Map<SyncEntity, Set<string>>, entity: SyncEntity, id: string): void {
@@ -66,6 +73,9 @@ function addKey(keys: Map<SyncEntity, Set<string>>, entity: SyncEntity, id: stri
 }
 
 export class Store {
+  /** Whose local copy this is (`loadStore`): the subscriber filter asks about this person. */
+  viewerId: string | null = null;
+
   private readonly confirmedTables = emptyTables();
   private readonly visibleTables = emptyTables();
   private readonly indexes = new Indexes(this.visibleTables);
@@ -73,6 +83,9 @@ export class Store {
   private layers: OptimisticLayer[] = [];
   private currentStatus: StoreStatus = 'loading';
   private batching = false;
+  private copyPartial = false;
+  /** Rows were staged since the last batch: it tells every reader to look again. */
+  private staged = false;
   private clock = 0;
   /**
    * Versions of the topics someone has read. Only those are counted: a topic no one read has no reader to tell, and
@@ -84,6 +97,33 @@ export class Store {
 
   get status(): StoreStatus {
     return this.currentStatus;
+  }
+
+  /**
+   * `ready` but still being read (`loadStore`): the lists and boards are whole, comments, Activity and old IDs are not.
+   */
+  get partial(): boolean {
+    return this.copyPartial;
+  }
+
+  /**
+   * Rows read from the local database while the store is first filled (`loadStore`), a slice at a time, so that no
+   * single task holds the whole copy. They go into the tables and indexes at once and nobody is told: the next batch
+   * tells every reader to look again. A row that is already there stays as it is.
+   */
+  stage<E extends SyncEntity>(entity: E, rows: readonly SyncRow<E>[]): void {
+    if (this.batching) throw new Error('Store rows are not staged inside a batch');
+    const confirmed = tableOf(this.confirmedTables, entity);
+    const visible = tableOf(this.visibleTables, entity);
+    for (const row of rows as unknown as readonly AnyRow[]) {
+      if (confirmed.has(row.id)) continue;
+      confirmed.set(row.id, row);
+      // A row a queued change wrote is settled by the batch that follows, which replays the queue.
+      if (overlayValue(this.overlay, entity, row.id) !== undefined) continue;
+      visible.set(row.id, row);
+      this.indexes.update(entity, row.id, undefined, row, UNHEARD);
+    }
+    this.staged = true;
   }
 
   /** The confirmed copy: rows as the last pull left them. */
@@ -169,6 +209,7 @@ export class Store {
       rebase: false,
       appended: [],
       status: null,
+      partial: null,
     };
     try {
       write(this.transaction(state));
@@ -199,14 +240,24 @@ export class Store {
       replaceConfirmed: (rows) => {
         for (const entity of Object.keys(this.confirmedTables) as SyncEntity[]) {
           const table = tableOf(this.confirmedTables, entity);
-          for (const id of table.keys()) touch(entity, id);
-          table.clear();
+          const kept = new Set<string>();
           for (const row of (rows[entity] ?? []) as Iterable<AnyRow>) {
+            kept.add(row.id);
+            const held = table.get(row.id);
+            // A row that is as it was stays the object it was: the visible rows hold that one too, and a second copy
+            // of every row would double what the store takes (#610).
+            if (held && sameRow(held, row)) continue;
             table.set(row.id, row);
             touch(entity, row.id);
+            state.confirmedChanged = true;
+          }
+          for (const id of table.keys()) {
+            if (kept.has(id)) continue;
+            table.delete(id);
+            touch(entity, id);
+            state.confirmedChanged = true;
           }
         }
-        state.confirmedChanged = true;
       },
       applyPull: (response) => applyPullToStore(tx, response),
       addLayers: (layers) => {
@@ -234,6 +285,9 @@ export class Store {
       },
       setStatus: (status) => {
         state.status = status;
+      },
+      setPartial: (partial) => {
+        state.partial = partial;
       },
     };
     return tx;
@@ -273,11 +327,16 @@ export class Store {
       this.currentStatus = state.status;
       changed.add(STATUS_TOPIC);
     }
-    this.publish(changed);
+    if (state.partial !== null && state.partial !== this.copyPartial) {
+      this.copyPartial = state.partial;
+      changed.add(PARTIAL_TOPIC);
+    }
+    this.publish(this.staged ? this.versions.keys() : changed);
+    this.staged = false;
     return failed;
   }
 
-  private publish(changed: Set<string>): void {
+  private publish(changed: Iterable<string>): void {
     const version = ++this.clock;
     const notify = new Set<StoreSubscriber>();
     for (const topic of changed) {

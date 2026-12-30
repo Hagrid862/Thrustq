@@ -16,11 +16,13 @@ const pressable =
 const steerable = 'input[type="radio"], input[type="range"], [role="radio"], [role="slider"], [role="tab"]';
 
 /**
- * `Enter` and `Space` belong to the focused button or link, arrows to a focused radio or slider. The
- * selected row or card (`data-selection-item`) is the exception: page keys act on it.
+ * `Enter` and `Space` belong to the focused button or link, arrows to a focused radio or slider, `Space` and arrows to a
+ * focused region that scrolls with them (`data-scroll-keys`). The selected row or card (`data-selection-item`) is the
+ * exception: page keys act on it.
  */
 export function targetNeedsKey(event: KeyboardEvent, element: Element): boolean {
   if (event.ctrlKey || event.metaKey || element.hasAttribute('data-selection-item')) return false;
+  if ((event.key === ' ' || event.key.startsWith('Arrow')) && element.closest('[data-scroll-keys]')) return true;
   if (event.key === 'Enter' || event.key === ' ') return element.matches(pressable);
   if (event.key.startsWith('Arrow')) return element.matches(steerable);
   return false;

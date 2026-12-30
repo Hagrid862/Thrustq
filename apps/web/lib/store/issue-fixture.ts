@@ -20,6 +20,9 @@ const label = (labelId: string, name: string, color: SyncRow<'label'>['color']):
   workspace_id: sidebarRows.workspace[0]?.id as string,
   name,
   color,
+  description: '',
+  parent_id: null,
+  is_group: false,
   created_at: at,
   updated_at: at,
 });

@@ -1,5 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
-import { registerShellWorker, removeShell, SHELL_CACHE_PREFIX, warmMessage } from './register';
+import {
+  dropOtherPages,
+  keepFiles,
+  registerShellWorker,
+  removeShell,
+  SHELL_CACHE_PREFIX,
+  warmMessage,
+} from './register';
 
 const ORIGIN = 'https://thrustq.test';
 
@@ -23,6 +30,7 @@ describe('warmMessage', () => {
       type: 'warm',
       url: `${ORIGIN}/acme/my-issues`,
       assets: [`${ORIGIN}/_next/static/chunks/a.js`, `${ORIGIN}/_next/static/media/inter.woff2`],
+      board: true,
     });
   });
 });
@@ -35,6 +43,8 @@ describe('registerShellWorker', () => {
     const container = {
       register: vi.fn(async () => ({}) as ServiceWorkerRegistration),
       ready: Promise.resolve({ active: { postMessage } } as unknown as ServiceWorkerRegistration),
+      controller: null,
+      oncontrollerchange: null,
     };
     expect(await registerShellWorker({ enabled: true, container, page })).toBe(true);
     expect(container.register).toHaveBeenCalledWith('/sw.js', { scope: '/', updateViaCache: 'none' });
@@ -42,12 +52,88 @@ describe('registerShellWorker', () => {
       type: 'warm',
       url: `${ORIGIN}/acme/my-issues`,
       assets: [`${ORIGIN}/_next/static/chunks/a.js`],
+      board: true,
     });
+  });
+
+  it('tells the worker that phone web has no board, so it fetches none', async () => {
+    const postMessage = vi.fn();
+    const container = {
+      register: vi.fn(async () => ({}) as ServiceWorkerRegistration),
+      ready: Promise.resolve({ active: { postMessage } } as unknown as ServiceWorkerRegistration),
+      controller: null,
+      oncontrollerchange: null,
+    };
+    await registerShellWorker({ enabled: true, container, page, board: () => false });
+    expect(postMessage).toHaveBeenCalledWith(expect.objectContaining({ board: false }));
+  });
+
+  it('tells a worker that takes the tab over too, each worker once', async () => {
+    const first = { postMessage: vi.fn() } as unknown as ServiceWorker;
+    const next = { postMessage: vi.fn() } as unknown as ServiceWorker;
+    const container = {
+      register: vi.fn(async () => ({}) as ServiceWorkerRegistration),
+      ready: Promise.resolve({ active: first } as ServiceWorkerRegistration),
+      controller: null as ServiceWorker | null,
+      oncontrollerchange: null as ((event: Event) => void) | null,
+    };
+    await registerShellWorker({ enabled: true, container, page });
+    // The first worker claiming the page it was already told about.
+    container.controller = first;
+    container.oncontrollerchange?.(new Event('controllerchange'));
+    expect(first.postMessage).toHaveBeenCalledOnce();
+
+    // A deploy: its worker takes over, with an empty cache.
+    container.controller = next;
+    container.oncontrollerchange?.(new Event('controllerchange'));
+    expect(next.postMessage).toHaveBeenCalledExactlyOnceWith(warmMessage(page().url, page().resources, ORIGIN));
+  });
+
+  it('tells the worker about a file that was still on its way, and only the files', async () => {
+    const postMessage = vi.fn();
+    const container = {
+      register: vi.fn(async () => ({}) as ServiceWorkerRegistration),
+      ready: Promise.resolve({ active: { postMessage } } as unknown as ServiceWorkerRegistration),
+      controller: null,
+      oncontrollerchange: null,
+    };
+    let arrive: (names: readonly string[]) => void = () => {};
+    await registerShellWorker({ enabled: true, container, page, watch: (onFiles) => (arrive = onFiles) });
+    postMessage.mockClear();
+
+    arrive([`${ORIGIN}/api/sync`]);
+    expect(postMessage).not.toHaveBeenCalled();
+    arrive([`${ORIGIN}/_next/static/chunks/board.js`, `${ORIGIN}/api/sync`]);
+    expect(postMessage).toHaveBeenCalledExactlyOnceWith({
+      type: 'warm',
+      url: `${ORIGIN}/`,
+      assets: [`${ORIGIN}/_next/static/chunks/board.js`],
+      board: true,
+    });
+  });
+
+  it('tells the worker about the files of a web worker, whether they arrive before or after it hears of the page', async () => {
+    const postMessage = vi.fn();
+    const container = {
+      register: vi.fn(async () => ({}) as ServiceWorkerRegistration),
+      ready: Promise.resolve({ active: { postMessage } } as unknown as ServiceWorkerRegistration),
+      controller: null,
+      oncontrollerchange: null,
+    };
+    const early = `${ORIGIN}/_next/static/chunks/early.js`;
+    const later = `${ORIGIN}/_next/static/chunks/later.js`;
+    keepFiles([early]);
+    await registerShellWorker({ enabled: true, container, page, watch: () => {} });
+    expect(postMessage).toHaveBeenLastCalledWith(
+      expect.objectContaining({ assets: expect.arrayContaining([early, ...page().resources]) }),
+    );
+    keepFiles([later]);
+    expect(postMessage).toHaveBeenLastCalledWith(warmMessage(`${ORIGIN}/`, [later], ORIGIN));
   });
 
   it('does nothing outside production, or where the browser has no service workers', async () => {
     const register = vi.fn();
-    const container = { register, ready: new Promise<never>(() => {}) };
+    const container = { register, ready: new Promise<never>(() => {}), controller: null, oncontrollerchange: null };
     expect(await registerShellWorker({ enabled: false, container, page })).toBe(false);
     expect(await registerShellWorker({ enabled: true, container: null, page })).toBe(false);
     expect(register).not.toHaveBeenCalled();
@@ -61,6 +147,8 @@ describe('registerShellWorker', () => {
         throw new Error('blocked');
       }),
       ready: new Promise<never>(() => {}),
+      controller: null,
+      oncontrollerchange: null,
     };
     expect(await registerShellWorker({ enabled: true, container, page })).toBe(false);
   });
@@ -127,5 +215,47 @@ describe('removeShell', () => {
         null,
       ),
     ).resolves.toBeUndefined();
+  });
+});
+
+describe('dropOtherPages', () => {
+  const PAGE = `${ORIGIN}/acme/my-issues`;
+
+  it('leaves this page and the built files, in the shell’s caches only, and notes the addresses taken out', async () => {
+    const caches = new Map(
+      [`${SHELL_CACHE_PREFIX}build-1`, 'other'].map((name) => [
+        name,
+        new Set([PAGE, `${ORIGIN}/acme/inbox`, `${ORIGIN}/_next/static/chunks/a.js`]),
+      ]),
+    );
+    const storage = {
+      keys: async () => [...caches.keys()],
+      open: async (name: string) => {
+        const entries = caches.get(name) ?? new Set<string>();
+        caches.set(name, entries);
+        return {
+          keys: async () => [...entries].map((url) => new Request(url)),
+          put: async (request: RequestInfo | URL) => void entries.add(String(request)),
+          delete: async (request: RequestInfo | URL) => entries.delete((request as Request).url),
+        };
+      },
+    };
+    await dropOtherPages(`${PAGE}#comment-1`, storage);
+    // A second reset leaves the note as it is.
+    await dropOtherPages(PAGE, storage);
+    expect([...(caches.get(`${SHELL_CACHE_PREFIX}dropped`) ?? [])]).toEqual([`${ORIGIN}/acme/inbox`]);
+    expect([...(caches.get(`${SHELL_CACHE_PREFIX}build-1`) ?? [])]).toEqual([
+      PAGE,
+      `${ORIGIN}/_next/static/chunks/a.js`,
+    ]);
+    expect(caches.get('other')?.size).toBe(3);
+  });
+
+  it('never throws, with no cache storage or a blocked one', async () => {
+    await expect(dropOtherPages(PAGE, undefined)).resolves.toBeUndefined();
+    const blocked = async () => {
+      throw new Error('blocked');
+    };
+    await expect(dropOtherPages(PAGE, { keys: blocked, open: blocked })).resolves.toBeUndefined();
   });
 });

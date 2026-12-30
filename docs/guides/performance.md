@@ -68,6 +68,17 @@ Bulk edit ([#453](https://github.com/Hagrid862/Thrustq/issues/453), P16): 50 iss
 
 **Within the budget of criterion 7 (under 100 ms): the worst sample is 26 ms on this machine and 62 ms with the CPU 4 times slower.** Like one issue, the change is applied to the local copy first, so the network adds nothing. What keeps it that cheap is [`SyncEngine.mutateMany`](../../apps/web/lib/sync/engine.ts): the 50 optimistic changes reach the store in one batch (one re-render of the list, not 50) and the queue in one transaction. The push is also one request: the script counted every push request of the run, 24 of them for 24 steps, each with exactly 50 mutations (a request holds at most 100, `SYNC_LIMITS.mutationsPerPush`: more go out as several requests of the same push). The server takes about 0.4 s to answer 50 mutations of one project on this machine (p50 437 ms, longest 565 ms; 429 and 590 ms with the slow CPU), which the person doesn't wait for. In jsdom, `components/bulk-budget.test.tsx` runs the same three steps through the real list and engine with 1,000 issues and holds what doesn't depend on the machine (one update of the store and one push of 50 mutations per step, a small window of rows in the DOM); it prints about 15 to 50 ms for `Enter` to the rows and the queue, which is not the number to quote.
 
+**A label on thousands of issues** ([#606](https://github.com/Hagrid862/Thrustq/issues/606)). The store replays one mutation per issue, and each label mutation read every `issue_label` row of the copy and of the changes before it, so the time grew with the square of the selection. `SyncView.issueLabels` now answers from an index by issue, built once per replay. Measured on 2026-12-22 in Node with the test runner (not a browser), on a machine with other work (load average about 15 on 28 cores), 5,000 of 50,000 issues selected; `Enter` is the real project list, picker and engine in jsdom, the other rows call the engine alone:
+
+| What blocks the tab | Before | After |
+| --- | --- | --- |
+| Add the label: `Enter` in the picker | 13.3 s | 0.30 s |
+| Remove it: `Enter` in the picker | 15.3 s | 0.28 s |
+| `mutateMany`, add / remove | 12.8 / 14.7 s | 0.09 / 0.06 s |
+| Replaying the queue after a pull, 5,000 / 10,000 queued | 12.8 / 28.6 s | 0.02 / 0.03 s |
+
+`lib/store/view-budget.test.ts` holds that the time grows with the number of issues and no faster (16 times the issues: about 20 times the time, 250 before).
+
 ### Quick create (criterion 6)
 
 `C` from the project list, a 27-character title typed at 25 ms a key (0.7 s of typing, a brisk typist), `Enter`. Half of the 30 samples time the issue appearing in the project header's counter ("57/181"): the issue is in the local copy and the list. The other half time the toast "APP-201 created", which carries the number the server gave the issue and so waits for its answer.
@@ -113,9 +124,9 @@ A fresh browser profile (nothing on the device), the owner opens a project: the 
 | Of it, the pull request | slow | 8 | 549 | 565 | 565 |
 | Reload with the local copy: to the first row | slow | 8 | 719 | 747 | 747 |
 
-The answer is about 8,287 rows, 3.13 MB of JSON and 572 kB on the wire (gzip). On the server the same pull is held to a budget by `apps/api/src/sync/pull-budget.spec.ts` (5,000 issues: under 1 s, 8 MB, 25 statements; [decision 31](../architecture/sync-protocol.md)). The first sync is one answer without paging, so its size grows with the workspace: 5,000 issues are about 6.9 MB of JSON (that spec's figure).
+The answer is about 8,287 rows, 3.13 MB of JSON and 572 kB on the wire (gzip). On the server the same pull is held to a budget by `apps/api/src/sync/pull-budget.spec.ts` (5,000 issues: under 1 s, 8 MB, 27 statements, see [below](#the-pulls-statements); [decision 31](../architecture/sync-protocol.md)). The first sync is one answer without paging, so its size grows with the workspace: 5,000 issues are about 6.9 MB of JSON (that spec's figure). It is sent while it is read ([a large first sync](#a-large-first-sync)).
 
-**Push has no budget of its own in this guide.** The server's cost of a push is what its handlers do: a `comment.create` is 27 statements with the checks, the stored result and the transaction when nobody is told (26 before #434) and 31 when someone is. Notifications (#434) add one statement to a mutation that tells nobody and five to one that tells someone, however many people (`apps/api/src/sync/handlers/notify.spec.ts` holds the numbers). Measured in process (supertest against the test database on the machine above, not `perf/measure.ts` against the production build), 40 comments each on an issue with no subscriber and on one with four took 8 to 10 ms (p50) and 11 to 14 ms (p95) either way: the difference is inside the noise.
+A push has a budget of its own: [Push budget](#push-budget).
 
 ### Moving around
 
@@ -199,6 +210,48 @@ APP_URL=http://localhost:3319 OUT=/tmp/perf.md node measure.ts
 
 Options (environment variables): `PROFILES=desktop` or `slow`; `ONLY=optimistic,search` runs some scenarios (`first-sync`, `optimistic`, `quick-create`, `search`, `navigation`, `list-scroll`, `board-scroll`, and for the [screens after the MVP](#the-screens-after-the-mvp) `filter`, `inbox`, `cycle-relations`); `RUNS=0.5` or `2` scales the number of samples; `SCROLL_HEADLESS=1` scrolls without opening a window; `OUT` writes the Markdown and a `.json` next to it. The script signs in by writing a session row for `ada@seed.example.test` into the database (`DATABASE_URL`), so it needs no email: **point it only at a local database.** Every run changes the data (quick create adds issues, the optimistic samples change statuses): run `node apps/api/dist/seed/main.js --reset` again before a run you want to compare. `pnpm typecheck` in `perf/` checks the script.
 
+## Push budget
+
+[#487](https://github.com/Hagrid862/Thrustq/issues/487). `apps/api/src/sync/push-budget.spec.ts` holds the server's time and statements for one push of **one mutation**, and runs with the other API tests (`pnpm test`, so CI too).
+
+| Mutation | p50 | p95 | Statements |
+| --- | --- | --- | --- |
+| `issue.set_status` | 35 ms | 50 ms | 29 |
+| `comment.create` | 30 ms | 50 ms | 31 |
+| `issue.create` | 30 ms | 50 ms | 43 |
+
+The times are for the reference machine below; a slower machine gets them stretched, at most 3 times. So a push over 90 ms at p50 (105 ms for `issue.set_status`) or 150 ms at p95 fails on every machine. A push may send no more statements than the table says, whatever the machine.
+
+**How it is measured.** The test writes the [seed](setup.md#seed-data) (1,000 issues in 11 projects) into its own database and pushes as the owner to `POST /api/sync/push`, in process (supertest, not the production build), each sample on another issue that somebody else created, so there is somebody to tell: a status change and a comment notify them, and `issue.create` assigns its new issue to them (assignment marker and notification). The time is the whole request: HTTP, validation, permissions, the handler, notifications, the change log and the commit. After 5 warm-up pushes, each kind gets 5 rounds, 2 s apart: 20 baselines, then 20 pushes. A round's p50 is its 10th time and its p95 its 19th (nearest rank), and the **fastest round** is compared with the budget. The pauses are so that one stall of the machine or the database doesn't cover every round ([#638](https://github.com/Hagrid862/Thrustq/issues/638)). The database is vacuumed, analyzed and checkpointed after the seed, so that this work doesn't run during a measurement.
+
+**The baseline.** A limit in ms alone fails on a slow or busy runner (see [#383](https://github.com/Hagrid862/Thrustq/pull/383), the same problem in the web app's `filters-budget`). The baseline is a transaction of 26 indexed reads and one insert, sent to the same database with no code of the app in it. The budget is multiplied by `min(3, max(1, fastest baseline p50 / 4 ms, CPU calibration))` for p50 and the same with `p95 / 6 ms` for p95 (the calibration is the one of `pull-budget.spec.ts`, `apps/api/src/test/budget.ts`). Code that got slower should slow neither. The limit of 3 keeps a slow moment of the baseline from hiding any delay at all; a runner more than 3 times slower than the reference machine would fail the test without a change in the code. The baselines run in a block of their own: alternated with the pushes, the garbage of a push that allocates a lot was collected during the baseline and stretched that push's own budget.
+
+**Measured** on 2026-12-22 on the machine of the `desktop` profile (Apple M3 Ultra, PostgreSQL 18 in Docker), **which was busy with other work the whole time** (load average 10 to 16 on 28 cores), so read the numbers as an upper estimate for this machine. 20 runs of the test, all passed; per run the fastest round, then the median and the slowest of the 20 runs:
+
+| Mutation | p50, median (slowest) | p95, median (slowest) |
+| --- | --- | --- |
+| `issue.set_status` | 10.9 ms (13.3) | 12.4 ms (14.9) |
+| `comment.create` | 11.2 ms (13.8) | 12.4 ms (15.4) |
+| `issue.create` | 14.7 ms (16.8) | 16.1 ms (18.9) |
+
+The baseline was about 5.5 ms p50 (5.0 to 7.6) and 6.4 ms p95 (5.7 to 8.9). The budgets are two to four times these medians: the test is there to catch a push that got several times slower, not a drift of a few milliseconds. New round trips (a query per person or per row, where the sample has them) are caught by the statement limits, which the times would not catch. **It does not catch a missing index**: with 1,000 issues a sequential scan costs too little to reach a budget (tried in the review of [#562](https://github.com/Hagrid862/Thrustq/pull/562)).
+
+**On CI** (GitHub's `ubuntu-latest`, [#562](https://github.com/Hagrid862/Thrustq/pull/562), same day), 20 runs of the spec on its own, the last 10 with every core kept busy, and one run inside the whole `pnpm test`. All passed. "Held" is the time divided by the factor, which is what meets the budget:
+
+| Runner | p50 measured | p50 held | p95 measured | p95 held |
+| --- | --- | --- | --- | --- |
+| Spec on its own (runs 1 to 10) | 11 to 15 ms | 7 to 10 ms | 12 to 17 ms | 10 to 14 ms |
+| Every core busy (runs 11 to 20) | 16 to 24 ms | 5 to 12 ms | 20 to 34 ms | 6 to 18 ms |
+| Inside `pnpm test`, beside the other test files | 29 to 32 ms | 10 to 11 ms | 38 to 47 ms | 13 to 14 ms |
+
+The last row is why the baseline is there: measured, `comment.create` was over its 30 ms inside the full test run.
+
+**Slow machine and regression, tried by hand on the development machine, not on CI.** The test passed with the database limited to half a CPU (`docker run --cpus=0.5`) and also with the test process on macOS's background priority (`taskpolicy -b`). About 50 ms of CPU work added to every mutation failed the test in each of the three conditions (as is, half a CPU, background priority), but **not every kind each time**: with the machine busy and the factor between 2 and 3, `issue.create` passed as is, and `issue.set_status` and `comment.create` passed with half a CPU. A delay of that size is caught for sure only while the factor stays low.
+
+**When it fails.** The log line `[push budget]` has the measured time, the baseline and the factor of each kind. More statements: see what the change added and raise the number in `BUDGETS` and in the table if the round trips are worth it. Too slow: profile the handler; a budget is raised only with the new measurement here and the reason in the pull request. `notify.spec.ts` holds what notifications add (one statement to a mutation that tells nobody, five to one that tells someone, however many people).
+
+Not covered: a push of many mutations (bulk edit sends up to 100, [above](#bulk-edit)), other mutation kinds, concurrent pushes to one workspace, and the network.
+
 ## The screens after the MVP
 
 The post-MVP work added three things that a person uses all day and that grow with the data: the **filters** ([#422](https://github.com/Hagrid862/Thrustq/issues/422), [#433](https://github.com/Hagrid862/Thrustq/issues/433): any or all, "is not", and the cycle, due date, created, updated and creator fields), the **Inbox** ([#436](https://github.com/Hagrid862/Thrustq/issues/436)) and the **cycle pages** with **relations** ([#427](https://github.com/Hagrid862/Thrustq/issues/427), [#429](https://github.com/Hagrid862/Thrustq/issues/429)). [#459](https://github.com/Hagrid862/Thrustq/issues/459) measures them the way the criteria above were measured, records what it found, and sets budgets from it.
@@ -263,8 +316,224 @@ What CI can check without a browser, because it does not depend on the machine, 
 - The same limits as [above](#what-this-does-not-show): one machine, loopback, one workspace shape, warm and signed in.
 - **The cycles are all past** and the team has cycles off. The job that rolls issues over, the running cycle's progress as the day changes and the sidebar's "Current cycle" are not in the numbers.
 - **Relations** are measured on the click of a link to an issue that has them, not on a list: the "blocked" mark on the rows was not measured on its own, and the seed has only 80 relations on 1,000 issues, so few rows in a window have one.
-- **Notifications that arrive** while the Inbox is open, the email digest and the webhooks were not measured; the push side of the notifications is in [Push has no budget](#first-sync).
+- **Notifications that arrive** while the Inbox is open, the email digest and the webhooks were not measured; what the notifications cost a push is in [Push budget](#push-budget).
 - **Shared views, webhooks and bulk edit** ([#444](https://github.com/Hagrid862/Thrustq/issues/444), [#446](https://github.com/Hagrid862/Thrustq/issues/446), [#453](https://github.com/Hagrid862/Thrustq/issues/453)) were not in `dev` when this was measured.
+
+## Warm start and search at 50,000 issues
+
+[#610](https://github.com/Hagrid862/Thrustq/issues/610). The seed with `--issues 50000` (65,000 comments, 200,000 Activity entries), the owner signed in, the production build in headless Chromium on an Apple M3 Ultra that other work kept loaded (load average 20 to 45), so read the figures as approximate. Before and after alternated. The script was a temporary one and is not in the repository.
+
+| | Before | After |
+| --- | --- | --- |
+| Warm start of a project, navigation to the first row (15 runs): p50 / worst | 2.87 / 3.25 s | 0.94 / 1.04 s |
+| Warm start of My issues (5 runs): p50 / worst | 2.78 / 2.99 s | 0.92 / 1.03 s |
+| Longest task during a warm start | 0.8 to 1.1 s | under 60 ms |
+| Search as you type, key to next paint (424 keys): p50 / p95 | 136 to 146 / 166 to 175 ms | 51 to 58 / 70 to 80 ms |
+
+A warm start is a new browser process with the local copy already in IndexedDB. About 0.4 s of it passes before the database can be read at all: the browser opens its storage.
+
+- **The copy is read in two steps** (`apps/web/lib/store/load.ts`), inside one read transaction and in slices of 10,000 rows. The screen is drawn when what lists and boards read is in. Comments, Activity and old issue IDs, most of the rows, are in about 2 s after navigation; until then the issue page says that Activity is loading, and an open search runs again when they arrive. Editing starts once the whole copy is read and the person is confirmed.
+- **A search reads the comments once**, grouped by issue (`apps/web/lib/issue/search.ts`), and again only after a comment changes.
+- **The first key after a load is slower**, about 130 ms before and after: it folds the titles, and the next longer words fold the texts.
+
+## The pull's statements
+
+`pull-budget.spec.ts` holds a pull to **29 statements**, whatever the size of the workspace: the transaction, the checks, one read for each synced entity outside the user scope and **one read for the whole user scope** (#484). A snapshot (a first sync, or a bootstrap) reads the nine entities that grow with the workspace through a cursor (#617): a declare and one fetch per 2,000 rows each instead of the one read, and one statement to plan the cursors, 46 for the spec’s 5,000 issues.
+
+**When the budget still has to change.**
+
+| A new synced entity of | Budget |
+| --- | --- |
+| the user scope (`assignment_marker`, `notification`, `issue_subscription`, `notification_preference`, `group_collapse`, `favorite`) | unchanged: registering it in `syncScopeOf` puts it into the shared read |
+| any other scope (workspace, team, project, shared) | one more statement in the first sync |
+
+The others keep one read each on purpose. Their tables are the large ones (issues, aliases, comments, Activity), and the shared read sends every row as JSON built by the database (`to_jsonb`), which was not measured at that size. An incremental pull reads only the entities that changed: two statements (rows and scopes) for each, and two for all of the user scope together. `pull-user-scope.spec.ts` holds both user-scope counts and compares the rows with a column-by-column read.
+
+**Re-measured on 2026-12-22** (server only, in process against the test database, on the machine of the `desktop` profile; the browser numbers above were not re-measured):
+
+| First sync, 5,000 issues | Statements | Time, fastest run |
+| --- | --- | --- |
+| 16,020 rows, 6.99 MB, before | 29 | 148 and 171 ms |
+| the same, after | 25 | 130, 142 and 147 ms |
+| with 5,000 notifications, subscriptions and markers more (31,020 rows, 12.0 MB), before | 29 | 206 and 211 ms |
+| the same, after | 25 | 199 ms |
+
+10 changes afterwards take 10 statements and 13 to 18 ms, before and after. The row with the extra user-scope rows came from a temporary copy of the spec that is not in the repository.
+
+**The first request of an API instance costs one statement more:** `RateLimiter` deletes the rows of ended windows then, and once an hour. It was the reason for the budget test failing now and then with one statement over, when the first run happened to be the fastest one; the test now sends a pull before it measures.
+
+## First syncs at once
+
+[#616](https://github.com/Hagrid862/Thrustq/issues/616). A workspace seeded with `--issues 50000` (160 MB of JSON for an owner's first sync), the built API on one machine (Apple M3 Ultra, loaded by other work, so read the figures as approximate), PostgreSQL in Docker. While the first syncs run, `GET /api/health` and a pull with a current cursor are each asked every 250 ms. A client told `503` waits the `Retry-After` and asks again.
+
+| | Before, 14 at once | After, 20 at once (20 people) |
+| --- | --- | --- |
+| First syncs answered `200` | 10; 4 got `500` | 20 (16 `503` answers on the way) |
+| The last one done after | 17.6 s | 49.5 s |
+| Health, slowest | 7.1 s | 0.65 s |
+| Ordinary pull, slowest | 9.3 s, one `500` | 0.70 s |
+| API memory, peak | 4.7 GB | 2.1 GB |
+
+The peak follows `FIRST_SYNC_CONCURRENCY` (2 here), not how many ask.
+
+[#629](https://github.com/Hagrid862/Thrustq/issues/629): finished answers wait for their readers in temporary files. A workspace seeded with `--issues 45000` (32 MB compressed for an owner), two built at once, every reader held to 125 kB/s:
+
+| Readers, one answer each | Finished | The last one after | API memory, peak | Temporary files, peak |
+| --- | --- | --- | --- | --- |
+| 14 | 14 | 269 s | 0.54 GB | 0.43 GB |
+| 16 | 16 | 270 s | 0.53 GB | 0.49 GB |
+| 14 on the web build from before decision 58 | 14 | 268 s | 0.55 GB | 0.43 GB |
+
+One of them needs about 255 s on its line alone, so none waited long for a turn.
+
+## A large first sync
+
+[#617](https://github.com/Hagrid862/Thrustq/issues/617). The same setup, with Activity added to 1,500,688 entries: 1.7 million rows and 630 MB of JSON.
+
+| One first sync | Before | After, as lines | After, as JSON (a tab from before) |
+| --- | --- | --- | --- |
+| Answer | `500` (`Invalid string length`) after 6.5 s | `200` in 10.3 s | `200` in 14.2 s |
+| API memory, peak | 2.4 GB | 0.48 GB | 0.47 GB |
+| Health and an ordinary pull, slowest | 2.8 s | 0.08 s | 0.08 s |
+
+Four at once (two built at a time) peak at 0.51 GB and are done in 32 s. In headless Chromium, through the production web app and its proxy, the answer arrived after 12 s and the whole copy was in IndexedDB after 55 s. A tab that runs the code from before can't read 630 MB of JSON; it can after a reload.
+
+At 50,000 issues with 200,000 Activity entries (160 MB), one first sync now peaks at 0.4 to 0.5 GB instead of 1.0 GB. A small one takes as long as before (the budget spec's 5,000 issues: about 170 ms).
+
+## First sync, second tab and snapshot rows at 50,000 issues
+
+[#610](https://github.com/Hagrid862/Thrustq/issues/610). Measured on 2026-12-23 on the machine of the `desktop` profile, busy with other work (load average 10 to 120 on 28 cores), so read the figures as approximate. The seed with `--issues 50000` (425,000 rows, 163 MB of JSON in the owner's first sync), headless Chromium against the production builds. Three changes: the web shows a download of the whole copy before it writes it to IndexedDB, a tab hands the pulls it applied to the other tabs on its copy, and the database writes each row of a snapshot as JSON from the joins that decide its scope.
+
+| Browser | Before (3 runs) | After (9 runs) |
+| --- | --- | --- |
+| First sync: navigation to the first issue row | 13.6 to 16.2 s | 3.5 to 9.8 s, about 1 s after the answer is in |
+| First sync: the whole copy in IndexedDB | 13.7 to 16.3 s | 12.8 to 19.9 s |
+| Second tab, after a pull of the first: a change shows | 6.7 to 7.0 s | 21 to 44 ms (6 runs) |
+| Second tab: JavaScript heap, peak and after a collection | 377 and 323 MB | 199 and 198 MB |
+
+The one long task of a first sync, about 1 s while the rows go into the store, is there before and after. The write itself is not faster: until it ends, the pages show the rows but count the device as having no copy, so quick create still asks to wait, and a change made meanwhile is shown at once and queued when the write ends.
+
+| Server, one first sync (median of 7) | Before | After |
+| --- | --- | --- |
+| API CPU | 2,150 ms | 1,270 ms |
+| Database CPU | 1,278 ms | 1,266 ms |
+| Whole answer, on loopback | 3.0 s | 2.3 s |
+| Activity snapshot statement, shared buffers | 1,007,000 | 205,000 |
+
+The two answers held the same 425,574 lines, value for value. The Activity statement still takes about 0.49 s: it writes 200,000 rows as JSON and sorts them on disk.
+
+## The notification digest scan
+
+The [email digest](setup.md#background-jobs) looks every 5 minutes for the people with a notification that is unread, not yet emailed and 15 minutes to 24 hours old ([#445](https://github.com/Hagrid862/Thrustq/issues/445)). [#500](https://github.com/Hagrid862/Thrustq/issues/500) asked whether that query needs a partial index once unread rows that nobody is emailed about pile up.
+
+**Decision: one partial index, `notification (user_id, emailed_at) where emailed_at is not null` (migration `0026`). No index on the unread rows.**
+
+Measured on 2026-12-22 on PostgreSQL 18 in Docker on the development machine, with 1,000,000 notifications over 90 days (the age at which the cleanup deletes them) for 200 people, 5,000 each: 90 % unread, 90 % `commented` or `status_changed` (in-app only by default), the older `assigned` and `mentioned` ones already emailed. Times are the median `Execution Time` of 5 warm runs of `explain (analyze, buffers)` on the candidate query.
+
+| Index added | 4 candidate rows | 82 candidate rows | Shared buffers, 82 rows |
+| --- | --- | --- | --- |
+| none | 10.3 ms | 108 ms | 80,665 |
+| `(created_at) where read_at is null and emailed_at is null` | 9.1 ms | 107 ms | 80,527 |
+| `(user_id, created_at) where read_at is null and emailed_at is null` | 9.7 ms | 104 ms | 80,665 |
+| **`(user_id, emailed_at) where emailed_at is not null`** | **4.4 ms** | **4.6 ms** | **2,515** |
+| the chosen one and the `(created_at)` one | 4.1 ms | 4.4 ms | 2,377 |
+
+What the plans show:
+
+- **The unread rows do not pile up in the scan.** The 24-hour limit on the age is a range on `notification_created_at_idx`, so the query reads one day of rows (11,000 of the million), however many older ones are unread. The planner does not use the `(user_id, created_at)` index the issue proposed at all. The `(created_at)` one reads 8,800 rows in place of 11,000, saves about 1 ms, takes 17 MB and would be written on every "mark read", so it was not added.
+- **The cost was the pause**, "was this person emailed in the last 15 minutes". Without an index on `emailed_at` it read all 5,000 rows of each candidate person, so it grew with the number of people waiting for an email times their history. With the chosen index it is an index-only lookup (about 0.002 ms a person), and the index is 4 MB.
+- The first run after a restart, from a cold cache, took about 200 ms without the index.
+
+What this does not show: the in-window part still reads every notification made in the last day, which is right until a day holds far more than the 11,000 measured. No notification preference rows were seeded.
+
+The migration is expand only: the old API runs with the index. `create index` blocks writes to `notification` while it builds (a migration runs in a transaction, so not `concurrently`); on the million rows above that was under 0.2 s. `notification-digest.spec.ts` reads the plan of the real query and fails when it stops using the index.
+
+## The list and Inbox pages, and the push check
+
+[#608](https://github.com/Hagrid862/Thrustq/issues/608): the API's issue list read and sorted every visible issue for each page, the Inbox every notification of the person, and every push every stored result of its client. Migration `0030` gives each its index.
+
+Measured on 2026-12-22 on PostgreSQL 18 in Docker on the development machine: data sets of 50,000 issues in 1 to 40 projects and 30,000 notifications of one person (read, unread and both), and 100,000 stored results of one client. Shared buffers and `Execution Time` of `explain (analyze, buffers)` on the statements the service sends, warm, with cursors from the first page to the last row (list pages of 100, Inbox pages of 50).
+
+| One page | Before | After |
+| --- | --- | --- |
+| Issue list, each sort and direction, for a person who sees thousands of issues | 860 to 1,830 buffers, 5 to 20 ms | at most 200 buffers, under 0.6 ms |
+| Inbox | 520 to 33,000 buffers, up to 45 ms | at most 390 buffers, under 1 ms |
+| Push, the check that a client's results are the caller's | 2,143 buffers, 4.0 ms | 6 buffers, 0.02 ms |
+
+Pages and their order are the same before and after: the page and the next cursor of every measured cursor were compared.
+
+- **A page after a cursor is read in stretches** ([`stretches.ts`](../../apps/api/src/issue-api/stretches.ts)): the rows left with the cursor's sort key (in the Inbox, its read or unread group), then, if the page is not full, the rows after them. The obvious `(sort key, id) > (cursor)` is a range of the index too, but Postgres estimates it from the sort key alone. Deep among equal keys (issues without a due date or a priority, read notifications) it expected no rows and picked a plan that read all of them: 24,000 to 150,000 buffers a page.
+- **A page-order index holds every issue,** so the planner has to know when a person or a filter reaches only a few of them. The list reads the IDs of the projects first and passes them as values. Without that, a person who sees one small project of old issues cost 50,000 buffers a page (1,800 before #608; 14 with it).
+- **A filter on a column can still walk the index** when its few matches are all at the far end of the order: 8 % of the issues in one status, all of them the oldest, took 46,000 buffers and 11 ms.
+- **The statement for a sort key can walk the primary key** when most issues have that key. If they are also the oldest ones, it reads through the newer issues: 670 buffers at 50,000 issues (1,730 before).
+- **Read notifications that are all older than the unread ones** mislead the estimate deep among them: one cursor read 1,800 buffers at 30,000 notifications (1,400 before), more than the table says.
+- **Writes cost more.** An update that moves `updated_at` writes every index of the issue: 5,000 single updates took 310 to 340 ms, and 235 to 245 ms without the five new ones. Marking a notification read writes its indexes too. The seven new indexes took 16 MB.
+- **A text search** (`q`) is not helped by these indexes. Since #615 it reads the stored folded texts ([`issue_search`](../architecture/data-model.md#issue_search-comment_search)); since #636 their trigram indexes are kept apart for each workspace ([measurements](api.md#how-fast-it-is)).
+
+**Locks.** A migration runs in a transaction, so no `concurrently`, and every lock is held until the commit. Writes to `issue`, `notification` and the stored results wait while the indexes build; reads of the two tables go on. The writes lock these tables in different orders, and with plain `create index` statements the migration deadlocked with them. So it first takes all the locks or none: the stored results exclusively (every write by a push reads them before it writes, so new ones wait holding nothing), then the two tables without waiting, again every 50 ms for up to 60 seconds. It took under 1 s on 500,000 issues and 30,000 notifications with writers running. `migrate-locks.spec.ts` runs the migrations beside such writes.
+
+- **The old Inbox index stays for now.** Dropping it takes an exclusive lock on `notification`, which deadlocks with a transaction that has read the table and then writes it, as `notification.mark_read` does. Drop it in a later release, in a migration that is applied on its own.
+- **Other migrations in the same deploy** commit before this one starts, so it holds none of their locks ([#631](https://github.com/Hagrid862/Thrustq/issues/631), [measured upgrade](release.md#measured-upgrade-under-writes)).
+- The migration also analyzes `issue` and `notification`, because an index on an expression has no statistics until then.
+
+`page-order.spec.ts` reads the plans of the real statements and fails when they stop using the indexes or read deep pages by scanning.
+
+## Formatting a description or a comment
+
+A description or a comment holds up to 100,000 characters of Markdown, and how long the parser takes depends on what is in it, not only on its length. So the page only parses what is sure to be quick ([#628](https://github.com/Hagrid862/Thrustq/issues/628), `apps/web/lib/markdown/`):
+
+- **A text of up to 2,000 characters** is parsed on the page, and is formatted in its first draw. So is a longer one the parser was done with within 200 ms before, also after a reload: the browser keeps a hash of such texts (`quick.ts`), never the text, for the person signed in only; sign-out and another account delete them.
+- **Any other text** goes to a web worker (`parse.worker.ts`), the shortest first, with 5 seconds for each. When one has kept a worker busy for 500 ms, a second worker takes the others. The text takes its place unseen for up to 300 ms; then it shows as it was typed until the tree is back. When the parser runs out of time, the worker is ended and the text stays as typed.
+- **A long text being written** is parsed by the worker when the typing pauses, so it is formatted in the first draw once saved.
+- **A tree the page would be slow to build** is not built: more than 300 levels, 60,000 elements, more table cells nobody wrote than the text has characters (and 2,000), 10,000 items in one list, or 500,000 characters of text and addresses (`parse.ts`). The text shows as typed. A text whose tables would need more than 2,000 such cells, within that, is formatted without them.
+- **One go of the page is bounded too**: past 100 ms of parsing or about 10,000 elements to draw, the remaining texts come in the turns after.
+- **When the worker cannot be loaded** (offline without it, or a tab whose files a deploy replaced), the page parses texts of up to 20,000 characters itself and tries the worker again after 1, 5 and 30 seconds and when the connection returns. A longer text shows as typed until then.
+
+The shell worker keeps the parser's worker for [offline](offline-shell.md) use: it is started with the first text on the page and reports the files it loaded, and after a deploy the shell worker fetches them ahead.
+
+Measured on 2026-12-23 in Chromium (production build, Apple Silicon): a 58,000-character document with headings, lists and tables shows formatted 0.2 s after its place appears, and in the first draw after a reload or a save. With 60 comments on one issue, including ones that make large tables, the longest task of the page is under 150 ms.
+
+## A long Activity
+
+An issue's Activity has no paging: a comment or an entry that was never drawn could not be found with the browser's search or read by a screen reader. What keeps a thread of thousands usable ([#610](https://github.com/Hagrid862/Thrustq/issues/610), `apps/web/components/issue-comments.tsx`):
+
+- **One list, and a row that changes place is moved, not made anew.** An edit that is open keeps its text, focus, caret and undo history, however the thread is reordered. Do not group the rows into elements of their own: a row that moved from one group to another would be made anew.
+- **A row follows neither the clock nor the sync status as a whole**: it is drawn again when the words of its time change, or when sync stops.
+- **The browser lays each row out on its own** (CSS `contain`), so a new or changed row does not cost the whole list. A comment keeps its containment while it is edited, as starting or ending it costs a layout of the list; the edited one is raised, so the `@` picker reaches over the rows below.
+- **A long thread goes into the page in steps**: the oldest 100 rows and the newest 50 at once, then 200 at a time, with `aria-busy` on the list until the last is in. Rows of a later step go in above what the person may be reading, and the browser's scroll anchoring holds that still; a browser without it (`overflow-anchor`: Safari and iOS before 27) draws every row at once instead, as moving the page by script fought the person's own scrolling there. A kept edit of this thread that is coming back after a reload draws every row at once.
+
+Measured on 2026-12-23 in headless Chromium against the production build, one issue with 1,000 comments and 3,000 other entries (about 4,000 rows), on an Apple M3 Ultra that was busy with other work (load average 8 to 45), so read the times as approximate. `4x` is the CPU slowed 4 times. Medians of 3 alternating runs, in milliseconds.
+
+| What | `dev` | Now | `dev`, 4x | Now, 4x |
+| --- | --- | --- | --- | --- |
+| Add a comment (`⌘Enter`) to the next paint | 76 | 23 | 460 | 112 |
+| Its longest task | 61 | under 50 | 344 | 60 |
+| Open the editor of a comment | 31 | 23 | 156 | 80 |
+| Save an edited comment | 36 | 25 | 526 | 120 |
+| A key in the comment box to the next paint | 14 | 14 | 37 | 25 |
+| Reload: the first comment in the document | 660 | 510 | 1,340 | 820 |
+| Reload: every row in and painted | 810 | 950 | 1,990 | 3,130 |
+| Reload: the longest task | 196 | under 50 | 642 | 133 |
+| A fast scroll with the wheel, 95th percentile frame | 22 | 22 | 44 | 48 |
+
+**The cost is the time until the last row is in**: the steps let the page answer in between, and on a slow CPU they take about a second longer in total. Until then the browser's search does not find the rows still to come. `content-visibility: auto` would make adds and scrolling cheaper still, but is not used: rows the browser had never laid out were missing from an accessibility tree switched on after the load, and scrolling up over them moved the page.
+
+In Chromium and WebKit 27, driven by Playwright: the browser's `find` reaches a comment off screen; once every row is in, scrolling up from the bottom moves the rows by what was scrolled and no more; the comment box stays on screen when the person jumps to the bottom, or picks "Comment" from `⌘K`, while rows are still arriving, and a row being read above it stays where it is, as does a comment whose editor is opened then; an open edit keeps its text field, focus and caret while a waiting comment gets the server's time and changes place; the `@` picker of an edited comment is drawn over the rows below. Chromium's accessibility tree, switched on after the load, lists every row. WebKit 26 (no scroll anchoring) draws every row at once, and what is on screen moves there as it does on `dev`. A real screen reader, the find bar itself, Safari and Firefox were not tried.
+
+Two limits while rows are still arriving. The room kept for rows still to come is left out of scroll anchoring, so that the browser holds a row on screen below it; a screen that shows only that room has no row to hold, stays as far from the top, and ends further from the newest rows than where the person scrolled to (about 15,000 px in the thread above), as rows are taller than the room they were given. In WebKit 27, fast scrolling with the wheel can still overshoot by thousands of px, or lose turns and leave the page short of where it was sent.
+
+## Two statuses in a category
+
+A team can have several statuses of one type ([statuses](../product/statuses.md)). With one, the list and the board group by the store's index and read no issue. With two or more, they also read the `status_id` of every issue of the category, so their grouping grows with the issues ([#810](https://github.com/Hagrid862/Thrustq/issues/810)).
+
+Measured on 2026-12-24 with `apps/web/lib/display/team-status-budget.test.ts` (the grouping alone, in Node on an Apple M3 Ultra, the fastest of 15 runs, two statuses in every category, ordered by priority):
+
+| Grouping | 1,000 issues | 10,000 issues | 10,000 issues, one status |
+| --- | --- | --- | --- |
+| List | 0.32 ms | 3.45 ms | 0.03 ms |
+| Board | 0.33 ms | 3.32 ms | 0.03 ms |
+
+At 10,000 issues it is a few milliseconds each time the groups are worked out, far under the 100 ms of criterion 7, so nothing is cached for it. Only the selector was measured: the drawing of the rows is the same with one status or two, as the page draws only the rows in view. The test fails when the time grows faster than the issues do.
 
 ## Bundle budget
 
@@ -279,11 +548,11 @@ pnpm bundle-size    # measures .next and compares it with apps/web/bundle-budget
 
 ```
 Client JavaScript, gzip (budget in bundle-budget.json)
-  shared by every page     168.5 kB   budget   185.0 kB
-  largest chunk             71.9 kB   budget    80.0 kB
-  all client JavaScript    780.6 kB   budget   860.0 kB
-  first load of a route, budget 540.0 kB each:
-    /[workspace]/views/[viewId]                  513.5 kB
+  shared by every page     168.6 kB   budget   185.0 kB
+  largest chunk             72.1 kB   budget    80.0 kB
+  all client JavaScript    754.3 kB   budget   900.0 kB
+  first load of a route, budget 565.0 kB each:
+    /[workspace]/issue/[issue]                   479.9 kB
     …
 ```
 
@@ -295,23 +564,51 @@ All sizes are **gzip level 9 bytes** of the files the browser downloads, read fr
 | --- | --- | --- |
 | `shared` | The polyfill and main chunks in `build-manifest.json`: loaded by every page | A growing runtime hurts every screen |
 | `route` | For each route, the shared files plus the chunks of the root layout and of the page (its `page_client-reference-manifest.js`), each file once. The limit is for **every** route, so the largest is the one that counts | The first visit to a screen |
-| `total` | Every `.js` file in `.next/static/chunks` | The whole app, including lazy chunks nobody loads at once |
+| `total` | Every `.js` file in `.next/static/chunks`, less those only the `/dev/*` pages can load | The whole app, including lazy chunks nobody loads at once |
 | `chunk` | The largest single file | A big dependency landing in one chunk |
 
-The `/dev/*` pages (design catalogue, test boards) and the error pages are left out: nobody loads them. Source maps are not JavaScript the browser downloads, so they are not counted.
+The `/dev/*` pages (design catalogue, test boards) and the error pages are left out of `route`: nobody loads them. Source maps are not JavaScript the browser downloads, so they are not counted.
+
+The build gives the `/dev/*` pages their own copies of code that is split off, so `total` leaves out a chunk only when a `/dev/*` page can load it **and** no other page can: not in its first load, not as one of its client components and not through a lazy `import()`, however deep (the script follows the file names a chunk lists). A chunk a `/dev/*` page shares with a real one is counted, and so is a chunk no page names. `scripts/bundle-size.test.ts` holds this.
 
 ### The budget
 
-`apps/web/bundle-budget.json`, in bytes. Set on 2026-12-13 about 10 % above what the build measured that day, so ordinary work fits and a real jump does not. On 2026-12-16 `total` was raised from 780 kB to 860 kB: the app had grown from 704.5 kB to 780.6 kB with the post-MVP screens (notifications, cycles, filters v2, sub-issues, relations) and the check failed on `dev` itself. The new limit is again about 10 % above the measurement; `shared`, `route` and `chunk` were left as they were (168.5 kB, 513.5 kB and 71.9 kB measured).
+`apps/web/bundle-budget.json`, in bytes. Set on 2026-12-13 about 10 % above what the build measured that day, so ordinary work fits and a real jump does not. On 2026-12-16 `total` was raised from 780 kB to 860 kB: the app had grown from 704.5 kB to 780.6 kB with the post-MVP screens (notifications, cycles, filters v2, sub-issues, relations) and the check failed on `dev` itself. The new limit is again about 10 % above the measurement; `shared`, `route` and `chunk` were left as they were (168.5 kB, 513.5 kB and 71.9 kB measured). Since 2026-12-22 ([#609](https://github.com/Hagrid862/Thrustq/issues/609)) `total` leaves out what only the `/dev/*` pages load, and the limit stayed at 860 kB. Splitting the board into its own chunk had taken the whole build from 854.1 kB to about 906 kB, all but 3 kB of it in the copies the `/dev/*` pages get; what people can download went from 751.6 kB to 754.3 kB. On 2026-12-23 `total` was raised from 860 kB to 900 kB: the next features took it to 860.7 kB and the check failed on `dev` itself ([#730](https://github.com/Hagrid862/Thrustq/pull/730)). The new limit is only about 4 % above the measurement; `shared`, `route` and `chunk` were left as they were. On 2026-12-24 `total` was raised from 900 kB to 1000 kB (1,024,000 B): the search page with project search, recent searches and find in view ([#706](https://github.com/Hagrid862/Thrustq/issues/706)), on top of the filter groups and the new filter fields, takes it to about 914 kB, from 884.2 kB on `dev`. The new limit is about 9 % above that; `shared`, `route` and `chunk` were left as they were. The same change took the issue page over `route` (540.8 kB, from 538.1 kB on `dev`), so the invite dialog is now loaded when it is first opened. Also on 2026-12-24, `route` was raised from 540 kB to 565 kB (578,560 B): the issue page was at 539.2 kB on `dev`, 0.8 kB under the limit, and the issue lifecycle actions ([#697](https://github.com/Hagrid862/Thrustq/issues/697): delete, archive and duplicate in the page's menu, `⌘K` and the shortcuts) take it to 542.9 kB, with label groups adding about 0.7 kB more. The new limit is about 4 % above that; `shared`, `total` and `chunk` were left as they were. A third change that day raised `total` from 1000 kB to 1100 kB (1,126,400 B): `dev` with the CSV export and import ([#712](https://github.com/Hagrid862/Thrustq/issues/712)) was at about 990 kB and Insights and dashboards ([#711](https://github.com/Hagrid862/Thrustq/issues/711)) add about 14 kB, so the two do not fit together. The new limit is about 10 % above them; `shared`, `route` and `chunk` were left as they were. Also on 2026-12-24, `route` was raised from 565 kB to 575 kB (588,800 B): the issue page was at 564.9 kB on `dev`, 0.1 kB under the limit, and the integrations ([#707](https://github.com/Hagrid862/Thrustq/issues/707): the GitLab name in Activity and the "Integrations" menu entry) take it to 565.0 kB. `shared`, `total` and `chunk` were left as they were. The same day `route` was raised once more, from 575 kB to 590 kB (604,160 B), for team statuses ([#714](https://github.com/Hagrid862/Thrustq/issues/714)): the synced rows and their store, then the team's names and colors on the page's status icon, picker, menus and Activity, add about 1.8 kB to the issue page (566.7 kB measured before the integrations were merged in). The new limit is about 4 % above that; `shared`, `total` and `chunk` were left as they were. A fourth change that day raised `total` from 1100 kB to 1200 kB (1,228,800 B): `dev` was at 1092.7 kB, and triage and SLA ([#708](https://github.com/Hagrid862/Thrustq/issues/708): the queue page, the team's settings, the SLA badges and the offline changes) add 16.3 kB, which takes it to 1109.0 kB. The new limit is about 8 % above that; `shared`, `route` and `chunk` were left as they were (the issue page grew by 3.8 kB, to 573.6 kB).
+
+On 2026-12-24 the parity work was paid back and **all four limits were lowered** ([#774](https://github.com/Hagrid862/Thrustq/issues/774)), to a little above what the build then measured: `shared` 185 to 175 kB, `route` 590 to 575 kB, `total` 1200 to 1140 kB, `chunk` 80 to 76 kB. The room left is 1 to 5 %, not the 10 % of earlier days. The issue page went from 585.5 to 568.3 kB, the other list pages from about 549 to 539 kB, and `total` from 1156.8 to 1121.7 kB. The later figures are with the initiative and document screens of [#814](https://github.com/Hagrid862/Thrustq/pull/814) and [#816](https://github.com/Hagrid862/Thrustq/pull/816) merged in, which the earlier ones are without:
+
+| Change | Effect |
+| --- | --- |
+| `@thrustq/shared` says it has no side effects (`sideEffects: false`), so the build drops the modules a page doesn't use. A module of it that does something on import must be listed there | about 4.5 kB off every first load; `total` grew by about 16 kB, as the chunks split differently |
+| `lib/markdown/gfm.ts` instead of `remark-gfm`, which brings the Markdown serializer the app never calls | 7.2 kB off the issue page |
+| The create project and create team dialogs are fetched after the shell is drawn ([below](#kept-out-of-a-first-load)) | about 6 kB off the pages of a workspace |
+| The workspace layout imports `components/shell-kit.ts`, so the header, the content card, the empty state and the list's skeleton are in its chunks once, not copied into each page's | about 69 kB off `total` |
+
+Tried and left alone: `experimental.turbopackChunking`. The one setting that lowered `total` (to 979 kB) added about 26 kB to every first load.
 
 | Number | Measured | Budget |
 | --- | --- | --- |
-| `shared` | 168.5 kB | 185 kB (189,440 B) |
-| `route` | 513.5 kB, `/[workspace]/views/[viewId]` | 540 kB (552,960 B) |
-| `total` | 780.6 kB | 860 kB (880,640 B) |
-| `chunk` | 71.9 kB | 80 kB (81,920 B) |
+| `shared` | 168.9 kB (2026-12-24) | 175 kB (179,200 B) |
+| `route` | 568.3 kB (2026-12-24), `/[workspace]/issue/[issue]` | 575 kB (588,800 B) |
+| `total` | 1121.7 kB (2026-12-24) | 1140 kB (1,167,360 B) |
+| `chunk` | 72.2 kB (2026-12-24) | 76 kB (77,824 B) |
 
 The routes that sit well under the limit (the sign-in screens load 220 to 261 kB) share it, so a growth on those screens is caught only when it is large. The route limit is one number on purpose; a per-route table can come when a route has a reason for its own limit.
+
+### Kept out of a first load
+
+Only the issue view has the Markdown renderer in its first load ([#609](https://github.com/Hagrid862/Thrustq/issues/609)). The one `route` budget has room enough to let any of these slip back, so `components/lazy-bundles.test.ts` follows the static imports from every page and layout of `app/`, and fails when one of them reaches something kept out of it.
+
+| What | Who gets it | How |
+| --- | --- | --- |
+| The Markdown renderer (`react-markdown`, `remark-parse`, the GFM extensions) | The issue view, in its first load | `MarkdownEditor` does not import it: a host that wants Write / Preview passes `preview={MentionMarkdown}`. The editor itself (the text field) stays in quick create's first load, so typing works at once and offline |
+| The Markdown renderer on the project overview | Whoever opens an overview with a description or an update | `components/lazy-markdown.tsx` (`import()` of `MentionMarkdown`). Until it is there, and when it can't be fetched, the text shows as typed; the connection coming back tries again |
+| The code highlighter (`lib/markdown/highlight.ts`) and the emoji list (`lib/editor/emoji-data.ts`, about 15 kB) ([#698](https://github.com/Hagrid862/Thrustq/issues/698)) | Whoever opens a text with fenced code in a language it knows, or types `:` and two letters | `import()` in `components/code-block.tsx` and `lib/editor/emoji.ts`. Without them (offline before they were fetched) the code is plain and the `:` list does not open |
+| The board and its drag library (`IssueBoard`, `@dnd-kit`; 38 kB) | Whoever opens a page with the List / Board switch, right after it is drawn (phone web has no board and fetches none) | `components/lazy-issue-board.tsx`. The switch fetches it at once, so the shell worker has it for offline ([offline-shell.md](offline-shell.md)). A load that fails is tried again after 1, 5 and 30 seconds and when the connection returns. The board's place says so and offers Try again. It never reloads the page, which could take text typed in a dialog over it; where only a reload helps (a new build), the message asks the person for one |
+| The invite dialog ([#706](https://github.com/Hagrid862/Thrustq/issues/706)) | An owner who opens it | `components/lazy-invite-dialog.tsx`. Inviting needs a connection anyway. A load that fails closes it and says so; the next try starts over |
+| The create project and create team dialogs ([#774](https://github.com/Hagrid862/Thrustq/issues/774)) | Everyone, right after the button or command that opens one is drawn | `components/lazy-create-dialogs.tsx`, on `components/use-lazy-dialog.ts` (the invite dialog's too). Fetched ahead, so they open at once; a fetch that fails is tried again when the dialog is opened or the connection returns. Creating needs a connection anyway, and a form kept across a reload is forgotten only once its dialog can be drawn |
+
+The parser's worker ([below](#formatting-a-description-or-a-comment)) has a copy of the parser and the table of named characters of its own, in chunks no route loads: about 27 kB of `total`.
 
 ### When it fails
 

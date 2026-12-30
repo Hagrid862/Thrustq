@@ -8,6 +8,7 @@ import { configureApp } from '../app.js';
 import { AppModule } from '../app.module.js';
 import { CONFIG, loadConfig } from '../config/config.js';
 import { hasTestDatabase, setupTestDatabase } from '../test/database.js';
+import { carryCounts } from '../test/rate-limit.js';
 import { INVITATION_LOOKUP_LIMIT } from './invitation-accept.service.js';
 import { createInvitationToken } from './invitation-token.js';
 
@@ -33,7 +34,10 @@ describe.runIf(hasTestDatabase)('invitation lookup limit', { timeout: 30_000 }, 
   it('refuses lookups over the limit with 429 and Retry-After', async () => {
     const lookup = () =>
       request(app.getHttpServer()).post('/api/invitations/lookup').send({ token: createInvitationToken() });
-    for (let count = 0; count < INVITATION_LOOKUP_LIMIT.limit; count++) await lookup().expect(404);
+    for (let count = 0; count < INVITATION_LOOKUP_LIMIT.limit; count++) {
+      await lookup().expect(404);
+      await carryCounts(database.db, INVITATION_LOOKUP_LIMIT);
+    }
     const refused = await lookup().expect(429);
     expect(apiErrorSchema.parse(refused.body).code).toBe('rate_limited');
     expect(Number(refused.headers['retry-after'])).toBeGreaterThan(0);
@@ -65,6 +69,7 @@ describe.runIf(hasTestDatabase)('invitation lookup limit, IPv6 clients', { timeo
         .send({ token: createInvitationToken() });
     for (let count = 0; count < INVITATION_LOOKUP_LIMIT.limit; count++) {
       await lookupFrom(`2001:db8:1:1::${count + 1}`).expect(404);
+      await carryCounts(database.db, INVITATION_LOOKUP_LIMIT);
     }
     await lookupFrom('2001:db8:1:1:ffff::1').expect(429);
     await lookupFrom('2001:db8:1:2::1').expect(404);

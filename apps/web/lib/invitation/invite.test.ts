@@ -14,7 +14,6 @@ import {
   inviteByEmail,
   inviteTitle,
   listPendingInvitations,
-  otherWorkspaceText,
   parseEmails,
   revokeInvitation,
   scopeBody,
@@ -111,10 +110,33 @@ describe('scope', () => {
   });
 
   it('explains what joining shows, by the rules of F2 step 3', () => {
-    expect(scopeExplanation(workspace, 'Acme')).toBe('They join Acme and see nothing until you add them to a team.');
+    expect(scopeExplanation(workspace, 'Acme')).toBe(
+      'They join Acme and see only its public teams until you add them to a team.',
+    );
     expect(scopeExplanation(team, 'Acme')).toBe('They join Acme and Web, and see the team’s public projects.');
     expect(scopeExplanation(project, 'Acme')).toBe(
       'They join Acme, Web and Website. They see Website and the team’s public projects.',
+    );
+  });
+
+  it('says an owner sees everything, whatever the invitation is scoped to (#700)', () => {
+    expect(scopeExplanation(workspace, 'Acme', 'owner')).toBe(
+      'They join Acme as an owner and can see and change everything in it.',
+    );
+    expect(scopeExplanation(team, 'Acme', 'owner')).toBe(
+      'They join Acme as an owner and can see and change everything in it. They are added to the Web team.',
+    );
+    expect(scopeExplanation(project, 'Acme', 'owner')).toBe(
+      'They join Acme as an owner and can see and change everything in it. They are added to the Web team and the Website project.',
+    );
+  });
+
+  it('says what each name is when two of them are the same', () => {
+    expect(scopeExplanation(team, 'Web')).toBe(
+      'They join the Web workspace and the Web team, and see the team’s public projects.',
+    );
+    expect(scopeExplanation(project, 'Web')).toBe(
+      'They join the Web workspace, the Web team and the Website project. They see the Website project and the team’s public projects.',
     );
   });
 });
@@ -125,7 +147,6 @@ describe('words', () => {
       email: 'a@x.test',
       status,
       invitation: null,
-      inOtherWorkspace: false,
     });
     expect(emailProblem(result('invalid_email'), team)).toBe('Invalid email');
     expect(emailProblem(result('already_in_scope'), workspace)).toBe('Already in this workspace');
@@ -139,13 +160,9 @@ describe('words', () => {
     expect(sentText(['a@x.test', 'b@x.test'])).toBe('2 invitations sent');
   });
 
-  it('tells which workspace the address is in', () => {
-    expect(otherWorkspaceText('a@x.test')).toBe('a@x.test is in another workspace and can’t join until they leave it.');
-  });
-
   it.each([
     [{ kind: 'offline' }, 'Needs a connection'],
-    [{ kind: 'forbidden' }, 'Only owners can invite people.'],
+    [{ kind: 'forbidden' }, 'Only owners and admins can invite people.'],
     [{ kind: 'not-found' }, 'Couldn’t send: the team or project is no longer there.'],
     [{ kind: 'failed' }, 'Couldn’t send. Try again.'],
     [

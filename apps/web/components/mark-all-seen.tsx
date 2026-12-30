@@ -6,6 +6,7 @@ import type { MarkAllSeen } from '../lib/assignment/use-mark-seen';
 import type { CommandSource } from '../lib/command-menu/commands';
 import { Button } from './button';
 import { useRegisterCommands } from './command-menu-provider';
+import { Icon } from './icon';
 
 /** Moves focus to the first row of the list, where it goes when the button that had it disappears. */
 function focusList() {
@@ -23,12 +24,15 @@ export function MarkAllSeenButton({ markAll }: { markAll: MarkAllSeen }) {
     <Button
       variant="text"
       size="small"
+      // Below 768 px the header has room for the icon only; the words stay the button's name.
+      className="max-md:min-h-44 max-md:min-w-44 max-md:px-0!"
       onClick={() => {
         void markAll.run();
         focusList();
       }}
     >
-      Mark all as seen
+      <Icon as={IconChecks} className="md:hidden" />
+      <span className="max-md:sr-only">Mark all as seen</span>
     </Button>
   );
 }

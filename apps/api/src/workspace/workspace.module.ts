@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { AttachmentStorage } from '../attachment/attachment-storage.js';
 import { PermissionModule } from '../permission/permission.module.js';
 import { WorkspaceController } from './workspace.controller.js';
 import { WorkspaceService } from './workspace.service.js';
@@ -10,7 +11,7 @@ import { WorkspaceMemberService } from './workspace-member.service.js';
 @Module({
   imports: [PermissionModule],
   controllers: [WorkspaceController, WorkspaceMemberController],
-  providers: [WorkspaceService, WorkspaceMemberService, WorkspaceExportService],
+  providers: [WorkspaceService, WorkspaceMemberService, WorkspaceExportService, AttachmentStorage],
   exports: [WorkspaceService],
 })
 export class WorkspaceModule {}

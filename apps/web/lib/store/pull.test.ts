@@ -110,6 +110,84 @@ describe('applyPull', () => {
     expect(store.groupIds('issuesByProjectStatus', `${SEC}:todo`)).toEqual([]);
   });
 
+  it('purges the milestones and updates of a lost project with it (#696)', async () => {
+    const at = '2026-12-08T09:00:00.000Z';
+    const ofSecurity = { workspace_id: WORKSPACE, project_id: SEC, created_at: at };
+    await both(
+      pull('1051', [
+        upsert('milestone', {
+          ...ofSecurity,
+          id: id('f1'),
+          name: 'Alpha',
+          description: '',
+          target_date: null,
+          updated_at: at,
+        }),
+        upsert('project_update', {
+          ...ofSecurity,
+          id: id('f2'),
+          author_id: ANA,
+          health: 'on_track',
+          body: 'Fine',
+          edited_at: null,
+        }),
+        upsert('project_update_comment', {
+          ...ofSecurity,
+          id: id('f3'),
+          project_update_id: id('f2'),
+          author_id: ANA,
+          body: 'Seen',
+          edited_at: null,
+        }),
+        upsert('project_update_reaction', {
+          ...ofSecurity,
+          id: id('f4'),
+          project_update_id: id('f2'),
+          comment_id: id('f3'),
+          user_id: ANA,
+          emoji: '👍',
+        }),
+      ]),
+    );
+    await both(pull('1057', [], { purge: { projects: [SEC] } }));
+    expect(store.rows('milestone')).toEqual([]);
+    expect(store.rows('project_update')).toEqual([]);
+    expect(store.rows('project_update_comment')).toEqual([]);
+    expect(store.rows('project_update_reaction')).toEqual([]);
+  });
+
+  it('purges the documents of a lost project or team, with their comments (#710)', async () => {
+    await both(
+      pull('1051', [
+        upsert('document', rows.document(id('f3'), { project_id: SEC })),
+        upsert('document', rows.document(id('f4'), { team_id: TEAM })),
+        upsert('document', rows.document(id('f5'))),
+        upsert('document_comment', rows.documentComment(id('f6'), id('f3'))),
+        upsert('document_comment', rows.documentComment(id('f7'), id('f4'))),
+        upsert('document_comment', rows.documentComment(id('f8'), id('f5'))),
+      ]),
+    );
+    await both(pull('1057', [], { purge: { projects: [SEC] } }));
+    expect(store.rows('document')).toHaveLength(2);
+    await both(pull('1058', [], { purge: { teams: [TEAM], projects: [WEB] } }));
+    expect(store.rows('document').map((row) => row.id)).toEqual([id('f5')]);
+    expect(store.rows('document_comment').map((row) => row.id)).toEqual([id('f8')]);
+  });
+
+  it('purges the issue templates of a lost project or team (#703)', async () => {
+    await both(
+      pull('1051', [
+        upsert('issue_template', rows.template(id('f3'), { team_id: TEAM, project_id: SEC })),
+        upsert('issue_template', rows.template(id('f4'), { team_id: TEAM })),
+        upsert('issue_template', rows.template(id('f5'))),
+      ]),
+    );
+    await both(pull('1057', [], { purge: { projects: [SEC] } }));
+    expect(store.rows('issue_template').map((row) => row.id)).toEqual([id('f4'), id('f5')]);
+    await both(pull('1058', [], { purge: { teams: [TEAM], projects: [WEB] } }));
+    expect(store.rows('issue_template').map((row) => row.id)).toEqual([id('f5')]);
+  });
+
   it('purges a lost team with its members and cycles', async () => {
     await both(pull('1057', [], { purge: { teams: [TEAM], projects: [WEB, SEC] } }));
     expect(store.rows('workspace')).toHaveLength(1);

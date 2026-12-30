@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { id, TEAM } from '../lib/local-db/testing';
 import { CURRENT, cyclePagesRows, cyclePagesStore, NOW, UPCOMING } from '../lib/store/cycle-pages-fixture';
 import { ANA, BEN, CAL, OTHER_TEAM, sidebarRows } from '../lib/store/sidebar-fixture';
@@ -9,6 +9,7 @@ import type { Store } from '../lib/store/store';
 import type { SyncStatus } from '../lib/sync/status';
 import { setViewportWidth } from '../lib/testing/viewport';
 import { CycleView } from './cycle-view';
+import { loadIssueBoard } from './lazy-issue-board';
 import { fakeEngine, ListProviders, pulled } from './list-view-testing';
 
 // #427: a cycle's page. The fixture says which issue is where: Ben sees 1 of 4 done in the running cycle, Ana 2 of 5.
@@ -47,6 +48,9 @@ async function showAll(user: ReturnType<typeof userEvent.setup>) {
 }
 const columns = () => screen.queryAllByRole('group').filter((group) => group.hasAttribute('data-status'));
 
+// The board is loaded on demand; these tests are about the board once it is there (lazy-issue-board.test.tsx).
+beforeAll(() => loadIssueBoard());
+
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(new Date(NOW));
@@ -72,6 +76,11 @@ describe('CycleView header', () => {
     expect(within(title()).getByRole('link', { name: 'Cycles' }).getAttribute('href')).toBe(
       `/acme/team/${TEAM}/cycles`,
     );
+  });
+
+  it('leaves the "Cycles" link to the drawer on a phone, where the sidebar has it (#589)', () => {
+    open(2);
+    expect(within(title()).getByRole('link', { name: 'Cycles' }).className).toContain('max-md:hidden');
   });
 
   it('counts for an owner what the member can’t see: the same cycle is 2 of 5', () => {
@@ -215,6 +224,10 @@ describe('CycleView filters', () => {
       'Due date',
       'Created',
       'Updated',
+      'Relation',
+      'Subscriber',
+      'Content',
+      'Completed',
     ]);
   });
 
@@ -263,5 +276,7 @@ describe('a cycle the person can’t open', () => {
     open(2, { store: cyclePagesStore({ team }) });
     expect(title().textContent).toContain('Cycle 2');
     expect(rowTitles()).toContain('Fix the login');
+    // The sidebar has no "Cycles" then, so the header's link to the past ones stays at every width (#589).
+    expect(within(title()).getByRole('link', { name: 'Cycles' }).className).not.toContain('hidden');
   });
 });

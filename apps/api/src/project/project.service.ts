@@ -1,10 +1,10 @@
-import { BadRequestException, ConflictException, Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Inject, Injectable } from '@nestjs/common';
 import type { ProjectAccessImpact, ProjectAccessImpactRequest, ProjectMemberRemovalImpact } from '@thrustq/shared';
 import { eq } from 'drizzle-orm';
 import { CLOCK, type Clock } from '../common/clock.js';
 import { Database } from '../database/database.js';
 import { issue } from '../database/schema.js';
-import { type Actor, PermissionService } from '../permission/permission.service.js';
+import { PermissionService } from '../permission/permission.service.js';
 import { countLostAccess } from '../sync/handlers/lost-access.js';
 import { changeAccess } from '../sync/handlers/project.js';
 import { deleteProjectMember, lockPrivateProject } from '../sync/handlers/project-member.js';
@@ -33,16 +33,14 @@ export class ProjectService {
    *
    * The checks of the mutation, as HTTP answers: the project visible to the person (else 404, like a project that
    * doesn't exist), then the role (a member who sees it gets 403), then 409 for the Triage project (D21) and 400 for a
-   * `member_ids` entry who isn't in the team. The workspace is the person's current one (D13).
+   * `member_ids` entry who isn't in the team. The workspace is the project's.
    */
   async accessImpact(
     userId: string,
     projectId: string,
     request: ProjectAccessImpactRequest,
   ): Promise<ProjectAccessImpact> {
-    const workspace = await this.permissions.currentWorkspace(this.database.db, userId);
-    if (!workspace) throw new NotFoundException();
-    const actor: Actor = { userId, workspaceId: workspace.id };
+    const actor = await this.permissions.actorOfRow(this.database.db, userId, 'project', projectId);
     try {
       await this.database.transaction(async (tx) => {
         const done = await changeAccess(
@@ -74,12 +72,10 @@ export class ProjectService {
    * The checks of the mutation, as HTTP answers: the project visible to the person (else 404, like a project that
    * doesn't exist), then the role (a member who sees it gets 403), then 409 for a public project, which has no member
    * list (D20, the Triage project too). Someone who isn't a member counts zero, as the mutation does nothing for them.
-   * The workspace is the person's current one (D13).
+   * The workspace is the project's.
    */
   async removalImpact(userId: string, projectId: string, memberId: string): Promise<ProjectMemberRemovalImpact> {
-    const workspace = await this.permissions.currentWorkspace(this.database.db, userId);
-    if (!workspace) throw new NotFoundException();
-    const actor: Actor = { userId, workspaceId: workspace.id };
+    const actor = await this.permissions.actorOfRow(this.database.db, userId, 'project', projectId);
     try {
       await this.database.transaction(async (tx) => {
         await lockPrivateProject({ tx, actor, permissions: this.permissions }, projectId);

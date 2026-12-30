@@ -222,7 +222,7 @@ Short and functional: things appear fast, nothing bounces, optimistic changes ne
 | State | Treatment |
 | --- | --- |
 | Focus (`:focus-visible`) | 2 px `accent/focus` outline. Offset 2 px on controls, −2 px (inset) on rows and segments so the parent doesn't clip it. In Figma: a `focus-ring` layer with a 2 px `accent/focus` stroke. |
-| Selected or active (rows, board cards, picker, menu and command items, sidebar items) | `surface/selected` (menu items: `surface/overlay-hover`) + a **1 px `accent/focus` inner outline** that is the element's own border, so it follows its radius. No straight side bars. Thinner than the focus ring. |
+| Selected or active (rows, board cards, picker, menu and command items, sidebar items) | `surface/selected` (menu items: `surface/overlay-hover`) + a **1 px `accent/focus` inner outline** that is the element's own border, so it follows its radius. No straight side bars, except the 2 px bar on rows and cards marked for bulk edit. Thinner than the focus ring. |
 | Hover | `surface/hover`. |
 
 ## Changelog

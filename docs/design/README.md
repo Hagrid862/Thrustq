@@ -24,7 +24,7 @@ From the Design system page, section 01.
 | --- | --- |
 | **Calm UI** | Information when you need it, quiet when you don't. Neutral surfaces, one accent, no decoration. |
 | **Dense** | 36 px rows, 13 px body text, 28 px controls. Whitespace comes from rhythm, not big paddings. |
-| **Keyboard-first** | Every action has a shortcut and a visible focus. The selected row is always obvious (2 px accent bar). |
+| **Keyboard-first** | Every action has a shortcut and a visible focus. The selected row is always obvious (1 px accent outline). |
 | **Dark-first, light equal** | Designed in dark, shipped with an equal light theme. Same tokens, two modes, following the system. |
 | **One accent: teal** | Teal is the only brand color: selection, focus, primary action. Statuses never use it. |
 | **Never color alone** | Statuses have shapes, priorities have bars, labels show names. Color only reinforces. |
@@ -48,7 +48,7 @@ Rejected:
 | **Design system** | Sections 01–09: overview, color, status and priority, typography, spacing / sizes / radii (with the icons block), layout, elevation and motion, components, accessibility and open items. |
 | **Components** (`2:1604`) | Foundations in frame "00 foundations" (`1:89`: icons, avatar, chips, `sidebar/item`, list row). Built component sets, one numbered section each (Dark card with the set, Light card with every variant, usage notes): 01 `button`, 02 `filter/chip`, 03 `filter/bar`, 04 `segmented/segment`, 05 `segmented/control`, 06 `input` and `field`, 07 `picker/item`, 08 `picker`, 09 `menu` and `command menu`, 10 feedback, 11 board, 12 issue view, 13 empty and error states. |
 | **Prototype: Issue list** (`16:10846`) | Screen prototypes for #19, built from the components. Includes the Shell C frames (dark `1:1683`, light `1:2073`). Other prototype issues under #5 get their own page. |
-| **Prototype: Issue view** (`18:21338`) | Screen prototypes for #20 (in review), flow "Issue view". |
+| **Prototype: Issue view** (`18:21338`) | Screen prototypes for #20, flow "Issue view". |
 
 Variable collections: `Thrustq / colors` (modes Dark, Light) and `Thrustq / dimensions`. All colors are opaque except `overlay/scrim` (the scrim behind the command menu and dialogs). Text styles: `type/*` (product) and `doc/*` (only for the documentation page).
 
@@ -76,16 +76,22 @@ The token values live in one generated file per platform; nobody types hex value
 | `size/row` | `--size-row` | `h-row` | `Size.row` |
 | `type/body` | `--type-body-*` (size, line height, weight, tracking) | text utility `text-body` | `Font.Thrustq.body` (SF Pro, same size and weight) |
 
-- **Modes:** web uses `prefers-color-scheme` to pick Dark or Light values (system-driven; no manual override in the MVP). Swift uses the asset catalog's Any / Dark appearances.
+- **Modes:** web follows the system (`prefers-color-scheme`) unless the person chose Light or Dark ([Theme](#theme-web)). Swift uses the asset catalog's Any / Dark appearances.
 - **Generation:** export the variables from Figma (or a JSON copy kept in the repo) and generate the CSS, Tailwind theme and asset catalog from it with [Style Dictionary](https://styledictionary.com/), set up with the first styled screen ([setup guide](../guides/setup.md#conventions)).
 - **Effect styles:** `shadow/card-light` (light mode only, verified in Figma) becomes `--shadow-card-light`; in dark mode the variable is `none`.
 - **Not tokens yet:** the level-3 shadow, motion durations and easing exist in the spec ([tokens.md](tokens.md)) but not as Figma variables or styles. They are added in code under the same naming rule (`--shadow-overlay`, `--motion-menu-in`).
+
+## Theme (web)
+
+> [#699](https://github.com/Hagrid862/Thrustq/issues/699).
+
+System (the default), Light or Dark, from **Theme** in the workspace menu or "Change theme…" in the command menu. Kept **per browser** in the `thrustq-theme` cookie, so the server renders the page in it (`data-theme` on `<html>`): no flash and no inline script, which the Content Security Policy would refuse. A page load sends the cookie again from the server (`proxy.ts`), since Safari keeps one that a script set for 7 days only. The generated `tokens.css` has the dark values on `:root`, the light ones under `prefers-color-scheme: light` for a page without a chosen dark theme, and again for `data-theme="light"`. Code that needs the mode reads the CSS variables, never the media query.
 
 ## Headless primitives (web)
 
 > Decided in [#160](https://github.com/Hagrid862/Thrustq/issues/160), 2026-12-08.
 
-**[Base UI](https://base-ui.com) (`@base-ui/react`, 1.9) is the one headless library for behavior that HTML doesn't give us**: popover, tooltip, dialog and alert dialog, dropdown and context menu, combobox (pickers) and later the command menu and toasts. No second library (Radix, React Aria, Headless UI) is added next to it.
+**[Base UI](https://base-ui.com) (`@base-ui/react`, 1.9) is the one headless library for behavior that HTML doesn't give us**: popover, tooltip, dialog and alert dialog, dropdown and context menu, combobox (pickers) and the command menu's dialog. Toasts are our own component. No second library (Radix, React Aria, Headless UI) is added next to it.
 
 Why Base UI:
 - **Coverage.** It has every overlay the components need in one package: `Popover`, `Tooltip`, `Dialog`, `AlertDialog`, `Menu`, `ContextMenu`, `Combobox` (input + listbox with `aria-activedescendant`, as in [accessibility.md](accessibility.md#pickers)), `Autocomplete` and `Toast`. Radix has no combobox, so pickers and the command menu would need a second library (cmdk).

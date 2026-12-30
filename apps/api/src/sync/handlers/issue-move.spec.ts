@@ -203,6 +203,78 @@ describe.runIf(hasTestDatabase)('issue.move', () => {
   const holdCounter = (tx: Transaction) =>
     tx.select().from(workspaceCounter).where(eq(workspaceCounter.workspaceId, workspaceId())).for('update');
 
+  // A change takes its scope from the rows as they are once the counter is locked, so a mutation that runs beside a
+  // move, and shares no row lock with it, can't write the old scope after it. `pullSince` fails on a `reset`.
+  describe('a change written beside a move', () => {
+    it('leaves the pull consistent when "mark all as seen" runs while the issue moves', async () => {
+      const moving = await create(publicProject().id);
+      await run(owner(), 'issue.set_assignee', { issue_id: moving.id, assignee_id: projectMember() });
+      const { state } = await firstSync(projectMember());
+
+      const results = await whileLocked(
+        holdCounter,
+        () => move(owner(), moving.id, privateProject().id),
+        () => run(projectMember(), 'assignment.mark_all_seen', {}),
+      );
+
+      expect(results.map((result) => result.status)).toEqual(['applied', 'applied']);
+      const answer = await pullSince(projectMember(), state);
+      expect(rowsOf(answer, 'assignment_marker').map((row) => row.issue_id)).toContain(moving.id);
+    });
+
+    it('leaves the pull consistent when both issues of a relation move at once', async () => {
+      const first = await create(publicProject().id);
+      const second = await create(privateProject().id);
+      await run(owner(), 'issue_relation.add', { issue_id: first.id, related_issue_id: second.id, type: 'blocks' });
+      const { state } = await firstSync(owner());
+
+      const results = await whileLocked(
+        holdCounter,
+        () => move(owner(), first.id, privateProject().id),
+        () => move(owner(), second.id, publicProject().id),
+      );
+
+      expect(results.map((result) => result.status)).toEqual(['applied', 'applied']);
+      const answer = await pullSince(owner(), state);
+      expect(rowsOf(answer, 'issue_relation')).toContainEqual(
+        expect.objectContaining({ issue_id: first.id, related_issue_id: second.id }),
+      );
+    });
+  });
+
+  describe('an issue with very many rows under it', () => {
+    // More `change` rows than one statement can insert: each takes 9 of Postgres' 65,535 bind parameters.
+    const COMMENTS = 10_000;
+
+    it('moves with 10,000 comments, the changes with consecutive seq, and the next pull brings them', {
+      timeout: 120_000,
+    }, async () => {
+      const moving = await create(publicProject().id);
+      await database.db.execute(sql`
+        with made as (
+          insert into comment (issue_id, author_id, body)
+          select ${moving.id}, ${owner()}, 'Comment ' || n from generate_series(1, ${COMMENTS}::int) as n
+          returning id, issue_id, author_id
+        )
+        insert into activity_event (issue_id, actor_id, kind, data, comment_id)
+        select issue_id, author_id, 'comment_created', '{}'::jsonb, id from made`);
+      const { state } = await firstSync(projectMember());
+      const before = await changeCount();
+      if (before === undefined) throw new Error('no counter');
+
+      expect(await move(owner(), moving.id, privateProject().id)).toMatchObject({ status: 'applied' });
+
+      const after = await changeCount();
+      const { rows } = await database.db.execute(sql`
+        select count(*)::int as n, min(seq)::int as first, max(seq)::int as last,
+          count(*) filter (where entity = 'comment')::int as comments
+        from change where workspace_id = ${workspaceId()} and seq > ${before}`);
+      expect(rows[0]).toEqual({ n: Number(after) - before, first: before + 1, last: after, comments: COMMENTS });
+      const answer = await pullSince(projectMember(), state);
+      expect(rowsOf(answer, 'comment')).toHaveLength(COMMENTS);
+    });
+  });
+
   describe('what the next pull brings (acceptance criteria)', () => {
     it('keeps every old ID for the people who see the issue and the project it names, and Not found for the rest', async () => {
       const moving = await create(publicProject().id);
@@ -452,6 +524,31 @@ describe.runIf(hasTestDatabase)('issue.move', () => {
       const result = await move(both.userId, inPublic.id, elsewhere.id);
       expect(result).toMatchObject({ status: 'applied' });
       expect(await issueRow(inPublic.id)).toMatchObject({ projectId: elsewhere.id });
+    });
+
+    it('leaves the status names of the team behind, in the history every copy holds (#714)', async () => {
+      const other = await createTeam(database.db, { workspaceId: workspaceId() });
+      const elsewhere = await createProject(database.db, { teamId: other.id });
+      const moving = await create(publicProject().id);
+      const qa = uuid7();
+      const added = await run(owner(), 'team_status.create', {
+        id: qa,
+        team_id: fixture.team.id,
+        category: 'in_progress',
+        name: 'zq-private stage',
+      });
+      expect(added).toMatchObject({ status: 'applied' });
+      await run(owner(), 'issue.set_status', { issue_id: moving.id, status: 'in_progress', status_id: qa });
+      expect((await eventsOf(moving.id, 'status_changed'))[0]?.data).toMatchObject({ to_name: 'zq-private stage' });
+      const { state } = await firstSync(owner());
+
+      expect(await move(owner(), moving.id, elsewhere.id)).toMatchObject({ status: 'applied' });
+
+      const [event] = await eventsOf(moving.id, 'status_changed');
+      expect(event?.data).toEqual({ from: 'backlog', to: 'in_progress' });
+      const next = await pullSince(owner(), state);
+      expect(rowsOf(next, 'activity_event').map((row) => row.id)).toContain(event?.id);
+      expectNone(next, ['zq-private stage']);
     });
 
     it('unassigns an assignee of the first team who cannot see the other (D9), and keeps one who can', async () => {

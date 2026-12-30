@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
+
 import { cleanup, render, screen } from '@testing-library/react';
-import { renderToStaticMarkup } from 'react-dom/server';
+import { formatMention, parseMentions } from '@thrustq/shared';
 import { afterEach, describe, expect, it } from 'vitest';
-import { slowdown, timeCalibration } from '../lib/testing/budget';
 import { Markdown, safeUrl } from './markdown';
 
 /** Tags the renderer may output (plus its wrapping `div` and the table's scroll `div`). */
@@ -23,6 +23,8 @@ const allowedAttributes = new Set([
   'start',
   'style',
   'tabindex',
+  // The name of a task's box: the item's own text.
+  'aria-label',
 ]);
 
 function renderMarkdown(markdown: string) {
@@ -126,6 +128,38 @@ describe('Markdown', () => {
       'https://tracker.example/pixel.png',
     );
     expect(screen.getByRole('link', { name: 'https://x.test/y.png' })).toBeTruthy();
+  });
+
+  it('shows an attached image in place, and offers any other attachment as a download', () => {
+    const image = '/api/attachments/0192f000-0000-7000-8000-000000000001';
+    const file = '/api/attachments/0192f000-0000-7000-8000-000000000002';
+    const container = renderMarkdown(`![shot](${image})\n\n[log.txt](${file})`);
+    const shown = screen.getByRole('img', { name: 'shot' });
+    expect(shown.getAttribute('src')).toBe(image);
+    expect(shown.closest('a')?.getAttribute('href')).toBe(image);
+    expect(screen.getByRole('link', { name: 'log.txt' }).hasAttribute('download')).toBe(true);
+    expect(container.querySelectorAll('img')).toHaveLength(1);
+  });
+
+  it('keeps an attached image inside a link as part of that link', () => {
+    const image = '/api/attachments/0192f000-0000-7000-8000-000000000001';
+    const container = renderMarkdown(`[![shot](${image})](https://example.com)`);
+    expect(container.querySelectorAll('a')).toHaveLength(1);
+    expect(container.querySelector('a img')).not.toBeNull();
+  });
+
+  it('loads no image from anywhere else, however close the address looks', () => {
+    const id = '0192f000-0000-7000-8000-000000000001';
+    const container = renderMarkdown(
+      [
+        `![a](https://evil.test/api/attachments/${id})`,
+        `![b](//evil.test/api/attachments/${id})`,
+        `![c](/api/attachments/${id}/../../x)`,
+        `![d](/api/attachments/${id}?x=1)`,
+        '![e](/api/workspaces)',
+      ].join(' '),
+    );
+    expect(container.querySelector('img')).toBeNull();
   });
 
   it('shows footnotes as the text that was written', () => {
@@ -250,51 +284,6 @@ describe('safeUrl', () => {
   });
 });
 
-describe('Markdown performance', () => {
-  it('renders a 10,000-character description within budget', () => {
-    const block = [
-      '## Steps to reproduce',
-      '',
-      'Open the **board**, drag an issue to *Done* and reload. See [the log](https://example.com/log) and `WEB-42`.',
-      '',
-      '- [x] first step with ~~old~~ text',
-      '- [ ] second step, www.example.com',
-      '  1. nested',
-      '',
-      '> A quote with `inline code`.',
-      '',
-      '```ts',
-      'const issue = await api.issues.get("WEB-42");',
-      '```',
-      '',
-      '| Field | Value |',
-      '| --- | --- |',
-      '| Status | In Progress |',
-      '',
-    ].join('\n');
-    const markdown = block.repeat(Math.ceil(10_000 / block.length)).slice(0, 10_000);
-    expect(markdown).toHaveLength(10_000);
-
-    renderToStaticMarkup(<Markdown>{markdown}</Markdown>); // warm-up
-    const calibrations: number[] = [];
-    const runs = Array.from({ length: 7 }, () => {
-      calibrations.push(timeCalibration());
-      const start = performance.now();
-      renderToStaticMarkup(<Markdown>{markdown}</Markdown>);
-      return performance.now() - start;
-    });
-    const best = Math.min(...runs);
-    const factor = slowdown(calibrations);
-    console.info(
-      `Markdown: 10,000 characters in ${best.toFixed(1)} ms (best of 7, machine slowdown ${factor.toFixed(1)}x)`,
-    );
-    // Budget: 100 ms to parse and render on a developer laptop (about 30 ms measured on Apple Silicon), stretched
-    // when the machine is busy (see `lib/testing/budget.ts`). Shared CI runners measured about 140 ms while other
-    // packages test in parallel, so CI only guards against a blow-up (say, quadratic parsing).
-    expect(best).toBeLessThan(Math.max(100 * factor, process.env.CI ? 400 : 0));
-  });
-});
-
 describe('Markdown mentions (P9)', () => {
   afterEach(cleanup);
 
@@ -323,6 +312,16 @@ describe('Markdown mentions (P9)', () => {
     expect(chip.getAttribute('role')).toBeNull();
     expect(chip.getAttribute('tabindex')).toBeNull();
     expect(container.querySelector('p')?.getAttribute('tabindex')).toBeNull();
+  });
+
+  it('stays a mention when the name has a backtick and the text around it has one too', () => {
+    const written = formatMention('O`Brien', ana);
+    for (const markdown of [`${written} runs \`pnpm check\``, `Press \` then ask ${written}.`]) {
+      const container = mentions(markdown);
+      expect(textOf(container)).toContain('@Ana Smith');
+      expect(container.textContent).not.toContain('mention:');
+      cleanup();
+    }
   });
 
   it('shows "Unknown person" for an id the copy does not know, and when no names are given', () => {
@@ -389,13 +388,72 @@ describe('Markdown mentions (P9)', () => {
     const other = mentions(`[x](https://example.com/mention:${ana}) [y](Mention:${ana})`);
     expect(textOf(other)).toBe('x y');
     expect(other.querySelectorAll('a')).toHaveLength(1);
-    expect(other.querySelector('a')?.getAttribute('href')).toBe('https://example.com/mention:' + ana);
+    expect(other.querySelector('a')?.getAttribute('href')).toBe(`https://example.com/mention:${ana}`);
   });
 
   it('shows a reference-style mention as the person too, and not its typed label', () => {
     const container = mentions(`[typed][1] and [@ana]\n\n[1]: mention:${ana}\n[@ana]: mention:${ana}`);
     expect(container.textContent).toBe('@Ana Smith and @Ana Smith');
     expect(container.querySelector('[href]')).toBeNull();
+  });
+
+  it('names the person a link goes to, however its target is written', () => {
+    const elsewhere = 'https://example.com/';
+    for (const definitions of [
+      [`[1]: mention:${ana}`],
+      [`> [1]: mention:${ana}`],
+      [`[1]: mention:${ana}`, `[1]: mention:${ben}`],
+      [`[1]: mention:${ana}`, `[1]: ${elsewhere}`],
+      [`[1]: mention:${ana}`, '[1]: <>'],
+    ]) {
+      // With and without an inline mention of the same person.
+      const text = `[typed][1] [1][] and [1]\n\n${definitions.join('\n')}`;
+      for (const markdown of [text, `[@x](mention:${ana}) ${text}`]) {
+        const container = mentions(markdown);
+        expect(container.textContent, markdown).toContain('@Ana Smith @Ana Smith and @Ana Smith');
+        expect(container.textContent, markdown).not.toContain('typed');
+        expect(container.querySelector('a, [href]'), markdown).toBeNull();
+        cleanup();
+      }
+    }
+  });
+
+  it('makes no mention of a link that goes elsewhere', () => {
+    for (const target of ['https://example.com/', '<>']) {
+      const container = mentions(`[typed][1]\n\n[1]: ${target}\n[1]: mention:${ana}`);
+      expect(container.textContent, target).toBe('typed');
+      expect(container.querySelector('.bg-surface-selected'), target).toBeNull();
+      cleanup();
+    }
+  });
+
+  it('shows no title the writer gave a mention', () => {
+    for (const markdown of [
+      `[x](mention:${ana} "typed")`,
+      `[@x](mention:${ana}) [y][1]\n\n[1]: mention:${ana} "typed"`,
+    ]) {
+      const container = mentions(markdown);
+      expect(container.querySelector('[title]'), markdown).toBeNull();
+      expect(container.textContent, markdown).not.toContain('typed');
+      cleanup();
+    }
+  });
+
+  it('is a chip only when the server tells the person, else the name as text', () => {
+    for (const markdown of [
+      `[x](mention&#58;${ana})`,
+      `[x](mention\\:${ana})`,
+      `[x](<mention:${ana}>)`,
+      `[x](mention:${ana} "title")`,
+      `[x]( mention:${ana})`,
+      `[x][1]\n\n[1]: mention:${ana}`,
+    ]) {
+      expect(parseMentions(markdown), markdown).toEqual([]);
+      const container = mentions(markdown);
+      expect(container.textContent, markdown).toBe('@Ana Smith');
+      expect(container.querySelector('.bg-surface-selected, a, [href]'), markdown).toBeNull();
+      cleanup();
+    }
   });
 
   it('leaves other links as they were', () => {

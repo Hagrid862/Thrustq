@@ -179,3 +179,17 @@ describe('the match count and the number on the toggle', () => {
     );
   });
 });
+
+describe('the subscriber', () => {
+  it('is the person whose copy the store holds (#775)', () => {
+    const subscribed = filter('all', { field: 'subscriber', op: 'is_any_of', values: ['me'] });
+    const count = () => selectScopeMatchCount(new Query(copy), TEAM_ANA, subscribed);
+    // No one until the copy says whose it is.
+    expect(count()).toBe(0);
+    copy.viewerId = ANA;
+    const mine = count();
+    expect(mine).toBeGreaterThan(0);
+    copy.viewerId = 'nobody';
+    expect(count()).toBeLessThan(mine);
+  });
+});

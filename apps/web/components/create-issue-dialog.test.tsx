@@ -4,13 +4,18 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { emptyDraft } from '../lib/issue/create-issue';
 import { id, WEB } from '../lib/local-db/testing';
+import { setSingleKeyShortcuts } from '../lib/shortcuts/preference';
 import { StoreProvider } from '../lib/store/hooks';
 import { BUG, issueStore } from '../lib/store/issue-fixture';
 import { ANA, BEN, SECURITY } from '../lib/store/sidebar-fixture';
 import { SyncEngineProvider, SyncIdentityProvider } from '../lib/sync/provider';
+import { findPicker } from '../lib/testing/overlay';
 import { clearToasts, getToasts } from '../lib/toast';
 import { CreateIssueDialog } from './create-issue-dialog';
 import { fakeEngine, OFFLINE } from './issue-picker-testing';
+
+const upload = vi.hoisted(() => vi.fn());
+vi.mock('../lib/attachment/upload', () => ({ uploadAttachment: upload }));
 
 function setup({
   answer = { status: 'applied' as const, result: { number: 43 } },
@@ -49,6 +54,7 @@ describe('CreateIssueDialog', () => {
     cleanup();
     clearToasts();
     vi.clearAllMocks();
+    setSingleKeyShortcuts(true);
   });
 
   it('names the Priority, Assignee and Labels chips from their visible label, with the shortcut hint outside the text (Label in Name)', async () => {
@@ -69,6 +75,27 @@ describe('CreateIssueDialog', () => {
     }
   });
 
+  it('shows the change the server refuses, with the way to review it, while that keeps the form from being sent', async () => {
+    const refused = {
+      entry: {
+        seq: 1,
+        mutation_id: 'm1',
+        name: 'issue.set_title',
+        args: { issue_id: id('d1'), title: 'New title' },
+        state: 'pending' as const,
+        result: null,
+        error_count: 0,
+        applied_mark: null,
+      },
+      dependents: [],
+      waiting: 0,
+    };
+    const { user } = setup({ status: { ...OFFLINE, state: 'error', stopped: 'refused', refused } });
+    expect(within(dialog()).getByText('Sync stopped. Review the change that couldn’t be sent.')).toBeTruthy();
+    await user.click(within(dialog()).getByRole('button', { name: 'Review change' }));
+    expect(screen.getByRole('dialog', { name: 'A change couldn’t be sent' })).toBeTruthy();
+  });
+
   it('opens collapsed: a modal with the title focused, the project chip, Add details and a disabled Create', () => {
     setup();
     expect(dialog().getAttribute('aria-modal')).toBe('true');
@@ -79,6 +106,37 @@ describe('CreateIssueDialog', () => {
     // Nothing of the full form yet.
     expect(within(dialog()).queryByRole('textbox', { name: 'Description' })).toBeNull();
     expect(within(dialog()).queryByRole('button', { name: /^Status/ })).toBeNull();
+  });
+
+  it('returns to the title after a project is picked, so the next Enter creates the issue there', async () => {
+    const { user, mutate } = setup();
+    await user.type(title(), 'Dark mode{Tab}');
+    await findPicker('Project');
+    await waitFor(() => expect(document.activeElement?.getAttribute('role')).toBe('combobox'));
+    await user.keyboard('security{Enter}');
+    await waitFor(() => expect(document.activeElement).toBe(title()));
+    await user.keyboard('{Enter}');
+    expect(mutate).toHaveBeenCalledExactlyOnceWith(
+      'issue.create',
+      expect.objectContaining({ project_id: SECURITY, title: 'Dark mode' }),
+    );
+  });
+
+  it('returns to the chip on Esc after an earlier pick, so Tab goes on past the picker', async () => {
+    const { user } = setup();
+    await user.type(title(), 'Dark mode{Tab}');
+    await findPicker('Project');
+    await waitFor(() => expect(document.activeElement?.getAttribute('role')).toBe('combobox'));
+    await user.keyboard('security{Enter}');
+    await waitFor(() => expect(document.activeElement).toBe(title()));
+    await user.keyboard('{Tab}');
+    await findPicker('Project');
+    await waitFor(() => expect(document.activeElement?.getAttribute('role')).toBe('combobox'));
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(document.activeElement).toBe(chip(/^Project:/)));
+    await user.keyboard('{Tab}');
+    expect(screen.queryByRole('combobox')).toBeNull();
+    expect(document.activeElement).not.toBe(title());
   });
 
   it('creates with Enter from the title: sends issue.create, closes and toasts the ID with Open', async () => {
@@ -208,6 +266,15 @@ describe('CreateIssueDialog', () => {
     await user.click(screen.getByRole('option', { name: 'Bug' }));
     await user.keyboard('{Escape}');
     expect(chip('Labels: Bug')).toBeTruthy();
+    // With more than one the chip shows the count, and the name starts with what it shows (WCAG 2.5.3).
+    await user.click(chip(/^Labels:/));
+    await user.click(screen.getByRole('option', { name: 'Docs' }));
+    await user.keyboard('{Escape}');
+    expect(chip('2 labels: Bug, Docs')).toBeTruthy();
+    await user.click(chip(/^2 labels:/));
+    await user.click(screen.getByRole('option', { name: 'Docs' }));
+    await user.keyboard('{Escape}');
+    expect(chip('Labels: Bug')).toBeTruthy();
     expect(chip('Status: In Progress')).toBeTruthy();
 
     await user.click(create());
@@ -241,12 +308,22 @@ describe('CreateIssueDialog', () => {
     expect(await screen.findByRole('listbox', { name: 'Add labels' })).toBeTruthy();
   });
 
+  it('opens no picker with P, A or L from a chip when the single-key shortcuts are off (WCAG 2.1.4)', async () => {
+    setSingleKeyShortcuts(false);
+    const { user } = setup();
+    await user.type(title(), 'Keys');
+    await user.keyboard('{Shift>}{Enter}{/Shift}');
+    chip(/^Status:/).focus();
+    await user.keyboard('pal');
+    expect(screen.queryByRole('listbox')).toBeNull();
+    expect(chip(/^Priority:/).getAttribute('aria-keyshortcuts')).toBeNull();
+  });
+
   it('opens the project picker with Tab from the collapsed title; Esc returns focus to the chip', async () => {
     const { user, mutate } = setup();
     await user.type(title(), 'Move me');
     await user.keyboard('{Tab}');
-    const list = await screen.findByRole('listbox', { name: 'Project' });
-    expect(list).toBeTruthy();
+    const list = await findPicker('Project');
     await user.keyboard('secu');
     expect(
       within(list)
@@ -262,7 +339,7 @@ describe('CreateIssueDialog', () => {
   it('returns focus to the project chip on Esc', async () => {
     const { user } = setup();
     await user.keyboard('{Tab}');
-    await screen.findByRole('listbox', { name: 'Project' });
+    await findPicker('Project');
     await user.keyboard('{Escape}');
     await waitFor(() => expect(document.activeElement).toBe(chip('Project: Triage')));
   });
@@ -338,5 +415,36 @@ describe('CreateIssueDialog', () => {
     const { user, onOpenChange } = setup();
     await user.click(document.body);
     expect(onOpenChange).not.toHaveBeenCalled();
+  });
+});
+
+describe('CreateIssueDialog attachments (#701)', () => {
+  beforeEach(() => window.localStorage.clear());
+  afterEach(() => {
+    cleanup();
+    clearToasts();
+    vi.clearAllMocks();
+  });
+
+  it('sends a file to the workspace, and does not create the issue before it has arrived', async () => {
+    let done: (outcome: unknown) => void = () => {};
+    upload.mockImplementation(() => new Promise((resolve) => (done = resolve)));
+    const { user, mutate } = setup();
+    await user.type(title(), 'With a file');
+    await user.click(within(dialog()).getByRole('button', { name: /^Add details/ }));
+    expect(within(dialog()).getByRole('button', { name: 'Attach a file' })).toBeDefined();
+    const file = new File(['x'], 'log.txt', { type: 'text/plain' });
+    await user.upload(document.querySelector('input[type="file"]') as HTMLInputElement, file);
+    await waitFor(() => expect(upload).toHaveBeenCalledWith({ workspaceId: id('1') }, file));
+
+    await user.click(create());
+    expect(mutate).not.toHaveBeenCalled();
+
+    await act(async () => done({ kind: 'done', markdown: '[log.txt](/api/attachments/1)' }));
+    await user.click(create());
+    await waitFor(() => expect(mutate).toHaveBeenCalled());
+    expect(mutate.mock.calls[0]?.[1]).toMatchObject({
+      description: expect.stringContaining('[log.txt](/api/attachments/1)'),
+    });
   });
 });

@@ -115,7 +115,7 @@ export class AuthController {
   @ApiOkResponse({ standardSchema: currentUserSchema })
   @ApiUnauthorizedResponse({ description: 'Not signed in' })
   async me(@SignedIn() signedIn: RequestUser): Promise<CurrentUser> {
-    const current = await this.currentUser.find(signedIn.userId);
+    const current = await this.currentUser.find(signedIn.userId, signedIn.credential?.workspaceId);
     // A session belongs to an existing user (the foreign key cascades), so this is only a race with a deletion.
     if (!current) throw new UnauthorizedException('Sign in to continue');
     return current;

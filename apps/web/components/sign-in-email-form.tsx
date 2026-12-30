@@ -12,7 +12,7 @@ type Props = {
   returnTo: string;
   /** Filled in when the person comes back to change the address. */
   defaultEmail?: string;
-  /** Focus the field when shown, as after "Use a different email". */
+  /** Focus the field when shown. */
   autoFocus?: boolean;
   /** Called with `sent` and `invite-only`; the screen moves on. The other answers stay here as errors. */
   onDone: (outcome: Extract<SignInRequestOutcome, { kind: 'sent' | 'invite-only' }>) => void;

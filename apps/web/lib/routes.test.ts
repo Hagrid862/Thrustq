@@ -1,5 +1,6 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
+import { RESERVED_WORKSPACE_SLUGS, WORKSPACE_SLUG_PATTERN } from '@thrustq/shared';
 import { describe, expect, it } from 'vitest';
 import {
   firstRunPath,
@@ -30,6 +31,7 @@ describe('routes', () => {
     expect(routes.view('acme', 'v1')).toBe('/acme/views/v1');
     expect(routes.settings('acme')).toBe('/acme/settings');
     expect(routes.members('acme')).toBe('/acme/settings/members');
+    expect(routes.profile('acme')).toBe('/acme/settings/profile');
     expect(routes.tokens('acme')).toBe('/acme/settings/tokens');
     expect(routes.notifications('acme')).toBe('/acme/settings/notifications');
   });
@@ -60,6 +62,7 @@ describe('routes', () => {
     expect(routes.workspace('acme')).toBe(fill(routePatterns.workspace));
     expect(routes.inbox('acme')).toBe(fill(routePatterns.inbox));
     expect(routes.myIssues('acme')).toBe(fill(routePatterns.myIssues));
+    expect(routes.teams('acme')).toBe(fill(routePatterns.teams));
     expect(routes.team('acme', 't1')).toBe(fill(routePatterns.team));
     expect(routes.teamSettings('acme', 't1')).toBe(fill(routePatterns.teamSettings));
     expect(routes.cycle('acme', 't1', 3)).toBe(fill(routePatterns.cycle));
@@ -70,6 +73,7 @@ describe('routes', () => {
     expect(routes.view('acme', 'v1')).toBe(fill(routePatterns.view));
     expect(routes.settings('acme')).toBe(fill(routePatterns.settings));
     expect(routes.members('acme')).toBe(fill(routePatterns.members));
+    expect(routes.profile('acme')).toBe(fill(routePatterns.profile));
     expect(routes.tokens('acme')).toBe(fill(routePatterns.tokens));
     expect(routes.webhooks('acme')).toBe(fill(routePatterns.webhooks));
     expect(routes.notifications('acme')).toBe(fill(routePatterns.notifications));
@@ -105,12 +109,35 @@ describe('isWorkspaceSlug', () => {
       'a b',
       'api',
       'dev',
+      'invite',
       'sign-in',
       'unsubscribe',
       '_next',
     ]) {
       expect(isWorkspaceSlug(value), value).toBe(false);
     }
+  });
+});
+
+/**
+ * The first path segments that `app/` answers with a page or a route of its own. A route group `(name)` adds no
+ * segment, so its folders count too. A name no slug can match (`[workspace]`, `sw.js`, `_private`, `@slot`) can't
+ * clash with a workspace.
+ */
+function topLevelSegments(dir: string): string[] {
+  return readdirSync(dir, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory())
+    .flatMap((entry) => {
+      if (entry.name.startsWith('(')) return topLevelSegments(path.join(dir, entry.name));
+      return WORKSPACE_SLUG_PATTERN.test(entry.name) ? [entry.name] : [];
+    });
+}
+
+describe('the top-level pages of app/', () => {
+  it('are all reserved, so no workspace can take their address (#499)', () => {
+    const segments = topLevelSegments(path.join(import.meta.dirname, '../app'));
+    expect(segments).toContain('invite');
+    expect(segments.filter((segment) => !RESERVED_WORKSPACE_SLUGS.includes(segment))).toEqual([]);
   });
 });
 

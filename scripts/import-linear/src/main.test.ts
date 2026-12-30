@@ -64,6 +64,31 @@ describe('the command', () => {
     expect(missing.text).toContain('no Linear team with the key NOPE');
   });
 
+  it('leaves private teams out unless asked, and counts what it left out', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'import-linear-private-'));
+    cpSync(FIXTURES, dir, { recursive: true });
+    for (const name of ['issues-1.json', 'issues-2.json']) {
+      const page = JSON.parse(readFileSync(join(dir, name), 'utf8'));
+      for (const node of page.data.issues.nodes) if (node.team.key === 'MOB') node.team.private = true;
+      writeFileSync(join(dir, name), JSON.stringify(page));
+    }
+    const server = await startFakeLinear({ dir: `${dir}/` });
+    const environment = { ...env(), LINEAR_API_URL: server.url };
+    try {
+      const left = await run(['--mapping', mapping], new FakeThrustq(), environment);
+      expect(left.code).toBe(0);
+      expect(left.text).toContain('Left out: 2 issues (with 1 comment) of private teams (MOB)');
+      expect(left.text).toContain('--include-private-teams');
+      expect(left.fake.issues).toHaveLength(7);
+      expect(left.fake.issues.map((entry) => entry.title)).not.toContain('App crashes on launch');
+      const all = await run(['--mapping', mapping, '--include-private-teams'], new FakeThrustq(), environment);
+      expect(all.fake.issues).toHaveLength(9);
+      expect(all.text).not.toContain('Left out:');
+    } finally {
+      await server.close();
+    }
+  });
+
   it('warns about a mapping entry that no Linear team or project has', async () => {
     const file = join(mkdtempSync(join(tmpdir(), 'import-linear-')), 'mapping.json');
     writeFileSync(file, JSON.stringify({ triageTeam: 'Core', projects: { Platform: 'API', Platfrom: 'API' } }));
@@ -144,5 +169,88 @@ describe('the command', () => {
     const output: string[] = [];
     expect(await main(['--help'], {}, (line) => output.push(line))).toBe(0);
     expect(output.join('\n')).toContain('LINEAR_API_KEY');
+  });
+});
+
+describe('a bad token or mapping', () => {
+  const nobody = () => {
+    const file = join(mkdtempSync(join(tmpdir(), 'import-linear-')), 'mapping.json');
+    writeFileSync(file, JSON.stringify({ triageTeam: 'Nobody', projects: {} }));
+    return file;
+  };
+  const readOnly = () => {
+    const fake = new FakeThrustq();
+    fake.tokenScope = 'read';
+    return fake;
+  };
+
+  it.each([
+    ['a token Thrustq refuses', () => new FakeThrustq(), `${TOKEN}x`, () => mapping, 'does not accept THRUSTQ_TOKEN'],
+    ['a token that can only read', readOnly, TOKEN, () => mapping, 'can only read'],
+    ['a team that is not there', () => new FakeThrustq(), TOKEN, nobody, 'no team called "Nobody"'],
+  ])('is told before Linear is read: %s', async (_name, thrustq, token, file, problem) => {
+    linear.requests.length = 0;
+    const { code, text } = await run(['--mapping', file()], thrustq(), { ...env(), THRUSTQ_TOKEN: token });
+    expect(code).toBe(1);
+    expect(text).toContain(problem);
+    expect(linear.requests).toEqual([]);
+  });
+});
+
+describe('what the preflight asks of the token', () => {
+  it.each(['--dry-run', '--verify'])('lets a token that can only read %s', async (flag) => {
+    const thrustq = new FakeThrustq();
+    thrustq.tokenScope = 'read';
+    linear.requests.length = 0;
+    const { text } = await run([flag, '--mapping', mapping], thrustq);
+    expect(text).not.toContain('can only read');
+    expect(linear.requests).not.toEqual([]);
+  });
+});
+
+describe('a project whose issues are all in the trash', () => {
+  it('is not called a typo of the mapping', async () => {
+    const linearFetch: typeof fetch = async (input, init) => {
+      const response = await fetch(input, init);
+      if (!String(init?.body).includes('"operationName":"Issues"')) return response;
+      const answer = (await response.json()) as { data: { issues: { nodes: { trashed: boolean }[] } } };
+      for (const node of answer.data.issues.nodes) node.trashed = true;
+      return new Response(JSON.stringify(answer), { status: 200 });
+    };
+    const output: string[] = [];
+    await main(['--dry-run', '--mapping', mapping], env(), (line) => output.push(line), {
+      fetch: new FakeThrustq().fetch,
+      linearFetch,
+      sleep: async () => {},
+    });
+    expect(output.join('\n')).toContain('Linear: 0 issues');
+    expect(output.join('\n')).not.toContain('warning: the mapping has');
+  });
+});
+
+describe('an issue that cannot be read', () => {
+  it('is listed at the end of a run and of a verify, which then fail', async () => {
+    const linearFetch: typeof fetch = async (input, init) =>
+      String(init?.body).includes('"operationName":"IssueMore_comments"')
+        ? new Response('{}', { status: 404 })
+        : fetch(input, init);
+    const fake = new FakeThrustq();
+    for (const [argv, expected] of [
+      [[], 'Issues:   6 created'],
+      [['--verify'], 'Checked 6 issues against Linear: all match'],
+    ] as const) {
+      const output: string[] = [];
+      const code = await main([...argv, '--mapping', mapping], env(), (line) => output.push(line), {
+        fetch: fake.fetch,
+        linearFetch,
+        sleep: async () => {},
+      });
+      expect(code).toBe(1);
+      expect(output.join('\n')).toContain(expected);
+      // ENG-5 and ENG-6 would go where ENG-4 is: they are kept out with it.
+      expect(output.join('\n')).toMatch(
+        /Could not be read from Linear, so left out \(3\)[\s\S]*\n {2}ENG-4: Linear 404: IssueMore_comments[\s\S]*\n {2}ENG-5: left out: which project it belongs in cannot be told[\s\S]*\n {2}ENG-6: left out with its parent ENG-5/,
+      );
+    }
   });
 });

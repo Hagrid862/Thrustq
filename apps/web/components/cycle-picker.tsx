@@ -4,7 +4,7 @@ import { IconCircle, IconCircleDashed, IconRefresh } from '@tabler/icons-react';
 import { cycleLabel, type SyncRow } from '@thrustq/shared';
 import { useMemo } from 'react';
 import { cycleChangeText, cycleOptionLabel, cycleStage, offeredCycles, todayOf } from '../lib/cycle/cycles';
-import { useIssueMutation } from '../lib/issue/use-issue-mutation';
+import { useIssueEditing } from '../lib/issue/use-archived';
 import { useNow } from '../lib/issue/use-now';
 import { useCyclesOf, useIssue, useRow } from '../lib/store';
 import { Icon } from './icon';
@@ -71,7 +71,7 @@ export function cycleSections(cycles: readonly SyncRow<'cycle'>[], today: string
  */
 export function CyclePicker({ issueId, trigger, open, onOpenChange, returnFocusTo }: IssuePickerProps) {
   const issue = useIssue(issueId);
-  const { canEdit, mutate } = useIssueMutation();
+  const { canEdit, mutate } = useIssueEditing(issueId);
   const cycleId = issue?.cycle_id ?? null;
   const { cycles, today } = useCycleChoices(issue?.project_id, cycleId);
   const sections = useMemo(() => cycleSections(cycles, today), [cycles, today]);

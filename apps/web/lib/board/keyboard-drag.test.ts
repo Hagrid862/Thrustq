@@ -3,25 +3,31 @@ import { describe, expect, it } from 'vitest';
 import { filtersFromFields } from '../filters/model';
 import { hiddenByFilter, type Lift, liftedChange, liftSays, stepTarget } from './keyboard-drag';
 
+const order = ['backlog', 'todo', 'in_progress', 'in_review', 'done', 'canceled'];
+
 describe('stepTarget', () => {
-  it('moves one status over in workflow order', () => {
-    expect(stepTarget('todo', 'right')).toBe('in_progress');
-    expect(stepTarget('todo', 'left')).toBe('backlog');
-    expect(stepTarget('in_review', 'right')).toBe('done');
+  it('moves one column over', () => {
+    expect(stepTarget(order, 'todo', 'right')).toBe('in_progress');
+    expect(stepTarget(order, 'todo', 'left')).toBe('backlog');
+    expect(stepTarget(order, 'in_review', 'right')).toBe('done');
   });
 
   it('stops at the ends of the board instead of wrapping', () => {
-    expect(stepTarget('backlog', 'left')).toBe('backlog');
-    expect(stepTarget('canceled', 'right')).toBe('canceled');
+    expect(stepTarget(order, 'backlog', 'left')).toBe('backlog');
+    expect(stepTarget(order, 'canceled', 'right')).toBe('canceled');
   });
 
-  it('reaches every status from every other, so every drag has a keyboard equivalent', () => {
-    const order = ['backlog', 'todo', 'in_progress', 'in_review', 'done', 'canceled'] as const;
+  it('stays put when its column is no longer on the board', () => {
+    expect(stepTarget(order, 'gone', 'right')).toBe('gone');
+  });
+
+  it('reaches every column from every other, so every drag has a keyboard equivalent', () => {
     for (const from of order) {
       for (const to of order) {
-        let target: (typeof order)[number] = from;
+        let target = from;
         for (let step = 0; step < order.length; step++) {
-          if (target !== to) target = stepTarget(target, order.indexOf(to) > order.indexOf(target) ? 'right' : 'left');
+          if (target !== to)
+            target = stepTarget(order, target, order.indexOf(to) > order.indexOf(target) ? 'right' : 'left');
         }
         expect(target).toBe(to);
       }
@@ -32,11 +38,11 @@ describe('stepTarget', () => {
 describe('liftedChange', () => {
   const lift: Lift = { issueId: 'i1', key: 'WEB-1', target: 'in_review' };
 
-  it('is the target status when the card would land somewhere else', () => {
+  it('is the target column when the card would land somewhere else', () => {
     expect(liftedChange(lift, 'todo')).toBe('in_review');
   });
 
-  it('is nothing over the status the card has now, also when a pull moved it there meanwhile', () => {
+  it('is nothing over the column the card is in, also when a pull moved it there meanwhile', () => {
     expect(liftedChange(lift, 'in_review')).toBeNull();
   });
 });
@@ -57,14 +63,14 @@ describe('hiddenByFilter', () => {
 
   it('is true when the filter leaves out the status the card lands in', () => {
     const filters = filtersFromFields({ status: ['todo', 'in_progress'] });
-    expect(hiddenByFilter(issue, 'done', filters, noLabels)).toBe(true);
-    expect(hiddenByFilter(issue, 'in_progress', filters, noLabels)).toBe(false);
+    expect(hiddenByFilter(issue, { status: 'done' }, filters, noLabels)).toBe(true);
+    expect(hiddenByFilter(issue, { status: 'in_progress' }, filters, noLabels)).toBe(false);
   });
 
   it('judges the card by its other fields too: a status the filter allows can still hide it', () => {
     const filters = filtersFromFields({ status: ['done'], priority: ['urgent'] });
-    expect(hiddenByFilter(issue, 'done', filters, noLabels)).toBe(true);
-    expect(hiddenByFilter({ ...issue, priority: 'urgent' }, 'done', filters, noLabels)).toBe(false);
+    expect(hiddenByFilter(issue, { status: 'done' }, filters, noLabels)).toBe(true);
+    expect(hiddenByFilter({ ...issue, priority: 'urgent' }, { status: 'done' }, filters, noLabels)).toBe(false);
   });
 
   it('reads the cycle and the dates with the context of the board, so a card that stays is not called hidden', () => {
@@ -74,14 +80,14 @@ describe('hiddenByFilter', () => {
       clock: issueFilterClock(new Date('2026-12-16T12:00:00Z'), 'UTC'),
       cycleOf: () => ({ starts_on: '2026-12-14', ends_on: '2026-12-20' }),
     };
-    expect(hiddenByFilter(inCycle, 'done', filters, noLabels, context)).toBe(false);
+    expect(hiddenByFilter(inCycle, { status: 'done' }, filters, noLabels, context)).toBe(false);
     // Without the context no cycle is known, which is how the check read before the cycle filter existed.
-    expect(hiddenByFilter(inCycle, 'done', filters, noLabels)).toBe(true);
+    expect(hiddenByFilter(inCycle, { status: 'done' }, filters, noLabels)).toBe(true);
   });
 
   it('is false without a filter, or with an empty one', () => {
-    expect(hiddenByFilter(issue, 'done', undefined, noLabels)).toBe(false);
-    expect(hiddenByFilter(issue, 'done', filtersFromFields({}), noLabels)).toBe(false);
+    expect(hiddenByFilter(issue, { status: 'done' }, undefined, noLabels)).toBe(false);
+    expect(hiddenByFilter(issue, { status: 'done' }, filtersFromFields({}), noLabels)).toBe(false);
   });
 
   it('says so in the announcement', () => {

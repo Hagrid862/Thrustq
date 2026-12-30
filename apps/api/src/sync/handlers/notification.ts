@@ -1,7 +1,17 @@
 import { notificationPreferenceOf, typesWithInAppOff } from '@thrustq/shared';
-import { and, asc, eq, inArray, isNull, notInArray, or, type SQL, sql } from 'drizzle-orm';
-import { issue, issueSubscription, notification, notificationPreference, project } from '../../database/schema.js';
-import { projectVisibleTo } from '../../permission/visibility.js';
+import { and, asc, eq, inArray, isNotNull, isNull, lte, notInArray, or, type SQL, sql } from 'drizzle-orm';
+import type { Transaction } from '../../database/database.js';
+import {
+  document,
+  issue,
+  issueReminder,
+  issueSubscription,
+  notification,
+  notificationPreference,
+  pageNotification,
+  project,
+} from '../../database/schema.js';
+import { pageVisibleTo, projectVisibleTo } from '../../permission/visibility.js';
 import { changes } from '../change-writer.js';
 import { type MutationContext, type MutationHandler, MutationRejection } from '../mutation.js';
 
@@ -10,18 +20,43 @@ import { type MutationContext, type MutationHandler, MutationRejection } from '.
 // server, not here (#434). Every row is in its owner's user scope, so each change reaches that person's devices only.
 // None of these writes Activity: a notification is not issue data, and the issue's `updated_at` doesn't change.
 //
+// A notification about an initiative or a document (#810) is a row of `page_notification`; to the person it is a
+// notification like any other, so the same mutations take its id.
+//
 // "Own rows only": a notification of another person looks exactly like one that doesn't exist (`not_found`), and so
 // does one about an issue the person can't see (P8). None of them checks the archived state of the project: reading
 // the Inbox is not an edit, as with "mark as seen".
 
-/** Notifications `notification.mark_all_read` updates and logs per statement. */
-const MARK_ALL_READ_CHUNK = 5000;
+/** Notifications `notification.mark_all_read` and `.delete_all` write and log per statement. */
+const ALL_CHUNK = 5000;
+
+/** Not snoozed at `now`: the Inbox leaves a snoozed one out (#704). */
+export const notSnoozed = (now: Date, table: typeof notification | typeof pageNotification = notification): SQL =>
+  or(isNull(table.snoozedUntil), lte(table.snoozedUntil, now)) as SQL;
+
+type NotificationEntity = 'notification' | 'page_notification';
+
+/** Sets the read state or the snooze of rows of one of the two tables, and records their change. */
+async function setNotifications(
+  tx: Transaction,
+  entity: NotificationEntity,
+  ids: readonly string[],
+  values: { readAt?: Date | null; snoozedUntil?: Date | null },
+): Promise<void> {
+  if (entity === 'notification') {
+    await tx.update(notification).set(values).where(inArray(notification.id, ids));
+  } else {
+    await tx.update(pageNotification).set(values).where(inArray(pageNotification.id, ids));
+  }
+  await changes.upsert(tx, entity, ids);
+}
 
 /**
  * The person's own notification, locked after its issue row (the order `issue.move` and `assignment.mark_seen` use, so a
  * move is either before this mutation, and the issue's project is already the new one, or after it). `not_found` for a
- * notification that doesn't exist, belongs to someone else, is in another workspace, or is about an issue the person
- * can't see: one answer for all, so an id says nothing about other people's notifications or hidden issues.
+ * notification that doesn't exist, belongs to someone else, is in another workspace, or is about an issue, initiative or
+ * document the person can't see: one answer for all, so an id says nothing about other people's notifications or hidden
+ * things.
  */
 async function lockVisibleOwnNotification(context: MutationContext, notificationId: string) {
   const { tx, actor, permissions } = context;
@@ -31,13 +66,46 @@ async function lockVisibleOwnNotification(context: MutationContext, notification
     eq(notification.workspaceId, actor.workspaceId),
   );
   const [named] = await tx.select({ issueId: notification.issueId }).from(notification).where(own);
-  if (!named) throw new MutationRejection('not_found', 'Not found');
+  if (!named) return lockVisibleOwnPageNotification(context, notificationId);
 
   await tx.select({ id: issue.id }).from(issue).where(eq(issue.id, named.issueId)).for('update');
   await permissions.assertCanSeeIssue(tx, actor, named.issueId);
   const [row] = await tx.select().from(notification).where(own).for('update');
   if (!row) throw new MutationRejection('not_found', 'Not found');
-  return row;
+  return { entity: 'notification' as NotificationEntity, row };
+}
+
+const ownPage = ({ actor }: MutationContext, notificationId: string) =>
+  and(
+    eq(pageNotification.id, notificationId),
+    eq(pageNotification.userId, actor.userId),
+    eq(pageNotification.workspaceId, actor.workspaceId),
+  );
+
+/** `lockVisibleOwnNotification` of a row about an initiative or a document, its document locked first. */
+async function lockVisibleOwnPageNotification(context: MutationContext, notificationId: string) {
+  const { tx, actor } = context;
+  const own = ownPage(context, notificationId);
+  const [named] = await tx.select({ documentId: pageNotification.documentId }).from(pageNotification).where(own);
+  if (!named) throw new MutationRejection('not_found', 'Not found');
+  if (named.documentId !== null) {
+    await tx.select({ id: document.id }).from(document).where(eq(document.id, named.documentId)).for('share');
+  }
+  const [row] = await tx
+    .select()
+    .from(pageNotification)
+    .where(
+      and(
+        own,
+        pageVisibleTo(actor.userId, actor.workspaceId, {
+          initiativeId: pageNotification.initiativeId,
+          documentId: pageNotification.documentId,
+        }),
+      ),
+    )
+    .for('update');
+  if (!row) throw new MutationRejection('not_found', 'Not found');
+  return { entity: 'page_notification' as NotificationEntity, row };
 }
 
 /**
@@ -45,19 +113,17 @@ async function lockVisibleOwnNotification(context: MutationContext, notification
  * a no-op that writes nothing.
  */
 export const notificationMarkRead: MutationHandler<'notification.mark_read'> = async (args, context) => {
-  const row = await lockVisibleOwnNotification(context, args.notification_id);
+  const { entity, row } = await lockVisibleOwnNotification(context, args.notification_id);
   if (row.readAt !== null) return {};
-  await context.tx.update(notification).set({ readAt: context.now }).where(eq(notification.id, row.id));
-  await changes.upsert(context.tx, 'notification', row.id);
+  await setNotifications(context.tx, entity, [row.id], { readAt: context.now });
   return {};
 };
 
 /** `notification.mark_unread`, offline. Clears `read_at` of the person's own read notification; an unread one is a no-op. */
 export const notificationMarkUnread: MutationHandler<'notification.mark_unread'> = async (args, context) => {
-  const row = await lockVisibleOwnNotification(context, args.notification_id);
+  const { entity, row } = await lockVisibleOwnNotification(context, args.notification_id);
   if (row.readAt === null) return {};
-  await context.tx.update(notification).set({ readAt: null }).where(eq(notification.id, row.id));
-  await changes.upsert(context.tx, 'notification', row.id);
+  await setNotifications(context.tx, entity, [row.id], { readAt: null });
   return {};
 };
 
@@ -80,16 +146,68 @@ export const notificationMarkUnread: MutationHandler<'notification.mark_unread'>
  * can wait for each other but never hold one while waiting for a lower one.
  */
 export const notificationMarkAllRead: MutationHandler<'notification.mark_all_read'> = async (_args, context) => {
-  const { tx, actor, now } = context;
+  const { tx, now } = context;
+  const unread = await lockInbox(context, isNull(notification.readAt));
+  const pages = await lockPageInbox(context, isNull(pageNotification.readAt));
+
+  // In chunks: the `update` binds one parameter per id, and Postgres takes at most 65,535 in a statement.
+  for (const [entity, rows] of [
+    ['notification', unread],
+    ['page_notification', pages],
+  ] as const) {
+    const ids = rows.map((row) => row.id);
+    for (let from = 0; from < ids.length; from += ALL_CHUNK) {
+      await setNotifications(tx, entity, ids.slice(from, from + ALL_CHUNK), { readAt: now });
+    }
+  }
+  return {};
+};
+
+/** The types whose in-app switch the person has off. */
+async function hiddenTypes({ tx, actor }: MutationContext) {
   const switches = await tx
     .select({ type: notificationPreference.type, in_app: notificationPreference.inApp })
     .from(notificationPreference)
     .where(
       and(eq(notificationPreference.userId, actor.userId), eq(notificationPreference.workspaceId, actor.workspaceId)),
     );
-  const hidden = typesWithInAppOff(switches);
-  const unread = await tx
-    .select({ id: notification.id })
+  return typesWithInAppOff(switches);
+}
+
+/** `lockInbox` of the notifications about initiatives and documents, the subject visible. */
+async function lockPageInbox(context: MutationContext, also?: SQL) {
+  const { tx, actor, now, madeAt = now } = context;
+  const hidden = await hiddenTypes(context);
+  return tx
+    .select()
+    .from(pageNotification)
+    .where(
+      and(
+        eq(pageNotification.userId, actor.userId),
+        eq(pageNotification.workspaceId, actor.workspaceId),
+        hidden.length > 0 ? notInArray(pageNotification.type, hidden) : undefined,
+        pageVisibleTo(actor.userId, actor.workspaceId, {
+          initiativeId: pageNotification.initiativeId,
+          documentId: pageNotification.documentId,
+        }),
+        notSnoozed(madeAt, pageNotification),
+        also,
+      ),
+    )
+    .orderBy(asc(pageNotification.id))
+    .for('update');
+}
+
+/**
+ * The person's notifications of this workspace that the Inbox shows and match `also`, locked in id order: the issue
+ * visible, the type's in-app switch on and not snoozed when the change was made. One whose snooze ended while the change
+ * was queued was not on screen, so it stays unread and is not deleted, as the client's optimistic change left it.
+ */
+async function lockInbox(context: MutationContext, also?: SQL) {
+  const { tx, actor, now, madeAt = now } = context;
+  const hidden = await hiddenTypes(context);
+  return tx
+    .select({ id: notification.id, issueId: notification.issueId, userId: notification.userId })
     .from(notification)
     .innerJoin(issue, eq(issue.id, notification.issueId))
     .innerJoin(project, eq(project.id, issue.projectId))
@@ -97,23 +215,112 @@ export const notificationMarkAllRead: MutationHandler<'notification.mark_all_rea
       and(
         eq(notification.userId, actor.userId),
         eq(notification.workspaceId, actor.workspaceId),
-        isNull(notification.readAt),
+        isNull(issue.deletedAt),
         hidden.length > 0 ? notInArray(notification.type, hidden) : undefined,
         projectVisibleTo(actor.userId, issue.projectId),
+        notSnoozed(madeAt),
+        also,
       ),
     )
     .orderBy(asc(notification.id))
     .for('update', { of: notification });
-  if (unread.length === 0) return {};
+}
 
-  // In chunks: the change writer inserts one `change` row per notification in one statement, and a person with more
-  // than about 7,000 unread ones would pass Postgres' limit of 65,535 bind parameters and never be able to finish.
-  const ids = unread.map((row) => row.id);
-  for (let from = 0; from < ids.length; from += MARK_ALL_READ_CHUNK) {
-    const chunk = ids.slice(from, from + MARK_ALL_READ_CHUNK);
-    await tx.update(notification).set({ readAt: now }).where(inArray(notification.id, chunk));
-    await changes.upsert(tx, 'notification', chunk);
+/**
+ * `notification.snooze`, offline (#704). Hides the person's own notification until `until`; it comes back unread.
+ * `until: null` brings it back now and leaves the read state. The same value again is a no-op.
+ */
+export const notificationSnooze: MutationHandler<'notification.snooze'> = async (args, context) => {
+  const { entity, row } = await lockVisibleOwnNotification(context, args.notification_id);
+  const snoozedUntil = args.until === null ? null : new Date(args.until);
+  const readAt = snoozedUntil === null ? row.readAt : null;
+  if (row.snoozedUntil?.getTime() === snoozedUntil?.getTime() && row.readAt === readAt) return {};
+  await setNotifications(context.tx, entity, [row.id], { snoozedUntil, readAt });
+  return {};
+};
+
+/**
+ * `notification.delete`, offline (#704). Removes the person's own notification. One that is not there (deleted by
+ * another device, or not theirs: the answer can't tell) is a no-op; one about an issue they can't see is `not_found`.
+ */
+export const notificationDelete: MutationHandler<'notification.delete'> = async (args, context) => {
+  const { tx, actor, permissions } = context;
+  const own = and(
+    eq(notification.id, args.notification_id),
+    eq(notification.userId, actor.userId),
+    eq(notification.workspaceId, actor.workspaceId),
+  );
+  const [named] = await tx.select({ issueId: notification.issueId }).from(notification).where(own);
+  if (!named) {
+    const page = ownPage(context, args.notification_id);
+    const [there] = await tx.select({ id: pageNotification.id }).from(pageNotification).where(page);
+    if (!there) return {};
+    await lockVisibleOwnPageNotification(context, args.notification_id);
+    const removed = await tx.delete(pageNotification).where(page).returning();
+    if (removed.length > 0) await changes.delete(tx, 'page_notification', removed);
+    return {};
   }
+  await tx.select({ id: issue.id }).from(issue).where(eq(issue.id, named.issueId)).for('update');
+  await permissions.assertCanSeeIssue(tx, actor, named.issueId);
+  const removed = await tx.delete(notification).where(own).returning();
+  if (removed.length > 0) await changes.delete(tx, 'notification', removed);
+  return {};
+};
+
+/**
+ * `notification.delete_all`, offline (#704): what the Inbox shows, up to the newest notification the person saw
+ * (`before`), all of it or only what is read. None left is a no-op.
+ */
+export const notificationDeleteAll: MutationHandler<'notification.delete_all'> = async (args, context) => {
+  const { tx } = context;
+  // The wire has milliseconds; the column has more.
+  const seen = (table: typeof notification | typeof pageNotification) =>
+    and(
+      sql`date_trunc('milliseconds', ${table.createdAt}) <= ${args.before}::timestamptz`,
+      args.read_only ? isNotNull(table.readAt) : undefined,
+    );
+  const rows = await lockInbox(context, seen(notification));
+  const pages = await lockPageInbox(context, seen(pageNotification));
+  for (let from = 0; from < rows.length; from += ALL_CHUNK) {
+    const chunk = rows.slice(from, from + ALL_CHUNK);
+    const ids = chunk.map((row) => row.id);
+    await tx.delete(notification).where(inArray(notification.id, ids));
+    await changes.delete(tx, 'notification', chunk);
+  }
+  for (let from = 0; from < pages.length; from += ALL_CHUNK) {
+    const chunk = pages.slice(from, from + ALL_CHUNK);
+    const ids = chunk.map((row) => row.id);
+    await tx.delete(pageNotification).where(inArray(pageNotification.id, ids));
+    await changes.delete(tx, 'page_notification', chunk);
+  }
+  return {};
+};
+
+/**
+ * `issue.set_reminder`, offline (#704): the person's one reminder on an issue they see, or none (`null`). The same
+ * time again, and removing what isn't there, are no-ops. Archived projects are not checked: a reminder is not an edit.
+ */
+export const issueSetReminder: MutationHandler<'issue.set_reminder'> = async (args, context) => {
+  const { tx, actor, permissions } = context;
+  await tx.select({ id: issue.id }).from(issue).where(eq(issue.id, args.issue_id)).for('update');
+  await permissions.assertCanSeeIssue(tx, actor, args.issue_id);
+  const own = and(eq(issueReminder.userId, actor.userId), eq(issueReminder.issueId, args.issue_id));
+  if (args.remind_at === null) {
+    const removed = await tx.delete(issueReminder).where(own).returning();
+    if (removed.length > 0) await changes.delete(tx, 'issue_reminder', removed);
+    return {};
+  }
+  const remindAt = new Date(args.remind_at);
+  const [changed] = await tx
+    .insert(issueReminder)
+    .values({ workspaceId: actor.workspaceId, userId: actor.userId, issueId: args.issue_id, remindAt })
+    .onConflictDoUpdate({
+      target: [issueReminder.userId, issueReminder.issueId],
+      set: { remindAt },
+      setWhere: sql`${issueReminder.remindAt} is distinct from ${args.remind_at}::timestamptz`,
+    })
+    .returning({ id: issueReminder.id });
+  if (changed) await changes.upsert(tx, 'issue_reminder', changed.id);
   return {};
 };
 

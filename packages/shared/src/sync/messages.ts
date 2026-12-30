@@ -2,7 +2,7 @@
 // Requests are strict: unknown keys are a `400 validation_failed`. Responses drop keys a client doesn't know.
 import { z } from 'zod';
 import { apiErrorIssueSchema } from '../api-error.js';
-import { syncChangeSchema, syncEntities } from './rows.js';
+import { type SyncChange, syncChangeSchema, syncEntities } from './rows.js';
 import { cursorSchema, isUnique, uuid7Schema, uuidSchema } from './types.js';
 
 /** The protocol version this code speaks. */
@@ -32,6 +32,12 @@ export const syncProtocolVersionProbeSchema = z.looseObject({ protocol_version: 
 
 const protocolVersion = z.literal(SYNC_PROTOCOL_VERSION);
 const uniqueIds = z.array(uuidSchema).refine(isUnique, 'Must be unique');
+
+/**
+ * The header of a push and a pull that names the person the client syncs for. The server answers `401` when the
+ * session is someone else's (sync-protocol.md, "Every request").
+ */
+export const SYNC_USER_HEADER = 'x-thrustq-user';
 
 export const pullRequestSchema = z
   .strictObject({
@@ -115,11 +121,15 @@ export const rejectionCodeSchema = z.enum([
   'id_conflict',
   'invalid_parent',
   'invalid_cycle',
+  'invalid_label',
   'label_name_taken',
+  'status_name_taken',
+  'last_status',
   'prefix_taken',
   'last_owner',
   'triage_project',
   'membership_invalid',
+  'invalid_team',
 ]);
 export type RejectionCode = z.infer<typeof rejectionCodeSchema>;
 
@@ -140,7 +150,7 @@ export const rejectedResultSchema = z.object({
     .object({
       /** `validation_failed`: as in the API error body. */
       issues: z.array(apiErrorIssueSchema).optional(),
-      /** `description_conflict`: the issue's `description_version`. */
+      /** `description_conflict`: the issue's `description_version`, or a document's `content_version`. */
       current_version: z.int().nonnegative().optional(),
     })
     .optional(),
@@ -173,7 +183,61 @@ export const pushResponseSchema = z.discriminatedUnion('type', [
 ]);
 export type PushResponse = z.infer<typeof pushResponseSchema>;
 
+/**
+ * The changes as a client keeps them: a `page_notification` (#810) is a `notification` with `issue_id: null`, so the
+ * Inbox reads one table. The wire keeps them apart, so a client from before them reads its notifications as it did.
+ */
+export function asNotificationChanges(changes: readonly SyncChange[]): SyncChange[] {
+  return changes.map((change) => {
+    if (change.entity !== 'page_notification') return change;
+    if (change.op === 'delete') return { ...change, entity: 'notification' };
+    return { ...change, entity: 'notification', row: { ...change.row, issue_id: null } };
+  });
+}
+
 const knownEntities: ReadonlySet<string> = new Set(syncEntities);
+
+/** Not a change of an entity this client doesn't know (spec, Versioning). Says nothing about whether it is valid. */
+const isKnownChange = (change: unknown) =>
+  !(change !== null && typeof change === 'object' && 'entity' in change) || knownEntities.has(String(change.entity));
+
+/** The media type of a first sync sent one change a line (sync-protocol.md, "A first sync as lines"). */
+export const PULL_LINES_TYPE = 'application/x-ndjson';
+
+const pullLinesHeadSchema = pullChangesResponseSchema.omit({ changes: true });
+const pullLinesEndSchema = z.object({ end: z.int().nonnegative() });
+
+/**
+ * Reads a first sync sent as lines, as `parsePullResponse` reads it sent as one JSON value: each line is checked as it
+ * comes, so the whole answer is never one string. `line` takes the lines in order, without their line break; `response`
+ * returns what they add up to. Both throw when the answer is not valid, and `response` also when its end line has not
+ * come: an answer cut short is no answer.
+ */
+export function pullLinesReader(): { line(text: string): void; response(): PullResponse } {
+  let head: z.infer<typeof pullLinesHeadSchema> | undefined;
+  let ended = false;
+  let lines = 0;
+  const changes: z.infer<typeof syncChangeSchema>[] = [];
+  return {
+    line(text) {
+      if (ended) throw new Error('A pull answer goes on after its end line');
+      const value: unknown = JSON.parse(text);
+      if (head === undefined) {
+        head = pullLinesHeadSchema.parse(value);
+      } else if (value !== null && typeof value === 'object' && 'end' in value) {
+        if (pullLinesEndSchema.parse(value).end !== lines) throw new Error('A pull answer has lines missing');
+        ended = true;
+      } else {
+        lines++;
+        if (isKnownChange(value)) changes.push(syncChangeSchema.parse(value));
+      }
+    },
+    response() {
+      if (head === undefined || !ended) throw new Error('A pull answer ended before its end line');
+      return { ...head, changes };
+    },
+  };
+}
 
 /**
  * How a client reads a pull response: changes for entities it doesn't know are dropped before validation, as are
@@ -181,11 +245,7 @@ const knownEntities: ReadonlySet<string> = new Set(syncEntities);
  */
 export function parsePullResponse(body: unknown): PullResponse {
   if (body !== null && typeof body === 'object' && 'changes' in body && Array.isArray(body.changes)) {
-    const changes: unknown[] = body.changes.filter(
-      (change: unknown) =>
-        !(change !== null && typeof change === 'object' && 'entity' in change) ||
-        knownEntities.has(String(change.entity)),
-    );
+    const changes: unknown[] = body.changes.filter(isKnownChange);
     return pullResponseSchema.parse({ ...body, changes });
   }
   return pullResponseSchema.parse(body);

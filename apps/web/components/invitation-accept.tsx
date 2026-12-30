@@ -24,7 +24,6 @@ import {
   readInvitationToken,
   rememberInvitationToken,
 } from '../lib/invitation/pending';
-import { routes } from '../lib/routes';
 import { AuthBrandPanel } from './auth-brand-panel';
 import { AuthHeading } from './auth-heading';
 import { AuthLayout } from './auth-layout';
@@ -47,9 +46,9 @@ type State =
   | { kind: 'trouble'; trouble: Exclude<Trouble, { kind: 'unknown-link' }> }
   /** An invitation that can't be accepted any more. */
   | { kind: 'dead'; why: Dead; visitor: Visitor | undefined }
-  /** An invitation a person can see: acceptable, for another account, or blocked by D19. */
+  /** An invitation a person can see: acceptable, or for another account. */
   | {
-      kind: 'pending' | 'wrong-account' | 'blocked';
+      kind: 'pending' | 'wrong-account';
       invitation: InvitationDetails;
       visitor: Visitor | undefined;
       /** Accept is running. */
@@ -125,7 +124,6 @@ function scopeText({ team, project, workspace }: InvitationDetails): string {
  * - **valid**: the details card and Accept. Signed out, the button is "Sign in to accept": sign-in carries the
  *   invitation (the token goes with the sign-in request) and leads back here.
  * - **wrong account**: an email invitation for another address (D18): "Sign out and use the invited address".
- * - **blocked**: a member of another workspace (D19): one workspace per person; only "Go to My issues".
  * - **expired, revoked, used**: "Ask the owner for a new invitation". A used link opened by someone who is already in
  *   a workspace goes to the app instead: a repeat accept by the same person answers `used`, and is no error.
  *
@@ -186,9 +184,6 @@ export function InvitationAccept({
     switch (outcome.kind) {
       case 'pending':
       case 'wrong-account':
-      case 'blocked':
-        // A blocked invitation can't be used while the person stays in their workspace; the others still can.
-        if (outcome.kind === 'blocked') forgetInvitationToken();
         setState({ kind: outcome.kind, invitation: outcome.invitation, visitor, busy: false });
         return;
       case 'expired':
@@ -197,7 +192,8 @@ export function InvitationAccept({
         forgetInvitationToken();
         // A repeat accept by the person who joined answers `used`: they are in a workspace, so open it.
         if (outcome.kind === 'used' && visitor?.signedIn && visitor.workspace) {
-          navigate(routes.myIssues(visitor.workspace.slug));
+          // Not `visitor.workspace`: someone in several (#716) joined another one. The start page opens the last one.
+          navigate('/');
           return;
         }
         setState({ kind: 'dead', why: outcome.kind, visitor });
@@ -247,10 +243,8 @@ export function InvitationAccept({
         show(outcome, visitor);
         return;
       case 'wrong-account':
-      case 'blocked':
         accepting.current = false;
         setState({ kind: outcome.kind, invitation, visitor, busy: false });
-        if (outcome.kind === 'blocked') forgetInvitationToken();
         return;
       case 'unknown-link':
         accepting.current = false;
@@ -263,9 +257,7 @@ export function InvitationAccept({
   }
 
   const workspaceName =
-    state.kind === 'pending' || state.kind === 'wrong-account' || state.kind === 'blocked'
-      ? state.invitation.workspace.name
-      : undefined;
+    state.kind === 'pending' || state.kind === 'wrong-account' ? state.invitation.workspace.name : undefined;
 
   return (
     <AuthLayout
@@ -337,26 +329,6 @@ function Screen({ state, onAccept, onRetry, onSignOut }: ScreenProps): ReactNode
               Sign in
             </ButtonLink>
           )}
-        </div>
-      );
-    case 'blocked':
-      return (
-        <div className="flex flex-col gap-24">
-          <AuthHeading
-            focusOnMount
-            body="Thrustq allows one workspace per person. Leave your current workspace first, then open this link again."
-          >
-            You're already in a workspace
-          </AuthHeading>
-          <InvitationDetailsCard invitation={state.invitation} />
-          <ButtonLink
-            href={
-              state.visitor?.signedIn && state.visitor.workspace ? routes.myIssues(state.visitor.workspace.slug) : '/'
-            }
-            variant="primary"
-          >
-            Go to My issues
-          </ButtonLink>
         </div>
       );
     case 'wrong-account':

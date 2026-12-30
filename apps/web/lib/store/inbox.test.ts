@@ -14,13 +14,15 @@ import {
   preference,
 } from '../inbox/inbox-fixture';
 import { id } from '../local-db/testing';
-import { selectInboxIds, selectUnreadInboxCount } from './inbox';
+import { selectInboxIds, selectNextWake, selectUnreadInboxCount } from './inbox';
 import { Query } from './query';
 import type { Store } from './store';
 import type { TableRows } from './tables';
 
-const ids = (store: Store, userId = BEN) => selectInboxIds(new Query(store), userId);
-const unread = (store: Store, userId = BEN) => selectUnreadInboxCount(new Query(store), userId);
+const NOW = '2026-12-20T12:00:00.000Z';
+const ids = (store: Store, userId = BEN, now = NOW) => selectInboxIds(new Query(store), userId, now);
+const unread = (store: Store, userId = BEN, now = NOW) => selectUnreadInboxCount(new Query(store), userId, now);
+const nextWake = (store: Store, now = NOW) => selectNextWake(new Query(store), BEN, now);
 
 describe('the Inbox selectors', () => {
   it('lists the person’s notifications newest first, read and unread, and counts the unread ones', () => {
@@ -111,5 +113,34 @@ describe('the Inbox selectors', () => {
     );
     expect(ids(store)).toEqual(before);
     expect(unread(store)).toBe(1);
+  });
+});
+
+describe('snoozed notifications (#704)', () => {
+  const LATER = '2026-12-21T09:00:00.000Z';
+  const snoozedStore = () =>
+    inboxStore({
+      notification: [
+        notification(N1, LOGIN, { created_at: '2026-12-10T09:00:00.000Z', snoozed_until: LATER }),
+        notification(N2, KEYS, { created_at: '2026-12-12T09:00:00.000Z' }),
+      ],
+    });
+
+  it('is neither listed nor counted until its time', () => {
+    const store = snoozedStore();
+    expect(ids(store)).toEqual([N2]);
+    expect(unread(store)).toBe(1);
+  });
+
+  it('comes back at its time, ordered by when it came back', () => {
+    const store = snoozedStore();
+    expect(ids(store, BEN, LATER)).toEqual([N1, N2]);
+    expect(unread(store, BEN, LATER)).toBe(2);
+  });
+
+  it('says when the next one comes back, and nothing once all have', () => {
+    const store = snoozedStore();
+    expect(nextWake(store)).toBe(LATER);
+    expect(nextWake(store, LATER)).toBeNull();
   });
 });

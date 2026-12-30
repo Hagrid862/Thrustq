@@ -52,7 +52,7 @@ export function renameTeamMessage(outcome: RenameTeamOutcome): string | undefine
       if (outcome.reason === 'too-long') return `Use ${NAME_MAX_LENGTH} characters or fewer.`;
       return "This name can't be used. Enter a different one.";
     case 'not-owner':
-      return 'Only owners can rename a team.';
+      return 'Only owners and admins can rename a team.';
     case 'failed':
       return "Couldn't rename the team. Try again.";
     default:
@@ -105,7 +105,7 @@ export function teamFailureText(outcome: MutationOutcome, name: string, action: 
       case 'not_found':
         return 'This team no longer exists, or you can no longer see it.';
       case 'forbidden':
-        return 'Only owners can change team members.';
+        return 'Only owners and admins can change team members.';
       default:
         break;
     }

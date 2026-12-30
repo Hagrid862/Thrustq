@@ -80,7 +80,7 @@ Written out, with the layout of the dates and the open points: [cycles](product/
 - **P8.** Visibility is checked when a notification is made and when it is read: a notification about an issue you can no longer see never shows. A mention notifies only a person who can see the issue, and the mention picker lists only them.
 - **P9.** A mention is stored in Markdown as `[@Name](mention:<user id>)` and shown with the person's current name.
 - **P10.** A notification is unread or read; "Mark all as read" exists. The cleanup job deletes notifications older than 90 days.
-- **P11.** Email goes through the existing mail module (Resend in production, #78): a digest of notifications still unread after 15 minutes, at most one email per person per 15 minutes. Per type an in-app and an email switch; email defaults on for "assigned" and "mentioned", off for the others. Every email has a one-click unsubscribe. No push: web push is "not planned" in the [platform differences](product/platform-differences.md), native push comes with the native apps.
+- **P11.** Email goes through the existing mail module (Resend in production, #78): a digest of notifications still unread after 15 minutes, at most one email per person per 15 minutes. Per type an in-app and an email switch; email defaults on for "assigned" and "mentioned", off for the others. Every email has a one-click unsubscribe. No push in P11 itself; [#704](https://github.com/Hagrid862/Thrustq/issues/704) later added optional [web push](guides/setup.md#web-push), off unless the server has VAPID keys. Native push comes with the native apps.
 
 ### Webhooks and API (#56)
 
@@ -88,10 +88,16 @@ Written out, with the layout of the dates and the open points: [cycles](product/
 - **P13.** Delivery is at least once, from the change log, signed with HMAC-SHA256 (`Thrustq-Signature: t=…,v1=…`), retried with backoff for about 24 hours. After 20 events in a row fail every attempt, the webhook is disabled and the owners get an email. An SSRF guard allows only public addresses, checked on the resolved address at every attempt, `https` only in production, no redirects.
 - **P14.** The signing secret is shown once (create and rotate). It is stored encrypted with a key derived from `SIGN_IN_CODE_SECRET`, so production needs no new variable; rotating that variable means rotating every webhook secret.
 
+Decided by the owner on 2026-12-22 ([#527](https://github.com/Hagrid862/Thrustq/issues/527)), adding to P12 and P13:
+
+- **The delivery log is kept 30 days.** The cleanup job deletes `webhook_delivery` rows older than that.
+- **A webhook turned off because its creator stopped being an owner** is revived by another owner turning it on, and that owner becomes its creator: from then on it acts with their visibility. A webhook whose creator is an owner when it is turned on keeps that creator.
+- **A URL with a username or a password** (`https://user:pw@host`) is refused when it is saved.
+
 ### Relations and bulk edit
 
-- **P15.** Relations: **blocks** (shown as "blocked by" on the other side), **related**, **duplicate of**. Allowed across projects and teams. A relation shows only to people who can see both issues. "Mark as duplicate of" also cancels the issue. Relations join Copy prompt (D26), the export, Activity, the issue API and the MCP.
-- **P16.** Bulk edit: several issues can be selected in a list or board (`X`, `Shift+J/K`, `Shift+click`, `⌘A`) and changed at once with the usual keys and commands; each change is the normal mutation per issue, so offline and permissions work as for one issue. No undo.
+- **P15.** Relations: **blocks** (shown as "blocked by" on the other side), **related**, **duplicate of**. Allowed across projects and teams. A relation shows only to people who can see both issues. "Mark as duplicate of" also cancels the issue (since #708 it gives it the status Duplicate, [triage](product/triage.md#duplicate)). Relations join Copy prompt (D26), the export, Activity, the issue API and the MCP.
+- **P16.** Bulk edit: several issues can be selected in a list or board (`X`, `Shift+J/K`, `Shift+click`, `⌘A`) and changed at once with the usual keys and commands; each change is the normal mutation per issue, so offline and permissions work as for one issue. No undo. [#702](https://github.com/Hagrid862/Thrustq/issues/702) adds the due date, cycle, parent and subscription to the commands of the marked issues; they have no keys.
 
 ### Import
 
@@ -99,7 +105,7 @@ Written out, with the layout of the dates and the open points: [cycles](product/
 
 ### Hardening
 
-- **P18.** From [#373](https://github.com/Hagrid862/Thrustq/issues/373): fixed to match Figma: the issue title and description inset and the auth preview cards ([#423](https://github.com/Hagrid862/Thrustq/issues/423)). Kept as built: the "Create issue" button in the header (no "More" menu has content yet), the sidebar team row as a link with its actions, the always visible sidebar toggle, the group header "+" hidden on phones, and the team and project settings form layout. Left to Nikodem: the sign-in wording and the pixel comparison of the frames #373 did not reach.
+- **P18.** From [#373](https://github.com/Hagrid862/Thrustq/issues/373): fixed to match Figma: the issue title and description inset and the auth preview cards ([#423](https://github.com/Hagrid862/Thrustq/issues/423)). Kept as built: the "Create issue" button in the header (no "More" menu has content yet), the sidebar team row as a link with its actions, the always visible sidebar toggle, the group header "+" hidden on phones, and the team and project settings form layout. Left to Nikodem: the pixel comparison of the frames #373 did not reach. The sign-in wording, first left to Nikodem too, was decided on 2026-12-22: the sign-in screen keeps the app's words, not Figma's ([components.md](design/components.md#onboarding-members-and-settings-29)).
 - **P19.** From the [security review](guides/security-review-mvp.md): a session ends 90 days after it was created however often it is used, and signed-in routes have a per-person limit (600 requests a minute by default). The first-user rule (D17) stays Nikodem's decision.
 - **P20.** #391: the group header's name starts with its visible text ("In Progress 0 issues"), the shortcut hint of the create dialog chips moves out of the button's text content, and the axe rule `label-content-name-mismatch` is turned on again.
 
@@ -108,14 +114,14 @@ Written out, with the layout of the dates and the open points: [cycles](product/
 - **Issue templates, custom workflows and custom fields:** non-goals in the [MVP scope](product/mvp-scope.md) ("the configuration maze Thrustq exists to avoid").
 - **Web push and native push:** see P11.
 - **A hosted remote MCP server, OAuth apps, more token scopes:** not needed while agents use the local server (#403).
-- **Deleting issues, unarchiving projects:** product decisions for Nikodem (below).
-- **Native apps, several workspaces per user, public sign-up, billing:** Later in the MVP scope and need Nikodem.
+- **Unarchiving projects:** a product decision for Nikodem (below). Deleting issues was decided later and built in [#697](product/issue-lifecycle.md).
+- **Native apps, public sign-up, billing:** Later in the MVP scope and need Nikodem. (Several workspaces per user was built later, [#716](https://github.com/Hagrid862/Thrustq/issues/716).)
 
 ## Left for Nikodem
 
 Nothing here blocks the waves. Details are in [needs-nikodem.md](needs-nikodem.md#post-mvp-plan).
 
-- Decide: the sign-in wording (Figma against the build, #373); whether issues of an archived project leave My issues and search, and whether archived projects can be listed and unarchived; the first-user rule (D17); whether deleting issues is wanted; whether web push is ever wanted (it needs VAPID keys).
+- Decide: whether issues of an archived project leave My issues and search, and whether archived projects can be listed and unarchived; the first-user rule (D17).
 - Look: the new screens have no Figma frames (inbox, cycles, webhooks, notification settings, relations, bulk bar, filter controls). Draw them or accept the build; the remaining pixel comparison of #373 needs the Figwright plugin open.
 - Run: the Linear and Jira importers against real accounts, with your own keys, if you want that data.
 - Production: nothing new. Email notifications use the Resend setup of #78; webhooks derive their key from `SIGN_IN_CODE_SECRET`.

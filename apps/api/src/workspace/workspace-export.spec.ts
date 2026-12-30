@@ -17,11 +17,14 @@ import { CONFIG, loadConfig } from '../config/config.js';
 import {
   activityEvent,
   comment,
+  document,
   issue,
   issueAlias,
   issueLabel,
   project,
+  reaction,
   team as team_,
+  teamStatus,
   workspaceMember,
 } from '../database/schema.js';
 import { hasTestDatabase, setupTestDatabase } from '../test/database.js';
@@ -29,13 +32,22 @@ import {
   createActivityEventRef,
   createComment,
   createCycle,
+  createDocumentTemplate,
+  createInitiative,
+  createInitiativeProject,
+  createInitiativeUpdate,
   createIssue,
   createIssueLabel,
   createIssueRelation,
+  createIssueTemplate,
   createLabel,
   createProject,
+  createProjectUpdate,
+  createProjectUpdateComment,
+  createProjectUpdateReaction,
   createTeam,
   createTeamMember,
+  createWorkspace,
   createWorkspaceMember,
 } from '../test/factories.js';
 import { createLeakFixture, leakMarkers } from '../test/leak.js';
@@ -169,6 +181,202 @@ describe.runIf(hasTestDatabase)('GET /api/workspaces/{workspaceId}/export', () =
     }
   });
 
+  it('carries templates and the files of the exported issues (#776)', async () => {
+    const owner = await createWorkspaceMember(database.db, { role: 'owner' });
+    const { workspaceId, userId } = owner;
+    const team = await createTeam(database.db, { workspaceId });
+    await createTeamMember(database.db, { teamId: team.id, userId });
+    const home = await createProject(database.db, { teamId: team.id, workspaceId });
+    const kept = await createIssue(database.db, { projectId: home.id, creatorId: userId });
+    const trashed = await createIssue(database.db, { projectId: home.id, creatorId: userId });
+    const subIssue = {
+      title: 'Numbers',
+      description: '',
+      status: null,
+      priority: null,
+      estimate: null,
+      assignee_id: null,
+      label_ids: [],
+    };
+    const [queued] = await database.db
+      .insert(teamStatus)
+      .values({ workspaceId, teamId: team.id, category: 'todo', name: 'Queued' })
+      .returning({ id: teamStatus.id });
+    const template = await createIssueTemplate(database.db, {
+      workspaceId,
+      createdBy: userId,
+      teamId: team.id,
+      title: 'Weekly report',
+      status: 'todo',
+      statusId: queued?.id,
+      subIssues: [subIssue],
+    });
+    const notes = await createDocumentTemplate(database.db, {
+      workspaceId,
+      createdBy: userId,
+      teamId: team.id,
+      content: 'Agenda',
+    });
+    const bytes = Buffer.from([0, 1, 2, 250, 251, 252]);
+    const upload = async (of: string, name: string, place: 'issues' | 'documents' = 'issues') => {
+      const response = await request(app.getHttpServer())
+        .post(`/api/${place}/${of}/attachments`)
+        .set(TEST_USER_HEADER, userId)
+        .set('Content-Type', 'application/octet-stream')
+        .set('X-File-Name', encodeURIComponent(name))
+        .send(bytes);
+      expect(response.status, response.text).toBe(201);
+      return response.body as { id: string };
+    };
+    const uploaded = await upload(kept.id, 'numbers.bin');
+    await upload(trashed.id, 'gone.bin');
+    await database.db.update(issue).set({ deletedAt: new Date() }).where(eq(issue.id, trashed.id));
+    const [written, binned] = await database.db
+      .insert(document)
+      .values(['Written', 'Binned'].map((title) => ({ workspaceId, title, creatorId: userId, updatedBy: userId })))
+      .returning({ id: document.id });
+    if (!written || !binned) throw new Error('The documents were not made');
+    const paper = await upload(written.id, 'paper.bin', 'documents');
+    await upload(binned.id, 'gone-too.bin', 'documents');
+    await database.db
+      .update(document)
+      .set({ deletedAt: new Date(), deletedBy: userId })
+      .where(eq(document.id, binned.id));
+
+    const answer = await download(workspaceId, userId);
+    const file = workspaceExportSchema.parse(JSON.parse(answer.text));
+    expect(file.documentTemplates).toMatchObject([{ id: notes.id, teamId: team.id, content: 'Agenda' }]);
+    expect(file.templates).toEqual([
+      expect.objectContaining({
+        id: template.id,
+        teamId: team.id,
+        title: 'Weekly report',
+        status: 'todo',
+        statusId: queued?.id,
+        subIssues: [subIssue],
+        repeat: null,
+      }),
+    ]);
+    const exported = new Map(file.attachments.map((row) => [row.id, row]));
+    expect([...exported.keys()].sort()).toEqual([uploaded.id, paper.id].sort());
+    expect(exported.get(uploaded.id)).toMatchObject({
+      issueId: kept.id,
+      documentId: null,
+      uploaderId: userId,
+      name: 'numbers.bin',
+      size: bytes.length,
+      data: bytes.toString('base64'),
+    });
+    expect(exported.get(paper.id)).toMatchObject({ issueId: null, documentId: written.id, name: 'paper.bin' });
+  });
+
+  it('carries initiatives, their projects and their updates (#709)', async () => {
+    const { workspaceId, userId } = await createWorkspaceMember(database.db, { role: 'owner' });
+    const team = await createTeam(database.db, { workspaceId });
+    const secret = await createProject(database.db, { teamId: team.id, workspaceId, access: 'private' });
+    const goal = await createInitiative(database.db, {
+      workspaceId,
+      creatorId: userId,
+      ownerId: userId,
+      status: 'active',
+      targetDate: '2027-03-01',
+    });
+    await createInitiativeProject(database.db, { initiativeId: goal.id, projectId: secret.id });
+    const report = await createInitiativeUpdate(database.db, { initiativeId: goal.id, authorId: userId });
+    // Another workspace's, which must not be in the file.
+    const { id: otherId } = await createWorkspace(database.db);
+    const other = await createInitiative(database.db, { workspaceId: otherId });
+
+    const answer = await download(workspaceId, userId);
+    const file = workspaceExportSchema.parse(JSON.parse(answer.text));
+    expect(file.initiatives).toEqual([
+      expect.objectContaining({
+        id: goal.id,
+        name: goal.name,
+        status: 'active',
+        ownerId: userId,
+        creatorId: userId,
+        targetDate: '2027-03-01',
+        projectIds: [secret.id],
+      }),
+    ]);
+    expect(file.initiativeUpdates).toEqual([
+      expect.objectContaining({ id: report.id, initiativeId: goal.id, body: report.body, editedAt: null }),
+    ]);
+    expect(answer.text).not.toContain(other.id);
+  });
+
+  it('carries comment threads and reactions (#695)', async () => {
+    const owner = await createWorkspaceMember(database.db, { role: 'owner' });
+    const { workspaceId, userId } = owner;
+    const team = await createTeam(database.db, { workspaceId });
+    await createTeamMember(database.db, { teamId: team.id, userId });
+    const home = await createProject(database.db, { teamId: team.id, workspaceId });
+    const target = await createIssue(database.db, { projectId: home.id, creatorId: userId });
+    const resolvedAt = new Date('2026-12-02T10:00:00.000Z');
+    const at = (minute: number) => new Date(Date.UTC(2026, 11, 1, 10, minute));
+    const first = await createComment(database.db, {
+      issueId: target.id,
+      authorId: userId,
+      createdAt: at(0),
+      resolvedAt,
+      resolvedBy: userId,
+    });
+    const second = await createComment(database.db, {
+      issueId: target.id,
+      authorId: userId,
+      createdAt: at(1),
+      parentId: first.id,
+    });
+    await database.db.insert(reaction).values([
+      { issueId: target.id, userId, emoji: '🚀', createdAt: at(2) },
+      { issueId: target.id, commentId: first.id, userId, emoji: '👍', createdAt: at(3) },
+    ]);
+
+    const answer = await download(workspaceId, userId);
+    const file = workspaceExportSchema.parse(JSON.parse(answer.text));
+    const exported = file.issues.find((row) => row.id === target.id);
+    expect(exported?.reactions).toEqual([{ userId, emoji: '🚀', createdAt: at(2).toISOString() }]);
+    expect(exported?.comments).toEqual([
+      expect.objectContaining({
+        id: first.id,
+        parentId: null,
+        resolvedAt: resolvedAt.toISOString(),
+        resolvedById: userId,
+        reactions: [{ userId, emoji: '👍', createdAt: at(3).toISOString() }],
+      }),
+      expect.objectContaining({ id: second.id, parentId: first.id, resolvedAt: null, reactions: [] }),
+    ]);
+  });
+
+  it('carries the comments and reactions of project updates (#775)', async () => {
+    const owner = await createWorkspaceMember(database.db, { role: 'owner' });
+    const { workspaceId, userId } = owner;
+    const team = await createTeam(database.db, { workspaceId });
+    await createTeamMember(database.db, { teamId: team.id, userId });
+    const home = await createProject(database.db, { teamId: team.id, workspaceId });
+    const report = await createProjectUpdate(database.db, { projectId: home.id, authorId: userId });
+    const reply = await createProjectUpdateComment(database.db, { projectUpdateId: report.id });
+    await createProjectUpdateReaction(database.db, { projectUpdateId: report.id, emoji: '🚀' });
+    await createProjectUpdateReaction(database.db, { projectUpdateId: report.id, commentId: reply.id, emoji: '👍' });
+
+    const answer = await download(workspaceId, userId);
+    const file = workspaceExportSchema.parse(JSON.parse(answer.text));
+    expect(file.projectUpdates).toEqual([
+      expect.objectContaining({
+        id: report.id,
+        reactions: [expect.objectContaining({ userId, emoji: '🚀' })],
+        comments: [
+          expect.objectContaining({
+            id: reply.id,
+            body: reply.body,
+            reactions: [expect.objectContaining({ userId, emoji: '👍' })],
+          }),
+        ],
+      }),
+    ]);
+  });
+
   it('carries labels, previous IDs, moves, edited comments, parents and due dates', async () => {
     const owner = await createWorkspaceMember(database.db, { role: 'owner' });
     const { workspaceId } = owner;
@@ -283,6 +491,7 @@ describe.runIf(hasTestDatabase)('GET /api/workspaces/{workspaceId}/export', () =
         name: marker,
         startsOn: '2026-11-30',
         endsOn: '2026-12-13',
+        description: '',
         createdAt: past.createdAt.toISOString(),
       },
       {
@@ -292,6 +501,7 @@ describe.runIf(hasTestDatabase)('GET /api/workspaces/{workspaceId}/export', () =
         name: null,
         startsOn: '2026-12-14',
         endsOn: '2026-12-27',
+        description: '',
         createdAt: running.createdAt.toISOString(),
       },
     ]);

@@ -1,4 +1,5 @@
 import { expectNoSeriousAxeViolations } from '../support/axe';
+import { expectReadyForChanges } from '../support/connection';
 import { expect, test } from '../support/fixtures';
 import { pressUntilOpen } from '../support/issue-flows';
 import { createIssue } from '../support/issue-ui';
@@ -25,21 +26,30 @@ test('@ lists only who can see the issue, writes the mention with the keyboard a
   // Set up with the mouse before the guard: a public issue in Triage, and a private project that only Ada is in.
   await ada.goto('/acme-rockets/project/ACM');
   await expect(ada.getByText('No issues yet.')).toBeVisible();
+  await expectReadyForChanges(ada);
   expect(await createIssue(ada, 'Fix the login page')).toBe('ACM-1');
   await createProject(ada, { team: 'Acme Rockets', name: 'Roadmap', prefix: 'MAP', access: 'private' });
   // `createIssue` reads the first toast on the page: a fresh page, so it reads its own.
   await ada.reload();
   await expect(ada.getByText('No issues yet.')).toBeVisible();
+  await expectReadyForChanges(ada);
   expect(await createIssue(ada, 'Plan the launch')).toBe('MAP-1');
 
   const list = ada.getByRole('listbox', { name: 'People' });
   const options = list.getByRole('option');
+  const text = ada.getByRole('textbox', { name: 'Add a comment' });
+  // A page that has just loaded shows the copy kept on the device, read-only until the session is confirmed: a key
+  // typed before that goes nowhere, so wait for the field before typing.
+  const focusComment = async () => {
+    await expect(text).toBeEditable();
+    await text.focus();
+  };
 
   // The public issue: both of them are offered.
   await ada.goto('/acme-rockets/issue/ACM-1');
   await expect(ada.getByRole('heading', { level: 1, name: 'Fix the login page' })).toBeVisible();
   await guardAgainstMouse(ada);
-  await ada.getByRole('textbox', { name: 'Add a comment' }).focus();
+  await focusComment();
   await ada.keyboard.type('Hi @');
   await expect(list).toBeVisible();
   await expect(options).toHaveCount(2);
@@ -56,7 +66,6 @@ test('@ lists only who can see the issue, writes the mention with the keyboard a
   await expect(options).toHaveCount(1);
   await ada.keyboard.press('Enter');
   await expect(list).toBeHidden();
-  const text = ada.getByRole('textbox', { name: 'Add a comment' });
   await expect(text).toHaveValue(
     new RegExp(`^Hi \\[@${member.address.replace(/[.+]/g, '\\$&')}\\]\\(mention:[0-9a-f-]{36}\\) $`),
   );
@@ -70,8 +79,9 @@ test('@ lists only who can see the issue, writes the mention with the keyboard a
   await expectNoSeriousAxeViolations(ada, 'Issue: a comment with a mention chip');
 
   // Ben is told, and the mention is in his Inbox.
+  // One load, then pulls: a page takes a moment to confirm the session, and each new load would start that again.
+  await ben.goto('/acme-rockets/inbox');
   await expectAfterPull(ben, async () => {
-    await ben.goto('/acme-rockets/inbox');
     await expect(
       ben.getByRole('main').getByRole('group', { name: /mentioned you, ACM-1: Fix the login page, unread/ }),
     ).toBeVisible({ timeout: 1000 });
@@ -81,12 +91,12 @@ test('@ lists only who can see the issue, writes the mention with the keyboard a
   await ada.goto('/acme-rockets/issue/MAP-1');
   await expect(ada.getByRole('heading', { level: 1, name: 'Plan the launch' })).toBeVisible();
   await guardAgainstMouse(ada);
-  await ada.getByRole('textbox', { name: 'Add a comment' }).focus();
+  await focusComment();
   await ada.keyboard.type('@');
   await expect(options).toHaveCount(1);
   await ada.keyboard.type('ben');
   await expect(list).toBeHidden();
-  await expect(ada.getByRole('textbox', { name: 'Add a comment' })).toBeVisible();
+  await expect(text).toHaveValue('@ben');
 
   // The create dialog: `Esc` closes the list only; the next `Esc` is the dialog's own question.
   await ada.goto('/acme-rockets/project/ACM');

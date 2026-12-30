@@ -60,6 +60,14 @@ export const createWorkspaceSchema = z.strictObject({
 
 export type CreateWorkspace = z.infer<typeof createWorkspaceSchema>;
 
+/**
+ * `?workspace_id=` of the plain endpoints that act on one workspace and name no row of it: invitations, webhooks,
+ * integrations, a new API token. It may be left out by someone in one workspace only; in several it is required.
+ */
+export const actingWorkspaceQuerySchema = z.strictObject({ workspace_id: z.uuid().optional() });
+
+export type ActingWorkspaceQuery = z.infer<typeof actingWorkspaceQuerySchema>;
+
 /** The answer to `POST /api/workspaces`: what was created. The rows themselves reach the client through sync. */
 export const createdWorkspaceSchema = z.object({
   workspace: z.object({ id: z.uuid(), name: z.string(), slug: z.string(), role: workspaceRoleSchema }),

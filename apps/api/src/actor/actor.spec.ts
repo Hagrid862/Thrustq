@@ -89,6 +89,12 @@ const PUBLIC_ROUTES = [
   'POST /api/auth/sign-in',
   'POST /api/auth/sign-in/confirm',
   'POST /api/auth/sign-out',
+  // The delivery's signature is the proof (docs/guides/github.md).
+  'POST /api/integrations/github/{integrationId}/webhook',
+  // GitLab's secret token is the proof (docs/guides/github.md#gitlab).
+  'POST /api/integrations/gitlab/{integrationId}/webhook',
+  // Sentry's signature is the proof (docs/guides/sentry.md).
+  'POST /api/integrations/sentry/{integrationId}/webhook',
   'POST /api/invitations/lookup',
   'POST /api/notifications/unsubscribe',
 ];
@@ -225,6 +231,7 @@ describe.runIf(hasTestDatabase)('sessions on the API', () => {
     expect(currentUserSchema.parse((await me(token).expect(200)).body)).toEqual({
       user: { id: person.id, email: 'nobody-yet@example.test', name: person.name },
       workspace: null,
+      workspaces: [],
       // Other tests of this file made workspaces, so this person is not the first user.
       canCreateWorkspace: false,
     });

@@ -5,7 +5,7 @@ import {
   type MutationEnvelope,
   SYNC_PROTOCOL_VERSION,
 } from '@thrustq/shared';
-import type { RequestUser } from '../actor/actor-resolver.js';
+import { type RequestUser, scopedWorkspace } from '../actor/actor-resolver.js';
 import { Database } from '../database/database.js';
 import { PermissionService } from '../permission/permission.service.js';
 import { RateLimiter } from '../rate-limit/rate-limiter.js';
@@ -36,6 +36,8 @@ export class NotificationWriter {
   async markRead(user: RequestUser, body: MarkNotificationsReadBody): Promise<MarkNotificationsReadResult> {
     if (user.credential?.kind === 'api_token') await this.limiter.enforce(API_WRITE_LIMIT, user.credential.id);
     const ids = new RequestIds(user.userId, undefined);
+    // A token marks nothing outside its workspace (#716): another one named is 404, and ids elsewhere are skipped.
+    const only = scopedWorkspace(user, body.workspace_id);
     if (body.all !== undefined && body.workspace_id !== undefined) {
       const workspaceId = body.workspace_id;
       await this.permissions.assertMember(this.database.db, { userId: user.userId, workspaceId });
@@ -50,7 +52,10 @@ export class NotificationWriter {
     // already read, a workspace they left) is skipped without a word, so a hidden notification answers like a missing one.
     const own = await this.reader.unreadOwn(user.userId, body.ids ?? []);
     const byWorkspace = new Map<string, string[]>();
-    for (const row of own) byWorkspace.set(row.workspaceId, [...(byWorkspace.get(row.workspaceId) ?? []), row.id]);
+    for (const row of own) {
+      if (only !== undefined && row.workspaceId !== only) continue;
+      byWorkspace.set(row.workspaceId, [...(byWorkspace.get(row.workspaceId) ?? []), row.id]);
+    }
     let marked = 0;
     for (const [workspaceId, notificationIds] of byWorkspace) {
       const member = await this.permissions.findMembership(this.database.db, { userId: user.userId, workspaceId });

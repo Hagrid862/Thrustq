@@ -14,6 +14,12 @@ import { CommandMenuProvider } from './command-menu-provider';
 import { IssueCommands } from './issue-commands';
 import { fakeEngine, optionTexts } from './issue-picker-testing';
 
+// The "⋯" menu and `⌘K` can leave the page (deleting and duplicating an issue), so they ask for the router.
+vi.mock('next/navigation', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('next/navigation')>()),
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
+}));
+
 // #426: "Add to cycle…" and "Remove from cycle" in the command menu.
 
 function setup(store: Store = cycleStore()) {

@@ -1,4 +1,5 @@
 import { randomBytes } from 'node:crypto';
+import { webhookEventSchema } from '@thrustq/shared';
 import { eq } from 'drizzle-orm';
 import { describe, expect, it } from 'vitest';
 import { hasTestDatabase, setupTestDatabase } from '../test/database.js';
@@ -33,8 +34,12 @@ describe.runIf(hasTestDatabase)('schema: webhook', () => {
     ['an empty url', { url: '' }, 'webhook_url_check'],
     ['a url over 2,048 characters', { url: `https://x.test/${'a'.repeat(2048)}` }, 'webhook_url_check'],
     ['no events', { events: [] }, 'webhook_events_check'],
-    ['an unknown event', { events: ['issue.deleted' as never] }, 'webhook_events_check'],
-    ['more events than there are', { events: Array(7).fill('issue.created') }, 'webhook_events_check'],
+    ['an unknown event', { events: ['issue.archived' as never] }, 'webhook_events_check'],
+    [
+      'more events than there are',
+      { events: Array(webhookEventSchema.options.length + 1).fill('issue.created') },
+      'webhook_events_check',
+    ],
     ['an empty secret', { secretEncrypted: Buffer.alloc(0) }, 'webhook_secret_encrypted_check'],
     ['a reason on an enabled webhook', { disabledReason: 'because' }, 'webhook_disabled_reason_check'],
     [
@@ -86,7 +91,7 @@ describe.runIf(hasTestDatabase)('schema: webhook', () => {
       'webhook_delivery_attempt_check',
     );
     await expectViolation(
-      database.db.insert(webhookDelivery).values({ ...delivery, attempt: 3, eventType: 'issue.deleted' as never }),
+      database.db.insert(webhookDelivery).values({ ...delivery, attempt: 3, eventType: 'issue.archived' as never }),
       CHECK,
       'webhook_delivery_event_type_check',
     );

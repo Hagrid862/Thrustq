@@ -6,7 +6,7 @@ A personal access token is a credential for a script, an AI agent or the MCP ser
 
 ## Make a token
 
-1. Open the workspace menu (the workspace name at the top of the sidebar) and choose **API tokens**. Every member has the page: the tokens are yours, not the workspace's.
+1. Open the workspace menu (the workspace name at the top of the sidebar) and choose **Settings**, then **API tokens**. Every member has the page: the tokens are yours, not the workspace's.
 2. Press **Create token**. Name it for what uses it ("Claude on my laptop"), choose the access (**Read only**, the default, or **Read and write**) and when it expires (7, 30, 90 or 365 days; 30 is chosen), and press **Create token**.
 3. Copy the token from the same dialog. **It is shown once.** Thrustq keeps only a hash of it, so nobody, you included, can show it again. A lost token needs a new one. Only **Done** closes that step (`Esc` and a click outside do nothing), so a stray key can't lose it.
 

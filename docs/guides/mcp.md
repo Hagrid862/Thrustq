@@ -44,7 +44,7 @@ You need Node.js 26 and pnpm (see [setup](setup.md)) and a clone of this reposit
    pnpm --filter '@thrustq/mcp...' build   # packages/shared first, then packages/mcp/dist/index.js
    ```
 
-2. **Make a token, read-only first.** In Thrustq open the workspace menu, **API tokens**, **Create token** ([how](api-tokens.md#make-a-token)). Name it for the client ("Claude Code on my laptop"), keep **Read only**, pick an expiry. Copy the token (`tq_pat_…`): it is shown once. Start with read-only, look at what the agent does, then make a **Read and write** token when you want it to change issues.
+2. **Make a token, read-only first.** In Thrustq open the workspace menu, **Settings**, **API tokens**, **Create token** ([how](api-tokens.md#make-a-token)). Name it for the client ("Claude Code on my laptop"), keep **Read only**, pick an expiry. Copy the token (`tq_pat_…`): it is shown once. Start with read-only, look at what the agent does, then make a **Read and write** token when you want it to change issues.
 
 3. **Tell the client.** Two settings, both in the environment of the server process:
 

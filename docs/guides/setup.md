@@ -8,6 +8,7 @@
 | --- | --- |
 | `apps/web` | Next.js. A UI client only (ADR 0001). |
 | `apps/api` | NestJS. All business logic and permission checks. |
+| `apps/mobile` | The Expo app for iOS and Android. A UI client only, like the web app ([The mobile app](mobile.md)). |
 | `packages/shared` | zod schemas used by both. |
 | `packages/mcp` | The MCP server for agents, a layer over the issue API, over stdio or hosted by the API at `/api/mcp` ([MCP](mcp.md)). |
 | `.railway/railway.ts` | The Railway project as code. |

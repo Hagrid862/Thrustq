@@ -9,6 +9,7 @@ import { chooseOption } from '../lib/testing/fields';
 import { clearToasts, getToasts } from '../lib/toast';
 import { closeEngines, issue, openBulk } from './bulk-testing';
 import { ListCsvMenu, ProjectCsvMenu } from './project-csv-menu';
+import { ViewDialogs } from './view-dialogs';
 
 vi.mock('next/navigation', () => ({
   useParams: () => ({ workspace: 'acme' }),
@@ -123,6 +124,36 @@ describe('the project’s CSV menu', () => {
     await user.click(screen.getByRole('button', { name: 'Page menu' }));
     expect(await screen.findByRole('menuitem', { name: 'Export as CSV' })).toBeDefined();
     expect(screen.queryByRole('menuitem', { name: 'Import CSV' })).toBeNull();
+  });
+
+  it('saves a view of what is on screen, with no filter set, grouping and layout included', async () => {
+    const { user, store } = await openBulk(
+      [issue(1)],
+      <>
+        <ProjectCsvMenu
+          project={project}
+          view={{
+            scope: { projectId: WEB },
+            options: { ...DEFAULT_DISPLAY_OPTIONS, group_by: 'assignee' },
+            filters: { match: 'all', conditions: [] } as never,
+          }}
+          saveAs={{ target: { scope: 'project', projectId: WEB }, layout: 'board' }}
+        />
+        <ViewDialogs workspace="acme" />
+      </>,
+      { online: true },
+    );
+    await choose(user, 'Save view');
+    const dialog = within(await screen.findByRole('dialog', { name: 'Save view' }));
+    await user.type(dialog.getByRole('textbox', { name: 'Name' }), 'By person{Enter}');
+    await waitFor(() => expect([...store.rows('saved_view')]).toHaveLength(1));
+    expect([...store.rows('saved_view')][0]).toMatchObject({
+      name: 'By person',
+      scope: 'project',
+      project_id: WEB,
+      layout: 'board',
+      display: { group_by: 'assignee' },
+    });
   });
 
   it('says why a file cannot be read, and makes nothing', async () => {

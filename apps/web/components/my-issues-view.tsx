@@ -118,6 +118,8 @@ export function MyIssuesView({ workspace }: { workspace: string }) {
             <ListCsvMenu
               name={assigned ? 'my-issues' : `my-${tab}`}
               view={{ scope, options: display.options, filters: filterState.filters }}
+              // A saved view of "My issues" is of the assigned ones.
+              saveAs={assigned ? { target: { scope: 'my_issues' }, layout } : undefined}
             />
           </ListActions>
         }

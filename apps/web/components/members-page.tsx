@@ -15,6 +15,7 @@ import { MemberRow } from './member-row';
 import { MemberSearch } from './member-search';
 import { PendingInvitations } from './pending-invitations';
 import { RemoveMemberDialog } from './remove-member-dialog';
+import { SettingsPageColumn } from './settings-nav';
 import { ShellContent } from './shell-content';
 import { ShellHeader } from './shell-header';
 import { SkeletonList } from './skeleton-list';
@@ -30,7 +31,7 @@ type Removal = {
 };
 
 /**
- * The workspace members page, `[WS-MEMBERS]` (F15, #95), opened from the workspace menu. The list is the synced
+ * The workspace members page, `[WS-MEMBERS]` (F15, #95), in the list of settings. The list is the synced
  * `workspace_member` and `user` rows, so it shows at once and offline. An owner or admin changes a role from the role button or
  * "⋯" and removes someone behind the impact dialog; both are online mutations, so offline they are disabled with
  * "Needs a connection" and the row shows the new role only after the server applied it. The last owner can be neither
@@ -153,45 +154,47 @@ export function MembersPage() {
   return (
     <>
       <ShellHeader title="Members" />
-      <ShellContent width="page">
-        {loading ? (
-          <SkeletonList />
-        ) : (
-          <div className="flex flex-col gap-1">
-            <MemberSearch query={query} onQueryChange={setQuery} found={shown.length} />
-            <ListHeading title="Members" count={shown.length} />
-            <ul
-              ref={list}
-              aria-label="Members"
-              onFocus={rows.onFocus}
-              onBlur={rows.onBlur}
-              className="relative flex flex-col"
-            >
-              {shown.map((person) => {
-                const userId = person.user.id;
-                const name = personLabel(person.user);
-                return (
-                  <MemberRow
-                    key={userId}
-                    person={person}
-                    role={pending[userId] ?? person.membership.role}
-                    isYou={userId === identity.userId}
-                    viewerRole={viewerRole}
-                    soleOwner={userId === soleOwner}
-                    unavailable={unavailable}
-                    busy={userId in pending}
-                    onSetRole={(role) => void setRole(userId, name, role)}
-                    onRemove={(returnFocus) => {
-                      openings.current += 1;
-                      setRemoval({ userId, returnFocus, name, asked: openings.current, open: true });
-                    }}
-                  />
-                );
-              })}
-            </ul>
-          </div>
-        )}
-        <PendingInvitations manages={manages} />
+      <ShellContent>
+        <SettingsPageColumn>
+          {loading ? (
+            <SkeletonList />
+          ) : (
+            <div className="flex flex-col gap-1">
+              <MemberSearch query={query} onQueryChange={setQuery} found={shown.length} />
+              <ListHeading title="Members" count={shown.length} />
+              <ul
+                ref={list}
+                aria-label="Members"
+                onFocus={rows.onFocus}
+                onBlur={rows.onBlur}
+                className="relative flex flex-col"
+              >
+                {shown.map((person) => {
+                  const userId = person.user.id;
+                  const name = personLabel(person.user);
+                  return (
+                    <MemberRow
+                      key={userId}
+                      person={person}
+                      role={pending[userId] ?? person.membership.role}
+                      isYou={userId === identity.userId}
+                      viewerRole={viewerRole}
+                      soleOwner={userId === soleOwner}
+                      unavailable={unavailable}
+                      busy={userId in pending}
+                      onSetRole={(role) => void setRole(userId, name, role)}
+                      onRemove={(returnFocus) => {
+                        openings.current += 1;
+                        setRemoval({ userId, returnFocus, name, asked: openings.current, open: true });
+                      }}
+                    />
+                  );
+                })}
+              </ul>
+            </div>
+          )}
+          <PendingInvitations manages={manages} />
+        </SettingsPageColumn>
       </ShellContent>
       {removal && (
         <RemoveMemberDialog

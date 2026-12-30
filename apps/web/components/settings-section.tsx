@@ -17,6 +17,9 @@ export function SettingsColumn({ children }: { children: ReactNode }) {
   return <div className={cx(arrival, 'relative mx-auto flex w-full max-w-190 flex-col gap-2')}>{children}</div>;
 }
 
+/** Around what stands in a settings page's place of a list: as high as most of the card, so that it is in its middle. */
+export const settingsEmpty = 'grid min-h-[70dvh]';
+
 /** The look of a tile: filled, 16 px corners inside the content card's 8 px, no border. */
 export const settingsTile = 'flex flex-col rounded-lg bg-surface-group-header p-2 forced-colors:border';
 

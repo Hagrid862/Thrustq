@@ -21,6 +21,8 @@ import { LabelDot } from './label-chip';
 import { LabelDialog, type LabelDialogState } from './label-dialogs';
 import { ListHeading, listRow, stateArrival } from './list-heading';
 import { DropdownMenu, type MenuItems } from './menu';
+import { SettingsPageColumn } from './settings-nav';
+import { settingsEmpty } from './settings-section';
 import { ShellContent } from './shell-content';
 import { ShellHeader } from './shell-header';
 import { SkeletonList } from './skeleton-list';
@@ -118,33 +120,37 @@ export function LabelsView() {
           )
         }
       />
-      <ShellContent width="page">
-        {!ready ? (
-          <SkeletonList />
-        ) : empty ? (
-          <EmptyState kind="labels" className={stateArrival} />
-        ) : (
-          <div ref={box} className={cx('relative flex flex-col gap-1', stateArrival)}>
-            {!online && <p className="m-0 px-4 py-2 text-small text-text-tertiary">{needsConnection}</p>}
-            <Groups list={list} {...rowProps} />
-            {list.ungrouped.length > 0 && (
-              <div className="flex flex-col">
-                <div data-motion-key={UNGROUPED}>
-                  <ListHeading
-                    heading={list.groups.length > 0}
-                    title={list.groups.length > 0 ? 'No group' : 'Labels'}
-                    count={list.ungrouped.length}
-                  />
+      <ShellContent>
+        <SettingsPageColumn>
+          {!ready ? (
+            <SkeletonList />
+          ) : empty ? (
+            <div className={settingsEmpty}>
+              <EmptyState kind="labels" />
+            </div>
+          ) : (
+            <div ref={box} className={cx('relative flex flex-col gap-1', stateArrival)}>
+              {!online && <p className="m-0 px-4 py-2 text-small text-text-tertiary">{needsConnection}</p>}
+              <Groups list={list} {...rowProps} />
+              {list.ungrouped.length > 0 && (
+                <div className="flex flex-col">
+                  <div data-motion-key={UNGROUPED}>
+                    <ListHeading
+                      heading={list.groups.length > 0}
+                      title={list.groups.length > 0 ? 'No group' : 'Labels'}
+                      count={list.ungrouped.length}
+                    />
+                  </div>
+                  <ul aria-label={list.groups.length > 0 ? 'Labels in no group' : 'Labels'} className="flex flex-col">
+                    {list.ungrouped.map((label) => (
+                      <LabelRow key={label.id} label={label} {...rowProps} />
+                    ))}
+                  </ul>
                 </div>
-                <ul aria-label={list.groups.length > 0 ? 'Labels in no group' : 'Labels'} className="flex flex-col">
-                  {list.ungrouped.map((label) => (
-                    <LabelRow key={label.id} label={label} {...rowProps} />
-                  ))}
-                </ul>
-              </div>
-            )}
-          </div>
-        )}
+              )}
+            </div>
+          )}
+        </SettingsPageColumn>
       </ShellContent>
       <LabelDialog
         state={open && open.dialog !== 'delete' ? open : null}

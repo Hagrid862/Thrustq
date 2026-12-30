@@ -17,7 +17,7 @@ import { TeamsPage } from './teams-page';
 
 const push = vi.hoisted(() => vi.fn());
 vi.mock('next/navigation', () => ({
-  usePathname: () => '/acme/teams',
+  usePathname: () => '/acme/settings/teams',
   useParams: () => ({ workspace: 'acme' }),
   useRouter: () => ({ push }),
 }));
@@ -124,7 +124,7 @@ describe('TeamsPage', () => {
     expect(screen.getByRole('button', { name: 'New team' })).toBeDefined();
     await user.click(screen.getByRole('button', { name: 'Actions for Apps' }));
     await user.click(await screen.findByRole('menuitem', { name: 'Team settings' }));
-    expect(push).toHaveBeenCalledWith(`/acme/team/${OTHER_TEAM}/settings`);
+    expect(push).toHaveBeenCalledWith(`/acme/settings/teams/${OTHER_TEAM}`);
   });
 
   it('says why a join was not taken', async () => {

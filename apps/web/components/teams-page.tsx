@@ -34,9 +34,10 @@ import { Icon } from './icon';
 import { LazyCreateTeamDialog } from './lazy-create-dialogs';
 import { listRow } from './list-heading';
 import { RowMenu } from './row-menu';
+import { SettingsPageColumn, SettingsPlaceholder } from './settings-nav';
+import { settingsEmpty } from './settings-section';
 import { ShellContent } from './shell-content';
 import { ShellHeader } from './shell-header';
-import { ShellPlaceholder } from './shell-placeholder';
 
 const TITLE = 'Teams';
 
@@ -95,29 +96,33 @@ export function TeamsPage({ workspace }: { workspace: string }) {
 
   // A copy that has not had its first pull holds no team yet: not "no teams".
   if (!identity || status !== 'ready' || (rows.length === 0 && !sync.hasCopy)) {
-    return <ShellPlaceholder title={TITLE} width="page" />;
+    return <SettingsPlaceholder title={TITLE} />;
   }
 
   return (
     <>
       <ShellHeader title={TITLE} actions={manages ? <NewTeam workspace={workspace} /> : undefined} />
-      <ShellContent width="page">
-        {rows.length === 0 ? (
-          <EmptyState kind="no-team" />
-        ) : (
-          <ul ref={list} aria-label={TITLE} className="relative flex flex-col">
-            {rows.map((row) => (
-              <TeamRow
-                key={row.team.id}
-                workspace={workspace}
-                row={row}
-                guest={role === 'guest'}
-                owner={role === 'owner'}
-                manages={manages}
-              />
-            ))}
-          </ul>
-        )}
+      <ShellContent>
+        <SettingsPageColumn>
+          {rows.length === 0 ? (
+            <div className={settingsEmpty}>
+              <EmptyState kind="no-team" />
+            </div>
+          ) : (
+            <ul ref={list} aria-label={TITLE} className="relative flex flex-col">
+              {rows.map((row) => (
+                <TeamRow
+                  key={row.team.id}
+                  workspace={workspace}
+                  row={row}
+                  guest={role === 'guest'}
+                  owner={role === 'owner'}
+                  manages={manages}
+                />
+              ))}
+            </ul>
+          )}
+        </SettingsPageColumn>
       </ShellContent>
     </>
   );
@@ -185,20 +190,19 @@ function TeamRow({
           )}
           {sub && <span className="sr-only">, sub-team</span>}
         </div>
-        {/* What the columns say, where there is no room for them. */}
-        <p className="m-0 truncate text-small text-text-tertiary md:hidden">
-          {[people, work, running && `${projectProgressText(progress)} this cycle`].filter(Boolean).join(' · ')}
+        <p className="m-0 truncate text-small text-text-tertiary">
+          {people} · {work}
+          {/* What the columns say, where there is no room for them. */}
+          {running && <span className="@min-[34rem]:hidden"> · {projectProgressText(progress)} this cycle</span>}
         </p>
       </div>
-      <span className="flex w-52 shrink-0 items-center gap-2 text-small text-text-tertiary max-md:hidden">
+      <span className="flex w-28 shrink-0 @max-[44rem]:hidden">
         <AvatarStack people={members} />
-        {people}
       </span>
-      <span className="w-20 shrink-0 text-small text-text-tertiary max-md:hidden">{work}</span>
-      <span className="flex w-80 shrink-0 items-center gap-3 text-small text-text-tertiary max-md:hidden max-lg:w-52">
+      <span className="flex w-64 shrink-0 items-center gap-3 text-small text-text-tertiary @max-[34rem]:hidden">
         {running ? (
           <>
-            <span title={running} className="w-32 truncate text-text-secondary max-lg:w-20">
+            <span title={running} className="w-28 truncate text-text-secondary">
               {running}
             </span>
             <ProgressBar
@@ -215,7 +219,7 @@ function TeamRow({
           'No current cycle'
         )}
       </span>
-      <div className="relative flex shrink-0 items-center justify-end gap-1 md:min-w-24">
+      <div className="relative flex shrink-0 items-center justify-end gap-1 @min-[34rem]:min-w-22">
         {joinable && (
           <Button
             ref={manages ? undefined : button}

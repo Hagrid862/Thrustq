@@ -18,7 +18,7 @@ import { AppShell } from './app-shell';
 import { TeamSettings } from './team-settings';
 
 vi.mock('next/navigation', () => ({
-  usePathname: () => `/acme/team/${TEAM}/settings`,
+  usePathname: () => `/acme/settings/teams/${TEAM}`,
   useParams: () => ({ workspace: 'acme' }),
   useRouter: () => ({ push: vi.fn() }),
 }));
@@ -90,7 +90,7 @@ describe('TeamSettings', () => {
   describe('who sees it', () => {
     it('shows an owner the team name and its members under the page title', () => {
       setup();
-      expect(screen.getByRole('heading', { level: 1, name: 'Team settings' })).toBeDefined();
+      expect(screen.getByRole('heading', { level: 1, name: /Teams.*Web/ })).toBeDefined();
       expect(nameField().value).toBe('Web');
       // Ben is in Web; Dee is in it too but left the workspace.
       expect(

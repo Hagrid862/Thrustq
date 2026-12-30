@@ -79,7 +79,7 @@ type Props = {
   workspace: string;
 };
 
-/** The current page, or a page under it (a project's settings keep the project selected). */
+/** The current page, or a page under it (a project's overview keeps the project selected). */
 function isAt(pathname: string | null, href: string) {
   return pathname === href || Boolean(pathname?.startsWith(`${href}/`));
 }
@@ -374,7 +374,6 @@ function TeamGroup({
               icon={IconSettings}
               label={`Settings of ${team.name}`}
               href={settingsHref}
-              current={pathname === settingsHref}
             />
           </>
         ) : (
@@ -438,7 +437,6 @@ function TeamGroup({
                   icon={IconSettings}
                   label={`Project settings of ${project.name}`}
                   href={projectSettings}
-                  current={pathname === projectSettings}
                 />
               ) : undefined
             }
@@ -665,13 +663,7 @@ function AppSidebar({ workspace }: Props) {
         {(otherTeams || manages) && (
           <SidebarGroup key="more">
             {otherTeams && (
-              <SidebarItem
-                key="browse"
-                icon={IconUsersGroup}
-                label="Browse teams"
-                href={routes.teams(workspace)}
-                selected={pathname === routes.teams(workspace)}
-              />
+              <SidebarItem key="browse" icon={IconUsersGroup} label="Browse teams" href={routes.teams(workspace)} />
             )}
             {manages && <CreateTeamItem key="create" workspace={workspace} />}
             {manages && <InviteItem key="invite" />}

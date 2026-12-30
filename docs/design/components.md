@@ -234,7 +234,7 @@ Section 13 `empty and error states` (frame `12:6982`): Dark card with the real s
 | `sync/indicator` | `12:7064` | 3 | `State` (offline, syncing, synced) | — |
 
 **`empty/state`**
-- One short sentence (`type/reading`, `text/secondary`) and at most one action. It fills the content card (under the filter bar, what is left of it) and centers on both axes; padding 48 top and bottom, 24 sides, gap 16. Text only: no icon, no illustration (owner decision). The action is a secondary `button` (the sidebar already carries the one primary action).
+- One short sentence (`type/reading`, `text/secondary`) and at most one action. It fills the content card (under the filter bar, what is left of it) and centers on both axes; padding 48 top and bottom, 24 sides, gap 16. The app now adds an icon and a line that explains ([lurt.md](lurt.md#content-widths)). The action is a secondary `button` (the sidebar already carries the one primary action).
 - `project`: "No issues yet." + Create issue `C`. `my-issues`: "Nothing assigned to you." (no action, owner decision) `no-results`: "No issues match these filters." + Clear filters. `no-team`: "You're not in a team yet. Ask an owner to add you." (no dead-end form). Board columns keep their own one-line "No issues" (#37).
 
 **`error/page`**
@@ -305,6 +305,7 @@ The screens and flow ("Issue list") built from the components above. Owner decis
 **No Figma frame exists for the Inbox.** It is built from the issue list row above, and the build is what to accept or redraw.
 
 - **Sidebar:** "Inbox" (`icon/bell`) above My issues, with the `badge/count` of unread notifications ("Inbox, 3 unread" for a screen reader). In the phone drawer like the other items.
+- **Since the Lurt look** the list is grouped by day and a row has two lines ([lurt.md](lurt.md#simple-list-pages)); what is below is the first build.
 - **Row (`inbox/row`):** the `list/issue-row` frame, 36 px (44 on phones), without the priority, status, labels and assignee cells: avatar 18 and the name of who did it (`text/primary` while unread, `text/secondary` after), what they did (`text/secondary`: "commented", "assigned you", "mentioned you", "Status: In Review"), the issue ID (`text/tertiary`, hidden on phones), the title (the row's link, `text/primary` while unread and `text/tertiary` after) and the time on the right (`type/small`, `text/tertiary`: "now", "5m", "3h", "2d", then "Dec 6"; the full date on hover).
 - **Below 768 px (#589):** two lines in the 44 px row: avatar, name, what they did and the time, then the title under them.
 - **Unread:** the 6 px `accent/text` dot in the left padding, as for a new assignment ("New" marker). Its accessible name is part of the row's: "Ada commented, WEB-42: Fix the login, unread, Dec 10, 2026, 9:00 AM".
@@ -317,7 +318,7 @@ The screens and flow ("Issue list") built from the components above. Owner decis
 **No Figma frame exists for either.** They are built from the issue view's header row and from the settings pages (the `Toggle` and the page layout of API tokens), and the build is what to accept or redraw.
 
 - **Subscribe (issue view header, `⌘K`):** a secondary small button in the row above the title, left of "Copy prompt": "Subscribe" with `icon/subscribe` (`bell`) while you are not subscribed, "Unsubscribe" with `icon/unsubscribe` (`bell-off`) while you are. The label is the action and changes with the state, so the button has no pressed state of its own; it is the same element, so focus stays on it. The state is the same rule the server uses for who is told ([data model](../architecture/data-model.md#issue_subscription)): your manual choice if there is one, else you created the issue, it is assigned to you, or you wrote a comment that still exists. `⌘K` has "Subscribe" / "Unsubscribe" with the issue ID, found only from the start of the word. Both are offline-capable (the change queues). Unsubscribing does not stop `assigned` and `mentioned`: they are aimed at you.
-- **Workspace menu:** "Notifications" (`icon/notification-settings`, `bell-cog`) in the group of your own pages, above "API tokens".
+- **List of settings** (before, the workspace menu; [lurt.md](lurt.md#settings-pages)): "Notifications" (`icon/notification-settings`, `bell-cog`) in the group of your own pages, above "API tokens".
 - **Workspace menu:** "Theme" (`icon/theme`, [theme](README.md#theme-web)) in the same group, below "API tokens": a dialog with System, Light and Dark.
 - **Page `/{workspace}/settings/notifications`:** the header title "Notifications", then a short text (`text/secondary`, 560 px wide): what "In-app" and "Email" mean and that both off means you are not told, and a line in `text/tertiary` that the choices are yours and for this workspace only. Then one row per type in the order of P7 (assigned to you, mentions, new comments, status changes): the name (`text-body-medium`, `text/primary`) and a line of what it is (`text-small`, `text/tertiary`) on the left, two `Toggle`s "In-app" and "Email" on the right, 1 px `border/default` between rows. On a narrow screen the switches go under the text. Each row is a group named by its type, so "In-app" and "Email" are told apart.
 - **Behaviour:** a switch applies at once (`notification_preference.set`, only that switch is sent) and works offline. While sync is stopped the switches stay focusable (`aria-disabled`) and a line says why.
@@ -326,14 +327,14 @@ The screens and flow ("Issue list") built from the components above. Owner decis
 
 **No Figma frame exists.** It is the field-and-Save form of the workspace settings.
 
-- **Workspace menu:** "Profile" (`icon/profile`, `user-edit`, [icons](icons.md)), first in the group of your own pages, above "Notifications", for every member.
+- **List of settings** (before, the workspace menu; [lurt.md](lurt.md#settings-pages)): "Profile" (`icon/profile`, `user-edit`, [icons](icons.md)), first in the group of your own pages, above "Notifications", for every member.
 - **Page `/{workspace}/settings/profile`:** the header title "Profile", then one field "Display name" with the hint "People see it instead of your email address, …. It is the same in every workspace." and Save. Saving needs a connection, like the other renames; offline Save says so. A name is 1 to 80 characters on one line; the toast reads "Name saved".
 
 ### Webhooks page (#446)
 
 **No Figma frame exists.** It is built from the API tokens page (#404) and the settings pages: the header title, a short text in `text/secondary` (560 px wide), then the list; the build is what to accept or redraw.
 
-- **Workspace menu:** "Webhooks" (`icon/webhook`, `webhook`, [icons](icons.md)) for owners only, in the group of the workspace's pages, after "Settings". A member who opens `/{workspace}/settings/webhooks` gets Not found, as for any page that does not exist.
+- **List of settings** (before, the workspace menu; [lurt.md](lurt.md#settings-pages)): "Webhooks" (`icon/webhook`, `webhook`, [icons](icons.md)) for owners only, in the group of the workspace's pages, after "Settings". A member who opens `/{workspace}/settings/webhooks` gets Not found, as for any page that does not exist.
 - **Header:** "Create webhook" (primary), which also shows in the empty state next to a link to the guide.
 - **A webhook** is one list item, 12 px apart and separated by a 1 px `border/default` rule: its address as a `text-body-medium` `h2` (cut with an ellipsis, the full address on hover), a `text-small` `text/secondary` line "Whole workspace · Issue created, Comment edited" (or "Team Web · …"), a line "On · Made by you" (Off in `danger/text`, "Made by Ben", "Made by someone who left") and, when the server turned it off, its reason in `danger/text`. Then a row of small buttons: **Send test event**, **Deliveries** (a disclosure: `aria-expanded`, opens the log under the item), Edit, Turn off / Turn on, Rotate secret, Take over (only for a webhook someone else made) and Delete (`danger-text`). Every button's accessible name ends with the address, so two items are never ambiguous.
 - **Create and edit** are a 400 px dialog like "Create token": URL, Events (a checkbox each, with a line of what it is), and Send ("Whole workspace" or "One team" in a segmented control, then the team in a native select). Nothing is chosen at first: the dialog asks for at least one event. A refused address is shown under the field with the server's words.

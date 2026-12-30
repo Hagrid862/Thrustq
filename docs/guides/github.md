@@ -79,6 +79,8 @@ How the status moves:
 
 The subscribers of an issue are told in the Inbox when a pull request that closes or fixes it is **merged**, **closed without a merge**, **approved** or **asked for changes**. A pull request that only mentions the issue tells nobody. Reviews count as for the status: not the author's own, and from GitHub only from someone who belongs to the repository. Each result is told once, however often it is delivered. The type is "Pull requests" in the notification settings: in the Inbox by default, not in the email digest.
 
+With the [GitHub App](github-app.md) they are also told when the checks of an open pull request **fail**, once for each commit.
+
 A member is told only about issues they can see. Nobody is matched to a GitHub user, so whoever did it on GitHub is told too if they follow the issue.
 
 ## Commits

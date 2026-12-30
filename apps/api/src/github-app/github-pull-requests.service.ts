@@ -1,8 +1,8 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import type { GitChecksState, GitReviewState } from '@thrustq/shared';
-import { and, asc, eq, isNotNull, lte, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNotNull, isNull, lte, ne, sql } from 'drizzle-orm';
 import { CONFIG, type Config } from '../config/config.js';
-import { Database } from '../database/database.js';
+import { Database, type Transaction } from '../database/database.js';
 import {
   githubLinkback,
   githubPullRequest,
@@ -14,6 +14,8 @@ import {
   workspace,
 } from '../database/schema.js';
 import { changes } from '../sync/change-writer.js';
+import { recordNotifications } from '../sync/handlers/notify.js';
+import { notifyPullRequestResult } from '../sync/handlers/notify-pull-request.js';
 import {
   checkRunsSchema,
   combinedStatusSchema,
@@ -258,6 +260,15 @@ export class GithubPullRequests {
     const checks = checksState(runs.check_runs, combined);
     const review = reviewState(reviews, repository.private);
     await this.database.transaction(async (tx) => {
+      // The rows a delivery about this pull request locks, in its order: the pull request, then the issues by id.
+      const [current] = await tx.select().from(githubPullRequest).where(eq(githubPullRequest.id, row.id)).for('update');
+      if (!current) return;
+      await tx
+        .select({ id: issue.id })
+        .from(issue)
+        .where(inArray(issue.id, tx.select({ id: issueGitLink.issueId }).from(issueGitLink).where(linked)))
+        .orderBy(asc(issue.id))
+        .for('update');
       const updated = await tx
         .update(issueGitLink)
         .set({ checks, review })
@@ -268,12 +279,56 @@ export class GithubPullRequests {
           ),
         )
         .returning({ id: issueGitLink.id });
+      // A failure of a commit that has been replaced since is no news.
+      const failed = checks === 'failure' && current.headSha === row.headSha;
+      const told = failed ? await this.tellFailed(tx, current) : [];
       await changes.upsert(
         tx,
         'issue_git_link',
         updated.map((link) => link.id),
       );
+      await recordNotifications(tx, told);
     });
+  }
+
+  /**
+   * Tells the followers of each issue the open pull request closes or fixes that its checks failed, once for a commit.
+   * Answers the ids of the notifications, to be recorded.
+   */
+  private async tellFailed(tx: Transaction, pullRequest: PullRequestRow): Promise<string[]> {
+    const { workspaceId, repository, number, headSha } = pullRequest;
+    const targets = await tx
+      .select({ issueId: issue.id, projectId: issue.projectId, title: issueGitLink.title })
+      .from(issueGitLink)
+      .innerJoin(issue, eq(issue.id, issueGitLink.issueId))
+      .innerJoin(project, eq(project.id, issue.projectId))
+      .where(
+        and(
+          eq(issueGitLink.workspaceId, workspaceId),
+          eq(issueGitLink.repository, repository),
+          eq(issueGitLink.kind, 'pull_request'),
+          eq(issueGitLink.number, number),
+          ne(issueGitLink.relation, 'related'),
+          inArray(issueGitLink.state, ['draft', 'open', 'in_review']),
+          isNull(issue.deletedAt),
+          isNull(project.archivedAt),
+        ),
+      )
+      .orderBy(asc(issue.id));
+    const told: string[] = [];
+    for (const target of targets) {
+      told.push(
+        ...(await notifyPullRequestResult(tx, {
+          ...target,
+          workspaceId,
+          repository,
+          number,
+          result: 'checks_failed',
+          key: `checks:${repository}#${number}:${headSha}`,
+        })),
+      );
+    }
+    return told;
   }
 
   /** Logs a failure, and answers when to try again if GitHub said. */

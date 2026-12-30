@@ -56,6 +56,7 @@ The app delivers them to the same linking and [status automation](github.md#stat
 
 - **Link comment.** One comment on a pull request or a commit lists the issues it names, each with its link. The **title** is added only when the repository is private and the issue's project and team are public. Turn it off with **Comment on pull requests and commits**.
 - **Checks and reviews.** An open pull request on an issue shows *Checks running / passed / failed* and *Approved / Changes requested*. On a public repository only reviews of its own people count.
+- **Failed checks in the Inbox.** The followers of an issue the pull request closes or fixes are told when its checks fail, once for each commit (a rerun that fails again says nothing). It is the "Pull requests" type of the [other results](github.md#inbox-notifications).
 
 ## Who does things
 

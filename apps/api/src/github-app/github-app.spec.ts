@@ -40,6 +40,7 @@ import { as, push, uuid7 } from '../leak-suite/world.js';
 import { hasTestDatabase, setupTestDatabase } from '../test/database.js';
 import {
   createIssue,
+  createIssueSubscription,
   createLabel,
   createProject,
   createTeam,
@@ -861,6 +862,55 @@ describe.runIf(hasTestDatabase)('GitHub App', () => {
       await run();
       expect(comments()).toHaveLength(1);
       expect(comments()[0]?.body).toContain('No Thrustq issue is linked');
+    });
+
+    it('tells an issue’s followers that the checks failed, once for a commit', async () => {
+      const s = await synced({ direction: 'import' });
+      const named = await createIssue(db(), { projectId: s.project.id, creatorId: s.owner });
+      const mentioned = await createIssue(db(), { projectId: s.project.id, creatorId: s.owner });
+      for (const issueId of [named.id, mentioned.id]) {
+        await createIssueSubscription(db(), { userId: s.member, issueId });
+      }
+      const title = `Closes ${s.project.prefix}-${named.number}`;
+      const body = `Has to do with ${s.project.prefix}-${mentioned.number}`;
+      const head = (sha: string) => ({ ref: 'work', sha, repo: { full_name: s.repository.fullName } });
+      const at = (sha: string, values: object = {}) => {
+        const event = pullRequest(s, title, { action: 'synchronize' });
+        return { ...event, pull_request: { ...event.pull_request, body, head: head(sha), ...values } };
+      };
+      const checked = async (sha: string, conclusion: string) => {
+        s.repository.checkRuns.set(sha, [{ status: 'completed', conclusion }]);
+        await deliver(s.workspace.id, 'check_suite', {
+          action: 'completed',
+          check_suite: { head_sha: sha },
+          repository: repositoryOf(s.repository),
+        });
+        await run();
+      };
+      const told = async (issueId: string) =>
+        (await db().select().from(notification).where(eq(notification.issueId, issueId)))
+          .filter((n) => n.userId === s.member)
+          .map((n) => [n.type, n.data.result]);
+
+      const [first, second] = ['b'.repeat(40), 'c'.repeat(40)];
+      await deliver(s.workspace.id, 'pull_request', at(first));
+      await checked(first, 'success');
+      expect(await told(named.id)).toEqual([]);
+      await checked(first, 'failure');
+      await checked(first, 'failure');
+      expect(await told(named.id)).toEqual([['pull_request', 'checks_failed']]);
+      expect(await told(mentioned.id)).toEqual([]);
+
+      // The next commit fails too, before its pending checks were ever read.
+      await deliver(s.workspace.id, 'pull_request', at(second));
+      await checked(second, 'failure');
+      expect(await told(named.id)).toHaveLength(2);
+
+      // A closed pull request's checks are no news.
+      const third = 'd'.repeat(40);
+      await deliver(s.workspace.id, 'pull_request', at(third, { state: 'closed' }));
+      await checked(third, 'failure');
+      expect((await told(named.id)).filter(([, result]) => result === 'checks_failed')).toHaveLength(2);
     });
 
     it('keeps the title of a private project’s issue out of GitHub', async () => {

@@ -40,11 +40,12 @@ export const INBOX_TYPE_NAMES: Readonly<Record<NotificationType, string>> = {
   reminder: 'Reminders',
   due_soon: 'Due dates',
   initiative_updated: 'Initiative updates',
+  pull_request: 'Pull requests',
 };
 
-/** A notification no person caused (#704): the row shows no one, though `actor_id` is filled in. */
+/** A notification no person here caused (#704): the row shows no one, though `actor_id` is filled in. */
 export function isSystemNotification(type: NotificationType): boolean {
-  return type === 'reminder' || type === 'due_soon';
+  return type === 'reminder' || type === 'due_soon' || type === 'pull_request';
 }
 
 export function isInboxFiltering(filters: InboxFilters): boolean {

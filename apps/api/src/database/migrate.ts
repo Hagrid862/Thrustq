@@ -220,6 +220,10 @@ export const MIGRATION_LOCKS: Readonly<Record<string, readonly (readonly [table:
     ['public.notification', 'access exclusive'],
     ['public.page_notification', 'access exclusive'],
   ],
+  '0066_pull-request-notifications': [
+    ['public.notification', 'access exclusive'],
+    ['public.notification_preference', 'access exclusive'],
+  ],
 };
 
 /**

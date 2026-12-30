@@ -3,6 +3,8 @@ import {
   defaultNotificationPreference,
   notificationPreferenceOf,
   notificationTypeSchema,
+  pullRequestPhrase,
+  pullRequestResultSchema,
   typesWithInAppOff,
 } from './notification.js';
 
@@ -17,6 +19,7 @@ describe('notification preferences', () => {
       ['reminder', { in_app: true, email: false }],
       ['due_soon', { in_app: true, email: false }],
       ['initiative_updated', { in_app: true, email: false }],
+      ['pull_request', { in_app: true, email: false }],
     ]);
   });
 
@@ -27,6 +30,18 @@ describe('notification preferences', () => {
       in_app: false,
       email: false,
     });
+  });
+});
+
+describe('pull request results', () => {
+  it('say what happened to which one', () => {
+    expect(pullRequestResultSchema.options.map((result) => pullRequestPhrase({ result, number: 12 }))).toEqual([
+      'Pull request #12 merged',
+      'Pull request #12 closed without merging',
+      'Pull request #12 approved',
+      'Pull request #12 needs changes',
+      'Pull request #12 failed its checks',
+    ]);
   });
 });
 

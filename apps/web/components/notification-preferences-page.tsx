@@ -41,6 +41,11 @@ const TYPE_TEXT: Record<NotificationType, { name: string; description: string }>
     name: 'Initiative updates',
     description: 'Someone posts a status update on an initiative you follow.',
   },
+  pull_request: {
+    name: 'Pull requests',
+    description:
+      'A pull request of an issue you are subscribed to is merged, closed, approved, asked for changes or fails its checks.',
+  },
 };
 
 /**

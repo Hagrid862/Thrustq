@@ -16878,7 +16878,8 @@
                               "reacted",
                               "reminder",
                               "due_soon",
-                              "initiative_updated"
+                              "initiative_updated",
+                              "pull_request"
                             ]
                           },
                           "issue": {
@@ -90021,7 +90022,8 @@
                                     "reacted",
                                     "reminder",
                                     "due_soon",
-                                    "initiative_updated"
+                                    "initiative_updated",
+                                    "pull_request"
                                   ]
                                 },
                                 "actor_id": {
@@ -90142,7 +90144,8 @@
                                     "reacted",
                                     "reminder",
                                     "due_soon",
-                                    "initiative_updated"
+                                    "initiative_updated",
+                                    "pull_request"
                                   ]
                                 },
                                 "actor_id": {
@@ -90455,7 +90458,8 @@
                                     "reacted",
                                     "reminder",
                                     "due_soon",
-                                    "initiative_updated"
+                                    "initiative_updated",
+                                    "pull_request"
                                   ]
                                 },
                                 "in_app": {
@@ -111666,7 +111670,8 @@
               "reacted",
               "reminder",
               "due_soon",
-              "initiative_updated"
+              "initiative_updated",
+              "pull_request"
             ]
           },
           "in_app": {

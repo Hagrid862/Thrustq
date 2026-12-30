@@ -24,6 +24,7 @@ import {
   pullResponseSchema,
   pushRequestSchema,
   pushResponseSchema,
+  SYNC_BUILD_HEADER,
   SYNC_USER_HEADER,
 } from '@thrustq/shared';
 import type { Response } from 'express';
@@ -33,7 +34,7 @@ import { errorForLog } from '../common/error-for-log.js';
 import { ServerBusyException } from '../common/errors.js';
 import { captureError } from '../monitoring/monitoring.js';
 import { AnswerSpool } from './answer-spool.js';
-import { changesForEarlierBuild, linesForEarlierBuild } from './earlier-build.js';
+import { type ClientBuild, changesForBuild, linesForBuild } from './earlier-build.js';
 import { FIRST_SYNC_RETRY_SECONDS, FirstSyncGate, type FirstSyncPlace } from './first-sync-gate.js';
 import { ProtocolVersionInterceptor } from './protocol-version.interceptor.js';
 import { PullService } from './pull.service.js';
@@ -99,6 +100,13 @@ function afterAnswer(over: AbortSignal, then: () => void): void {
  */
 function isEarlierBuild({ req }: Response): boolean {
   return req.get(SYNC_USER_HEADER) === undefined && !req.get('accept')?.includes(PULL_LINES_TYPE);
+}
+
+/** Which lists the client knows, for what to leave out of its answers (`earlier-build.ts`). */
+function buildOf(response: Response): ClientBuild {
+  if (isEarlierBuild(response)) return 0;
+  const named = Number(response.req.get(SYNC_BUILD_HEADER));
+  return Number.isInteger(named) && named > 1 ? named : 1;
 }
 
 /** Holds open an answer that has started and has no bytes ready, until the returned function is called. */
@@ -211,6 +219,7 @@ export class SyncController {
   ): Promise<StreamableFile> {
     const format = response.req.accepts(['application/json', PULL_LINES_TYPE]) === PULL_LINES_TYPE ? 'ndjson' : 'json';
     const earlier = isEarlierBuild(response);
+    const build = buildOf(response);
     const turn = {
       userId,
       workspaceId: request.workspace_id,
@@ -228,7 +237,7 @@ export class SyncController {
         },
         changes: async (changes) => {
           goOn();
-          await writer.changes(earlier ? linesForEarlierBuild(changes) : changes);
+          await writer.changes(linesForBuild(changes, build));
         },
       });
     });
@@ -242,9 +251,7 @@ export class SyncController {
     arrived: number,
   ): Promise<PullResponse | StreamableFile> {
     const readable = (result: PullResponse): PullResponse =>
-      result.type === 'changes' && isEarlierBuild(response)
-        ? { ...result, changes: changesForEarlierBuild(result.changes) }
-        : result;
+      result.type === 'changes' ? { ...result, changes: changesForBuild(result.changes, buildOf(response)) } : result;
     const small = await this.pulls.pullIfSmall(userId, request);
     if (small) return readable(small);
     const turn = {

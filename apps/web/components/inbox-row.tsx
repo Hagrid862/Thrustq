@@ -1,7 +1,18 @@
 'use client';
 
-import { IconAlarm, IconArchive, IconCalendarDue, IconUser } from '@tabler/icons-react';
-import { hasIssueNumber } from '@thrustq/shared';
+import {
+  IconAlarm,
+  IconArchive,
+  IconCalendarDue,
+  IconCircleCheck,
+  IconCircleX,
+  IconGitMerge,
+  IconGitPullRequest,
+  IconGitPullRequestClosed,
+  IconMessageExclamation,
+  IconUser,
+} from '@tabler/icons-react';
+import { hasIssueNumber, type NotificationType, type PullRequestResult, pullRequestDataSchema } from '@thrustq/shared';
 import Link from 'next/link';
 import { memo, useMemo } from 'react';
 import { cx } from '../lib/cx';
@@ -19,6 +30,21 @@ import { Appear } from './appear';
 import { Avatar } from './avatar';
 import { Icon } from './icon';
 import { listRow } from './list-heading';
+
+/** What stands before a row no person here caused: how the pull request went, or which notice it is. */
+const RESULT_ICONS: Record<PullRequestResult, typeof IconUser> = {
+  merged: IconGitMerge,
+  closed: IconGitPullRequestClosed,
+  approved: IconCircleCheck,
+  changes_requested: IconMessageExclamation,
+  checks_failed: IconCircleX,
+};
+
+function systemIcon(type: NotificationType, result: PullRequestResult | undefined) {
+  if (type === 'reminder') return IconAlarm;
+  if (type === 'due_soon') return IconCalendarDue;
+  return result ? RESULT_ICONS[result] : IconGitPullRequest;
+}
 
 type Props = {
   notificationId: string;
@@ -75,6 +101,9 @@ export const InboxRow = memo(function InboxRow({ notificationId, workspace, now,
   if (!subject) return null;
   const { key, title } = subject;
   const system = isSystemNotification(notification.type);
+  const pull = notification.type === 'pull_request' ? pullRequestDataSchema.safeParse(notification.data) : undefined;
+  // What was said: a comment's words, or a pull request's title.
+  const quoted = pull?.success ? pull.data.title : said;
   // A reminder and a due date have no one behind them: their `actor_id` is the person reading.
   const actor = system ? undefined : author;
   const who = actor ? personLabel(actor) : 'Someone';
@@ -126,7 +155,7 @@ export const InboxRow = memo(function InboxRow({ notificationId, workspace, now,
           aria-hidden
           className="flex size-7 shrink-0 items-center justify-center rounded-full bg-surface-pressed text-text-secondary"
         >
-          <Icon as={system ? (notification.type === 'reminder' ? IconAlarm : IconCalendarDue) : IconUser} />
+          <Icon as={system ? systemIcon(notification.type, pull?.data?.result) : IconUser} />
         </span>
       )}
       <div className="flex min-w-0 flex-1 flex-col">
@@ -150,8 +179,8 @@ export const InboxRow = memo(function InboxRow({ notificationId, workspace, now,
           {!system && <span className="min-w-8 shrink-0 truncate max-md:max-w-[40%]">{who}</span>}
           {/* A status is no verb: a dot keeps it apart from the name. */}
           {notification.type === 'status_changed' && <span aria-hidden>·</span>}
-          <span className={cx('min-w-0 truncate', said && 'shrink-0')}>{notificationWhat(notification)}</span>
-          {said && <span className="min-w-0 truncate pl-1 text-text-tertiary">{said}</span>}
+          <span className={cx('min-w-0 truncate', quoted && 'shrink-0')}>{notificationWhat(notification)}</span>
+          {quoted && <span className="min-w-0 truncate pl-1 text-text-tertiary">{quoted}</span>}
         </div>
       </div>
       {snoozed && (

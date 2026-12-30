@@ -6,6 +6,8 @@ import {
   type PullResponse,
   pullResponseSchema,
   pushResponseSchema,
+  SYNC_BUILD,
+  SYNC_BUILD_HEADER,
   SYNC_USER_HEADER,
   type SyncChange,
 } from '@thrustq/shared';
@@ -91,14 +93,17 @@ describe.runIf(hasTestDatabase)('POST /api/sync/pull of a web build from before 
 
   afterAll(() => app?.close());
 
-  const post = (path: string, body: object, build: 'earlier' | 'current') => {
+  /** `previous` names its person but not the lists it knows (`SYNC_BUILD_HEADER`). */
+  type Build = 'earlier' | 'previous' | 'current';
+  const post = (path: string, body: object, build: Build) => {
     const sent = request(app.getHttpServer()).post(`/api/sync/${path}`).set(TEST_USER_HEADER, userId);
-    if (build === 'current') sent.set(SYNC_USER_HEADER, userId);
+    if (build !== 'earlier') sent.set(SYNC_USER_HEADER, userId);
+    if (build === 'current') sent.set(SYNC_BUILD_HEADER, String(SYNC_BUILD));
     return sent.send({ protocol_version: 1, workspace_id: fixture.workspace.id, ...body }).expect(200);
   };
 
   type Changes = Extract<PullResponse, { type: 'changes' }>;
-  const pull = async (build: 'earlier' | 'current', after?: Changes): Promise<Changes> => {
+  const pull = async (build: Build, after?: Changes): Promise<Changes> => {
     const held = { teams: after?.bootstrap.teams ?? [], projects: after?.bootstrap.projects ?? [] };
     const { body } = await post('pull', { cursor: after?.cursor ?? null, held }, build);
     return pullResponseSchema.parse(body) as Changes;
@@ -180,5 +185,39 @@ describe.runIf(hasTestDatabase)('POST /api/sync/pull of a web build from before 
     for (const entity of ['issue', 'team', 'project', 'workspace_member', 'user', 'comment']) {
       expect(ids(earlier, entity), entity).toEqual(ids(current, entity));
     }
+  });
+
+  it('leaves what a build does not know out of its first sync and its later pulls, and nothing out for one that does', async () => {
+    const { db } = database;
+    const workspaceId = fixture.workspace.id;
+    const start = await pull('current');
+    const assigned = await createNotification(db, {
+      workspaceId,
+      userId,
+      issueId: fixture.public.issue.id,
+      type: 'assigned',
+    });
+    const result = await createNotification(db, {
+      workspaceId,
+      userId,
+      issueId: fixture.public.issue.id,
+      type: 'pull_request',
+    });
+    const preference = await createNotificationPreference(db, { workspaceId, userId, type: 'pull_request' });
+    await push(['notification.mark_read', { notification_id: result.id }]);
+    await push(['notification_preference.set', { type: 'pull_request', in_app: false }]);
+    await push(['notification.mark_unread', { notification_id: assigned.id }]);
+
+    for (const build of ['previous', 'earlier'] as const) {
+      const first = await pull(build);
+      expect(rowOf(first.changes, result.id), build).toBeUndefined();
+      expect(rowOf(first.changes, preference.id), build).toBeUndefined();
+      expect(rowOf(first.changes, assigned.id), build).toBeDefined();
+      const later = await pull(build, start);
+      expect(rowOf(later.changes, result.id), build).toBeUndefined();
+    }
+    const current = await pull('current');
+    expect(rowOf(current.changes, result.id)).toBeDefined();
+    expect(rowOf(current.changes, preference.id)).toBeDefined();
   });
 });

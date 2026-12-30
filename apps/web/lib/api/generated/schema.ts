@@ -3623,7 +3623,7 @@ export interface components {
                     initiative_id?: string | null;
                     document_id?: string | null;
                     /** @enum {string} */
-                    type: "assigned" | "mentioned" | "commented" | "status_changed" | "reacted" | "reminder" | "due_soon" | "initiative_updated";
+                    type: "assigned" | "mentioned" | "commented" | "status_changed" | "reacted" | "reminder" | "due_soon" | "initiative_updated" | "pull_request";
                     actor_id: string;
                     comment_id: string | null;
                     data: {
@@ -3657,7 +3657,7 @@ export interface components {
                     initiative_id: string | null;
                     document_id: string | null;
                     /** @enum {string} */
-                    type: "assigned" | "mentioned" | "commented" | "status_changed" | "reacted" | "reminder" | "due_soon" | "initiative_updated";
+                    type: "assigned" | "mentioned" | "commented" | "status_changed" | "reacted" | "reminder" | "due_soon" | "initiative_updated" | "pull_request";
                     actor_id: string;
                     comment_id: string | null;
                     data: {
@@ -3732,7 +3732,7 @@ export interface components {
                     workspace_id: string;
                     user_id: string;
                     /** @enum {string} */
-                    type: "assigned" | "mentioned" | "commented" | "status_changed" | "reacted" | "reminder" | "due_soon" | "initiative_updated";
+                    type: "assigned" | "mentioned" | "commented" | "status_changed" | "reacted" | "reminder" | "due_soon" | "initiative_updated" | "pull_request";
                     in_app: boolean;
                     email: boolean;
                 };
@@ -7664,7 +7664,7 @@ export interface components {
         "SyncMutationResult.issue.unsubscribe": Record<string, never>;
         "SyncMutationArgs.notification_preference.set": {
             /** @enum {string} */
-            type: "assigned" | "mentioned" | "commented" | "status_changed" | "reacted" | "reminder" | "due_soon" | "initiative_updated";
+            type: "assigned" | "mentioned" | "commented" | "status_changed" | "reacted" | "reminder" | "due_soon" | "initiative_updated" | "pull_request";
             in_app?: boolean;
             email?: boolean;
         };
@@ -15217,7 +15217,7 @@ export interface operations {
                             /** Format: uuid */
                             id: string;
                             /** @enum {string} */
-                            type: "assigned" | "mentioned" | "commented" | "status_changed" | "reacted" | "reminder" | "due_soon" | "initiative_updated";
+                            type: "assigned" | "mentioned" | "commented" | "status_changed" | "reacted" | "reminder" | "due_soon" | "initiative_updated" | "pull_request";
                             issue: {
                                 /** Format: uuid */
                                 id: string;

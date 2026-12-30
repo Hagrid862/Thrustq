@@ -1270,6 +1270,8 @@ describe('Sidebar, the rows stay where the person left them', () => {
 
   it('does not go to the favorite of a project picked further down, among its team’s', async () => {
     const { user, box, go } = renderScrolling(sidebarStore({ favorite: [favorite] }));
+    // Until the first page's row is watched no longer: it too would be scrolled back to.
+    await settle();
     at['/acme/project/SITE'] = 0;
     box.scrollTop = 400;
     const inTeam = screen.getAllByRole('link', { name: 'Website' }).at(-1) as HTMLElement;

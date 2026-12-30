@@ -10,12 +10,14 @@ import type { InviteScope } from './invite';
 export type PageTarget = { kind: 'workspace' } | { kind: 'team'; teamId: string } | { kind: 'project'; prefix: string };
 
 /**
- * The team or project the address names (routes.ts): `/{workspace}/team/{id}[/settings]` and
- * `/{workspace}/project/{prefix}[/settings]`. Every other page, an issue's included, belongs to the workspace (F2
+ * The team or project the address names (routes.ts): `/{workspace}/team/{id}`, `/{workspace}/settings/teams/{id}`,
+ * and `/{workspace}/project/{prefix}[/settings]`. Every other page, an issue's included, belongs to the workspace (F2
  * step 1: "a team or a project on its pages and settings, otherwise the workspace").
  */
 export function pageTarget(pathname: string | null): PageTarget {
   const [, , area, value, rest, ...more] = (pathname ?? '').split('/');
+  if (area === 'settings' && value === 'teams' && rest !== undefined && more.length === 0 && isTeamId(rest))
+    return { kind: 'team', teamId: rest };
   if (!value || more.length > 0 || (rest !== undefined && rest !== 'settings')) return { kind: 'workspace' };
   if (area === 'team' && isTeamId(value)) return { kind: 'team', teamId: value };
   if (area === 'project' && isProjectPrefix(value.toUpperCase()))

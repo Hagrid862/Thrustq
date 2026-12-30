@@ -20,7 +20,7 @@ function setOnline(online: boolean) {
 function open(collapsed: boolean, state: SyncStatusState) {
   status = { state };
   return render(
-    <SidebarProvider initialCollapsed={collapsed} initialWidth={null}>
+    <SidebarProvider initialMode={collapsed ? 'hidden' : 'expanded'} initialWidth={null}>
       <ShellHeader title="WEB" actions={<button type="button">Filter</button>} />
     </SidebarProvider>,
   );
@@ -46,11 +46,11 @@ describe('ShellSyncIndicator', () => {
     const line = screen.getByRole('banner').querySelector('[data-sync-state]');
     expect(line?.textContent).toBe(OFFLINE_TEXT);
     // Collapsed: not hidden at any width.
-    expect(line?.className).not.toContain('lg:hidden');
+    expect(line?.parentElement?.className).not.toContain('lg:hidden');
 
     status = { state: 'idle' };
     rerender(
-      <SidebarProvider initialCollapsed initialWidth={null}>
+      <SidebarProvider initialMode="hidden" initialWidth={null}>
         <ShellHeader title="WEB" actions={<button type="button">Filter</button>} />
       </SidebarProvider>,
     );
@@ -68,7 +68,7 @@ describe('ShellSyncIndicator', () => {
     open(false, 'offline');
     const line = screen.getByRole('banner').querySelector('[data-sync-state]');
     expect(line?.textContent).toBe(OFFLINE_TEXT);
-    expect(line?.className).toContain('lg:hidden');
+    expect(line?.parentElement?.className).toContain('lg:hidden');
   });
 
   it('says an error as the offline line: no third text', () => {

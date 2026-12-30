@@ -3,6 +3,8 @@
 > Issue: [#14 Design tokens](https://github.com/Hagrid862/Thrustq/issues/14) · Figma: [Thrustq](https://www.figma.com/design/bCBodUacDyUvydVExG1ekZ/Thrustq), page "Design system", sections 02–05 and 07
 >
 > **Figma is the visual source; this doc is the written spec.** Names match the Figma variables (`Thrustq / colors`, `Thrustq / dimensions`) and text styles exactly. Contrast ratios are WCAG 2.x, computed by script on 2026-12-06 (new tokens on 2026-12-07).
+>
+> **The web app's colors, corners, shadows and motion now come from Lurt: [lurt.md](lurt.md) wins over this page.** The names below are still the ones the code uses.
 
 ## Colors
 
@@ -26,6 +28,8 @@ Ratio column: against `surface/panel` (for borders: on panel / bg / raised).
 | `surface/overlay-pressed` | `#2A3130` (1.18 vs overlay) | `#E8ECEA` (1.19) | Pressed item on a level-3 surface. Text on it is `text/secondary` (5.71 / 5.48), not tertiary (4.26 / 4.42). Light is one step lighter than `surface/segment-selected` so `label/green` keeps 3.01 |
 | `surface/chip-hover` | `#232A29` | `#ECEFEE` | Filter chip hover fill (with a `border/strong` edge); also the list group header hover and the editable-cell outline. 1.16 against the chip default (`surface/raised`) in both modes; `text/tertiary` on it 4.69 / 4.55 |
 | `surface/skeleton` | `#303837` (1.53) | `#D0D5D3` (1.49) | Skeleton bars on the panel (`skeleton/row`). Decorative placeholders, about 1.5:1 so they read as "loading" without a border token |
+| `surface/column` | Lurt's inset | Lurt's hover | The fill of a board column ([lurt.md](lurt.md)) |
+| `surface/card-hover` | Lurt's hover | Lurt's inset | A board card under the pointer, on its column |
 | `border/default` | `#252B2B` (1.28 / 1.35 / 1.18) | `#D9DEDC` (1.36 / 1.25 / 1.36) | Card edges, dividers |
 | `border/strong` | `#323939` (1.56 / 1.65 / 1.44) | `#CDD3D1` (1.52 / 1.40 / 1.52) | Overlay edges, keycaps, label chip borders |
 | `border/input` | `#6B7573` (3.86 / 4.10 / 3.58) | `#878F8D` (3.31 / 3.05 / 3.31) | Input edges (needs 3:1). **Not on `surface/selected` or `surface/hover`** (drops to 2.89–3.19). |
@@ -178,7 +182,7 @@ Ratios on panel / selected / bg.
 | Filter bar (top row of the list card, when filters are set) | 36 | `size/filter-bar` |
 | Toast | min 40 high, 360 wide | — |
 | Icons | 16 (default), 14 (chips, status in rows), 20 (large buttons) | — |
-| Avatar | 18 in rows, 20 in the sidebar, 16 in picker items (initials `type/avatar-sm`) | — |
+| Avatar | 18 in rows, 24 on board cards, 20 in the sidebar, 16 in picker items (initials `type/avatar-sm`) | — |
 
 Sizes marked "—" have no Figma variable yet. Add one before a second component needs the same value.
 

@@ -24,6 +24,16 @@ describe('ShellContent', () => {
     expect(main.classList.contains('relative')).toBe(true);
   });
 
+  it('keeps the content in the middle at the width of its kind of page, or takes the whole card', () => {
+    const { rerender } = render(<ShellContent>Rows</ShellContent>);
+    const padding = () => [...screen.getByRole('main').classList].filter((name) => /^p[xlr]?-/.test(name));
+    expect(padding()).toEqual(['px-2']);
+    rerender(<ShellContent width="page">Rows</ShellContent>);
+    expect(padding()).toEqual(['px-[max(--spacing(2),calc(50%-36rem))]']);
+    rerender(<ShellContent width="text">Rows</ShellContent>);
+    expect(padding()).toEqual(['px-[max(--spacing(2),calc(50%-23.75rem))]']);
+  });
+
   it('says why a new device still waits, ahead of the loading state', () => {
     status.current = loading;
     const { rerender } = render(<ShellContent>Rows</ShellContent>);

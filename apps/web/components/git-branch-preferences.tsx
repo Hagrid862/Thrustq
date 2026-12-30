@@ -2,6 +2,7 @@
 
 import { useId, useSyncExternalStore } from 'react';
 import { type BranchCopyAction, branchCopyDoes, setBranchCopyDoes, subscribeToBranchCopy } from '../lib/git/preference';
+import { SettingsSection } from './settings-section';
 import { Toggle } from './toggle';
 
 const CHOICES: readonly { action: BranchCopyAction; label: string; description: string }[] = [
@@ -21,15 +22,11 @@ const CHOICES: readonly { action: BranchCopyAction; label: string; description: 
 export function GitBranchPreferences() {
   const headingId = useId();
   return (
-    <section aria-labelledby={headingId} className="flex max-w-480 flex-col gap-12 px-24 pb-24">
-      <h2 id={headingId} className="m-0 text-section text-text-primary">
-        Copy git branch name
-      </h2>
-      <p className="m-0 text-small text-text-secondary">These apply in this browser only.</p>
+    <SettingsSection title="Copy git branch name" headingId={headingId} description="These apply in this browser only.">
       {CHOICES.map((choice) => (
         <Choice key={choice.action} {...choice} />
       ))}
-    </section>
+    </SettingsSection>
   );
 }
 
@@ -44,7 +41,7 @@ function Choice({ action, label, description }: (typeof CHOICES)[number]) {
       label={label}
       description={description}
       checked={checked}
-      onChange={(event) => setBranchCopyDoes(action, event.currentTarget.checked)}
+      onCheckedChange={(next) => setBranchCopyDoes(action, next)}
     />
   );
 }

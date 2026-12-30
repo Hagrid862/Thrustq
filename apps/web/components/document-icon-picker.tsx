@@ -1,5 +1,6 @@
 'use client';
 
+import { Toggle } from '@lurtia/lurt';
 import { labelColorSchema, projectIconSchema, type SyncRow } from '@thrustq/shared';
 import { cx } from '../lib/cx';
 import { useIssueMutate } from '../lib/issue/use-issue-mutation';
@@ -10,7 +11,13 @@ import { Popover } from './popover';
 import { projectIconColors, projectIcons } from './project-icon';
 
 const choice =
-  'touch-target flex size-button items-center justify-center rounded-6 hover:bg-surface-overlay-hover focus-visible:outline-1 focus-visible:outline-accent-focus focus-visible:outline-solid';
+  'touch-target flex size-button items-center justify-center rounded-control motion-state hover:bg-surface-overlay-hover focus-visible:outline-1 focus-visible:outline-accent-focus focus-visible:outline-solid';
+
+/** The chosen color is tinted and ringed: Lurt's own fill is the accent, on which a green dot is lost. */
+const colorChoice = cx(
+  'data-pressed:bg-surface-selected data-pressed:inset-ring-1 data-pressed:inset-ring-accent-button',
+  'not-data-disabled:data-pressed:hover:bg-surface-selected not-data-disabled:data-pressed:active:bg-surface-selected',
+);
 
 const colorName = (color: string) => `${color.charAt(0).toUpperCase()}${color.slice(1)}`;
 
@@ -20,47 +27,51 @@ export function DocumentIconPicker({ document, canEdit }: { document: SyncRow<'d
   const set = (change: { icon?: (typeof projectIconSchema.options)[number] | null; color?: typeof document.color }) =>
     void mutate('document.set_appearance', { document_id: document.id, ...change });
 
-  if (!canEdit) return <DocumentGlyph document={document} />;
+  if (!canEdit) {
+    return (
+      <span className="flex size-button items-center justify-center">
+        <DocumentGlyph document={document} size={20} />
+      </span>
+    );
+  }
   return (
     <Popover
       label="Icon and color"
-      className="flex w-200 flex-col gap-8 p-8"
+      className="flex w-50 flex-col gap-2 p-2"
       trigger={
         <button type="button" aria-label="Change icon and color" title="Change icon and color" className={choice}>
-          <DocumentGlyph document={document} />
+          <DocumentGlyph document={document} size={20} />
         </button>
       }
     >
-      <fieldset className="m-0 grid grid-cols-4 gap-4 border-0 p-0">
+      <fieldset className="m-0 grid grid-cols-4 gap-1 border-0 p-0">
         <legend className="sr-only">Icon</legend>
         {projectIconSchema.options.map((value) => (
-          <button
+          <Toggle
             key={value}
-            type="button"
+            size="sm"
             aria-label={projectIcons[value].name}
             title={projectIcons[value].name}
-            aria-pressed={document.icon === value}
-            onClick={() => set({ icon: value })}
-            className={cx(choice, document.icon === value && 'bg-surface-selected')}
-          >
-            <Icon as={projectIcons[value].icon} />
-          </button>
+            pressed={document.icon === value}
+            onPressedChange={() => set({ icon: value })}
+            icon={<Icon as={projectIcons[value].icon} />}
+          />
         ))}
       </fieldset>
       <fieldset className="m-0 flex justify-between border-0 p-0">
         <legend className="sr-only">Color</legend>
         {labelColorSchema.options.map((value) => (
-          <button
+          <Toggle
             key={value}
-            type="button"
+            size="sm"
             aria-label={colorName(value)}
             title={colorName(value)}
-            aria-pressed={document.color === value}
-            onClick={() => set({ color: value })}
-            className={cx(choice, document.color === value && 'bg-surface-selected')}
-          >
-            <span aria-hidden className={cx('size-12 rounded-full bg-current', projectIconColors[value])} />
-          </button>
+            pressed={document.color === value}
+            onPressedChange={() => set({ color: value })}
+            className={colorChoice}
+            // `block`: Lurt puts the icon in a span of its own, where an empty inline box has no size.
+            icon={<span aria-hidden className={cx('block size-3 rounded-full bg-current', projectIconColors[value])} />}
+          />
         ))}
       </fieldset>
       <Button

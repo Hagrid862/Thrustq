@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { Sidebar as LurtSidebar } from '@lurtia/lurt';
 import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
@@ -12,11 +13,13 @@ import { SyncEngineProvider, SyncIdentityProvider } from '../lib/sync/provider';
 import { SyncStatusTracker } from '../lib/sync/status';
 import { setViewportWidth } from '../lib/testing/viewport';
 import { Sidebar } from './sidebar';
+import { SidebarLandmark } from './sidebar-landmark';
 import { DeletionNotice } from './workspace-deletion';
 import { EXPORT_COOLDOWN_MS, WorkspaceSettings } from './workspace-settings';
 
+const page = vi.hoisted(() => ({ pathname: '/acme/settings' }));
 vi.mock('next/navigation', () => ({
-  usePathname: () => '/acme/settings',
+  usePathname: () => page.pathname,
   useParams: () => ({ workspace: 'acme' }),
   useRouter: () => ({ push: vi.fn() }),
 }));
@@ -92,11 +95,12 @@ describe('WorkspaceSettings', () => {
       expect(nameField().value).toBe('Acme');
     });
 
-    it('is Not found for a member, as for any page that does not exist', () => {
+    it('has only "Leave workspace" for a member', () => {
       setup({ userId: BEN });
-      expect(screen.getByRole('main').textContent).toContain('Not found');
-      expect(screen.getByRole('link', { name: 'Go to My issues' }).getAttribute('href')).toBe('/acme/my-issues');
-      expect(screen.queryByRole('textbox')).toBeNull();
+      const main = within(screen.getByRole('main'));
+      expect(main.getAllByRole('region').map((region) => region.getAttribute('aria-labelledby'))).toHaveLength(1);
+      expect(main.getByRole('region', { name: 'Leave workspace' })).toBeDefined();
+      expect(main.queryByRole('textbox')).toBeNull();
     });
 
     it('is Not found for someone with no current membership once the copy has had its first pull', () => {
@@ -430,12 +434,24 @@ describe('WorkspaceSettings', () => {
   });
 
   describe('in the sidebar', () => {
+    // On a page of the app: a settings page has the list of settings there.
+    beforeEach(() => {
+      page.pathname = '/acme/my-issues';
+    });
+    afterEach(() => {
+      page.pathname = '/acme/settings';
+    });
+
     it('shows the new name there as soon as the local copy has it, and never before', async () => {
       const { store, wrap, view } = setup();
       view.rerender(
         wrap(
           <>
-            <Sidebar workspace="acme" />
+            <LurtSidebar role="none">
+              <SidebarLandmark>
+                <Sidebar workspace="acme" />
+              </SidebarLandmark>
+            </LurtSidebar>
             <WorkspaceSettings />
           </>,
         ),

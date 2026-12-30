@@ -127,6 +127,32 @@ describe('InboxView', () => {
     expect(within(row(N3)).getByText('Status: In Review')).toBeTruthy();
   });
 
+  it('puts the rows under the day they are from, with how many there are', () => {
+    open({
+      store: inboxStore({
+        notification: [
+          notification(N1, LOGIN, { created_at: '2026-12-15T08:00:00.000Z' }),
+          notification(N2, LOGIN, { created_at: '2026-12-14T12:00:00.000Z' }),
+          notification(N3, LOGIN, { created_at: '2026-12-14T11:00:00.000Z' }),
+        ],
+      }),
+    });
+    const headings = screen.getAllByRole('heading', { level: 2 });
+    expect(headings.map((heading) => heading.parentElement?.textContent)).toEqual(['Today1', 'Yesterday2']);
+    expect(rowIds()).toEqual([N1, N2, N3]);
+  });
+
+  it('shows the words of a comment in the second line', () => {
+    const comment = id('e1');
+    open({
+      store: inboxStore({
+        comment: [{ ...syncRows.comment(comment, LOGIN), body: 'See **the log**, [@Ben](mention:1)' }],
+        notification: [notification(N1, LOGIN, { type: 'commented', comment_id: comment })],
+      }),
+    });
+    expect(within(row(N1)).getByText('See the log, @Ben')).toBeTruthy();
+  });
+
   it('links a comment on a document to that comment', () => {
     const documentId = id('d1');
     const comment = id('e1');
@@ -230,7 +256,7 @@ describe('InboxView', () => {
 
     it('says it is offline when nothing is on the device and there is no connection', () => {
       open({ store: inboxStore({ notification: [] }), status: { ...pulled, hasCopy: false, state: 'offline' } });
-      expect(screen.getByText("You're offline. This opens when you're back online.")).toBeTruthy();
+      expect(screen.getByText("You're offline.")).toBeTruthy();
     });
   });
 
@@ -428,11 +454,11 @@ describe('a long Inbox', () => {
 });
 
 describe('phone width', () => {
-  it('keeps the rows and the button, and the rows are 44 px', () => {
+  it('keeps the rows and the button, and the rows are two lines high', () => {
     setViewportWidth(390);
     open();
     expect(rows()).toHaveLength(3);
-    expect(row(N1).className).toContain('max-md:h-44');
+    expect(row(N1).className).toContain('h-14');
     expect(screen.getByRole('button', { name: 'Mark all as read' })).toBeTruthy();
   });
 });

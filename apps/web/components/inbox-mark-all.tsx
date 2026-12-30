@@ -3,6 +3,7 @@
 import { IconChecks } from '@tabler/icons-react';
 import { useMemo } from 'react';
 import type { CommandSource } from '../lib/command-menu/commands';
+import { Appear } from './appear';
 import { Button } from './button';
 import { useRegisterCommands } from './command-menu-provider';
 
@@ -18,20 +19,26 @@ function focusList() {
  * said by the shell's polite region (`announce`, from the mutation).
  */
 export function MarkAllReadButton({ visible, run }: { visible: boolean; run: () => Promise<void> }) {
-  if (!visible) return null;
   return (
-    <Button
-      variant="text"
-      size="small"
-      // No room beside the header's other buttons below 360 px: the Inbox actions menu has it there too.
-      className="max-[22.5rem]:hidden"
-      onClick={() => {
-        void run();
-        focusList();
-      }}
-    >
-      Mark all as read
-    </Button>
+    <Appear>
+      {visible && (
+        // No room beside the header's other buttons below 360 px: the Inbox actions menu has it there too.
+        <span className="motion-item [--collapse-gap:--spacing(3)] max-[22.5rem]:hidden">
+          <span className="flex">
+            <Button
+              variant="text"
+              size="small"
+              onClick={() => {
+                void run();
+                focusList();
+              }}
+            >
+              Mark all as read
+            </Button>
+          </span>
+        </span>
+      )}
+    </Appear>
   );
 }
 

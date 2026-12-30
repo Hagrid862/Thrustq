@@ -7,6 +7,7 @@ import { safeReportError } from '../lib/report-error';
 import { useQuery } from '../lib/store';
 import { useConnectionGuard, useSyncEngine, useSyncIdentity } from '../lib/sync/provider';
 import { toast } from '../lib/toast';
+import { Appear } from './appear';
 import { Button } from './button';
 
 type Props = {
@@ -89,12 +90,12 @@ export function TextConflict({
   return (
     <section
       aria-labelledby={messageId}
-      className="mb-12 flex flex-col gap-8 rounded-6 border border-border-strong bg-surface-raised px-12 py-8"
+      className="mb-3 flex flex-col rounded-xl bg-row px-4 py-3 forced-colors:border"
     >
-      <p id={messageId} className="text-body text-text-primary">
+      <p id={messageId} className="mb-3 text-body text-text-primary">
         {editor ?? 'Someone'} changed this {subject} while you were editing. Your version is kept as a draft.
       </p>
-      <div className="flex flex-wrap gap-8">
+      <div className="flex flex-wrap gap-2">
         <Button
           size="small"
           aria-expanded={comparing}
@@ -111,7 +112,13 @@ export function TextConflict({
           Discard
         </Button>
       </div>
-      {comparing && ready && <Comparison id={comparisonId} subject={subject} current={current} mine={draft.text} />}
+      <Appear>
+        {comparing && ready && (
+          <div className="motion-fold">
+            <Comparison id={comparisonId} subject={subject} current={current} mine={draft.text} />
+          </div>
+        )}
+      </Appear>
     </section>
   );
 }
@@ -130,15 +137,15 @@ function Comparison({ id, subject, current, mine }: { id: string; subject: strin
   const lines = diffLines(current, mine);
   const same = lines.every((line) => line.kind === 'same');
   return (
-    <div id={id} className="max-h-480 overflow-y-auto rounded-6 border border-border-default py-4">
+    <div id={id} className="mt-3 max-h-120 overflow-y-auto rounded-lg bg-surface-panel py-2 forced-colors:border">
       {same ? (
-        <p className="px-12 py-4 text-body text-text-secondary">No differences.</p>
+        <p className="px-3 py-1 text-body text-text-secondary">No differences.</p>
       ) : (
         <ul className="font-mono text-small">
           {lines.map((line, index) => (
             // The diff is rebuilt whole and never reordered, so the position is the line's identity.
             // biome-ignore lint/suspicious/noArrayIndexKey: see above
-            <li key={index} className={`flex gap-8 whitespace-pre-wrap px-12 ${tones[line.kind]}`}>
+            <li key={index} className={`flex gap-2 whitespace-pre-wrap px-3 ${tones[line.kind]}`}>
               <span aria-hidden>{marks[line.kind]}</span>
               <span className="min-w-0 break-words">
                 {line.kind !== 'same' && <span className="sr-only">{kindNames(subject)[line.kind]}</span>}

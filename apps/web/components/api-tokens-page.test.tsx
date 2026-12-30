@@ -3,13 +3,26 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ApiToken } from '@thrustq/shared';
+import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { api } from '../lib/api/client';
 import { ApiRequestError } from '../lib/api/error';
+import { StoreProvider } from '../lib/store/hooks';
+import { sidebarStore } from '../lib/store/sidebar-fixture';
+import { isChecked } from '../lib/testing/checked';
 import { setViewportWidth } from '../lib/testing/viewport';
 import { toast } from '../lib/toast';
 import { ApiTokensPage } from './api-tokens-page';
 
+const InStore = ({ children }: { children: ReactNode }) => (
+  <StoreProvider store={sidebarStore()}>{children}</StoreProvider>
+);
+
+vi.mock('next/navigation', () => ({
+  usePathname: () => '/acme/settings/tokens',
+  useParams: () => ({ workspace: 'acme' }),
+  useRouter: () => ({ push: vi.fn() }),
+}));
 vi.mock('../lib/api/client', () => ({ api: vi.fn() }));
 vi.mock('../lib/toast', () => ({ toast: vi.fn() }));
 
@@ -58,7 +71,7 @@ function setup(initial: ApiToken[] = [], writeText = vi.fn(async (_text: string)
   const user = userEvent.setup();
   // After `userEvent.setup()`, which installs a clipboard of its own.
   Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
-  const view = render(<ApiTokensPage />);
+  const view = render(<ApiTokensPage />, { wrapper: InStore });
   return { user, writeText, view };
 }
 
@@ -145,11 +158,18 @@ describe('ApiTokensPage', () => {
       expect(rows[1]?.textContent).toContain('Expired');
     });
 
-    it('keeps Revoke at the right edge on a phone, so it is in sight without scrolling (#589)', async () => {
+    it('puts the facts under the name on a phone, so Revoke is in sight without scrolling (#589)', async () => {
+      setViewportWidth(390);
       setup([token({ name: 'CI' })]);
-      const cell = (await screen.findByRole('button', { name: 'Revoke CI' })).closest('td') as HTMLElement;
-      expect(cell.className).toContain('max-md:sticky');
-      expect(cell.className).toContain('max-md:right-0');
+      const row = (await screen.findByRole('button', { name: 'Revoke CI' })).closest('tr') as HTMLElement;
+      expect(
+        within(screen.getByRole('table'))
+          .getAllByRole('columnheader')
+          .map((cell) => cell.textContent),
+      ).toEqual(['Name', 'Actions']);
+      expect(within(row).getByRole('rowheader').textContent).toContain('Read only');
+      expect(within(row).getByRole('rowheader').textContent).toContain('Last used Never');
+      expect(within(row).getAllByRole('cell')).toHaveLength(1);
     });
 
     it('shows no secret anywhere in it', async () => {
@@ -162,7 +182,7 @@ describe('ApiTokensPage', () => {
       const user = userEvent.setup();
       server([token({})]);
       apiMock.mockRejectedValueOnce(new ApiRequestError('x', { status: 503, code: 'service_unavailable' }));
-      render(<ApiTokensPage />);
+      render(<ApiTokensPage />, { wrapper: InStore });
       expect(await screen.findByText(/Couldn’t load your tokens/)).toBeDefined();
       await user.click(screen.getByRole('button', { name: 'Try again' }));
       expect(within(await table()).getAllByRole('row')).toHaveLength(2);
@@ -182,13 +202,13 @@ describe('ApiTokensPage', () => {
     it('defaults to Read only and 30 days, and sends the name, access and expiry chosen', async () => {
       const { user } = setup();
       const box = await openDialog(user);
-      expect((within(box).getByRole('radio', { name: 'Read only' }) as HTMLInputElement).checked).toBe(true);
-      expect((within(box).getByRole('radio', { name: '30 days' }) as HTMLInputElement).checked).toBe(true);
+      expect(isChecked(within(box).getByRole('radio', { name: 'Read only' }))).toBe(true);
+      expect(isChecked(within(box).getByRole('radio', { name: '30 days' }))).toBe(true);
       expect(
         within(box)
           .getAllByRole('radio')
-          .map((radio) => (radio as HTMLInputElement).value),
-      ).toEqual(['read', 'read_write', '7', '30', '90', '365']);
+          .map((radio) => radio.textContent),
+      ).toEqual(['Read only', 'Read and write', '7 days', '30 days', '90 days', '365 days']);
       await user.type(within(box).getByRole('textbox', { name: 'Name' }), '  Claude on my laptop ');
       await user.click(within(box).getByRole('radio', { name: 'Read and write' }));
       await user.click(within(box).getByRole('radio', { name: '365 days' }));
@@ -277,10 +297,9 @@ describe('ApiTokensPage', () => {
         await act(() => vi.advanceTimersByTimeAsync(30_000));
       } finally {
         // A frame still waiting on the fake clock would never run, and Base UI moves focus on frames: every later
-        // dialog of this file would be left without it.
-        act(() => {
-          vi.runOnlyPendingTimers();
-        });
+        // dialog of this file would be left without it. A frame can ask for another once React has drawn, so a few
+        // of them are run.
+        for (let frame = 0; frame < 4; frame++) await act(() => vi.advanceTimersByTimeAsync(50));
         vi.useRealTimers();
       }
       expect(within(box).getByRole('alert').textContent).toContain('The token may still be made');

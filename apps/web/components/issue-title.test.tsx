@@ -5,12 +5,13 @@
  */
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { StoreProvider } from '../lib/store/hooks';
 import { ISSUE, issueStore } from '../lib/store/issue-fixture';
 import { SyncEngineProvider } from '../lib/sync/provider';
 import { HAND_OVER_EVENT } from '../lib/sync/upgrade';
 import { clearToasts, getToasts } from '../lib/toast';
+import { EditableTitle } from './editable-title';
 import { fakeEngine } from './issue-picker-testing';
 import { IssueTitle } from './issue-title';
 
@@ -156,6 +157,24 @@ describe('IssueTitle', () => {
     await user.type(field(), 'Half typed{Enter}');
     expect(mutate).toHaveBeenCalledOnce();
     expect(getToasts()).toEqual([]);
+  });
+
+  it('throws the typed text away on `Esc` when the field turned read-only under the person', async () => {
+    const user = userEvent.setup();
+    const save = vi.fn();
+    const notReady = { blocked: false, message: null, typed() {}, enter() {}, leave() {}, paste() {}, keyDown() {} };
+    const tree = (canEdit: boolean) => (
+      <EditableTitle title="Old name" placeholder="Issue title" canEdit={canEdit} notReady={notReady} save={save} />
+    );
+    const view = render(tree(true));
+    const field = screen.getByRole('textbox', { name: 'Title' }) as HTMLTextAreaElement;
+    await user.clear(field);
+    await user.type(field, 'Half typed');
+    view.rerender(tree(false));
+    await user.keyboard('{Escape}');
+    expect(field.value).toBe('Old name');
+    expect(document.activeElement).toBe(screen.getByRole('heading', { level: 1 }));
+    expect(save).not.toHaveBeenCalled();
   });
 
   it('saves what the person typed, also over a newer name', async () => {

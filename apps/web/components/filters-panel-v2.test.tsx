@@ -8,6 +8,7 @@ import { id, rows, TEAM } from '../lib/local-db/testing';
 import { BUG, issueRows } from '../lib/store/issue-fixture';
 import { LOGIN, listStore } from '../lib/store/list-fixture';
 import { BEN } from '../lib/store/sidebar-fixture';
+import { isChecked } from '../lib/testing/checked';
 import { setViewportWidth } from '../lib/testing/viewport';
 import { fakeEngine, ListProviders, pulled } from './list-view-testing';
 import { MyIssuesView } from './my-issues-view';
@@ -57,9 +58,8 @@ describe('any or all, "is not" and "No label" in the panel', () => {
   const group = (name: string) => within(panel()).getByRole('group', { name });
   const box = (section: string, name: string) =>
     within(group(section)).getByRole('checkbox', { name }) as HTMLInputElement;
-  const radio = (name: string) => within(panel()).getByRole('radio', { name }) as HTMLInputElement;
-  const sectionRadio = (section: string, name: 'is' | 'is not') =>
-    within(group(section)).getByRole('radio', { name }) as HTMLInputElement;
+  const radio = (name: string) => within(panel()).getByRole('radio', { name });
+  const sectionRadio = (section: string, name: 'is' | 'is not') => within(group(section)).getByRole('radio', { name });
   const chips = () =>
     within(screen.getByRole('list', { name: 'Filters' }))
       .queryAllByRole('listitem')
@@ -70,7 +70,7 @@ describe('any or all, "is not" and "No label" in the panel', () => {
   it('matches all by default, and "Match any" widens the result: any condition is enough', async () => {
     const user = open('team');
     await user.click(toggle());
-    expect(radio('Match all').checked).toBe(true);
+    expect(isChecked(radio('Match all'))).toBe(true);
     await user.click(box('Status', 'Todo'));
     const todo = rowTitles();
     await user.click(header('Assignee'));
@@ -93,7 +93,7 @@ describe('any or all, "is not" and "No label" in the panel', () => {
     await user.tab({ shift: true });
     expect(document.activeElement).toBe(radio('Match all'));
     await user.keyboard('{ArrowRight}');
-    expect(radio('Match any').checked).toBe(true);
+    expect(isChecked(radio('Match any'))).toBe(true);
     expect(window.location.search).toBe('?match=any');
     // No condition yet: the switch stays set, and is still there when conditions arrive.
     await user.tab();
@@ -118,7 +118,7 @@ describe('any or all, "is not" and "No label" in the panel', () => {
     await user.click(box('Status', 'Todo'));
     expect(search()).toBe('?f=status:nin:todo');
     expect(chips()).toEqual(['Status is not Todo']);
-    expect(sectionRadio('Status', 'is not').checked).toBe(true);
+    expect(isChecked(sectionRadio('Status', 'is not'))).toBe(true);
     expect(rowTitles().length).toBeLessThan(5);
   });
 
@@ -130,8 +130,8 @@ describe('any or all, "is not" and "No label" in the panel', () => {
     const before = rowTitles();
     await user.click(sectionRadio('Status', 'is not'));
     expect(search()).toBe('?f=status:nin:todo,done');
-    expect(box('Status', 'Todo').checked).toBe(true);
-    expect(box('Status', 'Done').checked).toBe(true);
+    expect(isChecked(box('Status', 'Todo'))).toBe(true);
+    expect(isChecked(box('Status', 'Done'))).toBe(true);
     expect(chips()).toEqual(['Status is not Todo, Done']);
     expect(rowTitles().sort()).not.toEqual([...before].sort());
     await user.click(sectionRadio('Status', 'is'));
@@ -146,7 +146,7 @@ describe('any or all, "is not" and "No label" in the panel', () => {
     await user.click(box('Status', 'Done'));
     await user.click(box('Status', 'Done'));
     expect(window.location.search).toBe('');
-    expect(sectionRadio('Status', 'is not').checked).toBe(true);
+    expect(isChecked(sectionRadio('Status', 'is not'))).toBe(true);
     await user.click(box('Status', 'Canceled'));
     expect(search()).toBe('?f=status:nin:canceled');
   });
@@ -170,11 +170,11 @@ describe('any or all, "is not" and "No label" in the panel', () => {
     await user.click(toggle());
     await user.click(box('Label', 'Bug'));
     await user.click(box('Label', 'No label'));
-    expect(box('Label', 'Bug').checked).toBe(false);
-    expect(box('Label', 'No label').checked).toBe(true);
+    expect(isChecked(box('Label', 'Bug'))).toBe(false);
+    expect(isChecked(box('Label', 'No label'))).toBe(true);
     expect(said()).toContain('No label selected, labels cleared');
     await user.click(box('Label', 'Bug'));
-    expect(box('Label', 'No label').checked).toBe(false);
+    expect(isChecked(box('Label', 'No label'))).toBe(false);
     expect(search()).toBe(`?label=${BUG}`);
     expect(said()).toContain('No label cleared');
   });
@@ -199,8 +199,8 @@ describe('any or all, "is not" and "No label" in the panel', () => {
     await user.click(box('Status', 'Done'));
     await user.click(within(panel()).getByRole('button', { name: 'Clear filters' }));
     expect(window.location.search).toBe('');
-    expect(radio('Match all').checked).toBe(true);
-    expect(sectionRadio('Status', 'is').checked).toBe(true);
+    expect(isChecked(radio('Match all'))).toBe(true);
+    expect(isChecked(sectionRadio('Status', 'is'))).toBe(true);
   });
 
   it('comes back from the address as it was set: the same switches, checkmarks and chips', async () => {
@@ -227,12 +227,12 @@ describe('any or all, "is not" and "No label" in the panel', () => {
     expect(chips()).toEqual(bar);
     expect(rowTitles()).toEqual(titles);
     await again.click(toggle());
-    expect(radio('Match any').checked).toBe(true);
-    expect(sectionRadio('Status', 'is not').checked).toBe(true);
-    expect(box('Status', 'Done').checked).toBe(true);
-    expect(box('Label', 'No label').checked).toBe(true);
+    expect(isChecked(radio('Match any'))).toBe(true);
+    expect(isChecked(sectionRadio('Status', 'is not'))).toBe(true);
+    expect(isChecked(box('Status', 'Done'))).toBe(true);
+    expect(isChecked(box('Label', 'No label'))).toBe(true);
     // The Assignee section was opened before the reload, and the browser remembers that.
-    expect(box('Assignee', 'Ben').checked).toBe(true);
+    expect(isChecked(box('Assignee', 'Ben'))).toBe(true);
     // The page writes the same address again after a change and its undo.
     await again.click(box('Assignee', 'Ana'));
     await again.click(box('Assignee', 'Ana'));

@@ -13,10 +13,15 @@ import { uuid7 } from '../lib/local-db/uuid7';
 import { routes } from '../lib/routes';
 import { useIssue, useRow, useSubIssueIds, useSubIssueProgress } from '../lib/store';
 import { toast } from '../lib/toast';
+import { Appear } from './appear';
 import { Button } from './button';
 import { useOpenCommandStep } from './command-menu-provider';
+import { CountPill } from './count-pill';
+import { FoldList } from './fold-list';
+import { BlockHeader, blockRowClass } from './issue-block';
 import { useParentSteps } from './issue-parent-commands';
 import { IssueStatusIcon } from './issue-status-icon';
+import { TextInput } from './text-input';
 
 type Props = {
   issue: Pick<SyncRow<'issue'>, 'id' | 'project_id' | 'parent_id'>;
@@ -26,7 +31,7 @@ type Props = {
 
 /**
  * The sub-issues block of the issue view (components.md `issue/sub-issues`, F9): under the description, the header
- * "Sub-issues" with the progress ("1/3", done of total) and a small text "Add sub-issue" button, then a row per
+ * bar "Sub-issues" with the progress ("1/3", done of total) and a small text "Add sub-issue" button, then a row per
  * sub-issue: status, ID and title, the whole row a link. Same project, one level: a sub-issue has no block of its own
  * (it shows its parent instead, `IssueParentLink`). With no sub-issues only the button shows.
  *
@@ -40,6 +45,8 @@ export function IssueSubIssues({ issue, workspace }: Props) {
   const project = useRow('project', issue.project_id);
   const { canEdit } = useIssueMutation();
   const [adding, setAdding] = useState(false);
+  // Each opening is a form of its own, also while the one before is still folding away.
+  const [opened, setOpened] = useState(0);
   const headingId = useId();
   const addButton = useRef<HTMLButtonElement>(null);
   const openStep = useOpenCommandStep();
@@ -68,7 +75,10 @@ export function IssueSubIssues({ issue, workspace }: Props) {
         size="small"
         icon={IconPlus}
         aria-disabled={!canEdit ? true : undefined}
-        onClick={() => setAdding(true)}
+        onClick={() => {
+          setOpened((count) => count + 1);
+          setAdding(true);
+        }}
       >
         Add sub-issue
       </Button>
@@ -95,46 +105,56 @@ export function IssueSubIssues({ issue, workspace }: Props) {
     <section
       aria-label={empty ? 'Sub-issues' : undefined}
       aria-labelledby={empty ? undefined : headingId}
-      className="flex flex-col gap-4"
+      className="mt-4 flex flex-col"
     >
-      <div className="flex flex-wrap items-center gap-x-8 gap-y-20">
-        {!empty && (
-          <h2 id={headingId} className="text-header-title text-text-primary">
-            Sub-issues
-          </h2>
-        )}
-        {!empty && progress.total > 0 && (
-          <>
-            <span aria-hidden className="text-small text-text-tertiary tabular-nums">
-              {progressText(progress)}
+      <BlockHeader
+        id={headingId}
+        title={empty ? undefined : 'Sub-issues'}
+        count={
+          !empty &&
+          progress.total > 0 && (
+            <>
+              <CountPill>
+                <span aria-hidden>{progressText(progress)}</span>
+              </CountPill>
+              <span className="sr-only">{progressLabel(progress)}</span>
+            </>
+          )
+        }
+      >
+        <Appear>
+          {mayAdd && !adding && (
+            <span
+              className={cx('flex flex-wrap items-center gap-x-1 gap-y-4 motion-fade', !empty && 'ml-auto justify-end')}
+            >
+              {add}
             </span>
-            <span className="sr-only">{progressLabel(progress)}</span>
-          </>
+          )}
+        </Appear>
+      </BlockHeader>
+      <FoldList items={ids} keyOf={(id) => id}>
+        {(id) => (
+          <div className="pt-0.5">
+            <SubIssueRow issueId={id} workspace={workspace} />
+          </div>
         )}
-        {mayAdd && !adding && (
-          <span className={cx('flex flex-wrap items-center gap-x-8 gap-y-20', !empty && 'ml-auto justify-end')}>
-            {add}
-          </span>
+      </FoldList>
+      <Appear>
+        {adding && mayAdd && (
+          <div className="motion-fold">
+            <div className="pt-0.5">
+              <AddSubIssue
+                key={opened}
+                parent={issue}
+                onClose={(escaped) => {
+                  refocus.current = escaped;
+                  setAdding(false);
+                }}
+              />
+            </div>
+          </div>
         )}
-      </div>
-      {ids.length > 0 && (
-        <ul className="m-0 flex list-none flex-col p-0">
-          {ids.map((id) => (
-            <li key={id}>
-              <SubIssueRow issueId={id} workspace={workspace} />
-            </li>
-          ))}
-        </ul>
-      )}
-      {adding && mayAdd && (
-        <AddSubIssue
-          parent={issue}
-          onClose={(escaped) => {
-            refocus.current = escaped;
-            setAdding(false);
-          }}
-        />
-      )}
+      </Appear>
     </section>
   );
 }
@@ -145,7 +165,11 @@ export function IssueSubIssues({ issue, workspace }: Props) {
  * 2 px ring. The link's name reads the status, the ID and the title (accessibility.md).
  */
 function SubIssueRow({ issueId, workspace }: { issueId: string; workspace: string }) {
-  const issue = useIssue(issueId);
+  const current = useIssue(issueId);
+  // A deleted sub-issue is gone from the store at once; the row keeps it to fold away with its text.
+  const [kept, setKept] = useState(current);
+  if (current && current !== kept) setKept(current);
+  const issue = current ?? kept;
   const project = useRow('project', issue?.project_id);
   if (!issue || !project) return null;
   const key = issueKey(project.prefix, issue);
@@ -153,8 +177,8 @@ function SubIssueRow({ issueId, workspace }: { issueId: string; workspace: strin
     <Link
       href={routes.issue(workspace, hasIssueNumber(issue) ? key : issue.id)}
       className={cx(
-        'flex h-menu-item items-center gap-8 rounded-6 px-8 text-body max-md:h-44',
-        'outline-none -outline-offset-2 transition-colors duration-(--motion-hover-out) ease-(--motion-hover-easing) hover:bg-surface-hover hover:duration-(--motion-hover-in)',
+        blockRowClass,
+        'outline-none -outline-offset-2 motion-state hover:bg-surface-hover',
         'focus-visible:outline-2 focus-visible:outline-accent-focus',
       )}
     >
@@ -217,10 +241,10 @@ function AddSubIssue({
   };
 
   return (
-    <div className="flex h-menu-item items-center gap-8 rounded-6 px-8 max-md:h-44 focus-within:outline-2 focus-within:-outline-offset-2 focus-within:outline-accent-focus">
-      <input
-        // biome-ignore lint/a11y/noAutofocus: the person pressed "Add sub-issue" to type here.
+    <div className="flex items-center py-0.5">
+      <TextInput
         autoFocus
+        size="sm"
         aria-label="Sub-issue title"
         placeholder="Sub-issue title"
         autoComplete="off"
@@ -229,7 +253,7 @@ function AddSubIssue({
         onKeyDown={onKeyDown}
         // Leaving the field empty is leaving the form; text that was typed stays until `Esc`.
         onBlur={() => title.trim() === '' && close(false)}
-        className="min-w-0 flex-1 bg-transparent text-body text-text-primary outline-none placeholder:text-text-tertiary"
+        className="min-w-0 flex-1"
       />
     </div>
   );

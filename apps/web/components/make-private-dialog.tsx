@@ -4,7 +4,6 @@ import { Dialog } from '@base-ui/react/dialog';
 import type { ProjectAccessImpact, SyncRow } from '@thrustq/shared';
 import { type RefObject, useEffect, useRef, useState } from 'react';
 import { api } from '../lib/api/client';
-import { cx } from '../lib/cx';
 import { accessImpactText } from '../lib/project/project-settings';
 import { useSelfOnList } from '../lib/project/use-self-on-list';
 import { safeReportError } from '../lib/report-error';
@@ -12,7 +11,8 @@ import { personLabel } from '../lib/store';
 import { useNeedsConnectionText } from '../lib/sync/use-needs-connection-text';
 import { Button } from './button';
 import { Checkbox } from './checkbox';
-import { levelThree, modalMotion, scrimClass } from './overlay';
+import { formDialog, scrimClass } from './overlay';
+import { arrival } from './settings-section';
 
 type Impact =
   | { status: 'loading' }
@@ -20,6 +20,8 @@ type Impact =
   | { status: 'ready'; impact: ProjectAccessImpact; refreshing: boolean };
 
 type Props = {
+  /** `false` while it closes. */
+  open: boolean;
   projectId: string;
   projectName: string;
   /** The people of the project's team: the "who stays" list. Owners see every project and need no tick (D20). */
@@ -36,8 +38,8 @@ type Props = {
 
 /**
  * Making a project private (F5, D20): the owner picks who stays, then the dialog says what that does. Both steps are one
- * dialog (`dialog` in components.md: 400 wide, `radius/12`, `space/24`), so there is a Back and focus goes back to
- * the access toggle once.
+ * dialog (the form dialog of lurt.md: 400 wide, a sheet on phones), so there is a Back and focus goes back to the
+ * access toggle once.
  *
  * 1. "Who stays": the team's people with a checkbox each, nobody ticked to start with (as in the create dialog: owners
  *    always see the project, so "Owner alone" is nobody ticked). Continue.
@@ -47,6 +49,7 @@ type Props = {
  *    to Back, the safe action; `Esc` closes without changing anything.
  */
 export function MakePrivateDialog({
+  open,
   projectId,
   projectName,
   candidates,
@@ -85,7 +88,7 @@ export function MakePrivateDialog({
 
   return (
     <Dialog.Root
-      open
+      open={open}
       onOpenChange={(next, details) => {
         // A running change can't be cancelled from here; it settles first.
         if (!next && pending) {
@@ -102,11 +105,7 @@ export function MakePrivateDialog({
           // Base UI makes the rest of the page inert but leaves `aria-modal` out; accessibility.md asks for it.
           aria-modal="true"
           finalFocus={returnFocus}
-          className={cx(
-            levelThree,
-            modalMotion,
-            'fixed top-1/2 left-1/2 z-50 max-h-[calc(100dvh-var(--space-32))] w-400 max-w-[calc(100vw-var(--space-16))] -translate-1/2 overflow-y-auto rounded-12 p-24',
-          )}
+          className={formDialog}
         >
           {step === 'pick' ? (
             <PickStep
@@ -165,22 +164,22 @@ function PickStep({
   const count = candidates.filter((user) => picked.has(user.id)).length;
   const outside = self !== null && !candidates.some((user) => user.id === self);
   return (
-    <>
+    <div className={arrival}>
       <Dialog.Title className="text-section text-text-primary">Make {projectName} private</Dialog.Title>
-      <Dialog.Description className="mt-8 text-reading text-text-secondary">
+      <Dialog.Description className="mt-2 text-reading text-text-secondary">
         Pick who stays. Everyone else in the team loses access. Owners always see every project.
       </Dialog.Description>
-      <fieldset className="mt-16 flex min-w-0 flex-col gap-6">
-        <legend className="mb-6 text-small-medium text-text-secondary">Who stays</legend>
+      <fieldset className="m-0 mt-4 flex min-w-0 flex-col gap-1.5 border-0 p-0">
+        <legend className="mb-1.5 text-small-medium text-text-secondary">Who stays</legend>
         {candidates.length > 0 && (
-          <ul className="flex max-h-240 flex-col gap-8 overflow-y-auto rounded-6 border border-border-default p-8">
+          <ul className="m-0 flex max-h-60 list-none flex-col gap-2 overflow-y-auto rounded-md bg-surface-group-header p-3 forced-colors:border">
             {candidates.map((user) => (
               <li key={user.id}>
                 <Checkbox
                   label={personLabel(user)}
                   checked={picked.has(user.id)}
                   disabled={user.id === self}
-                  onChange={(event) => onToggle(user.id, event.target.checked)}
+                  onCheckedChange={(checked) => onToggle(user.id, checked)}
                 />
               </li>
             ))}
@@ -198,7 +197,7 @@ function PickStep({
                   : `${count} picked. Owners always see the project, so you don't need to pick them.`}
         </p>
       </fieldset>
-      <div className="mt-24 flex items-center justify-end gap-8">
+      <div className="mt-6 flex items-center justify-end gap-2">
         <Button variant="secondary" onClick={onCancel}>
           Cancel
         </Button>
@@ -206,7 +205,7 @@ function PickStep({
           Continue
         </Button>
       </div>
-    </>
+    </div>
   );
 }
 
@@ -269,13 +268,13 @@ function ConfirmStep({
   const blocked = pending || unavailable !== undefined;
 
   return (
-    <>
+    <div className={arrival}>
       <Dialog.Title className="text-section text-text-primary">Make {projectName} private?</Dialog.Title>
-      <Dialog.Description render={<div />} className="mt-8 text-reading text-text-secondary">
+      <Dialog.Description render={<div />} className="mt-2 text-reading text-text-secondary">
         {state.status === 'ready' ? (
           <>
             {accessImpactText(projectName, state.impact.lostAccessUserIds.map(nameOf), state.impact)}
-            <p className="mt-8">Pending invitations to {projectName} will be revoked.</p>
+            <p className="mt-2">Pending invitations to {projectName} will be revoked.</p>
           </>
         ) : state.status === 'failed' ? (
           <>
@@ -288,7 +287,7 @@ function ConfirmStep({
           'Checking who will lose access…'
         )}
       </Dialog.Description>
-      <div className="mt-24 flex items-center justify-end gap-8">
+      <div className="mt-6 flex items-center justify-end gap-2">
         {unavailable && <p className="mr-auto text-small text-text-tertiary">{unavailable}</p>}
         <Button
           ref={backRef}
@@ -307,6 +306,6 @@ function ConfirmStep({
           Make private
         </Button>
       </div>
-    </>
+    </div>
   );
 }

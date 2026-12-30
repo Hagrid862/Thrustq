@@ -1,5 +1,6 @@
 import path from 'node:path';
 import type { NextConfig } from 'next';
+import { movedPages } from './lib/moved-pages';
 import { staticSecurityHeaders } from './lib/security-headers';
 
 // One public origin (ADR 0003): the web app forwards /api/* to the API. No logic here.
@@ -18,6 +19,10 @@ const config: NextConfig = {
   // The Content Security Policy needs a nonce per request, so `proxy.ts` sets it; these never change.
   async headers() {
     return [{ source: '/:path*', headers: staticSecurityHeaders({ hsts: process.env.NODE_ENV === 'production' }) }];
+  },
+  // Not permanent: a browser would keep such an answer for good.
+  async redirects() {
+    return movedPages.map((page) => ({ ...page, permanent: false }));
   },
   async rewrites() {
     return [{ source: '/api/:path*', destination: `${apiUrl}/api/:path*` }];

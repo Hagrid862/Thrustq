@@ -57,9 +57,9 @@ describe('CyclesView', () => {
   it('lists the running, the upcoming and the past cycles in their own sections, each a link to its page', () => {
     open();
     expect(screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent)).toEqual([
-      'Current1',
-      'Upcoming1',
-      'Past1',
+      'Current',
+      'Upcoming',
+      'Past',
     ]);
     expect(links('Current')[0]?.getAttribute('href')).toBe(`/acme/team/${TEAM}/cycle/2`);
     expect(links('Upcoming')[0]?.getAttribute('href')).toBe(`/acme/team/${TEAM}/cycle/3`);
@@ -93,11 +93,29 @@ describe('CyclesView', () => {
 
   it('says the velocity once a cycle has finished, and nothing about capacity before', () => {
     open();
-    expect(screen.getByText('Velocity: 1 issue per cycle, from the last cycle')).toBeTruthy();
+    const tile = section('Velocity');
+    expect(tile.textContent).toContain('1issue per cycle');
+    expect(within(tile).getByText('From the last cycle')).toBeTruthy();
+    expect(within(tile).getByText('Cycle 1: 1 completed')).toBeTruthy();
     cleanup();
     open({ store: cyclePagesStore({ cycle: cyclePagesRows.cycle.filter((row) => row.number !== 1) }) });
     expect(screen.queryByText(/Velocity/)).toBeNull();
     expect(screen.queryByText(/of capacity/)).toBeNull();
+  });
+
+  it('starts with how far the current cycle is and how long it has', () => {
+    open();
+    const tile = section('Current cycle');
+    expect(within(tile).getByText('1 of 4 done')).toBeTruthy();
+    expect(within(tile).getByRole('progressbar').getAttribute('aria-valuenow')).toBe('25');
+    expect(within(tile).getByText(/days left$/)).toBeTruthy();
+    expect(within(tile).getByText('Takes 400% of capacity')).toBeTruthy();
+  });
+
+  it('has no tile for a current cycle when none is running', () => {
+    open({ store: cyclePagesStore({ cycle: cyclePagesRows.cycle.filter((row) => row.number !== 2) }) });
+    expect(screen.queryByRole('region', { name: 'Current cycle' })).toBeNull();
+    expect(section('Velocity')).toBeTruthy();
   });
 
   it('shows a cycle’s name, and its number after it', () => {

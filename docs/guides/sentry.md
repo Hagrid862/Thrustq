@@ -6,7 +6,7 @@ A Sentry alert makes an issue ([#707](https://github.com/Hagrid862/Thrustq/issue
 
 Only an owner of the workspace can.
 
-1. In Thrustq, open the workspace menu, then **Integrations**. Under **Sentry**, choose the project issues are made in, leave the client secret empty and press **Connect Sentry**. Copy the **Sentry webhook URL**.
+1. In Thrustq, open the workspace menu, then **Settings**, then **Integrations**. Under **Sentry**, choose the project issues are made in, leave the client secret empty and press **Connect Sentry**. Copy the **Sentry webhook URL**.
 2. In Sentry, open **Settings → Developer Settings → Custom Integrations → Create New Integration → Internal Integration**. Give it a name, paste the URL into **Webhook URL**, turn **Alert Rule Action** on (Sentry asks for the URL first) and save. Copy its **Client Secret**.
 3. Back in Thrustq, paste the secret into **Client secret** and press **Save Sentry settings**. Nothing is accepted before this.
 4. In an alert rule of your Sentry project (**Alerts → Create Alert → Issues**), add the action **Send a notification via** and pick your integration.

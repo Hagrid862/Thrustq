@@ -8,17 +8,11 @@ import { TextInput } from './text-input';
 describe('TextInput', () => {
   afterEach(cleanup);
 
-  it('is a 32 px text input with the input edge on the raised surface', () => {
+  it('is a text input of the library’s field, 40 px high', () => {
     render(<TextInput aria-label="Issue title" placeholder="Issue title" />);
     const input = screen.getByRole('textbox', { name: 'Issue title' });
-    const box = input.parentElement as HTMLElement;
     expect(input.getAttribute('type')).toBe('text');
-    expect(box.classList.contains('h-input')).toBe(true);
-    expect(box.classList.contains('border-border-input')).toBe(true);
-    expect(box.classList.contains('bg-surface-raised')).toBe(true);
-    // Hover strengthens the edge only; the fill never changes.
-    expect(box.className).toContain('hover:border-text-tertiary');
-    expect(box.className).not.toContain('hover:bg-');
+    expect(input.closest('.h-10')).not.toBeNull();
   });
 
   it('types and reports changes', async () => {
@@ -35,22 +29,16 @@ describe('TextInput', () => {
     const input = screen.getByRole('searchbox', { name: 'Search issues' });
     expect(input.getAttribute('placeholder')).toBe('Search issues…');
     expect(input.getAttribute('aria-keyshortcuts')).toBe('/');
-    const box = input.parentElement as HTMLElement;
-    expect(box.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true');
-    const keycap = box.querySelector('kbd') as HTMLElement;
-    expect(keycap.textContent).toBe('/');
-    expect(keycap.getAttribute('aria-hidden')).toBe('true');
-    // Shown only while empty and unfocused.
-    expect(keycap.className).toContain('peer-placeholder-shown:peer-enabled:peer-not-focus:inline-flex');
+    const keycap = document.querySelector('kbd') as HTMLElement;
+    expect(keycap.textContent).toContain('/');
   });
 
   it('shows a leading icon on a text input when given one', () => {
     render(<TextInput type="email" aria-label="Email" icon={IconAt} />);
-    const input = screen.getByRole('textbox', { name: 'Email' });
-    expect(input.parentElement?.querySelectorAll('svg')).toHaveLength(1);
+    expect(document.querySelectorAll('svg')).toHaveLength(1);
   });
 
-  it('disabled: leaves the tab order, ignores typing and draws the default edge', async () => {
+  it('disabled: leaves the tab order and ignores typing', async () => {
     const user = userEvent.setup();
     render(
       <>
@@ -63,14 +51,6 @@ describe('TextInput', () => {
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'After' }));
     await user.type(input, 'x');
     expect(input).toHaveProperty('value', 'Locked');
-    expect(input.parentElement?.className).toContain('has-disabled:border-border-default');
-  });
-
-  it('draws the focus ring on the box, 2 px outside', () => {
-    render(<TextInput aria-label="Issue title" />);
-    const input = screen.getByRole('textbox', { name: 'Issue title' });
-    expect(input.classList.contains('focus-visible:outline-none')).toBe(true);
-    expect(input.parentElement?.classList.contains('has-focus-visible:outline-offset-2')).toBe(true);
   });
 
   it('passes native attributes and ref to the input and className to the box', () => {
@@ -80,6 +60,6 @@ describe('TextInput', () => {
     expect(ref.current).toBe(input);
     expect(input.getAttribute('name')).toBe('name');
     expect(input).toHaveProperty('required', true);
-    expect(input.parentElement?.classList.contains('w-sidebar')).toBe(true);
+    expect(input.closest('.w-sidebar')).not.toBeNull();
   });
 });

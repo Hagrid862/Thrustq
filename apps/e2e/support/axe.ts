@@ -26,6 +26,37 @@ async function settle(page: Page): Promise<void> {
   );
 }
 
+/** How often a screen is scanned again because something moved during the scan. The last scan counts either way. */
+const SCANS = 5;
+
+/**
+ * Settles the page and runs `scan`. When a fade starts during the scan (the "Syncing…" line comes in a moment after a page
+ * load), axe reads a half-faded text as too faint, so the scan is thrown away and done again on the settled page. What is
+ * too faint at rest is found by every scan.
+ */
+async function scanAtRest<Result>(page: Page, scan: () => Promise<Result>): Promise<Result> {
+  for (let attempt = 1; ; attempt += 1) {
+    await settle(page);
+    const moved = await page.evaluateHandle(() => {
+      const seen = { moved: false };
+      const note = () => {
+        seen.moved = true;
+      };
+      document.addEventListener('transitionrun', note, { capture: true, once: true });
+      document.addEventListener('animationstart', note, { capture: true, once: true });
+      // What began after the page had settled and before these listeners were there sends them no event.
+      seen.moved = document
+        .getAnimations()
+        .some((animation) => animation.effect?.getComputedTiming().iterations !== Number.POSITIVE_INFINITY);
+      return seen;
+    });
+    const result = await scan();
+    const again = await moved.evaluate((seen) => seen.moved);
+    await moved.dispose();
+    if (!again || attempt === SCANS) return result;
+  }
+}
+
 /**
  * Runs axe on what the page shows now, once in the light mode and once in the dark mode, and answers every serious or
  * critical finding as text, `screen` naming the screen so a finding says where to look. Leaves the page in the colour
@@ -41,10 +72,10 @@ export async function seriousAxeFindings(
   try {
     for (const theme of themes) {
       await page.emulateMedia({ colorScheme: theme });
-      await settle(page);
       let builder = new AxeBuilder({ page }).withTags(wcagTags);
       if (options.include) builder = builder.include(options.include);
-      const results = await builder.analyze();
+      const scan = builder;
+      const results = await scanAtRest(page, () => scan.analyze());
       for (const violation of failingViolations(results)) findings.push(describeViolation(screen, theme, violation));
     }
   } finally {

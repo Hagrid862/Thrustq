@@ -80,7 +80,8 @@ describe('CycleView header', () => {
 
   it('leaves the "Cycles" link to the drawer on a phone, where the sidebar has it (#589)', () => {
     open(2);
-    expect(within(title()).getByRole('link', { name: 'Cycles' }).className).toContain('max-md:hidden');
+    const cycles = within(title()).getByRole('link', { name: 'Cycles' });
+    expect(cycles.parentElement?.className).toContain('max-md:hidden');
   });
 
   it('counts for an owner what the member can’t see: the same cycle is 2 of 5', () => {

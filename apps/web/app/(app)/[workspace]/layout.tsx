@@ -2,6 +2,7 @@ import { cookies } from 'next/headers';
 // The parts most pages draw, so their chunks are the layout's and not copied into each page's (#774).
 import '../../../components/shell-kit';
 import { notFound } from 'next/navigation';
+import { Suspense } from 'react';
 import { AppShell } from '../../../components/app-shell';
 import { AvatarPictures } from '../../../components/avatar-pictures';
 import { DocumentJumpCommands } from '../../../components/command-menu-documents';
@@ -12,15 +13,16 @@ import { CreateIssueProvider } from '../../../components/create-issue-provider';
 import { KeptDialogs } from '../../../components/kept-dialogs';
 import { LocalCopyGate } from '../../../components/local-copy-gate';
 import { OwnChangeAnnouncer } from '../../../components/own-change-announcer';
+import { RememberAppPage } from '../../../components/remember-app-page';
 import { ShellShortcuts } from '../../../components/shell-shortcuts';
 import { Sidebar } from '../../../components/sidebar';
 import { SyncAnnouncer } from '../../../components/sync-announcer';
 import { DeletionNotice } from '../../../components/workspace-deletion';
 import { isWorkspaceSlug } from '../../../lib/routes';
 import {
-  parseSidebarCollapsed,
+  parseSidebarMode,
   parseSidebarWidth,
-  SIDEBAR_COLLAPSED_COOKIE,
+  SIDEBAR_MODE_COOKIE,
   SIDEBAR_WIDTH_COOKIE,
 } from '../../../lib/sidebar-state';
 import { SyncProvider } from '../../../lib/sync/provider';
@@ -29,7 +31,7 @@ import { SyncProvider } from '../../../lib/sync/provider';
  * Shell C around every page of a workspace (#169). A segment that can't be a workspace slug is Not found
  * outside the shell: there is no workspace to show a sidebar for.
  *
- * The sidebar's collapse and width are remembered per browser in cookies (#170), read here so the first
+ * The sidebar's mode and width are remembered per browser in cookies (#170), read here so the first
  * render is already in that state: no flash and no hydration mismatch.
  *
  * `SyncProvider` opens the workspace's local copy and starts sync (#167); a new workspace mounts a new one.
@@ -37,6 +39,7 @@ import { SyncProvider } from '../../../lib/sync/provider';
  * `CreateIssueProvider` is the create issue form, opened by `C` and the Create issue buttons (#105).
  * `KeptDialogs` opens the create project and team dialogs again after a load the app made under them (#632).
  * `CommandMenuProvider` is the command menu, opened by `⌘K`; `WorkspaceCommands` fills it with the pages (#193) and `IssueJumpCommands` with the issues (#195).
+ * `RememberAppPage` notes where the person was, for "Back to app" in the settings.
  * `ShellShortcuts` is `?` and the `G` and `O` sequences (#699).
  */
 export default async function WorkspaceLayout({ children, params }: LayoutProps<'/[workspace]'>) {
@@ -56,10 +59,13 @@ export default async function WorkspaceLayout({ children, params }: LayoutProps<
               <IssueJumpCommands workspace={workspace} />
               <DocumentJumpCommands workspace={workspace} />
               <ShellShortcuts workspace={workspace} />
+              <Suspense>
+                <RememberAppPage workspace={workspace} />
+              </Suspense>
               <KeptDialogs workspace={workspace} />
               <AppShell
                 sidebar={<Sidebar workspace={workspace} />}
-                sidebarCollapsed={parseSidebarCollapsed(jar.get(SIDEBAR_COLLAPSED_COOKIE)?.value)}
+                sidebarMode={parseSidebarMode(jar.get(SIDEBAR_MODE_COOKIE)?.value)}
                 sidebarWidth={parseSidebarWidth(jar.get(SIDEBAR_WIDTH_COOKIE)?.value)}
               >
                 <DeletionNotice />

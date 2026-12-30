@@ -1,8 +1,10 @@
 'use client';
 
+import type { SelectOptions } from '@lurtia/lurt';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
+import { cx } from '../lib/cx';
 import { filterCount, parseFilters } from '../lib/filters/model';
 import { restoreLostFocus } from '../lib/focus';
 import {
@@ -19,18 +21,22 @@ import {
 import { DIMENSION_NAMES, insightTitle, isSliced, parseInsight } from '../lib/insights/model';
 import { useDashboardActions } from '../lib/insights/use-dashboard-actions';
 import { useInsight } from '../lib/insights/use-insight';
+import { useListMotion } from '../lib/list/use-list-motion';
 import { routes } from '../lib/routes';
 import { useOwnDashboards, useRow, useSidebarTeams, useStoreStatus, useTeamDashboards, useUser } from '../lib/store';
 import { useSyncIdentity } from '../lib/sync/provider';
+import { Appear } from './appear';
 import { Button } from './button';
 import { DashboardMenu } from './dashboard-menu';
+import { DropdownSelect } from './dropdown-select';
 import { Field } from './field';
 import { headerLink } from './header-link';
 import { InsightChart } from './insight-chart';
-import { Select } from './select';
+import { InsightTabs } from './insight-tabs';
+import { ChartPlaceholder, InsightTile } from './insight-tile';
+import { stateArrival } from './list-heading';
 import { ShellContent } from './shell-content';
 import { ShellHeader } from './shell-header';
-import { SkeletonList } from './skeleton-list';
 
 /** The headings of the cards. Two charts that differ only in their filters are numbered, so each has its own name. */
 function cardTitles(charts: readonly string[]): string[] {
@@ -55,32 +61,58 @@ function Card({ workspace, chart, title, onRemove }: CardProps) {
   const result = useInsight(config, filters);
 
   return (
-    <section aria-label={title} className="flex min-w-0 flex-col gap-12 rounded-12 border border-border-default p-12">
-      <div className="flex items-center gap-8">
-        <h2 className="m-0 min-w-0 flex-1 text-body-medium text-text-primary">{title}</h2>
-        <Link
-          data-dashboard-open
-          href={`${routes.insights(workspace)}${chart ? `?${chart}` : ''}`}
-          aria-label={`Open ${title}`}
-          className={headerLink}
-        >
-          Open
-        </Link>
-        {onRemove && (
-          <Button variant="text" size="small" aria-label={`Remove ${title} from the dashboard`} onClick={onRemove}>
-            Remove
-          </Button>
-        )}
-      </div>
+    <InsightTile
+      aria-label={title}
+      title={title}
+      data-motion-key={chart}
+      actions={
+        <>
+          <Link
+            data-dashboard-open
+            href={`${routes.insights(workspace)}${chart ? `?${chart}` : ''}`}
+            aria-label={`Open ${title}`}
+            className={headerLink}
+          >
+            Open
+          </Link>
+          <Appear>
+            {onRemove && (
+              <div className="motion-item [--collapse-gap:--spacing(2)]">
+                <div>
+                  <Button
+                    variant="text"
+                    size="small"
+                    className="max-md:min-h-11"
+                    aria-label={`Remove ${title} from the dashboard`}
+                    onClick={onRemove}
+                  >
+                    Remove
+                  </Button>
+                </div>
+              </div>
+            )}
+          </Appear>
+        </>
+      }
+    >
       <InsightChart
         result={result}
         workspace={workspace}
         slice={isSliced(config) ? DIMENSION_NAMES[config.slice] : 'Period'}
         title={title}
       />
-    </section>
+    </InsightTile>
   );
 }
+
+/** The first one before it is a row has no id, and Lurt's options need a value each. */
+const UNSAVED = 'first';
+
+/**
+ * Tiles side by side while each keeps the width a chart is read at; one alone takes the whole row. Those of a row are as
+ * high as its highest.
+ */
+const tiles = 'relative grid grid-cols-[repeat(auto-fit,minmax(min(26rem,100%),1fr))] gap-2';
 
 /** Keys of the browser's old lists being turned into rows, so one is never made twice. */
 const importing = new Set<string>();
@@ -199,97 +231,105 @@ export function DashboardView({ workspace }: { workspace: string }) {
     : sharedWith
       ? `Shared with ${sharedWith.name}. Each person sees it counted from the issues they can see.`
       : 'Only you can see this dashboard.';
+  const loaded = ready && Boolean(identity);
+
+  const grid = useRef<HTMLDivElement>(null);
+  useListMotion(grid, loaded ? charts : null);
+
+  const options: SelectOptions = [
+    own.length === 0
+      ? { value: UNSAVED, label: FIRST_DASHBOARD_NAME }
+      : { label: 'Yours', options: own.map((row) => ({ value: row.id, label: row.name })) },
+    ...(shared.length > 0
+      ? [
+          {
+            label: 'Shared with you',
+            options: shared.map(({ dashboard: row, team }) => ({ value: row.id, label: `${row.name} (${team.name})` })),
+          },
+        ]
+      : []),
+  ];
 
   return (
     <>
       <ShellHeader
-        title="Dashboard"
+        title="Insights"
+        pages={<InsightTabs workspace={workspace} current="dashboard" />}
         actions={
-          <>
-            <Link href={routes.insights(workspace)} className={headerLink}>
-              Insights
-            </Link>
-            {ready && identity && (
-              <DashboardMenu
-                key={dashboard?.id ?? ''}
-                name={name}
-                sharedWith={sharedWith}
-                mine={mine}
-                saved={dashboard !== null}
-                teams={teams}
-                disabled={!actions.canEdit}
-                onCreate={async (title) => {
-                  const made = await create(title, []);
-                  if (made) focusMenu();
-                  return made;
-                }}
-                onRename={(title) => withRow((id) => actions.rename(id, title))}
-                onSetSharing={(teamId) => withRow((id) => actions.setSharing(id, teamId))}
-                onDelete={async () => {
-                  if (dashboard && (await actions.remove(dashboard.id))) {
-                    select(null);
-                    focusMenu();
-                  }
-                }}
-              />
-            )}
-          </>
+          loaded && (
+            <DashboardMenu
+              key={identity?.userId}
+              name={name}
+              sharedWith={sharedWith}
+              mine={mine}
+              saved={dashboard !== null}
+              teams={teams}
+              disabled={!actions.canEdit}
+              onCreate={async (title) => {
+                const made = await create(title, []);
+                if (made) focusMenu();
+                return made;
+              }}
+              onRename={(title) => withRow((id) => actions.rename(id, title))}
+              onSetSharing={(teamId) => withRow((id) => actions.setSharing(id, teamId))}
+              onDelete={async () => {
+                if (dashboard && (await actions.remove(dashboard.id))) {
+                  select(null);
+                  focusMenu();
+                }
+              }}
+            />
+          )
         }
       />
       <ShellContent>
-        {!ready || !identity ? (
-          <SkeletonList />
+        {!loaded ? (
+          <div aria-busy="true" className={tiles}>
+            <ChartPlaceholder />
+            <ChartPlaceholder />
+          </div>
         ) : (
-          <>
-            {several && (
-              <div className="flex px-12 pt-12">
-                <Field label="Dashboard">
-                  <Select value={dashboard?.id ?? ''} onChange={(event) => select(event.target.value || null)}>
-                    {own.length === 0 && <option value="">{FIRST_DASHBOARD_NAME}</option>}
-                    {own.length > 0 && (
-                      <optgroup label="Yours">
-                        {own.map((row) => (
-                          <option key={row.id} value={row.id}>
-                            {row.name}
-                          </option>
-                        ))}
-                      </optgroup>
-                    )}
-                    {shared.length > 0 && (
-                      <optgroup label="Shared with you">
-                        {shared.map(({ dashboard: row, team }) => (
-                          <option key={row.id} value={row.id}>
-                            {row.name} ({team.name})
-                          </option>
-                        ))}
-                      </optgroup>
-                    )}
-                  </Select>
-                </Field>
-              </div>
-            )}
-            {charts.length === 0 ? (
-              <div className="flex flex-col items-center gap-12 p-32 text-center">
-                <p className="m-0 text-body text-text-secondary">
+          <div className={cx('flex flex-col', stateArrival)}>
+            <Appear>
+              {several && (
+                <div className="motion-fold">
+                  <div>
+                    <div className="mb-2 flex rounded-lg bg-surface-group-header px-4 py-3 forced-colors:border [&_[data-field-control]]:bg-surface-panel">
+                      <Field label="Dashboard" className="w-78 max-md:w-full">
+                        <DropdownSelect
+                          value={dashboard?.id ?? UNSAVED}
+                          options={options}
+                          onValueChange={(id) => select(id === UNSAVED ? null : id)}
+                        />
+                      </Field>
+                    </div>
+                  </div>
+                </div>
+              )}
+            </Appear>
+            <div ref={grid} className={tiles}>
+              {charts.map((chart, at) => (
+                <Card
+                  key={chart}
+                  workspace={workspace}
+                  chart={chart}
+                  title={titles[at] as string}
+                  onRemove={canChange ? () => void remove(chart) : undefined}
+                />
+              ))}
+            </div>
+            {charts.length === 0 && (
+              <div className={cx('flex flex-col items-center gap-4 px-6 py-12 text-center', stateArrival)}>
+                <p className="m-0 text-reading text-text-secondary">
                   {mine ? 'No charts here. Add one from Insights.' : 'No charts here.'}
                 </p>
                 {canChange && dashboard && <Button onClick={() => void restore()}>Add the usual charts</Button>}
               </div>
-            ) : (
-              <div className="grid gap-12 p-12 lg:grid-cols-2">
-                {charts.map((chart, at) => (
-                  <Card
-                    key={chart}
-                    workspace={workspace}
-                    chart={chart}
-                    title={titles[at] as string}
-                    onRemove={canChange ? () => void remove(chart) : undefined}
-                  />
-                ))}
-              </div>
             )}
-            <p className="m-0 px-12 pb-12 text-small text-text-tertiary">{note}</p>
-          </>
+            <p key={note} className={cx('m-0 px-2 pt-2 text-small text-text-tertiary', stateArrival)}>
+              {note}
+            </p>
+          </div>
         )}
       </ShellContent>
     </>

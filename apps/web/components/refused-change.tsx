@@ -17,7 +17,7 @@ import { contentId } from './app-shell';
 import { Button } from './button';
 import { ConfirmDialog } from './confirm-dialog';
 import { Icon } from './icon';
-import { levelThree, modalMotion, scrimClass } from './overlay';
+import { modalSurface, scrimClass } from './overlay';
 import { Textarea } from './textarea';
 
 const changes = (count: number) => (count === 1 ? '1 change' : `${count} changes`);
@@ -46,16 +46,16 @@ export function RefusedChangeLine({
   change,
   text = REFUSED_TEXT,
   textId,
-  className = 'px-8',
+  className = 'px-2',
   focusAfter = focusContent,
 }: LineProps) {
   const [open, setOpen] = useState(false);
   return (
     <div
-      className={`flex min-h-sidebar-item min-w-0 flex-wrap items-center gap-x-8 gap-y-4 py-4 text-small text-text-secondary ${className}`}
+      className={`flex min-h-sidebar-item min-w-0 flex-wrap items-center gap-x-2 gap-y-1 py-1 text-small text-text-secondary ${className}`}
     >
       <Icon as={IconCloudOff} className="shrink-0" />
-      <p id={textId} className="min-w-0 flex-1 basis-160">
+      <p id={textId} className="min-w-0 flex-1 basis-40">
         {text}
       </p>
       <Button size="small" aria-haspopup="dialog" onClick={() => setOpen(true)}>
@@ -153,15 +153,15 @@ function RefusedChangeDialog({ change, focusAfter, onClose }: DialogProps) {
         <Dialog.Popup
           aria-modal="true"
           initialFocus={closeRef}
-          className={`${levelThree} ${modalMotion} fixed top-1/2 left-1/2 z-50 flex max-h-[calc(100dvh-var(--space-16))] w-480 max-w-[calc(100vw-var(--space-16))] -translate-1/2 flex-col rounded-12 wrap-anywhere`}
+          className={`${modalSurface} fixed top-1/2 left-1/2 z-modal flex max-h-[calc(100dvh-var(--space-16))] w-120 max-w-[calc(100vw-var(--space-16))] -translate-1/2 flex-col rounded-xl wrap-anywhere`}
         >
-          <Dialog.Title className="px-24 pt-24 text-section text-text-primary">A change couldn’t be sent</Dialog.Title>
+          <Dialog.Title className="px-6 pt-6 text-section text-text-primary">A change couldn’t be sent</Dialog.Title>
           {/* Scrolls when the text is long, so Close and Discard stay in reach; focusable to scroll by keyboard. */}
           <section
             aria-label="Changes"
             // biome-ignore lint/a11y/noNoninteractiveTabindex: a scrolling region needs the keyboard
             tabIndex={0}
-            className="flex min-h-0 flex-col gap-16 overflow-y-auto px-24 py-8"
+            className="flex min-h-0 flex-col gap-4 overflow-y-auto px-6 py-2"
           >
             <Dialog.Description className="text-reading text-text-secondary">
               The server won’t accept this change, so nothing after it has been sent. Copy any text you want to keep,
@@ -173,7 +173,7 @@ function RefusedChangeDialog({ change, focusAfter, onClose }: DialogProps) {
                 <p className="text-reading text-text-primary">
                   Discarding it also discards {changes(rest.length)} that {rest.length === 1 ? 'needs' : 'need'} it:
                 </p>
-                <ul className="flex flex-col gap-16">
+                <ul className="flex flex-col gap-4">
                   {rest.map((each, index) => (
                     <li key={dependents[index]?.mutation_id}>
                       <Change change={each} />
@@ -190,7 +190,7 @@ function RefusedChangeDialog({ change, focusAfter, onClose }: DialogProps) {
                   : `${waiting} other changes are waiting. They are sent after that.`}
             </p>
           </section>
-          <div className="flex flex-wrap items-center justify-end gap-8 px-24 pt-16 pb-24">
+          <div className="flex flex-wrap items-center justify-end gap-2 px-6 pt-4 pb-6">
             <Button ref={closeRef} variant="secondary" onClick={onClose}>
               Close
             </Button>
@@ -223,7 +223,7 @@ function RefusedChangeDialog({ change, focusAfter, onClose }: DialogProps) {
 /** One change: what and on which issue, then each text the person typed, to read and to copy. */
 function Change({ change }: { change: ChangeText }) {
   return (
-    <div className="flex flex-col gap-8">
+    <div className="flex flex-col gap-2">
       <h3 className="text-body-medium text-text-primary">{change.summary}</h3>
       {change.fields.map((field) => (
         <TypedText key={field.label} label={field.label} text={field.text} of={change.summary} />
@@ -235,8 +235,8 @@ function Change({ change }: { change: ChangeText }) {
 function TypedText({ label, text, of }: { label: string; text: string; of: string }) {
   const id = useId();
   return (
-    <div className="flex flex-col gap-4">
-      <div className="flex items-center justify-between gap-8">
+    <div className="flex flex-col gap-1">
+      <div className="flex items-center justify-between gap-2">
         <label htmlFor={id} className="text-small-medium text-text-secondary">
           {label}
         </label>
@@ -249,7 +249,7 @@ function TypedText({ label, text, of }: { label: string; text: string; of: strin
           Copy
         </Button>
       </div>
-      <Textarea id={id} readOnly value={text} rows={2} className="max-h-160 text-reading text-text-primary" />
+      <Textarea id={id} readOnly value={text} rows={2} className="[&_textarea]:max-h-40 [&_textarea]:text-reading" />
     </div>
   );
 }

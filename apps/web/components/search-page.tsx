@@ -5,6 +5,7 @@ import { hasIssueNumber } from '@thrustq/shared';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { type KeyboardEvent, type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
+import { cx } from '../lib/cx';
 import { type DocumentHit, searchDocuments } from '../lib/document/documents';
 import { filtersKey } from '../lib/filters/model';
 import { useFiltersPanel } from '../lib/filters/use-filters-panel';
@@ -25,6 +26,7 @@ import { useQuery, useStoreStatus } from '../lib/store';
 import { useSyncIdentity, useSyncStatus } from '../lib/sync/provider';
 import { Button } from './button';
 import { DocumentGlyph } from './document-glyph';
+import { EmptyState } from './empty-state';
 import { FilterBar } from './filter-bar';
 import { FilterToggle } from './filter-toggle';
 import { FiltersLayout, FiltersPanel } from './filters-panel';
@@ -32,6 +34,7 @@ import { HighlightedText } from './highlighted-text';
 import { Icon } from './icon';
 import { IconButton } from './icon-button';
 import { IssueStatusIcon } from './issue-status-icon';
+import { ListHeading, listRow, stateArrival } from './list-heading';
 import { ListStateBody } from './list-state-body';
 import { ProjectGlyph } from './project-icon';
 import { ShellContent } from './shell-content';
@@ -84,8 +87,7 @@ function useSearchText(): [string, (text: string) => void, () => void] {
 /** How many documents the page lists: more, and the person types on. */
 const DOCUMENT_LIMIT = 10;
 
-const resultLink =
-  'flex min-h-row w-full items-center gap-8 rounded-6 px-12 py-6 text-body text-text-primary -outline-offset-2 hover:bg-surface-hover max-md:min-h-44';
+const resultLink = cx(listRow, 'min-h-row w-full py-1.5 text-body text-text-primary -outline-offset-2 max-md:min-h-11');
 
 function IssueResult({ hit, workspace, onOpen }: { hit: IssueHit; workspace: string; onOpen: () => void }) {
   const { issue, project, key, movedFrom, match, titleRanges } = hit;
@@ -116,7 +118,7 @@ function IssueResult({ hit, workspace, onOpen }: { hit: IssueHit; workspace: str
             </span>
           )}
         </span>
-        <span className="max-w-160 shrink-0 truncate text-small text-text-tertiary max-md:hidden">{project.name}</span>
+        <span className="max-w-40 shrink-0 truncate text-small text-text-tertiary max-md:hidden">{project.name}</span>
       </Link>
     </li>
   );
@@ -155,19 +157,28 @@ function DocumentResult({ hit, workspace, onOpen }: { hit: DocumentHit; workspac
             </span>
           )}
         </span>
-        <span className="max-w-160 shrink-0 truncate text-small text-text-tertiary max-md:hidden">{place}</span>
+        <span className="max-w-40 shrink-0 truncate text-small text-text-tertiary max-md:hidden">{place}</span>
       </Link>
     </li>
   );
 }
 
-function Section({ title, action, children }: { title: string; action?: ReactNode; children: ReactNode }) {
+function Section({
+  title,
+  count,
+  action,
+  children,
+}: {
+  title: string;
+  count?: number;
+  action?: ReactNode;
+  children: ReactNode;
+}) {
   return (
-    <section aria-label={title} className="flex flex-col pt-8">
-      <div className="flex min-h-32 items-center justify-between gap-8 px-12">
-        <h2 className="m-0 text-small text-text-tertiary">{title}</h2>
+    <section aria-label={title} className={cx('flex flex-col', stateArrival)}>
+      <ListHeading heading title={title} count={count} className={action ? 'justify-between' : undefined}>
         {action}
-      </div>
+      </ListHeading>
       <ul className="m-0 flex list-none flex-col p-0">{children}</ul>
     </section>
   );
@@ -178,16 +189,14 @@ type RecentProps = {
   onChoose: (text: string) => void;
   /** A search was taken off the list, with its place in it, or all of them (`0`): its button is gone. */
   onRemoved: (at: number) => void;
+  /** Opens the filters, the other way to find an issue. */
+  onFilter: () => void;
 };
 
-function RecentSearches({ owner, onChoose, onRemoved }: RecentProps) {
+function RecentSearches({ owner, onChoose, onRemoved, onFilter }: RecentProps) {
   const recent = useRecentSearches(owner);
   if (recent.length === 0) {
-    return (
-      <p className="m-0 px-12 py-12 text-body text-text-tertiary">
-        Search issues and projects by title, ID, description or comment, or filter the issues.
-      </p>
-    );
+    return <EmptyState kind="search" onFilter={onFilter} />;
   }
   return (
     <Section
@@ -206,7 +215,7 @@ function RecentSearches({ owner, onChoose, onRemoved }: RecentProps) {
       }
     >
       {recent.map((search, at) => (
-        <li key={search} className="flex items-center gap-4">
+        <li key={search} className="flex items-center gap-1">
           <button type="button" data-result className={`${resultLink} text-left`} onClick={() => onChoose(search)}>
             <Icon as={IconClockHour4} className="shrink-0 text-text-tertiary" />
             <span className="min-w-0 flex-1 truncate">{search}</span>
@@ -214,7 +223,7 @@ function RecentSearches({ owner, onChoose, onRemoved }: RecentProps) {
           <IconButton
             icon={IconX}
             label={`Remove “${search}” from recent searches`}
-            className="max-md:size-44"
+            className="max-md:size-11"
             onClick={() => {
               removeRecentSearch(owner, search);
               onRemoved(at);
@@ -324,10 +333,10 @@ export function SearchPage({ workspace }: { workspace: string }) {
           />
         }
       />
-      <ShellContent>
+      <ShellContent width="page">
         {/* biome-ignore lint/a11y/noStaticElementInteractions: the arrows move focus between the controls inside. */}
         <div onKeyDown={onKeyDown}>
-          <div className="p-8">
+          <div className="pb-2">
             <TextInput
               ref={input}
               type="search"
@@ -363,42 +372,45 @@ export function SearchPage({ workspace }: { workspace: string }) {
                         input.current?.focus();
                       }}
                       onRemoved={focusRow}
+                      onFilter={panel.show}
                     />
                   )
                 ) : nothing ? (
-                  <p className="m-0 px-12 py-12 text-body text-text-secondary">
-                    {text.trim() ? `Nothing found for “${text.trim()}”.` : 'No issues match these filters.'}
-                  </p>
+                  text.trim() ? (
+                    <EmptyState kind="not-found" words={text.trim()} />
+                  ) : (
+                    <EmptyState kind="no-results" onClearFilters={filterState.clear} />
+                  )
                 ) : (
-                  <>
+                  <div className="flex flex-col gap-1">
                     {projects.length > 0 && (
-                      <Section title="Projects">
+                      <Section title="Projects" count={projectTotal}>
                         {projects.map((hit) => (
                           <ProjectResult key={hit.project.id} hit={hit} workspace={workspace} onOpen={remember} />
                         ))}
                         {projectTotal > projects.length && (
-                          <li className="px-12 py-6 text-small text-text-tertiary">
+                          <li className="px-4 py-1.5 text-small text-text-tertiary">
                             {projectTotal - projects.length} more. Type more to narrow the projects.
                           </li>
                         )}
                       </Section>
                     )}
                     {documents.length > 0 && (
-                      <Section title="Documents">
+                      <Section title="Documents" count={documents.length}>
                         {documents.map((hit) => (
                           <DocumentResult key={hit.document.id} hit={hit} workspace={workspace} onOpen={remember} />
                         ))}
                       </Section>
                     )}
                     {issues.length > 0 && (
-                      <Section title="Issues" action={<span className="text-small text-text-tertiary">{count}</span>}>
+                      <Section title="Issues" count={total}>
                         {issues.map((hit) => (
                           <IssueResult key={hit.issue.id} hit={hit} workspace={workspace} onOpen={remember} />
                         ))}
                       </Section>
                     )}
                     {total > issues.length && (
-                      <div className="px-12 py-8">
+                      <div className="px-4 py-2">
                         <Button
                           variant="secondary"
                           onClick={() => {
@@ -411,7 +423,7 @@ export function SearchPage({ workspace }: { workspace: string }) {
                         </Button>
                       </div>
                     )}
-                  </>
+                  </div>
                 )
               }
             />

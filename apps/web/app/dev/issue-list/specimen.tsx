@@ -143,11 +143,11 @@ export function reorderIssues(store: Store) {
 export function IssueListSpecimen({ count }: { count: number }) {
   const store = useMemo(() => demoStore(count), [count]);
   return (
-    <div className="flex h-screen flex-col bg-surface-bg p-8">
+    <div className="flex h-screen flex-col bg-surface-bg p-2">
       <button
         type="button"
         onClick={() => reorderIssues(store)}
-        className="mb-8 self-start rounded-6 border border-border-strong px-8 py-4 text-small text-text-secondary"
+        className="mb-2 self-start rounded-md border border-border-strong px-2 py-1 text-small text-text-secondary"
       >
         Simulate a pull that reorders rows
       </button>

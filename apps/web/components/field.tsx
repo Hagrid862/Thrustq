@@ -2,6 +2,7 @@
 
 import { type AriaAttributes, createContext, type ReactNode, useContext, useId } from 'react';
 import { cx } from '../lib/cx';
+import { Fold } from './appear';
 
 type FieldContextValue = {
   /** The control's id, which the label points at. */
@@ -69,25 +70,28 @@ export function Field({ label, hint, error, disabled = false, id, children, clas
   const messageId = message != null && message !== false && message !== '' ? `${controlId}-message` : undefined;
 
   return (
-    <div className={cx('flex flex-col gap-6', className)}>
+    <div className={cx('flex flex-col', className)}>
       <label
         htmlFor={controlId}
-        className={cx('self-start text-small-medium', disabled ? 'text-text-disabled' : 'text-text-secondary')}
+        className={cx('mb-1.5 self-start text-small-medium', disabled ? 'text-text-disabled' : 'text-text-secondary')}
       >
         {label}
       </label>
       <FieldContext value={{ id: controlId, messageId, invalid, disabled }}>{children}</FieldContext>
-      {messageId && (
-        <p
-          id={messageId}
-          className={cx(
-            'text-small',
-            invalid ? 'text-danger-text' : disabled ? 'text-text-disabled' : 'text-text-tertiary',
-          )}
-        >
-          {message}
-        </p>
-      )}
+      {/* A hint or an error that comes while the form is open folds in under the control. */}
+      <Fold className="pt-1.5">
+        {messageId && (
+          <p
+            id={messageId}
+            className={cx(
+              'text-small',
+              invalid ? 'text-danger-text' : disabled ? 'text-text-disabled' : 'text-text-tertiary',
+            )}
+          >
+            {message}
+          </p>
+        )}
+      </Fold>
     </div>
   );
 }

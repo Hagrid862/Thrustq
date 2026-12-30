@@ -29,19 +29,23 @@ const PICTURE = '0193f500-0000-7000-8000-000000000002';
 function setup(pictureId: string | null = null) {
   const upload = vi.fn().mockResolvedValue({ kind: 'done' });
   const remove = vi.fn().mockResolvedValue({ kind: 'done' });
-  render(
+  const { container } = render(
     <PictureField
       label="Picture"
       hint="Shown beside your name."
       name="Ana"
-      colorKey="ana"
       target={{ kind: 'avatar' }}
       pictureId={pictureId}
       upload={upload}
       remove={remove}
     />,
   );
-  return { upload, remove, user: userEvent.setup(), input: screen.getByLabelText('Picture file') as HTMLInputElement };
+  return {
+    upload,
+    remove,
+    user: userEvent.setup(),
+    input: container.querySelector('input[type="file"]') as HTMLInputElement,
+  };
 }
 
 describe('PictureField (#700)', () => {
@@ -52,6 +56,28 @@ describe('PictureField (#700)', () => {
     expect(upload).toHaveBeenCalledWith({ kind: 'avatar' }, file);
     await waitFor(() => expect(toast).toHaveBeenCalledWith('Picture saved'));
     expect(pull).toHaveBeenCalled();
+  });
+
+  it('does not bring back a sent file once its picture is gone', async () => {
+    const field = (pictureId: string | null) => (
+      <PictureField
+        label="Picture"
+        hint=""
+        name="Ana"
+        target={{ kind: 'avatar' }}
+        pictureId={pictureId}
+        upload={upload}
+      />
+    );
+    const upload = vi.fn().mockResolvedValue({ kind: 'done' });
+    const { container, rerender } = render(field(null));
+    await userEvent.upload(container.querySelector('input[type="file"]') as HTMLInputElement, file);
+    await waitFor(() => expect(toast).toHaveBeenCalled());
+    expect(screen.getByRole('button', { name: 'Change picture' })).toBeTruthy();
+    rerender(field(PICTURE));
+    // Taken away on another device.
+    rerender(field(null));
+    expect(screen.getByRole('button', { name: 'Upload picture' })).toBeTruthy();
   });
 
   it('removes the picture there is', async () => {
@@ -74,7 +100,7 @@ describe('PictureField (#700)', () => {
   it('is off offline and says a connection is needed', async () => {
     connection.online = false;
     const { remove, user } = setup(PICTURE);
-    expect(screen.getByText('Needs a connection')).toBeTruthy();
+    expect(screen.getAllByText('Needs a connection').length).toBeGreaterThan(0);
     await user.click(screen.getByRole('button', { name: 'Remove' }));
     expect(remove).not.toHaveBeenCalled();
   });

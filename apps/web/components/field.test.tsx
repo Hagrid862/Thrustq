@@ -37,7 +37,8 @@ describe('Field', () => {
     expect(input.getAttribute('aria-describedby')).toBe(message.id);
     expect(message.classList.contains('text-danger-text')).toBe(true);
     expect(screen.queryByText('Shown before issue numbers')).toBeNull();
-    expect(input.closest('span')?.classList.contains('has-aria-invalid:border-danger-text')).toBe(true);
+    // What Lurt's edge turns red for.
+    expect(input.hasAttribute('data-invalid')).toBe(true);
   });
 
   it('keeps the control’s own description after the field message', () => {

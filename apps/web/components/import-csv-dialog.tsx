@@ -1,8 +1,9 @@
 'use client';
 
 import { Dialog } from '@base-ui/react/dialog';
+import { FileUpload } from '@lurtia/lurt';
 import { type IssueStatus, issueStatusSchema, type SyncRow } from '@thrustq/shared';
-import { type ChangeEvent, type RefObject, useEffect, useMemo, useRef, useState } from 'react';
+import { type RefObject, useEffect, useMemo, useRef, useState } from 'react';
 import {
   type CsvFile,
   guessMapping,
@@ -26,10 +27,12 @@ import { Query, selectLabels, selectProjectViewers, selectWorkspaceRole, useStor
 import { useConnectionGuard, useSyncEngine, useSyncIdentity } from '../lib/sync/provider';
 import { claimRollbackNotices } from '../lib/sync/rollbacks';
 import { toast } from '../lib/toast';
+import { Appear } from './appear';
 import { Button } from './button';
-import { Field, useFieldControl } from './field';
-import { levelThree, modalMotion, scrimClass } from './overlay';
-import { Select } from './select';
+import { Checkbox } from './checkbox';
+import { DropdownSelect, NONE } from './dropdown-select';
+import { Field } from './field';
+import { modalSurface, scrimClass } from './overlay';
 import { statusNames } from './status-icon';
 
 export type ImportCsvDialogProps = {
@@ -87,13 +90,12 @@ export function ImportCsvDialog({ open, onOpenChange, project, returnFocus }: Im
           aria-modal="true"
           finalFocus={returnFocus}
           className={cx(
-            levelThree,
-            modalMotion,
-            'fixed top-1/2 left-1/2 z-50 max-h-[calc(100dvh-var(--space-32))] w-400 max-w-[calc(100vw-var(--space-16))] -translate-1/2 overflow-y-auto rounded-12 p-24',
+            modalSurface,
+            'fixed top-1/2 left-1/2 z-modal max-h-[calc(100dvh-var(--space-32))] w-100 max-w-[calc(100vw-var(--space-16))] -translate-1/2 overflow-y-auto rounded-xl p-6',
           )}
         >
           <Dialog.Title className="text-section text-text-primary">Import CSV</Dialog.Title>
-          <Dialog.Description className="mt-8 mb-16 text-reading text-text-secondary">
+          <Dialog.Description className="mt-2 mb-4 text-reading text-text-secondary">
             Makes issues in {project.name} from a CSV file, such as an export of Thrustq, Asana or Trello, with at most{' '}
             {IMPORT_MAX_ROWS} rows. Assignees and mentioned people are notified. Rows that are issues of the project
             already are skipped.
@@ -145,8 +147,7 @@ function ImportForm({ project, onClose }: { project: ImportCsvDialogProps['proje
   );
   const values = useMemo(() => (file && mapping ? statusValues(file, mapping) : []), [file, mapping]);
 
-  const choose = async (event: ChangeEvent<HTMLInputElement>) => {
-    const chosen = event.target.files?.[0];
+  const choose = async (chosen: File | undefined) => {
     setFile(null);
     setMapping(null);
     setChoices({});
@@ -238,92 +239,121 @@ function ImportForm({ project, onClose }: { project: ImportCsvDialogProps['proje
 
   return (
     <form
-      className="flex flex-col gap-16"
+      className="flex flex-col gap-4"
       onSubmit={(event) => {
         event.preventDefault();
         void run();
       }}
     >
-      <Field label="CSV file" error={problem}>
-        <FileInput onChange={(event) => void choose(event)} />
-      </Field>
-      {file && mapping && (
-        <>
-          <fieldset className="flex flex-col gap-8">
-            <legend className="mb-8 text-small-medium text-text-secondary">Columns</legend>
-            {IMPORT_FIELDS.map(({ field, label }) => (
-              <Field key={field} label={label}>
-                <Select value={mapping[field] ?? ''} onChange={(event) => setColumn(field, event.target.value)}>
-                  <option value="">Not in the file</option>
-                  {file.headers.map((header, index) => (
-                    // Two columns can have one name, and the place is the column.
-                    // biome-ignore lint/suspicious/noArrayIndexKey: the headers never reorder.
-                    <option key={index} value={index}>
-                      {header || `Column ${index + 1}`}
-                    </option>
-                  ))}
-                </Select>
-              </Field>
-            ))}
-          </fieldset>
-          {values.length > 0 && (
-            <fieldset className="flex flex-col gap-8">
-              <legend className="mb-8 text-small-medium text-text-secondary">Statuses</legend>
-              {values.map((value) => (
-                <Field key={value} label={value}>
-                  <Select
-                    value={statusOf(value, choices)}
-                    onChange={(event) => {
-                      const status = issueStatusSchema.parse(event.target.value);
-                      setChoices((now) => ({ ...now, [value]: status }));
-                    }}
-                  >
-                    {issueStatusSchema.options.map((status) => (
-                      <option key={status} value={status}>
-                        {statusNames[status]}
-                      </option>
+      {/* One box: what the file brings folds in under the field, with its space, and nothing jumps first. */}
+      <div>
+        <FileUpload
+          role="group"
+          aria-label="CSV file"
+          accept=".csv,text/csv"
+          title="Drop a CSV file here"
+          browseLabel="Choose file"
+          error={problem ?? undefined}
+          onValueChange={(files) => void choose(files[0])}
+        />
+        <Appear>
+          {file && mapping && (
+            <div className="motion-fold motion-fold-bleed">
+              <div>
+                <div className="flex flex-col pt-4">
+                  <fieldset className="flex flex-col gap-2">
+                    <legend className="mb-2 text-small-medium text-text-secondary">Columns</legend>
+                    {IMPORT_FIELDS.map(({ field, label }) => (
+                      <Field key={field} label={label}>
+                        <DropdownSelect
+                          value={
+                            mapping[field] === null || mapping[field] === undefined ? NONE : String(mapping[field])
+                          }
+                          onValueChange={(value) => setColumn(field, value === NONE ? '' : value)}
+                          searchable={file.headers.length > 10}
+                          options={[
+                            { value: NONE, label: 'Not in the file' },
+                            // Two columns can have one name, and the place is the column.
+                            ...file.headers.map((header, index) => ({
+                              value: String(index),
+                              label: header || `Column ${index + 1}`,
+                            })),
+                          ]}
+                        />
+                      </Field>
                     ))}
-                  </Select>
-                </Field>
-              ))}
-            </fieldset>
+                  </fieldset>
+                  <Appear>
+                    {values.length > 0 && (
+                      <div className="motion-fold motion-fold-bleed">
+                        <div>
+                          <div className="pt-4">
+                            <fieldset className="flex flex-col gap-2">
+                              <legend className="mb-2 text-small-medium text-text-secondary">Statuses</legend>
+                              {values.map((value) => (
+                                <Field key={value} label={value}>
+                                  <DropdownSelect
+                                    value={statusOf(value, choices)}
+                                    onValueChange={(next) => {
+                                      const status = issueStatusSchema.parse(next);
+                                      setChoices((now) => ({ ...now, [value]: status }));
+                                    }}
+                                    options={issueStatusSchema.options.map((status) => ({
+                                      value: status,
+                                      label: statusNames[status],
+                                    }))}
+                                  />
+                                </Field>
+                              ))}
+                            </fieldset>
+                          </div>
+                        </div>
+                      </div>
+                    )}
+                  </Appear>
+                  {plan && (
+                    <div className="pt-4">
+                      <div role="status" className="flex flex-col gap-1 text-small text-text-secondary">
+                        <p>
+                          {count(plan.issues.length, 'issue')}
+                          {plan.newLabels.length > 0 && ` and ${count(plan.newLabels.length, 'new label')}`} will be
+                          made.
+                        </p>
+                        {(commentTotal(plan) > 0 || plan.relations.length > 0) && (
+                          <p>
+                            With {count(commentTotal(plan), 'comment')} and {count(plan.relations.length, 'relation')}.
+                          </p>
+                        )}
+                        {plan.duplicates > 0 && (
+                          <>
+                            <p>
+                              {plan.duplicates === 1 ? '1 row is' : `${plan.duplicates} rows are`} in this project
+                              already
+                              {includeDuplicates ? '.' : ' and skipped.'}
+                            </p>
+                            <Checkbox
+                              label="Import them again"
+                              checked={includeDuplicates}
+                              onCheckedChange={setIncludeDuplicates}
+                            />
+                          </>
+                        )}
+                        {needsConnection && (
+                          <p>New labels need a connection. Go online, or leave the Labels column out.</p>
+                        )}
+                        {leftLines(plan).map((line) => (
+                          <p key={line}>{line}</p>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
           )}
-        </>
-      )}
-      {plan && (
-        <div role="status" className="flex flex-col gap-4 text-small text-text-secondary">
-          <p>
-            {count(plan.issues.length, 'issue')}
-            {plan.newLabels.length > 0 && ` and ${count(plan.newLabels.length, 'new label')}`} will be made.
-          </p>
-          {(commentTotal(plan) > 0 || plan.relations.length > 0) && (
-            <p>
-              With {count(commentTotal(plan), 'comment')} and {count(plan.relations.length, 'relation')}.
-            </p>
-          )}
-          {plan.duplicates > 0 && (
-            <>
-              <p>
-                {plan.duplicates === 1 ? '1 row is' : `${plan.duplicates} rows are`} in this project already
-                {includeDuplicates ? '.' : ' and skipped.'}
-              </p>
-              <label className="flex items-center gap-8">
-                <input
-                  type="checkbox"
-                  checked={includeDuplicates}
-                  onChange={(event) => setIncludeDuplicates(event.target.checked)}
-                />
-                Import them again
-              </label>
-            </>
-          )}
-          {needsConnection && <p>New labels need a connection. Go online, or leave the Labels column out.</p>}
-          {leftLines(plan).map((line) => (
-            <p key={line}>{line}</p>
-          ))}
-        </div>
-      )}
-      <div className="flex justify-end gap-8">
+        </Appear>
+      </div>
+      <div className="flex justify-end gap-2">
         <Button variant="secondary" onClick={onClose}>
           Cancel
         </Button>
@@ -337,10 +367,4 @@ function ImportForm({ project, onClose }: { project: ImportCsvDialogProps['proje
       </div>
     </form>
   );
-}
-
-/** A file input inside a `Field`, so its label names it and an error is tied to it. */
-function FileInput({ onChange }: { onChange: (event: ChangeEvent<HTMLInputElement>) => void }) {
-  const control = useFieldControl({});
-  return <input {...control} type="file" accept=".csv,text/csv" className="text-small" onChange={onChange} />;
 }

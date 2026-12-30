@@ -9,6 +9,7 @@ import { id, rows, WEB } from '../lib/local-db/testing';
 import { StoreProvider } from '../lib/store/hooks';
 import { BUG, DOCS, FEATURE, ISSUE, issueRows, issueStore } from '../lib/store/issue-fixture';
 import { SyncEngineProvider, SyncIdentityProvider } from '../lib/sync/provider';
+import { chooseOption } from '../lib/testing/fields';
 import { setViewportWidth } from '../lib/testing/viewport';
 import { clearSelectionMemory } from '../lib/use-selection';
 import { DisplayButton } from './display-menu';
@@ -101,7 +102,7 @@ describe('display options of a list (#694)', () => {
     show();
     await user.click(screen.getByRole('button', { name: 'Display' }));
     const panel = await screen.findByRole('dialog', { name: 'Display options' });
-    await user.selectOptions(within(panel).getByRole('combobox', { name: 'Grouping' }), 'priority');
+    await chooseOption(user, within(panel).getByRole('combobox', { name: 'Grouping' }), 'Priority');
     // The panel traps focus: the page behind it is read again once it is closed.
     await user.keyboard('{Escape}');
     expect(screen.getByRole('button', { name: 'Medium 1 issue' })).toBeTruthy();

@@ -1,7 +1,7 @@
 'use client';
 
 import { IconDots, IconUserMinus } from '@tabler/icons-react';
-import { canManageRole } from '@thrustq/shared';
+import { canManageRole, isWorkspaceAdmin } from '@thrustq/shared';
 import { type RefObject, useRef } from 'react';
 import { cx } from '../lib/cx';
 import { LAST_OWNER_TEXT, roleLabel, type WorkspaceRole } from '../lib/members';
@@ -9,6 +9,7 @@ import { type Person, personLabel } from '../lib/store';
 import { Avatar } from './avatar';
 import { Button } from './button';
 import { IconButton } from './icon-button';
+import { listRow } from './list-heading';
 import { DropdownMenu, type MenuItem, type MenuItems, type MenuSection } from './menu';
 
 type Props = {
@@ -62,7 +63,7 @@ function roleItems({ person, role, viewerRole, soleOwner, unavailable, onSetRole
 }
 
 /**
- * `member/row` (components.md): 44 px, the avatar, the name (`type/body`) over nothing else but the email
+ * `member/row` (components.md): 40 px (44 on phones, taller with two lines), the avatar, the name (`type/body`) over nothing else but the email
  * (`type/small`, `text/tertiary`) beside it, a small secondary button for the role and "⋯". The button opens the
  * roles the viewer may give; the "⋯" menu has Change role (a submenu) and, behind a divider, Remove in the danger tone (`menu` `member`).
  * Without the right to manage the person, the role is plain text with no menu. Both menus are `DropdownMenu`s: `Enter` or `Space` opens, the
@@ -71,6 +72,7 @@ function roleItems({ person, role, viewerRole, soleOwner, unavailable, onSetRole
 export function MemberRow(props: Props) {
   const { person, role, isYou, viewerRole, soleOwner, busy, onRemove } = props;
   const canManage = canManageRole(viewerRole, role);
+  const manages = isWorkspaceAdmin(viewerRole);
   const moreRef = useRef<HTMLButtonElement>(null);
   const name = personLabel(person.user);
   const named = Boolean(person.user.name?.trim());
@@ -101,41 +103,59 @@ export function MemberRow(props: Props) {
   ];
 
   return (
-    <li data-row={person.user.id} className="flex h-44 items-center gap-12 rounded-6 pr-8 pl-12 hover:bg-surface-hover">
+    <li
+      data-row={person.user.id}
+      data-motion-key={person.user.id}
+      className={cx(listRow, 'h-row pr-2 max-md:h-auto max-md:min-h-11 max-md:py-1')}
+    >
       <Avatar name={name} userId={person.user.id} size={18} />
       {/* A phone has no room for both on one line: the address goes under the name. */}
-      <div className="flex min-w-0 flex-1 items-baseline gap-8 max-md:flex-wrap max-md:gap-y-0">
-        <span className="min-w-0 truncate text-body text-text-primary">{name}</span>
-        {isYou && <span className="shrink-0 text-small text-text-tertiary">(you)</span>}
+      <div className="flex min-w-0 flex-1 items-baseline gap-2 max-md:flex-wrap max-md:gap-y-0">
+        {/* Where the list is wide the addresses stand in a column of their own. */}
+        <span className="flex min-w-0 items-baseline gap-2 @min-[60rem]:w-2/5 @min-[60rem]:shrink-0">
+          <span className="min-w-0 truncate text-body text-text-primary">{name}</span>
+          {isYou && <span className="shrink-0 text-small text-text-tertiary">(you)</span>}
+        </span>
         {named && (
           <span className="min-w-0 truncate text-small text-text-tertiary max-md:basis-full">{person.user.email}</span>
         )}
       </div>
-      {canManage ? (
+      {manages ? (
+        // A column as wide as the longest role, then one for "⋯", in every row: the addresses are placed by what is left.
         <>
-          <DropdownMenu
-            label={`Role of ${name}`}
-            items={roles}
-            align="end"
-            trigger={
-              <Button
-                size="small"
-                aria-label={`${roleLabel[role]}, change role of ${name}`}
-                aria-busy={busy || undefined}
-              >
-                {roleLabel[role]}
-              </Button>
-            }
-          />
-          <DropdownMenu
-            label={`Actions for ${name}`}
-            items={menu}
-            align="end"
-            trigger={<IconButton ref={moreRef} icon={IconDots} label={`More for ${name}`} size="small" />}
-          />
+          <span className="flex min-w-17 shrink-0 justify-end">
+            {canManage ? (
+              <DropdownMenu
+                label={`Role of ${name}`}
+                items={roles}
+                align="end"
+                trigger={
+                  <Button
+                    size="small"
+                    aria-label={`${roleLabel[role]}, change role of ${name}`}
+                    aria-busy={busy || undefined}
+                  >
+                    {roleLabel[role]}
+                  </Button>
+                }
+              />
+            ) : (
+              <span className="self-center pr-2 text-small text-text-secondary">{roleLabel[role]}</span>
+            )}
+          </span>
+          {canManage ? (
+            <DropdownMenu
+              label={`Actions for ${name}`}
+              items={menu}
+              align="end"
+              trigger={<IconButton ref={moreRef} icon={IconDots} label={`More for ${name}`} size="small" />}
+            />
+          ) : (
+            <span aria-hidden className="size-7 shrink-0" />
+          )}
         </>
       ) : (
-        <span className={cx('shrink-0 text-small text-text-secondary')}>{roleLabel[role]}</span>
+        <span className="min-w-14 shrink-0 pr-2 text-right text-small text-text-secondary">{roleLabel[role]}</span>
       )}
     </li>
   );

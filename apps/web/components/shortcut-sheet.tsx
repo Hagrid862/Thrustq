@@ -9,7 +9,7 @@ import { setSingleKeyShortcuts } from '../lib/shortcuts/preference';
 import { type SheetRow, shortcutSheet } from '../lib/shortcuts/sheet';
 import { Button } from './button';
 import { Kbd } from './kbd';
-import { levelThree, modalMotion, scrimClass } from './overlay';
+import { modalSurface, scrimClass } from './overlay';
 import { TextInput } from './text-input';
 import { Toggle } from './toggle';
 
@@ -21,14 +21,14 @@ type Props = {
 };
 
 /** The keys of one row: each alternative (`J`, `↓`), or the two of a sequence (`G` then `I`). */
-function Keys({ row }: { row: SheetRow }) {
+export function ShortcutKeys({ row }: { row: SheetRow }) {
   const apple = useIsApplePlatform();
   const keys = row.after ? [row.after, row.keys[0]] : row.keys;
   return (
-    <span className="flex shrink-0 items-center gap-4">
+    <span className="flex shrink-0 items-center gap-1">
       {keys.map((chord, index) => (
         // biome-ignore lint/suspicious/noArrayIndexKey: the keys of one shortcut, which never reorder.
-        <span key={index} className="flex items-center gap-4">
+        <span key={index} className="flex items-center gap-1">
           {index > 0 && <span className="text-small text-text-tertiary">{row.after ? 'then' : 'or'}</span>}
           <Kbd>
             <span aria-hidden>{formatChord(chord, apple)}</span>
@@ -40,13 +40,24 @@ function Keys({ row }: { row: SheetRow }) {
   );
 }
 
+/** The switch for the single-key shortcuts (WCAG 2.1.4), on unless turned off. Applied at once, kept in this browser. */
+export function SingleKeyToggle() {
+  return (
+    <Toggle
+      label="Single-key shortcuts"
+      description="Letters and symbols pressed on their own, like C, J or S. Shortcuts with ⌘ or Ctrl, the arrows, Enter and Esc always work. Saved in this browser."
+      checked={useSingleKeyShortcuts()}
+      onCheckedChange={setSingleKeyShortcuts}
+    />
+  );
+}
+
 /**
- * The shortcut sheet (`?`, "Keyboard shortcuts" in the workspace menu and the command menu, #699): every shortcut of
+ * The shortcut sheet (`?`, "Keyboard shortcuts" in the command menu, #699; the settings have the same as a page): every shortcut of
  * the table, narrowed by typing, and the switch for the single-key ones (WCAG 2.1.4), on unless turned off. The switch
  * applies at once and is kept in this browser (`lib/shortcuts/preference.ts`).
  */
 export function ShortcutSheet({ open, onOpenChange, returnFocus }: Props) {
-  const enabled = useSingleKeyShortcuts();
   const [query, setQuery] = useState('');
   const search = useRef<HTMLInputElement>(null);
   const headingId = useId();
@@ -66,12 +77,11 @@ export function ShortcutSheet({ open, onOpenChange, returnFocus }: Props) {
           initialFocus={search}
           finalFocus={returnFocus}
           className={cx(
-            levelThree,
-            modalMotion,
-            'fixed top-1/2 left-1/2 z-50 flex max-h-[min(640px,calc(100dvh-32px))] w-560 max-w-[calc(100vw-var(--space-16))] -translate-1/2 flex-col rounded-12',
+            modalSurface,
+            'fixed top-1/2 left-1/2 z-modal flex max-h-[min(640px,calc(100dvh-32px))] w-140 max-w-[calc(100vw-var(--space-16))] -translate-1/2 flex-col rounded-xl',
           )}
         >
-          <div className="flex shrink-0 flex-col gap-12 px-24 pt-24 pb-12">
+          <div className="flex shrink-0 flex-col gap-3 px-6 pt-6 pb-3">
             <Dialog.Title className="text-section text-text-primary">Keyboard shortcuts</Dialog.Title>
             <TextInput
               ref={search}
@@ -85,31 +95,26 @@ export function ShortcutSheet({ open, onOpenChange, returnFocus }: Props) {
           </div>
           {/* A scrolling box of plain text needs the keyboard too. */}
           {/* biome-ignore lint/a11y/noNoninteractiveTabindex: see above. */}
-          <section aria-label="Shortcuts" tabIndex={0} className="min-h-0 flex-1 overflow-y-auto px-24 pb-8">
+          <section aria-label="Shortcuts" tabIndex={0} className="min-h-0 flex-1 overflow-y-auto px-6 pb-2">
             {sections.map((section, index) => (
-              <div key={section.title} className="pb-12">
-                <h3 id={`${headingId}-${index}`} className="pb-4 text-small-medium text-text-tertiary">
+              <div key={section.title} className="pb-3">
+                <h3 id={`${headingId}-${index}`} className="pb-1 text-small-medium text-text-tertiary">
                   {section.title}
                 </h3>
                 <ul aria-labelledby={`${headingId}-${index}`}>
                   {section.rows.map((row) => (
-                    <li key={row.id} className="flex min-h-28 items-center justify-between gap-16 py-2">
+                    <li key={row.id} className="flex min-h-7 items-center justify-between gap-4 py-0.5">
                       <span className="min-w-0 text-body text-text-primary">{row.label}</span>
-                      <Keys row={row} />
+                      <ShortcutKeys row={row} />
                     </li>
                   ))}
                 </ul>
               </div>
             ))}
-            {sections.length === 0 && <p className="pb-12 text-body text-text-tertiary">No shortcuts found</p>}
+            {sections.length === 0 && <p className="pb-3 text-body text-text-tertiary">No shortcuts found</p>}
           </section>
-          <div className="flex shrink-0 flex-col gap-16 border-border-default border-t px-24 py-16">
-            <Toggle
-              label="Single-key shortcuts"
-              description="Letters and symbols pressed on their own, like C, J or S. Shortcuts with ⌘ or Ctrl, the arrows, Enter and Esc always work. Saved in this browser."
-              checked={enabled}
-              onChange={(event) => setSingleKeyShortcuts(event.currentTarget.checked)}
-            />
+          <div className="flex shrink-0 flex-col gap-4 border-border-default border-t px-6 py-4">
+            <SingleKeyToggle />
             <div className="flex justify-end">
               <Button onClick={() => onOpenChange(false)}>Done</Button>
             </div>

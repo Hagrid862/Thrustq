@@ -106,7 +106,7 @@ describe('the issue menu: relations (P15)', () => {
     const { user } = setup({ engine: null });
     await openMenu(user);
     expect(items().map((item) => item.textContent)).toEqual([
-      'Move to project',
+      'Move to projectSync stopped',
       'Copy issue ID',
       'Copy link',
       'Copy git branch nameCtrl Shift .',

@@ -3,7 +3,7 @@
 import { Dialog } from '@base-ui/react/dialog';
 import { type InitiativeStatus, nameSchema } from '@thrustq/shared';
 import { type FormEvent, type RefObject, useEffect, useRef, useState } from 'react';
-import { cx } from '../lib/cx';
+import { toLocalInput } from '../lib/inbox/times';
 import { initiativeFailureText } from '../lib/initiative/initiative-mutations';
 import { INITIATIVE_STATUSES, initiativeStatusNames } from '../lib/initiative/status';
 import { uuid7 } from '../lib/local-db/uuid7';
@@ -11,11 +11,13 @@ import { mutationOutcome } from '../lib/project/overview';
 import { useConnectionGuard, useSyncEngine, useSyncIdentity } from '../lib/sync/provider';
 import { useNeedsConnectionText } from '../lib/sync/use-needs-connection-text';
 import { toast } from '../lib/toast';
+import { Appear } from './appear';
 import { Button } from './button';
+import { DateInput } from './date-input';
+import { DropdownSelect } from './dropdown-select';
 import { Field } from './field';
-import { levelThree, modalMotion, scrimClass } from './overlay';
+import { formDialog, scrimClass } from './overlay';
 import { OwnerSelect } from './owner-select';
-import { Select } from './select';
 import { TextInput } from './text-input';
 
 export type CreateInitiativeDialogProps = {
@@ -46,14 +48,7 @@ export function CreateInitiativeDialog({ open, onOpenChange, onCreated, parentId
     >
       <Dialog.Portal>
         <Dialog.Backdrop className={scrimClass} />
-        <Dialog.Popup
-          aria-modal="true"
-          className={cx(
-            levelThree,
-            modalMotion,
-            'fixed top-1/2 left-1/2 z-50 max-h-[calc(100dvh-var(--space-32))] w-400 max-w-[calc(100vw-var(--space-16))] -translate-1/2 overflow-y-auto rounded-12 p-24',
-          )}
-        >
+        <Dialog.Popup aria-modal="true" className={formDialog}>
           <Form locked={locked} onClose={() => onOpenChange(false)} onCreated={onCreated} parentId={parentId} />
         </Dialog.Popup>
       </Dialog.Portal>
@@ -80,7 +75,8 @@ function Form({
   const [name, setName] = useState('');
   const [status, setStatus] = useState<InitiativeStatus>('planned');
   const [ownerId, setOwner] = useState(me);
-  const [targetDate, setTargetDate] = useState('');
+  const [targetDate, setTargetDate] = useState<Date | null>(null);
+  const targetInput = useRef<HTMLInputElement>(null);
   const [error, setError] = useState<string>();
   const [pending, setPending] = useState(false);
   // The state updates after the render; the ref stops a second submit in the same tick.
@@ -112,8 +108,13 @@ function Form({
       setError(name.trim() === '' ? 'Enter a name.' : 'Use 80 characters or fewer.');
       return;
     }
+    // Text that is no date stays in its field, which says so.
+    if (targetInput.current?.validity.valid === false) {
+      targetInput.current.focus();
+      return;
+    }
     // A year still being typed reads as `0027`.
-    if (targetDate !== '' && Number(targetDate.slice(0, 4)) < 1000) {
+    if (targetDate && targetDate.getFullYear() < 1000) {
       toast('Enter a full year for the target date.');
       return;
     }
@@ -125,7 +126,7 @@ function Form({
       name: name.trim(),
       status,
       owner_id: ownerId,
-      target_date: targetDate || null,
+      target_date: targetDate && toLocalInput(targetDate).slice(0, 10),
       ...(parentId && { parent_id: parentId }),
     });
     sending.current = false;
@@ -146,10 +147,10 @@ function Form({
       <Dialog.Title className="text-section text-text-primary">
         {parentId ? 'New sub-initiative' : 'New initiative'}
       </Dialog.Title>
-      <Dialog.Description className="mt-8 text-reading text-text-secondary">
+      <Dialog.Description className="mt-2 text-reading text-text-secondary">
         A goal that groups projects. Every member of the workspace sees it.
       </Dialog.Description>
-      <div className="mt-16 flex flex-col gap-16">
+      <div className="mt-4 flex flex-col gap-4">
         <Field label="Name" error={error}>
           <TextInput
             name="name"
@@ -164,27 +165,30 @@ function Form({
           />
         </Field>
         <Field label="Status">
-          <Select value={status} onChange={(event) => setStatus(event.target.value as InitiativeStatus)}>
-            {INITIATIVE_STATUSES.map((value) => (
-              <option key={value} value={value}>
-                {initiativeStatusNames[value]}
-              </option>
-            ))}
-          </Select>
+          <DropdownSelect
+            value={status}
+            onValueChange={(value) => setStatus(value as InitiativeStatus)}
+            options={INITIATIVE_STATUSES.map((value) => ({ value, label: initiativeStatusNames[value] }))}
+          />
         </Field>
         <Field label="Owner">
           <OwnerSelect value={ownerId} onChange={setOwner} />
         </Field>
         <Field label="Target date">
-          <TextInput type="date" value={targetDate} onChange={(event) => setTargetDate(event.target.value)} />
+          <DateInput ref={targetInput} value={targetDate} onValueChange={setTargetDate} />
         </Field>
       </div>
-      <div className="mt-24 flex items-center justify-end gap-8">
-        {note && (
-          <p role={lostConnection ? 'status' : undefined} className="mr-auto text-small text-text-tertiary">
-            {note}
-          </p>
-        )}
+      <div className="mt-6 flex items-center justify-end gap-2">
+        <Appear>
+          {Boolean(note) && (
+            <p
+              role={lostConnection ? 'status' : undefined}
+              className="mr-auto motion-fade text-small text-text-tertiary"
+            >
+              {note}
+            </p>
+          )}
+        </Appear>
         <Button
           aria-disabled={held ? true : undefined}
           onClick={() => {

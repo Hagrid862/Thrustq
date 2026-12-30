@@ -25,6 +25,8 @@ import { useSyncEngine } from '../lib/sync/provider';
 import { HAND_OVER_EVENT } from '../lib/sync/upgrade';
 import type { useNotReady } from '../lib/sync/use-not-ready';
 import { useAfterPress } from '../lib/use-after-press';
+import { useFadeBack } from '../lib/writing-motion';
+import { Appear } from './appear';
 import { IconButton } from './icon-button';
 import { useParseAhead } from './markdown';
 import { MarkdownEditor, type MarkdownEditorFiles } from './markdown-editor';
@@ -60,6 +62,8 @@ type Props = {
   mentionPeople: readonly MentionPerson[];
   /** The region's name ("Description"), the empty field's words and the button that opens it. */
   words: { name: string; placeholder: string; edit: string };
+  /** What stands under the text, on one line with "Attach a file" (the description's reactions). */
+  footer?: ReactNode;
 };
 
 /**
@@ -92,6 +96,7 @@ export function SavedMarkdown({
   attach,
   mentionPeople,
   words,
+  footer,
 }: Props) {
   const engine = useSyncEngine();
   const draft = useDescriptionDraft(id);
@@ -239,7 +244,7 @@ export function SavedMarkdown({
 
   const open = (event: MouseEvent) => {
     // A link opens, a box is ticked, a section opens, selected text is copied: none of them starts an edit.
-    if ((event.target as Element).closest('a, input, summary')) return;
+    if ((event.target as Element).closest('a, input, summary, [role="checkbox"]')) return;
     if (window.getSelection()?.toString()) return;
     // No edit can start: the line says why.
     if (notReady.blocked) notReady.enter();
@@ -264,12 +269,13 @@ export function SavedMarkdown({
     : {};
 
   const empty = value.trim() === '';
+  const back = useFadeBack(editing);
   return (
     // The margin and the page's gap make room for what hangs under this box: "Edit description" (24 px) and the line
     // of a field that is not ready (`NotReadyLine`, 16 px).
     <section
       aria-labelledby={headingId}
-      className="relative mb-8 max-md:mb-12"
+      className="relative mb-2 max-md:mb-3"
       // Files dropped anywhere on the description; the open editor takes its own.
       onDragOver={(event) => {
         if (attachable && carriesFiles(event.dataTransfer)) event.preventDefault();
@@ -283,7 +289,8 @@ export function SavedMarkdown({
       <h2 id={headingId} className="sr-only">
         {words.name}
       </h2>
-      {draft && conflict(draft)}
+      {/* One child, clipped while it opens: the notice has no shadow. */}
+      <Appear>{draft && <div className="motion-fold">{conflict(draft)}</div>}</Appear>
       {editing ? (
         <MarkdownEditor
           ref={field}
@@ -317,6 +324,8 @@ export function SavedMarkdown({
           onUploadingChange={onUploadingChange}
           maxLength={MARKDOWN_MAX_LENGTH}
           headingLevel={3}
+          // The text in the field stands where the text it replaces stood.
+          className="-mx-2"
         />
       ) : empty ? (
         canEdit ? (
@@ -324,7 +333,10 @@ export function SavedMarkdown({
             ref={opener}
             type="button"
             onClick={start}
-            className="block w-full rounded-6 px-8 py-8 text-left text-reading text-text-tertiary hover:bg-surface-hover max-md:min-h-44"
+            className={cx(
+              'block w-full rounded-lg px-2 py-2 text-left text-reading text-text-tertiary motion-state hover:bg-surface-hover max-md:min-h-11',
+              back,
+            )}
           >
             {words.placeholder}
           </button>
@@ -334,7 +346,7 @@ export function SavedMarkdown({
           <p
             {...early}
             onClick={notReady.blocked ? notReady.enter : undefined}
-            className="px-8 text-reading text-text-tertiary"
+            className="px-2 text-reading text-text-tertiary"
           >
             {words.placeholder}
           </p>
@@ -345,11 +357,13 @@ export function SavedMarkdown({
         <div
           {...early}
           onClick={canEdit || notReady.blocked ? open : undefined}
-          className={cx('px-8', canEdit && 'cursor-text')}
+          className={cx('px-2', canEdit && 'cursor-text')}
         >
           <MentionMarkdown
             headingLevel={3}
-            className="text-reading text-text-primary"
+            // Only the text fades: a fade on the box around it would put the button below, which hangs out of the box,
+            // under what comes next, and a press on it would miss.
+            className={cx('text-reading text-text-primary', back)}
             // A tick saves like typing. Not while there is a draft: the field then holds another text than this one.
             onToggleTask={canEdit && !draft ? toggleTask : undefined}
           >
@@ -362,15 +376,17 @@ export function SavedMarkdown({
               ref={opener}
               type="button"
               onClick={start}
-              className="sr-only focus-visible:not-sr-only focus-visible:absolute focus-visible:top-full focus-visible:left-8 focus-visible:z-10 focus-visible:rounded-6 focus-visible:px-8 focus-visible:py-2 focus-visible:text-body focus-visible:text-text-secondary"
+              className="sr-only focus-visible:not-sr-only focus-visible:absolute focus-visible:top-full focus-visible:left-2 focus-visible:z-10 focus-visible:rounded-control focus-visible:px-2 focus-visible:py-0.5 focus-visible:text-body focus-visible:text-text-secondary"
             >
               {words.edit}
             </button>
           )}
         </div>
       )}
+      {footer && !attachable && <div className="pt-1">{footer}</div>}
       {attachable && (
-        <div className="flex justify-end">
+        <div className="flex items-center justify-end gap-2 pt-1">
+          {footer && <div className="min-w-0 flex-1">{footer}</div>}
           <input
             ref={picker}
             type="file"

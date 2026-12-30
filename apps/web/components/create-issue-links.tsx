@@ -13,6 +13,7 @@ import { type RelationAction, relationActions } from '../lib/issue/relations';
 import { ISSUE_JUMP_LIMIT, searchIssues } from '../lib/issue/search';
 import { canSeeProject, Query, selectWorkspaceRole, useQuery, useStore } from '../lib/store';
 import { useSyncIdentity } from '../lib/sync/provider';
+import { Appear, useLeaving } from './appear';
 import { Button } from './button';
 import { Icon } from './icon';
 import { parentIcons } from './issue-parent-commands';
@@ -134,6 +135,11 @@ export function ParentChip({ projectId, value, onChange }: ParentProps) {
   );
 }
 
+const chipKey = (relation: DraftRelation) => `${relation.action}:${relation.issueId}`;
+
+/** A chip that comes and goes: it opens its width in the row, and takes the row's gap with it. */
+export const chipSlot = 'motion-item [--collapse-gap:--spacing(2)]';
+
 const relationName: Record<RelationAction, string> = {
   blocked_by: 'Blocked by',
   blocking: 'Blocking',
@@ -158,40 +164,55 @@ type RelationsProps = {
  */
 export function RelationChips({ value, onChange }: RelationsProps) {
   const [kind, setKind] = useState<RelationAction | null>(null);
+  // Which choice this is: the search of an earlier one, still on its way out, is not taken over.
+  const [round, setRound] = useState(0);
   const kindTrigger = useRef<HTMLButtonElement>(null);
+  const chips = useLeaving(value, chipKey);
   return (
     <>
-      {value.map((relation) => (
-        <RelationChip
-          key={`${relation.action}:${relation.issueId}`}
-          relation={relation}
-          onRemove={() => {
-            onChange(value.filter((other) => other !== relation));
-            kindTrigger.current?.focus();
-          }}
-        />
+      {chips.map(({ key, item: relation }) => (
+        <Appear key={key}>
+          {relation && (
+            <div className={chipSlot}>
+              <RelationChip
+                relation={relation}
+                onRemove={() => {
+                  onChange(value.filter((other) => other !== relation));
+                  kindTrigger.current?.focus();
+                }}
+              />
+            </div>
+          )}
+        </Appear>
       ))}
       <Picker
         label="Add relation"
         placeholder="Add relation…"
         items={relationItems}
         value={null}
-        onValueChange={(picked) => setKind(relationActions.find((entry) => entry.action === picked)?.action ?? null)}
+        onValueChange={(picked) => {
+          setKind(relationActions.find((entry) => entry.action === picked)?.action ?? null);
+          setRound(round + 1);
+        }}
         trigger={
           <Button ref={kindTrigger} size="small" icon={relationIcons.related}>
             Relation
           </Button>
         }
       />
-      {kind !== null && (
-        <RelatedIssuePicker
-          kind={kind}
-          relations={value}
-          onPick={(issueId) => onChange([...value, { action: kind, issueId }])}
-          onClose={() => setKind(null)}
-          returnFocusTo={() => kindTrigger.current}
-        />
-      )}
+      <Appear>
+        {kind !== null && (
+          <div key={round} className={chipSlot}>
+            <RelatedIssuePicker
+              kind={kind}
+              relations={value}
+              onPick={(issueId) => onChange([...value, { action: kind, issueId }])}
+              onClose={() => setKind(null)}
+              returnFocusTo={() => kindTrigger.current}
+            />
+          </div>
+        )}
+      </Appear>
     </>
   );
 }
@@ -212,6 +233,8 @@ function RelatedIssuePicker({
   // One relation per issue: a second one of another kind would say two things about the same pair.
   const accept = useCallback<Accept>((issue) => !relations.some((entry) => entry.issueId === issue.id), [relations]);
   const { recent, search } = useIssuePicker(accept, true);
+  // Closed here first, so the list leaves with its motion while the chip folds away.
+  const [open, setOpen] = useState(true);
   return (
     <Picker
       label={relationName[kind]}
@@ -222,9 +245,11 @@ function RelatedIssuePicker({
       onValueChange={(picked) => {
         if (picked !== null) onPick(picked);
       }}
-      open
+      open={open}
       onOpenChange={(next) => {
-        if (!next) onClose();
+        if (next) return;
+        setOpen(false);
+        onClose();
       }}
       returnFocusTo={returnFocusTo}
       trigger={<Button size="small">{`${relationName[kind]}…`}</Button>}
@@ -245,7 +270,7 @@ function RelationChip({ relation, onRemove }: { relation: DraftRelation; onRemov
       onClick={onRemove}
     >
       {text}
-      <Icon as={IconX} size={14} className="ml-4 text-text-tertiary" />
+      <Icon as={IconX} size={14} className="ml-1 text-text-tertiary" />
     </Button>
   );
 }

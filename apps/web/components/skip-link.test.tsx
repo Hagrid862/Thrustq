@@ -10,7 +10,8 @@ describe('SkipLink', () => {
     render(<SkipLink href="#content" />);
     const link = screen.getByRole('link', { name: 'Skip to content' });
     expect(link.getAttribute('href')).toBe('#content');
-    expect(link.className).toContain('sr-only');
-    expect(link.className).toContain('focus:not-sr-only');
+    expect(link.classList.contains('fixed')).toBe(true);
+    expect(link.classList.contains('relative')).toBe(false);
+    expect(link.className).toContain('not-focus:opacity-0');
   });
 });

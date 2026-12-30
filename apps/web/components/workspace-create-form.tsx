@@ -4,6 +4,7 @@ import { type FormEvent, useRef, useState } from 'react';
 import { createWorkspace, createWorkspaceMessage, namePreview } from '../lib/workspace/create-workspace';
 import { Button } from './button';
 import { Field } from './field';
+import { FormMessage } from './form-message';
 import { TextInput } from './text-input';
 
 type Props = {
@@ -59,7 +60,7 @@ export function WorkspaceCreateForm({ onCreated, onInviteOnly, create = createWo
   const preview = namePreview(name);
 
   return (
-    <form noValidate onSubmit={submit} aria-busy={pending} className="flex flex-col gap-16">
+    <form noValidate onSubmit={submit} aria-busy={pending} className="flex flex-col gap-4">
       <Field
         label="Workspace name"
         error={fieldError}
@@ -81,16 +82,13 @@ export function WorkspaceCreateForm({ onCreated, onInviteOnly, create = createWo
           }}
           readOnly={pending}
           autoFocus
-          className="max-lg:h-44"
+          size="lg"
         />
       </Field>
-      <Button type="submit" variant="primary" aria-disabled={pending} className="w-full max-lg:h-44">
+      <Button type="submit" variant="primary" size="large" aria-disabled={pending} className="w-full">
         {pending ? 'Creating…' : 'Create workspace'}
       </Button>
-      {/* Always in the page, so a screen reader announces the message as it appears. */}
-      <p role="alert" className="text-small text-danger-text empty:hidden">
-        {formError}
-      </p>
+      <FormMessage>{formError}</FormMessage>
     </form>
   );
 }

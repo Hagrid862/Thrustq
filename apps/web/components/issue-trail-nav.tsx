@@ -55,7 +55,7 @@ export function IssueTrailNav({ workspace, issueId }: { workspace: string; issue
 
   if (index < 0 || present.length < 2) return null;
   return (
-    <nav ref={restoreFocus} aria-label="Previous and next issue" className="flex items-center gap-4">
+    <nav ref={restoreFocus} aria-label="Previous and next issue" className="flex items-center gap-1">
       <span className="text-small text-text-tertiary tabular-nums max-md:hidden">
         {index + 1} / {present.length}
       </span>
@@ -65,7 +65,7 @@ export function IssueTrailNav({ workspace, issueId }: { workspace: string; issue
         shortcut="issue.previous"
         size="small"
         // 44 px on phones, so the hit area stays inside the screen.
-        className="max-md:size-44"
+        className="max-md:size-11"
         aria-disabled={previous ? undefined : true}
         onClick={() => press('Previous issue', previous)}
       />
@@ -74,7 +74,7 @@ export function IssueTrailNav({ workspace, issueId }: { workspace: string; issue
         label="Next issue"
         shortcut="issue.next"
         size="small"
-        className="max-md:size-44"
+        className="max-md:size-11"
         aria-disabled={next ? undefined : true}
         onClick={() => press('Next issue', next)}
       />

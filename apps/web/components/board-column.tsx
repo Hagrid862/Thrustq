@@ -19,6 +19,7 @@ import { personLabel, useIsBlocked, useIssue, useRow, useStore, useUser } from '
 import { useSyncIdentity } from '../lib/sync/provider';
 import type { SelectionItemProps } from '../lib/use-selection';
 import { BoardCard } from './board-card';
+import { CountPill } from './count-pill';
 import { GroupIcon } from './group-icon';
 import { IconButton } from './icon-button';
 import { groupLabel } from './issue-group-header';
@@ -155,7 +156,7 @@ function CardSlot({
       aria-current={selected ? 'true' : undefined}
       aria-roledescription={canDragIn(group.grouping) ? 'draggable issue' : 'issue'}
       // The gap between cards (`space/8`) is the slot's own padding, so a slot's height is its stride.
-      className="pb-8 outline-none"
+      className="pb-2 outline-none"
       aria-posinset={index + 1}
       aria-setsize={count}
     >
@@ -206,15 +207,15 @@ function InsertionLine({
     <li
       aria-hidden
       data-insertion-line
-      className="pointer-events-none absolute inset-x-0 h-2 rounded-full bg-accent-focus"
+      className="pointer-events-none absolute inset-x-0 h-0.5 rounded-full bg-accent-focus"
       style={{ top: y }}
     />
   );
 }
 
 /**
- * `board/column` (components.md, #111): a 300 px plain lane, a 32 px header (the group's icon, name, count, "+" and
- * "hide") and the cards, scrolling on their own. A group labelled by its heading, a list of cards inside
+ * `board/column` (components.md, #111): a 300 px filled lane with 16 px corners, a 32 px header (the group's icon,
+ * name, count pill, "+" and "hide") and the cards, scrolling on their own. A group labelled by its heading, a list of cards inside
  * (accessibility.md). Only the cards near the viewport are in the DOM: a column of hundreds stays cheap (the MVP budget
  * is 1,000 issues in one project, and one column may hold most of them).
  */
@@ -277,40 +278,42 @@ export function BoardColumn({
       role="group"
       aria-labelledby={headingId}
       className={cx(
-        'flex h-full w-300 shrink-0 flex-col gap-8 rounded-8 p-8 transition-colors duration-(--motion-hover-out)',
-        targeted && 'bg-surface-selected',
+        'flex h-full min-h-0 w-75 shrink-0 flex-col gap-2 rounded-lg p-2 motion-state',
+        targeted ? 'bg-surface-selected' : 'bg-surface-column',
       )}
       data-status={grouping === 'status' ? (group.status?.category ?? value) : undefined}
       data-column={group.key}
       data-drop-target={targeted || undefined}
     >
-      <header className="flex h-32 shrink-0 items-center gap-8 pl-8">
+      <header className="flex h-8 shrink-0 items-center gap-2 pl-2">
         <GroupIcon grouping={grouping} value={value} status={status} />
         <h2
           id={headingId}
           aria-label={groupLabel(name, issueIds.length)}
-          className="m-0 flex min-w-0 items-center gap-8"
+          className="m-0 flex min-w-0 items-center gap-2"
         >
-          <span className="truncate text-body-medium text-text-primary">{name}</span>
-          <span className="text-small text-text-tertiary tabular-nums">{issueIds.length}</span>
+          <span className="truncate text-body-medium font-semibold text-text-primary">{name}</span>
+          <CountPill>{issueIds.length}</CountPill>
         </h2>
         <span className="flex-1" />
-        {onHide && (
-          <IconButton icon={IconEyeOff} size="small" label={`Hide ${name} column`} onClick={() => onHide(group)} />
-        )}
-        {canCreate && (
-          <IconButton
-            icon={IconPlus}
-            size="small"
-            label={createInGroupLabel(grouping, name)}
-            onClick={() => onCreate(group)}
-          />
-        )}
+        <span className="-mr-0.5 flex items-center gap-1">
+          {onHide && (
+            <IconButton icon={IconEyeOff} size="small" label={`Hide ${name} column`} onClick={() => onHide(group)} />
+          )}
+          {canCreate && (
+            <IconButton
+              icon={IconPlus}
+              size="small"
+              label={createInGroupLabel(grouping, name)}
+              onClick={() => onCreate(group)}
+            />
+          )}
+        </span>
       </header>
-      {/* The 4 px around the cards keep their focus ring from being clipped by the scroll area. */}
-      <div className="-m-4 min-h-0 flex-1 overflow-y-auto p-4">
+      {/* The scroll area reaches the header and the column's own edges, so the cards' shadows and focus rings are not clipped by it. */}
+      <div className="-m-2 min-h-0 flex-1 overflow-y-auto rounded-b-lg px-2 pt-2">
         {issueIds.length === 0 ? (
-          <p className="m-0 px-4 py-8 text-small text-text-tertiary">No issues</p>
+          <p className="m-0 px-1 py-2 text-small text-text-tertiary">No issues</p>
         ) : (
           <ul ref={ref} aria-labelledby={headingId} className="relative m-0 list-none p-0">
             {runs.flatMap((run, runIndex) => [

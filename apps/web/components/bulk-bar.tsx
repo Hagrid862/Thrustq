@@ -2,7 +2,9 @@
 
 import type { ReactNode } from 'react';
 import { cx } from '../lib/cx';
+import { Appear } from './appear';
 import { Button } from './button';
+import { levelThree } from './overlay';
 
 type Props = {
   /** How many issues are selected (bulk edit, #453). The bar is not drawn for none. */
@@ -24,23 +26,30 @@ type Props = {
  * issue (`S P A L I`, `⌘K`).
  */
 export function BulkBar({ count, onClear, actions, className }: Props) {
-  if (count === 0) return null;
   return (
-    <div
-      data-bulk-bar
-      className={cx(
-        'fixed bottom-16 left-1/2 z-20 flex -translate-x-1/2 items-center gap-12 rounded-8 border border-border-strong bg-surface-overlay py-6 pr-6 pl-12 text-body text-text-primary shadow-overlay',
-        className,
+    <Appear>
+      {count > 0 && (
+        <div
+          data-bulk-bar
+          className={cx(
+            levelThree,
+            'fixed bottom-4 left-1/2 z-20 flex h-12 w-max -translate-x-1/2 motion-from-bottom items-center gap-1 whitespace-nowrap rounded-control pr-2 pl-5 text-body',
+            // On a narrow window the words are enough; what still doesn't fit is scrolled to.
+            'max-sm:max-w-[calc(100vw-1rem)] max-sm:gap-0 max-sm:overflow-x-auto max-sm:pr-1 max-sm:pl-4 max-sm:[&_svg]:hidden',
+            className,
+          )}
+        >
+          <span className="pr-2 text-body-medium tabular-nums">{count} selected</span>
+          {actions}
+          <span aria-hidden className="mx-1 h-5 w-px shrink-0 bg-border-strong max-sm:hidden" />
+          <Button variant="text" shortcut="close" onClick={onClear}>
+            Clear selection
+          </Button>
+        </div>
       )}
-    >
-      <span className="whitespace-nowrap tabular-nums">{count} selected</span>
-      {actions}
-      <Button variant="text" size="small" shortcut="close" onClick={onClear}>
-        Clear selection
-      </Button>
-    </div>
+    </Appear>
   );
 }
 
-/** The space the bar needs under the content: its height (the 28 px button and 6 px padding) and its 16 px offset, with room to spare. */
+/** The space the bar needs under the content: its 48 px height and its 16 px offset, with room to spare. */
 export const BULK_BAR_ROOM = 72;

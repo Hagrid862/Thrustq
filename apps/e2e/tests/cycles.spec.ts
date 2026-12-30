@@ -38,7 +38,7 @@ test('an owner turns cycles on, a member sees no settings, and the issue joins a
 
   // Team settings: cycles are off, so there is no list; turning them on creates the current cycle and the next two.
   await ada.getByRole('link', { name: 'Settings of Acme Rockets' }).click();
-  await expect(ada.getByRole('heading', { level: 1, name: 'Team settings' })).toBeVisible();
+  await expect(ada.getByRole('heading', { level: 1, name: /Teams.*Acme Rockets/ })).toBeVisible();
   const cycles = ada.getByRole('region', { name: 'Cycles' });
   await expect(cycles.getByRole('switch', { name: 'Use cycles' })).not.toBeChecked();
   await expect(cycles.getByRole('list', { name: 'Current and upcoming cycles' })).toHaveCount(0);
@@ -50,6 +50,9 @@ test('an owner turns cycles on, a member sees no settings, and the issue joins a
   });
   await expect(list.getByRole('listitem').first()).toContainText('Cycle 1');
   await expect(list.getByRole('listitem').first()).toContainText('Current');
+  // Axe misses the accent pill behind a segment that is scrolled off the top, and reads its label on the grey: scan with
+  // the control on the screen.
+  await ada.getByRole('radiogroup', { name: 'Team access' }).scrollIntoViewIfNeeded();
   await expectNoSeriousAxeViolations(ada, 'Team settings: cycles');
 
   // Rename the running cycle; the name is the cycle's everywhere.
@@ -120,6 +123,9 @@ test('the cycle pages show a cycle’s issues with their progress, and pass axe'
   await page.getByRole('link', { name: 'Settings of Acme Rockets' }).click();
   const settings = page.getByRole('region', { name: 'Cycles' });
   await settings.getByText('Use cycles', { exact: true }).click();
+  // The app's sidebar is back with the page before the settings.
+  await page.getByRole('link', { name: 'Back to app' }).click();
+  await expect(page).toHaveURL(/\/project\/ACM(\?|$)/);
   await expectAfterPull(page, async () => {
     await expect(sidebar.getByRole('link', { name: 'Current cycle' })).toBeVisible({ timeout: 1000 });
   });
@@ -162,7 +168,7 @@ test('the cycle pages show a cycle’s issues with their progress, and pass axe'
   // The Cycles page lists the cycle with the same progress, and each is a link to its page.
   await page.getByRole('navigation', { name: 'Sidebar' }).getByRole('link', { name: 'Cycles', exact: true }).click();
   await expect(page.getByRole('heading', { level: 1 })).toContainText('Cycles');
-  const current = page.getByRole('region', { name: 'Current' });
+  const current = page.getByRole('region', { name: 'Current', exact: true });
   await expect(current.getByRole('link', { name: /^Cycle 1, .*\S, 1 of 2 issues done$/ })).toBeVisible();
   await expect(page.getByRole('region', { name: 'Upcoming' }).getByRole('link')).toHaveCount(2);
   await expectNoSeriousAxeViolations(page, 'Cycles page');

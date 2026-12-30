@@ -6,7 +6,7 @@ export default function MoreChipSection() {
   return (
     <Specimen title="More chip">
       <Row label="overflow">
-        <span className="flex gap-4">
+        <span className="flex gap-1">
           <LabelChip color="red">Bug</LabelChip>
           <LabelChip color="blue">Feature</LabelChip>
           <MoreChip count={1} />

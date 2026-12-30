@@ -4,15 +4,18 @@ import { IconMessage } from '@tabler/icons-react';
 import type { SyncRow } from '@thrustq/shared';
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import type { CommandSource } from '../lib/command-menu/commands';
+import { cx } from '../lib/cx';
 import { type ThreadItem, useThread } from '../lib/issue/activity';
 import { useCommentAnchor } from '../lib/issue/comment-anchor';
 import { type FormOwner, keptFormNames } from '../lib/kept-forms';
 import { useCommentIds, useRow, useStorePartial } from '../lib/store';
 import { useSyncIdentity } from '../lib/sync/provider';
+import { useArrivals } from '../lib/writing-motion';
 import { useRegisterCommands } from './command-menu-provider';
 import { CommentComposer } from './comment-composer';
 import { CommentThread } from './comment-thread';
 import { IssueActivity } from './issue-activity';
+import { BlockHeader } from './issue-block';
 
 type Props = { issue: Pick<SyncRow<'issue'>, 'id' | 'project_id'> };
 
@@ -120,6 +123,7 @@ export function IssueComments({ issue }: Props) {
   const section = useRef<HTMLElement>(null);
   const anchor = useCommentAnchor();
   const { rows, drawing } = useDrawnRows(partial ? NO_ROWS : thread, ids, anchor);
+  const arrival = useArrivals(partial ? null : thread.map(keyOf));
 
   const source = useMemo<CommandSource>(
     () => ({
@@ -150,20 +154,18 @@ export function IssueComments({ issue }: Props) {
   useRegisterCommands(source);
 
   return (
-    <section ref={section} aria-labelledby="issue-comments-heading" className="flex flex-col gap-8">
-      <h2 id="issue-comments-heading" className="text-header-title text-text-primary">
-        Activity
-      </h2>
+    <section ref={section} aria-labelledby="issue-comments-heading" className="flex flex-col gap-2">
+      <BlockHeader id="issue-comments-heading" title="Activity" />
       {partial && <p className="m-0 text-small text-text-tertiary">Loading…</p>}
       {!partial && thread.length > 0 && (
-        <ul aria-busy={drawing || undefined} className="m-0 flex list-none flex-col gap-8 p-0">
+        <ul aria-busy={drawing || undefined} className="m-0 flex list-none flex-col gap-2 p-0">
           {rows.map((row) =>
             'height' in row ? (
               <li key={row.key} aria-hidden className="[overflow-anchor:none]" style={{ height: row.height }} />
             ) : row.item.type === 'event' ? (
-              <EventRow key={row.key} id={row.item.id} />
+              <EventRow key={row.key} id={row.item.id} className={arrival(row.key)} />
             ) : (
-              <li key={row.key}>
+              <li key={row.key} className={arrival(row.key)}>
                 <CommentThread id={row.item.id} issueId={issue.id} myId={myId} open={!archived} anchor={anchor} />
               </li>
             ),
@@ -177,10 +179,10 @@ export function IssueComments({ issue }: Props) {
   );
 }
 
-const EventRow = memo(function EventRow({ id }: { id: string }) {
+const EventRow = memo(function EventRow({ id, className }: { id: string; className?: string }) {
   return (
     // A change elsewhere in the list then costs the browser nothing here. A comment does the same for itself.
-    <li className="[contain:content]">
+    <li className={cx('[contain:content]', className)}>
       <IssueActivity eventId={id} />
     </li>
   );

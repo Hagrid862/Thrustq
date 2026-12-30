@@ -1,7 +1,8 @@
 'use client';
 
+import { Collapsible, CollapsiblePanel } from '@lurtia/lurt';
 import { IconCircleCheck } from '@tabler/icons-react';
-import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { memo, useEffect, useRef, useState } from 'react';
 import { type CommentSubject, resolveComment } from '../lib/comment/subject';
 import { useSubjectComment, useSubjectReplyIds } from '../lib/comment/use-subject';
 import { commentElementId } from '../lib/issue/comment-anchor';
@@ -10,6 +11,8 @@ import { useIssueMutate } from '../lib/issue/use-issue-mutation';
 import { keptFormNames } from '../lib/kept-forms';
 import { useCommentAuthor } from '../lib/store';
 import { useCanEdit, useSyncIdentity } from '../lib/sync/provider';
+import { useArrivals } from '../lib/writing-motion';
+import { Appear } from './appear';
 import { Button } from './button';
 import { CommentComposer } from './comment-composer';
 import { Icon } from './icon';
@@ -56,11 +59,13 @@ export const CommentThread = memo(function CommentThread({ id, issueId, document
   }, [targeted]);
 
   // Someone else resolved the thread while the person types in it: it stays open, or the field would go from under
-  // them.
-  useLayoutEffect(() => {
-    const focused = document.activeElement;
-    if (resolved && focused?.matches('textarea') && thread.current?.contains(focused)) setExpanded(true);
-  }, [resolved]);
+  // them. Decided while rendering: the panel moves focus out as soon as it closes, before an effect here could look.
+  const [wasResolved, setWasResolved] = useState(resolved);
+  if (wasResolved !== resolved) {
+    setWasResolved(resolved);
+    const focused = resolved ? document.activeElement : null;
+    if (focused?.matches('textarea') && thread.current?.contains(focused)) setExpanded(true);
+  }
 
   // Read once, when the person is known.
   // biome-ignore lint/correctness/useExhaustiveDependencies: a reply that arrives later has nothing kept.
@@ -73,6 +78,7 @@ export const CommentThread = memo(function CommentThread({ id, issueId, document
     if (unsent || [id, ...replyIds].some((commentId) => kept.has(`comment:${commentId}`))) setExpanded(true);
   }, [identity, subjectId, id]);
 
+  const arrival = useArrivals(replyIds);
   const folded = resolved && !expanded;
   // Drawn once it has been open, and then only hidden: what is being typed in it stays.
   const drawn = useRef(false);
@@ -95,94 +101,110 @@ export const CommentThread = memo(function CommentThread({ id, issueId, document
   const onReply = root ? reply : undefined;
 
   return (
-    <div ref={thread} data-thread className="flex flex-col gap-4">
-      {resolved && (
-        <div className="flex items-center gap-8 rounded-6 px-8 py-6 text-small text-text-secondary">
-          <Icon as={IconCircleCheck} className="shrink-0" />
-          <p className="m-0 min-w-0 flex-1 truncate">
-            {`Thread by ${author?.name ?? 'Unknown member'}, resolved by ${resolver?.name ?? 'Unknown member'}`}
-            {count > 0 && ` · ${count} ${count === 1 ? 'reply' : 'replies'}`}
-          </p>
-          <Button
-            data-thread-toggle
-            variant="text"
-            size="small"
-            aria-expanded={expanded}
-            onClick={() => setExpanded(!expanded)}
-          >
-            {expanded ? 'Hide' : 'Show'}
-          </Button>
-          {writable && (
-            <Button
-              variant="text"
-              size="small"
-              onClick={() => {
-                resolve(false);
-                setExpanded(true);
-                // This button goes with the line it is on.
-                requestAnimationFrame(() =>
-                  thread.current?.querySelector<HTMLElement>('[aria-label="Comment actions"]')?.focus(),
-                );
-              }}
-            >
-              Reopen
-            </Button>
-          )}
-        </div>
-      )}
-      {drawn.current && (
-        <div hidden={folded} className="flex flex-col gap-4">
-          {root ? (
-            <IssueComment
-              comment={root}
-              myId={myId}
-              open={open}
-              onReply={onReply}
-              onResolve={resolve}
-              replies={count}
-              highlighted={anchor === id}
-            />
-          ) : (
-            <p id={commentElementId(id)} className="m-0 px-8 py-6 text-small text-text-tertiary">
-              This comment was deleted.
-            </p>
-          )}
-          {count > 0 && (
-            <ul
-              aria-label="Replies"
-              className="m-0 ml-16 flex list-none flex-col gap-4 border-l border-border-default p-0 pl-12"
-            >
-              {replyIds.map((replyId) => (
-                <li key={replyId}>
-                  <Reply
-                    id={replyId}
-                    kind={kind}
-                    myId={myId}
-                    open={open}
-                    onReply={onReply}
-                    highlighted={anchor === replyId}
-                  />
-                </li>
-              ))}
-            </ul>
-          )}
-          {replying && (
-            <div className="ml-16 pl-12">
-              <CommentComposer
-                issueId={issueId}
-                documentId={documentId}
-                parentId={id}
-                archived={!open}
-                request={request}
-                onCancel={() => {
-                  setReplying(false);
-                  setRequest(null);
-                }}
-              />
+    <div ref={thread} data-thread className="flex flex-col gap-1">
+      <Appear>
+        {resolved && (
+          <div className="motion-fold">
+            <div className="flex items-center gap-2 rounded-lg bg-row px-3 py-1.5 text-small text-text-secondary">
+              <Icon as={IconCircleCheck} className="shrink-0" />
+              <p className="m-0 min-w-0 flex-1 truncate">
+                {`Thread by ${author?.name ?? 'Unknown member'}, resolved by ${resolver?.name ?? 'Unknown member'}`}
+                {count > 0 && ` · ${count} ${count === 1 ? 'reply' : 'replies'}`}
+              </p>
+              <Button
+                data-thread-toggle
+                variant="text"
+                size="small"
+                aria-expanded={expanded}
+                onClick={() => setExpanded(!expanded)}
+              >
+                {expanded ? 'Hide' : 'Show'}
+              </Button>
+              {writable && (
+                <Button
+                  variant="text"
+                  size="small"
+                  onClick={() => {
+                    resolve(false);
+                    setExpanded(true);
+                    // This button goes with the line it is on.
+                    requestAnimationFrame(() =>
+                      thread.current?.querySelector<HTMLElement>('[aria-label="Comment actions"]')?.focus(),
+                    );
+                  }}
+                >
+                  Reopen
+                </Button>
+              )}
             </div>
+          </div>
+        )}
+      </Appear>
+      {/* There from the start, so that a thread shown for the first time opens by its height too. */}
+      <Collapsible open={!folded} onOpenChange={setExpanded}>
+        {/* Once drawn it stays in the page, also folded: the browser's page search finds and opens it, and its rows keep
+            their size. With none, the reactions would grow after the panel, which would end with a jump. */}
+        <CollapsiblePanel hiddenUntilFound className="flex flex-col gap-1 wrap-normal">
+          {drawn.current && (
+            <>
+              {root ? (
+                <IssueComment
+                  comment={root}
+                  myId={myId}
+                  open={open}
+                  onReply={onReply}
+                  onResolve={resolve}
+                  replies={count}
+                  highlighted={anchor === id}
+                />
+              ) : (
+                <p id={commentElementId(id)} className="m-0 px-2 py-1.5 text-small text-text-tertiary">
+                  This comment was deleted.
+                </p>
+              )}
+              {count > 0 && (
+                <ul
+                  aria-label="Replies"
+                  className="m-0 ml-4 flex list-none flex-col gap-1 border-l border-border-default p-0 pl-3"
+                >
+                  {replyIds.map((replyId) => (
+                    <li key={replyId} className={arrival(replyId)}>
+                      <Reply
+                        id={replyId}
+                        kind={kind}
+                        myId={myId}
+                        open={open}
+                        onReply={onReply}
+                        highlighted={anchor === replyId}
+                      />
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <Appear>
+                {replying && (
+                  // Not clipped: the lists of the editor stand outside the box.
+                  <div className="motion-reflow [--reflow-slide:0px]">
+                    <div className="ml-4 pl-3">
+                      <CommentComposer
+                        issueId={issueId}
+                        documentId={documentId}
+                        parentId={id}
+                        archived={!open}
+                        request={request}
+                        onCancel={() => {
+                          setReplying(false);
+                          setRequest(null);
+                        }}
+                      />
+                    </div>
+                  </div>
+                )}
+              </Appear>
+            </>
           )}
-        </div>
-      )}
+        </CollapsiblePanel>
+      </Collapsible>
     </div>
   );
 });

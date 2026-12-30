@@ -26,7 +26,7 @@ export function CycleProgress({ cycleId, className }: { cycleId: string; classNa
   if (progress.total === 0) return null;
   return (
     <>
-      <span aria-hidden className={className ?? 'ml-8 shrink-0 text-small text-text-tertiary tabular-nums'}>
+      <span aria-hidden className={className ?? 'ml-2 shrink-0 text-small text-text-tertiary tabular-nums'}>
         {projectProgressText(progress)}
       </span>
       <span className="sr-only">, {projectProgressLabel(progress)}</span>
@@ -44,14 +44,14 @@ type Props = {
  * "Team / Cycles / Cycle 5" with the cycle's dates ("Dec 14 – Dec 27", "Current" while it runs) and its progress after
  * it (#427, layout.md, header contents). It is the page's `h1`: the team links to its list, "Cycles" to the cycles
  * page, the cycle is the page itself. One flex row, like a project's breadcrumb, so on a narrow header the names shorten
- * and the dates and the progress keep their place; the dates leave below `md`, where the header is 48 px of buttons.
+ * and the dates and the progress keep their place; the dates leave a header card under 1024 px.
  */
 export function CycleBreadcrumb({ workspace, team, cycle }: Props) {
   const today = todayOf(useNow());
   const current = cycleStage(cycle, today) === 'current';
   const link =
-    'min-w-0 truncate rounded-4 text-text-tertiary outline-offset-2 hover:text-text-secondary max-md:-mx-6 max-md:-my-12 max-md:px-6 max-md:py-12';
-  const divider = 'shrink-0 px-6 text-text-tertiary';
+    'min-w-0 truncate rounded-xs text-text-tertiary outline-offset-2 hover:text-text-secondary max-md:-mx-1.5 max-md:-my-3 max-md:px-1.5 max-md:py-3';
+  const divider = 'shrink-0 px-1.5 text-text-tertiary';
   // With cycles turned off the sidebar has no "Cycles", so this link is the only way to the past ones and stays at
   // every width; the cycle's name goes under it when they don't fit on one line.
   const off = team?.cycles_enabled === false;
@@ -67,15 +67,14 @@ export function CycleBreadcrumb({ workspace, team, cycle }: Props) {
           <span aria-hidden className={cx(divider, 'max-[25rem]:hidden')}>
             /
           </span>
-          <Link
-            href={routes.cycles(workspace, team.id)}
-            className={cx(link, off ? 'max-[22.5rem]:text-small' : 'max-md:hidden')}
-          >
-            Cycles
-          </Link>
-          {/* Below 400 px the name is on the next line, so no slash is needed (and one would take a third line). */}
-          <span aria-hidden className={cx(divider, off ? 'max-[25rem]:hidden' : 'max-md:hidden')}>
-            /
+          {/* One piece, so that a name on the next line leaves the slash with "Cycles". */}
+          <span className={cx('flex min-w-0 items-baseline', !off && 'max-md:hidden')}>
+            <Link href={routes.cycles(workspace, team.id)} className={cx(link, off && 'max-[22.5rem]:text-small')}>
+              Cycles
+            </Link>
+            <span aria-hidden className={divider}>
+              /
+            </span>
           </span>
         </>
       )}
@@ -89,11 +88,13 @@ export function CycleBreadcrumb({ workspace, team, cycle }: Props) {
         {cycleLabel(cycle)}
       </span>
       <span className="sr-only">, </span>
-      <span className="ml-8 shrink-0 text-small text-text-tertiary max-md:hidden">{cycleRange(cycle, today)}</span>
-      <span className="sr-only md:hidden">{cycleRange(cycle, today)}</span>
+      <span className="ml-2 shrink-0 text-small text-text-tertiary @max-[64rem]/header:hidden">
+        {cycleRange(cycle, today)}
+      </span>
+      <span className="sr-only @min-[64rem]/header:hidden">{cycleRange(cycle, today)}</span>
       {current && (
         <>
-          <span aria-hidden className="ml-8 shrink-0 text-small text-accent-text max-md:hidden">
+          <span aria-hidden className="ml-2 shrink-0 text-small text-accent-text @max-[64rem]/header:hidden">
             Current
           </span>
           <span className="sr-only">, Current</span>
@@ -102,7 +103,7 @@ export function CycleBreadcrumb({ workspace, team, cycle }: Props) {
       <CycleProgress
         cycleId={cycle.id}
         className={cx(
-          'ml-8 shrink-0 text-small text-text-tertiary tabular-nums max-[22.5rem]:hidden',
+          'ml-2 shrink-0 text-small text-text-tertiary tabular-nums max-[22.5rem]:hidden',
           off && 'max-md:hidden',
         )}
       />

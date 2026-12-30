@@ -44,6 +44,7 @@ import { restoreLostFocus } from '../lib/focus';
 import { FindInViewProvider } from '../lib/list/find-in-view';
 import { useEscape } from '../lib/shortcuts/hooks';
 import { useDesktop } from '../lib/use-media-query';
+import { Appear } from './appear';
 import { Button } from './button';
 import { useRegisterCommands } from './command-menu-provider';
 import { ContentFilterField } from './content-filter-field';
@@ -52,7 +53,7 @@ import { FilterSection } from './filter-section';
 import { filtersToggleAttribute } from './filters-toggle-attribute';
 import { FindBar } from './find-bar';
 import { IconButton } from './icon-button';
-import { levelThree } from './overlay';
+import { overlaySurface, scrimClass } from './overlay';
 import { SegmentedControl } from './segmented-control';
 import { shellCard } from './shell-header';
 
@@ -164,35 +165,35 @@ function PanelContent({
   const groupCount = state.filters.groups?.length ?? 0;
   return (
     <>
-      <div className="flex h-36 shrink-0 items-center gap-8 pr-2 pl-8 max-md:h-48">
+      <div className="flex h-9 shrink-0 items-center gap-2 pr-0.5 pl-2 max-md:h-12">
         <h2 className="m-0 min-w-0 flex-1 truncate text-header-title text-text-primary">Filters</h2>
-        {state.active && (
-          <Button
-            variant="text"
-            size="small"
-            onClick={() => {
-              state.clear();
-              setChosen({});
-              // The button goes with the last filter; keep focus in the panel instead of dropping it on the page.
-              firstHeader.current?.focus();
-            }}
-          >
-            Clear filters
-          </Button>
-        )}
-        {overlay && <IconButton icon={IconX} label="Close filters" onClick={onClose} className="max-md:size-44" />}
+        <Appear>
+          {state.active && (
+            <span className="shrink-0 motion-item [--collapse-gap:--spacing(2)]">
+              <span className="flex">
+                <Button
+                  variant="text"
+                  size="small"
+                  onClick={() => {
+                    state.clear();
+                    setChosen({});
+                    // The button goes with the last filter; keep focus in the panel instead of dropping it on the page.
+                    firstHeader.current?.focus();
+                  }}
+                >
+                  Clear filters
+                </Button>
+              </span>
+            </span>
+          )}
+        </Appear>
+        {overlay && <IconButton icon={IconX} label="Close filters" onClick={onClose} className="max-md:size-11" />}
       </div>
-      <div className="flex shrink-0 items-center gap-8 pr-8 pl-8 pb-4">
-        <SegmentedControl
-          label="Match"
-          options={MATCHES}
-          value={state.filters.match}
-          onValueChange={state.setMatch}
-          className="w-full"
-        />
+      <div className="flex shrink-0 items-center gap-2 pr-2 pl-2 pb-1">
+        <SegmentedControl label="Match" options={MATCHES} value={state.filters.match} onValueChange={state.setMatch} />
       </div>
       {/* `relative`: the radios are `sr-only`, absolute, and would stretch the document from outside this box. */}
-      <div className="relative flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto">
+      <div className="relative flex min-h-0 flex-1 flex-col gap-0.25 overflow-y-auto">
         {sections.map(({ field, options }, index) => (
           <FilterSection
             key={field}
@@ -234,7 +235,7 @@ function PanelContent({
         <Button
           variant="text"
           icon={IconFilterPlus}
-          className="shrink-0 justify-start max-md:h-44"
+          className="shrink-0 justify-start max-md:h-11"
           onClick={() => {
             setGroupsUsed(true);
             setGroupsOpen(true);
@@ -245,8 +246,8 @@ function PanelContent({
       </div>
       {groupsUsed && <FilterGroupsDialog state={state} scope={scope} open={groupsOpen} onOpenChange={setGroupsOpen} />}
       {overlay && (
-        <div className="shrink-0 border-border-default border-t p-8">
-          <Button variant="primary" className="w-full max-md:h-44" onClick={onClose}>
+        <div className="shrink-0 border-border-default border-t p-2">
+          <Button variant="primary" className="w-full max-md:h-11" onClick={onClose}>
             {showIssuesLabel(matchCount)}
           </Button>
         </div>
@@ -255,7 +256,7 @@ function PanelContent({
   );
 }
 
-/** From 1024 px: the 240 px card beside the main column, same height, 8 px gap. Slides in; opacity only with reduced motion. */
+/** From 1024 px: the 240 px card beside the main column, same height, 8 px gap. */
 function PanelCard({ firstHeader, ...props }: Omit<PanelProps, 'open'> & { firstHeader: FirstHeader }) {
   // The card only exists while open, so this runs as it opens: keyboard users land in it, not after the whole list.
   useEffect(() => firstHeader.current?.focus(), [firstHeader]);
@@ -267,13 +268,7 @@ function PanelCard({ firstHeader, ...props }: Omit<PanelProps, 'open'> & { first
     { level: 'layer' },
   );
   return (
-    <aside
-      aria-label="Filters"
-      className={cx(
-        shellCard,
-        'flex w-240 shrink-0 flex-col overflow-hidden p-4 transition-[translate,opacity] duration-(--motion-sidebar) ease-(--motion-sidebar-easing) starting:translate-x-24 starting:opacity-0',
-      )}
-    >
+    <aside aria-label="Filters" className={cx(shellCard, 'flex w-60 shrink-0 flex-col overflow-hidden p-2')}>
       <PanelContent {...props} overlay={false} firstHeader={firstHeader} />
     </aside>
   );
@@ -281,7 +276,7 @@ function PanelCard({ firstHeader, ...props }: Omit<PanelProps, 'open'> & { first
 
 /**
  * Below 1024 px: an overlay from the right on the scrim, 300 px (768–1023) or the 320 px drawer (phones), 8 px from the
- * edges, `radius/12`, level 3, with close and "Show N issues" (layout.md, filters panel). A modal dialog: focus moves
+ * edges, 24 px corners, level 3, with close and "Show N issues" (layout.md, filters panel). A modal dialog: focus moves
  * in and is trapped, `Esc` or a click on the scrim closes it, and focus returns to what opened it.
  */
 function PanelOverlay({ open, firstHeader, ...props }: PanelProps & { firstHeader: FirstHeader }) {
@@ -294,16 +289,14 @@ function PanelOverlay({ open, firstHeader, ...props }: PanelProps & { firstHeade
   return (
     <Dialog.Root open={open} onOpenChange={(next) => !next && props.onClose()}>
       <Dialog.Portal>
-        <Dialog.Backdrop className="fixed inset-0 z-50 bg-overlay-scrim transition-opacity duration-(--motion-sidebar) ease-(--motion-scrim-easing) data-ending-style:opacity-0 data-starting-style:opacity-0" />
+        <Dialog.Backdrop className={scrimClass} />
         <Dialog.Popup
           aria-modal="true"
           aria-label="Filters"
           initialFocus={firstHeader}
           className={cx(
-            levelThree,
-            'fixed top-8 right-8 bottom-8 z-50 flex w-300 flex-col overflow-hidden rounded-12 p-4 max-md:w-320 max-md:max-w-[calc(100%-16px)]',
-            'transition-[translate,opacity] duration-(--motion-sidebar) ease-(--motion-sidebar-easing)',
-            'data-ending-style:translate-x-full data-ending-style:opacity-0 data-starting-style:translate-x-full data-starting-style:opacity-0',
+            overlaySurface,
+            'fixed top-2 right-2 bottom-2 z-modal flex w-75 motion-drawer-right flex-col overflow-hidden p-2 max-md:w-80 max-md:max-w-[calc(100%-16px)]',
           )}
         >
           <PanelContent {...props} overlay firstHeader={firstHeader} />
@@ -358,7 +351,16 @@ export function FiltersPanel({ onOpen, ...props }: PanelProps & { onOpen: () => 
   const firstHeader = useRef<HTMLButtonElement>(null);
   useFilterCommand(onOpen, firstHeader);
   if (!desktop) return <PanelOverlay {...props} firstHeader={firstHeader} />;
-  return props.open ? <PanelCard {...props} firstHeader={firstHeader} /> : null;
+  // Its room opens and closes with it. The bleed leaves its shadow whole.
+  return (
+    <Appear>
+      {props.open && (
+        <div className="shrink-0 motion-item [--collapse-bleed:-48px] [--collapse-gap:--spacing(2)]">
+          <PanelCard {...props} firstHeader={firstHeader} />
+        </div>
+      )}
+    </Appear>
+  );
 }
 
 /**
@@ -376,13 +378,13 @@ export function FiltersLayout({
   find?: boolean;
 }) {
   const column = (
-    <div className="group/find relative flex min-h-0 min-w-0 flex-1 flex-col md:gap-8">
+    <div className="group/find relative flex min-h-0 min-w-0 flex-1 flex-col md:gap-2">
       {children}
       {find && <FindBar />}
     </div>
   );
   return (
-    <div className="flex min-h-0 min-w-0 flex-1 md:gap-8">
+    <div className="flex min-h-0 min-w-0 flex-1 md:gap-2">
       {find ? <FindInViewProvider>{column}</FindInViewProvider> : column}
       {panel}
     </div>

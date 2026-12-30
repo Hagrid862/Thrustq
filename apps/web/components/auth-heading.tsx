@@ -20,7 +20,7 @@ export function AuthHeading({ children, body, focusOnMount = false, bodyId }: Pr
   }, [focusOnMount]);
 
   return (
-    <div className="flex flex-col gap-8">
+    <div className="flex flex-col gap-2">
       <h1 ref={heading} tabIndex={-1} className="text-issue-title text-text-primary focus-visible:outline-none">
         {children}
       </h1>

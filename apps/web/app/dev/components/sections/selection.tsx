@@ -1,7 +1,9 @@
 'use client';
 
 import { useState } from 'react';
+import { listRow } from '../../../../components/list-heading';
 import { SegmentedControl } from '../../../../components/segmented-control';
+import { StepSwap } from '../../../../components/step-swap';
 import { cx } from '../../../../lib/cx';
 import { type ShortcutId, shortcutDefinition } from '../../../../lib/shortcuts/definitions';
 import { useShortcut } from '../../../../lib/shortcuts/hooks';
@@ -20,9 +22,14 @@ const columns = [
   { name: 'Done', ids: ['WEB-5', 'WEB-6'] },
 ];
 
-/** `surface/selected` and a 1 px inner outline, which replaces the focus ring on the selected item. */
-const itemClass =
-  'flex h-row items-center rounded-6 px-8 text-body text-text-primary data-selected:bg-surface-selected data-selected:outline-1 data-selected:-outline-offset-1 data-selected:outline-accent-focus data-selected:outline-solid';
+/** The selected item: `surface/selected` and a 1 px inner outline, which replaces the focus ring. */
+const selectedClass =
+  'data-selected:bg-surface-selected data-selected:outline-1 data-selected:-outline-offset-1 data-selected:outline-accent-focus data-selected:outline-solid';
+const rowClass = cx(listRow, 'h-row text-body text-text-primary', selectedClass);
+const cardClass = cx(
+  'rounded-md bg-surface-raised p-4 text-body text-text-primary shadow-soft-2 motion-state hover:bg-surface-card-hover hover:shadow-soft-4 forced-colors:border',
+  selectedClass,
+);
 
 /** The `issue` shortcuts act on the selection: the screen binds them. */
 function useIssueAction(id: ShortcutId, issue: string | null, report: (text: string) => void) {
@@ -50,31 +57,30 @@ function Demo({ view }: { view: (typeof views)[number]['value'] }) {
   useIssueAction('issue.add-labels', selectedId, setLast);
 
   return (
-    <>
+    <div className="flex flex-col gap-3">
       {view === 'list' ? (
-        <div role="listbox" aria-label="Example issues" className="flex w-240 flex-col">
+        <div role="listbox" aria-label="Example issues" className="flex w-full max-w-90 flex-col">
           {columns
             .flatMap((column) => column.ids)
             .map((id) => (
               // biome-ignore lint/a11y/useFocusableInteractive: `itemProps` carries the roving `tabIndex`.
-              <div key={id} role="option" aria-selected={id === selectedId} {...itemProps(id)} className={itemClass}>
+              <div key={id} role="option" aria-selected={id === selectedId} {...itemProps(id)} className={rowClass}>
                 {id}
               </div>
             ))}
         </div>
       ) : (
-        <div className="flex gap-8">
+        <div className="flex flex-wrap items-start gap-2">
           {columns.map((column) => (
-            <section key={column.name} aria-label={column.name} className="flex w-col-date flex-col gap-4">
-              <h3 className="text-small-medium text-text-tertiary">{column.name}</h3>
-              <ul className="flex flex-col gap-4">
+            <section
+              key={column.name}
+              aria-label={column.name}
+              className="flex w-40 flex-col gap-2 rounded-lg bg-surface-column p-2"
+            >
+              <h3 className="m-0 px-2 text-body-medium font-semibold text-text-primary">{column.name}</h3>
+              <ul className="flex flex-col gap-2">
                 {column.ids.map((id) => (
-                  <li
-                    key={id}
-                    aria-current={id === selectedId || undefined}
-                    {...itemProps(id)}
-                    className={cx(itemClass, 'border border-border-default bg-surface-raised')}
-                  >
+                  <li key={id} aria-current={id === selectedId || undefined} {...itemProps(id)} className={cardClass}>
                     {id}
                   </li>
                 ))}
@@ -86,7 +92,7 @@ function Demo({ view }: { view: (typeof views)[number]['value'] }) {
       <p role="status" className="text-small text-text-secondary">
         {last}
       </p>
-    </>
+    </div>
   );
 }
 
@@ -98,7 +104,9 @@ export default function SelectionSection() {
       <Row label="view">
         <SegmentedControl label="Selection example" options={views} value={view} onValueChange={setView} />
       </Row>
-      <Demo key={view} view={view} />
+      <StepSwap step={view}>
+        <Demo key={view} view={view} />
+      </StepSwap>
     </Specimen>
   );
 }

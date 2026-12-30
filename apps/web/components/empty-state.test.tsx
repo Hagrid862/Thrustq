@@ -52,7 +52,8 @@ describe('EmptyState', () => {
 
   it('says a page is offline, with no action', () => {
     render(<EmptyState kind="offline" />);
-    expect(screen.getByText("You're offline. This opens when you're back online.")).toBeDefined();
+    expect(screen.getByText("You're offline.")).toBeDefined();
+    expect(screen.getByText("This opens when you're back online.")).toBeDefined();
     expect(screen.queryByRole('button')).toBeNull();
   });
 
@@ -67,12 +68,25 @@ describe('EmptyState', () => {
   it.each([
     ['view-empty', 'No issues in this view.'],
     ['my-issues', 'Nothing assigned to you.'],
-    ['no-team', "You're not in a team yet. Ask an owner to add you."],
-  ] as const)('is only a sentence for %s', (kind, sentence) => {
-    const { container } = render(<EmptyState kind={kind} />);
+    ['no-team', "You're not in a team yet."],
+  ] as const)('has no action for %s', (kind, sentence) => {
+    render(<EmptyState kind={kind} />);
     expect(screen.getByText(sentence)).toBeDefined();
     expect(screen.queryByRole('button')).toBeNull();
-    expect(container.querySelector('svg')).toBeNull();
+  });
+
+  it('says what will be here, and links on where a page can’t be filled from itself', () => {
+    render(<EmptyState kind="archive" link={{ label: 'Go to My issues', href: '/acme/my-issues' }} />);
+    expect(screen.getByText('Nothing is archived.')).toBeDefined();
+    expect(screen.getByText(/^Archive an issue to take it out of the lists/)).toBeDefined();
+    expect(screen.getByRole('link', { name: 'Go to My issues' }).getAttribute('href')).toBe('/acme/my-issues');
+  });
+
+  it('offers the filters before a search', async () => {
+    const onFilter = vi.fn();
+    render(<EmptyState kind="search" onFilter={onFilter} />);
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Filter issues' }));
+    expect(onFilter).toHaveBeenCalledTimes(1);
   });
 
   it('fills the content card, or what the filter bar leaves of it', () => {

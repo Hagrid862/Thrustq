@@ -23,7 +23,7 @@ export function ContentFilterField({
   };
   return (
     <form
-      className="px-8 pt-2"
+      className="px-2 pt-0.5"
       onSubmit={(event) => {
         event.preventDefault();
         // The dialog of filter groups is a form too.
@@ -41,7 +41,7 @@ export function ContentFilterField({
         value={text}
         onChange={(event) => type(event.currentTarget.value)}
         enterKeyHint="done"
-        className="w-full max-md:h-44"
+        className="w-full max-md:h-11"
       />
     </form>
   );

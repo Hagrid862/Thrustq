@@ -2,7 +2,8 @@
 
 import { personLabel, useUser, useWorkspaceMembers } from '../lib/store';
 import { useSyncIdentity } from '../lib/sync/provider';
-import { Select } from './select';
+import { Avatar } from './avatar';
+import { DropdownSelect, NONE } from './dropdown-select';
 
 /** Picks the owner of an initiative (#709): a current member of the workspace who is not a guest, or nobody. */
 export function OwnerSelect({
@@ -19,18 +20,22 @@ export function OwnerSelect({
     ({ membership }) => membership.role !== 'guest',
   );
   const owner = useUser(value);
+  const people = members.map(({ user }) => user);
+  // An owner the list doesn't hold (not yet pulled) is still shown as the value.
+  if (owner && !people.some((user) => user.id === owner.id)) people.unshift(owner);
   return (
-    <Select value={value ?? ''} disabled={disabled} onChange={(event) => onChange(event.target.value || null)}>
-      <option value="">No owner</option>
-      {/* An owner the list doesn't hold (not yet pulled) is still shown as the value. */}
-      {owner && !members.some(({ user }) => user.id === owner.id) && (
-        <option value={owner.id}>{personLabel(owner)}</option>
-      )}
-      {members.map(({ user }) => (
-        <option key={user.id} value={user.id}>
-          {personLabel(user)}
-        </option>
-      ))}
-    </Select>
+    <DropdownSelect
+      value={value ?? NONE}
+      disabled={disabled}
+      onValueChange={(next) => onChange(next === NONE ? null : next)}
+      options={[
+        { value: NONE, label: 'No owner' },
+        ...people.map((user) => ({
+          value: user.id,
+          label: personLabel(user),
+          leading: <Avatar aria-hidden name={personLabel(user)} userId={user.id} size={16} />,
+        })),
+      ]}
+    />
   );
 }

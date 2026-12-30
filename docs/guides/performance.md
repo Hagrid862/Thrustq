@@ -577,6 +577,40 @@ The build gives the `/dev/*` pages their own copies of code that is split off, s
 
 On 2026-12-24 the parity work was paid back and **all four limits were lowered** ([#774](https://github.com/Hagrid862/Thrustq/issues/774)), to a little above what the build then measured: `shared` 185 to 175 kB, `route` 590 to 575 kB, `total` 1200 to 1140 kB, `chunk` 80 to 76 kB. The room left is 1 to 5 %, not the 10 % of earlier days. The issue page went from 585.5 to 568.3 kB, the other list pages from about 549 to 539 kB, and `total` from 1156.8 to 1121.7 kB. The later figures are with the initiative and document screens of [#814](https://github.com/Hagrid862/Thrustq/pull/814) and [#816](https://github.com/Hagrid862/Thrustq/pull/816) merged in, which the earlier ones are without:
 
+On 2026-12-29, on the redesign's integration branch (`redesign/lurt`), `route` was raised from 575 to 624 kB (638,976 B) and `total` from 1140 to 1218 kB (1,247,232 B): the parts of Lurt a page uses come on top of Base UI. Both are only about 0.1 % above what CI measured, and the owner decides on them before the branch goes to `dev`. `shared` and `chunk` were left as they were.
+
+The same day, the redesign of the writing surfaces raised `route` from 624 to 629 kB (644,096 B) and `total` from 1218 to 1232 kB (1,261,568 B). The issue page takes Lurt's `TagGroup` for reactions and its `CollapsiblePanel` for a resolved thread, and measures 628.1 kB in CI; all client JavaScript grew to 1230.4 kB. A local build on macOS measures about 2 and 4 kB less, so set these from CI. The issue lists and the board ([#841](https://github.com/Hagrid862/Thrustq/pull/841)) then raised `total` to 1235 kB (1,264,640 B), for the motion of groups, filter chips and board columns: they add about 4 kB.
+
+Also that day, the creation dialogs and pickers ([#842](https://github.com/Hagrid862/Thrustq/pull/842)) raised `route` to 635 kB (650,240 B) and `total` to 1283 kB (1,313,792 B), on top of the lists and the board. Lurt's date picker (a typed date and a themed calendar, in place of the browser's own) takes about 44 kB of `total`, in dialogs that are fetched or opened on demand. About 3 kB of the issue page comes with it and with the motion of the create form. The time of a reminder is still the browser's own field: Lurt's `TimeField` would have added 29 kB more.
+
+The redesign of the issue page ([#844](https://github.com/Hagrid862/Thrustq/pull/844)) raised `route` to 636 kB (651,264 B) and `total` to 1284 kB (1,314,816 B): the header bars of its blocks and the rows that fold in and out add about 1 kB to each.
+
+The simple list pages ([#847](https://github.com/Hagrid862/Thrustq/pull/847)) raised `total` from 1284 to 1296 kB (1,327,104 B), and no route's first load by more than about 1 kB. Little of it is new code: the rows' motion, the filter chips and the projects' phone rows add about 1 kB on their own (1279.1 kB in a local build). Together with the issue page's redesign the build splits the chunks differently, and the small modules the list pages share (`use-list-motion`, `list-heading`) are repeated in each page's chunk, which counts in `total` and is not loaded twice by anyone.
+
+The pages built on issue lists ([#846](https://github.com/Hagrid862/Thrustq/pull/846)) raised `total` to 1298 kB (1,329,152 B): the project overview's tile and rows, and what opens and folds on those pages, add about 1.7 kB.
+
+The redesign of the settings pages ([#849](https://github.com/Hagrid862/Thrustq/pull/849)) raised `total` to 1307 kB (1,338,368 B): their rows that come, go and fold, and the dialogs that stay until they have closed, add about 9 kB across the settings routes. `route` did not need to move.
+
+The documents ([#843](https://github.com/Hagrid862/Thrustq/pull/843)) raised `total` from 1307 to 1311 kB (1,342,464 B): dialogs that close with motion, and rows that come and go. In CI they took it from 1283.4 to 1287.1 kB before #846, #847 and #849 were merged in. `route` was left as it was.
+
+The redesign of the pages outside the shell ([#845](https://github.com/Hagrid862/Thrustq/pull/845)) then raised `total` to 1316 kB (1,347,584 B): all client JavaScript grew by about 5 kB, as each of its routes takes its own copy of the step transition and the card. The issue page grew by 0.6 kB and stays under `route`.
+
+The command menu on Lurt's `CommandPalette` ([#850](https://github.com/Hagrid862/Thrustq/pull/850)) raised `route` to 639 kB (654,336 B): it adds about 3 kB to the issue page. `total` fell by about 17 kB, as the chunks split differently again, and its limit was left as it was.
+
+The planning pages ([#851](https://github.com/Hagrid862/Thrustq/pull/851)) raised `total` from 1316 to 1345 kB (1,377,280 B) and `route` from 639 to 643 kB (658,432 B). Lurt's `LineChart` (the burn-up of a cycle and of Insights, in place of our own SVG) and its `Select` take most of the 43 kB that `total` grew by, to 1338.6 kB in a local build. The issue page has nothing new, but with `Select` on the initiative page the build groups the modules it shares with the pickers differently, which adds about 3 kB there (639.7 kB in a local build). CI measures about 2 kB more for `route` and 4 kB more for `total`.
+
+The redesign of Insights and the dashboards ([#852](https://github.com/Hagrid862/Thrustq/pull/852)) added 47 kB to `total` and 4 kB to `route` on top of that: 1392 kB (1,425,408 B) and 647 kB (662,528 B). It brings Lurt's bar and scatter charts, `Collapsible` and table; its `Select` was already there with the planning pages, so both together measure less than the two raises: 1377.2 kB of client JavaScript and 639.7 kB for the issue page in a local build. `/[workspace]/insights` loads 607.1 kB. `shared` and `chunk` did not change.
+
+The component catalog (`/dev/components`, [#853](https://github.com/Hagrid862/Thrustq/pull/853)) redrawn on Lurt then added 38 kB to `total`: 1430 kB (1,464,320 B). A local build goes from 1377.2 to 1418.2 kB. What people load barely changes: `shared` is as it was, the largest route grows by 0.5 kB to 640.2 kB, and the limit of `route` stays. The catalog imports the app's shared parts, so the build splits them into more chunks, and most of those are named by no manifest, which the script counts.
+
+The final pass over the redesign raised `total` once more, to 1445 kB (1,479,680 B): a project's overview got Lurt's `Select` and date picker, which the build gives to its page in chunks of its own. A local build goes from 1418.2 to 1432.3 kB; that page loads 602.9 kB, and the largest route stays at 640.2 kB.
+
+Taking every form field from Lurt then raised `route` from 647 to 675 kB (691,200 B) and `total` from 1445 to 1550 kB (1,587,200 B). `DatePicker`, `TimeField`, `TagsInput`, `FileUpload`, `PictureField` and `EditableTitle` replace the browser's own controls and our look-alikes, and the date picker is now part of the first load of the pages that show a date: the due date of an issue, and the filters of the lists. In a local build the largest route goes from 640.2 to 669.2 kB and all client JavaScript from 1432.3 to 1541.2 kB. `shared` (168.9 kB) and `chunk` (72.2 kB) stay within their limits.
+
+Ten reworked pages (the list of settings, the issue beside the triage queue, progress tiles, the inbox by day) then raised `total` to 1565 kB (1,602,560 B): a local build goes from 1541.2 to 1552.6 kB. The other limits stay.
+
+Moving Labels, Templates and Teams into the settings, with Appearance and Keyboard shortcuts as pages, made the build split the chunks differently. In a local build all client JavaScript went from 1552.6 down to 1520.5 kB, and the largest route from 669.2 up to 688.0 kB. `route` is raised from 675 to 695 kB (711,680 B); the other limits stay.
+
 | Change | Effect |
 | --- | --- |
 | `@thrustq/shared` says it has no side effects (`sideEffects: false`), so the build drops the modules a page doesn't use. A module of it that does something on import must be listed there | about 4.5 kB off every first load; `total` grew by about 16 kB, as the chunks split differently |
@@ -589,8 +623,8 @@ Tried and left alone: `experimental.turbopackChunking`. The one setting that low
 | Number | Measured | Budget |
 | --- | --- | --- |
 | `shared` | 168.9 kB (2026-12-24) | 175 kB (179,200 B) |
-| `route` | 568.3 kB (2026-12-24), `/[workspace]/issue/[issue]` | 575 kB (588,800 B) |
-| `total` | 1121.7 kB (2026-12-24) | 1140 kB (1,167,360 B) |
+| `route` | about 690 kB in CI, estimated (2026-12-30, 688.0 kB in a local build), `/[workspace]/issue/[issue]` | 695 kB (711,680 B) |
+| `total` | about 1524 kB in CI, estimated (2026-12-30, 1520.5 kB in a local build) | 1565 kB (1,602,560 B) |
 | `chunk` | 72.2 kB (2026-12-24) | 76 kB (77,824 B) |
 
 The routes that sit well under the limit (the sign-in screens load 220 to 261 kB) share it, so a growth on those screens is caught only when it is large. The route limit is one number on purpose; a per-route table can come when a route has a reason for its own limit.

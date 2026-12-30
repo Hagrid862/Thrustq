@@ -8,6 +8,8 @@ import { ANA, BEN, OTHER_TEAM, sidebarStore, TEAM, WORKSPACE } from '../lib/stor
 import type { MutationOutcome } from '../lib/sync/engine';
 import { SyncEngineProvider, SyncIdentityProvider } from '../lib/sync/provider';
 import type { SyncStatus } from '../lib/sync/status';
+import { isChecked } from '../lib/testing/checked';
+import { chooseOption, optionNames } from '../lib/testing/fields';
 import { CreateProjectDialog } from './create-project-dialog';
 
 const online: SyncStatus = { state: 'idle', pending: 0, stopped: null, hasCopy: true };
@@ -64,7 +66,7 @@ function setup(
 const dialog = () => screen.getByRole('dialog', { name: 'Create project' });
 const nameInput = () => screen.getByRole('textbox', { name: 'Project name' }) as HTMLInputElement;
 const prefixInput = () => screen.getByRole('textbox', { name: 'Prefix' }) as HTMLInputElement;
-const teamSelect = () => screen.getByRole('combobox', { name: 'Team' }) as HTMLSelectElement;
+const teamSelect = () => screen.getByRole('combobox', { name: 'Team' });
 const create = () => screen.getByRole('button', { name: /^Create project$|^Creating…$/ });
 const privateOption = () => screen.getByRole('radio', { name: 'Private' });
 
@@ -84,20 +86,20 @@ describe('CreateProjectDialog', () => {
     expect(buttons).toEqual(['Cancel', 'Create project']);
   });
 
-  it('starts with the team it was opened for, and lists every team of the owner', () => {
-    setup(undefined, online, OTHER_TEAM);
-    expect(teamSelect().value).toBe(OTHER_TEAM);
-    expect([...teamSelect().options].map((option) => option.text)).toEqual(['Apps', 'Web']);
+  it('starts with the team it was opened for, and lists every team of the owner', async () => {
+    const { user } = setup(undefined, online, OTHER_TEAM);
+    expect(teamSelect().textContent).toContain('Apps');
+    expect(await optionNames(user, teamSelect())).toEqual(['Apps', 'Web']);
   });
 
   it('falls back to the first team when the one asked for is not there', () => {
     setup(undefined, online, null);
-    expect(teamSelect().value).toBe(OTHER_TEAM);
+    expect(teamSelect().textContent).toContain('Apps');
   });
 
   it('makes a public project the default, with no member list', () => {
     setup();
-    expect(screen.getByRole('radio', { name: 'Public' })).toHaveProperty('checked', true);
+    expect(isChecked(screen.getByRole('radio', { name: 'Public' }))).toBe(true);
     expect(screen.getByText('Everyone in the team can see it.')).toBeDefined();
     expect(screen.queryByRole('group', { name: 'Members' })).toBeNull();
   });
@@ -155,10 +157,10 @@ describe('CreateProjectDialog', () => {
       const { user } = setup();
       await user.click(privateOption());
       const members = screen.getByRole('group', { name: 'Members' });
-      const boxes = within(members).getAllByRole('checkbox') as HTMLInputElement[];
+      const boxes = within(members).getAllByRole('checkbox');
       // Ben is in the team; Dee left the workspace, Cal is in no team, Ana is an owner with no membership.
-      expect(boxes.map((box) => box.labels?.[0]?.textContent)).toEqual([expect.stringContaining('Ben')]);
-      expect(boxes.every((box) => !box.checked)).toBe(true);
+      expect(boxes.map((box) => box.closest('label')?.textContent)).toEqual([expect.stringContaining('Ben')]);
+      expect(boxes.some(isChecked)).toBe(false);
       expect(within(members).queryByRole('checkbox', { name: /Ana/ })).toBeNull();
       expect(screen.getByText('Only the people you pick can see it. Owners always can.')).toBeDefined();
       expect(screen.getByText(/only owners will see the project\. You don't need to add yourself/)).toBeDefined();
@@ -176,8 +178,8 @@ describe('CreateProjectDialog', () => {
       const { user, mutate } = setup(undefined, online, TEAM, { userId: BEN, store });
       await user.click(privateOption());
       const own = within(screen.getByRole('group', { name: 'Members' })).getByRole('checkbox', { name: 'Ben' });
-      expect(own).toHaveProperty('checked', true);
-      expect(own).toHaveProperty('disabled', true);
+      expect(isChecked(own)).toBe(true);
+      expect(own.hasAttribute('data-disabled')).toBe(true);
       await user.type(nameInput(), 'Site');
       await user.click(create());
       expect(mutate).toHaveBeenCalledWith(
@@ -229,12 +231,12 @@ describe('CreateProjectDialog', () => {
       const { user } = setup();
       await user.click(privateOption());
       await user.click(screen.getByRole('checkbox', { name: /Ben/ }));
-      await user.selectOptions(teamSelect(), OTHER_TEAM);
+      await chooseOption(user, teamSelect(), 'Apps');
       // Apps has Ana only, an owner: Ben is not listed, and nobody in the list is ticked.
       expect(screen.queryByRole('checkbox', { name: /Ben/ })).toBeNull();
-      expect(screen.getByRole('checkbox', { name: /Ana/ })).toHaveProperty('checked', false);
-      await user.selectOptions(teamSelect(), TEAM);
-      expect(screen.getByRole('checkbox', { name: /Ben/ })).toHaveProperty('checked', false);
+      expect(isChecked(screen.getByRole('checkbox', { name: /Ana/ }))).toBe(false);
+      await chooseOption(user, teamSelect(), 'Web');
+      expect(isChecked(screen.getByRole('checkbox', { name: /Ben/ }))).toBe(false);
       expect(ANA).toBeTruthy();
     });
   });
@@ -331,7 +333,7 @@ describe('CreateProjectDialog', () => {
       expect(mutate).toHaveBeenCalledOnce();
       expect(create().getAttribute('aria-busy')).toBe('true');
       expect(nameInput().readOnly).toBe(true);
-      expect(teamSelect().disabled).toBe(true);
+      expect(teamSelect().hasAttribute('data-disabled')).toBe(true);
       await user.click(screen.getByRole('button', { name: 'Cancel' }));
       expect(onOpenChange).not.toHaveBeenCalled();
       await act(async () => finish({ status: 'applied', result: {} }));

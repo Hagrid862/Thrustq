@@ -1,10 +1,8 @@
 'use client';
 
 import { Dialog } from '@base-ui/react/dialog';
-import { IconChevronDown } from '@tabler/icons-react';
 import type { TeamAccess } from '@thrustq/shared';
 import { type FormEvent, type RefObject, useEffect, useId, useRef, useState } from 'react';
-import { cx } from '../lib/cx';
 import { selectVisibleTeams, usePrefixHolder, useQuery } from '../lib/store';
 import { useConnectionGuard, useSyncEngine, useSyncIdentity } from '../lib/sync/provider';
 import { useNeedsConnectionText } from '../lib/sync/use-needs-connection-text';
@@ -18,10 +16,11 @@ import {
   suggestPrefix,
 } from '../lib/team/create-team';
 import { useKeptForm } from '../lib/use-kept-form';
+import { Fold } from './appear';
 import { Button } from './button';
+import { DropdownSelect } from './dropdown-select';
 import { Field } from './field';
-import { levelThree, modalMotion, scrimClass } from './overlay';
-import { Picker } from './picker';
+import { formDialog, scrimClass } from './overlay';
 import { SegmentedControl } from './segmented-control';
 import { TextInput } from './text-input';
 
@@ -100,11 +99,7 @@ export function CreateTeamDialog({ open, onOpenChange, onCreated, returnFocus, r
           // Base UI makes the rest of the page inert but leaves `aria-modal` out; accessibility.md asks for it.
           aria-modal="true"
           finalFocus={returnFocus}
-          className={cx(
-            levelThree,
-            modalMotion,
-            'fixed top-1/2 left-1/2 z-50 max-h-[calc(100dvh-var(--space-16))] w-400 max-w-[calc(100vw-var(--space-16))] -translate-1/2 overflow-y-auto rounded-12 p-24',
-          )}
+          className={formDialog}
         >
           <CreateTeamForm
             locked={locked}
@@ -256,10 +251,10 @@ function CreateTeamForm({
   return (
     <form noValidate onSubmit={submit} aria-busy={pending} className="flex flex-col">
       <Dialog.Title className="text-section text-text-primary">Create team</Dialog.Title>
-      <Dialog.Description className="mt-8 text-reading text-text-secondary">
+      <Dialog.Description className="mt-2 text-reading text-text-secondary">
         A team groups projects and people. It starts with a Triage project.
       </Dialog.Description>
-      <div className="mt-16 flex flex-col gap-16">
+      <div className="mt-4 flex flex-col gap-4">
         <Field label="Team name" error={errors.name}>
           <TextInput
             ref={nameInput}
@@ -284,7 +279,7 @@ function CreateTeamForm({
                     <button
                       type="button"
                       onClick={() => applySuggestion(errors.suggestion as string)}
-                      className="rounded-4 text-accent-text underline outline-offset-2 focus-visible:outline-2 focus-visible:outline-accent-focus focus-visible:outline-solid"
+                      className="rounded-xs text-accent-text underline outline-offset-2 focus-visible:outline-2 focus-visible:outline-accent-focus focus-visible:outline-solid"
                     >
                       Use {errors.suggestion}
                     </button>
@@ -311,7 +306,7 @@ function CreateTeamForm({
             readOnly={pending}
           />
         </Field>
-        <div className="flex flex-col gap-6">
+        <div className="flex flex-col gap-1.5">
           <span className="text-small-medium text-text-secondary">Access</span>
           <SegmentedControl
             label="Access"
@@ -326,32 +321,27 @@ function CreateTeamForm({
           <p className="m-0 text-small text-text-tertiary">{TEAM_ACCESS_HINT[access]}</p>
         </div>
         {parents.length > 0 && (
-          <div className="flex items-center gap-8">
+          <div className="flex flex-col gap-1.5">
             <span className="text-small-medium text-text-secondary">Parent team</span>
-            <Picker
-              label="Parent team"
-              placeholder="Find a team…"
-              items={[
+            <DropdownSelect
+              aria-label="Parent team"
+              value={parent?.id ?? NO_PARENT}
+              onValueChange={(value) => {
+                setParentId(value === NO_PARENT ? null : value);
+                setErrors({});
+              }}
+              options={[
                 { value: NO_PARENT, label: 'No parent team' },
                 ...parents.map((team) => ({ value: team.id, label: team.name })),
               ]}
-              value={parent?.id ?? NO_PARENT}
-              onValueChange={(value) => {
-                if (value !== null) setParentId(value === NO_PARENT ? null : value);
-                setErrors({});
-              }}
+              searchable
+              searchPlaceholder="Find a team…"
               disabled={pending}
-              trigger={
-                <Button size="small" aria-label={`Parent team: ${parent?.name ?? 'No parent team'}`}>
-                  {parent?.name ?? 'No parent team'}
-                  <IconChevronDown aria-hidden size={14} />
-                </Button>
-              }
             />
           </div>
         )}
       </div>
-      <div className="mt-24 flex items-center justify-end gap-8">
+      <div className="mt-6 flex items-center justify-end gap-2">
         {note && (
           <p id={noteId} role={lostConnection ? 'status' : undefined} className="mr-auto text-small text-text-tertiary">
             {note}
@@ -379,9 +369,9 @@ function CreateTeamForm({
         </Button>
       </div>
       {/* Always in the page, so a screen reader announces the message as it appears. */}
-      <p role="alert" className="mt-8 text-small text-danger-text empty:hidden">
-        {errors.form}
-      </p>
+      <div role="alert">
+        <Fold className="pt-2">{errors.form && <p className="text-small text-danger-text">{errors.form}</p>}</Fold>
+      </div>
     </form>
   );
 }

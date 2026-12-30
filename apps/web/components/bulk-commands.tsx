@@ -79,7 +79,7 @@ import { labelItems } from './labels-picker';
 import { milestoneChangeText, milestoneStep } from './milestone-picker';
 import type { PickerItem, PickerSection } from './picker';
 import { priorityItems } from './priority-picker';
-import { projectSections } from './project-picker';
+import { projectSections } from './project-sections';
 import { statusPicker } from './status-picker';
 
 const flatten = (items: readonly PickerItem[] | readonly PickerSection[]): PickerItem[] =>

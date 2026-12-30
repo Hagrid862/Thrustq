@@ -1,5 +1,6 @@
 'use client';
 
+import { TagGroup } from '@lurtia/lurt';
 import { IconMoodPlus } from '@tabler/icons-react';
 import { COMMON_REACTIONS, isEmoji, type SyncRow } from '@thrustq/shared';
 import { useState } from 'react';
@@ -9,6 +10,7 @@ import { useIssueMutate } from '../lib/issue/use-issue-mutation';
 import { uuid7 } from '../lib/local-db/uuid7';
 import { selectCommentAuthor, useQuery, useReactionGroups } from '../lib/store';
 import { useCanEdit, useSyncIdentity } from '../lib/sync/provider';
+import { Appear } from './appear';
 import { OnFirstPress } from './on-first-press';
 import { Popover } from './popover';
 import { TextInput } from './text-input';
@@ -72,17 +74,17 @@ function Picker({ react }: { react: React }) {
           label="Add reaction"
           open={open}
           onOpenChange={show}
-          className="flex w-200 flex-col gap-8 p-8"
+          className="flex w-50 flex-col gap-2 p-2"
           trigger={trigger}
         >
-          <div className="grid grid-cols-4 gap-4">
+          <div className="grid grid-cols-4 gap-1">
             {COMMON_REACTIONS.map((emoji) => (
               <button
                 key={emoji}
                 type="button"
                 aria-label={`React with ${emoji}`}
                 onClick={() => pick(emoji)}
-                className="touch-target flex size-button items-center justify-center rounded-6 text-body hover:bg-surface-overlay-hover focus-visible:outline-1 focus-visible:outline-accent-focus focus-visible:outline-solid"
+                className="touch-target flex size-10 items-center justify-center rounded-lg text-body motion-state hover:bg-surface-overlay-hover focus-visible:outline-1 focus-visible:outline-accent-focus focus-visible:outline-solid"
               >
                 {emoji}
               </button>
@@ -104,11 +106,15 @@ function Picker({ react }: { react: React }) {
               else setRefused(true);
             }}
           />
-          {refused && (
-            <p role="alert" className="m-0 text-small text-text-secondary">
-              Type or paste one emoji.
-            </p>
-          )}
+          <Appear>
+            {refused && (
+              <div className="motion-fold">
+                <p role="alert" className="m-0 text-small text-text-secondary">
+                  Type or paste one emoji.
+                </p>
+              </div>
+            )}
+          </Appear>
         </Popover>
       )}
     </OnFirstPress>
@@ -160,8 +166,12 @@ export function DocumentReactions({ comment, open }: { comment: SyncRow<'documen
 export function OwnDocumentReactions({ document, open }: { document: SyncRow<'document'>; open: boolean }) {
   const react = useDocumentReact({ documentId: document.id });
   const groups = useHeldGroups(document.id, document.reactions);
-  return <ReactionRow open={open} offer className="px-8" groups={groups} react={react} />;
+  return <ReactionRow open={open} offer className="px-2" groups={groups} react={react} />;
 }
+
+/** A pill of one emoji, as in Lurt's reactions. */
+const pillClass =
+  'touch-target flex h-6.5 shrink-0 items-center gap-1 rounded-control border border-transparent ps-[7px] pe-[9px] text-small tabular-nums outline-hidden motion-state focus-visible:shadow-focus-accent forced-colors:outline-1 forced-colors:outline-solid';
 
 /** One button per emoji of `groups`, and the one that adds another. Whoever renders it says what a press sends. */
 export function ReactionRow({
@@ -175,43 +185,50 @@ export function ReactionRow({
   react: React;
 }) {
   const writable = useCanEdit() && open;
-  if (groups.length === 0 && !(offer && writable)) return null;
   return (
-    <div className={cx('flex flex-wrap items-center gap-4', className)}>
-      {groups.map(({ emoji, count, mine, names }) => {
-        const who = new Intl.ListFormat('en').format(names);
-        return (
-          <Tooltip key={emoji} label={who}>
-            <button
-              type="button"
-              aria-pressed={mine}
-              aria-disabled={!writable || undefined}
-              aria-label={`${emoji} ${count}: ${who}`}
-              onClick={() => {
-                if (!writable) return;
-                if (mine) react.remove(emoji);
-                else react.add(emoji);
-              }}
-              className={cx(
-                'touch-target flex h-24 items-center gap-4 rounded-6 border px-6 text-small tabular-nums',
-                mine
-                  ? 'border-accent-focus bg-surface-selected text-text-primary'
-                  : 'border-border-default text-text-secondary',
-                writable && !mine && 'hover:bg-surface-hover',
-              )}
-            >
-              <span aria-hidden>{emoji}</span>
-              <span aria-hidden>{count}</span>
-            </button>
-          </Tooltip>
-        );
-      })}
-      {writable && <Picker react={react} />}
-    </div>
+    <Appear>
+      {groups.length > 0 || (offer && writable) ? (
+        // The row opens its height with its first reaction and folds with its last one.
+        <div className={cx('motion-reflow [--reflow-slide:0px]', className)}>
+          {/* A pill that is added fades in, one taken off fades out, and the others glide to their places. */}
+          <TagGroup role="group" aria-label="Reactions" className="gap-1">
+            {groups.map(({ emoji, count, mine, names }) => {
+              const who = new Intl.ListFormat('en').format(names);
+              return (
+                <Tooltip key={emoji} label={who}>
+                  <button
+                    type="button"
+                    aria-pressed={mine}
+                    aria-disabled={!writable || undefined}
+                    aria-label={`${emoji} ${count}: ${who}`}
+                    onClick={() => {
+                      if (!writable) return;
+                      if (mine) react.remove(emoji);
+                      else react.add(emoji);
+                    }}
+                    className={cx(
+                      pillClass,
+                      mine
+                        ? 'bg-accent-soft text-accent forced-colors:bg-[Highlight] forced-colors:text-[HighlightText] forced-colors:forced-color-adjust-none'
+                        : 'bg-row text-text-muted',
+                      writable && (mine ? 'hover:bg-accent-soft-hover' : 'hover:bg-row-hover hover:text-text'),
+                    )}
+                  >
+                    <span aria-hidden>{emoji}</span>
+                    <span aria-hidden>{count}</span>
+                  </button>
+                </Tooltip>
+              );
+            })}
+            {writable && <Picker key="add" react={react} />}
+          </TagGroup>
+        </div>
+      ) : null}
+    </Appear>
   );
 }
 
 /** The reactions on an issue's description, with the button to add one. */
 export function DescriptionReactions({ issueId }: { issueId: string }) {
-  return <Reactions issueId={issueId} commentId={null} open={!useIssueArchived(issueId)} offer className="mb-8" />;
+  return <Reactions issueId={issueId} commentId={null} open={!useIssueArchived(issueId)} offer />;
 }

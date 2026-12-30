@@ -17,19 +17,19 @@ describe('Avatar', () => {
     // Drawn by CSS, so they are no part of the name of a control that holds the avatar (WCAG 2.5.3).
     expect(avatar.textContent).toBe('');
     expect(avatar.querySelector('img')).toBeNull();
-    expect(avatar.classList.contains('size-18')).toBe(true);
-    expect(avatar.classList.contains('text-micro')).toBe(true);
+    expect(avatar.classList.contains('size-4.5')).toBe(true);
+    expect(avatar.classList.contains('text-avatar-sm')).toBe(true);
   });
 
   it.each([
     [14, 'text-avatar-sm'],
     [16, 'text-avatar-sm'],
-    [18, 'text-micro'],
+    [18, 'text-avatar-sm'],
     [20, 'text-micro'],
   ] as const)('is %i px with %s initials', (size, type) => {
     render(<Avatar name="Ben Lee" userId="user-2" size={size} />);
     const avatar = screen.getByRole('img', { name: 'Ben Lee' });
-    expect(avatar.classList.contains(`size-${size}`)).toBe(true);
+    expect(avatar.classList.contains(`size-${size / 4}`)).toBe(true);
     expect(avatar.classList.contains(type)).toBe(true);
   });
 

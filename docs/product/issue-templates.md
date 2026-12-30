@@ -17,7 +17,7 @@ What it leaves empty is not preset. A workspace holds at most 200 templates.
 
 ## The Templates page
 
-In the workspace menu, and in `⌘K` as **Go to Templates** (`/{workspace}/templates`). It lists the workspace's templates and then each team's, with what repeats and when the next issue comes.
+In the settings, under Workspace, and in `⌘K` as **Go to Templates** (`/{workspace}/settings/templates`). It lists the workspace's templates and then each team's, with what repeats and when the next issue comes.
 
 | Template | Who sees it | Who changes it |
 | --- | --- | --- |

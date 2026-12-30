@@ -8,6 +8,7 @@ const row = (suffix: string, name: string, extra: Partial<ProjectListRow> = {}, 
   teamName: 'Web',
   leadName: null,
   health: null,
+  isTriage: false,
   done: 0,
   total: 0,
   ...extra,
@@ -31,6 +32,12 @@ describe('projects list', () => {
   it('leaves archived projects out until asked for', () => {
     expect(names(filterProjects(list, NO_FILTERS))).toEqual(['Beta', 'Gamma', 'Delta']);
     expect(names(filterProjects(list, { ...NO_FILTERS, archived: true }))).toHaveLength(4);
+  });
+
+  it('leaves out the place a team’s new issues land in until asked for', () => {
+    const all = [...list, row('5', 'Triage', { isTriage: true })];
+    expect(names(filterProjects(all, NO_FILTERS))).not.toContain('Triage');
+    expect(names(filterProjects(all, { ...NO_FILTERS, triage: true }))).toContain('Triage');
   });
 
   it('narrows by status, health, team and lead', () => {

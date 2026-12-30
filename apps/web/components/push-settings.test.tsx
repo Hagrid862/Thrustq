@@ -3,6 +3,7 @@ import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { disablePush, enablePush, pushState } from '../lib/push/push';
+import { isChecked } from '../lib/testing/checked';
 import { toast } from '../lib/toast';
 import { PushSettings } from './push-settings';
 
@@ -13,7 +14,7 @@ vi.mock('../lib/report-error', () => ({ safeReportError: vi.fn() }));
 
 const toggle = () => screen.findByRole('switch', { name: 'Push notifications' });
 
-const checked = (field: HTMLElement) => (field as HTMLInputElement).checked;
+const checked = (field: HTMLElement) => isChecked(field);
 
 describe('PushSettings', () => {
   afterEach(cleanup);

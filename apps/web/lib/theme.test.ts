@@ -1,8 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import dark from '../tokens/dark.json';
-import light from '../tokens/light.json';
-import { listTokens } from '../tokens/list';
+import { tokenColors } from '../tokens/lurt-colors';
 import {
   parseThemeChoice,
   readThemeChoice,
@@ -11,8 +9,6 @@ import {
   themeColorMetas,
   themeColors,
 } from './theme';
-
-const background = (tree: object) => listTokens(tree).find((token) => token.cssName === '--surface-bg')?.value;
 
 describe('the theme choice', () => {
   afterEach(() => {
@@ -54,6 +50,9 @@ describe('the theme choice', () => {
   });
 
   it('colours the browser bars with the background token', () => {
-    expect(themeColors).toEqual({ light: background(light), dark: background(dark) });
+    expect(themeColors).toEqual({
+      light: tokenColors.light.get('surface/bg'),
+      dark: tokenColors.dark.get('surface/bg'),
+    });
   });
 });

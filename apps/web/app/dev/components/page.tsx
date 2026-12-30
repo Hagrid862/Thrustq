@@ -1,8 +1,11 @@
 import { readdir } from 'node:fs/promises';
 import path from 'node:path';
+import { Card } from '@lurtia/lurt';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import type { ComponentType } from 'react';
+import { buttonClass } from '../../../components/button';
+import { CatalogHeader } from './catalog-header';
 
 export const metadata: Metadata = { title: 'Components · Thrustq' };
 
@@ -22,19 +25,33 @@ async function loadSections() {
   );
 }
 
+/** "filter-chip" → "Filter chip". */
+const linkText = (name: string) => (name.charAt(0).toUpperCase() + name.slice(1)).replaceAll('-', ' ');
+
 /** The coded components in their variants and states. Not part of the production app. */
 export default async function ComponentsPage() {
   if (process.env.NODE_ENV === 'production') notFound();
   const sections = await loadSections();
 
   return (
-    <main className="mx-auto flex max-w-5xl flex-col gap-8 p-8">
-      <h1 className="p-8 text-issue-title text-text-primary">Components</h1>
-      <p className="px-8">
-        Hover, press and Tab through them. Tokens are on <a href="/dev/design">/dev/design</a>.
-      </p>
+    <main className="mx-auto flex max-w-5xl flex-col gap-2 p-2 motion-safe:[html:has(&)]:scroll-smooth">
+      <CatalogHeader title="Components" current="/dev/components" />
+      <Card render={<nav aria-label="Components" />} className="bg-surface-panel p-3 shadow-soft-4">
+        <p className="m-0 px-1 text-small text-text-tertiary">Hover, press and Tab through them.</p>
+        <ul className="flex flex-wrap gap-1">
+          {sections.map(({ name }) => (
+            <li key={name}>
+              <a href={`#${name}`} className={buttonClass('secondary', 'small')}>
+                {linkText(name)}
+              </a>
+            </li>
+          ))}
+        </ul>
+      </Card>
       {sections.map(({ name, Section }) => (
-        <Section key={name} />
+        <div key={name} id={name} className="scroll-mt-2">
+          <Section />
+        </div>
       ))}
     </main>
   );

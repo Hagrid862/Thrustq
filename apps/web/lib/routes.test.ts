@@ -22,7 +22,7 @@ describe('routes', () => {
     expect(routes.inbox('acme')).toBe('/acme/inbox');
     expect(routes.myIssues('acme')).toBe('/acme/my-issues');
     expect(routes.team('acme', 't1')).toBe('/acme/team/t1');
-    expect(routes.teamSettings('acme', 't1')).toBe('/acme/team/t1/settings');
+    expect(routes.teamSettings('acme', 't1')).toBe('/acme/settings/teams/t1');
     expect(routes.cycle('acme', 't1', 3)).toBe('/acme/team/t1/cycle/3');
     expect(routes.cycles('acme', 't1')).toBe('/acme/team/t1/cycles');
     expect(routes.project('acme', 'WEB')).toBe('/acme/project/WEB');

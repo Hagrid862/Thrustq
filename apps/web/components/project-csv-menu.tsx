@@ -109,7 +109,7 @@ function CsvMenu({
             icon={IconDots}
             label={label}
             aria-haspopup="menu"
-            className={cx('max-md:size-44', className)}
+            className={cx('max-md:size-11', className)}
           />
         }
       />

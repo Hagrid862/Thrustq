@@ -4,10 +4,10 @@ import { SIGN_IN_EXPIRES_IN_MINUTES } from '@thrustq/shared';
 import { useEffect, useId, useRef, useState } from 'react';
 import type { confirmWithCode } from '../lib/auth/sign-in-confirm';
 import { requestSignIn, signInErrorMessage } from '../lib/auth/sign-in-request';
-import { cx } from '../lib/cx';
 import { invitationTokenFor } from '../lib/invitation/pending';
 import { AuthHeading } from './auth-heading';
 import { Button } from './button';
+import { FormMessage } from './form-message';
 import { SignInCodeForm } from './sign-in-code-form';
 
 /** "Resend link" waits this long after an email was sent, so a slow email gets the chance to arrive first (F1). */
@@ -113,13 +113,13 @@ export function SignInSent({
   const waiting = wait > 0;
 
   return (
-    <div className="flex flex-col gap-24">
+    <div className="flex flex-col gap-6">
       <AuthHeading
         bodyId={bodyId}
         body={
           <>
-            We sent a sign-in link and code to <span className="break-all text-text-primary">{email}</span>. Open the
-            link on any device, or enter the code here. They work for {SIGN_IN_EXPIRES_IN_MINUTES} minutes.
+            We sent a sign-in link and code to <span className="wrap-anywhere text-text-primary">{email}</span>. Open
+            the link on any device, or enter the code here. They work for {SIGN_IN_EXPIRES_IN_MINUTES} minutes.
           </>
         }
       >
@@ -135,23 +135,19 @@ export function SignInSent({
         autoFocus={generation === 0}
         describedBy={bodyId}
       />
-      <div className="flex flex-col gap-8">
+      <div className="flex flex-col gap-2">
         {/* Pulled out by the text buttons' padding, so their labels line up with the column. */}
-        <div className="-ml-8 flex flex-wrap items-center gap-x-8 gap-y-4">
-          <Button variant="text" onClick={resend} aria-disabled={waiting || resending} className="max-lg:h-44">
+        <div className="-ml-3 flex flex-wrap items-center gap-x-2 gap-y-1">
+          <Button variant="text" onClick={resend} aria-disabled={waiting || resending} className="max-lg:h-11">
             {resending ? 'Sending…' : waiting ? `Resend link in ${clock(wait)}` : 'Resend link'}
           </Button>
-          <Button variant="text" onClick={onChangeEmail} className="max-lg:h-44">
+          <Button variant="text" onClick={onChangeEmail} className="max-lg:h-11">
             Use a different email
           </Button>
         </div>
-        {/* Always in the page, so a screen reader announces the message as it appears. */}
-        <p
-          role="status"
-          className={cx('text-small empty:hidden', resendMessage?.error ? 'text-danger-text' : 'text-text-secondary')}
-        >
+        <FormMessage gap={2} role="status" tone={resendMessage?.error ? 'danger' : 'neutral'}>
           {resendMessage?.text}
-        </p>
+        </FormMessage>
       </div>
     </div>
   );

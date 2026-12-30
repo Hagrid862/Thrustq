@@ -122,7 +122,7 @@ export function SavedViewMenu({
         align="end"
         items={items}
         trigger={
-          <IconButton ref={button} icon={IconDots} label="View menu" aria-haspopup="menu" className="max-md:size-44" />
+          <IconButton ref={button} icon={IconDots} label="View menu" aria-haspopup="menu" className="max-md:size-11" />
         }
       />
       <SaveViewDialog

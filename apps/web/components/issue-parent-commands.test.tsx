@@ -11,9 +11,10 @@ import { ANA, OLD, WEBSITE } from '../lib/store/sidebar-fixture';
 import { Store } from '../lib/store/store';
 import type { SyncEngine } from '../lib/sync';
 import { SyncEngineProvider, SyncIdentityProvider } from '../lib/sync/provider';
+import { commandTitles } from '../lib/testing/command-menu';
 import { CommandMenuProvider } from './command-menu-provider';
 import { IssueCommands } from './issue-commands';
-import { fakeEngine, OFFLINE, optionTexts } from './issue-picker-testing';
+import { fakeEngine, OFFLINE } from './issue-picker-testing';
 import { IssueSubIssues } from './issue-sub-issues';
 
 // The "⋯" menu and `⌘K` can leave the page (deleting and duplicating an issue), so they ask for the router.
@@ -88,7 +89,7 @@ const open = async (user: User) => {
   await screen.findByRole('dialog', { name: 'Command menu' });
   await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('combobox')));
 };
-const titles = () => optionTexts(screen.queryByRole('listbox') ?? document.body);
+const titles = commandTitles;
 const chip = () => within(screen.getByRole('dialog')).queryByRole('button', { name: /, back$/ })?.textContent;
 const said = () => getAnnouncements().map((entry) => entry.text);
 const addExisting = () => screen.getByRole('button', { name: 'Add existing issue…' });
@@ -127,7 +128,7 @@ describe('Add existing issue… (the sub-issues block)', () => {
     const { user } = setup();
     await searchSubIssue(user, 'dark');
     // Not: Dark footer (has a sub-issue), Dark child (is one), Dark site (another project), Dark relic (archived project).
-    expect(titles()).toEqual(['WEB-43Dark mode plan']);
+    expect(titles()).toEqual(['WEB-43 Dark mode plan']);
   });
 
   it('never lists the issue itself', async () => {
@@ -145,7 +146,7 @@ describe('Add existing issue… (the sub-issues block)', () => {
     }));
     const { user } = setup({ issues: [...base, ...others] });
     await searchSubIssue(user, 'dark');
-    expect(titles()).toEqual(['WEB-43Dark mode plan']);
+    expect(titles()).toEqual(['WEB-43 Dark mode plan']);
   });
 
   it('sends issue.set_parent for the picked issue with the open one as its parent, and says so', async () => {
@@ -194,7 +195,7 @@ describe('Set parent… and Remove parent (⌘K)', () => {
     const { user } = setup();
     await open(user);
     await user.keyboard('set par');
-    expect(titles()).toEqual(['WEB-42Set parent…']);
+    expect(titles()).toEqual(['WEB-42 Set parent…']);
     await user.keyboard('{Enter}');
     expect(chip()).toBe('Parent');
     expect(screen.getByRole('combobox').getAttribute('placeholder')).toBe('Find the parent issue…');
@@ -215,7 +216,7 @@ describe('Set parent… and Remove parent (⌘K)', () => {
     await searchParent(user, 'dark');
     // Dark footer already has a sub-issue, which is fine for a parent. Not: Dark child (a sub-issue), Dark site and
     // Dark relic (other projects).
-    expect(titles().sort()).toEqual(['WEB-43Dark mode plan', 'WEB-44Dark footer']);
+    expect(titles().sort()).toEqual(['WEB-43 Dark mode plan', 'WEB-44 Dark footer']);
     await user.keyboard('{Control>}a{/Control}login');
     expect(screen.queryAllByRole('option')).toHaveLength(0);
   });
@@ -242,7 +243,7 @@ describe('Set parent… and Remove parent (⌘K)', () => {
       issues: base.map((row) => (row.id === ISSUE ? { ...row, parent_id: PLAN } : row)),
     });
     await searchParent(user, 'plan');
-    expect(titles()).toEqual(['WEB-43Dark mode planCurrent']);
+    expect(titles()).toEqual(['WEB-43 Dark mode planCurrent']);
     await user.keyboard('{Enter}');
     expect(mutate).not.toHaveBeenCalled();
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
@@ -264,7 +265,7 @@ describe('Set parent… and Remove parent (⌘K)', () => {
     });
     await open(user);
     await user.keyboard('remove par');
-    expect(titles()).toEqual(['WEB-42Remove parent']);
+    expect(titles()).toEqual(['WEB-42 Remove parent']);
     await user.keyboard('{Enter}');
     expect(mutate).toHaveBeenCalledWith('issue.set_parent', { issue_id: ISSUE, parent_id: null });
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
@@ -293,6 +294,6 @@ describe('Set parent… and Remove parent (⌘K)', () => {
     const { user } = setup({ engine });
     await open(user);
     await user.keyboard('set par');
-    expect(titles()).toEqual(['WEB-42Set parent…']);
+    expect(titles()).toEqual(['WEB-42 Set parent…']);
   });
 });

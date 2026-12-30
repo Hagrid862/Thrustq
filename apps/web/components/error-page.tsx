@@ -1,9 +1,14 @@
+import { cn } from '@lurtia/lurt';
 import Link from 'next/link';
 import { cx } from '../lib/cx';
-import { Button, buttonBase, buttonTones } from './button';
+import { Button, buttonClass } from './button';
 
 /** Each Figma `error/page` `Kind`, with what its action needs. */
-type Props = { className?: string } & (
+type Props = {
+  className?: string;
+  /** In the card of a `StandalonePage`: no padding of its own, and a 48 px button across the card. */
+  framed?: boolean;
+} & (
   | {
       kind: 'not-found';
       /** Where "Go to My issues" leads. My issues is the start page. */
@@ -38,15 +43,17 @@ const copy: Record<Props['kind'], { title?: string; body: string }> = {
  */
 export function ErrorPage(props: Props) {
   const { title, body } = copy[props.kind];
+  const button = props.framed ? ({ size: 'large', className: 'mt-3 w-full' } as const) : undefined;
 
   return (
     <div
       className={cx(
-        'mx-auto flex w-full max-w-480 flex-col items-center gap-12 px-24 py-64 text-center',
+        'mx-auto flex w-full max-w-120 flex-col items-center gap-3 text-center',
+        !props.framed && 'px-6 py-16',
         props.className,
       )}
     >
-      <div className="flex flex-col gap-12">
+      <div className="flex flex-col gap-3">
         {title && <h1 className="text-section text-text-primary">{title}</h1>}
         <p className="text-reading text-text-secondary">{body}</p>
       </div>
@@ -54,16 +61,26 @@ export function ErrorPage(props: Props) {
         // It navigates, so it is a link that looks like the secondary button.
         <Link
           href={props.myIssuesHref ?? '/'}
-          className={cx(buttonBase, 'h-button px-12', buttonTones.secondary.enabled)}
+          className={cn(buttonClass('secondary', button?.size), button?.className)}
         >
           Go to My issues
         </Link>
       )}
-      {props.kind === 'link-expired' && <Button onClick={props.onSendNewLink}>Send a new link</Button>}
-      {(props.kind === 'app-error' || props.kind === 'copy-deleted' || props.kind === 'app-updated') && (
-        <Button onClick={props.onReload}>Reload</Button>
+      {props.kind === 'link-expired' && (
+        <Button {...button} onClick={props.onSendNewLink}>
+          Send a new link
+        </Button>
       )}
-      {props.kind === 'copy-unavailable' && <Button onClick={props.onRetry}>Try again</Button>}
+      {(props.kind === 'app-error' || props.kind === 'copy-deleted' || props.kind === 'app-updated') && (
+        <Button {...button} onClick={props.onReload}>
+          Reload
+        </Button>
+      )}
+      {props.kind === 'copy-unavailable' && (
+        <Button {...button} onClick={props.onRetry}>
+          Try again
+        </Button>
+      )}
     </div>
   );
 }

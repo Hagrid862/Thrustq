@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { id, rows } from '../lib/local-db/testing';
 import { LOGIN, listRows, listStore } from '../lib/store/list-fixture';
 import { BEN, CAL } from '../lib/store/sidebar-fixture';
+import { isChecked } from '../lib/testing/checked';
 import { setViewportWidth } from '../lib/testing/viewport';
 import { CommandMenuProvider } from './command-menu-provider';
 import { fakeEngine, ListProviders, pulled } from './list-view-testing';
@@ -31,7 +32,7 @@ const rowTitles = () =>
   within(screen.getByRole('main'))
     .queryAllByRole('link')
     .map((link) => link.textContent);
-const tab = (name: string) => screen.getByRole('radio', { name }) as HTMLInputElement;
+const tab = (name: string) => screen.getByRole('radio', { name });
 
 const created = () =>
   listStore({ issue: listRows.issue.map((issue) => (issue.id === LOGIN ? { ...issue, creator_id: CAL } : issue)) });
@@ -47,7 +48,7 @@ describe('the tabs of My issues (#704)', () => {
   it('starts on Assigned and names another one in the address, keeping the rest of it', async () => {
     window.history.replaceState(null, '', '/acme/my-issues?priority=urgent');
     const user = open(CAL, created());
-    expect(tab('Assigned').checked).toBe(true);
+    expect(isChecked(tab('Assigned'))).toBe(true);
     await user.click(tab('Created'));
     expect(window.location.search).toBe('?priority=urgent&tab=created');
     await user.click(tab('Assigned'));
@@ -57,7 +58,7 @@ describe('the tabs of My issues (#704)', () => {
   it('lists what the person created on the tab the address names', () => {
     window.history.replaceState(null, '', '/acme/my-issues?tab=created');
     open(CAL, created());
-    expect(tab('Created').checked).toBe(true);
+    expect(isChecked(tab('Created'))).toBe(true);
     expect(rowTitles()).toEqual(['Fix the login']);
   });
 

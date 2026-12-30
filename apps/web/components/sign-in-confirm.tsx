@@ -1,13 +1,15 @@
 'use client';
 
+import { cn } from '@lurtia/lurt';
 import { SIGN_IN_EXPIRES_IN_MINUTES } from '@thrustq/shared';
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import { signInRoute } from '../lib/auth/return-to';
 import { confirmWithToken, signInConfirmMessage, tokenFromHash } from '../lib/auth/sign-in-confirm';
-import { cx } from '../lib/cx';
 import { AuthHeading } from './auth-heading';
-import { Button, buttonBase, buttonTones } from './button';
+import { Button, buttonClass } from './button';
+import { FormMessage } from './form-message';
+import { StepSwap } from './step-swap';
 
 type State =
   /** Before the fragment is read (the server render and the first paint). */
@@ -26,13 +28,10 @@ type Props = {
 
 const replace = (path: string) => window.location.replace(path);
 
-/** Back to `[SIGNIN]`: it navigates, so it is a link that looks like the primary button, 44 px on phones. */
+/** Back to `[SIGNIN]`: it navigates, so it is a link that looks like the primary button. */
 function SignInLink({ children }: { children: string }) {
   return (
-    <Link
-      href={signInRoute}
-      className={cx(buttonBase, 'h-button w-full px-12 max-lg:h-44', buttonTones.primary.enabled)}
-    >
+    <Link href={signInRoute} className={cn(buttonClass('primary', 'large'), 'w-full')}>
       {children}
     </Link>
   );
@@ -85,58 +84,60 @@ export function SignInConfirm({ confirm = confirmWithToken, navigate = replace }
     }
   }
 
-  switch (state.kind) {
-    case 'expired':
-      return (
-        <div className="flex flex-col gap-24">
-          <AuthHeading
-            focusOnMount
-            body={`Send a new one to sign in. A sign-in link works once, for ${SIGN_IN_EXPIRES_IN_MINUTES} minutes.`}
-          >
-            This link has expired
-          </AuthHeading>
-          <SignInLink>Send a new link</SignInLink>
-        </div>
-      );
-    case 'invalid-link':
-      return (
-        <div className="flex flex-col gap-24">
-          <AuthHeading
-            focusOnMount
-            body="Open the link from the email again, or send a new one. If you copied it, copy all of it."
-          >
-            This link doesn't work
-          </AuthHeading>
-          <SignInLink>Send a new link</SignInLink>
-        </div>
-      );
-    case 'invite-only':
-      return (
-        <div className="flex flex-col gap-24">
-          <AuthHeading focusOnMount body="Ask someone to invite you, then sign in with the address they invited.">
-            Thrustq is invite-only for now
-          </AuthHeading>
-          <SignInLink>Use a different email</SignInLink>
-        </div>
-      );
-    default: {
-      const pending = state.kind === 'reading' || state.pending;
-      return (
-        <div className="flex flex-col gap-24">
-          <AuthHeading body="You opened a sign-in link. Sign in to continue to Thrustq on this device.">
-            Sign in to Thrustq
-          </AuthHeading>
-          <div aria-busy={pending} className="flex flex-col gap-16">
-            <Button variant="primary" onClick={signIn} aria-disabled={pending} className="w-full max-lg:h-44">
-              {state.kind === 'ready' && state.pending ? 'Signing in…' : 'Sign in'}
-            </Button>
-            {/* Always in the page, so a screen reader announces the message as it appears. */}
-            <p role="alert" className="text-small text-danger-text empty:hidden">
-              {state.kind === 'ready' ? state.error : undefined}
-            </p>
+  const screen = () => {
+    switch (state.kind) {
+      case 'expired':
+        return (
+          <div className="flex flex-col gap-6">
+            <AuthHeading
+              focusOnMount
+              body={`Send a new one to sign in. A sign-in link works once, for ${SIGN_IN_EXPIRES_IN_MINUTES} minutes.`}
+            >
+              This link has expired
+            </AuthHeading>
+            <SignInLink>Send a new link</SignInLink>
           </div>
-        </div>
-      );
+        );
+      case 'invalid-link':
+        return (
+          <div className="flex flex-col gap-6">
+            <AuthHeading
+              focusOnMount
+              body="Open the link from the email again, or send a new one. If you copied it, copy all of it."
+            >
+              This link doesn't work
+            </AuthHeading>
+            <SignInLink>Send a new link</SignInLink>
+          </div>
+        );
+      case 'invite-only':
+        return (
+          <div className="flex flex-col gap-6">
+            <AuthHeading focusOnMount body="Ask someone to invite you, then sign in with the address they invited.">
+              Thrustq is invite-only for now
+            </AuthHeading>
+            <SignInLink>Use a different email</SignInLink>
+          </div>
+        );
+      default: {
+        const pending = state.kind === 'reading' || state.pending;
+        return (
+          <div className="flex flex-col gap-6">
+            <AuthHeading body="You opened a sign-in link. Sign in to continue to Thrustq on this device.">
+              Sign in to Thrustq
+            </AuthHeading>
+            <div aria-busy={pending} className="flex flex-col gap-4">
+              <Button variant="primary" size="large" onClick={signIn} aria-disabled={pending} className="w-full">
+                {state.kind === 'ready' && state.pending ? 'Signing in…' : 'Sign in'}
+              </Button>
+              <FormMessage>{state.kind === 'ready' && state.error}</FormMessage>
+            </div>
+          </div>
+        );
+      }
     }
-  }
+  };
+
+  // The fragment being read is the same step as the button it leads to.
+  return <StepSwap step={state.kind === 'reading' ? 'ready' : state.kind}>{screen()}</StepSwap>;
 }

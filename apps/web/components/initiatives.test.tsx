@@ -126,6 +126,12 @@ async function choose(user: ReturnType<typeof userEvent.setup>, select: string, 
   await user.click(await screen.findByRole('option', { name: option }));
 }
 
+/** Opens the "⋯" of a row and picks an item. */
+async function pickAction(user: ReturnType<typeof userEvent.setup>, menu: string, item: string) {
+  await user.click(screen.getByRole('button', { name: menu }));
+  await user.click(await screen.findByRole('menuitem', { name: item }));
+}
+
 beforeEach(() => setViewportWidth(1440));
 afterEach(() => {
   cleanup();
@@ -194,9 +200,10 @@ describe('roles (#715)', () => {
     expect(screen.queryByRole('button', { name: 'New initiative' })).toBeNull();
   });
 
-  it('lets an admin delete another person’s initiative and update', () => {
-    setup(<InitiativePage workspace="acme" initiativeId={LATER} />, BEN, undefined, withRole('admin'));
-    expect(screen.getByRole('button', { name: 'Delete' })).toBeDefined();
+  it('lets an admin delete another person’s initiative and update', async () => {
+    const { user } = setup(<InitiativePage workspace="acme" initiativeId={LATER} />, BEN, undefined, withRole('admin'));
+    await user.click(screen.getByRole('button', { name: 'Initiative actions' }));
+    expect(await screen.findByRole('menuitem', { name: 'Delete initiative' })).toBeDefined();
   });
 });
 
@@ -226,10 +233,10 @@ describe('InitiativePage', () => {
 
   it('adds and removes a project', async () => {
     const { user, mutate } = setup(page, BEN);
-    await choose(user, 'Add a project', 'Security');
     await user.click(screen.getByRole('button', { name: 'Add project' }));
+    await user.click(await screen.findByRole('option', { name: 'Security' }));
     expect(mutate).toHaveBeenCalledWith('initiative.add_project', { initiative_id: GROW, project_id: SECURITY });
-    await user.click(screen.getByRole('button', { name: 'Remove Website from the initiative' }));
+    await pickAction(user, 'Actions for Website', 'Remove from initiative');
     expect(mutate).toHaveBeenCalledWith('initiative.remove_project', { initiative_id: GROW, project_id: WEBSITE });
   });
 
@@ -268,20 +275,23 @@ describe('InitiativePage', () => {
 
   it('posts an update', async () => {
     const { user, mutate } = setup(page);
+    await user.click(screen.getByRole('button', { name: 'New update' }));
+    // How it was going until now, to be changed on purpose.
+    expect(screen.getByRole('radio', { name: 'At risk' }).getAttribute('aria-checked')).toBe('true');
     await user.type(screen.getByRole('textbox', { name: 'Initiative update' }), 'Better');
     await user.click(screen.getByRole('button', { name: 'Post update' }));
     expect(mutate).toHaveBeenCalledWith('initiative_update.create', {
       id: expect.any(String),
       initiative_id: GROW,
-      health: 'on_track',
+      health: 'at_risk',
       body: 'Better',
     });
   });
 
   it('deletes it and goes back to the list', async () => {
     const { user, mutate } = setup(page);
-    await user.click(screen.getByRole('button', { name: 'Delete' }));
-    await user.click(screen.getByRole('button', { name: 'Delete initiative' }));
+    await pickAction(user, 'Initiative actions', 'Delete initiative');
+    await user.click(await screen.findByRole('button', { name: 'Delete initiative' }));
     expect(mutate).toHaveBeenCalledWith('initiative.delete', { initiative_id: GROW });
     expect(navigation.replace).toHaveBeenCalledWith('/acme/initiatives');
   });
@@ -289,7 +299,7 @@ describe('InitiativePage', () => {
   // BEN owns it, which anyone can make themselves: it gives no right to delete.
   it.each([BEN, CAL])('offers no delete to someone who is not its creator or a workspace owner', (userId) => {
     setup(page, userId);
-    expect(screen.queryByRole('button', { name: 'Delete' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Initiative actions' })).toBeNull();
   });
 
   it('says when the server refuses', async () => {
@@ -314,10 +324,10 @@ describe('ProjectInitiatives', () => {
     const { user, mutate } = setup(section(WEBSITE), BEN);
     const list = within(screen.getByRole('list', { name: 'Initiatives of the project' }));
     expect(list.getAllByRole('link').map((entry) => entry.textContent)).toEqual(['Grow']);
-    await user.click(screen.getByRole('button', { name: 'Remove from Grow' }));
+    await pickAction(user, 'Actions for Grow', 'Remove from initiative');
     expect(mutate).toHaveBeenLastCalledWith('initiative.remove_project', { initiative_id: GROW, project_id: WEBSITE });
-    await choose(user, 'Add to an initiative', 'Later');
     await user.click(screen.getByRole('button', { name: 'Add to initiative' }));
+    await user.click(await screen.findByRole('option', { name: 'Later' }));
     expect(mutate).toHaveBeenLastCalledWith('initiative.add_project', { initiative_id: LATER, project_id: WEBSITE });
   });
 

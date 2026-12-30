@@ -160,3 +160,12 @@ export function shareableTeamId(
   if (view.scope === 'project') return projectTeamId;
   return null;
 }
+
+/** The name of a copy, "Urgent bugs (copy)", cut so that it still fits a view's name. */
+export function copyName(name: string): string {
+  const suffix = ' (copy)';
+  return `${[...name]
+    .slice(0, NAME_MAX_LENGTH - suffix.length)
+    .join('')
+    .trimEnd()}${suffix}`;
+}

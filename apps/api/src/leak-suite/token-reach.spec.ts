@@ -178,6 +178,7 @@ describe('token reach, the static guard', () => {
         'GET /api/documents/{documentId}/attachments: read',
         'GET /api/issues/{idOrKey}/git-links: read',
         'PUT /api/notifications/{notificationId}/snooze: read_write',
+        'PUT /api/notifications/{notificationId}/archived: read_write',
         'DELETE /api/notifications/{notificationId}: read_write',
         'GET /api/projects/{projectId}: read',
         'PATCH /api/projects/{projectId}: read_write',

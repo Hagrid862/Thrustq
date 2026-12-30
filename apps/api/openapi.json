@@ -3383,6 +3383,100 @@
         ]
       }
     },
+    "/api/live": {
+      "get": {
+        "operationId": "LiveController_watch",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Server-sent events `ready` and `changed`, without data",
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is not valid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the token is unknown, revoked or expired",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such workspace for this person",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests by this person. `Retry-After` says when.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before the next try",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error. Every error has this body.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Live"
+        ],
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/workspaces/{workspaceId}/issues": {
       "get": {
         "operationId": "IssueApiController_list",
@@ -17029,7 +17123,8 @@
                               "reacted",
                               "reminder",
                               "due_soon",
-                              "initiative_updated"
+                              "initiative_updated",
+                              "pull_request"
                             ]
                           },
                           "issue": {
@@ -32873,6 +32968,222 @@
                 },
                 "required": [
                   "until"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    }
+                  },
+                  "required": [
+                    "id"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "headers": {
+              "Idempotent-Replayed": {
+                "description": "`true` when this is the stored result of an earlier request with the same `Idempotency-Key`",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The body is not valid",
+            "headers": {
+              "Idempotent-Replayed": {
+                "description": "`true` when this is the stored result of an earlier request with the same `Idempotency-Key`",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the token is unknown, revoked or expired",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The API token can only read, or the caller’s role does not allow this",
+            "headers": {
+              "Idempotent-Replayed": {
+                "description": "`true` when this is the stored result of an earlier request with the same `Idempotency-Key`",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found, or not something the caller may see: both answer alike",
+            "headers": {
+              "Idempotent-Replayed": {
+                "description": "`true` when this is the stored result of an earlier request with the same `Idempotency-Key`",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A rule of the data refused the change",
+            "headers": {
+              "Idempotent-Replayed": {
+                "description": "`true` when this is the stored result of an earlier request with the same `Idempotency-Key`",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The `Idempotency-Key` was used for another target or body (`idempotency_key_reused`): nothing was changed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many writes by this token, or requests by this person. `Retry-After` says when.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before the next try",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The server is busy. `Retry-After` says when.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error. Every error has this body.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "apiToken": []
+          },
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "NotificationActions"
+        ]
+      }
+    },
+    "/api/notifications/{notificationId}/archived": {
+      "put": {
+        "operationId": "NotificationActionsController_archive",
+        "parameters": [
+          {
+            "name": "notificationId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Makes a retry safe: the same request with the same key gets the first answer and changes nothing. One key per request, at most 128 printable characters (a UUID is fine). Without it a retry is a new write.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "archived": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "archived"
                 ],
                 "additionalProperties": false
               }
@@ -89956,7 +90267,8 @@
                                     "reacted",
                                     "reminder",
                                     "due_soon",
-                                    "initiative_updated"
+                                    "initiative_updated",
+                                    "pull_request"
                                   ]
                                 },
                                 "actor_id": {
@@ -89985,6 +90297,13 @@
                                   "format": "date-time",
                                   "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d\\.\\d{3}(?:Z))$"
                                 },
+                                "archived_at": {
+                                  "default": null,
+                                  "nullable": true,
+                                  "type": "string",
+                                  "format": "date-time",
+                                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d\\.\\d{3}(?:Z))$"
+                                },
                                 "created_at": {
                                   "type": "string",
                                   "format": "date-time",
@@ -90002,6 +90321,7 @@
                                 "data",
                                 "read_at",
                                 "snoozed_until",
+                                "archived_at",
                                 "created_at"
                               ],
                               "additionalProperties": false
@@ -90069,7 +90389,8 @@
                                     "reacted",
                                     "reminder",
                                     "due_soon",
-                                    "initiative_updated"
+                                    "initiative_updated",
+                                    "pull_request"
                                   ]
                                 },
                                 "actor_id": {
@@ -90097,6 +90418,13 @@
                                   "format": "date-time",
                                   "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d\\.\\d{3}(?:Z))$"
                                 },
+                                "archived_at": {
+                                  "default": null,
+                                  "nullable": true,
+                                  "type": "string",
+                                  "format": "date-time",
+                                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d\\.\\d{3}(?:Z))$"
+                                },
                                 "created_at": {
                                   "type": "string",
                                   "format": "date-time",
@@ -90115,6 +90443,7 @@
                                 "data",
                                 "read_at",
                                 "snoozed_until",
+                                "archived_at",
                                 "created_at"
                               ],
                               "additionalProperties": false
@@ -90374,7 +90703,8 @@
                                     "reacted",
                                     "reminder",
                                     "due_soon",
-                                    "initiative_updated"
+                                    "initiative_updated",
+                                    "pull_request"
                                   ]
                                 },
                                 "in_app": {
@@ -111466,6 +111796,51 @@
         "properties": {},
         "additionalProperties": false
       },
+      "SyncMutationArgs.notification.set_archived": {
+        "type": "object",
+        "properties": {
+          "notification_id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          },
+          "archived": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "notification_id",
+          "archived"
+        ],
+        "additionalProperties": false
+      },
+      "SyncMutationResult.notification.set_archived": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "SyncMutationArgs.notification.archive_all": {
+        "type": "object",
+        "properties": {
+          "read_only": {
+            "type": "boolean"
+          },
+          "before": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d\\.\\d{3}(?:Z))$"
+          }
+        },
+        "required": [
+          "read_only",
+          "before"
+        ],
+        "additionalProperties": false
+      },
+      "SyncMutationResult.notification.archive_all": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
       "SyncMutationArgs.issue.set_reminder": {
         "type": "object",
         "properties": {
@@ -111540,7 +111915,8 @@
               "reacted",
               "reminder",
               "due_soon",
-              "initiative_updated"
+              "initiative_updated",
+              "pull_request"
             ]
           },
           "in_app": {

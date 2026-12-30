@@ -121,6 +121,59 @@ describe.runIf(hasTestDatabase)('inbox action mutations', () => {
     expect(await noteOf(woken.id)).toMatchObject({ readAt: null });
   });
 
+  it('archives: read and no longer snoozed, once, and taken back it stays read', async () => {
+    await clear();
+    const row = await note();
+    await run(ana(), 'notification.snooze', { notification_id: row.id, until: later });
+    await run(ana(), 'notification.set_archived', { notification_id: row.id, archived: true });
+    const archived = await noteOf(row.id);
+    expect(archived).toMatchObject({ snoozedUntil: null });
+    expect(archived?.archivedAt).not.toBeNull();
+    expect(archived?.readAt).not.toBeNull();
+    await run(ana(), 'notification.set_archived', { notification_id: row.id, archived: true });
+    expect(await opsOf(row.id)).toEqual([mine('upsert'), mine('upsert')]);
+
+    await run(ana(), 'notification.set_archived', { notification_id: row.id, archived: false });
+    expect(await noteOf(row.id)).toMatchObject({ archivedAt: null, readAt: archived?.readAt });
+  });
+
+  it('brings an archived one back when it is marked unread or snoozed', async () => {
+    await clear();
+    const unread = await note();
+    const snoozed = await note();
+    for (const { id } of [unread, snoozed]) {
+      await run(ana(), 'notification.set_archived', { notification_id: id, archived: true });
+    }
+    await run(ana(), 'notification.mark_unread', { notification_id: unread.id });
+    await run(ana(), 'notification.snooze', { notification_id: snoozed.id, until: later });
+    expect(await noteOf(unread.id)).toMatchObject({ archivedAt: null, readAt: null });
+    expect(await noteOf(snoozed.id)).toMatchObject({ archivedAt: null, snoozedUntil: new Date(later) });
+  });
+
+  it('archives the read ones only when asked, and "delete all" leaves the archive alone', async () => {
+    await clear();
+    const read = await note({ readAt: new Date('2026-12-01T10:00:00.000Z') });
+    const unread = await note();
+    await run(ana(), 'notification.archive_all', { read_only: true, before: later });
+    expect((await noteOf(read.id))?.archivedAt).not.toBeNull();
+    expect(await noteOf(unread.id)).toMatchObject({ archivedAt: null, readAt: null });
+
+    await run(ana(), 'notification.delete_all', { read_only: false, before: later });
+    expect(await noteOf(unread.id)).toBeUndefined();
+    // Still there, and still read since when it was read.
+    expect(await noteOf(read.id)).toMatchObject({ readAt: new Date('2026-12-01T10:00:00.000Z') });
+  });
+
+  it('archives nothing of an issue the person can no longer see', async () => {
+    await clear();
+    // A row left from before the person lost the private project.
+    const hidden = await note({ issueId: secretIssue(), type: 'assigned' });
+    const answer = await run(ana(), 'notification.set_archived', { notification_id: hidden.id, archived: true });
+    await run(ana(), 'notification.archive_all', { read_only: false, before: later });
+    expect(await noteOf(hidden.id)).toMatchObject({ archivedAt: null, readAt: null });
+    expect(answer).toMatchObject({ status: 'rejected' });
+  });
+
   it('deletes one, with a delete change for its person, and once only', async () => {
     const row = await note();
     await run(ana(), 'notification.delete', { notification_id: row.id });

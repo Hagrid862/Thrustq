@@ -10,6 +10,7 @@ import {
   type IssueStatus,
   isClosedStatus,
   isDroppedStatus,
+  type PullRequestResult,
 } from '@thrustq/shared';
 import { and, asc, eq, isNull, or } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
@@ -29,6 +30,8 @@ import {
 import { changes } from '../sync/change-writer.js';
 import { writeActivity } from '../sync/handlers/activity.js';
 import { cycleToJoin } from '../sync/handlers/cycle-layout.js';
+import { recordNotifications } from '../sync/handlers/notify.js';
+import { notifyPullRequestResult } from '../sync/handlers/notify-pull-request.js';
 import { statusChangeDetails } from '../sync/handlers/status.js';
 import { type PullRequestEvent, type PushEvent, type PushedCommit, pushedCommitSchema } from './github-payload.js';
 import { isFromOutside } from './github-trust.js';
@@ -155,6 +158,8 @@ export class GithubEvents {
       const targets = await this.lockIssues(tx, [...named.keys(), ...linked.map((row) => row.issueId)]);
 
       const written = nothingWritten();
+      const result = resultOf(event, repository, merged, reviewSubmitted);
+      const told: string[] = [];
       for (const target of targets) {
         const links = await this.pullRequestsOf(tx, target.id);
         const current = links.find((link) => link.repository === repository && link.number === pr.number);
@@ -183,6 +188,20 @@ export class GithubEvents {
           });
           own = values;
           after = issueStage([...others, values]);
+          // A pull request that only mentions the issue says nothing about its work.
+          if (result && relation !== 'related') {
+            told.push(
+              ...(await notifyPullRequestResult(tx, {
+                ...result,
+                workspaceId: delivery.workspaceId,
+                issueId: target.id,
+                projectId: target.projectId,
+                repository,
+                number: pr.number,
+                title: pr.title,
+              })),
+            );
+          }
         } else if (current) {
           written.removed.push(...(await tx.delete(issueGitLink).where(eq(issueGitLink.id, current.id)).returning()));
           after = issueStage(others);
@@ -201,6 +220,7 @@ export class GithubEvents {
         }
       }
       await this.record(tx, written);
+      await recordNotifications(tx, told);
     });
   }
 
@@ -479,6 +499,30 @@ export class GithubEvents {
     if (written.removed.length > 0) await changes.delete(tx, 'issue_git_link', written.removed);
     if (written.events.length > 0) await changes.upsert(tx, 'activity_event', written.events);
   }
+}
+
+/**
+ * What a delivery about a pull request tells the Inbox, if anything: it was merged or closed, or a review that counts
+ * (`reviewSubmitted`) approved it or asked for changes. The key names the happening, not the delivery.
+ */
+function resultOf(
+  event: PullRequestEvent,
+  repository: string,
+  merged: boolean,
+  reviewSubmitted: boolean,
+): { result: PullRequestResult; key: string } | null {
+  const { pull_request: pr, review, action } = event;
+  const of = `${repository}#${pr.number}`;
+  if (reviewSubmitted) {
+    const state = review?.state;
+    if (state !== 'approved' && state !== 'changes_requested') return null;
+    return { result: state, key: `review:${of}:${review?.id ?? `${review?.user?.login}:${pr.updated_at}`}` };
+  }
+  if (action !== 'closed') return null;
+  // Merged happens once; closed again after a reopening is news again.
+  return merged
+    ? { result: 'merged', key: `merged:${of}` }
+    : { result: 'closed', key: `closed:${of}:${pr.updated_at}` };
 }
 
 /** Every ID named, the skipped ones too: an issue with two IDs is skipped under either. */

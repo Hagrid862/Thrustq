@@ -400,6 +400,7 @@ export class SyncEngine {
   private timer: ReturnType<typeof setTimeout> | null = null;
   private pullTimer: ReturnType<typeof setInterval> | null = null;
   private stopWaking: (() => void) | null = null;
+  private stopWatchingServer: (() => void) | null = null;
   private started = false;
   /** `start()` was called: a sync that stopped before or since starts again after a discard. */
   private startRequested = false;
@@ -599,8 +600,8 @@ export class SyncEngine {
 
   /**
    * Starts the loop: a round now (push what is pending, then pull), a round whenever the tab shows again, gets focus
-   * or comes back online, a pull after each push that sent something, and a pull every `pullInterval` while the tab
-   * is visible. Call it after `load()`: the store shows the local copy without waiting for the network.
+   * or comes back online, a pull after each push that sent something, one when the server says the person's rows have
+   * changed, and one every `pullInterval` while the tab is visible. Call it after `load()`: the store shows the local copy without waiting for the network.
    */
   start(): void {
     this.startRequested = true;
@@ -613,6 +614,7 @@ export class SyncEngine {
     });
     this.stopWatchingConnection = this.environment.onConnectionChange(() => this.connectionChanged());
     this.status.update({ online: this.environment.isOnline() });
+    this.stopWatchingServer = this.environment.watchServer(this.options.workspaceId, () => this.requestPull());
     this.pullTimer = setInterval(() => this.requestPull(), this.options.pullInterval ?? DEFAULT_PULL_INTERVAL);
     void this.round();
   }
@@ -949,6 +951,8 @@ export class SyncEngine {
   private stopLoop(): void {
     this.stopWaking?.();
     this.stopWaking = null;
+    this.stopWatchingServer?.();
+    this.stopWatchingServer = null;
     if (this.pullTimer !== null) clearInterval(this.pullTimer);
     this.pullTimer = null;
     this.cancelRetry();

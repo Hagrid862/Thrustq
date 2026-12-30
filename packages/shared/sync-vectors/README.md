@@ -53,6 +53,7 @@ Each file is plain JSON. Its shape is `syncVectorSchema` in [`src/sync/vectors.t
 | `45-dashboards.json`                       | Shared dashboards: built offline, shared with a team, unshared, leaving the team purges, a person outside the team never receives it, only the creator changes it (#777)              |
 | `46-initiative-following.json`             | Sub-initiatives and following: subscribe and unsubscribe, an update reaches only who follows, a deleted parent moves its sub-initiatives up (#810)                                    |
 | `47-document-templates-and-following.json` | Document templates, following a document: a comment reaches who follows and not who unsubscribed, a deleted document takes its rows (#810)                                            |
+| `48-inbox-archive.json`                    | Archive one notification and the read ones, offline; marked unread again, one leaves the archive                                                                                      |
 
 ## Format
 

@@ -313,4 +313,13 @@ describe('checkRules', () => {
     assigned.rows.assignment_marker.push(row('assignment_marker', { id: 'm', issue_id: 'i-priv', user_id: 'ben' }));
     expect(checkRules(assigned, W).join('\n')).toContain('cannot see its project (D9)');
   });
+
+  it('flags a second level of sub-issues, unless the lowest is in the trash', () => {
+    const w = world();
+    const issue = (id: string, parent_id: string | null) =>
+      row('issue', { id, project_id: 'pub', number: 2, assignee_id: null, parent_id });
+    w.rows.issue.push(issue('i-middle', 'i-pub'), issue('i-low', 'i-middle'));
+    expect(checkRules(w, W).join('\n')).toContain('issue i-low: its parent is a sub-issue');
+    expect(checkRules({ ...w, deletedIssueIds: new Set(['i-low']) }, W).join('\n')).not.toContain('sub-issue');
+  });
 });

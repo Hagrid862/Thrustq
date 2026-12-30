@@ -211,6 +211,7 @@ export const rows = {
     data: {},
     read_at: null,
     snoozed_until: null,
+    archived_at: null,
     created_at: at,
   }),
   /** Ana's reminder on `issueId`, far ahead. */

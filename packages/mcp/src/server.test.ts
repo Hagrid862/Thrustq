@@ -96,6 +96,7 @@ const WRITE_TOOLS = [
   'set_issues_cycle',
   'set_issue_archived',
   'set_issue_status',
+  'set_notification_archived',
   'set_project_archived',
   'set_reaction',
   'set_reminder',

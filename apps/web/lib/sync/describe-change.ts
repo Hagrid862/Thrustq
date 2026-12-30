@@ -135,6 +135,8 @@ const summaries: Record<MutationName, (query: Query, args: Args) => string> = {
   'notification.snooze': () => 'A snoozed notification',
   'notification.delete': () => 'Deletion of a notification',
   'notification.delete_all': () => 'Deletion of notifications',
+  'notification.set_archived': () => 'Archiving of a notification',
+  'notification.archive_all': () => 'Archiving of notifications',
   'issue.set_reminder': (query, args) => `Reminder on ${issueName(query, args.issue_id)}`,
   'issue.subscribe': (query, args) => `Subscription to ${issueName(query, args.issue_id)}`,
   'issue.unsubscribe': (query, args) => `End of the subscription to ${issueName(query, args.issue_id)}`,

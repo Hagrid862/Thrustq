@@ -14,7 +14,7 @@ function Loading() {
   return (
     <>
       <ShellHeader />
-      <ShellContent>
+      <ShellContent width="text">
         <SkeletonList />
       </ShellContent>
     </>

@@ -56,7 +56,7 @@ export function GithubPage() {
   const sync = useSyncStatus();
   const role = useWorkspaceRole(identity?.userId);
 
-  if (!identity || status !== 'ready') return <ShellPlaceholder title={TITLE} />;
+  if (!identity || status !== 'ready') return <ShellPlaceholder title={TITLE} width="text" />;
   if (role === 'owner') {
     return (
       <>
@@ -72,7 +72,7 @@ export function GithubPage() {
     );
   }
   if (role !== null || sync.hasCopy) return <ShellNotFound />;
-  return <ShellPlaceholder title={TITLE} />;
+  return <ShellPlaceholder title={TITLE} width="text" />;
 }
 
 type State = { status: 'loading' } | { status: 'failed' } | { status: 'ready'; integration: GithubIntegration | null };

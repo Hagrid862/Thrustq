@@ -77,15 +77,15 @@ export function ProjectSettings({ prefix }: Props) {
   const role = useWorkspaceRole(identity?.userId);
   const project = useProjectByPrefix(prefix, identity?.userId);
 
-  if (!identity || status !== 'ready') return <ShellPlaceholder title={TITLE} />;
+  if (!identity || status !== 'ready') return <ShellPlaceholder title={TITLE} width="text" />;
   if (isWorkspaceAdmin(role)) {
     if (project) return <ProjectSettingsPage key={project.id} workspaceId={identity.workspaceId} project={project} />;
-    return sync.hasCopy ? <ShellNotFound /> : <ShellPlaceholder title={TITLE} />;
+    return sync.hasCopy ? <ShellNotFound /> : <ShellPlaceholder title={TITLE} width="text" />;
   }
   // A member, or someone with no current membership in a copy that has had its first pull (a row missing from it is
   // then really missing). Before that pull the role may still be on its way.
   if (role !== null || sync.hasCopy) return <ShellNotFound />;
-  return <ShellPlaceholder title={TITLE} />;
+  return <ShellPlaceholder title={TITLE} width="text" />;
 }
 
 /** What is open over the page. */

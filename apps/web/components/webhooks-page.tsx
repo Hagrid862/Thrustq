@@ -55,12 +55,12 @@ export function WebhooksPage() {
   const sync = useSyncStatus();
   const role = useWorkspaceRole(identity?.userId);
 
-  if (!identity || status !== 'ready') return <ShellPlaceholder title={TITLE} />;
+  if (!identity || status !== 'ready') return <ShellPlaceholder title={TITLE} width="text" />;
   if (role === 'owner') return <Webhooks userId={identity.userId} />;
   // A member, or someone with no current membership in a copy that has had its first pull. Before that pull the role
   // may still be on its way.
   if (role !== null || sync.hasCopy) return <ShellNotFound />;
-  return <ShellPlaceholder title={TITLE} />;
+  return <ShellPlaceholder title={TITLE} width="text" />;
 }
 
 function Webhooks({ userId }: { userId: string }) {

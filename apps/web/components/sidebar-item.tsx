@@ -21,10 +21,15 @@ import { Tooltip } from './tooltip';
 export const currentItem = 'current';
 
 /**
- * The address of the favorite being shown, if one is. Its row under Favorites holds the pill, and the same page's row
- * further down is marked only by its color: there is one pill.
+ * Whether the page being shown is one of the favorites'. Then only that row under Favorites is current: it says more than
+ * the section or the team the page is also in (a favorite document is under Documents too), and exactly one row is current.
  */
-export const CurrentFavorite = createContext<string | null>(null);
+export const CurrentFavorite = createContext(false);
+
+/** The current page, or a page under it (a project's overview keeps the project selected). */
+export function isAt(pathname: string | null, href: string) {
+  return pathname === href || Boolean(pathname?.startsWith(`${href}/`));
+}
 
 /** How long a row that became current is kept in sight, and how far from the edge of the box. */
 const REVEAL_MS = 500;
@@ -105,12 +110,11 @@ export function SidebarItem({
   ...target
 }: Props) {
   const keyShortcuts = useAriaKeyShortcuts(shortcut);
-  const favoriteHref = useContext(CurrentFavorite);
-  const selected = target.href !== undefined && target.selected === true;
-  // One pill: the favorite's own row has it.
-  const filled = selected && (target.favorite === true || favoriteHref !== target.href);
+  const favoriteShown = useContext(CurrentFavorite);
+  // Lurt lays the pill under one row, and colors every current one as if it lay under it: there is only ever one.
+  const current = target.href !== undefined && target.selected === true && (target.favorite === true || !favoriteShown);
   const shared = {
-    icon: <ItemIcon icon={icon} iconClassName={filled ? undefined : iconClassName} leading={leading} mark={mark} />,
+    icon: <ItemIcon icon={icon} iconClassName={current ? undefined : iconClassName} leading={leading} mark={mark} />,
     badge: trailing,
     action,
     actionVisibility: 'hover' as const,
@@ -123,7 +127,7 @@ export function SidebarItem({
   // The current page's row in sight: the rows scroll on their own. For a moment, as rows that just came are still opening.
   const link = useRef<HTMLAnchorElement>(null);
   useEffect(() => {
-    if (!filled) return;
+    if (!current) return;
     const end = performance.now() + REVEAL_MS;
     let frame = requestAnimationFrame(function reveal() {
       const box = link.current?.closest('[data-scrolls]');
@@ -136,7 +140,7 @@ export function SidebarItem({
       if (performance.now() < end) frame = requestAnimationFrame(reveal);
     });
     return () => cancelAnimationFrame(frame);
-  }, [filled]);
+  }, [current]);
 
   if (target.href !== undefined) {
     const { href, selected: _selected, favorite: _favorite, ...drag } = target;
@@ -147,9 +151,7 @@ export function SidebarItem({
         ref={link}
         href={href}
         render={<Link href={href} />}
-        value={filled ? currentItem : `${href}#${label}`}
-        {...(selected && { 'aria-current': 'page' as const })}
-        className={cx(shared.className, selected && !filled && 'text-accent')}
+        value={current ? currentItem : `${href}#${label}`}
       />
     );
   }

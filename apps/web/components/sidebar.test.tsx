@@ -10,7 +10,7 @@ import { setSingleKeyShortcuts } from '../lib/shortcuts/preference';
 import { cyclePagesRows, cyclePagesStore, NOW } from '../lib/store/cycle-pages-fixture';
 import { StoreProvider } from '../lib/store/hooks';
 import { LOGIN, listStore, OPS_TASK } from '../lib/store/list-fixture';
-import { ANA, BEN, CAL, OTHER_TEAM, sidebarRows, sidebarStore, TEAM } from '../lib/store/sidebar-fixture';
+import { ANA, BEN, CAL, OTHER_TEAM, sidebarRows, sidebarStore, TEAM, WEBSITE } from '../lib/store/sidebar-fixture';
 import type { Store } from '../lib/store/store';
 import { rememberWorkspaces } from '../lib/sync/identity-hint';
 import { SyncEngineProvider, SyncIdentityProvider } from '../lib/sync/provider';
@@ -983,6 +983,72 @@ describe('Sidebar in the phone drawer', () => {
     const { nav } = renderSidebar(BEN);
     await user.click(within(nav).getByRole('button', { name: /^Search issues…/ }));
     expect(screen.queryByRole('dialog')).toBeNull();
+  });
+});
+
+describe('Sidebar, one current row', () => {
+  afterEach(() => {
+    cleanup();
+    vi.clearAllMocks();
+  });
+
+  const DOCUMENT = id('e1');
+  const INITIATIVE = id('e2');
+  const favorite = (n: number, targetId: string, kind: 'project' | 'document' | 'initiative') => ({
+    ...rows.favorite(id(`f${n}`), targetId, { kind, position: n }),
+    user_id: BEN,
+  });
+  const store = () =>
+    sidebarStore({
+      document: [rows.document(DOCUMENT, { title: 'Spec' })],
+      initiative: [
+        {
+          id: INITIATIVE,
+          workspace_id: WORKSPACE,
+          name: 'Launch',
+          description: '',
+          icon: null,
+          color: null,
+          status: 'active',
+          owner_id: null,
+          creator_id: BEN,
+          parent_id: null,
+          target_date: null,
+          created_at: '2026-12-01T00:00:00.000Z',
+          updated_at: '2026-12-01T00:00:00.000Z',
+        },
+      ],
+      favorite: [
+        favorite(1, DOCUMENT, 'document'),
+        favorite(2, INITIATIVE, 'initiative'),
+        favorite(3, WEBSITE, 'project'),
+      ],
+    });
+
+  /** The words of every row that is current, or colored as if it were. */
+  const current = (nav: HTMLElement) =>
+    within(nav)
+      .getAllByRole('link')
+      .filter((link) => link.hasAttribute('aria-current') || link.classList.contains('text-accent'))
+      .map(said);
+
+  it.each([
+    ['a favorite document, under Documents', `/acme/documents/${DOCUMENT}`, 'Spec'],
+    ['a favorite initiative, under Initiatives', `/acme/initiative/${INITIATIVE}`, 'Launch'],
+    ['a favorite project, also in its team', '/acme/project/SITE', 'Website'],
+    ['a favorite project’s overview', '/acme/project/SITE/overview', 'Website'],
+  ])('is the favorite: %s', (_, pathname, label) => {
+    navigation.pathname = pathname;
+    const { nav } = renderSidebar(BEN, store());
+    expect(current(nav)).toEqual([label]);
+    const list = within(nav).getByRole('list', { name: 'Favorites' });
+    expect(within(list).getByRole('link', { current: 'page' })).toBeDefined();
+  });
+
+  it('is the section again on a page that is no favorite', () => {
+    navigation.pathname = `/acme/documents/${id('e3')}`;
+    const { nav } = renderSidebar(BEN, store());
+    expect(current(nav)).toEqual(['Documents']);
   });
 });
 

@@ -76,8 +76,9 @@ export function inboxWhere(userId: string, workspaceId: string): SQL[] {
     projectVisibleTo(userId, project.id),
     isNull(issue.deletedAt),
     inAppNow(),
-    // A snoozed one is not in the Inbox until its time (#704).
+    // A snoozed one is not in the Inbox until its time (#704), and an archived one is out of it.
     notSnoozedNow(),
+    isNull(notification.archivedAt),
   ];
 }
 
@@ -207,6 +208,7 @@ export class NotificationReader {
           isNull(issue.deletedAt),
           inAppNow(),
           notSnoozedNow(),
+          isNull(notification.archivedAt),
         ),
       );
     // Documents and initiatives (#810): the list of this API holds issues alone, the count is the app's.
@@ -224,6 +226,7 @@ export class NotificationReader {
           }),
           inAppNow(pageNotification),
           sql`(${pageNotification.snoozedUntil} is null or ${pageNotification.snoozedUntil} <= now())`,
+          isNull(pageNotification.archivedAt),
         ),
       );
     return (row?.count ?? 0) + (pages?.count ?? 0);

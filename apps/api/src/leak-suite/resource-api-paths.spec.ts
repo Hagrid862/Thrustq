@@ -455,6 +455,10 @@ const CASES: readonly Case[] = [
     at((t) => `/api/notifications/${t.notification}/snooze`, { until: '2030-01-01T00:00:00.000Z' }),
   ),
   secret(
+    'PUT /api/notifications/{notificationId}/archived',
+    at((t) => `/api/notifications/${t.notification}/archived`, { archived: true }),
+  ),
+  secret(
     'DELETE /api/notifications/{notificationId}',
     at((t) => `/api/notifications/${t.notification}`),
   ),

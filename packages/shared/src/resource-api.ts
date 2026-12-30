@@ -433,6 +433,10 @@ export const notificationSnoozeBodySchema = z.strictObject({
 });
 export type NotificationSnoozeBody = z.infer<typeof notificationSnoozeBodySchema>;
 
+/** `PUT /api/notifications/{id}/archived`: `true` puts it in the archive, `false` takes it back. */
+export const notificationArchivedBodySchema = z.strictObject({ archived: z.boolean() });
+export type NotificationArchivedBody = z.infer<typeof notificationArchivedBodySchema>;
+
 // Responses.
 
 const pageOf = <T extends z.ZodType>(item: T) => z.object({ items: z.array(item), next_cursor: z.string().nullable() });

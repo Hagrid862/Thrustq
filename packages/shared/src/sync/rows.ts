@@ -395,6 +395,8 @@ export const syncRowSchemas = {
     read_at: timestampSchema.nullable(),
     /** While it is in the future the Inbox leaves the row out. Once it passed, the row is ordered by it (#704). */
     snoozed_until: timestampSchema.nullable().default(null),
+    /** Set while the person has it in the archive: the Inbox leaves it out. An older server sends no key. */
+    archived_at: timestampSchema.nullable().default(null),
     created_at: timestampSchema,
   }),
   /**
@@ -414,6 +416,7 @@ export const syncRowSchemas = {
     data: z.record(z.string(), z.unknown()),
     read_at: timestampSchema.nullable(),
     snoozed_until: timestampSchema.nullable(),
+    archived_at: timestampSchema.nullable().default(null),
     created_at: timestampSchema,
   }),
   /**

@@ -37,7 +37,7 @@ function nameOf(field: InboxFilterField, value: string, options: InboxFilterOpti
   return valuesOf(field, options).find((entry) => entry.id === value)?.name ?? 'Unknown';
 }
 
-/** The header's "Filter" of the Inbox (#704): a submenu per field, then the two switches. */
+/** The header's "Filter" of the Inbox (#704): a submenu per field, then the three switches. */
 export function InboxFilterMenu({ filters, options, onChange }: Props) {
   const sections: MenuSection[] = [
     {
@@ -71,6 +71,12 @@ export function InboxFilterMenu({ filters, options, onChange }: Props) {
           label: 'Show snoozed',
           checked: filters.showSnoozed,
           onSelect: () => onChange({ ...filters, showSnoozed: !filters.showSnoozed }),
+        },
+        {
+          id: 'archived',
+          label: 'Show archived',
+          checked: filters.showArchived,
+          onSelect: () => onChange({ ...filters, showArchived: !filters.showArchived }),
         },
       ],
     },
@@ -107,6 +113,16 @@ export function InboxFilterBar({ filters, options, onChange }: Props) {
               field: 'Show',
               value: 'Snoozed',
               onRemove: () => onChange({ ...filters, showSnoozed: false }),
+            },
+          ]
+        : []),
+      ...(filters.showArchived
+        ? [
+            {
+              key: 'archived',
+              field: 'Show',
+              value: 'Archived',
+              onRemove: () => onChange({ ...filters, showArchived: false }),
             },
           ]
         : []),

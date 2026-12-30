@@ -1001,7 +1001,8 @@ export function checkRules(world: World, workspaceId: string): string[] {
       const parent = issues.get(issue.parent_id);
       if (!parent || parent.project_id !== issue.project_id)
         problems.push(`issue ${issue.id}: its parent is missing or in another project`);
-      else if (parent.parent_id !== null)
+      // One in the trash keeps its parent, which may become a sub-issue meanwhile: restoring checks the rule again.
+      else if (parent.parent_id !== null && !world.deletedIssueIds.has(issue.id))
         problems.push(`issue ${issue.id}: its parent is a sub-issue (one level only)`);
     }
   }

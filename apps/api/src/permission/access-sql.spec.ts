@@ -64,6 +64,7 @@ const allowed: Record<string, string> = {
   'jobs/inbox-notices.spec.ts': "names the leak fixture's people (`teamMember`, …) as who a job tells",
   'push/push.spec.ts': "names the leak fixture's people (`teamMember`, …) as whose browsers are pushed to",
   'sync/handlers/inbox-actions.spec.ts': "names the leak fixture's people (`teamMember`, …) as who acts on their Inbox",
+  'live/live.spec.ts': "names the leak fixture's people (`teamMember`, `owner`) as who listens and who makes a change",
   'sync/handlers/issue-lifecycle.spec.ts':
     "names the leak fixture's people (`teamMember`, …) for who may delete, restore and archive",
   'sync/handlers/issue-create.spec.ts':

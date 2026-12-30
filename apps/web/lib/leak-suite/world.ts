@@ -584,6 +584,7 @@ export async function openClient(
       onWake: () => () => {},
       isOnline: () => true,
       onConnectionChange: () => () => {},
+      watchServer: () => () => {},
     },
   });
   await engine.load();

@@ -38,6 +38,7 @@ const typeWords: Record<NotificationType, string> = {
   reminder: 'your reminders',
   due_soon: 'due dates',
   initiative_updated: 'initiative updates',
+  pull_request: 'pull requests',
 };
 
 const what = (scope: NotificationType | 'all') =>

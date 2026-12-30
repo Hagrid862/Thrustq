@@ -62,6 +62,7 @@ async function open() {
       onWake: () => () => {},
       isOnline: () => true,
       onConnectionChange: () => () => {},
+      watchServer: () => () => {},
     },
   });
   await engine.load();

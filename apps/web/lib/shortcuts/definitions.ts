@@ -139,6 +139,8 @@ export const shortcuts = defineShortcuts({
   /** As in Linear (#704). */
   'inbox.snooze': letter('list', 'h', 'Snooze notification'),
   'inbox.delete': { scope: 'list', label: 'Delete notification', keys: [{ key: 'Backspace' }, { key: 'Delete' }] },
+  'inbox.archive': letter('list', 'e', 'Archive notification or move it back'),
+  'inbox.mark-all-read': { scope: 'list', label: 'Mark all notifications as read', keys: [{ key: 'u', shift: true }] },
 
   'board.down': { scope: 'board', label: 'Move down', keys: [{ key: 'ArrowDown' }, { key: 'j' }], repeat: true },
   'board.up': { scope: 'board', label: 'Move up', keys: [{ key: 'ArrowUp' }, { key: 'k' }], repeat: true },

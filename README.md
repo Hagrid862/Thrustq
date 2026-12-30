@@ -77,6 +77,8 @@ Most issue trackers grow into configuration mazes: dozens of fields, nested menu
 | `U`                    | Mark notification as read or unread                   | In a list                     |
 | `H`                    | Snooze notification                                   | In a list                     |
 | `Backspace` / `Delete` | Delete notification                                   | In a list                     |
+| `E`                    | Archive notification or move it back                  | In a list                     |
+| `⇧U`                   | Mark all notifications as read                        | In a list                     |
 | `↓` / `J`              | Move down                                             | On the board                  |
 | `↑` / `K`              | Move up                                               | On the board                  |
 | `←`                    | Move left                                             | On the board                  |

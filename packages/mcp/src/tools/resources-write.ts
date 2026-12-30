@@ -781,6 +781,18 @@ export function registerResourceWriteTools(server: McpServer, ctx: Context, setu
       send('PUT', `/api/notifications/${args.notification_id}/snooze`, doneSchema, { body: { until: args.until } }),
   );
 
+  tool(
+    'set_notification_archived',
+    'Archive a notification',
+    'Put a notification of your Inbox in the archive (it is marked read), or take it back with archived: false.',
+    { notification_id: uuidSchema, archived: z.boolean() },
+    WRITE_IDEMPOTENT,
+    async (args) =>
+      send('PUT', `/api/notifications/${args.notification_id}/archived`, doneSchema, {
+        body: { archived: args.archived },
+      }),
+  );
+
   const DELETABLE = {
     milestone: (id: string) => `/api/milestones/${id}`,
     project_update: (id: string) => `/api/project-updates/${id}`,

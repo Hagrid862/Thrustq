@@ -53,6 +53,7 @@ async function device(online: boolean) {
       onWake: () => () => {},
       isOnline: () => online,
       onConnectionChange: () => () => {},
+      watchServer: () => () => {},
     },
   });
   // The device has had its first pull: a cursor, so the page shows its rows rather than the skeleton.

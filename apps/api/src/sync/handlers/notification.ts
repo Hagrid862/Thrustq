@@ -27,7 +27,7 @@ import { type MutationContext, type MutationHandler, MutationRejection } from '.
 // does one about an issue the person can't see (P8). None of them checks the archived state of the project: reading
 // the Inbox is not an edit, as with "mark as seen".
 
-/** Notifications `notification.mark_all_read` and `.delete_all` write and log per statement. */
+/** Notifications `notification.mark_all_read`, `.archive_all` and `.delete_all` write and log per statement. */
 const ALL_CHUNK = 5000;
 
 /** Not snoozed at `now`: the Inbox leaves a snoozed one out (#704). */
@@ -41,7 +41,7 @@ async function setNotifications(
   tx: Transaction,
   entity: NotificationEntity,
   ids: readonly string[],
-  values: { readAt?: Date | null; snoozedUntil?: Date | null },
+  values: { readAt?: Date | SQL<Date> | null; snoozedUntil?: Date | null; archivedAt?: Date | null },
 ): Promise<void> {
   if (entity === 'notification') {
     await tx.update(notification).set(values).where(inArray(notification.id, ids));
@@ -123,7 +123,8 @@ export const notificationMarkRead: MutationHandler<'notification.mark_read'> = a
 export const notificationMarkUnread: MutationHandler<'notification.mark_unread'> = async (args, context) => {
   const { entity, row } = await lockVisibleOwnNotification(context, args.notification_id);
   if (row.readAt === null) return {};
-  await setNotifications(context.tx, entity, [row.id], { readAt: null });
+  // Unread, it is back in the Inbox: the archive holds only what was dealt with.
+  await setNotifications(context.tx, entity, [row.id], { readAt: null, archivedAt: null });
   return {};
 };
 
@@ -191,6 +192,7 @@ async function lockPageInbox(context: MutationContext, also?: SQL) {
           documentId: pageNotification.documentId,
         }),
         notSnoozed(madeAt, pageNotification),
+        isNull(pageNotification.archivedAt),
         also,
       ),
     )
@@ -200,7 +202,7 @@ async function lockPageInbox(context: MutationContext, also?: SQL) {
 
 /**
  * The person's notifications of this workspace that the Inbox shows and match `also`, locked in id order: the issue
- * visible, the type's in-app switch on and not snoozed when the change was made. One whose snooze ended while the change
+ * visible, the type's in-app switch on, not archived, and not snoozed when the change was made. One whose snooze ended while the change
  * was queued was not on screen, so it stays unread and is not deleted, as the client's optimistic change left it.
  */
 async function lockInbox(context: MutationContext, also?: SQL) {
@@ -219,6 +221,7 @@ async function lockInbox(context: MutationContext, also?: SQL) {
         hidden.length > 0 ? notInArray(notification.type, hidden) : undefined,
         projectVisibleTo(actor.userId, issue.projectId),
         notSnoozed(madeAt),
+        isNull(notification.archivedAt),
         also,
       ),
     )
@@ -234,8 +237,65 @@ export const notificationSnooze: MutationHandler<'notification.snooze'> = async 
   const { entity, row } = await lockVisibleOwnNotification(context, args.notification_id);
   const snoozedUntil = args.until === null ? null : new Date(args.until);
   const readAt = snoozedUntil === null ? row.readAt : null;
-  if (row.snoozedUntil?.getTime() === snoozedUntil?.getTime() && row.readAt === readAt) return {};
-  await setNotifications(context.tx, entity, [row.id], { snoozedUntil, readAt });
+  // A snoozed one is to come back, so it leaves the archive.
+  const archivedAt = snoozedUntil === null ? row.archivedAt : null;
+  if (
+    row.snoozedUntil?.getTime() === snoozedUntil?.getTime() &&
+    row.readAt === readAt &&
+    row.archivedAt === archivedAt
+  ) {
+    return {};
+  }
+  await setNotifications(context.tx, entity, [row.id], { snoozedUntil, readAt, archivedAt });
+  return {};
+};
+
+/**
+ * `notification.set_archived`, offline. Puts the person's own notification in the archive, read and no longer snoozed,
+ * or takes it back. The same value again is a no-op.
+ */
+export const notificationSetArchived: MutationHandler<'notification.set_archived'> = async (args, context) => {
+  const { entity, row } = await lockVisibleOwnNotification(context, args.notification_id);
+  if ((row.archivedAt !== null) === args.archived) return {};
+  await setNotifications(
+    context.tx,
+    entity,
+    [row.id],
+    args.archived
+      ? { archivedAt: context.now, readAt: row.readAt ?? context.now, snoozedUntil: null }
+      : { archivedAt: null },
+  );
+  return {};
+};
+
+/** The rows of the Inbox up to the newest one the person saw (`before`), all of them or only the read ones. */
+async function lockShownUpTo(context: MutationContext, { before, read_only }: { before: string; read_only: boolean }) {
+  // The wire has milliseconds; the column has more.
+  const seen = (table: typeof notification | typeof pageNotification) =>
+    and(
+      sql`date_trunc('milliseconds', ${table.createdAt}) <= ${before}::timestamptz`,
+      read_only ? isNotNull(table.readAt) : undefined,
+    );
+  return {
+    rows: await lockInbox(context, seen(notification)),
+    pages: await lockPageInbox(context, seen(pageNotification)),
+  };
+}
+
+/** `notification.archive_all`, offline: what `delete_all` would delete goes to the archive. None left is a no-op. */
+export const notificationArchiveAll: MutationHandler<'notification.archive_all'> = async (args, context) => {
+  const { tx, now } = context;
+  const { rows, pages } = await lockShownUpTo(context, args);
+  const values = { archivedAt: now, readAt: sql<Date>`coalesce(read_at, ${now.toISOString()}::timestamptz)` };
+  for (const [entity, found] of [
+    ['notification', rows],
+    ['page_notification', pages],
+  ] as const) {
+    const ids = found.map((row) => row.id);
+    for (let from = 0; from < ids.length; from += ALL_CHUNK) {
+      await setNotifications(tx, entity, ids.slice(from, from + ALL_CHUNK), values);
+    }
+  }
   return {};
 };
 
@@ -273,14 +333,7 @@ export const notificationDelete: MutationHandler<'notification.delete'> = async 
  */
 export const notificationDeleteAll: MutationHandler<'notification.delete_all'> = async (args, context) => {
   const { tx } = context;
-  // The wire has milliseconds; the column has more.
-  const seen = (table: typeof notification | typeof pageNotification) =>
-    and(
-      sql`date_trunc('milliseconds', ${table.createdAt}) <= ${args.before}::timestamptz`,
-      args.read_only ? isNotNull(table.readAt) : undefined,
-    );
-  const rows = await lockInbox(context, seen(notification));
-  const pages = await lockPageInbox(context, seen(pageNotification));
+  const { rows, pages } = await lockShownUpTo(context, args);
   for (let from = 0; from < rows.length; from += ALL_CHUNK) {
     const chunk = rows.slice(from, from + ALL_CHUNK);
     const ids = chunk.map((row) => row.id);

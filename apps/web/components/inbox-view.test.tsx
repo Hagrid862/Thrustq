@@ -153,6 +153,25 @@ describe('InboxView', () => {
     expect(within(row(N1)).getByText('See the log, @Ben')).toBeTruthy();
   });
 
+  it('shows how a pull request went and its title, with no person before it', () => {
+    open({
+      store: inboxStore({
+        notification: [
+          notification(N1, LOGIN, {
+            type: 'pull_request',
+            actor_id: BEN,
+            data: { result: 'merged', number: 12, repository: 'acme/app', title: 'Retry the session' },
+          }),
+        ],
+      }),
+    });
+    const result = within(row(N1));
+    expect(result.getByText('Pull request #12 merged')).toBeTruthy();
+    expect(result.getByText('Retry the session')).toBeTruthy();
+    expect(result.queryByText('Ben')).toBeNull();
+    expect(row(N1).getAttribute('aria-label')).toMatch(/^Pull request #12 merged, WEB-1: Fix the login, unread, /);
+  });
+
   it('links a comment on a document to that comment', () => {
     const documentId = id('d1');
     const comment = id('e1');

@@ -65,6 +65,7 @@ export async function openBulk(
       onWake: () => () => {},
       isOnline: () => online,
       onConnectionChange: () => () => {},
+      watchServer: () => () => {},
     },
   });
   await engine.load();

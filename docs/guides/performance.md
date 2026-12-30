@@ -607,6 +607,8 @@ The final pass over the redesign raised `total` once more, to 1445 kB (1,479,680
 
 Taking every form field from Lurt then raised `route` from 647 to 675 kB (691,200 B) and `total` from 1445 to 1550 kB (1,587,200 B). `DatePicker`, `TimeField`, `TagsInput`, `FileUpload`, `PictureField` and `EditableTitle` replace the browser's own controls and our look-alikes, and the date picker is now part of the first load of the pages that show a date: the due date of an issue, and the filters of the lists. In a local build the largest route goes from 640.2 to 669.2 kB and all client JavaScript from 1432.3 to 1541.2 kB. `shared` (168.9 kB) and `chunk` (72.2 kB) stay within their limits.
 
+Ten reworked pages (the list of settings, the issue beside the triage queue, progress tiles, the inbox by day) then raised `total` to 1565 kB (1,602,560 B): a local build goes from 1541.2 to 1552.6 kB. The other limits stay.
+
 | Change | Effect |
 | --- | --- |
 | `@thrustq/shared` says it has no side effects (`sideEffects: false`), so the build drops the modules a page doesn't use. A module of it that does something on import must be listed there | about 4.5 kB off every first load; `total` grew by about 16 kB, as the chunks split differently |
@@ -620,7 +622,7 @@ Tried and left alone: `experimental.turbopackChunking`. The one setting that low
 | --- | --- | --- |
 | `shared` | 168.9 kB (2026-12-24) | 175 kB (179,200 B) |
 | `route` | about 671 kB in CI, estimated (2026-12-29, 669.2 kB in a local build), `/[workspace]/issue/[issue]` | 675 kB (691,200 B) |
-| `total` | about 1545 kB in CI, estimated (2026-12-29, 1541.2 kB in a local build) | 1550 kB (1,587,200 B) |
+| `total` | about 1556 kB in CI, estimated (2026-12-30, 1552.6 kB in a local build) | 1565 kB (1,602,560 B) |
 | `chunk` | 72.2 kB (2026-12-24) | 76 kB (77,824 B) |
 
 The routes that sit well under the limit (the sign-in screens load 220 to 261 kB) share it, so a growth on those screens is caught only when it is large. The route limit is one number on purpose; a per-route table can come when a route has a reason for its own limit.

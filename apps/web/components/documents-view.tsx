@@ -85,7 +85,7 @@ export function DocumentsView({ workspace }: { workspace: string }) {
           </>
         }
       />
-      <ShellContent>
+      <ShellContent width="page">
         {!ready ? (
           <SkeletonList />
         ) : groups.length === 0 ? (

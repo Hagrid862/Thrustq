@@ -169,7 +169,7 @@ export function TriageView({ workspace, teamId }: Props) {
           </Appear>
         }
       />
-      <ShellContent>
+      <ShellContent width="page">
         {/* Kept with an empty queue: the last row folds away, and the first one to arrive opens. */}
         {(kind === 'list' || kind === 'empty') && (
           <FoldList

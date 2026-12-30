@@ -209,7 +209,7 @@ export function InboxView({ workspace }: { workspace: string }) {
           </>
         }
       />
-      <ShellContent className="flex flex-col">
+      <ShellContent width="page" className="flex flex-col">
         {/* Outside the states, so it folds away with its last chip whatever takes the list's place. */}
         <InboxFilterBar filters={filters} options={filterOptions} onChange={setFilters} />
         {kind === 'no-results' ? (

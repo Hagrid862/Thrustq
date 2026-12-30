@@ -220,7 +220,7 @@ export function CyclesView({ workspace, teamId }: Props) {
           )
         }
       />
-      <ShellContent>
+      <ShellContent width="page">
         {kind === 'list' ? (
           <CycleSections workspace={workspace} groups={groupCycles(cycles, today)} today={today} velocity={velocity} />
         ) : kind === 'empty' ? (

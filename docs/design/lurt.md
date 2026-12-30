@@ -127,7 +127,7 @@ A project's overview and an initiative show how it is going first, then what it 
 | Part | Now |
 | --- | --- |
 | Progress | `components/progress-tile`: how much is done, the health, a bar, and up to three figures under it, equally high. |
-| Latest update | Right under the progress. "Post update" opens the form in its place. |
+| Latest update | Right under the progress. "New update" opens the form, which closes again once it is posted. |
 | Sections | `SectionHeading`: the heading, the count in a pill, and at the end of its line a "+" that opens the form that adds one. |
 | Rows | What is done now and then (edit, remove, reorder) is in one "⋯" menu, `RowMenu`. The name of the menu says whose it is. |
 | An initiative's timeline | As wide as the page, not only as the text column. |

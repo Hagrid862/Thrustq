@@ -51,6 +51,7 @@ const BATCHED_ENTITIES: ReadonlySet<SyncEntity> = new Set([
   'activity_event',
   'activity_event_ref',
   'issue_git_link',
+  'issue_github',
   // A document holds up to 100,000 characters.
   'document',
   'document_comment',

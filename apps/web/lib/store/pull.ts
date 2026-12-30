@@ -27,6 +27,7 @@ function deleteIssues(tx: StoreTransaction, issueIds: ReadonlySet<string>): void
     'issue_alias',
     'issue_label',
     'issue_git_link',
+    'issue_github',
     'comment',
     'reaction',
     'assignment_marker',

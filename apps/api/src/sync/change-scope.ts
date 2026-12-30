@@ -20,6 +20,7 @@ import {
   initiativeUpdate,
   issue,
   issueAlias,
+  issueGithub,
   issueGitLink,
   issueLabel,
   issueRelation,
@@ -144,6 +145,7 @@ export const syncScopeOf: { readonly [E in SyncEntity]: SyncScope } = {
   group_collapse: 'user',
   favorite: 'user',
   issue_git_link: 'project',
+  issue_github: 'project',
   git_settings: 'workspace',
   issue_template: 'template',
   document: 'template',
@@ -251,6 +253,7 @@ export interface ScopeRows {
   group_collapse: { id: string; workspaceId: string; userId: string };
   favorite: { id: string; workspaceId: string; userId: string };
   issue_git_link: { id: string; issueId: string };
+  issue_github: { id: string; issueId: string };
   git_settings: { id: string; workspaceId: string };
   issue_template: { id: string; workspaceId: string; teamId: string | null; projectId: string | null };
   /** `teamId` and `projectId` are the place the change is for: the old one for a move's delete. */
@@ -363,9 +366,9 @@ async function workspacesOfUsers(client: Client, ids: readonly string[]): Promis
 }
 
 /** A row under an issue: the issue's current project. */
-function underIssue<E extends 'issue_label' | 'comment' | 'reaction' | 'activity_event' | 'issue_git_link'>(
-  load: EntityScope<E>['load'],
-): EntityScope<E> {
+function underIssue<
+  E extends 'issue_label' | 'comment' | 'reaction' | 'activity_event' | 'issue_git_link' | 'issue_github',
+>(load: EntityScope<E>['load']): EntityScope<E> {
   return {
     load,
     async targets(client, rows) {
@@ -685,6 +688,12 @@ const scopes: { [E in SyncEntity]: EntityScope<E> } = {
       .select({ id: issueGitLink.id, issueId: issueGitLink.issueId })
       .from(issueGitLink)
       .where(isAnyUuid(issueGitLink.id, ids)),
+  ),
+  issue_github: underIssue((client, ids) =>
+    client
+      .select({ id: issueGithub.id, issueId: issueGithub.issueId })
+      .from(issueGithub)
+      .where(isAnyUuid(issueGithub.id, ids)),
   ),
   git_settings: {
     load: (client, ids) =>
@@ -1142,6 +1151,8 @@ const scopeQueries: { [E in SyncEntity]: (also?: SQL) => SQL } = {
   favorite: () => sql`${scopeColumns(favorite.id, favorite.workspaceId, { userId: favorite.userId })} from ${favorite}`,
   issue_git_link: (also) =>
     sql`${scopeColumns(issueGitLink.id, project.workspaceId, { projectId: issue.projectId, gone: inTrash }, also)} ${fromUnderIssue(issueGitLink, issueGitLink.issueId)}`,
+  issue_github: (also) =>
+    sql`${scopeColumns(issueGithub.id, project.workspaceId, { projectId: issue.projectId, gone: inTrash }, also)} ${fromUnderIssue(issueGithub, issueGithub.issueId)}`,
   git_settings: () => sql`${scopeColumns(gitSettings.id, gitSettings.workspaceId)} from ${gitSettings}`,
   issue_template: () =>
     sql`${scopeColumns(issueTemplate.id, issueTemplate.workspaceId, {

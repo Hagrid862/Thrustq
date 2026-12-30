@@ -38,6 +38,8 @@ export const PURGED_TABLES = [
   'document_comment',
   'document',
   'webhook',
+  'github_synced_issue',
+  'github_sync',
   'issue',
   'label',
   'cycle',
@@ -91,6 +93,10 @@ async function removeRows(tx: Transaction, workspaceId: string, logoId: string |
   await run(sql`delete from document_comment where workspace_id = ${workspaceId}`);
   await run(sql`delete from document where workspace_id = ${workspaceId}`);
   await run(sql`delete from webhook where workspace_id = ${workspaceId}`);
+  // Before the issues and projects they name. Their comments' rows go with them.
+  await run(sql`delete from github_synced_issue
+    where sync_id in (select id from github_sync where workspace_id = ${workspaceId})`);
+  await run(sql`delete from github_sync where workspace_id = ${workspaceId}`);
   // A sub-issue points at its parent, and `RESTRICT` checks row by row.
   await run(sql`update issue set parent_id = null where parent_id is not null and project_id in ${projects}`);
   await run(sql`delete from issue where project_id in ${projects}`);

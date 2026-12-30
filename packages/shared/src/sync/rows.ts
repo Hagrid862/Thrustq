@@ -5,7 +5,13 @@ import { cycleCooldownWeeksSchema, cycleLengthWeeksSchema, cycleStartWeekdaySche
 import { displayOptionsSchema } from '../display-options.js';
 import { estimateScaleSchema } from '../estimate.js';
 import { favoriteKindSchema } from '../favorite.js';
-import { gitLinkKindSchema, gitLinkRelationSchema, gitLinkStateSchema } from '../git.js';
+import {
+  gitChecksStateSchema,
+  gitLinkKindSchema,
+  gitLinkRelationSchema,
+  gitLinkStateSchema,
+  gitReviewStateSchema,
+} from '../git.js';
 import { initiativeStatusSchema } from '../initiative.js';
 import { activityEventKindSchema, activityEventRefSideSchema, labelColorSchema } from '../issue.js';
 import { issueFilterSchema, legacySavedViewFiltersSchema } from '../issue-filter.js';
@@ -307,6 +313,8 @@ export const syncRowSchemas = {
     parent_id: uuidSchema.nullable().default(null),
     resolved_at: timestampSchema.nullable().default(null),
     resolved_by: uuidSchema.nullable().default(null),
+    /** The GitHub login that wrote it, for a comment brought over by issue sync whose writer is not a member here. */
+    external_author: z.string().nullable().default(null),
   }),
   /** One person's one emoji on a comment, or, with `comment_id` `null`, on the issue's description (#695). */
   reaction: z.object({
@@ -501,6 +509,24 @@ export const syncRowSchemas = {
     state: gitLinkStateSchema,
     author: z.string().nullable(),
     branch: z.string().nullable(),
+    /** What the reviews of a pull request say, and its CI checks. Only the GitHub App reads them; `null` otherwise. */
+    review: gitReviewStateSchema.nullable().default(null),
+    checks: gitChecksStateSchema.nullable().default(null),
+    created_at: timestampSchema,
+    updated_at: timestampSchema,
+  }),
+  /** The GitHub issue an issue is synced with (docs/guides/github-app.md), in the issue's project scope. */
+  issue_github: z.object({
+    id,
+    workspace_id: uuidSchema,
+    issue_id: uuidSchema,
+    repository: z.string(),
+    number: z.int().positive(),
+    url: z.string(),
+    /** Who opened it on GitHub, or `null` when Thrustq did. */
+    author: z.string().nullable(),
+    /** Changes made here reach GitHub too. */
+    two_way: z.boolean(),
     created_at: timestampSchema,
     updated_at: timestampSchema,
   }),

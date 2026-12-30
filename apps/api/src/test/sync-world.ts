@@ -379,6 +379,10 @@ export function expectedCopy(world: World, workspaceId: string, userId: string):
     rows.issue_git_link.filter((row) => issues.has(row.issue_id)),
   );
   add(
+    'issue_github',
+    rows.issue_github.filter((row) => issues.has(row.issue_id)),
+  );
+  add(
     'git_settings',
     rows.git_settings.filter((row) => row.workspace_id === workspaceId),
   );
@@ -497,6 +501,7 @@ export class LocalCopy {
         'issue_alias',
         'issue_label',
         'issue_git_link',
+        'issue_github',
         'comment',
         'reaction',
         'activity_event',
@@ -606,6 +611,7 @@ function outOfScope(
         : 'an issue in a project the person cannot see';
     case 'issue_label':
     case 'issue_git_link':
+    case 'issue_github':
     case 'comment':
     case 'reaction':
     case 'activity_event':

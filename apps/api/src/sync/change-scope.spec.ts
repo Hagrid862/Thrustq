@@ -34,6 +34,7 @@ import {
   createInitiativeUpdate,
   createIssue,
   createIssueAlias,
+  createIssueGithub,
   createIssueGitLink,
   createIssueLabel,
   createIssueRelation,
@@ -474,6 +475,12 @@ describe.runIf(hasTestDatabase)('change writer: scopes', () => {
       // Under the issue, like a label (#693).
       issue_git_link: async () => {
         expect(await upserted('issue_git_link', f.gitLink.id, f.workspaceId)).toMatchObject(
+          scope({ projectId: f.project.id }),
+        );
+      },
+      issue_github: async () => {
+        const onGithub = await createIssueGithub(database.db, { issueId: f.issue.id });
+        expect(await upserted('issue_github', onGithub.id, f.workspaceId)).toMatchObject(
           scope({ projectId: f.project.id }),
         );
       },

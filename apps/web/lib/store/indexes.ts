@@ -292,6 +292,8 @@ export const INDEX_DEFINITIONS = {
     compare: compareCreated,
     watch: ['created_at'],
   }),
+  /** The GitHub issue an issue is synced with, if any. */
+  githubByIssue: group({ entity: 'issue_github', key: (row) => row.issue_id }),
   refsByActivity: group({ entity: 'activity_event_ref', key: (row) => row.activity_event_id }),
   markersByIssue: group({ entity: 'assignment_marker', key: (row) => row.issue_id }),
   /** Markers not seen yet, by person: the count next to My issues. */

@@ -297,6 +297,7 @@ export const rows = {
     parent_id: null,
     resolved_at: null,
     resolved_by: null,
+    external_author: null,
     created_at: at,
   }),
   event: (eventId: string, issueId: string): SyncRow<'activity_event'> => ({

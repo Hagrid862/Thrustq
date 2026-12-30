@@ -25,12 +25,18 @@ import {
   favoriteKindSchema,
   GIT_BRANCH_FORMAT_MAX_LENGTH,
   type GitAutomation,
+  type GitChecksState,
+  type GithubSyncDirection,
   type GitLinkKind,
   type GitLinkRelation,
   type GitLinkState,
+  type GitReviewState,
+  gitChecksStateSchema,
+  githubSyncDirectionSchema,
   gitLinkKindSchema,
   gitLinkRelationSchema,
   gitLinkStateSchema,
+  gitReviewStateSchema,
   type InitiativeStatus,
   type InvitationKind,
   ISSUE_NOTIFICATION_TYPES,
@@ -125,6 +131,7 @@ import {
   uniqueIndex,
   uuid,
 } from 'drizzle-orm/pg-core';
+import type { GithubSnapshot, LocalSnapshot } from '../github-app/github-merge.js';
 
 // Every table of the API. drizzle-kit reads this file to generate migrations (see drizzle.config.ts).
 // Columns are camelCase here and snake_case in the database (`casing: 'snake_case'`).
@@ -1107,6 +1114,11 @@ export const comment = pgTable(
     /** When the thread was resolved: only on its first comment. */
     resolvedAt: timestamp({ withTimezone: true }),
     resolvedBy: uuid().references(() => user.id, { onDelete: 'restrict' }),
+    /**
+     * The GitHub login that wrote a comment issue sync brought over, when that account is no member here: `author_id` is
+     * then the owner the app answers to. Set by the sync alone.
+     */
+    externalAuthor: text(),
   },
   (t) => [
     index('comment_issue_id_created_at_idx').on(t.issueId, t.createdAt),
@@ -2531,6 +2543,15 @@ export const githubPullRequest = pgTable(
     /** `pull_request.updated_at` of the newest delivery applied. */
     externalUpdatedAt: timestamp({ withTimezone: true }),
     createdAt: createdAt(),
+    // What only the GitHub App can read: the reviews and checks of the newest commit (`github-status.ts`).
+    /** The installation that can read the repository, once a delivery of the app named it. */
+    installationId: bigint({ mode: 'number' }),
+    headSha: text(),
+    review: text().$type<GitReviewState>(),
+    checks: text().$type<GitChecksState>(),
+    /** Set while the reviews and checks are to be read again. */
+    statusDirtyAt: timestamp({ withTimezone: true }),
+    statusAttempts: integer().notNull().default(0),
   },
   (t) => [unique('github_pull_request_key_unique').on(t.workspaceId, t.repository, t.number)],
 );
@@ -2558,6 +2579,8 @@ export const issueGitLink = pgTable(
     state: text().$type<GitLinkState>().notNull(),
     author: text(),
     branch: text(),
+    review: text().$type<GitReviewState>(),
+    checks: text().$type<GitChecksState>(),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -2570,11 +2593,247 @@ export const issueGitLink = pgTable(
     check('issue_git_link_kind_check', isOneOf(t.kind, gitLinkKindSchema.options)),
     check('issue_git_link_relation_check', isOneOf(t.relation, gitLinkRelationSchema.options)),
     check('issue_git_link_state_check', isOneOf(t.state, gitLinkStateSchema.options)),
+    check('issue_git_link_review_check', isOneOf(t.review, gitReviewStateSchema.options)),
+    check('issue_git_link_checks_check', isOneOf(t.checks, gitChecksStateSchema.options)),
     check(
       'issue_git_link_target_check',
       sql`(${t.kind} = 'pull_request' and ${t.number} is not null and ${t.sha} is null)
         or (${t.kind} = 'commit' and ${t.sha} is not null and ${t.number} is null)`,
     ),
+  ],
+);
+
+// The GitHub App (docs/guides/github-app.md, docs/architecture/github-app.md). `issue_github` syncs; the others are the
+// server's own.
+
+/**
+ * The GitHub App a workspace registered with the manifest flow: one per workspace, never shared. Its private key, client
+ * secret and webhook secret are encrypted as a webhook's secret is (`github-app-secret.ts`) and never leave the API.
+ */
+export const githubApp = pgTable(
+  'github_app',
+  {
+    id: id(),
+    workspaceId: uuid()
+      .notNull()
+      .references(() => workspace.id, { onDelete: 'cascade' }),
+    appId: bigint({ mode: 'number' }).notNull(),
+    slug: text().notNull(),
+    name: text().notNull(),
+    /** The login of the account or organisation that owns the app. */
+    ownerLogin: text().notNull(),
+    htmlUrl: text().notNull(),
+    clientId: text().notNull(),
+    clientSecretEncrypted: bytea().notNull(),
+    privateKeyEncrypted: bytea().notNull(),
+    webhookSecretEncrypted: bytea().notNull(),
+    linkCommits: boolean().notNull().default(true),
+    linkComments: boolean().notNull().default(true),
+    /** The owner who registered it or took it over: who the app writes as. */
+    createdBy: uuid()
+      .notNull()
+      .references(() => user.id, { onDelete: 'restrict' }),
+    lastDeliveryAt: timestamp({ withTimezone: true }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [unique('github_app_workspace_id_unique').on(t.workspaceId)],
+);
+
+/** The `state` of a manifest or account redirect: stored hashed, for one person and one purpose, used once. */
+export const githubState = pgTable(
+  'github_state',
+  {
+    id: id(),
+    stateHash: text().notNull(),
+    purpose: text().$type<'manifest' | 'account'>().notNull(),
+    workspaceId: uuid()
+      .notNull()
+      .references(() => workspace.id, { onDelete: 'cascade' }),
+    userId: uuid()
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    expiresAt: timestamp({ withTimezone: true }).notNull(),
+  },
+  (t) => [
+    unique('github_state_state_hash_unique').on(t.stateHash),
+    index('github_state_expires_at_idx').on(t.expiresAt),
+    check('github_state_purpose_check', sql`${t.purpose} in ('manifest', 'account')`),
+  ],
+);
+
+/** The GitHub account a member connected: how an assignee and a comment's writer are told. No token is kept. */
+export const githubAccount = pgTable(
+  'github_account',
+  {
+    id: id(),
+    workspaceId: uuid()
+      .notNull()
+      .references(() => workspace.id, { onDelete: 'cascade' }),
+    userId: uuid()
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    /** GitHub's id of the account: a login can be renamed and taken by someone else. */
+    githubUserId: bigint({ mode: 'number' }).notNull(),
+    login: text().notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    unique('github_account_workspace_id_user_id_unique').on(t.workspaceId, t.userId),
+    unique('github_account_workspace_id_github_user_id_unique').on(t.workspaceId, t.githubUserId),
+  ],
+);
+
+/** The issue sync of one repository with one project. */
+export const githubSync = pgTable(
+  'github_sync',
+  {
+    id: id(),
+    workspaceId: uuid()
+      .notNull()
+      .references(() => workspace.id, { onDelete: 'cascade' }),
+    appId: uuid()
+      .notNull()
+      .references(() => githubApp.id, { onDelete: 'cascade' }),
+    installationId: bigint({ mode: 'number' }).notNull(),
+    repositoryId: bigint({ mode: 'number' }).notNull(),
+    /** `owner/name`, kept up with renames by the deliveries. */
+    repository: text().notNull(),
+    repositoryPrivate: boolean().notNull(),
+    /** The owner set this up, or resumed it, knowing the repository is public. */
+    publicAllowed: boolean().notNull(),
+    projectId: uuid()
+      .notNull()
+      .references(() => project.id, { onDelete: 'cascade' }),
+    direction: text().$type<GithubSyncDirection>().notNull(),
+    /** The installation no longer has the repository. */
+    lostAccess: boolean().notNull().default(false),
+    /** The last thing that could not be synced, for the owner. */
+    problem: text(),
+    /** The change log is read up to here. */
+    changeSeq: bigint({ mode: 'number' }).notNull(),
+    /** When GitHub was last asked what changed: deliveries it made meanwhile may have been lost. */
+    sweptAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    /** Set while nothing may be sent: what is written here meanwhile never is (`localSince` moves past it). */
+    heldAt: timestamp({ withTimezone: true }),
+    /** Issues and comments written in Thrustq before this never go to GitHub. */
+    localSince: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    unique('github_sync_workspace_id_repository_id_unique').on(t.workspaceId, t.repositoryId),
+    uniqueIndex('github_sync_two_way_project_unique').on(t.projectId).where(sql`${t.direction} = 'two_way'`),
+    index('github_sync_project_id_idx').on(t.projectId),
+    check('github_sync_direction_check', isOneOf(t.direction, githubSyncDirectionSchema.options)),
+  ],
+);
+
+/**
+ * One GitHub issue and its Thrustq issue. Without an `issue_id` it is still to be brought over; without a `number` it is
+ * still to be made on GitHub. An `unlinked` row stays so the issue is never brought over a second time.
+ */
+export const githubSyncedIssue = pgTable(
+  'github_synced_issue',
+  {
+    id: id(),
+    syncId: uuid()
+      .notNull()
+      .references(() => githubSync.id, { onDelete: 'cascade' }),
+    issueId: uuid().references(() => issue.id, { onDelete: 'set null' }),
+    number: integer(),
+    /** What each side held when they were last brought together (`github-merge.ts`). */
+    githubSnapshot: jsonb().$type<GithubSnapshot>(),
+    localSnapshot: jsonb().$type<LocalSnapshot>(),
+    unlinked: boolean().notNull().default(false),
+    /** Set while a side may have changed. */
+    dirtyAt: timestamp({ withTimezone: true }),
+    attempts: integer().notNull().default(0),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    unique('github_synced_issue_sync_id_number_unique').on(t.syncId, t.number),
+    unique('github_synced_issue_issue_id_unique').on(t.issueId),
+    index('github_synced_issue_dirty_idx').on(t.dirtyAt).where(sql`${t.dirtyAt} is not null`),
+  ],
+);
+
+/** One comment and its copy. It belongs to the side that wrote it (`origin`). */
+export const githubSyncedComment = pgTable(
+  'github_synced_comment',
+  {
+    id: id(),
+    syncedIssueId: uuid()
+      .notNull()
+      .references(() => githubSyncedIssue.id, { onDelete: 'cascade' }),
+    /** No foreign key: the row outlives the comment, to tell that it was deleted. */
+    commentId: uuid(),
+    githubCommentId: bigint({ mode: 'number' }),
+    origin: text().$type<'github' | 'thrustq'>().notNull(),
+    /** The text last seen on each side. */
+    githubBody: text(),
+    localBody: text(),
+    /** A copy was deleted: nothing is made again. */
+    dropped: boolean().notNull().default(false),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    unique('github_synced_comment_comment_unique').on(t.syncedIssueId, t.commentId),
+    unique('github_synced_comment_github_unique').on(t.syncedIssueId, t.githubCommentId),
+    check('github_synced_comment_origin_check', sql`${t.origin} in ('github', 'thrustq')`),
+  ],
+);
+
+/** The GitHub issue an issue is synced with, as the app shows it. Synced to clients. */
+export const issueGithub = pgTable(
+  'issue_github',
+  {
+    id: id(),
+    workspaceId: uuid()
+      .notNull()
+      .references(() => workspace.id, { onDelete: 'cascade' }),
+    issueId: uuid()
+      .notNull()
+      .references(() => issue.id, { onDelete: 'cascade' }),
+    repository: text().notNull(),
+    number: integer().notNull(),
+    url: text().notNull(),
+    author: text(),
+    twoWay: boolean().notNull(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [unique('issue_github_issue_id_unique').on(t.issueId)],
+);
+
+/** The one comment the app writes on a pull request or a commit, listing the issues it names. */
+export const githubLinkback = pgTable(
+  'github_linkback',
+  {
+    id: id(),
+    workspaceId: uuid()
+      .notNull()
+      .references(() => workspace.id, { onDelete: 'cascade' }),
+    appId: uuid()
+      .notNull()
+      .references(() => githubApp.id, { onDelete: 'cascade' }),
+    installationId: bigint({ mode: 'number' }).notNull(),
+    repository: text().notNull(),
+    repositoryPrivate: boolean().notNull(),
+    kind: text().$type<GitLinkKind>().notNull(),
+    /** A pull request's number or a commit's hash. */
+    ref: text().notNull(),
+    commentId: bigint({ mode: 'number' }),
+    /** What the comment says now, so an unchanged one is not written again. */
+    body: text(),
+    dirtyAt: timestamp({ withTimezone: true }),
+    attempts: integer().notNull().default(0),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    unique('github_linkback_target_unique').on(t.workspaceId, t.repository, t.kind, t.ref),
+    index('github_linkback_dirty_idx').on(t.dirtyAt).where(sql`${t.dirtyAt} is not null`),
+    check('github_linkback_kind_check', isOneOf(t.kind, gitLinkKindSchema.options)),
   ],
 );
 

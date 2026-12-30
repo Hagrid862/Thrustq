@@ -42,6 +42,7 @@ import {
   invitation,
   issue,
   issueAlias,
+  issueGithub,
   issueGitLink,
   issueLabel,
   issueRelation,
@@ -871,6 +872,28 @@ export async function createIssueTemplate(
         description: '',
         labelIds: [],
         subIssues: [],
+        ...overrides,
+      })
+      .returning(),
+  );
+}
+
+/** The GitHub issue a synced issue mirrors. */
+export async function createIssueGithub(
+  db: Client,
+  overrides: Partial<typeof issueGithub.$inferInsert> & Pick<typeof issueGithub.$inferInsert, 'issueId'>,
+): Promise<typeof issueGithub.$inferSelect> {
+  const { workspaceId } = await findProject(db, (await findIssue(db, overrides.issueId)).projectId);
+  const number = nextSequence();
+  return one(
+    await db
+      .insert(issueGithub)
+      .values({
+        workspaceId,
+        repository: 'acme/app',
+        number,
+        url: `https://github.com/acme/app/issues/${number}`,
+        twoWay: true,
         ...overrides,
       })
       .returning(),

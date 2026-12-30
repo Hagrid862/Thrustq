@@ -271,6 +271,20 @@ test('the screens of a workspace have no serious or critical axe findings', asyn
   await page.goto('/acme-rockets/settings/profile');
   await expect(page.getByRole('textbox', { name: 'Display name' })).toBeVisible();
   await expectNoSeriousAxeViolations(page, 'Profile');
+  for (const [name, path] of [
+    ['Teams', 'teams'],
+    ['Labels', 'labels'],
+    ['Templates', 'templates'],
+    ['Appearance', 'appearance'],
+    ['Keyboard shortcuts', 'keyboard'],
+  ] as const) {
+    await page.goto(`/acme-rockets/settings/${path}`);
+    await expect(page.getByRole('heading', { level: 1, name })).toBeVisible();
+    await expectNoSeriousAxeViolations(page, name);
+  }
+  // The address a page had before it moved into Settings.
+  await page.goto('/acme-rockets/labels');
+  await expect(page).toHaveURL(/\/acme-rockets\/settings\/labels$/);
   // API tokens (#404): empty, the form, the secret that is shown once, and the list with a token in it.
   await page.goto('/acme-rockets/settings/tokens');
   await expect(page.getByRole('heading', { level: 1, name: 'API tokens' })).toBeVisible();

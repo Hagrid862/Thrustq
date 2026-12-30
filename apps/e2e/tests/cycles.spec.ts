@@ -38,7 +38,7 @@ test('an owner turns cycles on, a member sees no settings, and the issue joins a
 
   // Team settings: cycles are off, so there is no list; turning them on creates the current cycle and the next two.
   await ada.getByRole('link', { name: 'Settings of Acme Rockets' }).click();
-  await expect(ada.getByRole('heading', { level: 1, name: 'Team settings' })).toBeVisible();
+  await expect(ada.getByRole('heading', { level: 1, name: /Teams.*Acme Rockets/ })).toBeVisible();
   const cycles = ada.getByRole('region', { name: 'Cycles' });
   await expect(cycles.getByRole('switch', { name: 'Use cycles' })).not.toBeChecked();
   await expect(cycles.getByRole('list', { name: 'Current and upcoming cycles' })).toHaveCount(0);

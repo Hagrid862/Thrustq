@@ -143,7 +143,7 @@ export function MemberRow(props: Props) {
           />
         </>
       ) : (
-        <span className="shrink-0 pr-2 text-small text-text-secondary">{roleLabel[role]}</span>
+        <span className="min-w-14 shrink-0 pr-2 text-right text-small text-text-secondary">{roleLabel[role]}</span>
       )}
     </li>
   );

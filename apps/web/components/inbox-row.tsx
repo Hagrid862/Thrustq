@@ -1,10 +1,11 @@
 'use client';
 
-import { IconAlarm, IconCalendarDue } from '@tabler/icons-react';
+import { IconAlarm, IconCalendarDue, IconUser } from '@tabler/icons-react';
 import { hasIssueNumber } from '@thrustq/shared';
 import Link from 'next/link';
-import { memo } from 'react';
+import { memo, useMemo } from 'react';
 import { cx } from '../lib/cx';
+import { commentLine } from '../lib/inbox/comment-line';
 import { inboxTime, notificationPhrase, notificationWhat } from '../lib/inbox/describe';
 import { isSystemNotification } from '../lib/inbox/filters';
 import { timeLabel } from '../lib/inbox/times';
@@ -32,12 +33,12 @@ type Props = {
 };
 
 /**
- * One notification of the Inbox (P7, #436), drawn like a row of the issue list (`list/issue-row`, 40 px, 44 on
- * phones): who did it (avatar and name), what ("commented", "assigned you", "mentioned you", "Status: In Review"),
- * the issue ID and title (or "Initiative" or "Document" and its name, #810), and the time on the right. No Figma frame exists, so this follows the list row.
+ * One notification of the Inbox (P7, #436), two lines of 56 px: what it is about (the title, then the issue's ID, or
+ * "Initiative" or "Document", #810), and under it who did what ("commented", "assigned you", "Status: In Review"), with
+ * the words of the comment when there is one. The person's avatar stands before both, the time after them.
  *
- * Unread has a 6 px dot in the left padding, like a new assignment (D24), and the name and title in the primary color;
- * a read row is quieter. The dot is decoration: the row's accessible name says "unread", which is what the keyboard
+ * Unread has a 6 px dot in the left padding, like a new assignment (D24), and a heavier title in the primary color; a
+ * read row is quieter. The dot is decoration: the row's accessible name says "unread", which is what the keyboard
  * selection reads. The title is the row's link, stretched over the row; following it (click or `Enter`) calls
  * `onOpen`. It reads its own notification, issue and person, so a change to one re-renders one row.
  */
@@ -48,6 +49,11 @@ export const InboxRow = memo(function InboxRow({ notificationId, workspace, now,
   const initiative = useRow('initiative', notification?.initiative_id ?? undefined);
   const document = useRow('document', notification?.document_id ?? undefined);
   const author = useUser(notification?.actor_id);
+  const commentId = notification?.comment_id;
+  const comment = useRow('comment', notification?.document_id ? undefined : commentId);
+  const documentComment = useRow('document_comment', notification?.document_id ? commentId : undefined);
+  const body = (comment ?? documentComment)?.body;
+  const said = useMemo(() => (body ? commentLine(body) : ''), [body]);
   // The list leaves out what the person can't see; a row that went in the meantime is left out here too.
   if (!notification) return null;
   // What it is about (#810): an issue with its ID, or an initiative or a document with the word for it.
@@ -96,10 +102,8 @@ export const InboxRow = memo(function InboxRow({ notificationId, workspace, now,
       data-motion-key={notificationId}
       data-unread={unread ? '' : undefined}
       className={cx(
-        'group/row @container h-row outline-none max-md:h-11',
+        'group/row h-14 outline-none',
         listRow,
-        // Two lines on a phone: who did what and when, then the title under them.
-        'max-md:grid max-md:grid-cols-[minmax(0,1fr)_auto] max-md:content-center max-md:gap-y-0',
         'data-selected:bg-surface-selected data-selected:outline-1 data-selected:-outline-offset-1 data-selected:outline-accent-focus data-selected:outline-solid',
       )}
     >
@@ -113,50 +117,53 @@ export const InboxRow = memo(function InboxRow({ notificationId, workspace, now,
           />
         )}
       </Appear>
-      <span className="flex max-w-[45%] shrink-0 items-center gap-2 text-body max-md:col-start-1 max-md:row-start-1 max-md:min-w-0 max-md:max-w-none">
-        {actor && <Avatar name={who} userId={actor.id} size={18} />}
-        {system && (
-          <Icon
-            as={notification.type === 'reminder' ? IconAlarm : IconCalendarDue}
-            className="shrink-0 text-text-secondary"
-          />
-        )}
-        <span className="flex min-w-0 items-baseline gap-1 whitespace-nowrap">
-          {!system && (
-            <span className={cx('truncate', unread ? 'text-text-primary' : 'text-text-secondary')}>{who}</span>
-          )}
-          <span className={cx('shrink-0', system && unread ? 'text-text-primary' : 'text-text-secondary')}>
-            {notificationWhat(notification)}
-          </span>
+      {actor ? (
+        <Avatar name={who} userId={actor.id} size={28} />
+      ) : (
+        <span
+          aria-hidden
+          className="flex size-7 shrink-0 items-center justify-center rounded-full bg-surface-pressed text-text-secondary"
+        >
+          <Icon as={system ? (notification.type === 'reminder' ? IconAlarm : IconCalendarDue) : IconUser} />
         </span>
-      </span>
-      <span className="min-w-col-id shrink-0 whitespace-nowrap text-small text-text-tertiary tabular-nums max-md:hidden">
-        {key}
-      </span>
-      <Link
-        href={subject.href}
-        tabIndex={-1}
-        onClick={() => onOpen(notificationId)}
-        className={cx(
-          "block min-w-0 flex-1 truncate text-body outline-none after:absolute after:inset-0 after:content-['']",
-          'max-md:col-span-2 max-md:col-start-1 max-md:row-start-2',
-          unread ? 'text-text-primary' : 'text-text-tertiary',
-        )}
-      >
-        {title}
-      </Link>
-      <time
-        dateTime={shownAt}
-        title={fullDate(shownAt)}
-        className="w-col-date shrink-0 whitespace-nowrap text-right text-small text-text-tertiary max-md:col-start-2 max-md:row-start-1 max-md:w-auto"
-      >
-        {inboxTime(shownAt)}
-      </time>
+      )}
+      <div className="flex min-w-0 flex-1 flex-col">
+        <div className="flex min-w-0 items-baseline gap-2">
+          <Link
+            href={subject.href}
+            tabIndex={-1}
+            onClick={() => onOpen(notificationId)}
+            className={cx(
+              "min-w-0 truncate outline-none after:absolute after:inset-0 after:content-['']",
+              unread ? 'text-body-medium text-text-primary' : 'text-body text-text-secondary',
+            )}
+          >
+            {title}
+          </Link>
+          <span className="shrink-0 whitespace-nowrap text-small text-text-tertiary tabular-nums max-md:hidden">
+            {key}
+          </span>
+        </div>
+        <div className="flex min-w-0 items-baseline gap-1 whitespace-nowrap text-small text-text-secondary">
+          {!system && <span className="min-w-8 shrink-0 truncate max-md:max-w-[40%]">{who}</span>}
+          {/* A status is no verb: a dot keeps it apart from the name. */}
+          {notification.type === 'status_changed' && <span aria-hidden>·</span>}
+          <span className={cx('min-w-0 truncate', said && 'shrink-0')}>{notificationWhat(notification)}</span>
+          {said && <span className="min-w-0 truncate pl-1 text-text-tertiary">{said}</span>}
+        </div>
+      </div>
       {snoozed && (
         <span aria-hidden title={`Snoozed until ${timeLabel(new Date(snoozedUntil))}`} data-snoozed="">
           <Icon as={IconAlarm} className="shrink-0 text-text-tertiary" />
         </span>
       )}
+      <time
+        dateTime={shownAt}
+        title={fullDate(shownAt)}
+        className="shrink-0 whitespace-nowrap text-right text-small text-text-tertiary tabular-nums"
+      >
+        {inboxTime(shownAt)}
+      </time>
     </div>
   );
 });

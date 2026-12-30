@@ -177,6 +177,21 @@ describe('MembersPage', () => {
       expect(document.querySelector('[aria-busy="true"]')).toBeTruthy();
     });
 
+    it('keeps the columns for the role and "⋯" on a row an admin can’t change, so the addresses line up', () => {
+      const store = sidebarStore();
+      store.batch((tx) =>
+        tx.replaceConfirmed({
+          ...sidebarRows,
+          workspace_member: sidebarRows.workspace_member.map((m) =>
+            m.user_id === BEN ? { ...m, role: 'admin' as const } : m,
+          ),
+        }),
+      );
+      renderPage({ userId: BEN, store });
+      expect(within(row('Ana')).queryAllByRole('button')).toHaveLength(0);
+      expect(row('Ana').children).toHaveLength(row('Cal').children.length);
+    });
+
     it('is read-only for a member: roles as text, no buttons, no menus', () => {
       renderPage({ userId: BEN });
       expect(row('Ana').textContent).toContain('Owner');

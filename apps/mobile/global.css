@@ -1,0 +1,59 @@
+@import "tailwindcss";
+@import "uniwind";
+@import "@lurtia/lurt-native/theme.css";
+
+/*
+ * The accent is Thrustq's teal, not Lurt's blue. The values are the web app's (apps/web/tokens/{light,dark}.json) under
+ * the names apps/web/app/globals.css maps to Lurt.
+ */
+@layer theme {
+  :root {
+    @variant light {
+      --color-accent: #0b7663;
+      --color-accent-hover: #0b5d4f;
+      --color-accent-pressed: #0a3f37;
+      --color-on-accent: #ffffff;
+      --color-accent-soft: #e3f3ef;
+      --color-accent-soft-hover: #dbeee9;
+      --color-accent-soft-pressed: #cce4dd;
+      --color-accent-text: #0b7461;
+      --color-accent-text-hover: #0b5d4f;
+      --color-accent-text-pressed: #0a3f37;
+      --text-color-accent: #0b7461;
+      --text-color-accent-hover: #0b5d4f;
+      --text-color-accent-pressed: #0a3f37;
+      --color-row-selected: #e3f3ef;
+      --color-row-selected-hover: #dbeee9;
+      --color-focus-ring: #0e9479;
+      --color-shadow-focus-accent: #0e9479;
+      --color-chart-1: #0b7663;
+      --color-info: #0b7461;
+      --color-info-soft: #e3f3ef;
+      --color-alert-info: #e3f3ef;
+    }
+
+    @variant dark {
+      --color-accent: #2ccdae;
+      --color-accent-hover: #52dfc2;
+      --color-accent-pressed: #16b394;
+      --color-on-accent: #04120f;
+      --color-accent-soft: #18211f;
+      --color-accent-soft-hover: #1c2d29;
+      --color-accent-soft-pressed: #1e332e;
+      --color-accent-text: #52dfc2;
+      --color-accent-text-hover: #52dfc2;
+      --color-accent-text-pressed: #16b394;
+      --text-color-accent: #52dfc2;
+      --text-color-accent-hover: #52dfc2;
+      --text-color-accent-pressed: #16b394;
+      --color-row-selected: #18211f;
+      --color-row-selected-hover: #1c2d29;
+      --color-focus-ring: #2ccdae;
+      --color-shadow-focus-accent: #2ccdae;
+      --color-chart-1: #2ccdae;
+      --color-info: #52dfc2;
+      --color-info-soft: #18211f;
+      --color-alert-info: #18211f;
+    }
+  }
+}

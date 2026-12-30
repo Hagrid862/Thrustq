@@ -10,6 +10,7 @@
       "!apps/api/migrations",
       "!apps/web/styles/generated",
       "!apps/web/lib/api/generated",
+      "!apps/mobile/uniwind-types.d.ts",
       "!.claude/skills",
       "!.codex/skills"
     ]
@@ -25,6 +26,19 @@
     {
       "includes": ["apps/api/**"],
       "linter": { "rules": { "style": { "useImportType": "off" } } }
+    },
+    {
+      "includes": ["apps/mobile/**"],
+      "linter": {
+        "rules": {
+          "correctness": {
+            "noReactNativeRawText": {
+              "level": "error",
+              "options": { "skip": ["BottomNavigationItem", "Button", "Heading", "Segment", "Text"] }
+            }
+          }
+        }
+      }
     }
   ]
 }

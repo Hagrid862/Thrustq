@@ -3,22 +3,17 @@
 import { IconArrowUpRight, IconX } from '@tabler/icons-react';
 import { hasIssueNumber } from '@thrustq/shared';
 import Link from 'next/link';
-import { type ComponentPropsWithRef, useEffect, useState } from 'react';
+import { type ComponentPropsWithRef, useEffect } from 'react';
 import { announce } from '../lib/announce';
 import { cx } from '../lib/cx';
 import { issueKey } from '../lib/issue/issue-key';
 import { routes } from '../lib/routes';
 import { useEscape } from '../lib/shortcuts/hooks';
-import { useIssueStatus } from '../lib/status/use-statuses';
-import { personLabel, useIssue, useIssueLabels, useQuery, useRow, useUser } from '../lib/store';
-import { Avatar } from './avatar';
+import { useIssue, useQuery, useRow } from '../lib/store';
 import { buttonClass } from './button';
 import { IconButton } from './icon-button';
-import { IssueStatusIcon } from './issue-status-icon';
-import { LabelChip } from './label-chip';
-import type { MentionMarkdown } from './mention-markdown';
+import { IssueSummary } from './issue-summary';
 import { overlaySurface } from './overlay';
-import { PriorityIcon, priorityNames } from './priority-icon';
 
 type Props = { issueId: string; workspace: string; onClose: () => void } & Pick<
   ComponentPropsWithRef<'section'>,
@@ -26,47 +21,6 @@ type Props = { issueId: string; workspace: string; onClose: () => void } & Pick<
 >;
 
 const counted = (count: number, one: string) => `${count} ${count === 1 ? one : `${one}s`}`;
-
-/** A property as a pill, the size and edge of a label's. */
-const chipClass = 'flex h-6 items-center gap-1.5 rounded-control border border-border-strong px-2.5';
-
-let renderer: typeof MentionMarkdown | undefined;
-
-/**
- * The description, with the Markdown renderer loaded on demand: it is not in a list's first load (#609,
- * performance.md "Bundle budget"). When its code can't be fetched (offline, never loaded), the panel says so.
- */
-function PeekDescription({ children }: { children: string }) {
-  const [Renderer, setRenderer] = useState(() => renderer);
-  const [failed, setFailed] = useState(false);
-  useEffect(() => {
-    if (Renderer) return;
-    let mounted = true;
-    import('./mention-markdown').then(
-      (module) => {
-        renderer = module.MentionMarkdown;
-        if (mounted) setRenderer(() => renderer);
-      },
-      () => {
-        if (mounted) setFailed(true);
-      },
-    );
-    return () => {
-      mounted = false;
-    };
-  }, [Renderer]);
-
-  if (!Renderer) {
-    return failed ? (
-      <p className="text-body text-text-tertiary">The description couldn’t be loaded. Open the issue to read it.</p>
-    ) : null;
-  }
-  return (
-    <Renderer headingLevel={3} className="text-reading text-text-primary">
-      {children}
-    </Renderer>
-  );
-}
 
 /**
  * Peek (`Space` on the selected row of a list, #699): the issue in a panel over the right of the list, without leaving
@@ -76,9 +30,6 @@ function PeekDescription({ children }: { children: string }) {
 export function IssuePeek({ issueId, workspace, onClose, ...presence }: Props) {
   const issue = useIssue(issueId);
   const project = useRow('project', issue?.project_id);
-  const assignee = useUser(issue?.assignee_id);
-  const status = useIssueStatus(issue);
-  const labels = useIssueLabels(issueId);
   const counts = useQuery(`peek-counts:${issueId}`, (query) => ({
     comments: query.ids('commentsByIssue', issueId).length,
     subIssues: query.ids('issuesByParent', issueId).length,
@@ -124,39 +75,7 @@ export function IssuePeek({ issueId, workspace, onClose, ...presence }: Props) {
         data-scroll-keys=""
         className="min-h-0 flex-1 overflow-y-auto rounded-lg px-5 pt-1 pb-3 -outline-offset-2"
       >
-        <h2 className="text-section text-text-primary">{issue.title}</h2>
-        <ul aria-label="Properties" className="mt-3 flex flex-wrap items-center gap-1 text-small text-text-secondary">
-          <li className={chipClass}>
-            <IssueStatusIcon issue={issue} aria-hidden />
-            {status.name}
-          </li>
-          <li className={chipClass}>
-            <PriorityIcon priority={issue.priority} aria-hidden />
-            {priorityNames[issue.priority]}
-          </li>
-          <li className={chipClass}>
-            {assignee ? (
-              <>
-                <Avatar name={personLabel(assignee)} userId={assignee.id} size={18} aria-hidden />
-                {personLabel(assignee)}
-              </>
-            ) : (
-              'Unassigned'
-            )}
-          </li>
-          {labels.map((label) => (
-            <li key={label.id} className="flex">
-              <LabelChip color={label.color}>{label.name}</LabelChip>
-            </li>
-          ))}
-        </ul>
-        <div className="mt-4">
-          {issue.description ? (
-            <PeekDescription>{issue.description}</PeekDescription>
-          ) : (
-            <p className="text-body text-text-tertiary">No description</p>
-          )}
-        </div>
+        <IssueSummary issue={issue} />
       </div>
       {/* 16 px corners, 8 px inside the panel's 24. */}
       <p className="m-2 shrink-0 rounded-lg bg-surface-group-header px-3 py-2 text-small text-text-secondary">

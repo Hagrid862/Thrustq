@@ -533,6 +533,7 @@ export const ROUTES: Readonly<Record<string, RouteEntry>> = {
     testedIn: 'resource-api-paths.spec.ts',
   },
   'GET /api/cycles/{cycleId}': { reach: 'read', kind: 'read', testedIn: 'resource-api-paths.spec.ts' },
+  'GET /api/cycles/{cycleId}/progress': { reach: 'read', kind: 'read', testedIn: 'resource-api-paths.spec.ts' },
   'PATCH /api/cycles/{cycleId}': { reach: 'read_write', kind: 'write', testedIn: 'resource-api-paths.spec.ts' },
   'POST /api/cycles/{cycleId}/end': { reach: 'read_write', kind: 'write', testedIn: 'resource-api-paths.spec.ts' },
   'PATCH /api/labels/{labelId}': { reach: 'read_write', kind: 'write', testedIn: 'resource-api-paths.spec.ts' },

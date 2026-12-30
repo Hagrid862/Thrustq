@@ -94,6 +94,7 @@ Most issue trackers grow into configuration mazes: dozens of fields, nested menu
 | `L`                    | Add labels                                            | On the selected or open issue |
 | `⇧E`                   | Set estimate…                                         | On the selected or open issue |
 | `⇧D`                   | Set due date…                                         | On the selected or open issue |
+| `⇧C`                   | Add to cycle…                                         | On the selected or open issue |
 | `⇧H`                   | Remind me…                                            | On the selected or open issue |
 | `⌘⇧.`                  | Copy git branch name                                  | On the selected or open issue |
 | `J`                    | Next issue (on an issue’s page)                       | On the selected or open issue |

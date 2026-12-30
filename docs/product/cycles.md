@@ -68,7 +68,7 @@ Decided in [#421](https://github.com/Hagrid862/Thrustq/issues/421), where P2 say
 Decided in [#426](https://github.com/Hagrid862/Thrustq/issues/426) (team settings and the picker), where P1 and P2 say nothing about the screens. There is no Figma frame: the screens follow [components](../design/components.md) and the existing settings pages and pickers.
 
 11. **The picker offers the running and the upcoming cycles of a team that has cycles on,** nothing else. An over cycle is not offered, and a team with cycles off offers none (point 6 is only what the server accepts). An issue that is already in an over cycle, or in a cycle of a team that has since turned cycles off, still shows it in the Cycle row and in the picker's checked row, and can leave it ("No cycle", "Remove from cycle"). The alternative is to offer every cycle of the team, over ones too.
-12. **The Cycle row is there while the team has cycles on or the issue is in a cycle.** An issue in no cycle of a team with cycles off has no Cycle row, no "Add to cycle…" and no chip in the create issue form. The row has no single-key shortcut (no key is assigned to it in the shortcut table): Enter on the row, or `⌘K` → "Add to cycle…" and "Remove from cycle", set and clear it from the keyboard. A key can be added to the shortcut table.
+12. **The Cycle row is there while the team has cycles on or the issue is in a cycle.** An issue in no cycle of a team with cycles off has no Cycle row, no "Add to cycle…" and no chip in the create issue form. From the keyboard: Enter on the row, or `⌘K` → "Add to cycle…" (`⇧C`, as in Linear) and "Remove from cycle".
 13. **Team settings keep the length and the start day editable while cycles are off.** They stay stored for the next time cycles are turned on (see "What the settings do"), and the list shows the running and upcoming cycles that remain after turning off.
 14. **Moving the create issue form to a project of another team drops its cycle,** with a line under the form that says so, as it does for an assignee who can't see the new project.
 15. **Renaming from the list** (`cycle.rename`, online): an empty field takes the name off (`name: null`), so the cycle reads "Cycle {number}" again. Only the running and upcoming cycles are listed.
@@ -108,10 +108,13 @@ Decided in [#705](https://github.com/Hagrid862/Thrustq/issues/705) (parity with 
 - **Sidebar, under a team with cycles on:** "Current cycle" (the running cycle's page) and "Cycles" ([#427](https://github.com/Hagrid862/Thrustq/issues/427)).
 - **Cycle page** (`/{workspace}/team/{teamId}/cycle/{number}`): the team's issues in the cycle as the list or the board, with the usual filters, the dates and the progress, done out of total, in the header.
 - **Cycles page** (`/{workspace}/team/{teamId}/cycles`): the past, current and upcoming cycles with their dates and progress. Once a cycle has finished, the velocity is above the list and the running and upcoming cycles with issues say how much of the capacity they take.
-- **Cycle details** (a button in the cycle page's header): scope, completed and capacity, the burn-up chart (scope, started, completed and the even pace to the last day; the pointer or the arrow keys read a day), and the description, which owners edit there. It is fetched on the first click.
+- **Cycle details** (a button in the cycle page's header): scope, started, completed and capacity, the burn-up chart (scope, started, completed and the even pace to the last day; the pointer or the arrow keys read a day), the breakdown, and the description, which owners edit there. It is fetched on the first click.
+- **Breakdown** (in Cycle details): the scope by person, label, priority or project, each with a bar, done of total and how many are in progress. A finished cycle reads as it ended, so what rolled over is counted as not done; who has an issue and its labels are as they are now.
+- **Add issues** (a cycle page's header, its empty page and `⌘K`, for a running or upcoming cycle of a team with cycles on): the team's open issues that are not in the cycle, those in no cycle first, to pick several of. Each is the ordinary `issue.set_cycle`, so it works offline; one that is in another cycle moves. Below 400 px the header has no room for the button.
 - **Issue view, "Cycle" row:** a picker with "No cycle", then the cycles with their dates; the running cycle says "Current".
 - **Create issue form, "Cycle" chip** (full form, team with cycles on).
-- **`⌘K`:** "Add to cycle…" (a step with the cycles the issue is not in) and "Remove from cycle".
+- **`⌘K`:** "Add to cycle…" (a step with the cycles the issue is not in) and "Remove from cycle". `⇧C` opens that step at once, for the selected or open issue or for the marked ones.
+- **API and MCP:** the cycles, their progress and the breakdown ([API](../guides/api.md#cycles), [MCP](../guides/mcp.md)).
 
 ## Related
 

@@ -201,6 +201,7 @@ describe('token reach, the static guard', () => {
         'DELETE /api/workspaces/{workspaceId}/teams/{teamId}/statuses/{statusId}: read_write',
         'PUT /api/workspaces/{workspaceId}/teams/{teamId}/statuses/order: read_write',
         'GET /api/cycles/{cycleId}: read',
+        'GET /api/cycles/{cycleId}/progress: read',
         'PATCH /api/cycles/{cycleId}: read_write',
         'POST /api/cycles/{cycleId}/end: read_write',
         'PATCH /api/labels/{labelId}: read_write',

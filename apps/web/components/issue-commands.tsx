@@ -94,6 +94,7 @@ import type { PickerItem, PickerSection } from './picker';
 import { priorityItems } from './priority-picker';
 import { projectSections } from './project-sections';
 import { statusPicker } from './status-picker';
+import { useStepShortcut } from './use-step-shortcut';
 
 /** `announcement` is what a screen reader hears once the change is accepted (#389). */
 type Send = <N extends MutationName>(name: N, args: MutationArgs<N>, announcement?: string) => unknown;
@@ -453,6 +454,7 @@ export function issueCommands({
         title: 'Add to cycle…',
         group: 'issue',
         icon: IconRefresh,
+        shortcut: 'issue.add-to-cycle',
         reference: displayId,
         keywords: ['sprint', 'cycle'],
         opensStep: true,
@@ -689,6 +691,7 @@ export function IssueCommands({ issueId, workspace }: { issueId: string | null; 
   // Bound here and not with the commands: a context menu reads those too, and the key is for the issue of the page.
   useShortcut('issue.copy-branch', () => copy?.copyBranch(), { enabled: copy?.id != null });
   useShortcut('issue.remind', () => remind?.(), { enabled: remind !== undefined });
+  useStepShortcut('issue.add-to-cycle', source, 'issue-actions:add-to-cycle');
   return dialog;
 }
 

@@ -335,6 +335,10 @@ const CASES: readonly Case[] = [
     at((t) => `/api/cycles/${t.cycle}`),
   ),
   secret(
+    'GET /api/cycles/{cycleId}/progress',
+    at((t) => `/api/cycles/${t.cycle}/progress`),
+  ),
+  secret(
     'PATCH /api/cycles/{cycleId}',
     at((t) => `/api/cycles/${t.cycle}`, { name: 'x' }),
   ),

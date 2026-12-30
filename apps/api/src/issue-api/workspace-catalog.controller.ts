@@ -84,7 +84,7 @@ export class WorkspaceCatalogController {
   @AllowApiToken('read')
   @Header('Cache-Control', 'no-store')
   @ApiOkResponse({ standardSchema: cycleListSchema })
-  @ApiBadRequestResponse({ description: '`team_id` or `current` is not valid' })
+  @ApiBadRequestResponse({ description: '`team_id`, `current` or `state` is not valid' })
   cycles(
     @SignedIn() user: RequestUser,
     @Param({ schema: workspaceParamsSchema }) params: WorkspaceParams,

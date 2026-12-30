@@ -64,6 +64,7 @@ describe.runIf(hasTestDatabase)('POST /api/mcp shows a token only what its perso
       ['list_views', {}],
       ['list_dashboards', {}],
       ['list_cycles', {}],
+      ['get_cycle_progress', { cycle_id: ids.cycleT }],
       ['list_trash', { kind: 'issues' }],
       ['list_trash', { kind: 'documents' }],
       ['list_notifications', {}],

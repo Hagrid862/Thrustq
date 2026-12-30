@@ -80,6 +80,23 @@ describe('IssueCommands: cycles', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   });
 
+  it('opens straight on the cycles with ⇧C, as in Linear', async () => {
+    const { user, mutate } = setup();
+    await user.keyboard('{Shift>}C{/Shift}');
+    await screen.findByRole('dialog', { name: 'Command menu' });
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('combobox')));
+    expect(titles()).toHaveLength(3);
+    await user.keyboard('cycle 3{Enter}');
+    expect(mutate).toHaveBeenCalledWith('issue.set_cycle', { issue_id: ISSUE, cycle_id: NEXT_CYCLE });
+  });
+
+  it('leaves ⇧C alone while there is no cycle to add to', async () => {
+    const off = { team: cycleRows.team.map((team) => ({ ...team, cycles_enabled: false })) };
+    const { user } = setup(cycleStore({}, off));
+    await user.keyboard('{Shift>}C{/Shift}');
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
   it('lists "Remove from cycle" for an issue in a cycle, and leaves that cycle out of "Add to cycle…"', async () => {
     const { user, mutate } = setup(cycleStore({ cycle_id: CURRENT_CYCLE }));
     await open(user);

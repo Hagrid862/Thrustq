@@ -26,7 +26,7 @@ import {
 import { isWorkspaceAdmin, picturePath, type SyncRow, type WorkspaceRole } from '@thrustq/shared';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { useRef, useState } from 'react';
+import { type ComponentPropsWithRef, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { cx } from '../lib/cx';
 import { currentCycleOf, todayOf } from '../lib/cycle/cycles';
 import { useFavorites } from '../lib/favorite/use-favorites';
@@ -34,6 +34,7 @@ import { useUnreadInboxCount } from '../lib/inbox/use-inbox';
 import { useInviteScope } from '../lib/invitation/scope';
 import { useNow } from '../lib/issue/use-now';
 import { createWorkspacePath, routes } from '../lib/routes';
+import { isSettingsPath } from '../lib/settings/return';
 import {
   personLabel,
   selectSidebarTeams,
@@ -50,10 +51,8 @@ import {
   useWorkspace,
   useWorkspaceRole,
 } from '../lib/store';
-import { useConnectionGuard, useSyncIdentity, useSyncStatus } from '../lib/sync/provider';
-import { needsReload } from '../lib/sync/status';
+import { useConnectionGuard, useSyncIdentity } from '../lib/sync/provider';
 import { useNeedsConnectionText } from '../lib/sync/use-needs-connection-text';
-import { useRefusedChange } from '../lib/sync/use-refused-change';
 import { nestTeams } from '../lib/team/tree';
 import { isSnoozed } from '../lib/triage/model';
 import { openWorkspacePage, useUnreadByWorkspace, useWorkspaces } from '../lib/workspace/use-workspaces';
@@ -68,10 +67,11 @@ import { LazyCreateProjectDialog, LazyCreateTeamDialog } from './lazy-create-dia
 import { LazyInviteDialog } from './lazy-invite-dialog';
 import { DropdownMenu, type MenuItems } from './menu';
 import { projectIconColors, projectIconOf } from './project-icon';
+import { SettingsSidebar } from './settings-sidebar';
 import { CurrentFavorite, SidebarDetail, SidebarItem, SidebarRowAction } from './sidebar-item';
 import { useSidebar } from './sidebar-provider';
 import { SidebarSearchRow } from './sidebar-search-row';
-import { SyncIndicator } from './sync-indicator';
+import { SidebarSyncLine } from './sidebar-sync-line';
 import { useSignOut } from './use-sign-out';
 
 type Props = {
@@ -86,8 +86,7 @@ function isAt(pathname: string | null, href: string) {
 
 /**
  * The workspace menu (components.md, `menu` `workspace`): the workspaces to switch between, Settings, which lists every
- * page about the person and the workspace (`SettingsPageColumn`), and Sign out last behind a divider, in the danger tone.
- * Choosing an item that opens a page also closes the phone drawer, which a link click does by itself (`SidebarDrawer`).
+ * page about the person and the workspace (`SettingsSidebar`), and Sign out last behind a divider, in the danger tone.
  */
 function WorkspaceMenu({
   workspace,
@@ -101,13 +100,8 @@ function WorkspaceMenu({
   role: WorkspaceRole | null;
 }) {
   const router = useRouter();
-  const sidebar = useSidebar();
   const { start, dialog } = useSignOut();
 
-  const open = (href: string) => () => {
-    sidebar?.setDrawerOpen(false);
-    router.push(href);
-  };
   const remembered = useWorkspaces();
   const workspaces = remembered?.workspaces ?? [];
   // The open workspace's own count is on Inbox; the others' are asked for when the menu opens.
@@ -154,7 +148,8 @@ function WorkspaceMenu({
           label: 'Settings',
           icon: IconSettings,
           // All the settings pages are listed there, the person's own first for someone who doesn't run the workspace.
-          onSelect: open(isWorkspaceAdmin(role) ? routes.settings(workspace) : routes.profile(workspace)),
+          // An open drawer stays: it turns into that list, to pick from.
+          onSelect: () => router.push(isWorkspaceAdmin(role) ? routes.settings(workspace) : routes.profile(workspace)),
         },
       ],
     },
@@ -532,24 +527,8 @@ function Account({ workspace, userId }: { workspace: string; userId: string }) {
   );
 }
 
-/** The sync line over the account, folded away while the sidebar shows icons only: the header card has it then. */
-function SyncLine() {
-  const { collapsed } = useLurtSidebar();
-  const sync = useSyncStatus();
-  const refused = useRefusedChange();
-  return (
-    <Presence present={!collapsed}>
-      <div className="mt-auto shrink-0 motion-fold">
-        <div>
-          <SyncIndicator state={sync.state} stopped={needsReload(sync.stopped)} refused={refused} />
-        </div>
-      </div>
-    </Presence>
-  );
-}
-
 /**
- * The Shell C sidebar (layout.md, "Shell C anatomy"), the contents of the Lurt sidebar around it: the dock
+ * The app's own sidebar (layout.md, "Shell C anatomy"), the contents of the Lurt sidebar around it: the dock
  * (`SidebarDock`, bare on the page) or the overlay or phone drawer (`SidebarDrawer`), which set its width and whether it
  * shows icons only. Top to bottom: the workspace menu and Create issue, Search issues, then in one box that scrolls Inbox
  * (with its unread count, #436), My issues and the other pages, the person's favorites and views, the teams with the projects the
@@ -562,7 +541,7 @@ function SyncLine() {
  * Keyboard (accessibility.md): every row is a link or a button in the tab order, in visual order, after the skip
  * link and before the header. The workspace menu opens with `Enter` or `Space` and moves with the arrows.
  */
-export function Sidebar({ workspace }: Props) {
+function AppSidebar({ workspace }: Props) {
   const pathname = usePathname();
   const { collapsed } = useLurtSidebar();
   const identity = useSyncIdentity();
@@ -700,8 +679,87 @@ export function Sidebar({ workspace }: Props) {
         )}
       </SidebarNav>
 
-      <SyncLine />
+      <SidebarSyncLine />
       {userId && <Account workspace={workspace} userId={userId} />}
     </CurrentFavorite>
+  );
+}
+
+/** How far down the app's rows were, so that they are there again after the settings. */
+let appScroll = 0;
+
+/** One of the two sidebars in the place they share. The app's goes and comes at the left, the settings at the right. */
+function Panel({ side, children, ref, ...props }: ComponentPropsWithRef<'div'> & { side: 'left' | 'right' }) {
+  const inner = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (side !== 'left' || !appScroll) return;
+    // A frame later: only then does the box know that it scrolls.
+    const frame = requestAnimationFrame(() => {
+      const box = inner.current?.querySelector('[data-scrolls]');
+      if (box) box.scrollTop = appScroll;
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [side]);
+  return (
+    <div
+      {...props}
+      ref={ref}
+      className={cx(
+        'col-start-1 row-start-1 flex min-h-0 min-w-0 flex-col transition-[opacity,translate] duration-(--lurt-duration-slow) ease-(--lurt-ease-emphasized)',
+        'data-ending-style:pointer-events-none data-ending-style:opacity-0 data-starting-style:opacity-0',
+        side === 'left'
+          ? 'motion-safe:data-ending-style:-translate-x-1/3 motion-safe:data-starting-style:-translate-x-1/3'
+          : 'motion-safe:data-ending-style:translate-x-1/3 motion-safe:data-starting-style:translate-x-1/3',
+      )}
+    >
+      <div
+        ref={inner}
+        className="flex min-h-0 flex-1 flex-col gap-(--sidebar-group-gap)"
+        onScrollCapture={(event) => {
+          if (side === 'left' && event.target instanceof Element && event.target.matches('[data-scrolls]'))
+            appScroll = event.target.scrollTop;
+        }}
+      >
+        {children}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * The Shell C sidebar: the app's own, or while a settings page is open the list of those (`SettingsSidebar`) in its place.
+ * The two slide past each other, in the dock and in the open drawer alike.
+ */
+export function Sidebar({ workspace }: Props) {
+  const settings = isSettingsPath(usePathname(), workspace);
+  const root = useRef<HTMLDivElement>(null);
+  const was = useRef(settings);
+  // What was used to get here has left with its sidebar: the focus goes to the first thing of the new one.
+  useEffect(() => {
+    if (was.current === settings) return;
+    was.current = settings;
+    const timer = setTimeout(() => {
+      const active = document.activeElement;
+      if (active && active !== document.body && !active.closest('[inert]')) return;
+      const first = root.current?.querySelector<HTMLElement>(
+        settings ? '[data-back-to-app]' : '[data-app-sidebar] button',
+      );
+      if (first?.checkVisibility()) first.focus({ preventScroll: true });
+    }, 400);
+    return () => clearTimeout(timer);
+  }, [settings]);
+  return (
+    <div ref={root} className="grid min-h-0 flex-1 grid-cols-1 grid-rows-[minmax(0,1fr)]">
+      <Presence present={!settings}>
+        <Panel side="left" data-app-sidebar="">
+          <AppSidebar workspace={workspace} />
+        </Panel>
+      </Presence>
+      <Presence present={settings}>
+        <Panel side="right">
+          <SettingsSidebar workspace={workspace} />
+        </Panel>
+      </Presence>
+    </div>
   );
 }

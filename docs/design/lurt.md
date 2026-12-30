@@ -19,7 +19,7 @@ The content card fills the window; what is in it has one of three widths, always
 
 | `width` | Wide | Pages |
 | --- | --- | --- |
-| `text` | 760 | A document. A settings page's column is as wide, with the list of settings beside it: 992 together in the middle, from 1024 px ([settings pages](#settings-pages)) |
+| `text` | 760 | A document. Settings pages have a width of their own, up to 1760 ([settings pages](#settings-pages)) |
 | `page` | 1152, which is the whole card in a 1440 px window | A page about one thing: an issue, a project's overview, an initiative (760 of text, 32 px of space and the 300 px tile of the properties, together 1092 in the middle, `components/properties-layout.ts`). The simple lists: Inbox, Triage queue, Cycles, Documents, Search, the Archive, the Trash. The chart of Insights |
 | none | The whole card | What uses the room: issue lists and the board (a project, a team, a cycle, My issues, a saved view), the timeline, the tables of projects and of initiatives, dashboards |
 
@@ -102,8 +102,11 @@ The catalog shows the app's own parts that need no workspace data. What reads th
 
 Every settings page (workspace, members, teams, labels, templates, integrations, webhooks, team; profile, notifications, appearance, keyboard shortcuts, sessions, API tokens; project) is built from `components/settings-section.tsx`:
 
-- **`SettingsPageColumn`** (`components/settings-nav.tsx`): the list of all settings pages the person may open, "You" and "Workspace", in a 224 px filled tile beside the column. It stays in view while the page scrolls. Under 1024 px it is a `DropdownSelect` over the column. The workspace menu has one item for all of them, "Settings". It scrolls by itself in a low window, and the mark of the open page slides from the page before. A team's settings are under "Teams" there, with "Teams / Name" as the title. The settings of a project are reached from the project and have the column alone. The column is a container (`@container`): a row of a list drops what doesn't fit it, by the column's width and not the window's.
-- **`SettingsColumn`**: 760 wide, tiles 8 px apart.
+- **`SettingsSidebar`** (`components/settings-sidebar.tsx`): while a settings page is open, a project's included, it takes the place of the app's sidebar, in the dock, as icons only and in the drawer. "Back to app" leads to the page the person came from, with its filters, else to My issues (`lib/settings/return.ts`). Under it are "You" and "Workspace" with the pages the person may open; a team's settings are under "Teams", and an open project's have a group of their own on top. The two sidebars slide past each other (`Panel` in `components/sidebar.tsx`). In an open drawer, "Settings" in the workspace menu leaves the drawer open, with the list in it.
+- **`SettingsPageColumn`** (`components/settings-page.tsx`): the content, as wide as the card up to 1760, the same on every page. It is a container (`@container`): what is in it lays itself out by its width and not the window's.
+- **`SettingsColumns`**: the tiles in two columns from 960 px of content, under each other below. Labels, templates, notification types and webhooks stand two on a line, shortcuts in up to three columns. Text stays within 560 and fields within 480.
+- **Appearance**: the themes are three drawn cards, a Lurt `RadioGroup`.
+- **`SettingsColumn`**: 760 wide, tiles 8 px apart; only the component catalog uses it now.
 - **`SettingsSection`**: a filled tile (`bg-surface-group-header`, `rounded-lg`, no border) with an `h2`, an optional line under it and buttons at the end of the heading's line.
 - **`LeaveWorkspace`** (`components/leave-workspace.tsx`): the last tile of General, for everyone. A member and a guest have only this one there.
 - **`SettingRow`**: a setting's name on the left, its control at the right; a group of them stands 4 px apart. **`settingsRow`**: a row of a list in a tile (`rounded-md`, 40 px, 44 on phones).

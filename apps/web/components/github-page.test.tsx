@@ -20,6 +20,7 @@ vi.mock('../lib/api/client', () => ({ api: vi.fn() }));
 vi.mock('../lib/toast', () => ({ toast: vi.fn() }));
 // It reads the server too, and has tests of its own.
 vi.mock('./sentry-connection', () => ({ SentryConnection: () => null }));
+vi.mock('./github-app-section', () => ({ GithubAppSection: () => null }));
 vi.mock('./shell-header', async (original) => ({
   ...(await original<typeof import('./shell-header')>()),
   ShellHeader: ({ title }: { title: string }) => <h1>{title}</h1>,

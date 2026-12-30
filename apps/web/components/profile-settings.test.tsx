@@ -18,6 +18,8 @@ vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: vi.fn() }),
 }));
 vi.mock('../lib/toast', () => ({ toast: vi.fn() }));
+// It reads the server, and has tests of its own.
+vi.mock('./github-account-section', () => ({ GithubAccountSection: () => null }));
 const { toast } = await import('../lib/toast');
 
 const WORKSPACE = sidebarRows.workspace[0]?.id as string;

@@ -1,6 +1,6 @@
 'use client';
 
-import { IconAlarm, IconCalendarDue, IconUser } from '@tabler/icons-react';
+import { IconAlarm, IconBrandGithub, IconCalendarDue, IconUser } from '@tabler/icons-react';
 import { hasIssueNumber } from '@thrustq/shared';
 import Link from 'next/link';
 import { memo, useMemo } from 'react';
@@ -76,8 +76,10 @@ export const InboxRow = memo(function InboxRow({ notificationId, workspace, now,
   const { key, title } = subject;
   const system = isSystemNotification(notification.type);
   // A reminder and a due date have no one behind them: their `actor_id` is the person reading.
-  const actor = system ? undefined : author;
-  const who = actor ? personLabel(actor) : 'Someone';
+  // From GitHub by someone who isn't a connected member: an owner stands in as `actor_id`, and didn't do it.
+  const fromGithub = notification.data.via === 'github';
+  const actor = system || fromGithub ? undefined : author;
+  const who = fromGithub ? (comment?.external_author ?? 'GitHub') : actor ? personLabel(actor) : 'Someone';
   // One still snoozed shows only when the Inbox is asked for them, and says until when. One that came back shows when
   // it did (#704).
   const snoozedUntil = notification.snoozed_until;
@@ -124,7 +126,17 @@ export const InboxRow = memo(function InboxRow({ notificationId, workspace, now,
           aria-hidden
           className="flex size-7 shrink-0 items-center justify-center rounded-full bg-surface-pressed text-text-secondary"
         >
-          <Icon as={system ? (notification.type === 'reminder' ? IconAlarm : IconCalendarDue) : IconUser} />
+          <Icon
+            as={
+              fromGithub
+                ? IconBrandGithub
+                : system
+                  ? notification.type === 'reminder'
+                    ? IconAlarm
+                    : IconCalendarDue
+                  : IconUser
+            }
+          />
         </span>
       )}
       <div className="flex min-w-0 flex-1 flex-col">

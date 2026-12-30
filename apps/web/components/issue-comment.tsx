@@ -2,6 +2,7 @@
 
 import {
   IconArrowBackUp,
+  IconBrandGithub,
   IconCircleCheck,
   IconDots,
   IconLink,
@@ -30,6 +31,7 @@ import { foldAway, useFadeBack } from '../lib/writing-motion';
 import { Avatar } from './avatar';
 import { Button } from './button';
 import { ConfirmDialog } from './confirm-dialog';
+import { Icon } from './icon';
 import { IconButton } from './icon-button';
 import { useParseAhead } from './markdown';
 import { MarkdownEditor, type MarkdownEditorFiles } from './markdown-editor';
@@ -110,12 +112,15 @@ export function IssueComment({ comment, myId, open, onReply, onResolve, replies 
   const own = myId !== null && comment.author_id === myId;
   const writable = open && canEdit;
   const actions = own && writable;
+  /** Written on GitHub: a copy, under an owner who stands in for its author. It can be removed, not rewritten. */
+  const external = 'external_author' in comment ? comment.external_author : null;
+  const editable = actions && external === null;
   const article = useRef<HTMLElement>(null);
   const body = useRef<HTMLDivElement>(null);
   /** What was selected in the body when the actions were pressed: opening the menu may lose the selection. */
   const selected = useRef('');
   const focusNext = useRef<(() => HTMLElement | null | undefined) | null>(null);
-  const name = author?.name ?? 'Unknown member';
+  const name = external ?? author?.name ?? 'Unknown member';
   const back = useFadeBack(editing);
   const keptName = `comment:${comment.id}`;
   const forgetKept = useKeptForm(keptName, () => (editing && draft !== comment.body ? { body: draft } : null));
@@ -247,14 +252,19 @@ export function IssueComment({ comment, myId, open, onReply, onResolve, replies 
       )}
     >
       <span className="flex h-5 shrink-0 items-center">
-        {author && <Avatar name={author.name} userId={comment.author_id} size={18} />}
+        {external !== null ? (
+          <Icon as={IconBrandGithub} size={16} className="text-text-secondary" />
+        ) : (
+          author && <Avatar name={author.name} userId={comment.author_id} size={18} />
+        )}
       </span>
       <div className="flex min-w-0 flex-1 flex-col gap-1">
         {/* On a narrow screen the actions take a line of their own, so the name stays. */}
         <header className="flex min-h-5 flex-wrap items-center gap-x-2">
           <span className="min-w-0 truncate text-body-medium text-text-primary">
             {name}
-            {author?.former && <span className="text-text-tertiary"> (former member)</span>}
+            {external === null && author?.former && <span className="text-text-tertiary"> (former member)</span>}
+            {external !== null && <span className="text-text-tertiary"> via GitHub</span>}
           </span>
           <time
             dateTime={comment.created_at}
@@ -276,9 +286,11 @@ export function IssueComment({ comment, myId, open, onReply, onResolve, replies 
             >
               {actions && (
                 <>
-                  <Button ref={editButton} variant="text" size="small" onClick={startEditing}>
-                    Edit
-                  </Button>
+                  {editable && (
+                    <Button ref={editButton} variant="text" size="small" onClick={startEditing}>
+                      Edit
+                    </Button>
+                  )}
                   <Button variant="danger-text" size="small" onClick={() => setDeleting(true)}>
                     Delete
                   </Button>
@@ -351,7 +363,7 @@ export function IssueComment({ comment, myId, open, onReply, onResolve, replies 
               headingLevel={3}
               className="text-reading text-text-primary"
               // Ticking a box of one's own comment is an edit of it.
-              onToggleTask={actions ? (body) => void editComment(mutate, comment, body) : undefined}
+              onToggleTask={editable ? (body) => void editComment(mutate, comment, body) : undefined}
             >
               {comment.body}
             </MentionMarkdown>

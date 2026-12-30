@@ -51,9 +51,10 @@ describe('contentSecurityPolicy', () => {
     expect(directive(policy, 'img-src')).toEqual(["'self'", 'data:', 'blob:']);
     expect(directive(policy, 'object-src')).toEqual(["'none'"]);
     expect(directive(policy, 'base-uri')).toEqual(["'self'"]);
-    expect(directive(policy, 'form-action')).toEqual(["'self'"]);
+    expect(directive(policy, 'form-action')).toEqual(["'self'", 'https://github.com']);
     expect(directive(policy, 'frame-ancestors')).toEqual(["'none'"]);
-    expect(policy).not.toMatch(/\*|https?:/);
+    // GitHub is the one other origin, and only to post a form to.
+    expect(policy.replace("form-action 'self' https://github.com", '')).not.toMatch(/\*|https?:/);
   });
 });
 

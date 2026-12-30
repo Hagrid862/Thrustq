@@ -1,15 +1,28 @@
 @import "tailwindcss";
 @import "../styles/generated/tokens.css";
 @import "../styles/generated/theme.css";
+/* Lurt's tokens, theme and motion. After ours: ours empties Tailwind's namespaces (`--color-*: initial`), Lurt fills them. */
+@import "@lurtia/lurt/theme.css";
 
 /* Inter at 400, 500 and 600 only (tokens.md, Typography). The font files are loaded in layout.tsx. */
 @theme {
   --font-sans: "Inter Variable", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono Variable", ui-monospace, SFMono-Regular, monospace;
   --font-weight-*: initial;
   --font-weight-normal: 400;
   --font-weight-medium: 500;
   --font-weight-semibold: 600;
   --animate-shimmer: shimmer var(--motion-skeleton) var(--motion-skeleton-easing) infinite;
+
+  --animate-appear: appear var(--lurt-duration-base) var(--lurt-ease-emphasized) backwards;
+
+  /* What joins a row that is already there: the chips of "Add details", a picked relation. */
+  @keyframes appear {
+    from {
+      opacity: 0;
+      scale: 0.92;
+    }
+  }
 
   /* The skeleton highlight, from just left of a bar to just right of it. */
   @keyframes shimmer {
@@ -19,31 +32,56 @@
   }
 }
 
+/*
+ * The accent is Thrustq's teal, not Lurt's blue. Lurt's variables take our tokens here, and nowhere else; the values are
+ * in tokens/{light,dark}.json. Not in a layer, and `:root` twice, so that it wins over Lurt's own light, dark and
+ * system blocks. tokens/lurt-accent.test.ts fails when Lurt gets an accent variable that is missing here.
+ */
+:root:root {
+  --lurt-accent: var(--accent-button);
+  --lurt-accent-hover: var(--accent-button-hover);
+  --lurt-accent-pressed: var(--accent-button-pressed);
+  --lurt-on-accent: var(--accent-on-button);
+  --lurt-accent-soft: var(--surface-selected);
+  --lurt-accent-soft-hover: var(--accent-soft-hover);
+  --lurt-accent-soft-pressed: var(--accent-soft-pressed);
+  --lurt-accent-text: var(--accent-text);
+  --lurt-accent-text-hover: var(--accent-button-hover);
+  --lurt-accent-text-pressed: var(--accent-button-pressed);
+  --lurt-row-selected: var(--surface-selected);
+  --lurt-row-selected-hover: var(--accent-soft-hover);
+  --lurt-focus-ring: var(--accent-focus);
+  --lurt-shadow-focus-accent: var(--accent-focus);
+  --lurt-chart-1: var(--accent-button);
+  /* Lurt's "info" is a blue too. Thrustq has no color of its own for it. */
+  --lurt-info: var(--accent-text);
+  --lurt-info-soft: var(--surface-selected);
+  --lurt-alert-info: var(--surface-selected);
+}
+
+/*
+ * A filled tile has the color of a secondary button on the dark theme (and of a hovered or disabled one on the light
+ * theme), so there a button takes the next step of the greys.
+ */
+.bg-surface-group-header {
+  --lurt-button-secondary: light-dark(var(--lurt-surface), var(--lurt-surface-pressed));
+  --lurt-button-secondary-hover: light-dark(var(--lurt-surface-inset), var(--lurt-button-secondary-pressed));
+  --lurt-disabled-bg: light-dark(var(--lurt-surface-pressed), var(--lurt-surface-raised));
+}
+
 @layer base {
+  /* The skeleton highlight. The themes themselves, and `color-scheme`, are Lurt's (`data-theme` or the system). */
   :root {
-    color-scheme: dark light;
-    --skeleton-highlight: var(--text-disabled);
-  }
-
-  /* Lighter than `surface/skeleton` in both modes. */
-  @media (prefers-color-scheme: light) {
-    :root:not([data-theme="dark"]) {
-      --skeleton-highlight: var(--surface-panel);
-    }
-  }
-
-  /* A theme the person chose (`lib/theme.ts`): the browser's own controls and scrollbars follow it too. */
-  :root[data-theme="dark"] {
-    color-scheme: dark;
-  }
-
-  :root[data-theme="light"] {
-    color-scheme: light;
-    --skeleton-highlight: var(--surface-panel);
+    --skeleton-highlight: var(--lurt-surface-hover);
   }
 
   body {
     @apply bg-surface-bg text-body text-text-secondary;
+  }
+
+  /* The colour is there before the outline is: what eases its colours (`motion-state`) would start from the text's. */
+  * {
+    outline-color: var(--accent-focus);
   }
 
   /* 2 px outside controls. Rows, sidebar items and segments add `-outline-offset-2` (inset). */
@@ -60,11 +98,12 @@
 
   /*
    * Reduced motion: opacity only, with the same durations. Keyframe animations (spin, shimmer, slide)
-   * are off, so fades that must survive are written as transitions.
+   * are off, so fades that must survive are written as transitions. Lurt's motion utilities (`motion-…`) have reduced
+   * versions of their own and are left alone.
    */
   @media (prefers-reduced-motion: reduce) {
     /* biome-ignore-start lint/complexity/noImportantStyles: must win over any component's motion. */
-    *,
+    *:not([class^="motion-"], [class*=" motion-"]),
     ::before,
     ::after,
     ::backdrop {
@@ -77,31 +116,41 @@
 }
 
 /*
- * Phone web (accessibility.md, "Touch targets"): a control keeps its visual size and gets a 44 × 44 hit area, drawn as a
- * transparent box centered on it (its "::before"). The control gets "position: relative" unless it is already absolute,
- * fixed or sticky. An ancestor with "overflow" that is shorter than 44 px clips the box, so give it room.
+ * A sidebar row changes color as one: only its link or button eases it, and the label and the icon inherit. Lurt eases
+ * the color on the icon's box and on the icon too, and a transition of an inherited color starts over on every frame, so
+ * the icon trailed the label and flashed on the way. Not in a layer, so that it wins over Lurt's utilities.
  */
-@utility touch-target {
-  @media (width < 48rem) {
-    &:not(.absolute, .fixed, .sticky) {
-      position: relative;
-    }
-    &::before {
-      content: "";
-      position: absolute;
-      top: 50%;
-      left: 50%;
-      width: max(100%, 44px);
-      height: max(100%, 44px);
-      translate: -50% -50%;
-    }
-  }
+[data-sidebar-row] > :is(a, button) > span[aria-hidden],
+[data-sidebar-row] > :is(a, button) > span[aria-hidden] svg {
+  transition-property: width, height;
 }
 
-/* The 48 px grid of `border/default` lines behind `auth/brand-panel` and `auth/brand-hero` (decorative). */
-@utility auth-grid {
-  background-image:
-    linear-gradient(to right, var(--border-default) 1px, transparent 1px),
-    linear-gradient(to bottom, var(--border-default) 1px, transparent 1px);
-  background-size: 48px 48px;
+/*
+ * An icon with a color of its own (a project's) eases it itself, with the row's duration and curve: those of Lurt's
+ * `motion-rail-item`, slower into the current row as the pill arrives. The name starts with `motion-`, so reduced motion
+ * leaves it alone, as it does the row. The row's buttons ("⋯", settings) turn with it too.
+ */
+[data-sidebar-row] > :is(a, button) > span[aria-hidden] svg.motion-row-icon {
+  transition: color var(--lurt-duration-quick) var(--lurt-ease-standard);
+}
+
+[data-sidebar-row] > [aria-current] > span[aria-hidden] svg.motion-row-icon,
+[data-sidebar-row][data-active] [data-sidebar-actions] :is(a, button) {
+  transition-duration: var(--lurt-duration-base);
+  transition-timing-function: var(--lurt-ease-exit);
+}
+
+[data-sidebar-row] > :is(a, button):active > span[aria-hidden] svg.motion-row-icon {
+  transition-duration: var(--lurt-duration-instant);
+}
+
+/*
+ * Touch screens (accessibility.md, "Touch targets"): Lurt's utility of the same name draws a 44 × 44 hit area over a
+ * control (its "::after"), and needs the control positioned. This half does that, unless it already is. An ancestor
+ * with "overflow" that is shorter than 44 px clips the box, so give it room.
+ */
+@utility touch-target {
+  &:not(.absolute, .fixed, .sticky) {
+    position: relative;
+  }
 }

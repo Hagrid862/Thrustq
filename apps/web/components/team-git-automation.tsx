@@ -10,13 +10,17 @@ import {
   gitAutomationEvents,
   gitAutomationSchema,
 } from '@thrustq/shared';
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
+import { cx } from '../lib/cx';
 import { githubTrouble, readGitAutomation, saveGitAutomation } from '../lib/git/github';
+import { useListMotion } from '../lib/list/use-list-motion';
 import { useConnectionGuard } from '../lib/sync/provider';
 import { useNeedsConnectionText } from '../lib/sync/use-needs-connection-text';
 import { toast } from '../lib/toast';
+import { useFocusAfterRemoval } from '../lib/use-focus-after-removal';
 import { Button } from './button';
 import { Picker } from './picker';
+import { arrival, SettingRow, SettingsMessage, SettingsSection } from './settings-section';
 import { statusNames } from './status-icon';
 import { TextInput } from './text-input';
 
@@ -59,6 +63,10 @@ export function TeamGitAutomation({ teamId }: { teamId: string }) {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string>();
   const headingId = useId();
+  const list = useRef<HTMLDivElement>(null);
+  const ids = state.status === 'ready' ? branches.map((rule) => String(rule.key)) : null;
+  useListMotion(list, ids);
+  const rows = useFocusAfterRemoval(ids);
   // Read once, when there is a connection: reading it again would drop what was typed.
   const unread = state.status !== 'ready' && online;
 
@@ -105,21 +113,17 @@ export function TeamGitAutomation({ teamId }: { teamId: string }) {
   };
 
   return (
-    <section aria-labelledby={headingId} className="flex flex-col gap-12 px-24 pb-24">
-      <div className="flex h-44 items-center border-border-default border-t pt-16">
-        <h2 id={headingId} className="text-section text-text-primary">
-          Pull request automations
-        </h2>
-      </div>
-      <p className="m-0 max-w-560 text-small text-text-secondary">
-        The status an issue gets when its GitHub pull request reaches a step. With several pull requests it moves when
-        the last one gets there.
-      </p>
+    <SettingsSection
+      title="Pull request automations"
+      headingId={headingId}
+      headingRef={rows.headingRef}
+      description="The status an issue gets when its GitHub pull request reaches a step. With several pull requests it moves when the last one gets there."
+    >
       {state.status === 'loading' && (
         <p className="m-0 text-small text-text-tertiary">{online ? 'Loading…' : needsConnection}</p>
       )}
       {state.status === 'failed' && (
-        <p className="m-0 text-small text-text-secondary">
+        <p className={cx(arrival, 'm-0 text-small text-text-secondary')}>
           Couldn’t load the automations.{' '}
           <Button variant="text" size="small" onClick={() => setAttempt((count) => count + 1)}>
             Try again
@@ -127,8 +131,8 @@ export function TeamGitAutomation({ teamId }: { teamId: string }) {
         </p>
       )}
       {state.status === 'ready' && rules && (
-        <>
-          <div className="flex flex-col gap-8">
+        <div className={cx(arrival, 'flex flex-col gap-3')}>
+          <div className="flex flex-col gap-1">
             {gitAutomationEvents.map((event) => (
               <RulePicker
                 key={event}
@@ -139,42 +143,60 @@ export function TeamGitAutomation({ teamId }: { teamId: string }) {
               />
             ))}
           </div>
-          {branches.map((rule, index) => (
-            <fieldset key={rule.key} className="m-0 flex flex-col gap-8 rounded-6 border border-border-default p-12">
-              <legend className="px-4 text-small-medium text-text-secondary">Branch rule {index + 1}</legend>
-              <div className="flex items-center gap-8">
-                <TextInput
-                  aria-label={`Branch of rule ${index + 1}`}
-                  placeholder="main or release/*"
-                  autoComplete="off"
-                  spellCheck={false}
-                  value={rule.pattern}
-                  onChange={(event) => change(rule.key, { pattern: event.target.value })}
-                  className="max-w-320 flex-1"
-                />
-                <Button
-                  type="button"
-                  variant="danger-text"
-                  size="small"
-                  aria-label={`Remove branch rule ${index + 1}`}
-                  onClick={() => setBranches((current) => current.filter((other) => other.key !== rule.key))}
-                >
-                  Remove
-                </Button>
-              </div>
-              {gitAutomationEvents.map((event) => (
-                <RulePicker
-                  key={event}
-                  label={EVENT_LABELS[event]}
-                  name={`${EVENT_LABELS[event]}, branch rule ${index + 1}`}
-                  items={RULE_ITEMS}
-                  value={rule[event] ?? TEAM}
-                  onChange={(value) => change(rule.key, { [event]: value === TEAM ? null : (value as GitStatusRule) })}
-                />
-              ))}
-            </fieldset>
-          ))}
-          <div className="flex flex-wrap items-center gap-8">
+          {/* The gap is each rule's own, so the box is nothing while there are none. */}
+          {/* biome-ignore lint/a11y/noStaticElementInteractions: it only notes which rule had the focus. */}
+          <div ref={list} onFocus={rows.onFocus} onBlur={rows.onBlur} className="relative -mt-3 flex flex-col">
+            {branches.map((rule, index) => (
+              <fieldset
+                key={rule.key}
+                data-row={rule.key}
+                data-motion-key={rule.key}
+                className="m-0 min-w-0 border-0 p-0 pt-3"
+              >
+                <legend className="sr-only">Branch rule {index + 1}</legend>
+                <div className="flex flex-col gap-2 rounded-md bg-surface-panel p-3 forced-colors:border">
+                  <span aria-hidden className="text-small-medium text-text-secondary">
+                    Branch rule {index + 1}
+                  </span>
+                  <div className="flex items-center gap-2">
+                    <TextInput
+                      aria-label={`Branch of rule ${index + 1}`}
+                      placeholder="main or release/*"
+                      autoComplete="off"
+                      spellCheck={false}
+                      value={rule.pattern}
+                      onChange={(event) => change(rule.key, { pattern: event.target.value })}
+                      className="min-w-0 max-w-80 flex-1"
+                    />
+                    <Button
+                      type="button"
+                      variant="danger-text"
+                      size="small"
+                      aria-label={`Remove branch rule ${index + 1}`}
+                      onClick={() => setBranches((current) => current.filter((other) => other.key !== rule.key))}
+                    >
+                      Remove
+                    </Button>
+                  </div>
+                  <div className="flex flex-col gap-1">
+                    {gitAutomationEvents.map((event) => (
+                      <RulePicker
+                        key={event}
+                        label={EVENT_LABELS[event]}
+                        name={`${EVENT_LABELS[event]}, branch rule ${index + 1}`}
+                        items={RULE_ITEMS}
+                        value={rule[event] ?? TEAM}
+                        onChange={(value) =>
+                          change(rule.key, { [event]: value === TEAM ? null : (value as GitStatusRule) })
+                        }
+                      />
+                    ))}
+                  </div>
+                </div>
+              </fieldset>
+            ))}
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
             {branches.length < GIT_BRANCH_RULES_MAX && (
               <Button
                 type="button"
@@ -201,14 +223,13 @@ export function TeamGitAutomation({ teamId }: { teamId: string }) {
               {pending ? 'Saving…' : 'Save automations'}
             </Button>
           </div>
-          {error && (
-            <p role="alert" className="m-0 text-small text-danger-text">
-              {error}
-            </p>
-          )}
-        </>
+          <SettingsMessage>{!online && needsConnection}</SettingsMessage>
+          <SettingsMessage role="alert" tone="danger">
+            {error}
+          </SettingsMessage>
+        </div>
       )}
-    </section>
+    </SettingsSection>
   );
 }
 
@@ -228,8 +249,7 @@ function RulePicker({
 }) {
   const chosen = items.find((item) => item.value === value)?.label ?? value;
   return (
-    <div className="flex items-center gap-8">
-      <span className="w-160 text-body text-text-secondary">{label}</span>
+    <SettingRow name={label}>
       <Picker
         label={name}
         placeholder="Find a status…"
@@ -245,6 +265,6 @@ function RulePicker({
           </Button>
         }
       />
-    </div>
+    </SettingRow>
   );
 }

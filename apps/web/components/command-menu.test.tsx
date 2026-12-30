@@ -2,13 +2,14 @@
 import { IconCopy } from '@tabler/icons-react';
 import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { type ReactNode, useMemo } from 'react';
+import { type ReactNode, StrictMode, useMemo } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Command, CommandSource } from '../lib/command-menu/commands';
 import { STILL_LOADING_NOTICE } from '../lib/issue/create-issue';
 import type { SyncEngine } from '../lib/sync/engine';
 import { SyncEngineProvider } from '../lib/sync/provider';
-import { CommandMenuProvider, useRegisterCommands } from './command-menu-provider';
+import { rowText } from '../lib/testing/command-menu';
+import { CommandMenuProvider, useCommandMenu, useRegisterCommands } from './command-menu-provider';
 
 const command = (id: string, title: string, extra: Partial<Command> = {}): Command => ({
   id,
@@ -22,6 +23,28 @@ const command = (id: string, title: string, extra: Partial<Command> = {}): Comma
 function Extra() {
   const extra = useMemo(() => ({ id: 'extra', commands: [command('e', 'Extra command')] }), []);
   useRegisterCommands(extra);
+  return null;
+}
+
+/** A command that closes the menu, queues `after` and opens it again at once: `⌘K` while the last one fades out. */
+function Again({ after }: { after: () => void }) {
+  const { open: reopen } = useCommandMenu();
+  const again = useMemo(
+    () => ({
+      id: 'again',
+      commands: [
+        command('again', 'Again', {
+          run: ({ close, afterClose }) => {
+            close();
+            afterClose(after);
+            reopen();
+          },
+        }),
+      ],
+    }),
+    [after, reopen],
+  );
+  useRegisterCommands(again);
   return null;
 }
 
@@ -48,7 +71,7 @@ const options = () => within(menu()).getAllByRole('option');
 const activeOption = () =>
   within(menu())
     .getAllByRole('option')
-    .find((option) => option.getAttribute('aria-selected') === 'true');
+    .find((option) => option.hasAttribute('data-highlighted'));
 const open = async (user: ReturnType<typeof userEvent.setup>) => {
   await user.keyboard('{Control>}k{/Control}');
   await screen.findByRole('dialog', { name: 'Command menu' });
@@ -82,15 +105,16 @@ describe('CommandMenu', () => {
     expect(menu().getAttribute('aria-modal')).toBe('true');
     expect(within(menu()).getByRole('group', { name: 'Commands' })).toBeTruthy();
     expect(within(menu()).getByRole('group', { name: 'Go to' })).toBeTruthy();
-    expect(options().map((option) => option.textContent)).toEqual([
+    expect(options().map(rowText)).toEqual([
       expect.stringContaining('Create issue'),
       expect.stringContaining('Copy link'),
       expect.stringContaining('Move to project'),
       expect.stringContaining('Go to My issues'),
     ]);
     const create = options()[0] as HTMLElement;
+    // The keycap is a part of the row's name, so a screen reader hears it too.
     expect(within(create).getByText('C')).toBeTruthy();
-    expect(create.getAttribute('aria-keyshortcuts')).toBe('C');
+    expect(within(menu()).getByRole('option', { name: /^Create issue ?C/ })).toBe(create);
     expect(document.activeElement).toBe(input());
   });
 
@@ -123,6 +147,29 @@ describe('CommandMenu', () => {
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Page' }));
   });
 
+  it('leaves focus on the page when what had it is gone by the time the menu closes', async () => {
+    // A row the command takes away, in a list with a button that stays.
+    const list = document.body.appendChild(document.createElement('div'));
+    list.append(document.createElement('button'));
+    const row = list.appendChild(document.createElement('div'));
+    row.tabIndex = -1;
+    const leave = command('leave', 'Leave the page', {
+      run: ({ close }) => {
+        row.remove();
+        close();
+      },
+    });
+    const { user } = setup({ id: 'a', commands: [leave] });
+    row.focus();
+    await open(user);
+    await user.keyboard('{Enter}');
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    // Not the next control there happens to be.
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(document.activeElement).toBe(document.body);
+    list.remove();
+  });
+
   it('opens while typing in a field', async () => {
     const { user } = setup(source, <input aria-label="Notes" />);
     await user.click(screen.getByRole('textbox', { name: 'Notes' }));
@@ -138,7 +185,7 @@ describe('CommandMenu', () => {
     });
     await open(user);
     await user.keyboard('copy');
-    expect(options().map((option) => option.textContent)).toEqual(['Copy link']);
+    expect(options().map(rowText)).toEqual(['Copy link']);
     expect(activeOption()).toBe(options()[0]);
     await user.keyboard('{Enter}');
     expect(run).toHaveBeenCalledTimes(1);
@@ -222,7 +269,7 @@ describe('CommandMenu', () => {
 
     it('replaces the list with the step, puts a chip in the input and renames the input', async () => {
       await enterStep();
-      expect(options().map((option) => option.textContent)).toEqual(['TriageWeb', 'SecurityWeb']);
+      expect(options().map(rowText)).toEqual(['TriageWeb', 'SecurityWeb']);
       const chip = within(menu()).getByRole('button', { name: /, back$/ });
       expect(chip.textContent).toBe('Move to project');
       expect(chip.getAttribute('aria-label')).toBe('Move to project, back');
@@ -231,6 +278,14 @@ describe('CommandMenu', () => {
       expect(screen.getByRole('listbox').getAttribute('aria-label')).toBe('Move to project');
       expect(input().getAttribute('value')).toBe('');
       expect(within(menu()).getByText('Back')).toBeTruthy();
+    });
+
+    it('starts a step, and the level it goes back to, at the first row', async () => {
+      const { user } = await enterStep();
+      // The command that opened the step was the third row, and the step has fewer: not the place, the first one.
+      await waitFor(() => expect(activeOption()).toBe(options()[0]));
+      await user.keyboard('{ArrowDown}{Escape}');
+      await waitFor(() => expect(activeOption()).toBe(options()[0]));
     });
 
     it('keeps the menu open on the step, filters inside it and runs a pick', async () => {
@@ -293,15 +348,16 @@ describe('CommandMenu', () => {
       expect(
         within(options()[2] as HTMLElement)
           .getByText('Move to project')
-          .parentElement?.querySelector('svg'),
+          .closest('[role="option"]')
+          ?.querySelector('[data-step-mark]'),
       ).toBeTruthy();
     });
   });
 
-  it('has a Close button for a phone, which has no Esc', async () => {
+  it('has a button that closes it, named after its key', async () => {
     const { user } = setup(source);
     await open(user);
-    await user.click(screen.getByRole('button', { name: 'Close' }));
+    await user.click(screen.getByRole('button', { name: 'Close, esc' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   });
 
@@ -336,6 +392,45 @@ describe('CommandMenu', () => {
         }),
       ],
     });
+    await open(user);
+    await user.keyboard('{Enter}');
+    await waitFor(() => expect(after).toHaveBeenCalledTimes(1));
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('drops what a command queued, and still gives focus back, when it is opened again before it has gone', async () => {
+    const after = vi.fn();
+    const { user } = setup(null, <Again after={after} />);
+    screen.getByRole('button', { name: 'Page' }).focus();
+    await open(user);
+    await user.keyboard('{Enter}');
+    await waitFor(() => expect(document.activeElement).toBe(input()));
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    // It would act over the menu that is open now.
+    expect(after).not.toHaveBeenCalled();
+    expect(menu()).toBeTruthy();
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Page' })));
+  });
+
+  it('runs what a command queued once in strict mode, which detaches the panel as it opens', async () => {
+    const after = vi.fn();
+    const user = userEvent.setup();
+    const queue = command('x', 'Do it', {
+      run: ({ close, afterClose }) => {
+        close();
+        afterClose(after);
+      },
+    });
+    const strict = { id: 'a', commands: [queue] };
+    render(
+      <StrictMode>
+        <CommandMenuProvider>
+          <Page source={strict} />
+        </CommandMenuProvider>
+      </StrictMode>,
+    );
     await open(user);
     await user.keyboard('{Enter}');
     await waitFor(() => expect(after).toHaveBeenCalledTimes(1));

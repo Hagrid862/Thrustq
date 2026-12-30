@@ -15,6 +15,11 @@ import { fakeEngine, OFFLINE, optionTexts, renderPicker } from './issue-picker-t
 import { LabelsPicker } from './labels-picker';
 import { LabelsView } from './labels-view';
 
+vi.mock('next/navigation', () => ({
+  usePathname: () => '/acme/settings/labels',
+  useParams: () => ({ workspace: 'acme' }),
+  useRouter: () => ({ push: vi.fn() }),
+}));
 vi.mock('../lib/toast', () => ({ toast: vi.fn() }));
 
 const GROUP = id('c9');

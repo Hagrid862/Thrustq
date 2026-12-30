@@ -57,7 +57,7 @@ describe('CycleDetailsDialog', () => {
     expect(within(dialog).getByRole('heading', { name: 'Cycle 2' })).toBeTruthy();
     expect(stats(dialog)).toEqual(['Scope4', 'Completed1', 'Capacity1400% used, from the last cycle']);
     const chart = within(dialog).getByRole('slider', { name: 'Burn-up chart, day by day' });
-    expect(chart.getAttribute('aria-valuetext')).toBe('Dec 14: scope 4, started 1, completed 1');
+    expect(chart.getAttribute('aria-valuetext')).toBe('Dec 14: Scope 4, Started 1, Completed 1, Even pace 0');
     expect(within(dialog).getByRole('table')).toBeTruthy();
   });
 

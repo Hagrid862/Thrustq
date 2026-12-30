@@ -64,7 +64,7 @@ async function device(online: boolean) {
   });
   engines.push(engine);
   render(
-    <SidebarProvider initialCollapsed={false} initialWidth={null}>
+    <SidebarProvider initialMode="expanded" initialWidth={null}>
       <StoreProvider store={store}>
         <SyncIdentityProvider value={{ userId: BEN, workspaceId: WORKSPACE }}>
           <SyncEngineProvider value={engine}>

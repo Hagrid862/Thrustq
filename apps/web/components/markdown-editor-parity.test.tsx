@@ -10,6 +10,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { highlight } from '../lib/markdown/highlight';
 import { type IssueRefs, issueKeysIn, MAX_ISSUE_LINKS } from '../lib/markdown/issue-refs';
 import { setTask } from '../lib/markdown/tasks';
+import { isChecked } from '../lib/testing/checked';
 import { Markdown } from './markdown';
 
 afterEach(cleanup);
@@ -32,7 +33,7 @@ function Ticking({ start, onChange }: { start: string; onChange?: (markdown: str
 describe('task boxes', () => {
   it('are read-only without a way to change them', () => {
     render(<Markdown>{'- [ ] one'}</Markdown>);
-    expect(screen.getByRole<HTMLInputElement>('checkbox', { name: 'one' }).disabled).toBe(true);
+    expect(screen.getByRole('checkbox', { name: 'one' }).hasAttribute('data-disabled')).toBe(true);
   });
 
   it('tick and untick the box that was pressed, and change nothing else', async () => {
@@ -49,7 +50,7 @@ describe('task boxes', () => {
     expect(seen.at(-1)).toBe(source.replace('[x] two', '[ ] two'));
     await userEvent.click(screen.getByRole('checkbox', { name: 'three' }));
     expect(seen.at(-1)).toBe(source.replace('[x] two', '[ ] two').replace('[ ] three', '[x] three'));
-    expect(screen.getByRole<HTMLInputElement>('checkbox', { name: 'three' }).checked).toBe(true);
+    expect(isChecked(screen.getByRole('checkbox', { name: 'three' }))).toBe(true);
   });
 
   it('are named by what the item shows, not by the name typed into a mention', () => {

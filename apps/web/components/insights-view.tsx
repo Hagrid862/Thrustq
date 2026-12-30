@@ -1,7 +1,6 @@
 'use client';
 
 import { hasIssueNumber } from '@thrustq/shared';
-import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useCallback } from 'react';
 import { writeFilters } from '../lib/filters/model';
@@ -10,7 +9,7 @@ import { useIssueFilters } from '../lib/filters/use-issue-filters';
 import {
   DIMENSION_NAMES,
   DIMENSIONS,
-  dashboardHref,
+  type Dimension,
   defaultRange,
   hasScatter,
   hasSegment,
@@ -34,18 +33,19 @@ import { safeReportError } from '../lib/report-error';
 import { Query, useOwnDashboards, useStore, useStoreStatus } from '../lib/store';
 import { useSyncIdentity } from '../lib/sync/provider';
 import { toast } from '../lib/toast';
+import { Appear } from './appear';
 import { Button } from './button';
+import { DropdownSelect, NONE } from './dropdown-select';
 import { Field } from './field';
 import { FilterBar } from './filter-bar';
 import { FilterToggle } from './filter-toggle';
 import { FiltersLayout, FiltersPanel } from './filters-panel';
-import { headerLink } from './header-link';
 import { InsightChart } from './insight-chart';
+import { InsightTabs } from './insight-tabs';
+import { ChartPlaceholder, InsightTile } from './insight-tile';
 import { DropdownMenu } from './menu';
-import { Select } from './select';
 import { ShellContent } from './shell-content';
 import { ShellHeader } from './shell-header';
-import { SkeletonList } from './skeleton-list';
 import { statusNames } from './status-icon';
 
 /** The panel offers the values of every issue the person sees. */
@@ -68,22 +68,31 @@ function useInsightConfig(): [InsightConfig, (change: Partial<InsightConfig>) =>
 
 type ChoiceProps<T extends string> = {
   label: string;
-  value: T | '';
-  options: readonly (readonly [T | '', string])[];
-  onChange: (value: T | '') => void;
+  value: T;
+  options: readonly (readonly [T, string])[];
+  onChange: (value: T) => void;
+  /** Whether this measure has the choice. It opens its width as it comes and closes it as it goes. */
+  shown?: boolean;
 };
 
-function Choice<T extends string>({ label, value, options, onChange }: ChoiceProps<T>) {
+function Choice<T extends string>({ label, value, options, onChange, shown = true }: ChoiceProps<T>) {
   return (
-    <Field label={label} className="min-w-0 flex-1 basis-160">
-      <Select value={value} onChange={(event) => onChange(event.currentTarget.value as T | '')}>
-        {options.map(([option, name]) => (
-          <option key={option} value={option}>
-            {name}
-          </option>
-        ))}
-      </Select>
-    </Field>
+    <Appear>
+      {shown && (
+        <div className="motion-item [--collapse-gap:--spacing(2)]">
+          {/* Four fit in a line beside the sidebar of a laptop, for a little less width each. */}
+          <div className="w-[clamp(10rem,calc(25cqw-0.375rem),11rem)] max-md:w-[calc(50vw-1.75rem)] max-[22.5rem]:w-[calc(100vw-3rem)]">
+            <Field label={label}>
+              <DropdownSelect
+                value={value}
+                options={options.map(([option, name]) => ({ value: option, label: name }))}
+                onValueChange={(next) => onChange(next as T)}
+              />
+            </Field>
+          </div>
+        </div>
+      )}
+    </Appear>
   );
 }
 
@@ -147,120 +156,121 @@ export function InsightsView({ workspace }: { workspace: string }) {
     >
       <ShellHeader
         title="Insights"
+        pages={<InsightTabs workspace={workspace} current="chart" />}
         actions={
-          <>
-            <Link href={dashboardHref(workspace)} className={headerLink}>
-              Dashboard
-            </Link>
-            <FilterToggle
-              onClick={panel.toggle}
-              count={filterState.count}
-              pressed={panel.open}
-              active={panel.open || filterState.active}
-            />
-          </>
+          <FilterToggle
+            onClick={panel.toggle}
+            count={filterState.count}
+            pressed={panel.open}
+            active={panel.open || filterState.active}
+          />
         }
       />
-      <ShellContent>
-        <div className="flex flex-wrap gap-8 p-12">
-          <Choice<Measure>
-            label="Measure"
-            value={config.measure}
-            options={MEASURES.map((measure) => [measure, MEASURE_NAMES[measure]])}
-            onChange={(measure) => measure && update({ measure })}
-          />
-          {config.measure === 'status_time' && (
+      <ShellContent width="page">
+        <FilterBar state={filterState} onOpenPanel={panel.show} />
+        <div className="flex flex-col gap-2">
+          {/* The fields are filled with the card's colour, as on a tile of properties. */}
+          <div className="@container flex flex-wrap gap-2 rounded-lg bg-surface-group-header px-4 py-3 forced-colors:border [&_[data-field-control]]:bg-surface-panel">
+            <Choice<Measure>
+              label="Measure"
+              value={config.measure}
+              options={MEASURES.map((measure) => [measure, MEASURE_NAMES[measure]])}
+              onChange={(measure) => update({ measure })}
+            />
             <Choice
               label="Status"
+              shown={config.measure === 'status_time'}
               value={config.status}
               options={WAITING_STATUSES.map((status) => [status, statusNames[status]])}
-              onChange={(status) => status && update({ status })}
+              onChange={(status) => update({ status })}
             />
-          )}
-          {hasScatter(config.measure) && (
             <Choice
               label="Chart"
+              shown={hasScatter(config.measure)}
               value={config.scatter ? 'scatter' : 'bars'}
               options={[
                 ['bars', 'Bars'],
                 ['scatter', 'Scatter plot'],
               ]}
-              onChange={(chart) => chart && update({ scatter: chart === 'scatter' })}
+              onChange={(chart) => update({ scatter: chart === 'scatter' })}
             />
-          )}
-          {sliced && (
             <Choice
               label="Slice by"
+              shown={sliced}
               value={config.slice}
               options={DIMENSIONS.map((dimension) => [dimension, DIMENSION_NAMES[dimension]])}
-              onChange={(slice) => slice && update({ slice })}
+              onChange={(slice) => update({ slice })}
             />
-          )}
-          {hasSegment(config.measure) && (
             <Choice
               label="Segment by"
-              value={config.segment ?? ''}
+              shown={hasSegment(config.measure)}
+              value={config.segment ?? NONE}
               options={[
-                ['', 'Nothing'],
+                [NONE, 'Nothing'],
                 ...DIMENSIONS.filter((dimension) => !sliced || dimension !== config.slice).map(
                   (dimension) => [dimension, DIMENSION_NAMES[dimension]] as const,
                 ),
               ]}
-              onChange={(segment) => update({ segment: segment || null })}
+              onChange={(segment) => update({ segment: segment === NONE ? null : (segment as Dimension) })}
             />
-          )}
-          <Choice
-            label={RANGE_LABELS[config.measure]}
-            value={config.range}
-            options={RANGES.map((range) => [range, RANGE_NAMES[range]])}
-            onChange={(range) => range && update({ range })}
-          />
-        </div>
-        <FilterBar state={filterState} onOpenPanel={panel.show} />
-        {!ready ? (
-          <SkeletonList />
-        ) : (
-          <section aria-label={title} className="flex flex-col gap-16 p-12">
-            <div className="flex flex-wrap items-center justify-between gap-8">
-              <h2 className="m-0 text-body-medium text-text-primary">{title}</h2>
-              <div className="flex flex-wrap gap-8">
-                <Button variant="text" size="small" onClick={() => void save('csv')}>
-                  Export CSV
-                </Button>
-                <Button variant="text" size="small" onClick={() => void save('png')}>
-                  Export image
-                </Button>
-                {dashboards.length > 1 ? (
-                  <DropdownMenu
-                    label="Add to dashboard"
-                    align="end"
-                    items={dashboards.map((dashboard) => ({
-                      id: dashboard.id,
-                      label: dashboard.name,
-                      onSelect: () => addTo(dashboard),
-                    }))}
-                    trigger={
-                      <Button variant="secondary" size="small" aria-disabled={!canEdit || undefined}>
-                        Add to dashboard
-                      </Button>
-                    }
-                    disabled={!canEdit}
-                  />
-                ) : (
-                  <Button
-                    variant="secondary"
-                    size="small"
-                    aria-disabled={!canEdit || undefined}
-                    onClick={() => canEdit && addTo(dashboards[0] ?? null)}
-                  >
-                    Add to dashboard
+            <Choice
+              label={RANGE_LABELS[config.measure]}
+              value={config.range}
+              options={RANGES.map((range) => [range, RANGE_NAMES[range]])}
+              onChange={(range) => update({ range })}
+            />
+          </div>
+          <InsightTile
+            aria-label={title}
+            title={title}
+            actions={
+              ready && (
+                <>
+                  <Button variant="text" size="small" onClick={() => void save('csv')}>
+                    Export CSV
                   </Button>
-                )}
+                  <Button variant="text" size="small" onClick={() => void save('png')}>
+                    Export image
+                  </Button>
+                  {dashboards.length > 1 ? (
+                    <DropdownMenu
+                      label="Add to dashboard"
+                      align="end"
+                      items={dashboards.map((dashboard) => ({
+                        id: dashboard.id,
+                        label: dashboard.name,
+                        onSelect: () => addTo(dashboard),
+                      }))}
+                      trigger={
+                        <Button variant="secondary" size="small" aria-disabled={!canEdit || undefined}>
+                          Add to dashboard
+                        </Button>
+                      }
+                      disabled={!canEdit}
+                    />
+                  ) : (
+                    <Button
+                      variant="secondary"
+                      size="small"
+                      aria-disabled={!canEdit || undefined}
+                      onClick={() => canEdit && addTo(dashboards[0] ?? null)}
+                    >
+                      Add to dashboard
+                    </Button>
+                  )}
+                </>
+              )
+            }
+          >
+            {ready ? (
+              <InsightChart result={result} workspace={workspace} slice={sliceName} title={title} numbers />
+            ) : (
+              <div aria-busy="true">
+                <ChartPlaceholder />
               </div>
-            </div>
-            <InsightChart result={result} workspace={workspace} slice={sliceName} title={title} />
-          </section>
-        )}
+            )}
+          </InsightTile>
+        </div>
       </ShellContent>
     </FiltersLayout>
   );

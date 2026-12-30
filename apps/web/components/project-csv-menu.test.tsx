@@ -5,6 +5,7 @@ import { DEFAULT_DISPLAY_OPTIONS } from '@thrustq/shared';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useFreshIndexedDb, WEB } from '../lib/local-db/testing';
 import { BUG, issueRows } from '../lib/store/issue-fixture';
+import { chooseOption } from '../lib/testing/fields';
 import { clearToasts, getToasts } from '../lib/toast';
 import { closeEngines, issue, openBulk } from './bulk-testing';
 import { ListCsvMenu, ProjectCsvMenu } from './project-csv-menu';
@@ -48,6 +49,10 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+/** The input inside the library's drop area. */
+const fileInput = (dialog: { getByLabelText: (name: string) => HTMLElement }) =>
+  dialog.getByLabelText('CSV file').querySelector('input[type="file"]') as HTMLInputElement;
+
 describe('the project’s CSV menu', () => {
   it('saves the listed issues as a file', async () => {
     const saved: { name: string; blob: Blob }[] = [];
@@ -73,11 +78,11 @@ describe('the project’s CSV menu', () => {
     await choose(user, 'Import CSV');
     const dialog = within(await screen.findByRole('dialog', { name: 'Import CSV' }));
     const text = 'Title,Status,Labels,Assignee\nFrom a file,Doing,"Bug, Fresh",Nobody\n,Done,,';
-    await user.upload(dialog.getByLabelText('CSV file'), new File([text], 'board.csv', { type: 'text/csv' }));
+    await user.upload(fileInput(dialog), new File([text], 'board.csv', { type: 'text/csv' }));
     expect(await dialog.findByText('1 issue and 1 new label will be made.')).toBeDefined();
     expect(dialog.getByText('1 row without a title is skipped.')).toBeDefined();
     expect(dialog.getByText('1 assignee is not in this project: unassigned.')).toBeDefined();
-    await user.selectOptions(dialog.getByLabelText('Doing'), 'in_review');
+    await chooseOption(user, dialog.getByRole('combobox', { name: 'Doing' }), 'In Review');
     await user.click(dialog.getByRole('button', { name: 'Import 1 issue' }));
 
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
@@ -95,7 +100,7 @@ describe('the project’s CSV menu', () => {
     const { user } = await open();
     await choose(user, 'Import CSV');
     const dialog = within(await screen.findByRole('dialog', { name: 'Import CSV' }));
-    await user.upload(dialog.getByLabelText('CSV file'), new File(['Title\nTask 1'], 'x.csv', { type: 'text/csv' }));
+    await user.upload(fileInput(dialog), new File(['Title\nTask 1'], 'x.csv', { type: 'text/csv' }));
     expect(await dialog.findByText('1 row is in this project already and skipped.')).toBeDefined();
     expect(dialog.getByRole('button', { name: 'Import' }).getAttribute('aria-disabled')).toBe('true');
     await user.click(dialog.getByRole('checkbox', { name: 'Import them again' }));
@@ -124,15 +129,15 @@ describe('the project’s CSV menu', () => {
     const { user } = await open();
     await choose(user, 'Import CSV');
     const dialog = within(await screen.findByRole('dialog', { name: 'Import CSV' }));
-    await user.upload(dialog.getByLabelText('CSV file'), new File(['Title\n"open'], 'x.csv', { type: 'text/csv' }));
-    expect(await dialog.findByText(/never closed/)).toBeDefined();
+    await user.upload(fileInput(dialog), new File(['Title\n"open'], 'x.csv', { type: 'text/csv' }));
+    expect((await dialog.findAllByText(/never closed/)).length).toBeGreaterThan(0);
     expect(dialog.getByRole('button', { name: 'Import' }).getAttribute('aria-disabled')).toBe('true');
   });
 
   const upload = async (user: User, content: BlobPart) => {
     await choose(user, 'Import CSV');
     const dialog = within(await screen.findByRole('dialog', { name: 'Import CSV' }));
-    await user.upload(dialog.getByLabelText('CSV file'), new File([content], 'x.csv', { type: 'text/csv' }));
+    await user.upload(fileInput(dialog), new File([content], 'x.csv', { type: 'text/csv' }));
     return dialog;
   };
 
@@ -140,7 +145,7 @@ describe('the project’s CSV menu', () => {
     const { user } = await open();
     // "Title\nZ\xF3" as Excel writes it in Windows-1250.
     const dialog = await upload(user, new Uint8Array([84, 105, 116, 108, 101, 10, 90, 0xf3]));
-    expect(await dialog.findByText(/CSV UTF-8/)).toBeDefined();
+    expect((await dialog.findAllByText(/CSV UTF-8/)).length).toBeGreaterThan(0);
     expect(dialog.getByRole('button', { name: 'Import' }).getAttribute('aria-disabled')).toBe('true');
   });
 
@@ -156,7 +161,7 @@ describe('the project’s CSV menu', () => {
     const dialog = await upload(user, 'Title,Labels\nFrom a file,Fresh');
     await user.click(await dialog.findByRole('button', { name: 'Import 1 issue' }));
 
-    expect(await dialog.findByText(/label couldn’t be made/)).toBeDefined();
+    expect((await dialog.findAllByText(/label couldn’t be made/)).length).toBeGreaterThan(0);
     // The label only.
     expect(server.requests.flat()).toHaveLength(1);
     expect([...store.rows('issue')].map((row) => row.title)).toEqual(['Task 1']);
@@ -169,7 +174,7 @@ describe('the project’s CSV menu', () => {
     const button = dialog.getByRole('button', { name: 'Import 1 issue' });
     expect(button.getAttribute('aria-disabled')).toBe('true');
 
-    await user.selectOptions(dialog.getByLabelText('Labels'), '');
+    await chooseOption(user, dialog.getByRole('combobox', { name: 'Labels' }), 'Not in the file');
     expect(button.getAttribute('aria-disabled')).toBeNull();
   });
 

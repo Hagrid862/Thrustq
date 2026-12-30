@@ -1,13 +1,14 @@
 'use client';
 
 import { Dialog } from '@base-ui/react/dialog';
-import { IconCheck, IconChevronDown, IconCopy } from '@tabler/icons-react';
+import { IconCheck, IconCopy } from '@tabler/icons-react';
 import type { Webhook, WebhookEvent, WebhookFormat, WebhookWithSecret } from '@thrustq/shared';
 import { type FormEvent, type RefObject, useEffect, useRef, useState } from 'react';
 import { cx } from '../lib/cx';
 import { copyText } from '../lib/invitation/invite';
 import { useTeams } from '../lib/store';
 import { toast } from '../lib/toast';
+import { useKeptDialog } from '../lib/use-kept-dialog';
 import {
   CHAT_URL_HINTS,
   createWebhook,
@@ -19,13 +20,15 @@ import {
   troubleText,
   updateWebhook,
 } from '../lib/webhook/webhooks';
+import { Fold } from './appear';
 import { Button } from './button';
 import { Checkbox } from './checkbox';
-import { Field, useFieldControl } from './field';
-import { Icon } from './icon';
-import { levelThree, modalMotion, scrimClass } from './overlay';
+import { DropdownSelect } from './dropdown-select';
+import { Field } from './field';
+import { formDialog, scrimClass } from './overlay';
 import { SegmentedControl } from './segmented-control';
-import { TextInput, textControlEdge } from './text-input';
+import { arrival } from './settings-section';
+import { TextInput } from './text-input';
 
 /** What the dialog is for. `edit` and `rotate` name the webhook. */
 export type WebhookDialogState =
@@ -52,9 +55,11 @@ export function WebhookDialog({ state, onClose, onChanged, returnFocus }: Props)
   const revealing = useRef(false);
   // A create, edit or rotate request is on its way: its answer holds the secret, so `Esc` waits for it like Cancel does.
   const pending = useRef(false);
+  // What it showed stays until it has left.
+  const kept = useKeptDialog(state);
   return (
     <Dialog.Root
-      open={state !== null}
+      open={kept.open}
       onOpenChange={(next, details) => {
         if (!next && (revealing.current || pending.current)) {
           details.cancel();
@@ -70,14 +75,17 @@ export function WebhookDialog({ state, onClose, onChanged, returnFocus }: Props)
           // Base UI makes the rest of the page inert but leaves `aria-modal` out; accessibility.md asks for it.
           aria-modal="true"
           finalFocus={returnFocus}
-          className={cx(
-            levelThree,
-            modalMotion,
-            'fixed top-1/2 left-1/2 z-50 max-h-[calc(100dvh-var(--space-16))] w-400 max-w-[calc(100vw-var(--space-16))] -translate-1/2 overflow-y-auto rounded-12 p-24',
-          )}
+          className={formDialog}
         >
-          {state && (
-            <Steps state={state} revealing={revealing} pending={pending} onClose={onClose} onChanged={onChanged} />
+          {kept.target && (
+            <Steps
+              key={kept.opening}
+              state={kept.target}
+              revealing={revealing}
+              pending={pending}
+              onClose={onClose}
+              onChanged={onChanged}
+            />
           )}
         </Dialog.Popup>
       </Dialog.Portal>
@@ -141,46 +149,6 @@ const SCOPE_OPTIONS = [
   { value: 'workspace', label: 'Whole workspace' },
   { value: 'team', label: 'One team' },
 ] as const;
-
-/** A native `select` drawn like `input`, as the one of the create project dialog: it has a real label and every browser's picker. */
-function TeamSelect({
-  teams,
-  value,
-  onChange,
-  disabled,
-}: {
-  teams: readonly { id: string; name: string }[];
-  value: string;
-  onChange: (id: string) => void;
-  disabled: boolean;
-}) {
-  const control = useFieldControl({ disabled });
-  return (
-    <span className="relative flex">
-      <select
-        {...control}
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
-        className={cx(
-          'h-input w-full min-w-0 cursor-pointer appearance-none pr-32 pl-8',
-          textControlEdge,
-          'hover:border-text-tertiary disabled:cursor-default disabled:border-border-default disabled:text-text-disabled',
-          'focus-visible:outline-2 focus-visible:outline-accent-focus focus-visible:outline-offset-2 focus-visible:outline-solid',
-        )}
-      >
-        {teams.map((team) => (
-          <option key={team.id} value={team.id}>
-            {team.name}
-          </option>
-        ))}
-      </select>
-      <Icon
-        as={IconChevronDown}
-        className="pointer-events-none absolute top-1/2 right-8 -translate-y-1/2 text-text-tertiary"
-      />
-    </span>
-  );
-}
 
 function WebhookForm({
   webhook,
@@ -274,14 +242,14 @@ function WebhookForm({
       <Dialog.Title className="text-section text-text-primary">
         {editing ? 'Edit webhook' : 'Create webhook'}
       </Dialog.Title>
-      <Dialog.Description className="mt-8 text-reading text-text-secondary">
+      <Dialog.Description className="mt-2 text-reading text-text-secondary">
         {chat
           ? 'Thrustq posts a short message to the channel when something happens. Everyone in the channel reads it.'
           : 'Thrustq sends a signed request to this address when something happens. It acts with the visibility of the owner who made it.'}
       </Dialog.Description>
-      <div className="mt-16 flex flex-col gap-16">
+      <div className="mt-4 flex flex-col gap-4">
         {!editing && (
-          <div className="flex flex-col gap-6">
+          <div className="flex flex-col gap-1.5">
             <span className="text-small-medium text-text-secondary">Format</span>
             <SegmentedControl
               label="Format"
@@ -318,29 +286,31 @@ function WebhookForm({
             }}
           />
         </Field>
-        <fieldset className="m-0 flex min-w-0 flex-col gap-8 border-0 p-0">
-          <legend className="mb-6 p-0 text-small-medium text-text-secondary">Events</legend>
+        <fieldset className="m-0 flex min-w-0 flex-col gap-2 border-0 p-0">
+          <legend className="mb-1.5 p-0 text-small-medium text-text-secondary">Events</legend>
           {EVENT_GROUPS.map((group) => (
-            <fieldset key={group} className="m-0 flex min-w-0 flex-col gap-8 border-0 p-0">
-              <legend className="mb-6 p-0 text-small text-text-tertiary">{group}</legend>
+            <fieldset key={group} className="m-0 flex min-w-0 flex-col gap-2 border-0 p-0">
+              <legend className="mb-1.5 p-0 text-small text-text-tertiary">{group}</legend>
               {EVENT_CHOICES.filter((choice) => choice.group === group).map((choice) => (
                 <Checkbox
                   key={choice.value}
                   label={choice.label}
                   description={choice.hint}
                   checked={events.includes(choice.value)}
-                  onChange={(event) => toggle(choice.value, event.target.checked)}
+                  onCheckedChange={(checked) => toggle(choice.value, checked)}
                 />
               ))}
             </fieldset>
           ))}
-          {eventsError && (
-            <p role="alert" className="m-0 text-small text-danger-text">
-              {eventsError}
-            </p>
-          )}
+          <Fold outer="-mt-2" className="pt-2">
+            {eventsError ? (
+              <p role="alert" className="m-0 text-small text-danger-text">
+                {eventsError}
+              </p>
+            ) : null}
+          </Fold>
         </fieldset>
-        <div className="flex flex-col gap-6">
+        <div className="flex flex-col gap-1.5">
           <span className="text-small-medium text-text-secondary">Send</span>
           <SegmentedControl
             label="Send"
@@ -349,31 +319,41 @@ function WebhookForm({
             onValueChange={setScope}
             className="self-start"
           />
-          {scope === 'team' && (
-            <Field label="Team">
-              <TeamSelect teams={teams} value={chosenTeam} onChange={setTeamId} disabled={busy} />
-            </Field>
-          )}
+          <Fold outer="-mt-1.5" className="pt-1.5">
+            {scope === 'team' ? (
+              <Field label="Team">
+                <DropdownSelect
+                  value={chosenTeam || null}
+                  onValueChange={setTeamId}
+                  options={teams.map((team) => ({ value: team.id, label: team.name }))}
+                  searchable={teams.length > 10}
+                  disabled={busy}
+                />
+              </Field>
+            ) : null}
+          </Fold>
         </div>
         {chat && (
           <Checkbox
             label="Include private projects"
             description="Titles and text from private projects and private teams are posted to the channel too."
             checked={includePrivate}
-            onChange={(event) => setIncludePrivate(event.target.checked)}
+            onCheckedChange={setIncludePrivate}
           />
         )}
       </div>
-      {note && (
-        <p role="alert" className="mt-16 mb-0 text-small text-danger-text">
-          {note}
-        </p>
-      )}
-      <div className="mt-24 flex items-center justify-end gap-8">
+      <Fold className="pt-4">
+        {note ? (
+          <p role="alert" className="m-0 text-small text-danger-text">
+            {note}
+          </p>
+        ) : null}
+      </Fold>
+      <div className="mt-6 flex items-center justify-end gap-2">
         <Button type="button" variant="secondary" onClick={onCancel} aria-disabled={busy}>
           Cancel
         </Button>
-        <Button type="submit" aria-disabled={busy} aria-busy={busy || undefined}>
+        <Button type="submit" variant="primary" aria-disabled={busy} aria-busy={busy || undefined}>
           {editing ? 'Save' : 'Create webhook'}
         </Button>
       </div>
@@ -418,20 +398,28 @@ function RotateStep({
       <Dialog.Title className="text-section text-text-primary">
         Rotate the secret of {hostOf(webhook.url)}?
       </Dialog.Title>
-      <Dialog.Description className="mt-8 text-reading text-text-secondary">
+      <Dialog.Description className="mt-2 text-reading text-text-secondary">
         The current secret stops signing at once, also for an event that is being retried. Change it at the receiver
         right after you copy the new one.
       </Dialog.Description>
-      {note && (
-        <p role="alert" className="mt-16 mb-0 text-small text-danger-text">
-          {note}
-        </p>
-      )}
-      <div className="mt-24 flex items-center justify-end gap-8">
+      <Fold className="pt-4">
+        {note ? (
+          <p role="alert" className="m-0 text-small text-danger-text">
+            {note}
+          </p>
+        ) : null}
+      </Fold>
+      <div className="mt-6 flex items-center justify-end gap-2">
         <Button type="button" variant="secondary" onClick={onCancel} aria-disabled={busy} autoFocus>
           Cancel
         </Button>
-        <Button type="button" onClick={() => void rotate()} aria-disabled={busy} aria-busy={busy || undefined}>
+        <Button
+          type="button"
+          variant="primary"
+          onClick={() => void rotate()}
+          aria-disabled={busy}
+          aria-busy={busy || undefined}
+        >
           Rotate secret
         </Button>
       </div>
@@ -458,15 +446,15 @@ function Reveal({ fresh, rotated, onDone }: { fresh: WebhookWithSecret; rotated:
   };
 
   return (
-    <div className="flex flex-col">
+    <div className={cx(arrival, 'flex flex-col')}>
       <Dialog.Title className="text-section text-text-primary">
         {rotated ? 'New secret for' : 'Secret for'} {hostOf(fresh.webhook.url)}
       </Dialog.Title>
-      <Dialog.Description className="mt-8 text-reading text-text-secondary">
+      <Dialog.Description className="mt-2 text-reading text-text-secondary">
         Copy it now. You won’t be able to see it again. The receiver uses it to check that a request came from Thrustq.
       </Dialog.Description>
-      <div className="mt-16 flex items-center gap-8">
-        <input
+      <div className="mt-4 flex items-center gap-2">
+        <TextInput
           ref={field}
           readOnly
           aria-label="Signing secret"
@@ -474,19 +462,21 @@ function Reveal({ fresh, rotated, onDone }: { fresh: WebhookWithSecret; rotated:
           spellCheck={false}
           autoComplete="off"
           onFocus={(event) => event.currentTarget.select()}
-          className="h-input min-w-0 flex-1 rounded-6 border border-border-input bg-surface-raised px-8 font-mono text-small text-text-primary"
+          className="min-w-0 flex-1 [&_input]:font-mono [&_input]:text-small"
         />
         <Button type="button" variant="secondary" icon={copied ? IconCheck : IconCopy} onClick={() => void copy()}>
           {copied ? 'Copied' : 'Copy'}
         </Button>
       </div>
-      {refused && (
-        <p role="status" className="mt-8 mb-0 text-small text-text-secondary">
-          Your browser blocked copying. Copy the secret above by hand.
-        </p>
-      )}
-      <div className="mt-24 flex justify-end">
-        <Button type="button" onClick={onDone}>
+      <Fold className="pt-2">
+        {refused ? (
+          <p role="status" className="m-0 text-small text-text-secondary">
+            Your browser blocked copying. Copy the secret above by hand.
+          </p>
+        ) : null}
+      </Fold>
+      <div className="mt-6 flex justify-end">
+        <Button type="button" variant="primary" onClick={onDone}>
           Done
         </Button>
       </div>

@@ -4,6 +4,7 @@ import type { SyncRow } from '@thrustq/shared';
 import Link from 'next/link';
 import { useEffect } from 'react';
 import { useMarkSeenOnOpen } from '../lib/assignment/use-mark-seen';
+import { cx } from '../lib/cx';
 import { issueKey } from '../lib/issue/issue-key';
 import { recordRecentIssue } from '../lib/issue/recent';
 import { useCanonicalIssueAddress } from '../lib/issue/use-canonical-issue-address';
@@ -25,6 +26,7 @@ import { IssueRelations } from './issue-relations';
 import { IssueSubIssues } from './issue-sub-issues';
 import { IssueTitle } from './issue-title';
 import { IssueTrailNav } from './issue-trail-nav';
+import { propertiesAside, propertiesColumn, propertiesGrid } from './properties-layout';
 import { DescriptionReactions } from './reactions';
 import { ShellContent } from './shell-content';
 import { ShellHeader } from './shell-header';
@@ -55,13 +57,11 @@ export function IssueView({ workspace, issueRef }: Props) {
   return <IssuePage key={issue.id} workspace={workspace} issue={issue} />;
 }
 
-/**
- * The page layout: the main column up to 760, then 20, the 1 px divider, 20 more and the 280 px properties column
- * (layout.md); one column below 1024. The 301 px is the divider, its 20 px of padding and the 280. The card's 32 px
- * side padding is outside the 1081 px page.
- */
-const grid =
-  'mx-auto grid w-full max-w-[1145px] grid-cols-1 gap-x-20 gap-y-16 px-32 py-24 max-md:gap-y-12 max-md:px-16 max-md:py-12 lg:grid-cols-[minmax(0,760px)_301px]';
+// The last row takes the height that is left, so a tile taller than the text doesn't space the text out.
+const grid = cx(propertiesGrid, 'lg:grid-rows-[auto_auto_auto_1fr]');
+/** Under the title below 1024 px. As tall as its rows, and on a low window it scrolls by itself. */
+const aside = cx(propertiesAside, 'max-lg:pt-4 lg:row-span-4');
+const tile = 'lg:max-h-[calc(100dvh-96px)] lg:overflow-y-auto';
 
 function IssuePage({ workspace, issue }: { workspace: string; issue: SyncRow<'issue'> }) {
   const project = useRow('project', issue.project_id);
@@ -86,12 +86,12 @@ function IssuePage({ workspace, issue }: { workspace: string; issue: SyncRow<'is
         }
         breadcrumb={
           <nav aria-label="Breadcrumb">
-            <ol className="flex min-w-0 items-center gap-4 text-body text-text-secondary">
+            <ol className="flex min-w-0 items-center gap-1 text-body text-text-secondary">
               {team && (
-                <li className="flex min-w-0 items-center gap-4">
+                <li className="flex min-w-0 items-center gap-1">
                   <Link
                     href={routes.team(workspace, team.id)}
-                    className="truncate rounded-4 px-4 hover:bg-surface-hover max-md:-mx-4 max-md:-my-14 max-md:px-8 max-md:py-14"
+                    className="truncate rounded-xs px-1 hover:bg-surface-hover max-md:-mx-1 max-md:-my-3.5 max-md:px-2 max-md:py-3.5"
                   >
                     {team.name}
                   </Link>
@@ -102,7 +102,7 @@ function IssuePage({ workspace, issue }: { workspace: string; issue: SyncRow<'is
                 <li className="min-w-0">
                   <Link
                     href={routes.project(workspace, project.prefix)}
-                    className="block truncate rounded-4 px-4 hover:bg-surface-hover max-md:-mx-4 max-md:-my-14 max-md:px-8 max-md:py-14"
+                    className="block truncate rounded-xs px-1 hover:bg-surface-hover max-md:-mx-1 max-md:-my-3.5 max-md:px-2 max-md:py-3.5"
                   >
                     {project.name}
                   </Link>
@@ -112,30 +112,30 @@ function IssuePage({ workspace, issue }: { workspace: string; issue: SyncRow<'is
           </nav>
         }
       />
-      <ShellContent>
+      <ShellContent width="page">
         <div className={grid}>
-          <div className="flex flex-col gap-16 lg:col-start-1">
+          {/* No gaps: what comes and goes here carries its own space, so it folds with it. */}
+          <div className={cx(propertiesColumn, 'flex flex-col pt-4 max-md:pt-1')}>
             <IssueHeaderRow issueId={issue.id} issueKey={key} workspace={workspace} />
             <ArchivedIssueBanner issue={issue} />
             <IssueParentLink issue={issue} workspace={workspace} />
-            <IssueTitle issueId={issue.id} title={issue.title} />
-            <TriageActions issueId={issue.id} />
+            <div className="pt-4">
+              <IssueTitle issueId={issue.id} title={issue.title} />
+            </div>
+            <TriageActions issueId={issue.id} fold className="pt-4" />
           </div>
-          <IssueProperties
-            issue={issue}
-            workspace={workspace}
-            className="lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:border-border-default lg:border-l lg:pl-20"
-          />
-          <div className="lg:col-start-1">
-            <IssueDescription issue={issue} />
-            <DescriptionReactions issueId={issue.id} />
+          <div className={aside}>
+            <IssueProperties issue={issue} workspace={workspace} className={tile} />
           </div>
-          <div className="flex flex-col gap-16 lg:col-start-1">
+          <div className={cx(propertiesColumn, 'pt-4')}>
+            <IssueDescription issue={issue} footer={<DescriptionReactions issueId={issue.id} />} />
+          </div>
+          <div className={propertiesColumn}>
             <IssueSubIssues issue={issue} workspace={workspace} />
             <IssueRelations issue={issue} workspace={workspace} />
             <IssueGitLinks issueId={issue.id} />
           </div>
-          <div className="mt-16 lg:col-start-1">
+          <div className={cx(propertiesColumn, 'pt-6 pb-6')}>
             <IssueComments issue={issue} />
           </div>
         </div>
@@ -144,23 +144,25 @@ function IssuePage({ workspace, issue }: { workspace: string; issue: SyncRow<'is
   );
 }
 
-/** Loading reuses `skeleton/row` in both columns (prototype). */
+/** Loading reuses `skeleton/row` in the column and in the tile (prototype). */
 function IssueSkeleton() {
   return (
     <>
       <ShellHeader />
-      <ShellContent>
+      <ShellContent width="page">
         <div aria-busy="true" className={grid}>
           <Delayed>
-            <div aria-hidden className="flex flex-col gap-8 lg:col-start-1">
+            <div aria-hidden className={cx(propertiesColumn, 'flex flex-col gap-2 pt-4')}>
               <SkeletonRow title="short" />
               <SkeletonRow title="long" />
               <SkeletonRow title="medium" />
             </div>
-            <div aria-hidden className="flex flex-col lg:col-start-2 lg:border-border-default lg:border-l lg:pl-24">
-              <SkeletonRow title="short" />
-              <SkeletonRow title="short" />
-              <SkeletonRow title="short" />
+            <div aria-hidden className={aside}>
+              <div className="flex flex-col gap-2 rounded-lg bg-surface-group-header p-2">
+                <SkeletonRow title="short" />
+                <SkeletonRow title="short" />
+                <SkeletonRow title="short" />
+              </div>
             </div>
           </Delayed>
         </div>

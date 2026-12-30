@@ -1,12 +1,12 @@
 'use client';
 
+import { cn } from '@lurtia/lurt';
 import { INVITATION_EXPIRES_IN_DAYS, type InvitationDetails } from '@thrustq/shared';
 import Link from 'next/link';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { signInPath } from '../lib/auth/return-to';
 import { formatWait } from '../lib/auth/sign-in-request';
 import { signOut as signOutNow } from '../lib/auth/sign-out';
-import { cx } from '../lib/cx';
 import {
   type AcceptOutcome,
   acceptInvitation,
@@ -27,10 +27,12 @@ import {
 import { AuthBrandPanel } from './auth-brand-panel';
 import { AuthHeading } from './auth-heading';
 import { AuthLayout } from './auth-layout';
-import { Button, buttonBase, buttonTones } from './button';
+import { Button, buttonClass } from './button';
+import { FormMessage } from './form-message';
 import { InvitationDetailsCard } from './invitation-details-card';
 import { InvitationPreview } from './invitation-preview';
 import { signInHeadline } from './sign-in-layout';
+import { StepSwap } from './step-swap';
 import { useSignOut } from './use-sign-out';
 
 type SignOutOptions = NonNullable<Parameters<typeof useSignOut>[0]>;
@@ -70,18 +72,10 @@ type Props = {
 
 const replace = (path: string) => window.location.replace(path);
 
-/** Opens another page: it navigates, so it is a link that looks like a button, 44 px on phones. */
+/** Opens another page: it navigates, so it is a link that looks like a button. */
 function ButtonLink({ href, variant, children }: { href: string; variant: 'primary' | 'secondary'; children: string }) {
   return (
-    <Link
-      href={href}
-      className={cx(
-        buttonBase,
-        'h-button w-full px-12 max-lg:h-44',
-        buttonTones[variant].enabled,
-        variant === 'secondary' && 'border border-border-strong',
-      )}
-    >
+    <Link href={href} className={cn(buttonClass(variant, 'large'), 'w-full')}>
       {children}
     </Link>
   );
@@ -273,7 +267,9 @@ export function InvitationAccept({
         />
       }
     >
-      <Screen state={state} onAccept={acceptNow} onRetry={retry} onSignOut={signOut.start} />
+      <StepSwap step={state.kind}>
+        <Screen state={state} onAccept={acceptNow} onRetry={retry} onSignOut={signOut.start} />
+      </StepSwap>
       {signOut.dialog}
     </AuthLayout>
   );
@@ -285,13 +281,13 @@ function Screen({ state, onAccept, onRetry, onSignOut }: ScreenProps): ReactNode
   switch (state.kind) {
     case 'reading':
       return (
-        <div aria-busy className="flex flex-col gap-24">
+        <div aria-busy className="flex flex-col gap-6">
           <AuthHeading body="One moment.">Opening your invitation</AuthHeading>
         </div>
       );
     case 'unknown-link':
       return (
-        <div className="flex flex-col gap-24">
+        <div className="flex flex-col gap-6">
           <AuthHeading
             focusOnMount
             body="Open the link from the invitation email again. If you copied it, copy all of it. Otherwise ask the owner for a new invitation."
@@ -305,18 +301,18 @@ function Screen({ state, onAccept, onRetry, onSignOut }: ScreenProps): ReactNode
       );
     case 'trouble':
       return (
-        <div className="flex flex-col gap-24">
+        <div className="flex flex-col gap-6">
           <AuthHeading focusOnMount body={troubleMessage(state.trouble)}>
             Couldn't open the invitation
           </AuthHeading>
-          <Button variant="primary" onClick={onRetry} className="w-full max-lg:h-44">
+          <Button variant="primary" size="large" onClick={onRetry} className="w-full">
             Try again
           </Button>
         </div>
       );
     case 'dead':
       return (
-        <div className="flex flex-col gap-24">
+        <div className="flex flex-col gap-6">
           <AuthHeading focusOnMount body={`${deadReasons[state.why]} Ask the owner for a new invitation.`}>
             This invitation can't be used
           </AuthHeading>
@@ -333,7 +329,7 @@ function Screen({ state, onAccept, onRetry, onSignOut }: ScreenProps): ReactNode
       );
     case 'wrong-account':
       return (
-        <div className="flex flex-col gap-24">
+        <div className="flex flex-col gap-6">
           <AuthHeading
             focusOnMount
             body={
@@ -341,7 +337,8 @@ function Screen({ state, onAccept, onRetry, onSignOut }: ScreenProps): ReactNode
                 This invitation was sent to {state.invitation.emailHint ?? 'another address'}
                 {state.visitor?.signedIn && (
                   <>
-                    , and you're signed in as <span className="break-all text-text-primary">{state.visitor.email}</span>
+                    , and you're signed in as{' '}
+                    <span className="wrap-anywhere text-text-primary">{state.visitor.email}</span>
                   </>
                 )}
                 . Sign in with the invited address to join {state.invitation.workspace.name}.
@@ -351,7 +348,7 @@ function Screen({ state, onAccept, onRetry, onSignOut }: ScreenProps): ReactNode
             This invitation is for another account
           </AuthHeading>
           <InvitationDetailsCard invitation={state.invitation} />
-          <Button variant="primary" onClick={onSignOut} className="w-full max-lg:h-44">
+          <Button variant="primary" size="large" onClick={onSignOut} className="w-full">
             Sign out and use the invited address
           </Button>
         </div>
@@ -360,7 +357,7 @@ function Screen({ state, onAccept, onRetry, onSignOut }: ScreenProps): ReactNode
       const { invitation, visitor } = state;
       const signedIn = visitor?.signedIn === true;
       return (
-        <div className="flex flex-col gap-24">
+        <div className="flex flex-col gap-6">
           <AuthHeading
             focusOnMount
             body={
@@ -373,20 +370,17 @@ function Screen({ state, onAccept, onRetry, onSignOut }: ScreenProps): ReactNode
             {`Join ${invitation.workspace.name}`}
           </AuthHeading>
           <InvitationDetailsCard invitation={invitation} />
-          <div aria-busy={state.busy} className="flex flex-col gap-16">
+          <div aria-busy={state.busy} className="flex flex-col gap-4">
             {visitor && !signedIn ? (
               <ButtonLink href={signInPath(invitePath)} variant="primary">
                 Sign in to accept
               </ButtonLink>
             ) : (
-              <Button variant="primary" onClick={onAccept} aria-disabled={state.busy} className="w-full max-lg:h-44">
+              <Button variant="primary" size="large" onClick={onAccept} aria-disabled={state.busy} className="w-full">
                 {state.busy ? 'Joining…' : 'Accept invitation'}
               </Button>
             )}
-            {/* Always in the page, so a screen reader announces the message as it appears. */}
-            <p role="alert" className="text-small text-danger-text empty:hidden">
-              {state.error}
-            </p>
+            <FormMessage>{state.error}</FormMessage>
           </div>
         </div>
       );

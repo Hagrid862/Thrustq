@@ -9,6 +9,7 @@ import { Button } from './button';
 import { IconButton } from './icon-button';
 import { DropdownMenu } from './menu';
 import { Picker, type PickerItem } from './picker';
+import { settingsRow } from './settings-section';
 import { Tooltip } from './tooltip';
 
 type User = Parameters<typeof personLabel>[0] & { id: string };
@@ -62,8 +63,8 @@ export function AddMemberButton({
 }
 
 /**
- * `member/row` (components.md): 44 px, the avatar, the name over nothing but the email beside it, the person's role in
- * the workspace as text, and "⋯" with Remove in the danger tone. Offline the item is disabled with "Needs a
+ * `member/row` (components.md): 40 px (44 on phones), the avatar, the name over nothing but the email beside it, the
+ * person's role in the workspace as text, and "⋯" with Remove in the danger tone. Offline the item is disabled with "Needs a
  * connection". Shared by the team and project settings pages.
  */
 export function SettingsMemberRow({
@@ -84,10 +85,10 @@ export function SettingsMemberRow({
   const named = Boolean(user.name?.trim());
 
   return (
-    <li data-row={user.id} className="flex h-44 items-center gap-12 rounded-6 pr-8 pl-12 hover:bg-surface-hover">
+    <li data-row={user.id} data-motion-key={user.id} className={settingsRow}>
       <Avatar name={name} userId={user.id} size={18} />
       {/* A phone has no room for both on one line: the address goes under the name. */}
-      <div className="flex min-w-0 flex-1 items-baseline gap-8 max-md:flex-wrap max-md:gap-y-0">
+      <div className="flex min-w-0 flex-1 items-baseline gap-2 max-md:flex-wrap max-md:gap-y-0">
         <span className="min-w-0 truncate text-body text-text-primary">{name}</span>
         {isYou && <span className="shrink-0 text-small text-text-tertiary">(you)</span>}
         {named && (

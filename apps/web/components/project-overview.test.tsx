@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { SyncRow } from '@thrustq/shared';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -111,7 +111,19 @@ function setup({
   return { user, store, mutate: fake.mutate };
 }
 
-const combobox = (name: string) => screen.getByRole('combobox', { name }) as HTMLSelectElement;
+const combobox = (name: string) => screen.getByRole<HTMLButtonElement>('combobox', { name });
+
+/** Opens one of the property selects and picks an option. */
+async function choose(user: ReturnType<typeof userEvent.setup>, select: string, option: string) {
+  await user.click(combobox(select));
+  await user.click(await screen.findByRole('option', { name: option }));
+}
+
+/** Opens the "⋯" of a row and picks an item. */
+async function pickAction(user: ReturnType<typeof userEvent.setup>, menu: string, item: string) {
+  await user.click(screen.getByRole('button', { name: menu }));
+  await user.click(await screen.findByRole('menuitem', { name: item }));
+}
 
 describe('ProjectOverview', () => {
   beforeEach(() => setViewportWidth(1440));
@@ -120,19 +132,20 @@ describe('ProjectOverview', () => {
     vi.clearAllMocks();
   });
 
-  it('shows the health of the newest update, the milestones with their progress and the updates', () => {
-    setup();
+  it('shows the health of the newest update, the milestones with their progress and the updates', async () => {
+    const { user } = setup();
     expect(screen.getByRole('link', { name: 'Overview' }).getAttribute('aria-current')).toBe('page');
     const milestones = screen.getByRole('list', { name: 'Milestones' });
     expect(within(milestones).getByText('Alpha')).toBeDefined();
     // The canceled issue counts in neither number.
     expect(within(milestones).getByText('1 of 2 done (50%)')).toBeDefined();
     // The updates themselves: each may hold a list of comments (#775).
-    const updates = [...screen.getByRole('list', { name: 'Project updates' }).children];
-    expect(updates.map((entry) => entry.textContent)).toEqual([
-      expect.stringContaining('Waiting on design'),
-      expect.stringContaining('Kick off done'),
-    ]);
+    const updates = () =>
+      [...screen.getByRole('list', { name: 'Project updates' }).children].map((entry) => entry.textContent);
+    // The latest one, until the others are asked for.
+    expect(updates()).toEqual([expect.stringContaining('Waiting on design')]);
+    await user.click(screen.getByRole('button', { name: 'Show 1 earlier update' }));
+    expect(updates()).toEqual([expect.stringContaining('Waiting on design'), expect.stringContaining('Kick off done')]);
     expect(screen.getAllByText('At risk').length).toBeGreaterThan(1);
   });
 
@@ -144,16 +157,18 @@ describe('ProjectOverview', () => {
 
   it('sends a changed property, offering as lead only who can see the project', async () => {
     const { user, mutate } = setup();
-    await user.selectOptions(combobox('Status'), 'in_progress');
+    await choose(user, 'Status', 'In Progress');
     expect(mutate).toHaveBeenLastCalledWith('project.set_overview', { project_id: WEBSITE, status: 'in_progress' });
     // The row has not come back with the pull yet: the choice stays on screen.
-    expect(combobox('Status').value).toBe('in_progress');
-    expect([...combobox('Lead').options].map((option) => option.text)).toEqual(['No lead', 'Ana', 'Ben']);
-    await user.selectOptions(combobox('Lead'), BEN);
+    expect(combobox('Status').textContent).toBe('In Progress');
+    await user.click(combobox('Lead'));
+    await screen.findByRole('option', { name: 'Ben' });
+    expect(screen.getAllByRole('option').map((option) => option.textContent)).toEqual(['No lead', 'Ana', 'Ben']);
+    await user.click(screen.getByRole('option', { name: 'Ben' }));
     expect(mutate).toHaveBeenLastCalledWith('project.set_overview', { project_id: WEBSITE, lead_id: BEN });
-    await user.selectOptions(combobox('Priority'), 'high');
-    await user.selectOptions(combobox('Icon'), 'rocket');
-    await user.selectOptions(combobox('Color'), 'blue');
+    await choose(user, 'Priority', 'High');
+    await choose(user, 'Icon', 'Rocket');
+    await choose(user, 'Color', 'Blue');
     expect(mutate.mock.calls.slice(-3).map(([, args]) => args)).toEqual([
       { project_id: WEBSITE, priority: 'high' },
       { project_id: WEBSITE, icon: 'rocket' },
@@ -163,44 +178,51 @@ describe('ProjectOverview', () => {
 
   it('puts the value back and says why when the server refuses it', async () => {
     const { user } = setup({ answer: rejected('assignee_no_access') });
-    await user.selectOptions(combobox('Lead'), BEN);
+    await choose(user, 'Lead', 'Ben');
     await waitFor(() => expect(toast).toHaveBeenCalledWith('That person can’t see this project.'));
-    expect(combobox('Lead').value).toBe('');
+    expect(combobox('Lead').textContent).toBe('No lead');
   });
 
-  it('sends a date only once its year is whole, and clears it with null', () => {
-    const { mutate } = setup();
-    const target = screen.getByLabelText('Target date');
-    fireEvent.change(target, { target: { value: '0002-01-05' } });
+  it('sends a typed date when it is confirmed or left, only with a whole year, and clears it with null', async () => {
+    const { user, mutate } = setup();
+    const target = screen.getByLabelText<HTMLInputElement>('Target date');
+    await user.type(target, 'December 31, 2026');
     expect(mutate).not.toHaveBeenCalled();
-    fireEvent.change(target, { target: { value: '2027-01-05' } });
+    await user.keyboard('{Enter}');
+    expect(mutate).toHaveBeenCalledTimes(1);
+    expect(mutate).toHaveBeenLastCalledWith('project.set_overview', { project_id: WEBSITE, target_date: '2026-12-31' });
+
+    await user.clear(target);
+    await user.type(target, 'soon{Enter}');
+    expect(toast).toHaveBeenCalledWith('Type the target date like "March 31, 2027".');
+    expect(target.value).toBe('December 31, 2026');
+    expect(mutate).toHaveBeenCalledTimes(1);
+
+    await user.clear(target);
+    await user.type(target, 'January 5, 2027');
+    await user.tab();
     expect(mutate).toHaveBeenLastCalledWith('project.set_overview', { project_id: WEBSITE, target_date: '2027-01-05' });
+    await user.clear(target);
+    await user.tab();
+    expect(mutate).toHaveBeenLastCalledWith('project.set_overview', { project_id: WEBSITE, target_date: null });
   });
 
-  it('sends a typed date when the field is left, not digit by digit', () => {
-    const { mutate } = setup();
-    const target = screen.getByLabelText('Target date') as HTMLInputElement;
-    // The 31st, typed: the first digit alone already reads as the 3rd.
-    fireEvent.keyDown(target, { key: '3' });
-    fireEvent.change(target, { target: { value: '2026-12-03' } });
-    fireEvent.keyDown(target, { key: '1' });
-    fireEvent.change(target, { target: { value: '2026-12-31' } });
+  it('adds a milestone with a typed date, and asks again for text that is no date', async () => {
+    const { user, mutate } = setup();
+    await user.click(screen.getByRole('button', { name: 'New milestone' }));
+    await user.type(screen.getByRole('textbox', { name: 'Milestone name' }), 'Beta');
+    const date = screen.getByLabelText('Milestone target date');
+    await user.type(date, 'soon');
+    await user.click(screen.getByRole('button', { name: 'Add milestone' }));
+    expect(screen.getByText('Type the target date like "March 31, 2027".')).toBeDefined();
     expect(mutate).not.toHaveBeenCalled();
-    fireEvent.blur(target);
-    expect(mutate).toHaveBeenCalledTimes(1);
-    expect(mutate).toHaveBeenLastCalledWith('project.set_overview', { project_id: WEBSITE, target_date: '2026-12-31' });
-
-    fireEvent.keyDown(target, { key: '5' });
-    fireEvent.change(target, { target: { value: '2026-12-05' } });
-    expect(mutate).toHaveBeenCalledTimes(1);
-    fireEvent.keyDown(target, { key: 'Enter' });
-    expect(mutate).toHaveBeenCalledTimes(2);
-
-    // Picked, not typed: sent at once. The row has neither date yet, so it is compared with the one last sent.
-    fireEvent.pointerDown(target);
-    fireEvent.change(target, { target: { value: '2026-12-31' } });
-    expect(mutate).toHaveBeenCalledTimes(3);
-    expect(mutate).toHaveBeenLastCalledWith('project.set_overview', { project_id: WEBSITE, target_date: '2026-12-31' });
+    await user.clear(date);
+    await user.type(date, 'March 31, 2027');
+    await user.click(screen.getByRole('button', { name: 'Add milestone' }));
+    expect(mutate).toHaveBeenLastCalledWith(
+      'milestone.create',
+      expect.objectContaining({ name: 'Beta', target_date: '2027-03-31' }),
+    );
   });
 
   it('does not send a description nobody changed', async () => {
@@ -252,6 +274,8 @@ describe('ProjectOverview', () => {
 
   it('adds, renames and deletes a milestone', async () => {
     const { user, mutate } = setup();
+    await user.click(screen.getByRole('button', { name: 'New milestone' }));
+    expect(document.activeElement).toBe(screen.getByRole('textbox', { name: 'Milestone name' }));
     await user.click(screen.getByRole('button', { name: 'Add milestone' }));
     expect(screen.getByRole('alert').textContent).toContain('Enter a name');
     expect(mutate).not.toHaveBeenCalled();
@@ -264,9 +288,11 @@ describe('ProjectOverview', () => {
     await waitFor(() =>
       expect((screen.getByRole('textbox', { name: 'Milestone name' }) as HTMLInputElement).value).toBe(''),
     );
+    await user.keyboard('{Escape}');
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'New milestone' }));
 
-    await user.click(screen.getByRole('button', { name: 'Edit Alpha' }));
-    const name = screen.getAllByRole('textbox', { name: 'Milestone name' })[0] as HTMLInputElement;
+    await pickAction(user, 'Actions for Alpha', 'Edit milestone');
+    const name = await screen.findByDisplayValue<HTMLInputElement>('Alpha');
     await user.clear(name);
     await user.type(name, 'Alpha 2');
     await user.click(screen.getByRole('button', { name: 'Save milestone' }));
@@ -275,13 +301,16 @@ describe('ProjectOverview', () => {
       name: 'Alpha 2',
     });
 
-    await user.click(await screen.findByRole('button', { name: 'Delete Alpha' }));
+    await screen.findByRole('button', { name: 'Actions for Alpha' });
+    await pickAction(user, 'Actions for Alpha', 'Delete milestone');
     await user.click(await screen.findByRole('button', { name: 'Delete milestone' }));
     expect(mutate).toHaveBeenLastCalledWith('milestone.delete', { milestone_id: ALPHA });
   });
 
   it('posts an update with its health, and lets its author edit it', async () => {
     const { user, mutate } = setup();
+    expect(screen.queryByRole('textbox', { name: 'Project update' })).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'New update' }));
     await user.click(screen.getByRole('radio', { name: 'Off track' }));
     await user.type(screen.getByRole('textbox', { name: 'Project update' }), 'Blocked');
     await user.click(screen.getByRole('button', { name: 'Post update' }));
@@ -290,9 +319,11 @@ describe('ProjectOverview', () => {
       expect.objectContaining({ project_id: WEBSITE, health: 'off_track', body: 'Blocked' }),
     );
     // Ana's own update can be edited; Ben's only deleted, because she is an owner.
-    expect(screen.queryByRole('button', { name: 'Edit the update by Ben' })).toBeNull();
-    expect(screen.getByRole('button', { name: 'Delete the update by Ben' })).toBeDefined();
-    await user.click(screen.getByRole('button', { name: 'Edit the update by Ana' }));
+    await user.click(screen.getByRole('button', { name: 'Actions for the update by Ben' }));
+    expect((await screen.findAllByRole('menuitem')).map((item) => item.textContent)).toEqual(['Delete update']);
+    await user.keyboard('{Escape}');
+    await user.click(screen.getByRole('button', { name: 'Show 1 earlier update' }));
+    await pickAction(user, 'Actions for the update by Ana', 'Edit update');
     const boxes = screen.getAllByRole('textbox', { name: 'Project update' });
     await user.type(boxes[boxes.length - 1] as HTMLElement, ' and agreed');
     await user.click(screen.getByRole('button', { name: 'Save update' }));
@@ -305,7 +336,7 @@ describe('ProjectOverview', () => {
 
   it('saves a milestone’s description from its edit form', async () => {
     const { user, mutate } = setup();
-    await user.click(screen.getByRole('button', { name: 'Edit Alpha' }));
+    await pickAction(user, 'Actions for Alpha', 'Edit milestone');
     await user.type(screen.getByRole('textbox', { name: 'Milestone description' }), 'First users');
     await user.click(screen.getByRole('button', { name: 'Save milestone' }));
     expect(mutate).toHaveBeenLastCalledWith('milestone.update', { milestone_id: ALPHA, description: 'First users' });
@@ -313,6 +344,7 @@ describe('ProjectOverview', () => {
 
   it('comments on an update, reacts to it and deletes a comment (#775)', async () => {
     const { user, mutate } = setup();
+    await user.click(screen.getByRole('button', { name: 'Show 1 earlier update' }));
     await user.click(screen.getByRole('button', { name: /^🎉 1:/ }));
     expect(mutate).toHaveBeenLastCalledWith(
       'project_update_reaction.add',
@@ -322,8 +354,9 @@ describe('ProjectOverview', () => {
     const comments = screen.getByRole('list', { name: 'Comments on the update by Ana' });
     expect(within(comments).getByText('Well done')).toBeDefined();
     // Ben wrote it: Ana, an owner, deletes it but can't edit it.
-    expect(within(comments).queryByRole('button', { name: 'Edit the comment by Ben' })).toBeNull();
-    await user.click(within(comments).getByRole('button', { name: 'Delete the comment by Ben' }));
+    await user.click(within(comments).getByRole('button', { name: 'Actions for the comment by Ben' }));
+    expect((await screen.findAllByRole('menuitem')).map((item) => item.textContent)).toEqual(['Delete comment']);
+    await user.click(screen.getByRole('menuitem', { name: 'Delete comment' }));
     await user.click(await screen.findByRole('button', { name: 'Delete comment' }));
     expect(mutate).toHaveBeenLastCalledWith('project_update_comment.delete', { comment_id: BENS_COMMENT });
 
@@ -338,18 +371,20 @@ describe('ProjectOverview', () => {
     await waitFor(() => expect(screen.queryByRole('textbox', { name: 'Comment' })).toBeNull());
   });
 
-  it('offers a member no way to change or delete another’s update', () => {
-    setup({ userId: BEN });
-    expect(screen.getByRole('button', { name: 'Delete the update by Ben' })).toBeDefined();
-    expect(screen.queryByRole('button', { name: 'Delete the update by Ana' })).toBeNull();
+  it('offers a member no way to change or delete another’s update', async () => {
+    const { user } = setup({ userId: BEN });
+    await user.click(screen.getByRole('button', { name: 'Show 1 earlier update' }));
+    expect(screen.getByRole('button', { name: 'Actions for the update by Ben' })).toBeDefined();
+    expect(screen.queryByRole('button', { name: 'Actions for the update by Ana' })).toBeNull();
   });
 
   it('is read-only while the project is archived; an owner unarchives it', async () => {
     const { user, mutate } = setup({ prefix: 'OLD' });
     expect(screen.getByText('This project is archived. It is read-only.')).toBeDefined();
     expect(combobox('Status').disabled).toBe(true);
-    expect(screen.queryByRole('button', { name: 'Add milestone' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Post update' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'New milestone' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'New update' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Actions for Alpha' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Edit description' })).toBeNull();
     await user.click(screen.getByRole('button', { name: 'Unarchive' }));
     expect(mutate).toHaveBeenCalledWith('project.unarchive', { project_id: OLD });
@@ -366,8 +401,8 @@ describe('ProjectOverview', () => {
   it('can’t be changed without a connection', () => {
     setup({ status: OFFLINE });
     expect(combobox('Status').disabled).toBe(true);
-    expect(screen.getByRole('button', { name: 'Add milestone' }).getAttribute('aria-disabled')).toBe('true');
-    expect(screen.getByRole('button', { name: 'Post update' }).getAttribute('aria-disabled')).toBe('true');
+    expect(screen.getByRole('button', { name: 'New milestone' }).getAttribute('aria-disabled')).toBe('true');
+    expect(screen.getByRole('button', { name: 'New update' }).getAttribute('aria-disabled')).toBe('true');
   });
 
   it('follows the pull: a new health and a deleted milestone', () => {

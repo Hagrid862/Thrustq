@@ -4,7 +4,6 @@ import { Dialog } from '@base-ui/react/dialog';
 import { IconLink } from '@tabler/icons-react';
 import { INVITATION_MAX_EMAILS, type WorkspaceRole } from '@thrustq/shared';
 import { type FormEvent, type RefObject, useEffect, useId, useRef, useState } from 'react';
-import { cx } from '../lib/cx';
 import { notifyInvitationsChanged } from '../lib/invitation/changes';
 import {
   copyText,
@@ -30,9 +29,10 @@ import { useWorkspace, useWorkspaceMembers, useWorkspaceRole } from '../lib/stor
 import { useConnectionGuard, useSyncEngine, useSyncIdentity } from '../lib/sync/provider';
 import { useNeedsConnectionText } from '../lib/sync/use-needs-connection-text';
 import { toast } from '../lib/toast';
+import { Fold } from './appear';
 import { Button } from './button';
 import { Field } from './field';
-import { levelThree, modalMotion, scrimClass } from './overlay';
+import { formDialog, scrimClass } from './overlay';
 import { SegmentedControl } from './segmented-control';
 import { TextInput } from './text-input';
 import { Textarea } from './textarea';
@@ -73,15 +73,7 @@ export function InviteDialog({ open, onOpenChange, scope, returnFocus }: Props) 
     >
       <Dialog.Portal>
         <Dialog.Backdrop className={scrimClass} />
-        <Dialog.Popup
-          aria-modal="true"
-          finalFocus={returnFocus}
-          className={cx(
-            levelThree,
-            modalMotion,
-            'fixed top-1/2 left-1/2 z-50 max-h-[calc(100dvh-var(--space-16))] w-400 max-w-[calc(100vw-var(--space-16))] -translate-1/2 overflow-y-auto rounded-12 p-24',
-          )}
-        >
+        <Dialog.Popup aria-modal="true" finalFocus={returnFocus} className={formDialog}>
           <InviteForm scope={scope} locked={locked} onClose={() => onOpenChange(false)} />
         </Dialog.Popup>
       </Dialog.Portal>
@@ -257,10 +249,10 @@ function InviteForm({
   return (
     <form noValidate onSubmit={submit} aria-busy={busy || undefined} className="flex flex-col">
       <Dialog.Title className="text-section text-text-primary">{inviteTitle(scope, workspaceName)}</Dialog.Title>
-      <Dialog.Description className="mt-8 text-reading text-text-secondary">
+      <Dialog.Description className="mt-2 text-reading text-text-secondary">
         {scopeExplanation(scope, workspaceName, role)} {EXPIRY_TEXT}
       </Dialog.Description>
-      <div className="mt-16 flex flex-col gap-16">
+      <div className="mt-4 flex flex-col gap-4">
         <Field
           label="Email addresses"
           hint="Separate addresses with commas, spaces or new lines."
@@ -290,7 +282,7 @@ function InviteForm({
             autoFocus
           />
         </Field>
-        <div className="flex flex-col gap-6">
+        <div className="flex flex-col gap-1.5">
           <span className="text-small-medium text-text-secondary">Workspace role</span>
           <SegmentedControl
             label="Workspace role"
@@ -306,19 +298,23 @@ function InviteForm({
             className="self-start"
           />
           <p className="m-0 text-small text-text-tertiary">{ROLE_EXPLANATION[role]}</p>
-          {noTeam && <p className="m-0 text-small text-text-secondary">{GUEST_NEEDS_TEAM_TEXT}</p>}
+          <Fold outer="-mt-1.5" className="pt-1.5">
+            {noTeam && <p className="m-0 text-small text-text-secondary">{GUEST_NEEDS_TEAM_TEXT}</p>}
+          </Fold>
         </div>
-        {notes.length > 0 && (
-          <p role="status" className="text-small text-text-secondary">
-            {notes.map((line) => (
-              <span key={line.key} className="block">
-                {line.text}
-              </span>
-            ))}
-          </p>
-        )}
-        <div className="flex flex-col gap-8 border-t border-border-default pt-16">
-          <div className="flex items-center justify-between gap-12">
+        <Fold outer="-mt-4" className="pt-4">
+          {notes.length > 0 && (
+            <p role="status" className="text-small text-text-secondary">
+              {notes.map((line) => (
+                <span key={line.key} className="block">
+                  {line.text}
+                </span>
+              ))}
+            </p>
+          )}
+        </Fold>
+        <div className="flex flex-col border-t border-border-default pt-4">
+          <div className="flex items-center justify-between gap-3">
             <p className="min-w-0 text-small text-text-secondary">No address yet? Share a link instead.</p>
             <Button
               icon={IconLink}
@@ -330,28 +326,32 @@ function InviteForm({
               Copy invitation link
             </Button>
           </div>
-          {linkOff && (
-            <p id={linkNoteId} className="m-0 text-small text-text-tertiary">
-              {LINK_IS_MEMBER_TEXT}
-            </p>
-          )}
-          {manualLink && (
-            <Field
-              label="Invitation link"
-              hint="Your browser blocked copying. Copy this link now: it works once and is shown only here."
-            >
-              <TextInput
-                ref={linkField}
-                readOnly
-                value={manualLink}
-                onFocus={(event) => event.currentTarget.select()}
-                spellCheck={false}
-              />
-            </Field>
-          )}
+          <Fold className="pt-2">
+            {linkOff && (
+              <p id={linkNoteId} className="m-0 text-small text-text-tertiary">
+                {LINK_IS_MEMBER_TEXT}
+              </p>
+            )}
+          </Fold>
+          <Fold className="pt-2">
+            {manualLink && (
+              <Field
+                label="Invitation link"
+                hint="Your browser blocked copying. Copy this link now: it works once and is shown only here."
+              >
+                <TextInput
+                  ref={linkField}
+                  readOnly
+                  value={manualLink}
+                  onFocus={(event) => event.currentTarget.select()}
+                  spellCheck={false}
+                />
+              </Field>
+            )}
+          </Fold>
         </div>
       </div>
-      <div className="mt-24 flex items-center justify-end gap-8">
+      <div className="mt-6 flex items-center justify-end gap-2">
         {note && (
           <p id={noteId} role={lostConnection ? 'status' : undefined} className="mr-auto text-small text-text-tertiary">
             {note}

@@ -18,7 +18,9 @@ import { FilterToggle } from './filter-toggle';
 import { Icon } from './icon';
 import { IconButton } from './icon-button';
 import { keepLoadingIssueBoard } from './lazy-issue-board';
+import { PageTabs } from './page-tabs';
 import { SegmentedControl, type SegmentedOption } from './segmented-control';
+import { headerLabel } from './shell-header';
 
 export const layoutOptions: readonly SegmentedOption<ProjectLayout>[] = [
   { value: 'list', label: 'List', icon: IconList },
@@ -49,11 +51,11 @@ export function ProjectBreadcrumb({ workspace, team, project }: BreadcrumbProps)
         <>
           <Link
             href={routes.team(workspace, team.id)}
-            className="min-w-24 shrink-9999 truncate rounded-4 text-text-tertiary outline-offset-2 hover:text-text-secondary max-md:relative max-md:-mx-6 max-md:-my-12 max-md:px-6 max-md:py-12"
+            className="min-w-6 shrink-9999 truncate rounded-xs text-text-tertiary outline-offset-2 motion-state hover:text-text-secondary max-md:relative max-md:-mx-1.5 max-md:-my-3 max-md:px-1.5 max-md:py-3"
           >
             {team.name}
           </Link>
-          <span aria-hidden className="shrink-0 px-6 text-text-tertiary">
+          <span aria-hidden className="shrink-0 px-1.5 text-text-tertiary">
             /
           </span>
         </>
@@ -61,7 +63,7 @@ export function ProjectBreadcrumb({ workspace, team, project }: BreadcrumbProps)
       <span className="min-w-0 truncate">{project.name}</span>
       {project.access === 'private' && (
         <>
-          <Icon as={IconLock} className="ml-6 shrink-0 self-center text-text-tertiary" />
+          <Icon as={IconLock} className="ml-1.5 shrink-0 self-center text-text-tertiary" />
           <span className="sr-only">, private</span>
         </>
       )}
@@ -80,7 +82,7 @@ function ProjectProgress({ projectId }: { projectId: string }) {
   if (progress.total === 0) return null;
   return (
     <>
-      <span aria-hidden className="ml-8 shrink-0 text-small text-text-tertiary tabular-nums">
+      <span aria-hidden className="ml-2 shrink-0 text-small text-text-tertiary tabular-nums">
         {projectProgressText(progress)}
       </span>
       <span className="sr-only">, {projectProgressLabel(progress)}</span>
@@ -147,6 +149,7 @@ export function ProjectViews({
       value={layout}
       onValueChange={onLayoutChange}
       iconOnly={narrow}
+      labelClassName={headerLabel}
       // Below 480 px it would leave the page's title no room: the Display panel has it there (#694).
       className={cx(NO_BOARD_VARIANT, 'max-[480px]:hidden')}
     />
@@ -165,28 +168,15 @@ export function ProjectTabs({
   prefix: string;
   current: 'issues' | 'overview';
 }) {
-  const tabs = [
-    { id: 'issues', label: 'Issues', href: routes.project(workspace, prefix) },
-    { id: 'overview', label: 'Overview', href: routes.projectOverview(workspace, prefix) },
-  ] as const;
   return (
-    <nav aria-label="Project pages" className="flex shrink-0 items-center gap-2">
-      {tabs.map((tab) => (
-        <Link
-          key={tab.id}
-          href={tab.href}
-          aria-current={tab.id === current ? 'page' : undefined}
-          className={cx(
-            'touch-target rounded-6 px-8 py-4 text-body-medium outline-offset-2',
-            tab.id === current
-              ? 'bg-surface-selected text-text-primary'
-              : 'text-text-tertiary hover:bg-surface-hover hover:text-text-secondary',
-          )}
-        >
-          {tab.label}
-        </Link>
-      ))}
-    </nav>
+    <PageTabs
+      label="Project pages"
+      current={current}
+      tabs={[
+        { id: 'issues', label: 'Issues', href: routes.project(workspace, prefix) },
+        { id: 'overview', label: 'Overview', href: routes.projectOverview(workspace, prefix) },
+      ]}
+    />
   );
 }
 
@@ -235,7 +225,7 @@ export function ProjectActions({
         label="Create issue"
         shortcut="create-issue"
         aria-haspopup="dialog"
-        className="max-md:size-44"
+        className="max-md:size-11"
         onClick={() => createIssue.open({ projectId })}
       />
       {children}

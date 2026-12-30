@@ -11,6 +11,7 @@ import { ANA, BEN, OPS, SECURITY, sidebarRows, TEAM, WEBSITE } from '../lib/stor
 import { Store } from '../lib/store/store';
 import { SyncEngineProvider, SyncIdentityProvider } from '../lib/sync/provider';
 import type { SyncStatus } from '../lib/sync/status';
+import { isChecked } from '../lib/testing/checked';
 import { setViewportWidth } from '../lib/testing/viewport';
 import { loadIssueBoard } from './lazy-issue-board';
 import { ProjectBody, ProjectView } from './project-view';
@@ -38,7 +39,7 @@ function Providers({
   children: ReactNode;
 }) {
   return (
-    <SidebarProvider initialCollapsed={false} initialWidth={null}>
+    <SidebarProvider initialMode="expanded" initialWidth={null}>
       <StoreProvider store={store}>
         <SyncEngineProvider value={engine as never}>
           <SyncIdentityProvider value={{ userId, workspaceId: WORKSPACE }}>{children}</SyncIdentityProvider>
@@ -155,7 +156,7 @@ describe('ProjectView', () => {
     it('has the List | Board switch on the list, and a Filter toggle that opens the panel', () => {
       open('WEB');
       const group = screen.getByRole('radiogroup', { name: 'View' });
-      expect((within(group).getByRole('radio', { name: 'List' }) as HTMLInputElement).checked).toBe(true);
+      expect(isChecked(within(group).getByRole('radio', { name: 'List' }))).toBe(true);
       expect((within(group).getByRole('radio', { name: 'Board' }) as HTMLInputElement).disabled).toBe(false);
       const filter = screen.getByRole('button', { name: 'Filter' });
       expect(filter.getAttribute('aria-pressed')).toBe('false');
@@ -196,7 +197,7 @@ describe('ProjectView', () => {
       expect(board()).toHaveLength(0);
       await choose('Board');
       expect(board()).toHaveLength(6);
-      expect((screen.getByRole('radio', { name: 'Board' }) as HTMLInputElement).checked).toBe(true);
+      expect(isChecked(screen.getByRole('radio', { name: 'Board' }))).toBe(true);
       expect(screen.queryByRole('button', { name: /^In Progress, \d+ issues?$/ })).toBeNull();
       await choose('List');
       expect(board()).toHaveLength(0);
@@ -210,11 +211,11 @@ describe('ProjectView', () => {
       cleanup();
       open('WEB');
       expect(board()).toHaveLength(6);
-      expect((screen.getByRole('radio', { name: 'Board' }) as HTMLInputElement).checked).toBe(true);
+      expect(isChecked(screen.getByRole('radio', { name: 'Board' }))).toBe(true);
       cleanup();
       open('SEC');
       expect(board()).toHaveLength(0);
-      expect((screen.getByRole('radio', { name: 'List' }) as HTMLInputElement).checked).toBe(true);
+      expect(isChecked(screen.getByRole('radio', { name: 'List' }))).toBe(true);
     });
 
     it('shows the list on a phone, which has no board, and keeps the choice for a larger window', async () => {
@@ -408,7 +409,7 @@ describe('ProjectView', () => {
       const user = open('SITE', { firstRun: true, userId: ANA });
       await user.click(screen.getByRole('button', { name: 'Create project' }));
       const dialog = await screen.findByRole('dialog', { name: 'Create project' });
-      expect(within(dialog).getByRole('combobox', { name: 'Team' })).toHaveProperty('value', TEAM);
+      expect(within(dialog).getByRole('combobox', { name: 'Team' }).textContent).toContain('Web');
       await user.keyboard('Billing{Enter}');
       await waitFor(() => expect(navigation.push).toHaveBeenCalledWith('/acme/project/BIL'));
       expect(user.engine.mutate).toHaveBeenCalledWith('project.create', expect.objectContaining({ team_id: TEAM }));
@@ -471,7 +472,7 @@ describe('ProjectView', () => {
   describe('a project that cannot be loaded', () => {
     it('says it is offline when the copy has not arrived and there is no connection', () => {
       open('ZZZ', { status: { ...pulled, state: 'offline', hasCopy: false } });
-      expect(screen.getByText("You're offline. This opens when you're back online.")).toBeTruthy();
+      expect(screen.getByText("You're offline.")).toBeTruthy();
       expect(screen.queryByRole('button', { name: 'Reload' })).toBeNull();
     });
 

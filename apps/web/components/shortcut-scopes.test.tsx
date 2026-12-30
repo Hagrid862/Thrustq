@@ -120,7 +120,7 @@ describe.each(scopes)('shortcuts in $name', ({ userId, screen: view, target, ass
     const user = userEvent.setup();
     const fake = fakeEngine(undefined, IDLE);
     render(
-      <SidebarProvider initialCollapsed={false} initialWidth={null}>
+      <SidebarProvider initialMode="expanded" initialWidth={null}>
         <StoreProvider store={listStore()}>
           <SyncIdentityProvider value={{ userId, workspaceId: id('1') }}>
             <SyncEngineProvider value={fake.engine}>
@@ -260,7 +260,7 @@ describe('shortcuts in the issue view', () => {
     const user = userEvent.setup();
     const fake = fakeEngine(undefined, IDLE);
     render(
-      <SidebarProvider initialCollapsed={false} initialWidth={null}>
+      <SidebarProvider initialMode="expanded" initialWidth={null}>
         <StoreProvider store={issueStore()}>
           <SyncIdentityProvider value={{ userId, workspaceId: id('1') }}>
             <SyncEngineProvider value={fake.engine}>

@@ -1,4 +1,5 @@
 import { cx } from '../lib/cx';
+import { Appear } from './appear';
 
 type Props = {
   message: string | null;
@@ -13,15 +14,19 @@ type Props = {
 
 /** The line at a field that can't take text yet (`useNotReady`). It is announced there, so it is no live region. */
 export function NotReadyLine({ message, below, className }: Props) {
-  return message ? (
-    <p
-      className={cx(
-        'text-small text-text-secondary',
-        below && 'pointer-events-none absolute inset-x-0 top-full px-8',
-        className,
-      )}
-    >
-      {message}
-    </p>
-  ) : null;
+  return (
+    <Appear>
+      {message ? (
+        <p
+          className={cx(
+            'text-small text-text-secondary motion-fade',
+            below && 'pointer-events-none absolute inset-x-0 top-full px-2',
+            className,
+          )}
+        >
+          {message}
+        </p>
+      ) : null}
+    </Appear>
+  );
 }

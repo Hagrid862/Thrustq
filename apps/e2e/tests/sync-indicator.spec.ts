@@ -4,7 +4,7 @@ import { expectSynced, goOffline, goOnline } from '../support/connection';
 import { expect, newAddress, test } from '../support/fixtures';
 import { firstRun } from '../support/flows';
 import { createIssue } from '../support/issue-ui';
-import { overlap, scrolledHeight } from '../support/layout';
+import { lineAtRest, overlap, scrolledHeight } from '../support/layout';
 import { expectAfterPull } from '../support/pull';
 
 // The sync indicator (F17, #441) in every layout. The sidebar footer shows it from 1024 px with the sidebar open; with
@@ -16,7 +16,7 @@ const STOPPED = 'Sync stopped. Reload the page.';
 const STOPPED_FIELD = 'Sync stopped. Reload the page to continue.';
 const headerLine = (page: Page) => page.getByRole('banner').locator('[data-sync-state]');
 /** The line of a stopped sync under the header, where the sidebar is out of sight. */
-const noticeLine = (page: Page) => page.locator('div:has(> main) > [data-sync-state]');
+const noticeLine = (page: Page) => page.locator('div:has(> main) > div > [data-sync-state]');
 const sidebarLine = (page: Page) =>
   page.getByRole('navigation', { name: 'Sidebar' }).locator('[data-sync-state]').getByText(OFFLINE);
 
@@ -36,11 +36,12 @@ test('going offline shows the indicator when the sidebar is collapsed, at 800 px
   await expect(sidebarLine(page)).toBeVisible();
   await expect(headerLine(page)).not.toBeVisible();
 
-  // Collapsed: the header shows it.
-  await page.getByRole('button', { name: 'Toggle sidebar' }).first().click();
+  // Hidden: the header shows it.
+  await page.getByRole('button', { name: 'Sidebar', exact: true }).click();
+  await page.getByRole('menuitemradio', { name: /^Hidden/ }).click();
   await expect(headerLine(page)).toContainText(OFFLINE);
   await expect(headerLine(page)).toBeVisible();
-  await expectNoSeriousAxeViolations(page, 'Sync indicator: sidebar collapsed, offline');
+  await expectNoSeriousAxeViolations(page, 'Sync indicator: sidebar hidden, offline');
 
   // 800 px: no sidebar at all.
   await page.setViewportSize({ width: 800, height: 900 });
@@ -92,7 +93,7 @@ test('a sync that only a reload starts again says so, under the header and at a 
 
   // At any width the line at a field lies on nothing after it, and the comment box's row stays as tall as it was.
   const main = page.getByRole('main');
-  const atField = main.getByText(STOPPED_FIELD);
+  const atField = lineAtRest(main.getByText(STOPPED_FIELD));
   const elsewhere = main.getByRole('heading', { name: 'Activity' });
   for (const width of [1280, 800, 390, 320]) {
     await page.setViewportSize({ width, height: 800 });
@@ -183,8 +184,9 @@ test('a stopped sync takes no room from any header', async ({ page, context }) =
 
   // A team with cycles and a saved view, so those pages are there to look at.
   await page.getByRole('link', { name: 'Settings of Acme Rockets' }).click();
-  await expect(page.getByRole('heading', { level: 1, name: 'Team settings' })).toBeVisible();
-  const team = new URL(page.url()).pathname.replace(/\/settings$/, '');
+  await expect(page.getByRole('heading', { level: 1, name: /Teams.*Acme Rockets/ })).toBeVisible();
+  const teamSettings = new URL(page.url()).pathname;
+  const team = teamSettings.replace('/settings/teams/', '/team/');
   const cycles = page.getByRole('region', { name: 'Cycles' });
   await cycles.getByText('Use cycles', { exact: true }).click();
   await expectAfterPull(page, async () => {
@@ -219,10 +221,15 @@ test('a stopped sync takes no room from any header', async ({ page, context }) =
     team,
     `${team}/cycles`,
     `${team}/cycle/1`,
-    `${team}/settings`,
+    teamSettings,
     '/acme-rockets/project/ACM/settings',
     '/acme-rockets/settings',
     '/acme-rockets/settings/members',
+    '/acme-rockets/settings/teams',
+    '/acme-rockets/settings/labels',
+    '/acme-rockets/settings/templates',
+    '/acme-rockets/settings/appearance',
+    '/acme-rockets/settings/keyboard',
     '/acme-rockets/settings/profile',
     '/acme-rockets/settings/notifications',
     '/acme-rockets/settings/tokens',

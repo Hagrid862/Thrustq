@@ -1,6 +1,6 @@
 'use client';
 
-import { Dialog } from '@base-ui/react/dialog';
+import { Modal, ModalContent } from '@lurtia/lurt';
 import { hasIssueNumber } from '@thrustq/shared';
 import Link from 'next/link';
 import { csvFilename, downloadCsv, issuesCsv } from '../lib/csv/export-issues';
@@ -13,13 +13,15 @@ import { Query, useQuery, useStore } from '../lib/store';
 import { useSyncIdentity } from '../lib/sync/provider';
 import { toast } from '../lib/toast';
 import { Button } from './button';
-import { levelThree, modalMotion, scrimClass } from './overlay';
+import { listRow } from './list-heading';
 import { StatusIcon } from './status-icon';
 
 /** More rows than this are not worth scrolling through; the file has all of them. */
 export const ISSUES_SHOWN = 200;
 
 export type IssuesDialogProps = {
+  /** It stays mounted while closed, so it closes with its motion. */
+  open: boolean;
   workspace: string;
   /** What the issues are behind: "Ben · In Progress". */
   heading: string;
@@ -29,8 +31,11 @@ export type IssuesDialogProps = {
   onClose: () => void;
 };
 
-/** The issues behind a bar, a column or a figure of a chart (#777), read from the local copy like the chart itself. */
-export function InsightIssuesDialog({ workspace, heading, unit, issues, onClose }: IssuesDialogProps) {
+/**
+ * The issues behind a bar, a column or a figure of a chart (#777), read from the local copy like the chart itself.
+ * Lurt's `Modal`, a sheet on a phone.
+ */
+export function InsightIssuesDialog({ open, workspace, heading, unit, issues, onClose }: IssuesDialogProps) {
   const store = useStore();
   const userId = useSyncIdentity()?.userId ?? '';
   const count = issues.length === 1 ? '1 issue' : `${issues.length} issues`;
@@ -52,39 +57,29 @@ export function InsightIssuesDialog({ workspace, heading, unit, issues, onClose 
   };
 
   return (
-    <Dialog.Root open onOpenChange={(open) => !open && onClose()}>
-      <Dialog.Portal>
-        <Dialog.Backdrop className={scrimClass} />
-        <Dialog.Popup
-          aria-modal="true"
-          className={cx(
-            levelThree,
-            modalMotion,
-            'fixed top-1/2 left-1/2 z-50 flex w-640 max-w-[calc(100vw-var(--space-16))] -translate-1/2 flex-col gap-12',
-            'max-h-[calc(100dvh-var(--space-16))] rounded-12 p-24 wrap-anywhere',
-          )}
-        >
-          <div className="flex flex-col gap-4">
-            <Dialog.Title className="text-section text-text-primary">{heading}</Dialog.Title>
-            <Dialog.Description className="text-body text-text-secondary">{count}</Dialog.Description>
-          </div>
-          <Rows workspace={workspace} unit={unit} issues={issues} onOpen={onClose} />
-          {issues.length > ISSUES_SHOWN && (
-            <p className="m-0 text-small text-text-tertiary">
-              The first {ISSUES_SHOWN} of {issues.length}. The CSV file has all of them.
-            </p>
-          )}
-          <div className="flex flex-wrap justify-end gap-8">
-            {issues.length > 0 && (
-              <Button variant="secondary" onClick={exportCsv}>
-                Export CSV
-              </Button>
-            )}
-            <Button onClick={onClose}>Close</Button>
-          </div>
-        </Dialog.Popup>
-      </Dialog.Portal>
-    </Dialog.Root>
+    <Modal open={open} onOpenChange={(next) => !next && onClose()}>
+      <ModalContent
+        aria-modal="true"
+        title={heading}
+        description={count}
+        sheetOnPhones
+        className="w-160 wrap-anywhere"
+        actions={
+          issues.length > 0 && (
+            <Button variant="secondary" onClick={exportCsv}>
+              Export CSV
+            </Button>
+          )
+        }
+      >
+        <Rows workspace={workspace} unit={unit} issues={issues} onOpen={onClose} />
+        {issues.length > ISSUES_SHOWN && (
+          <p className="m-0 text-small text-text-tertiary">
+            The first {ISSUES_SHOWN} of {issues.length}. The CSV file has all of them.
+          </p>
+        )}
+      </ModalContent>
+    </Modal>
   );
 }
 
@@ -117,13 +112,17 @@ function Rows({
       }),
   );
   return (
-    <ul aria-label="Issues" className="m-0 flex min-h-0 list-none flex-col overflow-y-auto p-0 text-small">
+    <ul
+      aria-label="Issues"
+      className="-mx-2 flex max-h-[min(24rem,50dvh)] list-none flex-col overflow-y-auto p-0 text-small"
+    >
       {rows.map((row) => (
-        <li key={row.id} className="border-border-default border-t first:border-t-0">
+        <li key={row.id}>
           <Link
             href={routes.issue(workspace, row.address)}
             onClick={onOpen}
-            className="flex min-h-32 items-center gap-8 rounded-4 px-4 py-4 hover:bg-surface-hover max-md:min-h-44"
+            // The ring is inside the row, which the list's scroll box would otherwise cut.
+            className={cx(listRow, 'min-h-10 gap-2 px-2 py-1 -outline-offset-2 max-md:min-h-11')}
           >
             <StatusIcon status={row.status} />
             <span className="shrink-0 text-text-tertiary tabular-nums">{row.key}</span>

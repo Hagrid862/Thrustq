@@ -44,7 +44,7 @@ describe('ShellHeader', () => {
     expect(heading.compareDocumentPosition(pages) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     // A fixed 48 px header can't hold them: the header grows and wraps instead.
     expect(banner.className).toContain('max-md:flex-wrap');
-    expect(banner.className).not.toContain('max-md:h-48');
+    expect(banner.className).not.toContain('max-md:h-12');
   });
 
   it('has the search button before the pages, the order a phone shows them in', () => {
@@ -62,8 +62,8 @@ describe('ShellHeader', () => {
     render(<ShellHeader title="My issues" actions={<button type="button">Filter</button>} />);
     const banner = screen.getByRole('banner');
     expect(banner.className).toContain('max-md:flex-wrap');
-    expect(banner.className).toContain('max-md:min-h-48');
-    expect(banner.className).not.toContain('max-md:h-48');
+    expect(banner.className).toContain('max-md:min-h-12');
+    expect(banner.className).not.toContain('max-md:h-12');
   });
 
   it('holds a breadcrumb as the banner, with no h1 (the issue title is the h1)', () => {
@@ -76,7 +76,7 @@ describe('ShellHeader', () => {
   it('is 48 high and full bleed on phones', () => {
     render(<ShellHeader title="WEB" />);
     const banner = screen.getByRole('banner');
-    expect(banner.className).toContain('max-md:h-48');
+    expect(banner.className).toContain('max-md:h-12');
     expect(banner.className).toContain('max-md:rounded-none');
   });
 

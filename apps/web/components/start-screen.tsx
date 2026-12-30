@@ -15,8 +15,10 @@ import { AuthHeading } from './auth-heading';
 import { Button } from './button';
 import { Delayed } from './delayed';
 import { FirstRunLayout } from './first-run-layout';
+import { FormMessage } from './form-message';
 import { SignInInviteOnly } from './sign-in-invite-only';
 import { SignInLayout } from './sign-in-layout';
+import { StandalonePage } from './standalone-page';
 import { useSignOut } from './use-sign-out';
 import { WorkspaceCreateForm } from './workspace-create-form';
 
@@ -102,17 +104,13 @@ export function StartScreen({
   }, [load, navigate, attempt]);
 
   // Always in the page, so a screen reader announces the message as it appears.
-  const lost = (
-    <p role="alert" className="text-small text-danger-text empty:hidden">
-      {discarded > 0 && discardedText(discarded)}
-    </p>
-  );
+  const lost = (gap: 2 | 4) => <FormMessage gap={gap}>{discarded > 0 && discardedText(discarded)}</FormMessage>;
 
   switch (state.kind) {
     case 'create':
       return (
         <FirstRunLayout email={state.email}>
-          <div className="flex flex-col gap-24">
+          <div className="flex flex-col gap-6">
             <AuthHeading
               body={
                 state.another
@@ -129,21 +127,21 @@ export function StartScreen({
                 state.another ? navigate('/') : setState({ kind: 'invite-only', email: state.email })
               }
             />
-            <div className="flex flex-col gap-8">
+            <div className="flex flex-col gap-2">
               {state.another ? (
                 <Link
                   href="/"
-                  className="self-start rounded-4 text-small text-accent-text underline outline-offset-2 focus-visible:outline-2 focus-visible:outline-accent-focus focus-visible:outline-solid max-lg:flex max-lg:h-44 max-lg:items-center"
+                  className="self-start rounded-xs text-small text-accent-text underline outline-offset-2 focus-visible:outline-2 focus-visible:outline-accent-focus focus-visible:outline-solid max-lg:flex max-lg:h-11 max-lg:items-center"
                 >
                   Cancel
                 </Link>
               ) : (
                 // Pulled out by the text button's padding, so its label lines up with the column.
-                <Button variant="text" onClick={changeEmail} className="-ml-8 self-start max-lg:h-44">
+                <Button variant="text" onClick={changeEmail} className="-ml-3 self-start max-lg:h-11">
                   Use a different email
                 </Button>
               )}
-              {lost}
+              {lost(2)}
             </div>
           </div>
           {dialog}
@@ -152,18 +150,18 @@ export function StartScreen({
     case 'invite-only':
       return (
         <SignInLayout>
-          <div className="flex flex-col gap-16">
+          <div className="flex flex-col gap-4">
             <SignInInviteOnly email={state.email} onChangeEmail={changeEmail} />
-            {lost}
+            {lost(4)}
           </div>
           {dialog}
         </SignInLayout>
       );
     case 'unreachable':
       return (
-        <main className="flex min-h-dvh items-center justify-center bg-surface-bg p-16">
-          <div role="alert" className="flex w-360 max-w-full flex-col items-center gap-16 text-center">
-            <div className="flex flex-col gap-8">
+        <StandalonePage>
+          <div role="alert" className="flex flex-col items-center gap-6 text-center">
+            <div className="flex flex-col gap-2">
               <h1 className="text-section text-text-primary">
                 {state.offline ? "Can't reach Thrustq" : 'Something went wrong'}
               </h1>
@@ -172,7 +170,8 @@ export function StartScreen({
               </p>
             </div>
             <Button
-              className="max-lg:h-44"
+              size="large"
+              className="w-full"
               onClick={() => {
                 setState({ kind: 'checking' });
                 setAttempt((value) => value + 1);
@@ -181,14 +180,17 @@ export function StartScreen({
               Try again
             </Button>
           </div>
-        </main>
+        </StandalonePage>
       );
     default:
       return (
         <main aria-busy className="flex min-h-dvh items-center justify-center bg-surface-bg">
           <h1 className="sr-only">Thrustq</h1>
           <Delayed>
-            <p role="status" className="text-body text-text-secondary">
+            <p
+              role="status"
+              className="text-body text-text-secondary transition-opacity duration-(--lurt-duration-slow) starting:opacity-0"
+            >
               Loading…
             </p>
           </Delayed>

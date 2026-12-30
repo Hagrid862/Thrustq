@@ -8,6 +8,7 @@ import { listStore } from '../lib/store/list-fixture';
 import { ANA, BEN } from '../lib/store/sidebar-fixture';
 import type { Store } from '../lib/store/store';
 import type { SyncStatus } from '../lib/sync/status';
+import { isChecked } from '../lib/testing/checked';
 import { setViewportWidth } from '../lib/testing/viewport';
 import { fakeEngine, ListProviders, pulled } from './list-view-testing';
 import { SavedViewPage } from './saved-view-page';
@@ -221,7 +222,7 @@ describe('SavedViewPage', () => {
 
     it('opens in the layout it stores, and marks a switch as a change that is not saved', async () => {
       const { user, mutate } = open({ view: projectView() });
-      expect((screen.getByRole('radio', { name: 'Board' }) as HTMLInputElement).checked).toBe(true);
+      expect(isChecked(screen.getByRole('radio', { name: 'Board' }))).toBe(true);
       expect(screen.queryByRole('button', { name: 'Update view' })).toBeNull();
       await user.click(screen.getByRole('radio', { name: 'List' }));
       expect(window.location.search).toContain('layout=list');
@@ -237,7 +238,7 @@ describe('SavedViewPage', () => {
     it('keeps the board view in a narrow window with a mouse, like a laptop at 200% zoom (#390)', () => {
       setViewportWidth(640);
       open({ view: projectView() });
-      expect((screen.getByRole('radio', { name: 'Board' }) as HTMLInputElement).checked).toBe(true);
+      expect(isChecked(screen.getByRole('radio', { name: 'Board' }))).toBe(true);
       expect(screen.queryByRole('button', { name: 'Update view' })).toBeNull();
     });
 

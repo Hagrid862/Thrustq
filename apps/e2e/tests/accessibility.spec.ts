@@ -89,7 +89,9 @@ test('the unsubscribe page has no serious or critical axe findings in each state
 });
 
 test('the screens of a workspace have no serious or critical axe findings', async ({ page }) => {
-  test.setTimeout(120_000);
+  // About 40 screens in both color modes, each scanned once it stands still: 95 to 110 s on a fast runner, and a slow one
+  // ran into 120 s at the last screens with no step that hung.
+  test.setTimeout(240_000);
   await firstRun(page, newAddress('ada'), 'Acme Rockets');
   // The workspace is named by its slug until the first sync ends; creating anything before that is refused.
   await expect(page.getByRole('button', { name: 'Acme Rockets' }).first()).toBeVisible();
@@ -160,8 +162,8 @@ test('the screens of a workspace have no serious or critical axe findings', asyn
   await filters.getByText('Overdue', { exact: true }).click();
   await filters.getByText('Last 7 days', { exact: true }).first().click();
   const chips = page.getByRole('list', { name: 'Filters' });
-  await expect(chips.getByRole('button', { name: /^Cycle/ })).toBeVisible();
-  // The bar shows three chips and keeps the other two (due date, created) behind "+2 more filters".
+  await expect(chips.getByRole('button', { name: /^Label/ })).toBeVisible();
+  // The bar shows the chips there is room for and keeps the others (cycle, due date, created) behind "+3 more filters".
   await expect(page.getByRole('button', { name: /^\+\d+ more filters?$/ })).toBeVisible();
   await expectNoSeriousAxeViolations(page, 'Filters panel: creator, cycle, due date and created');
   // The "+n" chip: four chips in a window too narrow for them.
@@ -269,6 +271,20 @@ test('the screens of a workspace have no serious or critical axe findings', asyn
   await page.goto('/acme-rockets/settings/profile');
   await expect(page.getByRole('textbox', { name: 'Display name' })).toBeVisible();
   await expectNoSeriousAxeViolations(page, 'Profile');
+  for (const [name, path] of [
+    ['Teams', 'teams'],
+    ['Labels', 'labels'],
+    ['Templates', 'templates'],
+    ['Appearance', 'appearance'],
+    ['Keyboard shortcuts', 'keyboard'],
+  ] as const) {
+    await page.goto(`/acme-rockets/settings/${path}`);
+    await expect(page.getByRole('heading', { level: 1, name })).toBeVisible();
+    await expectNoSeriousAxeViolations(page, name);
+  }
+  // The address a page had before it moved into Settings.
+  await page.goto('/acme-rockets/labels');
+  await expect(page).toHaveURL(/\/acme-rockets\/settings\/labels$/);
   // API tokens (#404): empty, the form, the secret that is shown once, and the list with a token in it.
   await page.goto('/acme-rockets/settings/tokens');
   await expect(page.getByRole('heading', { level: 1, name: 'API tokens' })).toBeVisible();
@@ -285,9 +301,11 @@ test('the screens of a workspace have no serious or critical axe findings', asyn
   await page.getByRole('button', { name: 'Done' }).click();
   await expect(page.getByRole('table', { name: 'Your tokens' })).toBeVisible();
   await expectNoSeriousAxeViolations(page, 'API tokens: with a token');
+  await page.getByRole('link', { name: 'Back to app' }).click();
   await page.getByRole('link', { name: 'Project settings of Triage' }).click();
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
   await expectNoSeriousAxeViolations(page, 'Project settings');
+  await page.getByRole('link', { name: 'Back to app' }).click();
   await page.getByRole('link', { name: 'Settings of Acme Rockets' }).click();
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
   await expectNoSeriousAxeViolations(page, 'Team settings');
@@ -296,6 +314,7 @@ test('the screens of a workspace have no serious or critical axe findings', asyn
   await expect(page.getByRole('dialog')).toBeVisible();
   await expectNoSeriousAxeViolations(page, 'Invite people');
   await closeDialog(page);
+  await page.getByRole('link', { name: 'Back to app' }).click();
   await page.getByRole('button', { name: 'Create team' }).click();
   await expect(page.getByRole('dialog')).toBeVisible();
   await expectNoSeriousAxeViolations(page, 'Create team');

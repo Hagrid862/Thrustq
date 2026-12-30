@@ -1,7 +1,9 @@
 'use client';
 
+import { ProgressBar } from '@lurtia/lurt';
+import { IconPlus, IconX } from '@tabler/icons-react';
 import Link from 'next/link';
-import { useRef, useState } from 'react';
+import { useRef } from 'react';
 import { sendInitiativeMutation } from '../lib/initiative/initiative-mutations';
 import { type InitiativeProjectRow, selectAddableProjects, selectInitiativeProjects } from '../lib/initiative/select';
 import { dayLabel, progressSentence } from '../lib/project/format';
@@ -10,11 +12,14 @@ import { routes } from '../lib/routes';
 import { useQuery } from '../lib/store';
 import { useConnectionGuard, useSyncEngine } from '../lib/sync/provider';
 import { toast } from '../lib/toast';
+import { Appear } from './appear';
 import { Button } from './button';
-import { Field } from './field';
+import { FoldList } from './fold-list';
 import { HealthBadge } from './health-badge';
+import { Picker } from './picker';
 import { ProjectGlyph } from './project-icon';
-import { Select } from './select';
+import { RowMenu } from './row-menu';
+import { SectionHeading } from './section-heading';
 
 type Props = { workspace: string; initiativeId: string; userId: string };
 
@@ -27,20 +32,26 @@ export function InitiativeProjects({ workspace, initiativeId, userId }: Props) {
     selectInitiativeProjects(query, initiativeId, userId),
   );
   return (
-    <section aria-labelledby="initiative-projects-heading" className="flex flex-col gap-8">
-      <h2 id="initiative-projects-heading" className="text-section text-text-primary">
-        Projects
-      </h2>
-      {rows.length === 0 ? (
-        <p className="text-body text-text-tertiary">No projects.</p>
-      ) : (
-        <ul aria-label="Projects of the initiative" className="flex flex-col">
-          {rows.map((row) => (
-            <ProjectRow key={row.project.id} workspace={workspace} initiativeId={initiativeId} row={row} />
-          ))}
-        </ul>
-      )}
-      <AddProject initiativeId={initiativeId} userId={userId} />
+    <section aria-labelledby="initiative-projects-heading" className="flex flex-col">
+      <SectionHeading id="initiative-projects-heading" title="Projects" count={rows.length}>
+        <AddProject initiativeId={initiativeId} userId={userId} />
+      </SectionHeading>
+      <Appear>
+        {rows.length === 0 && (
+          <div className="motion-fold">
+            <p className="text-body text-text-tertiary">No projects.</p>
+          </div>
+        )}
+      </Appear>
+      {/* Out to the edge of the column, so the text of a row lines up with the heading and its hover fill has room. */}
+      <FoldList
+        aria-label="Projects of the initiative"
+        className="-mx-2 my-0 list-none p-0"
+        items={rows}
+        keyOf={(row) => row.project.id}
+      >
+        {(row) => <ProjectRow workspace={workspace} initiativeId={initiativeId} row={row} />}
+      </FoldList>
     </section>
   );
 }
@@ -67,31 +78,49 @@ function ProjectRow({
     if (failure) toast(failure);
   };
   return (
-    <li className="flex flex-wrap items-center gap-12 border-border-default border-b py-8">
-      <span className="flex min-w-160 flex-1 items-center gap-8">
-        <ProjectGlyph project={project} />
-        <Link
-          href={routes.projectOverview(workspace, project.prefix)}
-          className="truncate rounded-4 text-body text-text-primary outline-offset-2 hover:underline"
-        >
-          {label}
-        </Link>
-        {project.archived_at !== null && <span className="text-small text-text-tertiary">Archived</span>}
-      </span>
-      {health ? <HealthBadge health={health} /> : <span className="text-small text-text-tertiary">No updates</span>}
-      <span className="text-small text-text-tertiary tabular-nums">{progressSentence(row)}</span>
-      {project.target_date && (
-        <span className="text-small text-text-tertiary">Target {dayLabel(project.target_date)}</span>
-      )}
-      <Button
-        size="small"
-        aria-label={`Remove ${label} from the initiative`}
-        aria-disabled={unavailable ? true : undefined}
-        onClick={() => void remove()}
-      >
-        Remove
-      </Button>
-    </li>
+    <div className="flex min-h-menu-item items-center gap-3 rounded-lg px-2 py-1 motion-state hover:bg-surface-hover">
+      {/* On a phone what doesn't fit beside the name goes under it, and "Remove" keeps its place at the end. */}
+      <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1">
+        <span className="flex min-w-32 flex-1 items-center gap-2">
+          <ProjectGlyph project={project} />
+          <Link
+            href={routes.projectOverview(workspace, project.prefix)}
+            className="truncate rounded-xs text-body text-text-primary outline-offset-2 hover:underline"
+          >
+            {label}
+          </Link>
+          {project.archived_at !== null && <span className="text-small text-text-tertiary">Archived</span>}
+        </span>
+        <span className="flex w-18 shrink-0">
+          {health ? <HealthBadge health={health} /> : <span className="text-small text-text-tertiary">No updates</span>}
+        </span>
+        <span className="flex shrink-0 items-center gap-3">
+          <ProgressBar
+            aria-label={`Progress of ${label}`}
+            aria-valuetext={progressSentence(row)}
+            value={row.total === 0 ? 0 : Math.round((row.done / row.total) * 100)}
+            className="w-22 max-sm:w-15"
+          />
+          <span className="w-32 text-small text-text-tertiary tabular-nums">{progressSentence(row)}</span>
+        </span>
+        <span className="w-22 shrink-0 text-right text-small text-text-tertiary max-md:text-left">
+          {dayLabel(project.target_date) ?? 'No date'}
+        </span>
+      </div>
+      <RowMenu
+        label={`Actions for ${label}`}
+        items={[
+          {
+            id: 'remove',
+            label: 'Remove from initiative',
+            icon: IconX,
+            disabled: Boolean(unavailable),
+            disabledReason: unavailable,
+            onSelect: () => void remove(),
+          },
+        ]}
+      />
+    </div>
   );
 }
 
@@ -102,13 +131,10 @@ function AddProject({ initiativeId, userId }: { initiativeId: string; userId: st
     selectAddableProjects(query, initiativeId, userId),
   );
   const label = useProjectLabel();
-  const [chosen, setChosen] = useState('');
   const sending = useRef(false);
-  // The one chosen may have been added meanwhile, or no longer be visible.
-  const projectId = addable.some((project) => project.id === chosen) ? chosen : '';
 
-  const add = async () => {
-    if (sending.current || unavailable || !projectId) return;
+  const add = async (projectId: string) => {
+    if (sending.current || unavailable) return;
     sending.current = true;
     const failure = await sendInitiativeMutation(engine, 'initiative.add_project', {
       initiative_id: initiativeId,
@@ -116,26 +142,28 @@ function AddProject({ initiativeId, userId }: { initiativeId: string; userId: st
     });
     sending.current = false;
     if (failure) toast(failure);
-    else setChosen('');
   };
 
+  // The button goes once there is nothing left to add.
   if (addable.length === 0) return null;
   return (
-    <div className="flex flex-wrap items-end gap-8">
-      <Field label="Add a project" className="w-240">
-        <Select value={projectId} onChange={(event) => setChosen(event.target.value)}>
-          <option value="">Choose a project</option>
-          {addable.map((project) => (
-            <option key={project.id} value={project.id}>
-              {project.archived_at === null ? label(project) : `${label(project)} (archived)`}
-            </option>
-          ))}
-        </Select>
-      </Field>
-      <Button aria-disabled={unavailable || !projectId ? true : undefined} onClick={() => void add()}>
-        Add project
-      </Button>
-      {unavailable && <p className="text-small text-text-tertiary">{unavailable}</p>}
-    </div>
+    <Picker
+      label="Add a project"
+      placeholder="Add a project…"
+      value={null}
+      onValueChange={(id) => id && void add(id)}
+      items={addable.map((project) => ({
+        value: project.id,
+        label: project.archived_at === null ? label(project) : `${label(project)} (archived)`,
+        leading: <ProjectGlyph project={project} />,
+        disabled: Boolean(unavailable),
+      }))}
+      footnote={unavailable}
+      trigger={
+        <Button size="small" variant="text" icon={IconPlus}>
+          Add project
+        </Button>
+      }
+    />
   );
 }

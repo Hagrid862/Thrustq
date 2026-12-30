@@ -153,7 +153,7 @@ describe('an archived project’s issue elsewhere', () => {
     await screen.findByRole('dialog', { name: 'Command menu' });
     const titles = screen.getAllByRole('option').map((option) => option.textContent ?? '');
     expect(titles.filter((title) => /Set |Assign|labels|Move|Mark as|parent/i.test(title))).toEqual([]);
-    expect(titles.some((title) => /SEC-2(Uns|S)ubscribe/.test(title))).toBe(true);
+    expect(titles.some((title) => /SEC-2 (Uns|S)ubscribe/.test(title))).toBe(true);
   });
 });
 

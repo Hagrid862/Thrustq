@@ -11,10 +11,16 @@ import { ANA, BEN, SECURITY, WEBSITE } from '../lib/store/sidebar-fixture';
 import { Store } from '../lib/store/store';
 import type { MutationOutcome, SyncStatus } from '../lib/sync';
 import { SyncEngineProvider, SyncIdentityProvider } from '../lib/sync/provider';
+import { optionNames } from '../lib/testing/fields';
 import { findPicker } from '../lib/testing/overlay';
 import { fakeEngine, OFFLINE } from './issue-picker-testing';
 import { TemplatesView } from './templates-view';
 
+vi.mock('next/navigation', () => ({
+  usePathname: () => '/acme/settings/templates',
+  useParams: () => ({ workspace: 'acme' }),
+  useRouter: () => ({ push: vi.fn() }),
+}));
 vi.mock('../lib/toast', () => ({ toast: vi.fn() }));
 
 const WORKSPACE_TEMPLATE = id('e1');
@@ -108,7 +114,7 @@ describe('the templates page', () => {
     expect(screen.getByRole('button', { name: 'Actions for Release' })).toBeTruthy();
     const dialog = await openNew(user);
     const places = within(dialog).getByRole('combobox', { name: 'For' });
-    expect([...places.querySelectorAll('option')].map((option) => option.textContent)).toEqual(['Web']);
+    expect(await optionNames(user, places)).toEqual(['Web']);
   });
 
   it('makes a team template with a preset, a sub-issue and a schedule', async () => {

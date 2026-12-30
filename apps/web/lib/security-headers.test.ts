@@ -47,7 +47,8 @@ describe('contentSecurityPolicy', () => {
     expect(directive(policy, 'connect-src')).toEqual(["'self'"]);
     expect(directive(policy, 'worker-src')).toEqual(["'self'"]);
     expect(directive(policy, 'font-src')).toEqual(["'self'"]);
-    expect(directive(policy, 'img-src')).toEqual(["'self'", 'data:']);
+    // `blob:` is the preview of a picked avatar or logo (Lurt's `PictureField` makes that address).
+    expect(directive(policy, 'img-src')).toEqual(["'self'", 'data:', 'blob:']);
     expect(directive(policy, 'object-src')).toEqual(["'none'"]);
     expect(directive(policy, 'base-uri')).toEqual(["'self'"]);
     expect(directive(policy, 'form-action')).toEqual(["'self'"]);

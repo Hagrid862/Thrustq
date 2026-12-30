@@ -11,7 +11,7 @@ export default function SyncIndicatorSection() {
     <Specimen title="Sync indicator">
       {states.map((state) => (
         <Row key={state} label={state === 'idle' ? 'idle (renders nothing)' : state}>
-          <div className="w-240 rounded-8 border border-border-default px-12 py-4">
+          <div className="flex min-h-10 w-60 items-center rounded-lg bg-surface-group-header px-3 py-1">
             <SyncIndicator state={state} />
           </div>
         </Row>

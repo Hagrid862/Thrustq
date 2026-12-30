@@ -17,7 +17,8 @@ import {
   IconSquareRounded,
   IconTrash,
 } from '@tabler/icons-react';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
+import type { CommandStep } from '../lib/command-menu/commands';
 import { relationActions } from '../lib/issue/relations';
 import { useIssueCopy } from '../lib/issue/use-issue-copy';
 import { useIssueLifecycle } from '../lib/issue/use-issue-lifecycle';
@@ -31,7 +32,7 @@ import { parentIcons, useParentSteps } from './issue-parent-commands';
 import { relationIcons, useRelationSteps } from './issue-relation-commands';
 import { DropdownMenu, type MenuItem, type MenuItems } from './menu';
 import { useMoveIssue } from './move-issue-dialog';
-import { projectSections } from './project-picker';
+import { projectSections } from './project-sections';
 
 type Props = {
   issueId: string;
@@ -57,6 +58,14 @@ export function IssueHeaderRow({ issueId, issueKey, workspace }: Props) {
   const relationSteps = useRelationSteps(issueId);
   const parentSteps = useParentSteps(issueId);
   const openStep = useOpenCommandStep();
+  const more = useRef<HTMLButtonElement>(null);
+  // After the menu has closed. Its item keeps focus while the menu fades out, and the command menu gives focus back to
+  // what has it now: that must be the button, which stays.
+  const continueIn = (step: () => CommandStep) =>
+    window.setTimeout(() => {
+      more.current?.focus();
+      openStep?.(step());
+    }, 0);
   const lifecycle = useIssueLifecycle(issueId, workspace);
   const [deleting, setDeleting] = useState(false);
   const defaults = new Set(targets.map(({ team }) => team.default_project_id));
@@ -90,8 +99,7 @@ export function IssueHeaderRow({ issueId, issueKey, workspace }: Props) {
           id: `relation:${action}`,
           label: title,
           icon: relationIcons[action],
-          // After the menu has closed and given focus back, so the command menu isn't opened under its focus handling.
-          onSelect: () => window.setTimeout(() => openStep(relationSteps(action)), 0),
+          onSelect: () => continueIn(() => relationSteps(action)),
         }))
       : [];
   // The same for the place in the one-level tree: "Set parent…" continues in the command menu, "Remove parent" acts.
@@ -102,7 +110,7 @@ export function IssueHeaderRow({ issueId, issueKey, workspace }: Props) {
       id: 'set-parent',
       label: 'Set parent…',
       icon: parentIcons.setParent,
-      onSelect: () => window.setTimeout(() => openStep(step()), 0),
+      onSelect: () => continueIn(step),
     });
   }
   if (parentSteps?.removeParent) {
@@ -171,8 +179,8 @@ export function IssueHeaderRow({ issueId, issueKey, workspace }: Props) {
 
   return (
     // On a narrow screen the buttons wrap under the ID; 20 px between the lines keeps their 44 px hit areas apart.
-    <div className="flex min-h-24 flex-wrap items-center justify-end gap-x-8 gap-y-20">
-      <p className="flex-1 whitespace-nowrap text-small text-text-tertiary">{issueKey}</p>
+    <div className="flex min-h-6 flex-wrap items-center justify-end gap-x-2 gap-y-5">
+      <p className="flex-1 whitespace-nowrap pl-2 text-small text-text-tertiary tabular-nums">{issueKey}</p>
       {subscription.subscribed !== null && (
         // The label is the action and changes with the state, so the button needs no pressed state of its own. It stays
         // the same element, so focus stays on it after it is pressed. Without a running sync it is `aria-disabled`.
@@ -195,7 +203,7 @@ export function IssueHeaderRow({ issueId, issueKey, workspace }: Props) {
         onOpenChange={setOpen}
         align="end"
         items={items}
-        trigger={<IconButton icon={IconDots} label="More" size="small" data-issue-menu="" />}
+        trigger={<IconButton ref={more} icon={IconDots} label="More" size="small" data-issue-menu="" />}
       />
       {dialog}
       <DeleteIssueDialog

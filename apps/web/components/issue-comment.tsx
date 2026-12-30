@@ -26,6 +26,7 @@ import { useCommentAuthor } from '../lib/store';
 import { useCanEdit, useSyncIdentity } from '../lib/sync/provider';
 import { toast } from '../lib/toast';
 import { useKeptForm } from '../lib/use-kept-form';
+import { foldAway, useFadeBack } from '../lib/writing-motion';
 import { Avatar } from './avatar';
 import { Button } from './button';
 import { ConfirmDialog } from './confirm-dialog';
@@ -63,7 +64,7 @@ function CommentEditor({
   ...props
 }: { subject: CommentSubject } & Pick<
   ComponentProps<typeof MarkdownEditor>,
-  'ref' | 'value' | 'onChange' | 'onSubmit' | 'filesRef' | 'onUploadingChange'
+  'ref' | 'value' | 'onChange' | 'onSubmit' | 'filesRef' | 'onUploadingChange' | 'footer'
 >) {
   const { attach, mentionPeople } = useCommentEditing(subject);
   const findIssues = useFindIssues();
@@ -115,6 +116,7 @@ export function IssueComment({ comment, myId, open, onReply, onResolve, replies 
   const selected = useRef('');
   const focusNext = useRef<(() => HTMLElement | null | undefined) | null>(null);
   const name = author?.name ?? 'Unknown member';
+  const back = useFadeBack(editing);
   const keptName = `comment:${comment.id}`;
   const forgetKept = useKeptForm(keptName, () => (editing && draft !== comment.body ? { body: draft } : null));
 
@@ -239,16 +241,17 @@ export function IssueComment({ comment, myId, open, onReply, onResolve, replies 
       aria-label={`${comment.parent_id === null ? 'Comment' : 'Reply'} by ${name}`}
       data-highlighted={highlighted || undefined}
       className={cx(
-        'group/comment flex items-start gap-12 rounded-6 p-8 [contain:layout_style]',
+        'group/comment flex items-start gap-3 rounded-lg p-2 [contain:layout_style]',
         highlighted && 'bg-surface-selected',
         editing && 'relative z-10 focus-within:z-20',
       )}
     >
-      <span className="flex h-20 shrink-0 items-center">
+      <span className="flex h-5 shrink-0 items-center">
         {author && <Avatar name={author.name} userId={comment.author_id} size={18} />}
       </span>
-      <div className="flex min-w-0 flex-1 flex-col gap-4">
-        <header className="flex min-h-20 items-center gap-8">
+      <div className="flex min-w-0 flex-1 flex-col gap-1">
+        {/* On a narrow screen the actions take a line of their own, so the name stays. */}
+        <header className="flex min-h-5 flex-wrap items-center gap-x-2">
           <span className="min-w-0 truncate text-body-medium text-text-primary">
             {name}
             {author?.former && <span className="text-text-tertiary"> (former member)</span>}
@@ -269,7 +272,7 @@ export function IssueComment({ comment, myId, open, onReply, onResolve, replies 
             // Also while a menu or the picker of these is open, when focus is in it and not in the comment.
             <div
               onPointerDownCapture={noteSelection}
-              className="ml-auto flex shrink-0 items-center gap-4 opacity-0 transition-opacity group-focus-within/comment:opacity-100 group-hover/comment:opacity-100 has-[[aria-expanded=true]]:opacity-100 pointer-coarse:opacity-100"
+              className="ml-auto flex shrink-0 items-center gap-1 opacity-0 transition-opacity group-focus-within/comment:opacity-100 group-hover/comment:opacity-100 has-[[aria-expanded=true]]:opacity-100 pointer-coarse:opacity-100"
             >
               {actions && (
                 <>
@@ -315,36 +318,35 @@ export function IssueComment({ comment, myId, open, onReply, onResolve, replies 
           )}
         </header>
         {editing ? (
-          <div className="flex flex-col gap-8">
-            <CommentEditor
-              ref={field}
-              subject={subjectOf(comment)}
-              value={draft}
-              onChange={setDraft}
-              onSubmit={save}
-              filesRef={files}
-              onUploadingChange={(next) => {
-                uploading.current = next;
-              }}
-            />
-            <div className="flex items-center gap-8">
-              <Button variant="primary" size="small" aria-disabled={!unchanged && draft.trim() === ''} onClick={save}>
-                Save comment
-              </Button>
-              <Button variant="text" size="small" onClick={stopEditing}>
-                Cancel
-              </Button>
-              <IconButton
-                size="small"
-                icon={IconPaperclip}
-                label="Attach a file"
-                className="ml-auto"
-                onClick={() => files.current?.choose()}
-              />
-            </div>
-          </div>
+          <CommentEditor
+            ref={field}
+            subject={subjectOf(comment)}
+            value={draft}
+            onChange={setDraft}
+            onSubmit={save}
+            filesRef={files}
+            onUploadingChange={(next) => {
+              uploading.current = next;
+            }}
+            footer={
+              <>
+                <IconButton
+                  size="small"
+                  icon={IconPaperclip}
+                  label="Attach a file"
+                  onClick={() => files.current?.choose()}
+                />
+                <Button variant="text" size="small" onClick={stopEditing}>
+                  Cancel
+                </Button>
+                <Button variant="primary" size="small" aria-disabled={!unchanged && draft.trim() === ''} onClick={save}>
+                  Save comment
+                </Button>
+              </>
+            }
+          />
         ) : (
-          <div ref={body}>
+          <div ref={body} className={back}>
             <MentionMarkdown
               headingLevel={3}
               className="text-reading text-text-primary"
@@ -369,13 +371,15 @@ export function IssueComment({ comment, myId, open, onReply, onResolve, replies 
           title="Delete this comment?"
           confirmLabel="Delete comment"
           onConfirm={async () => {
+            const restore = await foldAway(article.current);
             // A deleted comment that was still waiting for the server must not come back as a refused post.
             if (identity) {
               const threadId = comment.parent_id ?? undefined;
               takePendingPost({ ...identity, issueId: subjectOf(comment).id, threadId }, comment.id);
             }
             forgetKept();
-            await deleteComment(mutate, comment);
+            // Nothing was queued (a toast said why): the comment is back.
+            if (!(await deleteComment(mutate, comment))) restore();
           }}
         >
           {replies > 0

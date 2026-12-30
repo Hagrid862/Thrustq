@@ -1,8 +1,8 @@
+import { cn } from '@lurtia/lurt';
 import type { Icon as TablerIcon } from '@tabler/icons-react';
 import type { ComponentPropsWithRef } from 'react';
-import { cx } from '../lib/cx';
 import type { ShortcutId } from '../lib/shortcuts/definitions';
-import { type ButtonSize, buttonBase, buttonTones, inertProps } from './button';
+import { type ButtonSize, iconButtonClass, inertProps } from './button';
 import { Icon } from './icon';
 import { ShortcutButton } from './shortcut-button';
 import { Tooltip } from './tooltip';
@@ -25,7 +25,7 @@ type Props = Omit<ComponentPropsWithRef<'button'>, 'children' | 'aria-label'> & 
 };
 
 /**
- * A square icon-only `button`, 28 or 24 px, with a tooltip of its label and shortcut
+ * A round icon-only `button`, 32 or 28 px, with a tooltip of its label and shortcut
  * ("Create issue `C`", components.md and accessibility.md: every icon-only button has one).
  * A `disabled` button gets no tooltip (it can't be hovered or focused); use `aria-disabled` with a
  * `tooltip` that gives the reason.
@@ -46,8 +46,7 @@ export function IconButton({
   'aria-keyshortcuts': keyShortcuts,
   ...rest
 }: Props) {
-  const { inert, props } = inertProps({ disabled, type, onClick, 'aria-disabled': ariaDisabled });
-  const tone = buttonTones[variant === 'primary' ? 'primary' : 'text'];
+  const { props } = inertProps({ disabled, type, onClick, 'aria-disabled': ariaDisabled });
   // With a shortcut, the button that leaves it out of `aria-keyshortcuts` when single keys are off.
   const Trigger = (shortcut ? ShortcutButton : 'button') as 'button';
 
@@ -58,13 +57,7 @@ export function IconButton({
       title={plain ? (tooltip ?? label) : undefined}
       aria-label={label}
       aria-keyshortcuts={keyShortcuts}
-      className={cx(
-        'touch-target',
-        buttonBase,
-        size === 'default' ? 'size-button' : 'size-button-sm',
-        inert ? tone.disabled : tone.enabled,
-        className,
-      )}
+      className={cn(iconButtonClass(variant === 'primary' ? 'primary' : 'text', size), className)}
       {...rest}
     >
       <Icon as={icon} />

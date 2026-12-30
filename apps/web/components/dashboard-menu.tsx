@@ -4,12 +4,12 @@ import { Dialog } from '@base-ui/react/dialog';
 import { IconDots, IconPencil, IconPlus, IconTrash, IconUsers, IconUsersMinus } from '@tabler/icons-react';
 import type { SyncRow } from '@thrustq/shared';
 import { type RefObject, useRef, useState } from 'react';
-import { cx } from '../lib/cx';
 import { viewNameMessage } from '../lib/saved-views/model';
+import { useKeptDialog } from '../lib/use-kept-dialog';
 import { ConfirmDialog } from './confirm-dialog';
 import { IconButton } from './icon-button';
 import { DropdownMenu, type MenuItems, type MenuSection } from './menu';
-import { levelThree, modalMotion, scrimClass } from './overlay';
+import { formDialog, scrimClass } from './overlay';
 import { SaveViewForm } from './save-view-form';
 
 type Props = {
@@ -32,8 +32,9 @@ type Props = {
 const nameMessage = (name: string) =>
   viewNameMessage(name)?.replace('Name the view.', 'Name the dashboard.') ?? undefined;
 
-/** The name of a new dashboard, or a new name for this one. */
+/** The name of a new dashboard, or a new name for this one. It stays mounted while closed, to close with motion. */
 function NameDialog({
+  open,
   title,
   submitLabel,
   initialName,
@@ -41,6 +42,7 @@ function NameDialog({
   onSubmit,
   returnFocus,
 }: {
+  open: boolean;
   title: string;
   submitLabel: string;
   initialName: string;
@@ -49,19 +51,11 @@ function NameDialog({
   returnFocus: RefObject<HTMLButtonElement | null>;
 }) {
   return (
-    <Dialog.Root open onOpenChange={(open) => !open && onClose()} disablePointerDismissal>
+    <Dialog.Root open={open} onOpenChange={(next) => !next && onClose()} disablePointerDismissal>
       <Dialog.Portal>
         <Dialog.Backdrop className={scrimClass} />
-        <Dialog.Popup
-          aria-modal="true"
-          finalFocus={returnFocus}
-          className={cx(
-            levelThree,
-            modalMotion,
-            'fixed top-1/2 left-1/2 z-50 w-400 max-w-[calc(100vw-var(--space-16))] -translate-1/2 rounded-12 p-24',
-          )}
-        >
-          <Dialog.Title className="mb-16 text-section text-text-primary">{title}</Dialog.Title>
+        <Dialog.Popup aria-modal="true" finalFocus={returnFocus} className={formDialog}>
+          <Dialog.Title className="mb-4 text-section text-text-primary">{title}</Dialog.Title>
           <SaveViewForm
             submitLabel={submitLabel}
             initialName={initialName}
@@ -95,29 +89,44 @@ export function DashboardMenu({
   onDelete,
 }: Props) {
   const button = useRef<HTMLButtonElement>(null);
-  const [naming, setNaming] = useState<'new' | 'rename' | null>(null);
-  const [shareWith, setShareWith] = useState<Props['teams'][number] | null>(null);
-  const [unsharing, setUnsharing] = useState(false);
-  const [deleting, setDeleting] = useState(false);
+  // What each dialog is about is taken when it is asked for, so it reads the same while it closes: by then the dashboard
+  // on screen may be another one, or shared differently.
+  const [naming, setNaming] = useState<{ kind: 'new' | 'rename'; name: string } | null>(null);
+  const [sharing, setSharing] = useState<{ name: string; team: Props['teams'][number] } | null>(null);
+  const [unsharing, setUnsharing] = useState<{ name: string; team: Props['teams'][number] } | null>(null);
+  const [deleting, setDeleting] = useState<{ name: string; team: Props['sharedWith'] } | null>(null);
+  const nameDialog = useKeptDialog(naming);
+  const shareDialog = useKeptDialog(sharing);
+  const unshareDialog = useKeptDialog(unsharing);
+  const deleteDialog = useKeptDialog(deleting);
 
   const shareItems = teams.map((team) => ({
     id: `share-${team.id}`,
     label: teams.length === 1 ? `Share with ${team.name}` : team.name,
     icon: IconUsers,
-    onSelect: () => setShareWith(team),
+    onSelect: () => setSharing({ name, team }),
   }));
   const sections: (MenuSection | null)[] = [
     {
       id: 'dashboard',
       items: [
-        { id: 'new', label: 'New dashboard', icon: IconPlus, onSelect: () => setNaming('new') },
-        ...(mine ? [{ id: 'rename', label: 'Rename', icon: IconPencil, onSelect: () => setNaming('rename') }] : []),
+        { id: 'new', label: 'New dashboard', icon: IconPlus, onSelect: () => setNaming({ kind: 'new', name: '' }) },
+        ...(mine
+          ? [{ id: 'rename', label: 'Rename', icon: IconPencil, onSelect: () => setNaming({ kind: 'rename', name }) }]
+          : []),
       ],
     },
     mine && sharedWith
       ? {
           id: 'sharing',
-          items: [{ id: 'stop', label: 'Stop sharing', icon: IconUsersMinus, onSelect: () => setUnsharing(true) }],
+          items: [
+            {
+              id: 'stop',
+              label: 'Stop sharing',
+              icon: IconUsersMinus,
+              onSelect: () => setUnsharing({ name, team: sharedWith }),
+            },
+          ],
         }
       : null,
     mine && !sharedWith && teams.length > 0
@@ -138,7 +147,7 @@ export function DashboardMenu({
               label: 'Delete dashboard',
               icon: IconTrash,
               tone: 'danger',
-              onSelect: () => setDeleting(true),
+              onSelect: () => setDeleting({ name, team: sharedWith }),
             },
           ],
         }
@@ -160,62 +169,58 @@ export function DashboardMenu({
             label="Dashboard menu"
             aria-haspopup="menu"
             aria-disabled={disabled || undefined}
-            className="max-md:size-44"
+            className="max-md:size-11"
           />
         }
       />
-      {naming && (
-        <NameDialog
-          title={naming === 'new' ? 'New dashboard' : 'Rename dashboard'}
-          submitLabel={naming === 'new' ? 'Create dashboard' : 'Rename'}
-          initialName={naming === 'new' ? '' : name}
-          onClose={() => setNaming(null)}
-          onSubmit={naming === 'new' ? onCreate : onRename}
-          returnFocus={button}
-        />
-      )}
-      {shareWith && (
-        <ConfirmDialog
-          title={`Share “${name}” with ${shareWith.name}?`}
-          confirmLabel="Share with team"
-          open
-          onOpenChange={(open) => !open && setShareWith(null)}
-          returnFocus={button}
-          onConfirm={async () => {
-            await onSetSharing(shareWith.id);
-          }}
-        >
-          Everyone in {shareWith.name} can open it. Each person sees the charts counted from the issues they can see,
-          and only you can change it.
-        </ConfirmDialog>
-      )}
-      {sharedWith && (
-        <ConfirmDialog
-          title={`Stop sharing “${name}”?`}
-          confirmLabel="Stop sharing"
-          open={unsharing}
-          onOpenChange={setUnsharing}
-          returnFocus={button}
-          onConfirm={async () => {
-            await onSetSharing(null);
-          }}
-        >
-          {sharedWith.name} can no longer open it. It stays with your dashboards.
-        </ConfirmDialog>
-      )}
+      <NameDialog
+        key={nameDialog.opening}
+        open={nameDialog.open}
+        title={nameDialog.target?.kind === 'rename' ? 'Rename dashboard' : 'New dashboard'}
+        submitLabel={nameDialog.target?.kind === 'rename' ? 'Rename' : 'Create dashboard'}
+        initialName={nameDialog.target?.name ?? ''}
+        onClose={() => setNaming(null)}
+        onSubmit={nameDialog.target?.kind === 'rename' ? onRename : onCreate}
+        returnFocus={button}
+      />
+      <ConfirmDialog
+        title={`Share “${shareDialog.target?.name}” with ${shareDialog.target?.team.name}?`}
+        confirmLabel="Share with team"
+        open={shareDialog.open}
+        onOpenChange={(open) => !open && setSharing(null)}
+        returnFocus={button}
+        onConfirm={async () => {
+          if (shareDialog.target) await onSetSharing(shareDialog.target.team.id);
+        }}
+      >
+        Everyone in {shareDialog.target?.team.name} can open it. Each person sees the charts counted from the issues
+        they can see, and only you can change it.
+      </ConfirmDialog>
+      <ConfirmDialog
+        title={`Stop sharing “${unshareDialog.target?.name}”?`}
+        confirmLabel="Stop sharing"
+        open={unshareDialog.open}
+        onOpenChange={(open) => !open && setUnsharing(null)}
+        returnFocus={button}
+        onConfirm={async () => {
+          await onSetSharing(null);
+        }}
+      >
+        {unshareDialog.target?.team.name} can no longer open it. It stays with your dashboards.
+      </ConfirmDialog>
       <ConfirmDialog
         tone="danger"
-        title={`Delete “${name}”?`}
+        title={`Delete “${deleteDialog.target?.name}”?`}
         confirmLabel="Delete dashboard"
-        open={deleting}
-        onOpenChange={setDeleting}
+        open={deleteDialog.open}
+        onOpenChange={(open) => !open && setDeleting(null)}
         returnFocus={button}
         onConfirm={async () => {
           await onDelete();
         }}
       >
-        {sharedWith
-          ? `It is removed for everyone in ${sharedWith.name}. The issues in its charts are not touched.`
+        {deleteDialog.target?.team
+          ? `It is removed for everyone in ${deleteDialog.target.team.name}. The issues in its charts are not touched.`
           : 'The issues in its charts are not touched.'}
       </ConfirmDialog>
     </>

@@ -1,8 +1,9 @@
 'use client';
 
-import { IconAdjustmentsHorizontal, IconChevronDown } from '@tabler/icons-react';
+import { Toggle as LurtToggle } from '@lurtia/lurt';
+import { IconAdjustmentsHorizontal } from '@tabler/icons-react';
 import { DISPLAY_ORDERINGS, DISPLAY_PROPERTIES, type DisplayOptions, type DisplayProperty } from '@thrustq/shared';
-import { useMemo, useState } from 'react';
+import { useId, useMemo, useState } from 'react';
 import type { CommandSource } from '../lib/command-menu/commands';
 import { cx } from '../lib/cx';
 import {
@@ -21,13 +22,14 @@ import type { DisplayState } from '../lib/display/use-display-options';
 import { useEstimatesInUse } from '../lib/issue/use-estimate-scale';
 import { useShortcut } from '../lib/shortcuts/hooks';
 import { useNoBoard } from '../lib/use-phone';
+import { Appear } from './appear';
 import { Button } from './button';
 import { useRegisterCommands } from './command-menu-provider';
-import { Icon } from './icon';
+import { DropdownSelect } from './dropdown-select';
 import { Popover } from './popover';
 import { layoutOptions } from './project-header';
 import { SegmentedControl } from './segmented-control';
-import { textControlEdge } from './text-input';
+import { headerLabel } from './shell-header';
 import { Toggle } from './toggle';
 
 type Props = {
@@ -51,32 +53,21 @@ function Choice<Value extends string>({
   options: readonly (readonly [Value, string])[];
   onChange: (value: Value) => void;
 }) {
+  const labelId = useId();
   return (
-    <label className="flex items-center justify-between gap-12">
-      <span className="text-small text-text-secondary">{label}</span>
-      <span className="relative flex">
-        <select
-          value={value}
-          onChange={(event) => onChange(event.target.value as Value)}
-          className={cx(
-            'h-button w-160 cursor-pointer appearance-none pr-28 pl-8 text-small',
-            textControlEdge,
-            'hover:border-text-tertiary focus-visible:outline-2 focus-visible:outline-accent-focus focus-visible:outline-offset-2 focus-visible:outline-solid',
-          )}
-        >
-          {options.map(([option, name]) => (
-            <option key={option} value={option}>
-              {name}
-            </option>
-          ))}
-        </select>
-        <Icon
-          as={IconChevronDown}
-          size={14}
-          className="pointer-events-none absolute top-1/2 right-8 -translate-y-1/2 text-text-tertiary"
-        />
+    <div className="flex items-center justify-between gap-3">
+      <span id={labelId} className="text-small text-text-secondary">
+        {label}
       </span>
-    </label>
+      <DropdownSelect
+        size="sm"
+        aria-labelledby={labelId}
+        value={value}
+        onValueChange={(next) => onChange(next as Value)}
+        options={options.map(([option, name]) => ({ value: option, label: name }))}
+        className="w-40 shrink-0"
+      />
+    </div>
   );
 }
 
@@ -100,25 +91,20 @@ function Properties({ display, kind, layout }: Props) {
     display.update({ properties });
   };
   return (
-    <fieldset className="m-0 flex flex-col gap-8 border-0 p-0">
-      <legend className="mb-8 p-0 text-small text-text-secondary">Properties</legend>
-      <div className="flex flex-wrap gap-6">
+    <fieldset className="m-0 flex flex-col gap-2 border-0 p-0">
+      <legend className="mb-2 p-0 text-small text-text-secondary">Properties</legend>
+      <div className="flex flex-wrap gap-1.5">
         {DISPLAY_PROPERTIES.filter((property) => property !== 'estimate' || estimates).map((property) => (
-          <button
+          <LurtToggle
             key={property}
-            type="button"
-            aria-pressed={visible[property]}
-            onClick={() => toggle(property)}
-            className={cx(
-              'touch-target h-24 rounded-full border px-8 text-small outline-none',
-              'focus-visible:outline-2 focus-visible:outline-accent-focus focus-visible:outline-solid',
-              visible[property]
-                ? 'border-border-strong bg-surface-selected text-text-primary'
-                : 'border-border-default text-text-tertiary hover:bg-surface-hover',
-            )}
+            variant="outline"
+            size="xs"
+            pressed={visible[property]}
+            onPressedChange={() => toggle(property)}
+            className="touch-target"
           >
             {PROPERTY_NAMES[property]}
-          </button>
+          </LurtToggle>
         ))}
       </div>
     </fieldset>
@@ -134,10 +120,10 @@ function DisplayPanel({ display, kind, layout, onLayoutChange }: Props) {
   const grouping = effectiveGrouping(options.group_by, kind, layout);
   const direction = DIRECTION_NAMES[options.order_by];
   return (
-    <div className="flex flex-col gap-12">
+    <div className="flex flex-col gap-3">
       {/* From 480 px up the header has the switch (`ProjectViews`), and phone web has no board. */}
       {onLayoutChange && !noBoard && (
-        <div className="flex items-center justify-between gap-12 min-[480px]:hidden">
+        <div className="flex items-center justify-between gap-3 min-[480px]:hidden">
           <span aria-hidden className="text-small text-text-secondary">
             Layout
           </span>
@@ -173,21 +159,32 @@ function DisplayPanel({ display, kind, layout, onLayoutChange }: Props) {
       <Toggle
         label="Show completed"
         checked={options.show_completed}
-        onChange={(event) => update({ show_completed: event.target.checked })}
+        onCheckedChange={(show_completed) => update({ show_completed })}
       />
       {grouping !== 'none' && (
         <Toggle
           label={layout === 'board' ? 'Show empty columns' : 'Show empty groups'}
           checked={showsEmptyGroups(options, grouping)}
-          onChange={(event) => update({ show_empty_groups: event.target.checked })}
+          onCheckedChange={(show_empty_groups) => update({ show_empty_groups })}
         />
       )}
-      <Properties display={display} kind={kind} layout={layout} />
-      {display.changed && (
-        <Button variant="text" size="small" className="self-start" onClick={display.reset}>
-          Reset to default
-        </Button>
-      )}
+      {/* One box, so the button folds in below the properties without the panel's gap jumping in first. */}
+      <div>
+        <Properties display={display} kind={kind} layout={layout} />
+        <Appear>
+          {display.changed && (
+            <div className="motion-fold motion-fold-bleed">
+              <div>
+                <div className="pt-3">
+                  <Button variant="text" size="small" onClick={display.reset}>
+                    Reset to default
+                  </Button>
+                </div>
+              </div>
+            </div>
+          )}
+        </Appear>
+      </div>
     </div>
   );
 }
@@ -229,18 +226,18 @@ export function DisplayButton({ display, kind, layout, onLayoutChange }: Props) 
       open={open}
       onOpenChange={setOpen}
       align="end"
-      className="w-320 p-12"
+      className="w-80 p-3"
       trigger={
         <Button
           icon={IconAdjustmentsHorizontal}
           shortcut="view.display"
           className={cx(
-            'pr-8! max-md:min-w-44 max-md:justify-center',
+            'pr-2! @max-[56rem]/header:pl-2! max-md:min-w-11 max-md:justify-center',
             display.changed && 'border-accent-focus! bg-surface-selected',
           )}
         >
           {/* Narrow headers have the icon only, as the Filter button does (#447). */}
-          <span className="max-md:sr-only">Display</span>
+          <span className={cx('max-md:sr-only', headerLabel)}>Display</span>
         </Button>
       }
     >

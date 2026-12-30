@@ -54,7 +54,7 @@ export function ListActions({
         label="Create issue"
         shortcut="create-issue"
         aria-haspopup="dialog"
-        className="max-md:size-44"
+        className="max-md:size-11"
         onClick={() => createIssue.open({ projectId, cycleId })}
       />
       {children}

@@ -3,14 +3,26 @@
 import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { UserSession } from '@thrustq/shared';
+import type { ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { api } from '../lib/api/client';
 import { ApiRequestError } from '../lib/api/error';
 import { redirectToSignIn } from '../lib/auth/redirect';
 import { deviceName } from '../lib/session/sessions';
+import { StoreProvider } from '../lib/store/hooks';
+import { sidebarStore } from '../lib/store/sidebar-fixture';
 import { toast } from '../lib/toast';
 import { SessionsPage } from './sessions-page';
 
+const InStore = ({ children }: { children: ReactNode }) => (
+  <StoreProvider store={sidebarStore()}>{children}</StoreProvider>
+);
+
+vi.mock('next/navigation', () => ({
+  usePathname: () => '/acme/settings/sessions',
+  useParams: () => ({ workspace: 'acme' }),
+  useRouter: () => ({ push: vi.fn() }),
+}));
 vi.mock('../lib/api/client', () => ({ api: vi.fn() }));
 vi.mock('../lib/toast', () => ({ toast: vi.fn() }));
 vi.mock('../lib/sync/provider', async (original) => ({
@@ -85,7 +97,7 @@ describe('SessionsPage', () => {
 
   it('lists the sessions, marks this device and offers to sign out only the others', async () => {
     server();
-    render(<SessionsPage />);
+    render(<SessionsPage />, { wrapper: InStore });
     const [here, there] = await rows();
     expect(here?.textContent).toContain('Chrome on macOS');
     expect(here?.textContent).toContain('This device');
@@ -97,7 +109,7 @@ describe('SessionsPage', () => {
   it('ends another session after the person confirms, and takes it off the list', async () => {
     server();
     const user = userEvent.setup();
-    render(<SessionsPage />);
+    render(<SessionsPage />, { wrapper: InStore });
     await user.click(await screen.findByRole('button', { name: /^Sign out Safari on iPhone/ }));
     expect(apiMock).not.toHaveBeenCalledWith('delete', expect.anything(), expect.anything());
     await user.click(screen.getByRole('button', { name: 'Sign out session' }));
@@ -110,7 +122,7 @@ describe('SessionsPage', () => {
     server({ failEndAll: true });
     const user = userEvent.setup();
     const perform = vi.fn();
-    render(<SessionsPage prepare={async () => 0} perform={perform} />);
+    render(<SessionsPage prepare={async () => 0} perform={perform} />, { wrapper: InStore });
     await user.click(await screen.findByRole('button', { name: 'Sign out everywhere' }));
     await user.click(
       within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Sign out everywhere' }),
@@ -126,7 +138,7 @@ describe('SessionsPage', () => {
     server({ signedOutAlready: true });
     const user = userEvent.setup();
     const perform = vi.fn();
-    render(<SessionsPage prepare={async () => 0} perform={perform} />);
+    render(<SessionsPage prepare={async () => 0} perform={perform} />, { wrapper: InStore });
     await user.click(await screen.findByRole('button', { name: 'Sign out everywhere' }));
     const confirm = within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Sign out everywhere' });
     const replace = vi.fn();
@@ -158,7 +170,9 @@ describe('SessionsPage', () => {
       expect(redirects(redirectToSignIn)).not.toHaveBeenCalled();
       expect(await options?.end?.()).toBe(true);
     });
-    render(<SessionsPage prepare={async () => 2} countDrafts={async () => 0} perform={perform} />);
+    render(<SessionsPage prepare={async () => 2} countDrafts={async () => 0} perform={perform} />, {
+      wrapper: InStore,
+    });
     await user.click(await screen.findByRole('button', { name: 'Sign out everywhere' }));
     const dialog = await screen.findByRole('alertdialog');
     expect(dialog.textContent).toContain('2 unsent changes on this browser will be lost.');

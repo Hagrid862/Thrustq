@@ -35,18 +35,18 @@ function ActivityEntry({ line }: { line: ActivityLine }) {
   const { automatic } = line;
 
   return (
-    <div className="flex items-start gap-12 rounded-6 px-8 py-6">
-      <span className="flex h-20 shrink-0 items-center">
+    <div className="flex items-start gap-3 rounded-md px-2 py-1.5">
+      <span className="flex h-5 shrink-0 items-center">
         {/* The name is in the sentence next to it. */}
         {automatic ? (
-          <span aria-hidden className="size-18" />
+          <span aria-hidden className="size-4.5" />
         ) : integration ? (
-          <Icon as={integration.icon} size={16} className="mx-1 text-text-secondary" />
+          <Icon as={integration.icon} size={16} className="mx-0.25 text-text-secondary" />
         ) : (
           line.actor && <Avatar aria-hidden name={line.actor.name} userId={line.actorId} size={18} />
         )}
       </span>
-      <p className="m-0 min-h-20 min-w-0 flex-1 text-body text-text-secondary [overflow-wrap:anywhere]">
+      <p className="m-0 min-h-5 min-w-0 flex-1 text-body text-text-secondary [overflow-wrap:anywhere]">
         {automatic ? (
           `${line.text.charAt(0).toUpperCase()}${line.text.slice(1)}`
         ) : (
@@ -60,7 +60,7 @@ function ActivityEntry({ line }: { line: ActivityLine }) {
       <time
         dateTime={line.createdAt}
         title={fullDate(line.createdAt)}
-        className="flex h-20 shrink-0 items-center text-small text-text-tertiary"
+        className="flex h-5 shrink-0 items-center text-small text-text-tertiary"
       >
         {ago}
       </time>

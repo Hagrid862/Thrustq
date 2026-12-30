@@ -6,6 +6,7 @@ import {
   type InboxFilterOptions,
   selectInboxFilterOptions,
   selectInboxIds,
+  selectInboxTimes,
   selectNextWake,
   selectUnreadInboxCount,
 } from '../store/inbox';
@@ -45,6 +46,13 @@ export function useInboxIds(userId: string | null | undefined, filters?: InboxFi
   const now = useInboxClock(userId);
   const key = `inbox:${userId}:${now}:${filters ? JSON.stringify(filters) : ''}`;
   return useQuery(key, (query) => (userId ? selectInboxIds(query, userId, now, filters) : []));
+}
+
+/** When each of the listed notifications is shown at, which is the day it stands under. */
+export function useInboxTimes(userId: string | null | undefined, ids: readonly string[], now: string): string[] {
+  return useQuery(`inbox-times:${userId}:${now}:${ids.join()}`, (query) =>
+    userId ? selectInboxTimes(query, userId, ids, now) : [],
+  );
 }
 
 const NO_OPTIONS: InboxFilterOptions = { from: [], team: [], project: [] };

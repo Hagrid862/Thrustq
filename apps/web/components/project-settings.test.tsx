@@ -10,6 +10,8 @@ import { Store } from '../lib/store/store';
 import type { MutationOutcome, SyncEngine } from '../lib/sync/engine';
 import { SyncEngineProvider, SyncIdentityProvider } from '../lib/sync/provider';
 import { SyncStatusTracker } from '../lib/sync/status';
+import { isChecked } from '../lib/testing/checked';
+import { description } from '../lib/testing/description';
 import { setViewportWidth } from '../lib/testing/viewport';
 import { toast } from '../lib/toast';
 import { AppShell } from './app-shell';
@@ -77,7 +79,7 @@ function setup({
     <StoreProvider store={store}>
       <SyncIdentityProvider value={{ userId, workspaceId: WORKSPACE }}>
         <SyncEngineProvider value={engine}>
-          <AppShell sidebar={null} sidebarCollapsed={false} sidebarWidth={null}>
+          <AppShell sidebar={null} sidebarMode="expanded" sidebarWidth={null}>
             <ProjectSettings prefix={prefix} />
           </AppShell>
         </SyncEngineProvider>
@@ -108,7 +110,7 @@ describe('ProjectSettings', () => {
       setup();
       expect(screen.getByRole('heading', { level: 1, name: 'Project settings' })).toBeDefined();
       expect(nameField().value).toBe('Website');
-      expect(within(accessGroup()).getByRole('radio', { name: 'Public' })).toHaveProperty('checked', true);
+      expect(isChecked(within(accessGroup()).getByRole('radio', { name: 'Public' }))).toBe(true);
       expect(screen.getByText('Everyone in Web can see this project.')).toBeDefined();
     });
 
@@ -193,13 +195,13 @@ describe('ProjectSettings', () => {
           .getAllByRole('checkbox')
           .map((box) => box.getAttribute('aria-label') ?? box.closest('label')?.textContent),
       ).toEqual(['Ben', 'Cal']);
-      for (const box of within(dialog).getAllByRole('checkbox')) expect((box as HTMLInputElement).checked).toBe(false);
+      for (const box of within(dialog).getAllByRole('checkbox')) expect(isChecked(box)).toBe(false);
       expect(within(dialog).getByText('Nobody picked: only owners will see the project.')).toBeDefined();
       // The toggle did not change anything yet.
       expect(mutate).not.toHaveBeenCalled();
       // The page behind the dialog is inert: look at it by what it still holds.
-      const publicRadio = document.querySelector<HTMLInputElement>('input[type="radio"][value="public"]');
-      expect(publicRadio?.checked).toBe(true);
+      const publicRadio = screen.getAllByRole('radio', { name: 'Public', hidden: true })[0];
+      expect(publicRadio && isChecked(publicRadio)).toBe(true);
     });
 
     it('shows the numbers of the dry run for the very change it will push, then makes it private', async () => {
@@ -233,7 +235,7 @@ describe('ProjectSettings', () => {
       await screen.findByRole('dialog', { name: 'Make Website private?' });
       await user.click(screen.getByRole('button', { name: 'Back' }));
       const again = await screen.findByRole('dialog', { name: 'Make Website private' });
-      expect(within(again).getByRole('checkbox', { name: 'Ben' })).toHaveProperty('checked', true);
+      expect(isChecked(within(again).getByRole('checkbox', { name: 'Ben' }))).toBe(true);
     });
 
     it('does not make it private before the numbers are in, nor when they could not be loaded', async () => {
@@ -624,7 +626,9 @@ describe('ProjectSettings', () => {
         expect(dialog.textContent).toContain('Ana is an owner and keeps access to Security.');
         // Nothing of an owner is unassigned: there is nothing to ask, and Remove is not held up.
         expect(api).not.toHaveBeenCalled();
-        expect(within(dialog).getByRole('button', { name: 'Remove Ana' }).getAttribute('aria-disabled')).toBeNull();
+        expect(within(dialog).getByRole('button', { name: 'Remove Ana' }).getAttribute('aria-disabled')).not.toBe(
+          'true',
+        );
       });
 
       it('is disabled offline with "Needs a connection"', async () => {
@@ -632,7 +636,7 @@ describe('ProjectSettings', () => {
         await user.click(within(row('Ben')).getByRole('button', { name: 'More for Ben' }));
         const item = await screen.findByRole('menuitem', { name: 'Remove Ben' });
         expect(item.getAttribute('aria-disabled')).toBe('true');
-        expect(item.getAttribute('aria-description')).toBe('Needs a connection');
+        expect(description(item)).toBe('Needs a connection');
         await user.click(item);
         expect(screen.queryByRole('alertdialog')).toBeNull();
       });

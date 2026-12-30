@@ -61,6 +61,18 @@ test('relations are added and removed from the keyboard, and the second person s
   await ada.keyboard.press('Escape');
   await ada.keyboard.press('Escape');
   await expect(ada.getByRole('dialog')).toBeHidden();
+  // The issue's own menu goes on in a step of the command menu, which gives focus back to the button of the menu.
+  const more = ada.getByRole('button', { name: 'More', exact: true });
+  await more.focus();
+  await ada.keyboard.press('Enter');
+  await expect(ada.getByRole('menuitem', { name: 'Mark as blocked by…' })).toBeFocused();
+  await ada.keyboard.press('Enter');
+  await expect(ada.getByRole('combobox', { name: /^Blocked by,/ })).toBeFocused();
+  await ada.keyboard.press('Escape');
+  await expect(ada.getByRole('dialog')).toBeHidden();
+  await expect(more).toBeFocused();
+  // Its tooltip opens with the focus and would take the next `Esc`.
+  await more.blur();
   for (const [group, key] of [
     ['Blocked by', 'ACM-2'],
     ['Blocks', 'ACM-3'],

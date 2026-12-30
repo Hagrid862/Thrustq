@@ -27,7 +27,7 @@ export function ListProviders({
   children: ReactNode;
 }) {
   return (
-    <SidebarProvider initialCollapsed={false} initialWidth={null}>
+    <SidebarProvider initialMode="expanded" initialWidth={null}>
       <StoreProvider store={store}>
         <SyncEngineProvider value={engine as never}>
           <SyncIdentityProvider value={{ userId, workspaceId: listRows.workspace[0]?.id as string }}>

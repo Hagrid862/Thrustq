@@ -120,6 +120,18 @@ function setup(page: ReactElement, userId = ANA, answer?: MutationOutcome, store
   return { user, mutate: fake.mutate };
 }
 
+/** Opens one of Lurt's selects and picks an option. */
+async function choose(user: ReturnType<typeof userEvent.setup>, select: string, option: string | RegExp) {
+  await user.click(screen.getByRole('combobox', { name: select }));
+  await user.click(await screen.findByRole('option', { name: option }));
+}
+
+/** Opens the "⋯" of a row and picks an item. */
+async function pickAction(user: ReturnType<typeof userEvent.setup>, menu: string, item: string) {
+  await user.click(screen.getByRole('button', { name: menu }));
+  await user.click(await screen.findByRole('menuitem', { name: item }));
+}
+
 beforeEach(() => setViewportWidth(1440));
 afterEach(() => {
   cleanup();
@@ -188,9 +200,10 @@ describe('roles (#715)', () => {
     expect(screen.queryByRole('button', { name: 'New initiative' })).toBeNull();
   });
 
-  it('lets an admin delete another person’s initiative and update', () => {
-    setup(<InitiativePage workspace="acme" initiativeId={LATER} />, BEN, undefined, withRole('admin'));
-    expect(screen.getByRole('button', { name: 'Delete' })).toBeDefined();
+  it('lets an admin delete another person’s initiative and update', async () => {
+    const { user } = setup(<InitiativePage workspace="acme" initiativeId={LATER} />, BEN, undefined, withRole('admin'));
+    await user.click(screen.getByRole('button', { name: 'Initiative actions' }));
+    expect(await screen.findByRole('menuitem', { name: 'Delete initiative' })).toBeDefined();
   });
 });
 
@@ -220,23 +233,36 @@ describe('InitiativePage', () => {
 
   it('adds and removes a project', async () => {
     const { user, mutate } = setup(page, BEN);
-    await user.selectOptions(screen.getByRole('combobox', { name: 'Add a project' }), SECURITY);
     await user.click(screen.getByRole('button', { name: 'Add project' }));
+    await user.click(await screen.findByRole('option', { name: 'Security' }));
     expect(mutate).toHaveBeenCalledWith('initiative.add_project', { initiative_id: GROW, project_id: SECURITY });
-    await user.click(screen.getByRole('button', { name: 'Remove Website from the initiative' }));
+    await pickAction(user, 'Actions for Website', 'Remove from initiative');
     expect(mutate).toHaveBeenCalledWith('initiative.remove_project', { initiative_id: GROW, project_id: WEBSITE });
   });
 
   it('changes the properties, one at a time', async () => {
     const { user, mutate } = setup(page);
-    await user.selectOptions(screen.getByRole('combobox', { name: 'Status' }), 'completed');
+    await choose(user, 'Status', 'Completed');
     expect(mutate).toHaveBeenLastCalledWith('initiative.update', { initiative_id: GROW, status: 'completed' });
-    await user.selectOptions(screen.getByRole('combobox', { name: 'Owner' }), CAL);
+    await choose(user, 'Owner', 'Cal');
     expect(mutate).toHaveBeenLastCalledWith('initiative.update', { initiative_id: GROW, owner_id: CAL });
     const name = screen.getByRole('textbox', { name: 'Name' });
     await user.clear(name);
     await user.type(name, 'Grow more{Enter}');
     expect(mutate).toHaveBeenLastCalledWith('initiative.update', { initiative_id: GROW, name: 'Grow more' });
+  });
+
+  it('sends a typed target date when it is confirmed, and keeps the saved one for text that is no date', async () => {
+    const { user, mutate } = setup(page);
+    const field = screen.getByLabelText<HTMLInputElement>('Target date');
+    await user.clear(field);
+    await user.type(field, 'soon{Enter}');
+    expect(toast).toHaveBeenCalledWith('Type the target date like "March 31, 2027".');
+    expect(field.value).toBe('March 1, 2027');
+    expect(mutate).not.toHaveBeenCalled();
+    await user.clear(field);
+    await user.type(field, 'April 2, 2027{Enter}');
+    expect(mutate).toHaveBeenCalledWith('initiative.update', { initiative_id: GROW, target_date: '2027-04-02' });
   });
 
   it('does not send an empty name', async () => {
@@ -249,20 +275,23 @@ describe('InitiativePage', () => {
 
   it('posts an update', async () => {
     const { user, mutate } = setup(page);
+    await user.click(screen.getByRole('button', { name: 'New update' }));
+    // How it was going until now, to be changed on purpose.
+    expect(screen.getByRole('radio', { name: 'At risk' }).getAttribute('aria-checked')).toBe('true');
     await user.type(screen.getByRole('textbox', { name: 'Initiative update' }), 'Better');
     await user.click(screen.getByRole('button', { name: 'Post update' }));
     expect(mutate).toHaveBeenCalledWith('initiative_update.create', {
       id: expect.any(String),
       initiative_id: GROW,
-      health: 'on_track',
+      health: 'at_risk',
       body: 'Better',
     });
   });
 
   it('deletes it and goes back to the list', async () => {
     const { user, mutate } = setup(page);
-    await user.click(screen.getByRole('button', { name: 'Delete' }));
-    await user.click(screen.getByRole('button', { name: 'Delete initiative' }));
+    await pickAction(user, 'Initiative actions', 'Delete initiative');
+    await user.click(await screen.findByRole('button', { name: 'Delete initiative' }));
     expect(mutate).toHaveBeenCalledWith('initiative.delete', { initiative_id: GROW });
     expect(navigation.replace).toHaveBeenCalledWith('/acme/initiatives');
   });
@@ -270,12 +299,12 @@ describe('InitiativePage', () => {
   // BEN owns it, which anyone can make themselves: it gives no right to delete.
   it.each([BEN, CAL])('offers no delete to someone who is not its creator or a workspace owner', (userId) => {
     setup(page, userId);
-    expect(screen.queryByRole('button', { name: 'Delete' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Initiative actions' })).toBeNull();
   });
 
   it('says when the server refuses', async () => {
     const { user } = setup(page, ANA, { status: 'rejected', code: 'membership_invalid', message: 'no' });
-    await user.selectOptions(screen.getByRole('combobox', { name: 'Owner' }), CAL);
+    await choose(user, 'Owner', 'Cal');
     expect(toast).toHaveBeenCalledWith('That person is no longer a member of the workspace.');
   });
 
@@ -295,10 +324,10 @@ describe('ProjectInitiatives', () => {
     const { user, mutate } = setup(section(WEBSITE), BEN);
     const list = within(screen.getByRole('list', { name: 'Initiatives of the project' }));
     expect(list.getAllByRole('link').map((entry) => entry.textContent)).toEqual(['Grow']);
-    await user.click(screen.getByRole('button', { name: 'Remove from Grow' }));
+    await pickAction(user, 'Actions for Grow', 'Remove from initiative');
     expect(mutate).toHaveBeenLastCalledWith('initiative.remove_project', { initiative_id: GROW, project_id: WEBSITE });
-    await user.selectOptions(screen.getByRole('combobox', { name: 'Add to an initiative' }), LATER);
     await user.click(screen.getByRole('button', { name: 'Add to initiative' }));
+    await user.click(await screen.findByRole('option', { name: 'Later' }));
     expect(mutate).toHaveBeenLastCalledWith('initiative.add_project', { initiative_id: LATER, project_id: WEBSITE });
   });
 
@@ -362,12 +391,13 @@ describe('sub-initiatives and following (#810)', () => {
 
   it('takes a parent, and offers none under itself', async () => {
     const { user, mutate } = open(LATER);
-    await user.selectOptions(screen.getByRole('combobox', { name: 'Part of' }), '');
+    await choose(user, 'Part of', 'No parent initiative');
     expect(mutate).toHaveBeenLastCalledWith('initiative.update', { initiative_id: LATER, parent_id: null });
     cleanup();
-    open(GROW);
-    const select = screen.getByRole('combobox', { name: 'Part of' });
-    expect(within(select).queryByRole('option', { name: 'Later' })).toBeNull();
+    const { user: again } = open(GROW);
+    await again.click(screen.getByRole('combobox', { name: 'Part of' }));
+    expect(await screen.findByRole('option', { name: 'No parent initiative' })).toBeDefined();
+    expect(screen.queryByRole('option', { name: 'Later' })).toBeNull();
   });
 
   it('creates a sub-initiative', async () => {

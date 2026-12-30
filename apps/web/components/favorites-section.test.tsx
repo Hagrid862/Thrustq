@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 /** Favorites in the sidebar and the star of a page (#699). */
+import { Sidebar, SidebarNav } from '@lurtia/lurt';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -11,6 +12,7 @@ import { SyncEngineProvider, SyncIdentityProvider } from '../lib/sync/provider';
 import { FavoriteButton } from './favorite-button';
 import { FavoritesSection } from './favorites-section';
 import { fakeEngine } from './issue-picker-testing';
+import { currentItem } from './sidebar-item';
 
 vi.mock('next/navigation', () => ({ usePathname: () => '/acme/issue/WEB-1' }));
 
@@ -29,7 +31,11 @@ function setup(
   render(
     <StoreProvider store={listStore({ favorite: favorites })}>
       <SyncIdentityProvider value={{ userId: BEN, workspaceId: WORKSPACE }}>
-        <SyncEngineProvider value={fake.engine}>{node}</SyncEngineProvider>
+        <SyncEngineProvider value={fake.engine}>
+          <Sidebar value={currentItem}>
+            <SidebarNav>{node}</SidebarNav>
+          </Sidebar>
+        </SyncEngineProvider>
       </SyncIdentityProvider>
     </StoreProvider>,
   );
@@ -47,12 +53,12 @@ describe('FavoritesSection', () => {
 
   it('is not there without a favorite', () => {
     setup(<FavoritesSection workspace="acme" />, []);
-    expect(screen.queryByRole('region', { name: 'Favorites' })).toBeNull();
+    expect(screen.queryByRole('list', { name: 'Favorites' })).toBeNull();
   });
 
   it('lists them in order, the open page selected', () => {
     setup(<FavoritesSection workspace="acme" />);
-    const section = screen.getByRole('region', { name: 'Favorites' });
+    const section = screen.getByRole('list', { name: 'Favorites' });
     expect(links()).toEqual(['Fix the login, WEB-1', 'Triage', 'Rotate keys, SEC-1']);
     expect(within(section).getByRole('link', { current: 'page' }).textContent).toBe('Fix the login, WEB-1');
   });
@@ -77,7 +83,7 @@ describe('FavoritesSection', () => {
 
   it('moves a row that is dragged onto another', () => {
     const { mutate } = setup(<FavoritesSection workspace="acme" />);
-    const items = screen.getAllByRole('listitem');
+    const items = screen.getAllByRole('link');
     const dataTransfer = { effectAllowed: 'none' };
     fireEvent.dragStart(items[0] as HTMLElement, { dataTransfer });
     fireEvent.drop(items[2] as HTMLElement, { dataTransfer });

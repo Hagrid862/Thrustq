@@ -1,3 +1,4 @@
+import { buttonVariants, cn, iconButtonVariants, type ButtonVariant as LurtVariant } from '@lurtia/lurt';
 import type { Icon as TablerIcon } from '@tabler/icons-react';
 import type { ComponentPropsWithRef, MouseEvent, ReactNode } from 'react';
 import { cx } from '../lib/cx';
@@ -6,52 +7,43 @@ import { Icon } from './icon';
 import { ShortcutButton } from './shortcut-button';
 import { ShortcutHint } from './shortcut-hint';
 
-/** Figma `button` `Type`, without the icon-only types (those are `IconButton`). */
+/** What the button is for. Each is drawn as a Lurt variant (`look` below). */
 export type ButtonVariant = 'primary' | 'secondary' | 'text' | 'danger' | 'danger-text';
-/** Figma `Size`: 28 px (`size/button`) or 24 px (`size/button-sm`). */
-export type ButtonSize = 'default' | 'small';
+/** 32 px (`size/button`), 28 px (`size/button-sm`) or 48 px on the pages outside the shell: Lurt's `sm`, `xs`, `lg`. */
+export type ButtonSize = 'default' | 'small' | 'large';
 
-/** Shared by `Button` and `IconButton`: shape, hover motion (0 ms in, 120 ms out) and disabled handling. */
-export const buttonBase =
-  'inline-flex shrink-0 select-none items-center justify-center whitespace-nowrap rounded-6 text-body-medium transition-colors duration-(--motion-hover-out) ease-(--motion-hover-easing) hover:duration-(--motion-hover-in)';
+const look = {
+  primary: 'primary',
+  secondary: 'secondary',
+  text: 'ghost-neutral',
+  danger: 'danger',
+  'danger-text': 'ghost-danger',
+} as const satisfies Record<ButtonVariant, LurtVariant>;
+const sizes = { default: 'sm', small: 'xs', large: 'lg' } as const;
 
-/** Fills and label colors per variant, enabled and disabled. */
-export const buttonTones = {
-  primary: {
-    enabled: 'bg-accent-button text-accent-on-button hover:bg-accent-button-hover active:bg-accent-button-pressed',
-    disabled: 'bg-surface-hover text-text-disabled',
-  },
-  secondary: {
-    enabled: 'border border-border-strong text-text-primary hover:bg-surface-hover active:bg-border-default',
-    disabled: 'border border-border-default text-text-disabled',
-  },
-  text: {
-    enabled: 'text-text-secondary hover:bg-surface-hover active:bg-border-default',
-    disabled: 'text-text-disabled',
-  },
-  danger: {
-    enabled: 'bg-danger-button text-danger-on-button hover:bg-danger-button-hover active:bg-danger-button-pressed',
-    disabled: 'bg-surface-hover text-text-disabled',
-  },
-  'danger-text': {
-    enabled: 'text-danger-text hover:bg-surface-overlay-hover active:bg-surface-overlay-pressed',
-    disabled: 'text-text-disabled',
-  },
-} as const satisfies Record<ButtonVariant, { enabled: string; disabled: string }>;
+/**
+ * The classes of a labeled button, for a link that should look like one. The button's own disabled look follows
+ * `data-disabled`. Lurt's plain class functions, so server components can use them too.
+ */
+export const buttonClass = (variant: ButtonVariant = 'secondary', size: ButtonSize = 'default') =>
+  buttonVariants({ variant: look[variant], size: sizes[size] });
 
-/** The plain-text shortcut hint after the label: tertiary, secondary while pressed, the label color on filled buttons. */
+/** The classes of a round icon-only button. */
+export const iconButtonClass = (variant: ButtonVariant = 'text', size: ButtonSize = 'default') =>
+  iconButtonVariants({ variant: look[variant], size: sizes[size] });
+
+/** The plain-text shortcut hint after the label: tertiary, the label color on filled buttons. */
 const shortcutTones: Record<ButtonVariant, string> = {
-  primary: 'text-accent-on-button',
-  secondary: 'text-text-tertiary group-active:text-text-secondary',
-  text: 'text-text-tertiary group-active:text-text-secondary',
-  danger: 'text-danger-on-button',
-  'danger-text': 'text-text-tertiary group-active:text-text-secondary',
+  primary: 'text-on-accent',
+  secondary: 'text-text-tertiary',
+  text: 'text-text-tertiary',
+  danger: 'text-on-danger',
+  'danger-text': 'text-text-tertiary',
 };
 
-/** On secondary and text buttons the icon is `text/secondary`; elsewhere it follows the label. */
+/** On a secondary button the icon is quieter than the label; elsewhere it follows the label. */
 const iconTones: Partial<Record<ButtonVariant, string>> = {
-  secondary: 'text-text-secondary',
-  text: 'text-text-secondary',
+  secondary: 'text-text-muted',
 };
 
 /**
@@ -73,6 +65,8 @@ export function inertProps({
     props: {
       disabled,
       'aria-disabled': ariaDisabled,
+      // What Lurt's classes read for the disabled look.
+      'data-disabled': inert ? '' : undefined,
       type: inert ? 'button' : (type ?? 'button'),
       onClick:
         onClick &&
@@ -115,7 +109,6 @@ export function Button({
   ...rest
 }: Props) {
   const { inert, props } = inertProps({ disabled, type, onClick, 'aria-disabled': ariaDisabled });
-  const tone = buttonTones[variant];
   // With a shortcut, the button that leaves it out of `aria-keyshortcuts` when single keys are off.
   const Element = (shortcut ? ShortcutButton : 'button') as 'button';
 
@@ -124,14 +117,8 @@ export function Button({
       {...props}
       {...(shortcut ? { shortcut } : {})}
       aria-keyshortcuts={keyShortcuts}
-      className={cx(
-        'group touch-target',
-        buttonBase,
-        // Figma pads the variants 8 / 10 and 6 / 8 whether or not the leading icon is shown.
-        size === 'default' ? 'h-button gap-6 pr-10 pl-8' : 'h-button-sm gap-4 pr-8 pl-6',
-        inert ? tone.disabled : tone.enabled,
-        className,
-      )}
+      // `cn`, so a `className` wins over the look it overlaps (`absolute` over the button's own `relative`).
+      className={cn('group', buttonClass(variant, size), className)}
       {...rest}
     >
       {icon && <Icon as={icon} className={inert ? undefined : iconTones[variant]} />}
@@ -139,7 +126,7 @@ export function Button({
       {shortcut && (
         <ShortcutHint
           shortcut={shortcut}
-          className={cx('text-small', inert ? 'text-text-disabled' : shortcutTones[variant])}
+          className={cx('text-small @max-[56rem]/header:hidden', inert ? 'text-text-disabled' : shortcutTones[variant])}
         />
       )}
     </Element>

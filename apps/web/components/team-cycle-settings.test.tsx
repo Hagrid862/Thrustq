@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { SyncRow } from '@thrustq/shared';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -10,6 +10,8 @@ import type { Store } from '../lib/store/store';
 import type { MutationOutcome, SyncEngine } from '../lib/sync/engine';
 import { SyncEngineProvider, SyncIdentityProvider } from '../lib/sync/provider';
 import { SyncStatusTracker } from '../lib/sync/status';
+import { isChecked } from '../lib/testing/checked';
+import { typeDay } from '../lib/testing/fields';
 import { findPicker } from '../lib/testing/overlay';
 import { setViewportWidth } from '../lib/testing/viewport';
 import { toast } from '../lib/toast';
@@ -66,7 +68,7 @@ function setup({
     <StoreProvider store={data}>
       <SyncIdentityProvider value={{ userId, workspaceId: WORKSPACE }}>
         <SyncEngineProvider value={engine}>
-          <AppShell sidebar={null} sidebarCollapsed={false} sidebarWidth={null}>
+          <AppShell sidebar={null} sidebarMode="expanded" sidebarWidth={null}>
             <TeamSettings teamId={TEAM} />
           </AppShell>
         </SyncEngineProvider>
@@ -100,11 +102,11 @@ describe('TeamCycleSettings', () => {
 
   it('shows an owner cycles off, with the stored length and start day, and no list', () => {
     setup({ on: false });
-    expect(toggle().checked).toBe(false);
+    expect(isChecked(toggle())).toBe(false);
     expect(within(section()).getByRole('button', { name: 'Cycle length: 2 weeks' })).toBeTruthy();
     expect(within(section()).getByRole('button', { name: 'Start day: Monday' })).toBeTruthy();
     expect(within(section()).getByRole('button', { name: 'Cooldown: None' })).toBeTruthy();
-    expect(autoAdd().checked).toBe(false);
+    expect(isChecked(autoAdd())).toBe(false);
     expect(cycleList()).toBeNull();
   });
 
@@ -113,12 +115,12 @@ describe('TeamCycleSettings', () => {
     await user.click(toggle());
     expect(mutate).toHaveBeenCalledWith('team.set_cycle_settings', { team_id: TEAM, cycles_enabled: true });
     await waitFor(() => expect(toast).toHaveBeenCalledWith('Cycles turned on'));
-    expect(toggle().checked).toBe(true);
+    expect(isChecked(toggle())).toBe(true);
   });
 
   it('lists the current cycle and the two after it, not the over ones', () => {
     setup();
-    expect(toggle().checked).toBe(true);
+    expect(isChecked(toggle())).toBe(true);
     expect(rowTexts()).toEqual([
       // The clock is on the current cycle's first day: there is no day to end it on yet.
       'Cycle 2Current · Dec 14 – Dec 27Rename',
@@ -140,7 +142,7 @@ describe('TeamCycleSettings', () => {
       }),
     );
     expect(rowTexts()).toHaveLength(3);
-    expect(toggle().checked).toBe(true);
+    expect(isChecked(toggle())).toBe(true);
   });
 
   it('changes the length, the start day and the cooldown through their pickers', async () => {
@@ -178,7 +180,7 @@ describe('TeamCycleSettings', () => {
     const { user, mutate } = setup();
     await user.click(autoAdd());
     expect(mutate).toHaveBeenCalledWith('team.set_cycle_options', { team_id: TEAM, auto_add: true });
-    await waitFor(() => expect(autoAdd().checked).toBe(true));
+    await waitFor(() => expect(isChecked(autoAdd())).toBe(true));
   });
 
   it('ends the running cycle after it is confirmed', async () => {
@@ -207,20 +209,20 @@ describe('TeamCycleSettings', () => {
     const { user, mutate } = setup();
     await user.click(screen.getByRole('button', { name: 'Edit dates of Cycle 3' }));
     const form = screen.getByRole('form', { name: 'Dates of Cycle 3' });
-    const first = within(form).getByLabelText('First day');
-    const last = within(form).getByLabelText('Last day');
+    const first = within(form).getByRole('combobox', { name: 'First day' });
+    const last = within(form).getByRole('combobox', { name: 'Last day' });
     expect(document.activeElement).toBe(first);
 
-    fireEvent.change(last, { target: { value: '2027-03-01' } });
+    await typeDay(user, last, 'March 1, 2027');
     await user.click(within(form).getByRole('button', { name: 'Save' }));
     expect(within(form).getByRole('alert').textContent).toBe('A cycle is at most 8 weeks.');
-    fireEvent.change(first, { target: { value: '2026-12-14' } });
+    await typeDay(user, first, 'December 14, 2026');
     await user.click(within(form).getByRole('button', { name: 'Save' }));
     expect(within(form).getByRole('alert').textContent).toBe('The first day must be after today.');
     expect(mutate).not.toHaveBeenCalled();
 
-    fireEvent.change(first, { target: { value: '2027-01-04' } });
-    fireEvent.change(last, { target: { value: '2027-01-17' } });
+    await typeDay(user, first, 'January 4, 2027');
+    await typeDay(user, last, 'January 17, 2027');
     await user.click(within(form).getByRole('button', { name: 'Save' }));
     expect(mutate).toHaveBeenCalledWith('cycle.set_dates', {
       cycle_id: NEXT_CYCLE,
@@ -237,10 +239,12 @@ describe('TeamCycleSettings', () => {
     const { user } = setup({ answer: rejected('invalid_cycle') });
     await user.click(screen.getByRole('button', { name: 'Edit dates of Cycle 3' }));
     const form = screen.getByRole('form', { name: 'Dates of Cycle 3' });
-    fireEvent.change(within(form).getByLabelText('First day'), { target: { value: '2026-12-21' } });
+    await typeDay(user, within(form).getByRole('combobox', { name: 'First day' }), 'December 21, 2026');
     await user.click(within(form).getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(within(form).getByRole('alert').textContent).toContain('These dates can’t be used.'));
-    await user.type(within(form).getByLabelText('Last day'), '{Escape}');
+    // With the calendar shut, `Esc` is the form's.
+    within(form).getByRole('combobox', { name: 'Last day' }).focus();
+    await user.keyboard('{Escape}');
     expect(screen.queryByRole('form', { name: 'Dates of Cycle 3' })).toBeNull();
   });
 
@@ -248,7 +252,7 @@ describe('TeamCycleSettings', () => {
     const { user, mutate } = setup({ online: false, on: false });
     await user.click(toggle());
     expect(mutate).not.toHaveBeenCalled();
-    expect(toggle().checked).toBe(false);
+    expect(isChecked(toggle())).toBe(false);
   });
 
   it('keeps the switch focused after it is used', async () => {
@@ -263,7 +267,7 @@ describe('TeamCycleSettings', () => {
     const { user } = setup({ on: false, answer: rejected('forbidden') });
     await user.click(toggle());
     expect((await within(section()).findByRole('alert')).textContent).toBe('Only owners and admins can change cycles.');
-    expect(toggle().checked).toBe(false);
+    expect(isChecked(toggle())).toBe(false);
   });
 
   it('disables the controls offline and says it needs a connection', () => {

@@ -51,10 +51,8 @@ function theme(shared: TransformedToken[], modes: TransformedToken[]): string {
 
   const aliases = [
     ...modes.filter((token) => token.$type === 'color').map((token) => alias(`color-${token.name}`, token)),
-    // `p-8` is space/8 and `h-row` is size/row.
-    ...group(shared, 'space').map((token) => alias(`spacing-${token.path[1]}`, token)),
+    // `h-row` is size/row. A number is a step of 0.25rem, as in Tailwind and in Lurt: `p-2` is space/8.
     ...group(shared, 'size').map((token) => alias(`spacing-${token.path[1]}`, token)),
-    ...group(shared, 'radius').map((token) => alias(token.name, token)),
     ...textStyles.flatMap((style) => [
       `--text-${style}: var(--type-${style}-size);`,
       `--text-${style}--line-height: var(--type-${style}-line-height);`,
@@ -64,8 +62,6 @@ function theme(shared: TransformedToken[], modes: TransformedToken[]): string {
   ];
 
   const utilities = [
-    // Not theme values: Tailwind's shadow composition breaks on the `none` of dark mode.
-    ...group(modes, 'shadow').map((token) => block(`@utility ${token.name}`, [`box-shadow: var(--${token.name});`])),
     ...group(shared, 'type')
       .filter((token) => token.path[2] === 'size' && Number.parseFloat(String(token.$value)) >= displayFromPx)
       .map((token) => block(`@utility text-${token.path[1]}`, ["font-variation-settings: 'opsz' 32;"])),
@@ -73,15 +69,9 @@ function theme(shared: TransformedToken[], modes: TransformedToken[]): string {
 
   return [
     header,
-    // Only token values exist: Tailwind's own palette, radii, shadows and text sizes are removed.
-    // A bare spacing number is pixels, so `h-18` is 18 px, in line with `p-8` = space/8.
-    block('@theme', [
-      '--color-*: initial;',
-      '--radius-*: initial;',
-      '--shadow-*: initial;',
-      '--text-*: initial;',
-      '--spacing: 1px;',
-    ]),
+    // Only token values exist: Tailwind's own palette, radii, shadows and text sizes are removed. Lurt's theme, imported
+    // after this file (app/globals.css), adds its colors, radii, shadows and text sizes.
+    block('@theme', ['--color-*: initial;', '--radius-*: initial;', '--shadow-*: initial;', '--text-*: initial;']),
     // `reference inline`: utilities read the CSS variables directly, and nothing is declared twice.
     block('@theme reference inline', aliases),
     ...utilities,

@@ -122,6 +122,12 @@ export function selectInboxIds(query: Query, userId: string, now: string, filter
   return [...ids].sort((a, b) => (at(a) === at(b) ? 0 : at(a) < at(b) ? 1 : -1));
 }
 
+/** When each of `ids` is shown at: when its snooze ended, if it had one, or when it was made. */
+export function selectInboxTimes(query: Query, userId: string, ids: readonly string[], now: string): string[] {
+  const { woken } = snoozes(query, userId, now);
+  return ids.map((id) => woken.get(id) ?? query.peek('notification', id)?.created_at ?? '');
+}
+
 /** How many of them are unread: the count next to Inbox in the sidebar. */
 export function selectUnreadInboxCount(query: Query, userId: string, now: string): number {
   const { running } = snoozes(query, userId, now);

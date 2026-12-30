@@ -1,7 +1,8 @@
 'use client';
 
 import type { SentryIntegration } from '@thrustq/shared';
-import { type FormEvent, useEffect, useState } from 'react';
+import { type FormEvent, useEffect, useRef, useState } from 'react';
+import { cx } from '../lib/cx';
 import { githubTrouble } from '../lib/git/github';
 import { disconnectSentry, readSentry, saveSentry } from '../lib/git/sentry';
 import { copyWithToast } from '../lib/issue/copy';
@@ -9,10 +10,13 @@ import { useQuery, useTeams } from '../lib/store';
 import { selectProjectsOf, selectTeams } from '../lib/store/query';
 import { toast } from '../lib/toast';
 import { whenText } from '../lib/webhook/webhooks';
+import { Appear, Fold } from './appear';
 import { Button } from './button';
 import { ConfirmDialog } from './confirm-dialog';
-import { Field, useFieldControl } from './field';
-import { TextInput, textControlEdge } from './text-input';
+import { DropdownSelect } from './dropdown-select';
+import { Field } from './field';
+import { arrival, besideField, SettingsSection } from './settings-section';
+import { TextInput } from './text-input';
 
 const GUIDE_URL = 'https://github.com/Hagrid862/Thrustq/blob/dev/docs/guides/sentry.md';
 
@@ -38,22 +42,26 @@ export function SentryConnection() {
   }, [attempt]);
 
   return (
-    <section aria-label="Sentry" className="flex flex-col items-start gap-12">
-      <h2 className="m-0 text-small-medium text-text-secondary">Sentry</h2>
-      <p className="m-0 max-w-560 text-reading text-text-secondary">
-        A Sentry alert makes an issue, once for each Sentry issue.{' '}
-        <a
-          href={GUIDE_URL}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="rounded-4 text-accent-text underline outline-offset-2 focus-visible:outline-2 focus-visible:outline-accent-focus focus-visible:outline-solid"
-        >
-          How to set it up
-        </a>
-      </p>
+    <SettingsSection
+      title="Sentry"
+      headingId="sentry-heading"
+      description={
+        <>
+          A Sentry alert makes an issue, once for each Sentry issue.{' '}
+          <a
+            href={GUIDE_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="rounded-xs text-accent-text underline outline-offset-2 focus-visible:outline-2 focus-visible:outline-accent-focus focus-visible:outline-solid"
+          >
+            How to set it up
+          </a>
+        </>
+      }
+    >
       {state.status === 'loading' && <p className="m-0 text-small text-text-tertiary">Loading…</p>}
       {state.status === 'failed' && (
-        <p className="m-0 text-small text-text-secondary">
+        <p className={cx(arrival, 'm-0 text-small text-text-secondary')}>
           Couldn’t load the Sentry connection.{' '}
           <Button variant="text" size="small" onClick={() => setAttempt((count) => count + 1)}>
             Try again
@@ -66,7 +74,7 @@ export function SentryConnection() {
           onChange={(integration) => setState({ status: 'ready', integration })}
         />
       )}
-    </section>
+    </SettingsSection>
   );
 }
 
@@ -85,6 +93,8 @@ function SentryForm({
   const [secret, setSecret] = useState('');
   const [problem, setProblem] = useState<string>();
   const [busy, setBusy] = useState(false);
+  const [asking, setAsking] = useState(false);
+  const disconnectButton = useRef<HTMLButtonElement>(null);
   // The stored project may be archived or gone: the list must not show another one as if it were chosen.
   const lost = integration !== null && !projects.some((project) => project.id === integration.projectId);
   const stored = integration ? (lost ? '' : integration.projectId) : (projects[0]?.id ?? '');
@@ -126,34 +136,41 @@ function SentryForm({
   };
 
   return (
-    <form noValidate onSubmit={submit} className="flex w-full flex-col items-start gap-12">
-      {integration?.paused && (
-        <p role="alert" className="m-0 max-w-560 text-small text-danger-text">
-          Deliveries from Sentry are refused: the owner who entered the client secret is no longer an owner. Enter a new
-          one.
-        </p>
-      )}
-      {integration && (
-        <div className="flex w-full items-end gap-8">
-          <Field label="Sentry webhook URL" className="min-w-0 flex-1">
-            <TextInput readOnly value={integration.webhookUrl} onFocus={(event) => event.currentTarget.select()} />
-          </Field>
-          <Button
-            type="button"
-            variant="secondary"
-            aria-label="Copy Sentry webhook URL"
-            onClick={() => void copyWithToast(integration.webhookUrl, 'Webhook URL copied')}
-          >
-            Copy
-          </Button>
-        </div>
-      )}
-      {lost && chosen === null && (
-        <p role="alert" className="m-0 max-w-560 text-small text-danger-text">
-          The project chosen for Sentry is archived or gone, so no issues are made. Choose another one.
-        </p>
-      )}
-      <Field label="Make issues in" className="w-full max-w-480">
+    <form noValidate onSubmit={submit} className={cx(arrival, 'flex w-full flex-col items-start gap-3')}>
+      <Fold outer="-mt-3 w-full" className="pt-3">
+        {integration?.paused ? (
+          <p role="alert" className="m-0 max-w-140 text-small text-danger-text">
+            Deliveries from Sentry are refused: the owner who entered the client secret is no longer an owner. Enter a
+            new one.
+          </p>
+        ) : null}
+      </Fold>
+      <Fold outer="-mt-3 w-full" className="pt-3">
+        {integration ? (
+          <div className="flex w-full items-end gap-2">
+            <Field label="Sentry webhook URL" className="min-w-0 flex-1">
+              <TextInput readOnly value={integration.webhookUrl} onFocus={(event) => event.currentTarget.select()} />
+            </Field>
+            <Button
+              type="button"
+              variant="secondary"
+              className={besideField}
+              aria-label="Copy Sentry webhook URL"
+              onClick={() => void copyWithToast(integration.webhookUrl, 'Webhook URL copied')}
+            >
+              Copy
+            </Button>
+          </div>
+        ) : null}
+      </Fold>
+      <Fold outer="-mt-3 w-full" className="pt-3">
+        {lost && chosen === null ? (
+          <p role="alert" className="m-0 max-w-140 text-small text-danger-text">
+            The project chosen for Sentry is archived or gone, so no issues are made. Choose another one.
+          </p>
+        ) : null}
+      </Fold>
+      <Field label="Make issues in" className="w-full max-w-120">
         <ProjectSelect
           options={projects.map((project) => ({
             id: project.id,
@@ -171,7 +188,7 @@ function SentryForm({
             : 'From the internal integration in Sentry. Nothing is accepted without it.'
         }
         error={problem}
-        className="w-full max-w-480"
+        className="w-full max-w-120"
       >
         <TextInput
           type="password"
@@ -184,33 +201,46 @@ function SentryForm({
           }}
         />
       </Field>
-      {integration && (
-        <p className="m-0 text-small text-text-secondary">
-          {integration.lastDeliveryAt
-            ? `Last delivery from Sentry: ${whenText(integration.lastDeliveryAt)}`
-            : 'Nothing received from Sentry yet.'}
-        </p>
-      )}
-      <div className="flex flex-wrap items-center gap-8">
+      <Fold outer="-mt-3 w-full" className="pt-3">
+        {integration ? (
+          <p className="m-0 text-small text-text-secondary">
+            {integration.lastDeliveryAt
+              ? `Last delivery from Sentry: ${whenText(integration.lastDeliveryAt)}`
+              : 'Nothing received from Sentry yet.'}
+          </p>
+        ) : null}
+      </Fold>
+      <div className="flex flex-wrap items-center gap-2">
         <Button type="submit" variant="secondary" size="small" aria-disabled={busy || undefined}>
           {integration ? 'Save Sentry settings' : 'Connect Sentry'}
         </Button>
-        {integration && (
-          <ConfirmDialog
-            tone="danger"
-            title="Disconnect Sentry?"
-            confirmLabel="Disconnect"
-            onConfirm={disconnect}
-            trigger={
-              <Button variant="danger-text" size="small">
+        <Appear>
+          {integration && (
+            <span className="motion-fade">
+              <Button
+                ref={disconnectButton}
+                variant="danger-text"
+                size="small"
+                aria-haspopup="dialog"
+                onClick={() => setAsking(true)}
+              >
                 Disconnect Sentry
               </Button>
-            }
-          >
-            Alerts are refused from now on. Issues already made stay.
-          </ConfirmDialog>
-        )}
+            </span>
+          )}
+        </Appear>
       </div>
+      <ConfirmDialog
+        open={asking}
+        onOpenChange={setAsking}
+        returnFocus={disconnectButton}
+        tone="danger"
+        title="Disconnect Sentry?"
+        confirmLabel="Disconnect"
+        onConfirm={disconnect}
+      >
+        Alerts are refused from now on. Issues already made stay.
+      </ConfirmDialog>
     </form>
   );
 }
@@ -224,24 +254,13 @@ function ProjectSelect({
   value: string;
   onChange: (id: string) => void;
 }) {
-  const control = useFieldControl({});
   return (
-    <select
-      {...control}
-      value={value}
-      onChange={(event) => onChange(event.target.value)}
-      className={`h-input w-full min-w-0 cursor-pointer px-8 ${textControlEdge}`}
-    >
-      {value === '' && (
-        <option value="" disabled>
-          Choose a project
-        </option>
-      )}
-      {options.map((option) => (
-        <option key={option.id} value={option.id}>
-          {option.name}
-        </option>
-      ))}
-    </select>
+    <DropdownSelect
+      value={value || null}
+      onValueChange={onChange}
+      placeholder="Choose a project"
+      searchable={options.length > 10}
+      options={options.map((option) => ({ value: option.id, label: option.name }))}
+    />
   );
 }

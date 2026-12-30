@@ -1,10 +1,8 @@
 'use client';
 
-import { Tooltip as BaseTooltip } from '@base-ui/react/tooltip';
-import { type ReactElement, useId, useState } from 'react';
-import { cx } from '../lib/cx';
+import { Tooltip as LurtTooltip } from '@lurtia/lurt';
+import type { ReactElement } from 'react';
 import type { ShortcutId } from '../lib/shortcuts/definitions';
-import { levelThree } from './overlay';
 import { ShortcutKeys } from './shortcut-keys';
 
 /** `--motion-tooltip-delay` (tokens.md, Motion): how long the pointer rests before the tooltip shows. */
@@ -24,41 +22,30 @@ type Props = {
 };
 
 /**
- * `tooltip` (components.md, accessibility.md "Feedback"): a level-3 label, `radius/6`, `type/small`,
- * with the boxed `kbd` when there is a shortcut. Shows after 400 ms of hover or at once on keyboard
- * focus, stays while the pointer is over it, and `Esc` hides it (WCAG 1.4.13). `role="tooltip"`, linked
- * to the control with `aria-describedby` while it shows. Fades only (no scale).
+ * `tooltip` (components.md, accessibility.md "Feedback"): Lurt's dark bubble, with the keycap of a shortcut. Shows after
+ * 400 ms of hover or at once on keyboard focus, stays while the pointer is over it, and `Esc` hides it (WCAG 1.4.13).
+ * `role="tooltip"`, linked to the control with `aria-describedby` while it shows.
  *
  * Works on `aria-disabled` controls (they stay focusable), not on `disabled` ones. Not shown on touch.
- * Built on Base UI `Tooltip`; screens use this component.
  */
 export function Tooltip({ children, label, shortcut, side = 'bottom' }: Props) {
-  const id = useId();
-  const [open, setOpen] = useState(false);
-
   return (
-    <BaseTooltip.Root open={open} onOpenChange={setOpen}>
-      <BaseTooltip.Trigger
-        render={children}
-        delay={TOOLTIP_DELAY}
-        closeDelay={0}
-        aria-describedby={open ? id : undefined}
-      />
-      <BaseTooltip.Portal>
-        <BaseTooltip.Positioner side={side} sideOffset={6} collisionPadding={8} className="z-50">
-          <BaseTooltip.Popup
-            id={id}
-            role="tooltip"
-            className={cx(
-              levelThree,
-              'flex items-center gap-6 rounded-6 px-6 py-4 text-small text-text-primary transition-opacity duration-(--motion-menu-in) data-ending-style:duration-(--motion-menu-out) data-instant:transition-none data-starting-style:opacity-0 data-ending-style:opacity-0',
-            )}
-          >
+    <LurtTooltip
+      label={
+        shortcut ? (
+          // The keycaps take the colors of the bubble.
+          <span className="flex items-center gap-2 [&_kbd]:border-current/30 [&_kbd]:bg-current/10 [&_kbd]:text-inherit [&_kbd]:shadow-none">
             {label}
-            {shortcut && <ShortcutKeys shortcut={shortcut} aria-hidden />}
-          </BaseTooltip.Popup>
-        </BaseTooltip.Positioner>
-      </BaseTooltip.Portal>
-    </BaseTooltip.Root>
+            <ShortcutKeys shortcut={shortcut} aria-hidden />
+          </span>
+        ) : (
+          label
+        )
+      }
+      placement={side}
+      delay={TOOLTIP_DELAY}
+    >
+      {children}
+    </LurtTooltip>
   );
 }

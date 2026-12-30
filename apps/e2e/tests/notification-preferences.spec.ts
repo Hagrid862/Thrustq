@@ -38,6 +38,27 @@ async function press(page: Page, type: string, name: 'In-app' | 'Email') {
   await pushed;
 }
 
+/** From a page of the app to the notification settings, with the keyboard. */
+async function openNotifications(page: Page): Promise<void> {
+  await page.getByRole('button', { name: 'Acme Rockets', exact: true }).focus();
+  await page.keyboard.press('Enter');
+  await page.getByRole('menuitem', { name: 'Settings' }).focus();
+  await page.keyboard.press('Enter');
+  // The list of settings takes the focus as it comes in: only then does the focus stay where the test puts it.
+  await expect(page.getByRole('link', { name: 'Back to app' })).toBeFocused();
+  await page.getByRole('navigation', { name: 'Settings' }).getByRole('link', { name: 'Notifications' }).focus();
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(/\/acme-rockets\/settings\/notifications$/);
+  await expect(page.getByRole('heading', { level: 1, name: 'Notifications' })).toBeVisible();
+}
+
+/** Leaves the settings with the keyboard: the Inbox and its unread count are in the app's sidebar. */
+async function backToApp(page: Page): Promise<void> {
+  await page.getByRole('link', { name: 'Back to app' }).focus();
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(/\/acme-rockets\/project\/ACM$/);
+}
+
 test('subscribing and the notification switches decide who is told, from the keyboard, and pass axe', async ({
   page,
   browser,
@@ -52,13 +73,8 @@ test('subscribing and the notification switches decide who is told, from the key
   expect(await quickCreate(ada, 'Fix the login page')).toBe('ACM-1');
   const inbox = ada.getByRole('link', { name: /^Inbox/ });
 
-  // The page, from the workspace menu: the trigger, then "Notifications" (no mouse).
-  await ada.getByRole('button', { name: 'Acme Rockets', exact: true }).focus();
-  await ada.keyboard.press('Enter');
-  await ada.getByRole('menuitem', { name: 'Notifications' }).focus();
-  await ada.keyboard.press('Enter');
-  await expect(ada).toHaveURL(/\/acme-rockets\/settings\/notifications$/);
-  await expect(ada.getByRole('heading', { level: 1, name: 'Notifications' })).toBeVisible();
+  // The page, from the workspace menu: the trigger, "Settings", then "Notifications" in the list of settings (no mouse).
+  await openNotifications(ada);
 
   // The defaults of P11: in-app on everywhere, email on for assigned and mentioned only.
   await expect(ada.getByRole('switch')).toHaveCount(16);
@@ -77,10 +93,13 @@ test('subscribing and the notification switches decide who is told, from the key
   // Ben comments; Ada pulls it. Nothing for her, and still nothing when the switch is back on: none was made.
   await comment(ben, 'ACM-1', 'First comment');
   await pullAndWait(ada);
+  await backToApp(ada);
   await expect(inbox).toHaveAccessibleName('Inbox');
+  await openNotifications(ada);
   await press(ada, 'New comments', 'In-app');
   await expect(switchOf(ada, 'New comments', 'In-app')).toBeChecked();
   await pullAndWait(ada);
+  await backToApp(ada);
   await expect(inbox).toHaveAccessibleName('Inbox');
 
   // With it on, the next comment is told: exactly one, so the first one made none.

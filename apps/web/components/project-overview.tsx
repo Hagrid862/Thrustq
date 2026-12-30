@@ -3,15 +3,15 @@
 import {
   issuePrioritySchema,
   isWorkspaceAdmin,
-  labelColorSchema,
   type ParsedMutationArgs,
   type ProjectIcon,
-  projectIconSchema,
   type SyncRow,
 } from '@thrustq/shared';
-import { progressSentence } from '../lib/project/format';
+import { cx } from '../lib/cx';
+import { localDay } from '../lib/issue/due-date';
+import { useNow } from '../lib/issue/use-now';
+import { targetFact } from '../lib/project/format';
 import { PROJECT_STATUSES, projectStatusNames, sendOverviewMutation } from '../lib/project/overview';
-import { pointsLabel } from '../lib/project/progress';
 import {
   personLabel,
   useProjectByPrefix,
@@ -26,18 +26,21 @@ import {
 } from '../lib/store';
 import { useConnectionGuard, useSyncEngine, useSyncIdentity, useSyncStatus } from '../lib/sync/provider';
 import { toast } from '../lib/toast';
+import { Appear } from './appear';
+import { Avatar } from './avatar';
 import { Button } from './button';
+import { DropdownSelect, NONE } from './dropdown-select';
 import { Field } from './field';
-import { HealthBadge } from './health-badge';
 import { ProjectDocuments } from './place-documents';
-import { priorityNames } from './priority-icon';
+import { PriorityIcon, priorityNames } from './priority-icon';
+import { ProgressTile } from './progress-tile';
 import { ProjectActions, ProjectBreadcrumb, ProjectTabs } from './project-header';
-import { projectIcons } from './project-icon';
 import { ProjectInitiatives } from './project-initiatives';
 import { ProjectMilestones } from './project-milestones';
 import { ProjectUpdates } from './project-updates';
-import { DateField, DescriptionSection, useSent } from './property-fields';
-import { Select } from './select';
+import { propertiesAside, propertiesColumn, propertiesGrid } from './properties-layout';
+import { PropertiesTile } from './properties-tile';
+import { ColorSelect, DateField, DescriptionSection, IconSelect, useSent } from './property-fields';
 import { ShellContent } from './shell-content';
 import { ShellHeader } from './shell-header';
 import { ShellNotFound } from './shell-not-found';
@@ -53,8 +56,9 @@ type Props = {
 };
 
 /**
- * A project's overview (#696), `/{workspace}/project/ACM/overview`: its description and properties (status, priority,
- * lead, dates, icon and color), its initiatives, milestones and updates. Anyone who sees the project changes them, with a
+ * A project's overview (#696), `/{workspace}/project/ACM/overview`: how it is going (progress and the
+ * latest update), its description and properties (status, priority, lead, dates, icon and color), its milestones and
+ * initiatives. Anyone who sees the project changes them, with a
  * connection; an archived project is read-only. A project the person can't see is Not found like one that doesn't exist
  * (D3), once the copy has had its first pull.
  */
@@ -64,8 +68,8 @@ export function ProjectOverview({ workspace, prefix }: Props) {
   const sync = useSyncStatus();
   const project = useProjectByPrefix(prefix, identity?.userId);
 
-  if (!identity || status !== 'ready') return <ShellPlaceholder title={TITLE} />;
-  if (!project) return sync.hasCopy ? <ShellNotFound /> : <ShellPlaceholder title={TITLE} />;
+  if (!identity || status !== 'ready') return <ShellPlaceholder title={TITLE} width="page" />;
+  if (!project) return sync.hasCopy ? <ShellNotFound /> : <ShellPlaceholder title={TITLE} width="page" />;
   return <Overview key={project.id} workspace={workspace} project={project} userId={identity.userId} />;
 }
 
@@ -88,6 +92,13 @@ function Overview({ workspace, project, userId }: { workspace: string; project: 
   const progress = useProjectProgress(project.id);
   const points = useProjectPoints(project.id);
   const archived = project.archived_at !== null;
+  const today = localDay(useNow());
+  const over = project.status === 'completed' || project.status === 'canceled';
+  const facts = [
+    { label: 'Issues left', value: progress.total - progress.done },
+    ...(points ? [{ label: 'Points done', value: `${points.done} of ${points.total}` }] : []),
+    targetFact(project.target_date, today, over),
+  ];
 
   return (
     <>
@@ -96,24 +107,30 @@ function Overview({ workspace, project, userId }: { workspace: string; project: 
         pages={<ProjectTabs workspace={workspace} prefix={project.prefix} current="overview" />}
         actions={<ProjectActions projectId={project.id} filterable={false} />}
       />
-      <ShellContent>
-        <div className="flex w-full max-w-720 flex-col gap-32 px-24 py-24 max-md:px-16">
-          {archived && <ArchivedNotice projectId={project.id} manages={manages} />}
-          <div className="flex flex-wrap items-center gap-16">
-            {health ? (
-              <HealthBadge health={health} />
-            ) : (
-              <span className="text-small text-text-tertiary">No updates</span>
-            )}
-            <span className="text-small text-text-tertiary">{progressSentence(progress)}</span>
-            {points && <span className="text-small text-text-tertiary">{pointsLabel(points)}</span>}
+      <ShellContent width="page">
+        {/* As on the issue page (lurt.md): the text and, beside it, the properties in a tile that stays in view
+            while the page scrolls. Below 1024 px one column, with the tile after how the project is going. */}
+        <div className={cx(propertiesGrid, 'gap-y-6 lg:grid-rows-[auto_1fr]')}>
+          <div className={cx(propertiesColumn, 'flex flex-col gap-6')}>
+            <Appear>
+              {archived && (
+                <div className="motion-fold">
+                  <ArchivedNotice projectId={project.id} manages={manages} />
+                </div>
+              )}
+            </Appear>
+            <ProgressTile health={health} progress={progress} facts={facts} />
+            <ProjectUpdates projectId={project.id} readOnly={archived} manages={manages} />
           </div>
-          <Properties project={project} readOnly={archived} />
-          <Description project={project} readOnly={archived} />
-          <ProjectInitiatives workspace={workspace} projectId={project.id} readOnly={archived} />
-          <ProjectMilestones projectId={project.id} readOnly={archived} />
-          <ProjectUpdates projectId={project.id} readOnly={archived} manages={manages} />
-          <ProjectDocuments workspace={workspace} projectId={project.id} />
+          <div className={cx(propertiesAside, 'lg:row-span-2')}>
+            <Properties project={project} readOnly={archived} />
+          </div>
+          <div className={cx(propertiesColumn, 'flex flex-col gap-8 pb-6')}>
+            <Description project={project} readOnly={archived} />
+            <ProjectMilestones projectId={project.id} readOnly={archived} />
+            <ProjectInitiatives workspace={workspace} projectId={project.id} readOnly={archived} />
+            <ProjectDocuments workspace={workspace} projectId={project.id} />
+          </div>
         </div>
       </ShellContent>
     </>
@@ -128,7 +145,7 @@ function ArchivedNotice({ projectId, manages }: { projectId: string; manages: bo
     toast(failure ?? 'The project was unarchived.');
   };
   return (
-    <div className="flex flex-wrap items-center gap-12 rounded-8 border border-border-default p-12">
+    <div className="flex flex-wrap items-center gap-3 rounded-lg bg-surface-group-header py-2 pr-2 pl-4 forced-colors:border">
       <p className="min-w-0 flex-1 text-body text-text-secondary">This project is archived. It is read-only.</p>
       {manages && (
         <Button size="small" aria-disabled={unavailable ? true : undefined} onClick={() => void unarchive()}>
@@ -145,6 +162,8 @@ function Properties({ project, readOnly }: { project: SyncRow<'project'>; readOn
   const disabled = readOnly || Boolean(unavailable);
   const viewers = useProjectViewers(project.id);
   const lead = useUser(project.lead_id);
+  // A lead the list doesn't hold (not yet pulled) is still shown as the value.
+  const people = lead && !viewers.some((user) => user.id === lead.id) ? [lead, ...viewers] : viewers;
 
   const [status, setStatus] = useSent(project.status, (value) => set({ status: value }));
   const [priority, setPriority] = useSent(project.priority, (value) => set({ priority: value }));
@@ -153,90 +172,57 @@ function Properties({ project, readOnly }: { project: SyncRow<'project'>; readOn
   const [color, setColor] = useSent(project.color, (value) => set({ color: value }));
 
   return (
-    <section aria-labelledby="project-properties-heading" className="flex flex-col gap-8">
-      <h2 id="project-properties-heading" className="text-section text-text-primary">
-        Properties
-      </h2>
-      {!readOnly && unavailable && <p className="text-small text-text-tertiary">{unavailable}</p>}
-      <div className="grid grid-cols-2 gap-12 max-md:grid-cols-1">
-        <Field label="Status">
-          <Select
-            value={status}
-            disabled={disabled}
-            onChange={(event) => setStatus(event.target.value as typeof status)}
-          >
-            {PROJECT_STATUSES.map((value) => (
-              <option key={value} value={value}>
-                {projectStatusNames[value]}
-              </option>
-            ))}
-          </Select>
-        </Field>
-        <Field label="Priority">
-          <Select
-            value={priority}
-            disabled={disabled}
-            onChange={(event) => setPriority(event.target.value as typeof priority)}
-          >
-            {issuePrioritySchema.options.map((value) => (
-              <option key={value} value={value}>
-                {priorityNames[value]}
-              </option>
-            ))}
-          </Select>
-        </Field>
-        <Field label="Lead">
-          <Select value={leadId ?? ''} disabled={disabled} onChange={(event) => setLead(event.target.value || null)}>
-            <option value="">No lead</option>
-            {/* A lead the list doesn't hold (not yet pulled) is still shown as the value. */}
-            {lead && !viewers.some((user) => user.id === lead.id) && (
-              <option value={lead.id}>{personLabel(lead)}</option>
-            )}
-            {viewers.map((user) => (
-              <option key={user.id} value={user.id}>
-                {personLabel(user)}
-              </option>
-            ))}
-          </Select>
-        </Field>
-        <DateField
-          label="Start date"
-          value={project.start_date}
+    <PropertiesTile headingId="project-properties-heading" note={readOnly ? undefined : unavailable}>
+      <Field label="Status">
+        <DropdownSelect
+          value={status}
           disabled={disabled}
-          save={(value) => set({ start_date: value })}
+          onValueChange={(value) => setStatus(value as typeof status)}
+          options={PROJECT_STATUSES.map((value) => ({ value, label: projectStatusNames[value] }))}
         />
-        <DateField
-          label="Target date"
-          value={project.target_date}
+      </Field>
+      <Field label="Priority">
+        <DropdownSelect
+          value={priority}
           disabled={disabled}
-          save={(value) => set({ target_date: value })}
+          onValueChange={(value) => setPriority(value as typeof priority)}
+          options={issuePrioritySchema.options.map((value) => ({
+            value,
+            label: priorityNames[value],
+            leading: <PriorityIcon aria-hidden priority={value} />,
+          }))}
         />
-        <Field label="Icon">
-          <Select value={icon ?? ''} disabled={disabled} onChange={(event) => setIcon(event.target.value || null)}>
-            <option value="">Default</option>
-            {projectIconSchema.options.map((value) => (
-              <option key={value} value={value}>
-                {projectIcons[value].name}
-              </option>
-            ))}
-          </Select>
-        </Field>
-        <Field label="Color">
-          <Select
-            value={color ?? ''}
-            disabled={disabled}
-            onChange={(event) => setColor((event.target.value || null) as typeof color)}
-          >
-            <option value="">Default</option>
-            {labelColorSchema.options.map((value) => (
-              <option key={value} value={value}>
-                {`${value.charAt(0).toUpperCase()}${value.slice(1)}`}
-              </option>
-            ))}
-          </Select>
-        </Field>
-      </div>
-    </section>
+      </Field>
+      <Field label="Lead">
+        <DropdownSelect
+          value={leadId ?? NONE}
+          disabled={disabled}
+          onValueChange={(value) => setLead(value === NONE ? null : value)}
+          options={[
+            { value: NONE, label: 'No lead' },
+            ...people.map((user) => ({
+              value: user.id,
+              label: personLabel(user),
+              leading: <Avatar aria-hidden name={personLabel(user)} userId={user.id} size={16} />,
+            })),
+          ]}
+        />
+      </Field>
+      <DateField
+        label="Start date"
+        value={project.start_date}
+        disabled={disabled}
+        save={(value) => set({ start_date: value })}
+      />
+      <DateField
+        label="Target date"
+        value={project.target_date}
+        disabled={disabled}
+        save={(value) => set({ target_date: value })}
+      />
+      <IconSelect value={icon} disabled={disabled} onChange={setIcon} />
+      <ColorSelect value={color} disabled={disabled} onChange={setColor} />
+    </PropertiesTile>
   );
 }
 

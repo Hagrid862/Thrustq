@@ -16,9 +16,9 @@ describe('SkeletonRow', () => {
   });
 
   it.each<[SkeletonTitle, string]>([
-    ['long', 'w-320'],
-    ['medium', 'w-220'],
-    ['short', 'w-140'],
+    ['long', 'w-80'],
+    ['medium', 'w-55'],
+    ['short', 'w-35'],
   ])('draws the %s title bar', (title, width) => {
     const { container } = render(<SkeletonRow title={title} />);
     expect(container.querySelector(`.${width}`)).not.toBeNull();

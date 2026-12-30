@@ -1,35 +1,31 @@
 // @vitest-environment jsdom
+import { buttonVariants, type ButtonVariant as LurtVariant } from '@lurtia/lurt';
 import { IconPlus } from '@tabler/icons-react';
 import { cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { Button, type ButtonVariant } from './button';
+import { Button, type ButtonVariant, buttonClass } from './button';
 
 describe('Button', () => {
   afterEach(cleanup);
 
-  it('is a secondary 28 px button that does not submit forms by default', () => {
+  it('is a button that does not submit forms by default', () => {
     render(<Button>Filter</Button>);
     const button = screen.getByRole('button', { name: 'Filter' });
     expect(button.getAttribute('type')).toBe('button');
-    expect(button.classList.contains('h-button')).toBe(true);
-    expect(button.classList.contains('border-border-strong')).toBe(true);
   });
 
-  it.each<[ButtonVariant, string]>([
-    ['primary', 'bg-accent-button'],
-    ['secondary', 'border-border-strong'],
-    ['text', 'hover:bg-surface-hover'],
-    ['danger', 'bg-danger-button'],
-    ['danger-text', 'text-danger-text'],
-  ])('draws the %s variant', (variant, token) => {
+  it.each<[ButtonVariant, LurtVariant]>([
+    ['primary', 'primary'],
+    ['secondary', 'secondary'],
+    ['text', 'ghost-neutral'],
+    ['danger', 'danger'],
+    ['danger-text', 'ghost-danger'],
+  ])('draws the %s variant as Lurt’s, in both sizes', (variant, lurt) => {
+    expect(buttonClass(variant)).toBe(buttonVariants({ variant: lurt, size: 'sm' }));
+    expect(buttonClass(variant, 'small')).toBe(buttonVariants({ variant: lurt, size: 'xs' }));
     render(<Button variant={variant}>Save</Button>);
-    expect(screen.getByRole('button', { name: 'Save' }).classList.contains(token)).toBe(true);
-  });
-
-  it('has a small size', () => {
-    render(<Button size="small">Clear filters</Button>);
-    expect(screen.getByRole('button').classList.contains('h-button-sm')).toBe(true);
+    expect(screen.getByRole('button', { name: 'Save' }).className).toContain(buttonClass(variant));
   });
 
   it('draws the leading icon hidden from assistive tech', () => {
@@ -84,8 +80,7 @@ describe('Button', () => {
     expect(document.activeElement).not.toBe(button);
     await user.click(button);
     expect(onClick).not.toHaveBeenCalled();
-    expect(button.classList.contains('text-text-disabled')).toBe(true);
-    expect(button.classList.contains('bg-accent-button')).toBe(false);
+    expect(button.hasAttribute('data-disabled')).toBe(true);
   });
 
   it('stays focusable with aria-disabled but does nothing and submits nothing', async () => {

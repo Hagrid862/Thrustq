@@ -12,6 +12,7 @@ import { ConfirmDialog } from './confirm-dialog';
 type Impact = { status: 'loading' } | { status: 'failed' } | { status: 'ready'; impact: WorkspaceMemberRemovalImpact };
 
 type Props = {
+  open: boolean;
   workspaceId: string;
   userId: string;
   /** What the person is called in the dialog: the name, or the email. */
@@ -30,16 +31,26 @@ type Props = {
  * button is unavailable (not hidden) until the numbers are in and while there is no connection. Focus starts on
  * Cancel (destructive), `Esc` cancels and focus returns to the "⋯" button.
  */
-export function RemoveMemberDialog({ workspaceId, userId, name, online, onConfirm, onClose, returnFocus }: Props) {
+export function RemoveMemberDialog({
+  open,
+  workspaceId,
+  userId,
+  name,
+  online,
+  onConfirm,
+  onClose,
+  returnFocus,
+}: Props) {
   const needsConnection = useNeedsConnectionText();
   const [state, setState] = useState<Impact>({ status: 'loading' });
   const [attempt, setAttempt] = useState(0);
 
   // Asked when the dialog opens with a connection, again when it comes back (the numbers may be stale after a long
-  // offline stretch; the old ones stay on screen meanwhile) and on "Try again".
+  // offline stretch; the old ones stay on screen meanwhile) and on "Try again". Closing, it asks nothing more: the
+  // person may be gone.
   // biome-ignore lint/correctness/useExhaustiveDependencies: `attempt` only re-runs the request
   useEffect(() => {
-    if (!online) return;
+    if (!open || !online) return;
     const controller = new AbortController();
     setState((current) => (current.status === 'ready' ? current : { status: 'loading' }));
     api('get', '/api/workspaces/{workspaceId}/members/{userId}/removal-impact', {
@@ -54,7 +65,7 @@ export function RemoveMemberDialog({ workspaceId, userId, name, online, onConfir
       },
     );
     return () => controller.abort();
-  }, [workspaceId, userId, online, attempt]);
+  }, [open, workspaceId, userId, online, attempt]);
 
   const unavailable = !online
     ? needsConnection
@@ -66,15 +77,15 @@ export function RemoveMemberDialog({ workspaceId, userId, name, online, onConfir
 
   return (
     <ConfirmDialog
-      open
+      open={open}
       tone="danger"
       title={`Remove ${name}?`}
       confirmLabel={`Remove ${name}`}
       unavailable={unavailable}
       returnFocus={returnFocus}
       onConfirm={onConfirm}
-      onOpenChange={(open) => {
-        if (!open) onClose();
+      onOpenChange={(next) => {
+        if (!next) onClose();
       }}
     >
       {state.status === 'ready' ? (

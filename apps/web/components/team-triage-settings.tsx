@@ -17,6 +17,7 @@ import {
 import { Button } from './button';
 import { Picker } from './picker';
 import { priorityNames } from './priority-icon';
+import { SettingRow, SettingsMessage, SettingsSection } from './settings-section';
 import { Toggle } from './toggle';
 
 const PRIORITIES: readonly RuledPriority[] = ['urgent', 'high', 'medium', 'low'];
@@ -50,58 +51,51 @@ export function TeamTriageSettings({ teamId }: { teamId: string }) {
   };
 
   return (
-    <section aria-labelledby={headingId} className="flex flex-col gap-12 px-24 pb-24">
-      <div className="flex h-44 items-center border-border-default border-t pt-16">
-        <h2 id={headingId} className="text-section text-text-primary">
-          Triage and SLA
-        </h2>
-      </div>
+    <SettingsSection title="Triage and SLA" headingId={headingId}>
       <Toggle
         label="Triage queue"
         description="Issues from people outside the team and from integrations wait there until someone accepts them."
         checked={team.triage_enabled}
         disabled={inert}
-        onChange={(event) => {
-          const enabled = event.target.checked;
+        onCheckedChange={(enabled) => {
           if (engine) void change(() => setTriage(engine, teamId, enabled));
         }}
       />
-      <p className="text-body text-text-secondary">
+      <p className="m-0 max-w-140 text-small text-text-secondary">
         SLA: how long an issue may take, by its priority. It applies to issues created or changed from now on.
       </p>
-      {PRIORITIES.map((priority) => {
-        const hours = slaHoursOf(team, priority);
-        const name = `${priorityNames[priority]} SLA`;
-        return (
-          <div key={priority} className="flex flex-wrap items-center gap-x-24 gap-y-8">
-            <span className="min-w-0 flex-1 basis-240 text-body text-text-primary">{priorityNames[priority]}</span>
-            <Picker
-              label={name}
-              placeholder="Find a time…"
-              items={HOUR_ITEMS}
-              value={String(hours ?? 'off')}
-              onValueChange={(value) => {
-                const next = value === 'off' ? null : Number(value);
-                if (value === null || inert || next === hours || !engine) return;
-                void change(() => setSlaRules(engine, teamId, { [priority]: next } as SlaRulesChange));
-              }}
-              disabled={inert}
-              trigger={
-                <Button aria-label={`${name}: ${hoursLabel(hours)}`} aria-disabled={inert || undefined}>
-                  {hoursLabel(hours)}
-                  <IconChevronDown aria-hidden size={14} />
-                </Button>
-              }
-            />
-          </div>
-        );
-      })}
-      {!online && <p className="text-small text-text-tertiary">{needsConnection}</p>}
-      {error && (
-        <p role="alert" className="text-small text-danger-text">
-          {error}
-        </p>
-      )}
-    </section>
+      <div className="flex flex-col gap-1">
+        {PRIORITIES.map((priority) => {
+          const hours = slaHoursOf(team, priority);
+          const name = `${priorityNames[priority]} SLA`;
+          return (
+            <SettingRow key={priority} name={priorityNames[priority]}>
+              <Picker
+                label={name}
+                placeholder="Find a time…"
+                items={HOUR_ITEMS}
+                value={String(hours ?? 'off')}
+                onValueChange={(value) => {
+                  const next = value === 'off' ? null : Number(value);
+                  if (value === null || inert || next === hours || !engine) return;
+                  void change(() => setSlaRules(engine, teamId, { [priority]: next } as SlaRulesChange));
+                }}
+                disabled={inert}
+                trigger={
+                  <Button aria-label={`${name}: ${hoursLabel(hours)}`} aria-disabled={inert || undefined}>
+                    {hoursLabel(hours)}
+                    <IconChevronDown aria-hidden size={14} />
+                  </Button>
+                }
+              />
+            </SettingRow>
+          );
+        })}
+      </div>
+      <SettingsMessage>{!online && needsConnection}</SettingsMessage>
+      <SettingsMessage role="alert" tone="danger">
+        {error}
+      </SettingsMessage>
+    </SettingsSection>
   );
 }

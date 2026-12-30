@@ -7,13 +7,14 @@ import { useCreateDocument } from '../lib/document/use-document';
 import { routes } from '../lib/routes';
 import { useConnectionGuard } from '../lib/sync/provider';
 import { Button } from './button';
+import { DocumentPlaceIcon } from './document-place-icon';
 import { DropdownMenu, type MenuItems } from './menu';
 
 type Props = {
   workspace: string;
   /** Where one can be made. With one place the button makes it there; with more it asks. */
   places: readonly PlaceOption[];
-  variant?: 'primary' | 'secondary';
+  variant?: 'primary' | 'text';
 };
 
 /** "New document" (#710): makes an untitled one and opens it. Works offline. */
@@ -33,7 +34,7 @@ export function NewDocumentButton({ workspace, places, variant = 'primary' }: Pr
       variant={variant}
       size="small"
       // Icon only at the right edge of a phone's header: its 44 px touch target must not stick out of the window.
-      className={variant === 'primary' ? 'max-md:mr-4' : undefined}
+      className={variant === 'primary' ? 'max-md:mr-1 max-md:aspect-square max-md:px-0' : undefined}
       aria-disabled={canEdit ? undefined : true}
       onClick={onClick}
     >
@@ -48,6 +49,7 @@ export function NewDocumentButton({ workspace, places, variant = 'primary' }: Pr
   const items: MenuItems = open.map((place) => ({
     id: place.key,
     label: place.name,
+    leading: <DocumentPlaceIcon place={place} />,
     disabled: !canEdit,
     onSelect: () => void make(place),
   }));

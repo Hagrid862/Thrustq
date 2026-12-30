@@ -1,27 +1,24 @@
 'use client';
 
-import type { ComponentPropsWithRef } from 'react';
+import { Textarea as LurtTextarea, type TextareaProps } from '@lurtia/lurt';
 import { cx } from '../lib/cx';
 import { useFieldControl } from './field';
-import { textControlEdge } from './text-input';
+import { isInvalid } from './text-input';
 
-type Props = ComponentPropsWithRef<'textarea'>;
+type Props = Omit<TextareaProps, 'label' | 'helper' | 'error' | 'loading' | 'loadingLabel'>;
 
 /**
- * The multi-line `input`: the same edge, states and focus ring as `TextInput`. Grows with its text
- * from a 64 px minimum; `className` (layout) can change that. Label it with `Field`.
+ * Several lines of text: Lurt's `Textarea`, grown with what is typed (a browser that can't do that gets the handle).
+ * Native attributes and `ref` go to the `<textarea>`, `className` to the box around it: a rule for the text itself is
+ * written as `[&_textarea]:…`. Label it with `Field`.
  */
 export function Textarea({ className, ...rest }: Props) {
   const textarea = useFieldControl(rest);
-
   return (
-    <textarea
+    <LurtTextarea
+      data-invalid={isInvalid(textarea['aria-invalid']) ? '' : undefined}
       className={cx(
-        'block min-h-64 w-full resize-y px-8 py-6 field-sizing-content placeholder:text-text-tertiary',
-        textControlEdge,
-        'enabled:not-aria-invalid:hover:border-text-tertiary',
-        'aria-invalid:border-danger-text',
-        'disabled:border-border-default disabled:text-text-disabled disabled:placeholder:text-text-disabled',
+        '[&_textarea]:field-sizing-content [&_textarea]:not-supports-[field-sizing:content]:resize-y',
         className,
       )}
       {...textarea}

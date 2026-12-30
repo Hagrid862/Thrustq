@@ -4,6 +4,7 @@ import { IconChecks } from '@tabler/icons-react';
 import { useMemo } from 'react';
 import type { MarkAllSeen } from '../lib/assignment/use-mark-seen';
 import type { CommandSource } from '../lib/command-menu/commands';
+import { Appear } from './appear';
 import { Button } from './button';
 import { useRegisterCommands } from './command-menu-provider';
 import { Icon } from './icon';
@@ -19,21 +20,29 @@ function focusList() {
  * focus moves to the list so it isn't lost with it (accessibility.md, issue list).
  */
 export function MarkAllSeenButton({ markAll }: { markAll: MarkAllSeen }) {
-  if (!markAll.visible) return null;
   return (
-    <Button
-      variant="text"
-      size="small"
-      // Below 768 px the header has room for the icon only; the words stay the button's name.
-      className="max-md:min-h-44 max-md:min-w-44 max-md:px-0!"
-      onClick={() => {
-        void markAll.run();
-        focusList();
-      }}
-    >
-      <Icon as={IconChecks} className="md:hidden" />
-      <span className="max-md:sr-only">Mark all as seen</span>
-    </Button>
+    // Opens and closes its width in the header as there comes to be something unseen, and no longer.
+    <Appear>
+      {markAll.visible && (
+        <span className="motion-item [--collapse-gap:--spacing(3)] max-md:[--collapse-gap:--spacing(1)]">
+          <span className="flex">
+            <Button
+              variant="text"
+              size="small"
+              // Below 768 px the header has room for the icon only; the words stay the button's name.
+              className="max-md:min-h-11 max-md:min-w-11 max-md:px-0!"
+              onClick={() => {
+                void markAll.run();
+                focusList();
+              }}
+            >
+              <Icon as={IconChecks} className="md:hidden" />
+              <span className="max-md:sr-only">Mark all as seen</span>
+            </Button>
+          </span>
+        </span>
+      )}
+    </Appear>
   );
 }
 

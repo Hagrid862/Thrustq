@@ -17,13 +17,13 @@ describe('SignInLayout', () => {
     expect(screen.getByRole('contentinfo').textContent).toMatch(/link and code work for 15 minutes/);
   });
 
-  it('claims nothing in the "New" strip that is not built: a fact about signing in', () => {
+  it('claims nothing on the panel that is not built: a fact about signing in', () => {
     render(
       <SignInLayout>
         <h1>Step</h1>
       </SignInLayout>,
     );
-    expect(screen.getByText('New').parentElement?.textContent).toBe(`New${signInChangelog}`);
+    expect(screen.getByText(signInChangelog)).toBeTruthy();
     expect(document.body.textContent).not.toMatch(/Board view/);
   });
 });

@@ -2,7 +2,8 @@
 
 import { IconDots, IconLink, IconUserMinus } from '@tabler/icons-react';
 import type { Invitation } from '@thrustq/shared';
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
+import { cx } from '../lib/cx';
 import { notifyInvitationsChanged, useInvitationsVersion } from '../lib/invitation/changes';
 import {
   expiryText,
@@ -12,16 +13,19 @@ import {
   scopeOfInvitation,
   troubleText,
 } from '../lib/invitation/invite';
+import { useListMotion } from '../lib/list/use-list-motion';
 import { roleLabel } from '../lib/members';
 import { useRow } from '../lib/store';
 import { useConnectionGuard } from '../lib/sync/provider';
 import { useNeedsConnectionText } from '../lib/sync/use-needs-connection-text';
 import { toast } from '../lib/toast';
 import { useFocusAfterRemoval } from '../lib/use-focus-after-removal';
+import { Appear } from './appear';
 import { Avatar } from './avatar';
 import { Button } from './button';
 import { Icon } from './icon';
 import { IconButton } from './icon-button';
+import { ListHeading, listRow } from './list-heading';
 import { DropdownMenu, type MenuItems } from './menu';
 
 type Props = {
@@ -97,16 +101,17 @@ function InvitationRow({ invitation, unavailable }: { invitation: Invitation; un
     // On a phone the address takes the first line, whole, and the buttons the second.
     <li
       data-row={invitation.id}
-      className="flex h-44 items-center gap-12 rounded-6 pr-8 pl-12 hover:bg-surface-hover max-md:h-auto max-md:min-h-44 max-md:flex-wrap max-md:gap-y-12 max-md:py-12"
+      data-motion-key={invitation.id}
+      className={cx(listRow, 'h-row pr-2 max-md:h-auto max-md:min-h-11 max-md:flex-wrap max-md:gap-y-2 max-md:py-2')}
     >
       {isEmail ? (
         <Avatar name={label} userId={invitation.id} size={18} />
       ) : (
-        <span className="grid size-18 shrink-0 place-items-center rounded-full bg-surface-raised text-text-secondary">
+        <span className="grid size-4.5 shrink-0 place-items-center rounded-full bg-surface-raised text-text-secondary">
           <Icon as={IconLink} />
         </span>
       )}
-      <div className="flex min-w-0 flex-1 items-baseline gap-8 max-md:basis-[calc(100%-30px)] max-md:flex-col max-md:gap-0">
+      <div className="flex min-w-0 flex-1 items-baseline gap-2 max-md:basis-[calc(100%-30px)] max-md:flex-col max-md:gap-0">
         <span className="min-w-0 truncate text-body text-text-primary max-md:max-w-full max-md:whitespace-normal max-md:wrap-anywhere">
           {label}
         </span>
@@ -116,7 +121,7 @@ function InvitationRow({ invitation, unavailable }: { invitation: Invitation; un
             .join(' · ')}
         </span>
       </div>
-      <div className="flex shrink-0 items-center gap-12 max-md:ml-auto">
+      <div className="flex shrink-0 items-center gap-3 max-md:ml-auto">
         {isEmail && (
           <Button
             size="small"
@@ -172,40 +177,53 @@ export function PendingInvitations({ manages }: Props) {
     return () => controller.abort();
   }, [manages, online, version, attempt]);
 
-  const rows = useFocusAfterRemoval(
-    state.status === 'ready' ? state.invitations.map((invitation) => invitation.id) : null,
-  );
-
-  if (!manages) return null;
-  if (state.status === 'ready' && state.invitations.length === 0) return null;
+  const ids = state.status === 'ready' ? state.invitations.map((invitation) => invitation.id) : null;
+  const rows = useFocusAfterRemoval(ids);
+  const list = useRef<HTMLUListElement>(null);
+  useListMotion(list, ids);
 
   const unavailable = online ? null : needsConnection;
+  // Nothing for a member, and nothing once it is known that none is pending: the section folds away.
+  const shown = manages && !(state.status === 'ready' && state.invitations.length === 0);
   return (
-    <section aria-labelledby={headingId} className="flex max-w-760 flex-col px-16 pb-16">
-      <h2
-        ref={rows.headingRef}
-        tabIndex={-1}
-        id={headingId}
-        className="px-12 pt-8 pb-4 text-small-medium text-text-tertiary"
-      >
-        Pending invitations
-      </h2>
-      {state.status === 'ready' ? (
-        <ul aria-label="Pending invitations" onFocus={rows.onFocus} onBlur={rows.onBlur} className="flex flex-col">
-          {state.invitations.map((invitation) => (
-            <InvitationRow key={invitation.id} invitation={invitation} unavailable={unavailable} />
-          ))}
-        </ul>
-      ) : state.status === 'failed' ? (
-        <p className="px-12 py-8 text-small text-text-secondary">
-          Couldn’t load the pending invitations.{' '}
-          <Button variant="text" size="small" onClick={() => setAttempt((count) => count + 1)}>
-            Try again
-          </Button>
-        </p>
-      ) : (
-        <p className="px-12 py-8 text-small text-text-tertiary">{online ? 'Loading…' : unreachable}</p>
+    <Appear>
+      {shown && (
+        <div className="motion-fold">
+          <div>
+            <section aria-labelledby={headingId} className="flex flex-col pt-1">
+              <ListHeading
+                heading
+                ref={rows.headingRef}
+                id={headingId}
+                title="Pending invitations"
+                count={ids?.length}
+              />
+              {state.status === 'ready' ? (
+                <ul
+                  ref={list}
+                  aria-label="Pending invitations"
+                  onFocus={rows.onFocus}
+                  onBlur={rows.onBlur}
+                  className="relative flex flex-col"
+                >
+                  {state.invitations.map((invitation) => (
+                    <InvitationRow key={invitation.id} invitation={invitation} unavailable={unavailable} />
+                  ))}
+                </ul>
+              ) : state.status === 'failed' ? (
+                <p className="px-4 py-2 text-small text-text-secondary">
+                  Couldn’t load the pending invitations.{' '}
+                  <Button variant="text" size="small" onClick={() => setAttempt((count) => count + 1)}>
+                    Try again
+                  </Button>
+                </p>
+              ) : (
+                <p className="px-4 py-2 text-small text-text-tertiary">{online ? 'Loading…' : unreachable}</p>
+              )}
+            </section>
+          </div>
+        </div>
       )}
-    </section>
+    </Appear>
   );
 }

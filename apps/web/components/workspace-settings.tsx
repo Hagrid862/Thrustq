@@ -10,13 +10,16 @@ import { useConnectionGuard, useSyncEngine, useSyncIdentity, useSyncStatus } fro
 import { toast } from '../lib/toast';
 import { startExport } from '../lib/workspace/export-workspace';
 import { renameMessage, renameWorkspace } from '../lib/workspace/rename-workspace';
+import { Appear } from './appear';
 import { Button } from './button';
+import { LeaveWorkspace } from './leave-workspace';
 import { PictureField } from './picture-field';
 import { RenameForm } from './rename-form';
+import { SettingsColumns, SettingsPageColumn, SettingsPlaceholder } from './settings-page';
+import { arrival, SettingsSection } from './settings-section';
 import { ShellContent } from './shell-content';
 import { ShellHeader } from './shell-header';
 import { ShellNotFound } from './shell-not-found';
-import { ShellPlaceholder } from './shell-placeholder';
 import { Tooltip } from './tooltip';
 import { DeleteWorkspace } from './workspace-deletion';
 
@@ -38,10 +41,10 @@ type Props = {
 };
 
 /**
- * Workspace settings (#224, #133): the logo, the name, the export of the workspace's data and its deletion (#700), for owners and admins; the export and the deletion are for owners only. Reached from the
- * workspace menu, whose Settings item only owners and admins see; the page checks the role again, so a member who opens the address gets the same Not found as for a page that
- * doesn't exist (D3), after the local copy has answered who they are. Until then, the skeleton: a missing role is not
- * yet "not an owner".
+ * Workspace settings (#224, #133), "General" in the list of settings: the logo and the name for owners and admins, the
+ * export, the files and the deletion (#700) for owners, and leaving the workspace for everyone in it, which is all a member
+ * or a guest sees. The page checks the role after the local copy has answered who the person is. Until then, the
+ * skeleton: a missing role is not yet "not an owner".
  */
 export function WorkspaceSettings({ rename = renameWorkspace, exportData = startExport }: Props) {
   const identity = useSyncIdentity();
@@ -50,7 +53,7 @@ export function WorkspaceSettings({ rename = renameWorkspace, exportData = start
   const role = useWorkspaceRole(identity?.userId);
   const workspace = useWorkspace(identity?.workspaceId ?? '');
 
-  if (!identity || status !== 'ready') return <ShellPlaceholder title={TITLE} />;
+  if (!identity || status !== 'ready') return <SettingsPlaceholder title={TITLE} />;
   if (isWorkspaceAdmin(role)) {
     return (
       <WorkspaceSettingsPage
@@ -64,10 +67,23 @@ export function WorkspaceSettings({ rename = renameWorkspace, exportData = start
       />
     );
   }
-  // A member, or someone with no current membership in a copy that has had its first pull (a row missing from it is
-  // then really missing). Before that pull the role may still be on its way.
-  if (role !== null || sync.hasCopy) return <ShellNotFound />;
-  return <ShellPlaceholder title={TITLE} />;
+  // Leaving is the one thing here for someone who doesn't run the workspace.
+  if (role !== null) {
+    return (
+      <>
+        <ShellHeader title={TITLE} />
+        <ShellContent>
+          <SettingsPageColumn>
+            <LeaveWorkspace />
+          </SettingsPageColumn>
+        </ShellContent>
+      </>
+    );
+  }
+  // No current membership in a copy that has had its first pull: a row missing from it is then really missing. Before
+  // that pull the role may still be on its way.
+  if (sync.hasCopy) return <ShellNotFound />;
+  return <SettingsPlaceholder title={TITLE} />;
 }
 
 type PageProps = {
@@ -86,18 +102,29 @@ function WorkspaceSettingsPage({ owner, workspaceId, name, logoId, deleteAfter, 
     <>
       <ShellHeader title={TITLE} />
       <ShellContent>
-        <PictureField
-          label="Logo"
-          hint="Shown in the sidebar. The middle square of the file is used."
-          name={name}
-          colorKey={workspaceId}
-          target={{ kind: 'logo', workspaceId }}
-          pictureId={logoId}
-        />
-        <WorkspaceRenameForm name={name} rename={rename} />
-        {owner && <ExportData workspaceId={workspaceId} exportData={exportData} />}
-        {owner && <Files workspaceId={workspaceId} />}
-        {owner && <DeleteWorkspace name={name} deleteAfter={deleteAfter} />}
+        <SettingsPageColumn>
+          <SettingsColumns
+            side={
+              <>
+                {owner && <ExportData workspaceId={workspaceId} exportData={exportData} />}
+                {owner && <DeleteWorkspace name={name} deleteAfter={deleteAfter} />}
+                <LeaveWorkspace />
+              </>
+            }
+          >
+            <SettingsSection title="General" headingId="workspace-general-heading">
+              <PictureField
+                label="Logo"
+                hint="Shown in the sidebar. The middle square of the file is used."
+                name={name}
+                target={{ kind: 'logo', workspaceId }}
+                pictureId={logoId}
+              />
+              <WorkspaceRenameForm name={name} rename={rename} />
+            </SettingsSection>
+            {owner && <Files workspaceId={workspaceId} />}
+          </SettingsColumns>
+        </SettingsPageColumn>
       </ShellContent>
     </>
   );
@@ -129,23 +156,21 @@ function Files({ workspaceId }: { workspaceId: string }) {
   const [shown, setShown] = useState(false);
   const headingId = useId();
   return (
-    <section aria-labelledby={headingId} className="flex w-480 max-w-full flex-col gap-12 p-24 pt-8">
-      <div className="flex flex-col gap-4">
-        <h2 id={headingId} className="m-0 text-body-medium text-text-primary">
-          Files
-        </h2>
-        <p className="m-0 text-small text-text-secondary">
-          Everything attached to issues and documents, with the ones no text links to any more.
-        </p>
-      </div>
+    <SettingsSection
+      title="Files"
+      headingId={headingId}
+      description="Everything attached to issues and documents, with the ones no text links to any more."
+    >
       {shown ? (
-        <WorkspaceFiles workspaceId={workspaceId} workspace={workspace} />
+        <div className={arrival}>
+          <WorkspaceFiles workspaceId={workspaceId} workspace={workspace} />
+        </div>
       ) : (
         <Button variant="secondary" className="self-start" onClick={() => setShown(true)}>
           Show files
         </Button>
       )}
-    </section>
+    </SettingsSection>
   );
 }
 
@@ -186,24 +211,23 @@ function ExportData({ workspaceId, exportData }: { workspaceId: string; exportDa
   );
 
   return (
-    <section aria-labelledby={headingId} className="flex w-480 max-w-full flex-col gap-12 p-24 pt-8">
-      <div className="flex flex-col gap-4">
-        <h2 id={headingId} className="m-0 text-body-medium text-text-primary">
-          Export data
-        </h2>
-        <p className="m-0 text-small text-text-secondary">
-          Download everything in the workspace as one JSON file: people, teams, projects, labels, templates, every issue
-          with its comments and Activity, and the attached files.
-        </p>
+    <SettingsSection
+      title="Export data"
+      headingId={headingId}
+      description="Download everything in the workspace as one JSON file: people, teams, projects, labels, templates, every issue with its comments and Activity, and the attached files."
+    >
+      <div className="flex flex-col">
+        <div className="self-start">{unavailable ? <Tooltip label={unavailable}>{button}</Tooltip> : button}</div>
+        <Appear>
+          {unavailable !== undefined && (
+            <div className="motion-fold">
+              <p id={noteId} className="m-0 pt-2 text-small text-text-tertiary">
+                {unavailable}
+              </p>
+            </div>
+          )}
+        </Appear>
       </div>
-      <div className="flex items-center gap-12">
-        {unavailable ? <Tooltip label={unavailable}>{button}</Tooltip> : button}
-        {unavailable && (
-          <p id={noteId} className="m-0 text-small text-text-tertiary">
-            {unavailable}
-          </p>
-        )}
-      </div>
-    </section>
+    </SettingsSection>
   );
 }

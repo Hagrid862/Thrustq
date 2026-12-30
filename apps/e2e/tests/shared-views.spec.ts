@@ -28,7 +28,7 @@ test('a view is shared with the team by keyboard, opened by the member who canno
   await expect(ada).toHaveURL(/\/acme-rockets\/views\//);
   await expect(ada.getByRole('heading', { level: 1, name: 'Launch backlog' })).toBeVisible();
   await expect(
-    ada.getByRole('region', { name: 'Saved views' }).getByRole('link', { name: 'Launch backlog' }),
+    ada.getByRole('list', { name: 'Saved views' }).getByRole('link', { name: 'Launch backlog' }),
   ).toBeVisible();
   const viewUrl = ada.url();
 
@@ -60,20 +60,20 @@ test('a view is shared with the team by keyboard, opened by the member who canno
   await ada.keyboard.press('Enter');
   await expect(dialog).toBeHidden();
   // It moves to "Team views" in her own sidebar.
-  const teamViews = ada.getByRole('region', { name: 'Team views' });
+  const teamViews = ada.getByRole('list', { name: 'Team views' });
   await expect(teamViews.getByRole('link', { name: /^Launch backlog/ })).toBeVisible();
-  await expect(ada.getByRole('region', { name: 'Saved views' })).toHaveCount(0);
+  await expect(ada.getByRole('list', { name: 'Saved views' })).toHaveCount(0);
   expect(await mouseEvents(ada)).toEqual([]);
 
   // Ben receives it without reloading, opens it, and can only make a copy of his own.
   await ben.goto('/acme-rockets/project/ACM');
   await expectAfterPull(ben, async () => {
     await expect(
-      ben.getByRole('region', { name: 'Team views' }).getByRole('link', { name: /^Launch backlog/ }),
+      ben.getByRole('list', { name: 'Team views' }).getByRole('link', { name: /^Launch backlog/ }),
     ).toBeVisible({ timeout: 1000 });
   });
   await ben
-    .getByRole('region', { name: 'Team views' })
+    .getByRole('list', { name: 'Team views' })
     .getByRole('link', { name: /^Launch backlog/ })
     .click();
   await expect(ben.getByRole('heading', { level: 1, name: 'Launch backlog' })).toBeVisible();
@@ -93,10 +93,10 @@ test('a view is shared with the team by keyboard, opened by the member who canno
     .getByRole('button', { name: 'Stop sharing' })
     .click();
   await expect(
-    ada.getByRole('region', { name: 'Saved views' }).getByRole('link', { name: 'Launch backlog' }),
+    ada.getByRole('list', { name: 'Saved views' }).getByRole('link', { name: 'Launch backlog' }),
   ).toBeVisible();
   await expectAfterPull(ben, async () => {
-    await expect(ben.getByRole('region', { name: 'Team views' })).toHaveCount(0, { timeout: 1000 });
+    await expect(ben.getByRole('list', { name: 'Team views' })).toHaveCount(0, { timeout: 1000 });
   });
   await expect(ben.getByRole('heading', { level: 1, name: 'Not found' })).toBeVisible();
 });

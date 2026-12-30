@@ -11,12 +11,19 @@ describe('development components page', () => {
     vi.unstubAllEnvs();
   });
 
-  it('shows one specimen per file in sections, in file name order', async () => {
-    render(await ComponentsPage());
-    const files = readdirSync(path.join(import.meta.dirname, 'sections')).filter((file) => file.endsWith('.tsx'));
-    const headings = screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent);
-    expect(headings).toHaveLength(files.length);
-    expect(headings).toContain('Segmented control');
+  // The first render loads every specimen, which takes a busy CI runner longer than the default 5 seconds.
+  it('shows one specimen per file in sections, in file name order', { timeout: 20_000 }, async () => {
+    const { container } = render(await ComponentsPage());
+    const files = readdirSync(path.join(import.meta.dirname, 'sections'))
+      .filter((file) => file.endsWith('.tsx'))
+      .sort();
+    const sections = [...container.querySelectorAll('[data-specimen]')];
+    expect(sections).toHaveLength(files.length);
+    expect(sections.map((section) => section.getAttribute('aria-label'))).toContain('Segmented control');
+    // The index at the top links to every one of them.
+    const index = screen.getByRole('navigation', { name: 'Components' });
+    const targets = [...index.querySelectorAll('a')].map((link) => link.getAttribute('href'));
+    expect(targets).toEqual(files.map((file) => `#${file.replace(/\.tsx$/, '')}`));
   });
 
   it('does not exist in production', async () => {

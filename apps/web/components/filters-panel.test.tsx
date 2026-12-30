@@ -8,6 +8,7 @@ import { id, rows, TEAM } from '../lib/local-db/testing';
 import { BUG, issueRows } from '../lib/store/issue-fixture';
 import { LOGIN, listStore } from '../lib/store/list-fixture';
 import { ANA, BEN, OTHER_TEAM } from '../lib/store/sidebar-fixture';
+import { isChecked } from '../lib/testing/checked';
 import { setViewportWidth } from '../lib/testing/viewport';
 import { fakeEngine, ListProviders, pulled } from './list-view-testing';
 import { MyIssuesView } from './my-issues-view';
@@ -226,7 +227,7 @@ describe('the filters panel beside the list', () => {
     for (let i = 0; i < 10; i++) {
       await user.tab();
       const el = document.activeElement as HTMLElement;
-      order.push(el.textContent || (el as HTMLInputElement).labels?.[0]?.textContent || '');
+      order.push(el.textContent || el.closest('label')?.textContent || '');
     }
     // Each open section starts with its "is" / "is not" switch, which is one stop (the arrow keys move inside it).
     expect(order).toEqual([
@@ -268,7 +269,7 @@ describe('the filters panel beside the list', () => {
     const user = open('team');
     expect(screen.queryByRole('complementary', { name: 'Filters' })).toBeNull();
     await user.click(bar().getByText('Todo'));
-    expect(within(panel()).getByRole('checkbox', { name: 'Todo' })).toHaveProperty('checked', true);
+    expect(isChecked(within(panel()).getByRole('checkbox', { name: 'Todo' }))).toBe(true);
     // A chip while it is open leaves it open; the toggle closes it; "+ Filter" opens it again.
     await user.click(bar().getByText('Todo'));
     expect(panel()).toBeTruthy();
@@ -284,7 +285,7 @@ describe('the filters panel beside the list', () => {
     const user = open('team');
     await user.click(toggle());
     const box = within(screen.getByRole('group', { name: 'Label' })).getByRole('checkbox', { name: 'Unknown' });
-    expect((box as HTMLInputElement).checked).toBe(true);
+    expect(isChecked(box)).toBe(true);
     await user.click(box);
     expect(window.location.search).toBe('');
   });
@@ -319,7 +320,7 @@ describe('the sections of #433', () => {
     await user.click(within(panel()).getByRole('checkbox', { name: 'No due date' }));
     expect(window.location.search).toBe('?f=due_date%3Aempty');
     expect(rowTitles()).toHaveLength(5);
-    expect((within(panel()).getByRole('checkbox', { name: 'Overdue' }) as HTMLInputElement).checked).toBe(false);
+    expect(isChecked(within(panel()).getByRole('checkbox', { name: 'Overdue' }))).toBe(false);
   });
 
   it('takes one window of Created: the next replaces the one before, and "is not" means older', async () => {
@@ -329,8 +330,8 @@ describe('the sections of #433', () => {
     await user.click(within(panel()).getByRole('checkbox', { name: 'Last 7 days' }));
     await user.click(within(panel()).getByRole('checkbox', { name: 'Last 24 hours' }));
     expect(window.location.search).toBe('?f=created%3Ain%3Alast_24h');
-    expect((within(panel()).getByRole('checkbox', { name: 'Last 7 days' }) as HTMLInputElement).checked).toBe(false);
-    expect((within(panel()).getByRole('checkbox', { name: 'Last 24 hours' }) as HTMLInputElement).checked).toBe(true);
+    expect(isChecked(within(panel()).getByRole('checkbox', { name: 'Last 7 days' }))).toBe(false);
+    expect(isChecked(within(panel()).getByRole('checkbox', { name: 'Last 24 hours' }))).toBe(true);
     expect(getAnnouncements().map((line) => line.text)).toContain('Last 24 hours selected, Last 7 days cleared');
   });
 
@@ -351,7 +352,7 @@ describe('the sections of #433', () => {
     expect(bar().getByText('Cycle 2')).toBeTruthy();
     // "No cycle" stands alone: it takes the cycle off.
     await user.click(within(panel()).getByRole('checkbox', { name: 'No cycle' }));
-    expect((within(panel()).getByRole('checkbox', { name: 'Cycle 2' }) as HTMLInputElement).checked).toBe(false);
+    expect(isChecked(within(panel()).getByRole('checkbox', { name: 'Cycle 2' }))).toBe(false);
     expect(window.location.search).toBe('?f=cycle%3Aempty');
   });
 

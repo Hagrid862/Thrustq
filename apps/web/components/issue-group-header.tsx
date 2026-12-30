@@ -1,6 +1,7 @@
 import { IconChevronDown, IconPlus } from '@tabler/icons-react';
 import type { ReactNode } from 'react';
 import { cx } from '../lib/cx';
+import { CountPill } from './count-pill';
 import { Icon } from './icon';
 import { IconButton } from './icon-button';
 
@@ -29,7 +30,7 @@ export function groupLabel(name: string, count: number): string {
 }
 
 /**
- * `list/group-header` (components.md, #19): 32 px, the group's icon, name, count and a chevron on `surface/group-header`.
+ * `list/group-header` (components.md, #19): 32 px, the group's icon, name, count pill and a chevron on `surface/group-header`.
  * A heading that holds one button with `aria-expanded`; a click anywhere on it except "+" toggles the group. The
  * chevron is decoration: the state is `aria-expanded`, shown by the chevron's direction. "+" is a sibling of the
  * toggle, not inside it, and does not exist on phones.
@@ -44,19 +45,16 @@ export function IssueGroupHeader({ name, icon, count, expanded, onToggle, locked
           aria-disabled={locked || undefined}
           aria-label={groupLabel(name, count)}
           onClick={onToggle}
-          className="flex h-32 max-md:h-44 w-full items-center gap-8 rounded-6 bg-surface-group-header pr-12 pl-16 text-left -outline-offset-2 transition-colors duration-(--motion-hover-out) ease-(--motion-hover-easing) hover:bg-surface-chip-hover hover:duration-(--motion-hover-in)"
+          className="flex h-8 max-md:h-11 w-full items-center gap-2 rounded-lg bg-surface-group-header pr-12 pl-4 text-left -outline-offset-2 motion-state hover:bg-surface-pressed"
         >
           {icon}
-          <span className="min-w-0 truncate text-body-medium text-text-primary">{name}</span>
+          <span className="min-w-0 truncate text-body-medium font-semibold text-text-primary">{name}</span>
           {/* A space between the flex items is not drawn, but it is in the text content, which is "In Progress 0" (Label in Name). */}{' '}
-          <span className="text-small text-text-tertiary tabular-nums">{count}</span>
+          <CountPill>{count}</CountPill>
           <Icon
             as={IconChevronDown}
             size={14}
-            className={cx(
-              'shrink-0 text-text-tertiary transition-transform duration-(--motion-chevron) ease-(--motion-chevron-easing)',
-              !expanded && '-rotate-90',
-            )}
+            className={cx('shrink-0 text-text-tertiary motion-state', !expanded && '-rotate-90')}
           />
         </button>
       </h2>
@@ -65,7 +63,8 @@ export function IssueGroupHeader({ name, icon, count, expanded, onToggle, locked
           icon={IconPlus}
           label={createLabel ?? `Create ${name} issue`}
           onClick={onCreate}
-          className="absolute top-2 right-12 max-md:hidden"
+          size="small"
+          className="absolute top-0.5 right-0.5 hover:bg-surface-pressed max-md:hidden"
         />
       )}
     </div>

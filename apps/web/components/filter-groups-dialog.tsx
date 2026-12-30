@@ -1,16 +1,18 @@
 'use client';
 
 import { Dialog } from '@base-ui/react/dialog';
-import { IconCheck, IconChevronDown, IconPlus, IconX } from '@tabler/icons-react';
+import { Presence, Select, SheetOnPhonesProvider, TagsInput } from '@lurtia/lurt';
+import { IconPlus, IconX } from '@tabler/icons-react';
 import {
+  ISSUE_FILTER_CONTENT_MAX_LENGTH,
   type IssueFilterOperator,
   MAX_ISSUE_FILTER_CONDITIONS,
   MAX_ISSUE_FILTER_GROUPS,
   parseIssueFilterDateRange,
 } from '@thrustq/shared';
-import { useRef, useState } from 'react';
+import { type ReactNode, useState } from 'react';
 import { cx } from '../lib/cx';
-import { FIELD_NAMES, rangeName } from '../lib/filters/chips';
+import { FIELD_NAMES } from '../lib/filters/chips';
 import {
   conditionValues,
   type FilterField,
@@ -23,15 +25,14 @@ import {
 import type { FilterScope } from '../lib/filters/options';
 import { useFieldOptions } from '../lib/filters/section-options';
 import type { IssueFiltersState } from '../lib/filters/use-issue-filters';
+import { useEverPresent } from '../lib/use-ever-present';
+import { Appear } from './appear';
 import { Button } from './button';
-import { ContentFilterField } from './content-filter-field';
 import { DateRangeFields } from './date-range-fields';
-import { Icon } from './icon';
+import { DropdownSelect } from './dropdown-select';
 import { IconButton } from './icon-button';
-import { levelThree, modalMotion, scrimClass } from './overlay';
-import { Popover } from './popover';
+import { modalSurface, scrimClass } from './overlay';
 import { SegmentedControl } from './segmented-control';
-import { Select } from './select';
 
 /** A condition being edited: the values as the web writes them, maybe none yet. */
 type Row = { id: number; field: FilterField; op: IssueFilterOperator; values: readonly string[] };
@@ -105,7 +106,13 @@ const MATCHES = [
 
 type FieldOptions = ReturnType<typeof useFieldOptions>;
 
-/** The values of one condition: a button that says what is chosen and opens the checkboxes. */
+/** A list longer than this has a search field over it. */
+const SEARCHABLE_OVER = 10;
+
+/**
+ * The values of one condition: Lurt's `Select` of several, or for a text to look for, its `TagsInput`. A custom range
+ * of a date field is not one of the options, so it stays out of the menu and has its own fields below (`RowRange`).
+ */
 function RowValues({
   row,
   options,
@@ -115,90 +122,83 @@ function RowValues({
   options: FieldOptions;
   onChange: (values: readonly string[]) => void;
 }) {
-  // The content texts are typed, so what the condition holds is what there is to choose.
-  const listed =
-    row.field === 'content'
-      ? row.values.map((value) => ({ value, label: value, leading: undefined }))
-      : options.optionsOf(row.field, { withNone: false });
-  const nameOf = (value: string) => rangeName(value) ?? listed.find((o) => o.value === value)?.label ?? 'Unknown';
-  const chosen = row.values.map(nameOf).join(', ');
   const fieldName = FIELD_NAMES[row.field];
-  const range = row.values.find(isRange);
-
-  const toggle = (value: string) => {
-    if (row.values.includes(value)) return onChange(row.values.filter((v) => v !== value));
-    onChange(isSingleChoice(row.field) ? [value] : [...row.values, value]);
-  };
-
-  /** Typed for "Contains" and not added with `Enter`: the field goes with the popover, so closing it adds the text. */
-  const typed = useRef('');
-  const addContent = (text: string) => {
-    if (text !== '' && !row.values.includes(text)) toggle(text);
-  };
-
+  if (row.field === 'content') {
+    return (
+      <TagsInput
+        size="md"
+        aria-label="Title or description contains"
+        placeholder={row.values.length === 0 ? 'Contains…' : undefined}
+        // Only `Enter` or leaving the field ends a text: a comma is something to look for.
+        separator={/[\n\r]/}
+        maxLength={ISSUE_FILTER_CONTENT_MAX_LENGTH}
+        value={row.values}
+        onValueChange={onChange}
+      />
+    );
+  }
+  const listed = options.optionsOf(row.field, { withNone: false });
+  const ranges = row.values.filter(isRange);
+  const picked = row.values.filter((value) => !isRange(value));
   return (
-    <Popover
-      onOpenChange={(open) => {
-        if (open) return;
-        const text = typed.current.trim();
-        typed.current = '';
-        addContent(text);
+    <SheetOnPhonesProvider>
+      <Select
+        multiple
+        size="md"
+        aria-label={`${fieldName} values`}
+        placeholder={ranges.length > 0 ? 'Custom range' : 'Choose…'}
+        emptyMessage="Nothing to choose."
+        searchable={listed.length > SEARCHABLE_OVER}
+        options={listed}
+        value={picked}
+        onValueChange={(next: string[]) => {
+          if (!isSingleChoice(row.field)) return onChange([...next, ...ranges]);
+          // One window at a time: the newest pick takes the place of what was there.
+          onChange(next.filter((value) => !picked.includes(value)).slice(-1));
+        }}
+      />
+    </SheetOnPhonesProvider>
+  );
+}
+
+/** The custom range of a date field, under its condition. */
+function RowRange({ row, onChange }: { row: Row; onChange: (values: readonly string[]) => void }) {
+  const range = row.values.find(isRange);
+  return (
+    <DateRangeFields
+      name={FIELD_NAMES[row.field]}
+      value={range === undefined ? undefined : (parseIssueFilterDateRange(range) ?? undefined)}
+      onChange={(next) => {
+        const kept = isSingleChoice(row.field) ? [] : row.values.filter((value) => !isRange(value));
+        onChange(next ? [...kept, `${next.from ?? ''}..${next.to ?? ''}`] : kept);
       }}
-      label={`${fieldName} values`}
-      className="flex max-h-[min(320px,60dvh)] w-240 flex-col overflow-y-auto p-4"
-      trigger={
-        <button
-          type="button"
-          aria-label={`${fieldName} values: ${chosen || 'none chosen'}`}
-          className="flex h-input min-w-0 flex-1 cursor-pointer items-center gap-8 rounded-6 border border-border-strong pr-8 pl-8 text-left text-body outline-offset-2 hover:border-text-tertiary focus-visible:outline-2 focus-visible:outline-accent-focus max-md:h-44"
-        >
-          <span className={cx('min-w-0 flex-1 truncate', chosen ? 'text-text-primary' : 'text-text-tertiary')}>
-            {chosen || 'Choose…'}
-          </span>
-          <Icon as={IconChevronDown} className="shrink-0 text-text-tertiary" />
-        </button>
-      }
-    >
-      {listed.map((option) => {
-        const checked = row.values.includes(option.value);
-        return (
-          <label
-            key={option.value}
-            className="flex h-30 shrink-0 cursor-default select-none items-center gap-8 rounded-4 px-8 text-body text-text-primary hover:bg-surface-overlay-hover has-focus-visible:outline-2 has-focus-visible:-outline-offset-2 has-focus-visible:outline-accent-focus max-md:h-44"
-          >
-            <input type="checkbox" checked={checked} onChange={() => toggle(option.value)} className="sr-only" />
-            {option.leading && (
-              <span aria-hidden className="grid size-16 shrink-0 place-items-center">
-                {option.leading}
-              </span>
-            )}
-            <span className="min-w-0 flex-1 truncate">{option.label}</span>
-            {checked && <Icon as={IconCheck} className="shrink-0 text-accent-text" />}
-          </label>
-        );
-      })}
-      {listed.length === 0 && row.field !== 'content' && (
-        <p className="m-0 px-8 py-4 text-small text-text-tertiary">Nothing to choose.</p>
-      )}
-      {row.field === 'content' && (
-        <ContentFilterField
-          onAdd={addContent}
-          onType={(text) => {
-            typed.current = text;
-          }}
-        />
-      )}
-      {isDateField(row.field) && (
-        <DateRangeFields
-          name={fieldName}
-          value={range === undefined ? undefined : (parseIssueFilterDateRange(range) ?? undefined)}
-          onChange={(next) => {
-            const kept = isSingleChoice(row.field) ? [] : row.values.filter((value) => !isRange(value));
-            onChange(next ? [...kept, `${next.from ?? ''}..${next.to ?? ''}`] : kept);
-          }}
-        />
-      )}
-    </Popover>
+    />
+  );
+}
+
+const keyOfDraft = (draft: { id: number }) => String(draft.id);
+
+/** A condition or a group that folds in when it is added and out when it is removed. */
+function Folded({
+  present,
+  appear,
+  className,
+  children,
+}: {
+  present: boolean;
+  appear: boolean;
+  /** The space it keeps below, which goes with it. */
+  className: string;
+  children: ReactNode;
+}) {
+  return (
+    <Presence present={present} appear={appear}>
+      <div className="shrink-0 motion-fold motion-fold-bleed">
+        <div>
+          <div className={className}>{children}</div>
+        </div>
+      </div>
+    </Presence>
   );
 }
 
@@ -220,10 +220,13 @@ function GroupEditor({ draft, name, nested, fields, options, canAddRow, canAddGr
   const first = offered[0] ?? 'status';
   const setRow = (id: number, next: Partial<Row>) =>
     onChange({ ...draft, rows: draft.rows.map((row) => (row.id === id ? { ...row, ...next } : row)) });
+  const rows = useEverPresent(draft.rows, keyOfDraft);
+  const groups = useEverPresent(draft.groups, keyOfDraft);
   return (
-    <fieldset className="m-0 flex min-w-0 flex-col gap-8 rounded-8 border border-border-default p-8">
+    // No gap: each condition and group carries its own space, which folds away with it.
+    <fieldset className="m-0 flex min-w-0 flex-col rounded-lg border border-border-default p-2">
       <legend className="sr-only">{name}</legend>
-      <div className="flex items-center gap-8">
+      <div className="mb-2 flex items-center gap-2">
         <SegmentedControl
           label={`${name}: match`}
           options={MATCHES}
@@ -231,70 +234,79 @@ function GroupEditor({ draft, name, nested, fields, options, canAddRow, canAddGr
           onValueChange={(match) => onChange({ ...draft, match })}
         />
         <span className="flex-1" />
-        <IconButton icon={IconX} label={`Remove ${name.toLowerCase()}`} onClick={onRemove} className="max-md:size-44" />
+        <IconButton icon={IconX} label={`Remove ${name.toLowerCase()}`} onClick={onRemove} className="max-md:size-11" />
       </div>
-      {draft.rows.map((row, index) => {
+      {rows.map(({ key, item: row, present, added }) => {
+        const index = draft.rows.indexOf(row);
         const which = `${name}, condition ${index + 1}`;
         const operators = MAY_BE_EMPTY.includes(row.field) ? ALL_OPERATORS : SET_OPERATORS;
         return (
-          <div key={row.id} className="flex flex-wrap items-center gap-8">
-            <Select
-              aria-label={`${which}: field`}
-              className="w-160 max-md:w-full"
-              value={row.field}
-              onChange={(event) =>
-                setRow(row.id, { field: event.target.value as FilterField, op: 'is_any_of', values: [] })
-              }
-            >
-              {(offered.includes(row.field) ? offered : [...offered, row.field]).map((field) => (
-                <option key={field} value={field}>
-                  {FIELD_NAMES[field]}
-                </option>
-              ))}
-            </Select>
-            <Select
-              aria-label={`${which}: operator`}
-              className="w-128"
-              value={row.op}
-              onChange={(event) => setRow(row.id, { op: event.target.value as IssueFilterOperator })}
-            >
-              {(operators.includes(row.op) ? operators : [...operators, row.op]).map((op) => (
-                <option key={op} value={op}>
-                  {OPERATOR_NAMES[op]}
-                </option>
-              ))}
-            </Select>
-            {takesValues(row.op) ? (
-              <RowValues row={row} options={options} onChange={(values) => setRow(row.id, { values })} />
-            ) : (
-              <span className="flex-1" />
+          <Folded key={key} present={present} appear={added} className="pb-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <DropdownSelect
+                aria-label={`${which}: field`}
+                className="w-40 max-md:w-full"
+                value={row.field}
+                onValueChange={(field) => setRow(row.id, { field: field as FilterField, op: 'is_any_of', values: [] })}
+                options={(offered.includes(row.field) ? offered : [...offered, row.field]).map((field) => ({
+                  value: field,
+                  label: FIELD_NAMES[field],
+                }))}
+              />
+              <DropdownSelect
+                aria-label={`${which}: operator`}
+                className="w-32 max-md:flex-1"
+                value={row.op}
+                onValueChange={(op) => setRow(row.id, { op: op as IssueFilterOperator })}
+                options={(operators.includes(row.op) ? operators : [...operators, row.op]).map((op) => ({
+                  value: op,
+                  label: OPERATOR_NAMES[op],
+                }))}
+              />
+              {/* On a phone the values take a line of their own, under the field and the operator. */}
+              <div
+                className={cx(
+                  'min-w-0 flex-1 max-md:order-last max-md:basis-full',
+                  !takesValues(row.op) && 'max-md:hidden',
+                )}
+              >
+                {takesValues(row.op) && (
+                  <RowValues row={row} options={options} onChange={(values) => setRow(row.id, { values })} />
+                )}
+              </div>
+              <IconButton
+                icon={IconX}
+                label={`Remove ${which.toLowerCase()}`}
+                className="max-md:size-11"
+                onClick={() => onChange({ ...draft, rows: draft.rows.filter((other) => other.id !== row.id) })}
+              />
+            </div>
+            {takesValues(row.op) && isDateField(row.field) && (
+              <div className="pt-1">
+                <RowRange row={row} onChange={(values) => setRow(row.id, { values })} />
+              </div>
             )}
-            <IconButton
-              icon={IconX}
-              label={`Remove ${which.toLowerCase()}`}
-              className="max-md:size-44"
-              onClick={() => onChange({ ...draft, rows: draft.rows.filter((other) => other.id !== row.id) })}
-            />
-          </div>
+          </Folded>
         );
       })}
-      {draft.groups.map((child, index) => (
-        <GroupEditor
-          key={child.id}
-          draft={child}
-          name={`${name}.${index + 1}`}
-          nested
-          fields={fields}
-          options={options}
-          canAddRow={canAddRow}
-          canAddGroup={canAddGroup}
-          onChange={(next) =>
-            onChange({ ...draft, groups: draft.groups.map((other) => (other.id === child.id ? next : other)) })
-          }
-          onRemove={() => onChange({ ...draft, groups: draft.groups.filter((other) => other.id !== child.id) })}
-        />
+      {groups.map(({ key, item: child, present, added }) => (
+        <Folded key={key} present={present} appear={added} className="pb-2">
+          <GroupEditor
+            draft={child}
+            name={`${name}.${draft.groups.indexOf(child) + 1}`}
+            nested
+            fields={fields}
+            options={options}
+            canAddRow={canAddRow}
+            canAddGroup={canAddGroup}
+            onChange={(next) =>
+              onChange({ ...draft, groups: draft.groups.map((other) => (other.id === child.id ? next : other)) })
+            }
+            onRemove={() => onChange({ ...draft, groups: draft.groups.filter((other) => other.id !== child.id) })}
+          />
+        </Folded>
       ))}
-      <div className="flex flex-wrap gap-8">
+      <div className="flex flex-wrap gap-2">
         <Button
           variant="text"
           size="small"
@@ -340,28 +352,38 @@ function Editor({ state, scope, onOpenChange }: Omit<Props, 'open'>) {
     })
     .flatMap((row) => row.values.map((value) => ({ field: row.field, value })));
   const options = useFieldOptions(scope, selected);
+  const entries = useEverPresent(drafts, keyOfDraft);
   // The limits of the filter count the conditions of the panel's sections too.
   const canAddRow = state.filters.conditions.length + countRows(drafts) < MAX_ISSUE_FILTER_CONDITIONS;
   const canAddGroup = countGroups(drafts) < MAX_ISSUE_FILTER_GROUPS;
 
   return (
     <>
-      <div className="flex min-h-0 flex-1 flex-col gap-12 overflow-y-auto">
-        {drafts.map((draft, index) => (
-          <GroupEditor
-            key={draft.id}
-            draft={draft}
-            name={`Group ${index + 1}`}
-            nested={false}
-            fields={state.fields}
-            options={options}
-            canAddRow={canAddRow}
-            canAddGroup={canAddGroup}
-            onChange={(next) => setDrafts((all) => all.map((other) => (other.id === draft.id ? next : other)))}
-            onRemove={() => setDrafts((all) => all.filter((other) => other.id !== draft.id))}
-          />
+      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
+        {entries.map(({ key, item: draft, present, added }) => (
+          <Folded key={key} present={present} appear={added} className="pb-3">
+            <GroupEditor
+              draft={draft}
+              name={`Group ${drafts.indexOf(draft) + 1}`}
+              nested={false}
+              fields={state.fields}
+              options={options}
+              canAddRow={canAddRow}
+              canAddGroup={canAddGroup}
+              onChange={(next) => setDrafts((all) => all.map((other) => (other.id === draft.id ? next : other)))}
+              onRemove={() => setDrafts((all) => all.filter((other) => other.id !== draft.id))}
+            />
+          </Folded>
         ))}
-        {drafts.length === 0 && <p className="m-0 text-body text-text-tertiary">No groups. Apply to remove them.</p>}
+        <Appear>
+          {drafts.length === 0 && (
+            <div className="motion-fold">
+              <div>
+                <p className="m-0 pb-3 text-body text-text-tertiary">No groups. Apply to remove them.</p>
+              </div>
+            </div>
+          )}
+        </Appear>
         <Button
           variant="text"
           icon={IconPlus}
@@ -372,7 +394,7 @@ function Editor({ state, scope, onOpenChange }: Omit<Props, 'open'>) {
           Add group
         </Button>
       </div>
-      <div className="mt-16 flex shrink-0 justify-end gap-8">
+      <div className="mt-4 flex shrink-0 justify-end gap-2">
         <Button variant="secondary" onClick={() => onOpenChange(false)}>
           Cancel
         </Button>
@@ -402,13 +424,12 @@ export function FilterGroupsDialog({ open, ...props }: Props) {
         <Dialog.Popup
           aria-modal="true"
           className={cx(
-            levelThree,
-            modalMotion,
-            'fixed top-1/2 left-1/2 z-50 flex max-h-[calc(100dvh-var(--space-16))] w-640 max-w-[calc(100vw-var(--space-16))] -translate-1/2 flex-col rounded-12 p-24',
+            modalSurface,
+            'fixed top-1/2 left-1/2 z-modal flex max-h-[calc(100dvh-var(--space-16))] w-160 max-w-[calc(100vw-var(--space-16))] -translate-1/2 flex-col rounded-xl p-6',
           )}
         >
           <Dialog.Title className="m-0 text-section text-text-primary">Filter groups</Dialog.Title>
-          <Dialog.Description className="mt-8 mb-16 text-body text-text-secondary">
+          <Dialog.Description className="mt-2 mb-4 text-body text-text-secondary">
             Each group counts as one condition beside the others of this page’s filters.
           </Dialog.Description>
           <Editor {...props} />

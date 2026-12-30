@@ -55,7 +55,7 @@ function CardLabels({ issueId }: { issueId: string }) {
   const hidden = labels.length - SHOWN_LABELS;
   return (
     // One line that clips: what doesn't fit is not shown.
-    <div className="flex h-20 items-center gap-6 overflow-hidden">
+    <div className="flex h-6 items-center gap-1.5 overflow-hidden">
       {labels.slice(0, SHOWN_LABELS).map((label) => (
         <LabelChip key={label.id} color={label.color}>
           {label.name}
@@ -69,7 +69,7 @@ function CardLabels({ issueId }: { issueId: string }) {
 function CardDetails({ issue, properties }: { issue: SyncRow<'issue'>; properties: VisibleProperties }) {
   return (
     // Gone when none of them has anything to say.
-    <div className="flex h-16 items-center gap-12 overflow-hidden empty:hidden">
+    <div className="flex h-4 items-center gap-3 overflow-hidden empty:hidden">
       {properties.estimate && <EstimateDetail projectId={issue.project_id} estimate={issue.estimate} />}
       {properties.due_date && <DueDateDetail dueDate={issue.due_date} status={issue.status} />}
       <SlaBadge times={issue} running />
@@ -132,7 +132,7 @@ const BOARD_PROPERTIES = visibleProperties(DEFAULT_DISPLAY_OPTIONS, {
 
 /**
  * `board/card` (components.md, #111): priority, ID and assignee, the title and at most two rows under it, the due
- * date, sub-issue and comment counts, then up to two labels. 284 px wide, `surface/raised` with a `border/default` edge.
+ * date, sub-issue and comment counts, then up to two labels. 284 px wide, `surface/raised` with a soft shadow and no edge, 8 px corners inside the column's 16.
  * The title is the card's link, stretched over the whole card (to the issue's UUID until the server has numbered it, like
  * the list row), so drag (#192) and keyboard selection (#191) can take the card as one target. It reads its own issue,
  * so a change to one issue re-renders one card.
@@ -163,19 +163,18 @@ export const BoardCard = memo(function BoardCard({
       ref={card}
       data-issue-id={issueId}
       className={cx(
-        'group/card relative flex w-full flex-col gap-8 rounded-8 border p-12',
-        drag === 'ghost' && 'border-dashed border-border-strong',
-        drag === 'dragging' && 'border-border-strong bg-surface-overlay shadow-overlay',
-        drag === 'lifted' &&
-          'border-border-strong bg-surface-overlay shadow-overlay outline-1 -outline-offset-1 outline-accent-focus',
-        !drag &&
-          'transition-colors duration-(--motion-hover-out) ease-(--motion-hover-easing) hover:duration-(--motion-hover-in)',
+        'group/card relative flex w-full flex-col gap-2 rounded-md p-4 forced-colors:border',
+        drag === 'ghost' && 'outline-1 -outline-offset-1 outline-border-strong outline-dashed',
+        // A held card keeps the fill it had under the pointer: on the dark theme its shadow alone doesn't set it off.
+        drag === 'dragging' && 'bg-surface-card-hover shadow-soft-5',
+        drag === 'lifted' && 'bg-surface-card-hover shadow-soft-5 outline-1 -outline-offset-1 outline-accent-focus',
+        !drag && 'motion-state',
         !drag &&
           (selected
-            ? 'border-border-default bg-surface-selected outline-1 -outline-offset-1 outline-accent-focus'
+            ? 'bg-surface-selected shadow-soft-2 outline-1 -outline-offset-1 outline-accent-focus'
             : marked
-              ? 'border-border-default bg-surface-selected'
-              : 'border-border-default bg-surface-raised hover:border-border-strong hover:bg-surface-chip-hover'),
+              ? 'bg-surface-selected shadow-soft-2'
+              : 'bg-surface-raised shadow-soft-2 hover:bg-surface-card-hover hover:shadow-soft-4'),
       )}
     >
       {marked && !drag && (
@@ -183,19 +182,19 @@ export const BoardCard = memo(function BoardCard({
         <span
           aria-hidden
           data-marked-bar=""
-          className="pointer-events-none absolute inset-y-8 left-4 w-2 rounded-full bg-accent-focus"
+          className="pointer-events-none absolute inset-y-2 left-1 w-0.5 rounded-full bg-accent-focus"
         />
       )}
       {/* The ghost keeps the card's size and nothing else: hidden, it is not read and not focusable either. */}
-      <div className={cx('flex flex-col gap-8', drag === 'ghost' && 'invisible')}>
-        <div className="flex h-18 items-center gap-8">
+      <div className={cx('flex flex-col gap-2', drag === 'ghost' && 'invisible')}>
+        <div className="flex h-4.5 items-center gap-2">
           {properties.priority && <PriorityIcon priority={issue.priority} className="shrink-0" />}
           {properties.status && <IssueStatusIcon issue={issue} />}
           <span className="min-w-0 flex-1 truncate text-small text-text-tertiary tabular-nums">
             {properties.id && key}
           </span>
           {blocked && <BlockedMark />}
-          {properties.assignee && assignee && <Avatar name={personLabel(assignee)} userId={assignee.id} size={18} />}
+          {properties.assignee && assignee && <Avatar name={personLabel(assignee)} userId={assignee.id} size={24} />}
         </div>
         <Link
           // The browser's own link drag would take the gesture from the board's drag (#192).
@@ -203,7 +202,7 @@ export const BoardCard = memo(function BoardCard({
           // The card is the board's one tab stop (`useSelection`), and `Enter` on it opens the link.
           tabIndex={-1}
           href={routes.issue(workspace, hasIssueNumber(issue) ? key : issue.id)}
-          className="line-clamp-2 break-words text-body text-text-primary outline-none after:absolute after:inset-0 after:content-['']"
+          className="line-clamp-2 break-words text-body-medium text-text-primary outline-none after:absolute after:inset-0 after:content-['']"
         >
           {issue.title}
         </Link>

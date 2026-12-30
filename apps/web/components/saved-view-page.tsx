@@ -25,6 +25,7 @@ import {
 import { useSyncIdentity, useSyncStatus } from '../lib/sync/provider';
 import { useDocumentTitle } from '../lib/use-document-title';
 import { useNoBoard } from '../lib/use-phone';
+import { Appear } from './appear';
 import { Button } from './button';
 import { DisplayButton } from './display-menu';
 import { EmptyState } from './empty-state';
@@ -289,17 +290,25 @@ function SavedViewBody({
               scope={scope}
               state={filterState}
               onOpenPanel={panel.show}
-              keepWithoutChips
+              keepWithoutChips={changed && creator}
               actions={
-                changed && creator ? (
-                  <Button
-                    variant="text"
-                    size="small"
-                    aria-disabled={actions.canEdit ? undefined : true}
-                    onClick={() => void update()}
-                  >
-                    Update view
-                  </Button>
+                creator ? (
+                  <Appear>
+                    {changed && (
+                      <span className="motion-item [--collapse-gap:--spacing(1.5)]">
+                        <span className="flex">
+                          <Button
+                            variant="text"
+                            size="small"
+                            aria-disabled={actions.canEdit ? undefined : true}
+                            onClick={() => void update()}
+                          >
+                            Update view
+                          </Button>
+                        </span>
+                      </span>
+                    )}
+                  </Appear>
                 ) : undefined
               }
             />

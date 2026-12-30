@@ -7,6 +7,10 @@ allowBuilds:
   "@scarf/scarf": false
   # Its install script only checks the platform binary, which comes as an optional dependency.
   esbuild: false
+# pnpm holds back releases younger than a day. Lurt is our own library, so its pinned release may be installed at once;
+# the line can go when the version is older than that.
+minimumReleaseAgeExclude:
+  - "@lurtia/lurt@0.2.0"
 # Dev-tool dependencies with advisories (pnpm audit, #223). None is in the production images; each override is the
 # fixed release of the same package, so remove an override when its parent has moved on.
 overrides:

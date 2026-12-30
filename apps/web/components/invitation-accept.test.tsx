@@ -230,14 +230,14 @@ describe('InvitationAccept', () => {
   });
 
   describe('phones', () => {
-    it('makes the buttons and links 44 px high below 1024 px, as the auth screens do', async () => {
+    it('makes the buttons and links 48 px high across the card, as the auth screens do', async () => {
       open();
       const accept = await screen.findByRole('button', { name: 'Accept invitation' });
-      expect(accept.className).toContain('max-lg:h-44');
+      expect(accept.className).toContain('min-h-12');
       expect(accept.className).toContain('w-full');
       cleanup();
       open({ visitor: signedOut });
-      expect((await screen.findByRole('link', { name: 'Sign in to accept' })).className).toContain('max-lg:h-44');
+      expect((await screen.findByRole('link', { name: 'Sign in to accept' })).className).toContain('min-h-12');
     });
   });
 

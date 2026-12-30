@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { Fold } from '../../../../components/appear';
 import { Field } from '../../../../components/field';
 import { MarkdownEditor } from '../../../../components/markdown-editor';
 import { MentionMarkdown } from '../../../../components/mention-markdown';
@@ -67,9 +68,9 @@ export default function MarkdownEditorSection() {
           <MarkdownEditor value="Read only" onChange={() => {}} />
         </Field>
       </Row>
-      <p role="status" className="text-small text-text-tertiary">
-        {sent}
-      </p>
+      <div role="status" className="-mt-4 text-small text-text-tertiary">
+        <Fold className="pt-4">{sent}</Fold>
+      </div>
     </Specimen>
   );
 }

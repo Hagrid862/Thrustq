@@ -7,10 +7,12 @@ import { selectVisibleTeams, useQuery, useRow } from '../lib/store';
 import { useConnectionGuard, useSyncEngine, useSyncIdentity } from '../lib/sync/provider';
 import { changeTeamAccess, TEAM_ACCESS_HINT, type TeamAccessChange } from '../lib/team/access';
 import { toast } from '../lib/toast';
+import { useKeptDialog } from '../lib/use-kept-dialog';
 import { Button } from './button';
 import { ConfirmDialog } from './confirm-dialog';
 import { Picker } from './picker';
 import { SegmentedControl } from './segmented-control';
+import { SettingRow, SettingsMessage, SettingsSection } from './settings-section';
 
 const NO_PARENT = 'none';
 
@@ -31,6 +33,8 @@ export function TeamAccessSettings({ teamId }: { teamId: string }) {
   const sending = useRef(false);
   const [error, setError] = useState<string | null>(null);
   const headingId = useId();
+  const dialog = useKeptDialog(asked);
+  const access = dialog.target;
 
   if (!team) return null;
 
@@ -53,13 +57,8 @@ export function TeamAccessSettings({ teamId }: { teamId: string }) {
   };
 
   return (
-    <section aria-labelledby={headingId} className="flex flex-col gap-12 px-24 pb-24">
-      <div className="flex h-44 items-center border-border-default border-t pt-16">
-        <h2 id={headingId} className="text-section text-text-primary">
-          Access
-        </h2>
-      </div>
-      <div className="flex flex-col gap-6">
+    <SettingsSection title="Access" headingId={headingId}>
+      <div className="flex flex-col gap-1.5">
         <SegmentedControl
           label="Team access"
           options={[
@@ -68,7 +67,7 @@ export function TeamAccessSettings({ teamId }: { teamId: string }) {
           ]}
           value={team.access}
           onValueChange={(next) => next !== team.access && setAsked(next)}
-          className="self-start"
+          className="self-start bg-surface-panel"
         />
         <p className="text-small text-text-tertiary">
           {TEAM_ACCESS_HINT[team.access]}
@@ -87,32 +86,28 @@ export function TeamAccessSettings({ teamId }: { teamId: string }) {
           )
         }
       />
-      {hasSubTeams && <p className="text-small text-text-tertiary">A team with sub-teams can’t be a sub-team.</p>}
-      {unavailable && <p className="text-small text-text-tertiary">{unavailable}</p>}
-      {error && (
-        <p role="alert" className="text-small text-danger-text">
-          {error}
-        </p>
-      )}
-      {asked && (
-        <ConfirmDialog
-          tone={asked === 'private' ? 'danger' : 'default'}
-          open
-          onOpenChange={(open) => !open && setAsked(null)}
-          title={`Make ${team.name} ${asked}?`}
-          confirmLabel={`Make ${asked}`}
-          unavailable={unavailable}
-          onConfirm={async () => {
-            await change({ name: 'team.set_access', access: asked }, `${team.name} is now ${asked}.`);
-            setAsked(null);
-          }}
-        >
-          {asked === 'private'
-            ? 'People who aren’t members lose access to the team and its projects, and its issues are unassigned from them.'
-            : 'Everyone in the workspace except guests will see the team and its public projects, and can join it.'}
-        </ConfirmDialog>
-      )}
-    </section>
+      <SettingsMessage>{hasSubTeams && 'A team with sub-teams can’t be a sub-team.'}</SettingsMessage>
+      <SettingsMessage>{unavailable}</SettingsMessage>
+      <SettingsMessage role="alert" tone="danger">
+        {error}
+      </SettingsMessage>
+      <ConfirmDialog
+        tone={access === 'private' ? 'danger' : 'default'}
+        open={dialog.open}
+        onOpenChange={(open) => !open && setAsked(null)}
+        title={`Make ${team.name} ${access}?`}
+        confirmLabel={`Make ${access}`}
+        unavailable={unavailable}
+        onConfirm={async () => {
+          if (access) await change({ name: 'team.set_access', access }, `${team.name} is now ${access}.`);
+          setAsked(null);
+        }}
+      >
+        {access === 'private'
+          ? 'People who aren’t members lose access to the team and its projects, and its issues are unassigned from them.'
+          : 'Everyone in the workspace except guests will see the team and its public projects, and can join it.'}
+      </ConfirmDialog>
+    </SettingsSection>
   );
 }
 
@@ -132,8 +127,7 @@ function ParentPicker({
   // The parent's row is missing for someone who can't see it: the team still says it has one.
   const label = team.parent_id === null ? 'No parent team' : (parent?.name ?? 'A team you can’t see');
   return (
-    <div className="flex items-center gap-8">
-      <span className="text-body text-text-secondary">Parent team</span>
+    <SettingRow name="Parent team">
       <Picker
         label="Parent team"
         placeholder="Find a team…"
@@ -155,6 +149,6 @@ function ParentPicker({
           </Button>
         }
       />
-    </div>
+    </SettingRow>
   );
 }

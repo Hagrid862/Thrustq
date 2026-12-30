@@ -365,7 +365,7 @@ describe('InviteDialog, roles (#715)', () => {
     api.mockReset();
   });
 
-  const roles = () => screen.getAllByRole('radio').map((radio) => radio.closest('label')?.textContent);
+  const roles = () => screen.getAllByRole('radio').map((radio) => radio.textContent);
 
   it('offers an owner every role', () => {
     setup();

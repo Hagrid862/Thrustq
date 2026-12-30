@@ -13,14 +13,14 @@ describe('Textarea', () => {
     const textarea = screen.getByRole('textbox', { name: 'Description' });
     await user.type(textarea, 'First{Enter}Second');
     expect(textarea).toHaveProperty('value', 'First\nSecond');
-    expect(textarea.classList.contains('border-border-input')).toBe(true);
+    expect(textarea.classList.contains('field-border')).toBe(true);
   });
 
-  it('error: the red edge follows aria-invalid', () => {
+  it('error: aria-invalid marks the edge for red', () => {
     render(<Textarea aria-label="Description" aria-invalid />);
     const textarea = screen.getByRole('textbox', { name: 'Description' });
     expect(textarea.getAttribute('aria-invalid')).toBe('true');
-    expect(textarea.classList.contains('aria-invalid:border-danger-text')).toBe(true);
+    expect(textarea.hasAttribute('data-invalid')).toBe(true);
   });
 
   it('disabled: leaves the tab order and ignores typing', async () => {
@@ -36,6 +36,6 @@ describe('Textarea', () => {
     const textarea = screen.getByRole('textbox', { name: 'Description' });
     await user.type(textarea, 'x');
     expect(textarea).toHaveProperty('value', 'Locked');
-    expect(textarea.classList.contains('disabled:text-text-disabled')).toBe(true);
+    expect(textarea).toHaveProperty('disabled', true);
   });
 });

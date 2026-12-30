@@ -15,7 +15,7 @@ import {
   workflowStatusSchema,
 } from '@thrustq/shared';
 import { type FormEvent, type RefObject, useId, useRef, useState } from 'react';
-import { cx } from '../lib/cx';
+import { useListMotion } from '../lib/list/use-list-motion';
 import { uuid7 } from '../lib/local-db/uuid7';
 import { sendStatusChange } from '../lib/status/settings';
 import { useTeamStatuses } from '../lib/status/use-statuses';
@@ -23,13 +23,16 @@ import { useQuery, useRow } from '../lib/store';
 import { useConnectionGuard, useSyncEngine } from '../lib/sync/provider';
 import { useNeedsConnectionText } from '../lib/sync/use-needs-connection-text';
 import { toast } from '../lib/toast';
+import { useKeptDialog } from '../lib/use-kept-dialog';
+import { Fold } from './appear';
 import { Button } from './button';
 import { ConfirmDialog } from './confirm-dialog';
 import { Field } from './field';
 import { IconButton } from './icon-button';
 import { LabelDot } from './label-chip';
-import { levelThree, modalMotion, scrimClass } from './overlay';
+import { formDialog, scrimClass } from './overlay';
 import { Picker } from './picker';
+import { SettingsMessage, SettingsSection, settingsRow } from './settings-section';
 import { StatusIcon, statusNames } from './status-icon';
 import { TextInput } from './text-input';
 
@@ -65,6 +68,10 @@ export function TeamStatusSettings({ teamId }: { teamId: string }) {
   const heading = useRef<HTMLHeadingElement>(null);
   const headingId = useId();
   const noteId = useId();
+  const form = useKeptDialog(editing);
+  /** The button that opened the form: the focus goes back to it. */
+  const opener = useRef<HTMLElement | null>(null);
+  const removal = useKeptDialog(deleting);
 
   // No statuses on this device: an older copy that has not pulled them yet.
   if (statuses.length === 0) return null;
@@ -91,97 +98,172 @@ export function TeamStatusSettings({ teamId }: { teamId: string }) {
   };
 
   return (
-    <section aria-labelledby={headingId} className="flex flex-col gap-12 px-24 pb-24">
-      <div className="flex h-44 items-center border-border-default border-t pt-16">
-        <h2 ref={heading} tabIndex={-1} id={headingId} className="text-section text-text-primary">
-          Statuses
-        </h2>
+    <SettingsSection
+      title="Statuses"
+      headingId={headingId}
+      headingRef={heading}
+      description="The steps of this team's work. Each status is in a category; filters, automations and the API go by the category."
+    >
+      <SettingsMessage id={noteId}>{!online && needsConnection}</SettingsMessage>
+      <div className="flex flex-col">
+        {issueStatusSchema.options.map((category) => {
+          const rows = statuses.filter((status) => status.category === category);
+          const addInert = !online || full;
+          const open = addable(category);
+          return (
+            <Fold key={category} className="pt-2">
+              {categories.includes(category) ? (
+                <div className="flex flex-col gap-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <h3 className="m-0 text-small-medium text-text-tertiary">{statusNames[category]}</h3>
+                    {open && (
+                      <IconButton
+                        icon={IconPlus}
+                        size="small"
+                        label={`Add a status to ${statusNames[category]}`}
+                        tooltip={note ?? (full ? `A team has at most ${TEAM_STATUSES_MAX} statuses` : undefined)}
+                        aria-disabled={addInert || undefined}
+                        aria-describedby={online ? undefined : noteId}
+                        onClick={(event) => {
+                          if (addInert) return;
+                          opener.current = event.currentTarget;
+                          setEditing({ kind: 'new', category: open });
+                        }}
+                      />
+                    )}
+                  </div>
+                  <StatusList
+                    category={category}
+                    statuses={rows}
+                    online={online}
+                    note={note}
+                    onMove={(status, by) => void move(status, by)}
+                    onEdit={(status, button) => {
+                      opener.current = button;
+                      setEditing({ kind: 'edit', status });
+                    }}
+                    onDelete={setDeleting}
+                  />
+                </div>
+              ) : null}
+            </Fold>
+          );
+        })}
       </div>
-      <p className="text-body text-text-secondary">
-        The steps of this team's work. Each status is in a category; filters, automations and the API go by the
-        category.
-      </p>
-      {!online && (
-        <p id={noteId} className="text-small text-text-tertiary">
-          {needsConnection}
-        </p>
+      {form.target && (
+        <StatusFormDialog
+          key={form.opening}
+          open={form.open}
+          teamId={teamId}
+          target={form.target}
+          onClose={() => setEditing(null)}
+          returnFocus={opener}
+        />
       )}
-      {categories.map((category) => {
-        const rows = statuses.filter((status) => status.category === category);
-        const addInert = !online || full;
-        const open = addable(category);
-        return (
-          <div key={category} className="flex flex-col gap-4">
-            <div className="flex items-center justify-between gap-8">
-              <h3 className="text-small-medium text-text-tertiary">{statusNames[category]}</h3>
-              {open && (
-                <IconButton
-                  icon={IconPlus}
-                  size="small"
-                  label={`Add a status to ${statusNames[category]}`}
-                  tooltip={note ?? (full ? `A team has at most ${TEAM_STATUSES_MAX} statuses` : undefined)}
-                  aria-disabled={addInert || undefined}
-                  aria-describedby={online ? undefined : noteId}
-                  onClick={() => !addInert && setEditing({ kind: 'new', category: open })}
-                />
-              )}
-            </div>
-            <ul aria-label={`${statusNames[category]} statuses`} className="flex flex-col">
-              {rows.map((status, index) => (
-                <li key={status.id} className="flex h-32 items-center gap-8">
-                  <StatusIcon status={category} name={status.name} color={status.color} aria-hidden />
-                  <span className="min-w-0 flex-1 truncate text-body text-text-primary">{status.name}</span>
-                  <IconButton
-                    icon={IconArrowUp}
-                    size="small"
-                    label={`Move ${status.name} up`}
-                    aria-disabled={!online || index === 0 || undefined}
-                    onClick={() => void move(status, -1)}
-                  />
-                  <IconButton
-                    icon={IconArrowDown}
-                    size="small"
-                    label={`Move ${status.name} down`}
-                    aria-disabled={!online || index === rows.length - 1 || undefined}
-                    onClick={() => void move(status, 1)}
-                  />
-                  <IconButton
-                    icon={IconPencil}
-                    size="small"
-                    label={`Edit ${status.name}`}
-                    tooltip={note}
-                    aria-disabled={!online || undefined}
-                    onClick={() => online && setEditing({ kind: 'edit', status })}
-                  />
-                  <IconButton
-                    icon={IconTrash}
-                    size="small"
-                    label={`Delete ${status.name}`}
-                    tooltip={note ?? (rows.length === 1 ? 'A category keeps at least one status' : undefined)}
-                    aria-disabled={!online || rows.length === 1 || undefined}
-                    onClick={() => online && rows.length > 1 && setDeleting(status)}
-                  />
-                </li>
-              ))}
-            </ul>
-          </div>
-        );
-      })}
-      {editing && <StatusFormDialog teamId={teamId} target={editing} onClose={() => setEditing(null)} />}
-      {deleting && (
+      {removal.target && (
         <DeleteStatusDialog
-          status={deleting}
-          others={statuses.filter((other) => other.category === deleting.category && other.id !== deleting.id)}
+          key={removal.opening}
+          open={removal.open}
+          status={removal.target}
+          others={statuses.filter(
+            (other) => other.category === removal.target?.category && other.id !== removal.target?.id,
+          )}
           onClose={() => setDeleting(null)}
           returnFocus={heading}
         />
       )}
-    </section>
+    </SettingsSection>
+  );
+}
+
+/** The statuses of one category, in their order; a row that is moved slides to its place. */
+function StatusList({
+  category,
+  statuses,
+  online,
+  note,
+  onMove,
+  onEdit,
+  onDelete,
+}: {
+  category: IssueStatus;
+  statuses: readonly Status[];
+  online: boolean;
+  /** Why nothing can be changed now. */
+  note: string | undefined;
+  onMove: (status: Status, by: -1 | 1) => void;
+  onEdit: (status: Status, button: HTMLElement) => void;
+  onDelete: (status: Status) => void;
+}) {
+  const list = useRef<HTMLUListElement>(null);
+  useListMotion(
+    list,
+    statuses.map((status) => status.id),
+  );
+  const only = statuses.length === 1;
+  return (
+    <ul
+      ref={list}
+      aria-label={`${statusNames[category]} statuses`}
+      className="relative -mx-2 flex list-none flex-col p-0"
+    >
+      {statuses.map((status, index) => (
+        <li key={status.id} data-motion-key={status.id} className={settingsRow}>
+          <StatusIcon status={category} name={status.name} color={status.color} aria-hidden />
+          <span className="min-w-0 flex-1 truncate text-body text-text-primary">{status.name}</span>
+          <div className="flex shrink-0 items-center">
+            <IconButton
+              icon={IconArrowUp}
+              size="small"
+              label={`Move ${status.name} up`}
+              aria-disabled={!online || index === 0 || undefined}
+              onClick={() => onMove(status, -1)}
+            />
+            <IconButton
+              icon={IconArrowDown}
+              size="small"
+              label={`Move ${status.name} down`}
+              aria-disabled={!online || index === statuses.length - 1 || undefined}
+              onClick={() => onMove(status, 1)}
+            />
+            <IconButton
+              icon={IconPencil}
+              size="small"
+              label={`Edit ${status.name}`}
+              tooltip={note}
+              aria-disabled={!online || undefined}
+              onClick={(event) => online && onEdit(status, event.currentTarget)}
+            />
+            <IconButton
+              icon={IconTrash}
+              size="small"
+              label={`Delete ${status.name}`}
+              tooltip={note ?? (only ? 'A category keeps at least one status' : undefined)}
+              aria-disabled={!online || only || undefined}
+              onClick={() => online && !only && onDelete(status)}
+            />
+          </div>
+        </li>
+      ))}
+    </ul>
   );
 }
 
 /** A new status of one category, or the name and color of one there is. It stays open with the reason when refused. */
-function StatusFormDialog({ teamId, target, onClose }: { teamId: string; target: Editing; onClose: () => void }) {
+function StatusFormDialog({
+  open,
+  teamId,
+  target,
+  onClose,
+  returnFocus,
+}: {
+  /** `false` while it closes. */
+  open: boolean;
+  teamId: string;
+  target: Editing;
+  onClose: () => void;
+  returnFocus: RefObject<HTMLElement | null>;
+}) {
   const engine = useSyncEngine();
   const { online } = useConnectionGuard();
   const needsConnection = useNeedsConnectionText();
@@ -236,22 +318,14 @@ function StatusFormDialog({ teamId, target, onClose }: { teamId: string; target:
   const shownColor = color ? colorName(color) : 'Default';
 
   return (
-    <Dialog.Root open onOpenChange={(open) => !open && onClose()} disablePointerDismissal>
+    <Dialog.Root open={open} onOpenChange={(next) => !next && onClose()} disablePointerDismissal>
       <Dialog.Portal>
         <Dialog.Backdrop className={scrimClass} />
-        <Dialog.Popup
-          aria-modal="true"
-          className={cx(
-            levelThree,
-            modalMotion,
-            'fixed top-1/2 left-1/2 z-50 w-400 max-w-[calc(100vw-var(--space-16))] -translate-1/2 rounded-12 p-24',
-            'max-h-[calc(100dvh-var(--space-16))] overflow-y-auto wrap-anywhere',
-          )}
-        >
+        <Dialog.Popup aria-modal="true" finalFocus={returnFocus} className={formDialog}>
           <Dialog.Title className="text-section text-text-primary">
             {existing ? 'Edit status' : `New ${statusNames[category]} status`}
           </Dialog.Title>
-          <form noValidate onSubmit={submit} className="mt-16 flex flex-col gap-16">
+          <form noValidate onSubmit={submit} className="mt-4 flex flex-col gap-4">
             <Field label="Name" error={error}>
               <TextInput
                 autoComplete="off"
@@ -288,7 +362,7 @@ function StatusFormDialog({ teamId, target, onClose }: { teamId: string; target:
                 }
               />
             </div>
-            <div className="flex flex-wrap items-center justify-end gap-8">
+            <div className="flex flex-wrap items-center justify-end gap-2">
               {!online && <p className="mr-auto text-small text-text-tertiary">{needsConnection}</p>}
               <Button variant="secondary" onClick={onClose}>
                 Cancel
@@ -311,11 +385,14 @@ function StatusFormDialog({ teamId, target, onClose }: { teamId: string; target:
 
 /** Deleting asks where the status's issues go: another status of the same category. */
 function DeleteStatusDialog({
+  open,
   status,
   others,
   onClose,
   returnFocus,
 }: {
+  /** `false` while it closes. */
+  open: boolean;
   status: Status;
   others: readonly Status[];
   onClose: () => void;
@@ -331,11 +408,16 @@ function DeleteStatusDialog({
   });
   const [picked, setPicked] = useState<string | null>(null);
   const target = others.find((other) => other.id === picked) ?? others[0];
+  // The count as it was when confirmed: the pull moves the issues while the dialog is still closing.
+  const [confirmed, setConfirmed] = useState<number | null>(null);
+  const moving = confirmed ?? count;
 
   const remove = async () => {
     if (!engine || !target) throw new Error('Sync is not running');
+    setConfirmed(count);
     const problem = await sendStatusChange(engine, 'team_status.delete', { id: status.id, move_to_id: target.id });
     if (problem !== null) {
+      setConfirmed(null);
       toast(problem);
       throw new Error(problem);
     }
@@ -344,7 +426,7 @@ function DeleteStatusDialog({
 
   return (
     <ConfirmDialog
-      open
+      open={open}
       tone="danger"
       title={`Delete ${status.name}?`}
       confirmLabel={`Delete ${status.name}`}
@@ -352,15 +434,15 @@ function DeleteStatusDialog({
         !online ? needsConnection : target ? undefined : 'It is now the only status of its category, so it stays.'
       }
       onConfirm={remove}
-      onOpenChange={(open) => !open && onClose()}
+      onOpenChange={(next) => !next && onClose()}
       returnFocus={returnFocus}
     >
       <p>
-        {count === 0 ? 'No issue has this status.' : `${count} ${count === 1 ? 'issue' : 'issues'} will move.`}
-        {others.length === 1 && count > 0 && ` They go to ${target?.name}.`}
+        {moving === 0 ? 'No issue has this status.' : `${moving} ${moving === 1 ? 'issue' : 'issues'} will move.`}
+        {others.length === 1 && moving > 0 && ` They go to ${target?.name}.`}
       </p>
       {others.length > 1 && target && (
-        <div className="mt-12 flex items-center gap-8">
+        <div className="mt-3 flex items-center gap-2">
           <span>Move its issues to</span>
           <Picker
             label="Move issues to"

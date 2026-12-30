@@ -2,7 +2,7 @@
 
 import { dateSchema, type IssueFilterDateRange } from '@thrustq/shared';
 import { useEffect, useState } from 'react';
-import { cx } from '../lib/cx';
+import { DateInput, fromDay, toDay } from './date-input';
 
 type Props = {
   /** "Due date": the fields are named "Due date from" and "Due date to". */
@@ -12,12 +12,12 @@ type Props = {
   onChange: (range: IssueFilterDateRange | undefined) => void;
 };
 
-/** A date that is whole: a browser fires a change for each digit typed into the year (`0002`, `0020`, `2027`). */
+/** A day the filter can hold: a year of four digits. */
 const isWhole = (text: string) => Number(text.slice(0, 4)) >= 1000 && dateSchema.safeParse(text).success;
 
 /**
- * The custom range of a date filter (#706): "From" and "To", the browser's date inputs, either one may be left empty.
- * A change applies as soon as what is typed makes a range; an end before its start is said and not applied.
+ * The custom range of a date filter (#706): "From" and "To", either one may be left empty. A change applies as soon as
+ * what is typed or picked makes a range; an end before its start is said and not applied.
  */
 export function DateRangeFields({ name, value, onChange }: Props) {
   const [from, setFrom] = useState(value?.from ?? '');
@@ -29,13 +29,11 @@ export function DateRangeFields({ name, value, onChange }: Props) {
     setTo(value?.to ?? '');
   }, [value?.from, value?.to]);
 
-  const backwards = from !== '' && to !== '' && isWhole(from) && isWhole(to) && to < from;
+  const backwards = from !== '' && to !== '' && to < from;
 
   const change = (nextFrom: string, nextTo: string) => {
     setFrom(nextFrom);
     setTo(nextTo);
-    const whole = (text: string) => text === '' || isWhole(text);
-    if (!whole(nextFrom) || !whole(nextTo)) return;
     if (nextFrom === '' && nextTo === '') {
       if (value) onChange(undefined);
       return;
@@ -46,27 +44,30 @@ export function DateRangeFields({ name, value, onChange }: Props) {
   };
 
   const field = (label: string, text: string, onText: (next: string) => void) => (
-    <label className="flex h-30 items-center gap-8 px-8 text-body text-text-secondary max-md:h-44">
-      <span className="w-32 shrink-0">{label}</span>
-      <input
-        type="date"
+    <div className="flex items-center gap-2 text-body text-text-secondary">
+      <span aria-hidden className="w-8 shrink-0">
+        {label}
+      </span>
+      <DateInput
+        size="sm"
         aria-label={`${name} ${label.toLowerCase()}`}
         aria-invalid={backwards || undefined}
-        value={text}
-        onChange={(event) => onText(event.currentTarget.value)}
-        className={cx(
-          'h-menu-item min-w-0 flex-1 rounded-6 bg-transparent text-body -outline-offset-2 hover:bg-surface-hover max-md:h-44',
-          text ? 'text-text-primary' : 'text-text-tertiary',
-        )}
+        placeholder="Any day"
+        value={toDay(text || null)}
+        onValueChange={(day) => {
+          const next = day ? fromDay(day) : '';
+          onText(next === '' || isWhole(next) ? next : text);
+        }}
+        className="min-w-0 flex-1"
       />
-    </label>
+    </div>
   );
 
   return (
-    <div className="flex flex-col pt-2">
+    <div className="flex shrink-0 flex-col gap-1 px-2 pt-1">
       {field('From', from, (next) => change(next, to))}
       {field('To', to, (next) => change(from, next))}
-      {backwards && <p className="m-0 px-8 py-4 text-small text-danger-text">“To” is before “From”.</p>}
+      {backwards && <p className="m-0 py-1 text-small text-danger-text">“To” is before “From”.</p>}
     </div>
   );
 }

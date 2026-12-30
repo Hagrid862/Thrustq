@@ -30,7 +30,20 @@ export function buildItems(groups: readonly DisplayGroup[], collapsed: ReadonlyS
   return items;
 }
 
-export type ItemHeights = { header: number; row: number };
+export type ItemHeights = {
+  header: number;
+  row: number;
+  /** The room between groups: above every header but the first, and under one that has rows open below it. */
+  gap?: number;
+};
+
+/** The room a header keeps above and below it (`ItemHeights.gap`), in px of the gap: what it is drawn with. */
+export function headerRoom(
+  item: Extract<ListItem, { kind: 'header' }>,
+  index: number,
+): { top: boolean; bottom: boolean } {
+  return { top: index > 0, bottom: item.expanded && item.count > 0 };
+}
 
 /** `offsets[i]` is where item `i` starts, in px from the top of the list; the last entry is the list's height. */
 export type ListLayout = { offsets: readonly number[] };
@@ -40,7 +53,13 @@ export function layoutItems(items: readonly ListItem[], heights: ItemHeights): L
   let top = 0;
   for (let index = 0; index < items.length; index++) {
     offsets[index] = top;
-    top += items[index]?.kind === 'header' ? heights.header : heights.row;
+    const item = items[index];
+    if (item?.kind !== 'header') {
+      top += heights.row;
+      continue;
+    }
+    const room = headerRoom(item, index);
+    top += heights.header + (heights.gap ?? 0) * (Number(room.top) + Number(room.bottom));
   }
   offsets[items.length] = top;
   return { offsets };

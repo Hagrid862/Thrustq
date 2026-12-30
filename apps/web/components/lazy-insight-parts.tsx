@@ -5,6 +5,7 @@ import { safeReportError } from '../lib/report-error';
 import { toast } from '../lib/toast';
 import type { InsightIssuesDialog } from './insight-issues-dialog';
 import type { InsightScatter } from './insight-scatter';
+import { ChartPlaceholder } from './insight-tile';
 
 // Parts of the Insights page loaded when they are first drawn, so they are in no page's first load (bundle budget).
 
@@ -69,5 +70,5 @@ export function LazyInsightIssuesDialog(props: ComponentProps<typeof InsightIssu
 
 export function LazyInsightScatter(props: ComponentProps<typeof InsightScatter>) {
   const Part = useLazy(scatter, 'Couldn’t load the chart. Try again.');
-  return Part ? <Part {...props} /> : null;
+  return Part ? <Part {...props} /> : <ChartPlaceholder className="flex-1" />;
 }

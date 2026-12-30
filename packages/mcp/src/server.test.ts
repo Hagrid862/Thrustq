@@ -52,12 +52,15 @@ const READ_TOOLS = [
 ];
 const WRITE_TOOLS = [
   'add_comment',
+  'add_member',
   'add_reaction',
   'add_relation',
   'assign_issue',
   'create_document',
   'create_issue',
   'create_label',
+  'create_project',
+  'create_team',
   'delete_issue',
   'delete_item',
   'delete_team_status',
@@ -66,9 +69,13 @@ const WRITE_TOOLS = [
   'end_cycle',
   'mark_duplicate',
   'mark_notifications_read',
+  'merge_labels',
   'move_document',
+  'move_issue',
+  'remove_member',
   'remove_reaction',
   'remove_relation',
+  'rename_team',
   'reorder_team_statuses',
   'resolve_comment',
   'resolve_document_comment',
@@ -87,6 +94,7 @@ const WRITE_TOOLS = [
   'set_initiative_project',
   'set_issue_archived',
   'set_issue_status',
+  'set_project_archived',
   'set_reaction',
   'set_reminder',
   'set_subscription',
@@ -733,7 +741,14 @@ describe('read tools', () => {
       }),
     );
     expect(dataOf(await client.callTool({ name: 'list_teams', arguments: {} })).items).toEqual([
-      { id: ids.team, name: 'Web', triage_project_id: ids.project, estimate_scale: 'fibonacci' },
+      {
+        id: ids.team,
+        name: 'Web',
+        triage_project_id: ids.project,
+        estimate_scale: 'fibonacci',
+        access: 'private',
+        parent_id: null,
+      },
     ]);
     expect(dataOf(await client.callTool({ name: 'list_projects', arguments: {} })).items[0]).toMatchObject({
       prefix: 'WEB',

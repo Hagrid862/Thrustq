@@ -68,6 +68,7 @@ export function defineTool<Shape extends z.ZodRawShape>(
 export const READ_ONLY: ToolAnnotations = { readOnlyHint: true, openWorldHint: false };
 export const WRITE: ToolAnnotations = { readOnlyHint: false, destructiveHint: false, openWorldHint: false };
 export const WRITE_IDEMPOTENT: ToolAnnotations = { ...WRITE, idempotentHint: true };
+export const DESTRUCTIVE: ToolAnnotations = { ...WRITE, destructiveHint: true };
 
 /** A page of a list the API answers whole: the cursor is the position of the next item. */
 export function pageOf<T>(items: T[], limit: number | undefined, cursor: string | undefined) {

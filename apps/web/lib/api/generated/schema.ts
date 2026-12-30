@@ -1089,6 +1089,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/notifications/{notificationId}/archived": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["NotificationActionsController_archive"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/notifications/{notificationId}": {
         parameters: {
             query?: never;
@@ -3620,6 +3636,11 @@ export interface components {
                      * @default null
                      */
                     snoozed_until: string | null;
+                    /**
+                     * Format: date-time
+                     * @default null
+                     */
+                    archived_at: string | null;
                     /** Format: date-time */
                     created_at: string;
                 };
@@ -3646,6 +3667,11 @@ export interface components {
                     read_at: string | null;
                     /** Format: date-time */
                     snoozed_until: string | null;
+                    /**
+                     * Format: date-time
+                     * @default null
+                     */
+                    archived_at: string | null;
                     /** Format: date-time */
                     created_at: string;
                 };
@@ -7611,6 +7637,17 @@ export interface components {
             before: string;
         };
         "SyncMutationResult.notification.delete_all": Record<string, never>;
+        "SyncMutationArgs.notification.set_archived": {
+            notification_id: string;
+            archived: boolean;
+        };
+        "SyncMutationResult.notification.set_archived": Record<string, never>;
+        "SyncMutationArgs.notification.archive_all": {
+            read_only: boolean;
+            /** Format: date-time */
+            before: string;
+        };
+        "SyncMutationResult.notification.archive_all": Record<string, never>;
         "SyncMutationArgs.issue.set_reminder": {
             issue_id: string;
             /** Format: date-time */
@@ -22212,6 +22249,132 @@ export interface operations {
                 "application/json": {
                     /** Format: date-time */
                     until: string | null;
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                    };
+                };
+            };
+            /** @description The body is not valid */
+            400: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not signed in, or the token is unknown, revoked or expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The API token can only read, or the caller’s role does not allow this */
+            403: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not found, or not something the caller may see: both answer alike */
+            404: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A rule of the data refused the change */
+            409: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The `Idempotency-Key` was used for another target or body (`idempotency_key_reused`): nothing was changed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Too many writes by this token, or requests by this person. `Retry-After` says when. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before the next try */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The server is busy. `Retry-After` says when. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Error. Every error has this body. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    NotificationActionsController_archive: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Makes a retry safe: the same request with the same key gets the first answer and changes nothing. One key per request, at most 128 printable characters (a UUID is fine). Without it a retry is a new write. */
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                notificationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    archived: boolean;
                 };
             };
         };

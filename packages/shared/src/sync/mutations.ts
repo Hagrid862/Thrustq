@@ -443,6 +443,28 @@ export const notificationDeleteAll = defineMutation({
   online: false,
 });
 
+/**
+ * Puts one notification of the person in the archive, or takes it back. An archived one is read and leaves the Inbox;
+ * taken back it stays read.
+ */
+export const notificationSetArchived = defineMutation({
+  name: 'notification.set_archived',
+  args: z.strictObject({ notification_id: uuidSchema, archived: z.boolean() }),
+  result: empty,
+  online: false,
+});
+
+/**
+ * Archives the notifications the Inbox shows that are not newer than `before` (the newest one the person saw, as
+ * `notification.delete_all`), all of them or only the read ones.
+ */
+export const notificationArchiveAll = defineMutation({
+  name: 'notification.archive_all',
+  args: z.strictObject({ read_only: z.boolean(), before: timestampSchema }),
+  result: empty,
+  online: false,
+});
+
 /** Asks for a notification about an issue at `remind_at`, one per person and issue. `null` removes it (#704). */
 export const issueSetReminder = defineMutation({
   name: 'issue.set_reminder',
@@ -1528,6 +1550,8 @@ export const mutationRegistry = createMutationRegistry([
   notificationSnooze,
   notificationDelete,
   notificationDeleteAll,
+  notificationSetArchived,
+  notificationArchiveAll,
   issueSetReminder,
   issueSubscribe,
   issueUnsubscribe,

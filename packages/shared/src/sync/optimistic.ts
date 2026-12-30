@@ -298,7 +298,10 @@ function setRead(
     // Marking as read touches only unread ones, marking as unread only read ones: the same value is a no-op.
     if ((readAt === null) !== (row.read_at === null)) changed.push(row);
   }
-  for (const row of changed) view.put('notification', { ...row, read_at: readAt });
+  // One marked unread is back in the Inbox: the archive holds only what was dealt with.
+  for (const row of changed) {
+    view.put('notification', { ...row, read_at: readAt, ...(readAt === null && { archived_at: null }) });
+  }
 }
 
 /** Whether the notification is snoozed at `at`: the Inbox leaves it out (#704). Times in one format compare as text. */
@@ -313,6 +316,32 @@ function hiddenTypes(view: SyncView, userId: string, workspaceId: string) {
     if (row.user_id === userId && row.workspace_id === workspaceId) own.push(row);
   }
   return typesWithInAppOff(own);
+}
+
+/** An archived one is read and no longer snoozed. */
+function archivedRow(row: SyncRow<'notification'>, at: string): SyncRow<'notification'> {
+  return { ...row, archived_at: at, read_at: row.read_at ?? at, snoozed_until: null };
+}
+
+/**
+ * What `delete_all` and `archive_all` act on: what the Inbox shows, so no hidden type, snoozed or archived row, no newer
+ * than `before`, and only the read ones when asked. A list of its own, so the caller may change the rows.
+ */
+function shownUpTo(
+  view: SyncView,
+  userId: string,
+  workspaceId: string,
+  at: string,
+  { before, read_only }: { before: string; read_only: boolean },
+): SyncRow<'notification'>[] {
+  const hidden: readonly string[] = hiddenTypes(view, userId, workspaceId);
+  const rows: SyncRow<'notification'>[] = [];
+  for (const row of view.rows('notification')) {
+    if (row.user_id !== userId || hidden.includes(row.type) || isSnoozed(row, at) || row.archived_at !== null) continue;
+    if (row.created_at > before || (read_only && row.read_at === null)) continue;
+    rows.push(row);
+  }
+  return rows;
 }
 
 /** The person's own manual choice about an issue, if the view has one. */
@@ -858,8 +887,20 @@ export const optimisticMutators: OptimisticMutators = {
     if (row?.user_id !== userId) return;
     // A snoozed one comes back unread.
     const readAt = args.until === null ? row.read_at : null;
-    if (row.snoozed_until === args.until && row.read_at === readAt) return;
-    view.put('notification', { ...row, snoozed_until: args.until, read_at: readAt });
+    const archivedAt = args.until === null ? row.archived_at : null;
+    if (row.snoozed_until === args.until && row.read_at === readAt && row.archived_at === archivedAt) return;
+    view.put('notification', { ...row, snoozed_until: args.until, read_at: readAt, archived_at: archivedAt });
+  },
+  'notification.set_archived': (view, args, { userId, at }) => {
+    const row = view.get('notification', args.notification_id);
+    if (row?.user_id !== userId || (row.archived_at !== null) === args.archived) return;
+    view.put('notification', args.archived ? archivedRow(row, at) : { ...row, archived_at: null });
+  },
+  // Only what the Inbox shows, as `delete_all`.
+  'notification.archive_all': (view, args, { userId, workspaceId, at }) => {
+    for (const row of shownUpTo(view, userId, workspaceId, at, args)) {
+      view.put('notification', archivedRow(row, at));
+    }
   },
   'notification.delete': (view, args, { userId }) => {
     if (view.get('notification', args.notification_id)?.user_id === userId) {
@@ -868,14 +909,7 @@ export const optimisticMutators: OptimisticMutators = {
   },
   // Only what the Inbox shows, as on the server: a hidden type and a snoozed row stay.
   'notification.delete_all': (view, args, { userId, workspaceId, at }) => {
-    const hidden: readonly string[] = hiddenTypes(view, userId, workspaceId);
-    const gone: string[] = [];
-    for (const row of view.rows('notification')) {
-      if (row.user_id !== userId || hidden.includes(row.type) || isSnoozed(row, at)) continue;
-      if (row.created_at > args.before || (args.read_only && row.read_at === null)) continue;
-      gone.push(row.id);
-    }
-    for (const id of gone) view.delete('notification', id);
+    for (const row of shownUpTo(view, userId, workspaceId, at, args)) view.delete('notification', row.id);
   },
   'issue.set_reminder': (view, args, { userId, workspaceId, mutationId, at }) => {
     const current = [...view.rows('issue_reminder')].find(

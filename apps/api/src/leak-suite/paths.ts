@@ -437,6 +437,11 @@ export const ROUTES: Readonly<Record<string, RouteEntry>> = {
     kind: 'write',
     testedIn: 'resource-api-paths.spec.ts',
   },
+  'PUT /api/notifications/{notificationId}/archived': {
+    reach: 'read_write',
+    kind: 'write',
+    testedIn: 'resource-api-paths.spec.ts',
+  },
   'DELETE /api/notifications/{notificationId}': {
     reach: 'read_write',
     kind: 'write',
@@ -732,6 +737,8 @@ export const MUTATIONS: Readonly<Record<MutationName, MutationKind>> = {
   'notification.snooze': 'own',
   'notification.delete': 'own',
   'notification.delete_all': 'own',
+  'notification.set_archived': 'own',
+  'notification.archive_all': 'own',
   'issue.set_reminder': 'own',
   'notification_preference.set': 'own',
   'preference.set_group_collapsed': 'own',

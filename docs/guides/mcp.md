@@ -158,7 +158,7 @@ The tools for what [#713](https://github.com/Hagrid862/Thrustq/issues/713) opene
 | `update_team_settings`, `save_team_status`, `reorder_team_statuses`, `delete_team_status`, `update_cycle`, `end_cycle`, `update_label`, `merge_labels` | Workflow settings, for who may change them in the app. `merge_labels` puts one label's issues on another and deletes it. |
 | `save_template`, `save_view`, `save_dashboard` | Templates, recurring issues, saved views and dashboards. |
 | `delete_issue`, `restore_issue`, `set_issue_archived`, `duplicate_issue`, `mark_duplicate`, `move_issue`, `edit_comment` | The issue actions. `move_issue` moves an issue to another project: it gets a new key (the old one still finds it) and loses its parent, sub-issues, milestone, a cycle of another team and an assignee who can't see the project. |
-| `set_reminder`, `set_subscription`, `snooze_notification` | Your own reminders, subscriptions and Inbox. |
+| `set_reminder`, `set_subscription`, `snooze_notification`, `set_notification_archived` | Your own reminders, subscriptions and Inbox. |
 | `upload_attachment` | A file from text or base64, with the Markdown link to put in a text. |
 | `delete_item` | A milestone, update, comment, initiative, document, template, view, attachment, notification or label (a label: owners and admins, for good). |
 

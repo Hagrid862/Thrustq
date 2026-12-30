@@ -1,7 +1,7 @@
 'use client';
 
 import { IconDots, IconUserMinus } from '@tabler/icons-react';
-import { canManageRole } from '@thrustq/shared';
+import { canManageRole, isWorkspaceAdmin } from '@thrustq/shared';
 import { type RefObject, useRef } from 'react';
 import { cx } from '../lib/cx';
 import { LAST_OWNER_TEXT, roleLabel, type WorkspaceRole } from '../lib/members';
@@ -72,6 +72,7 @@ function roleItems({ person, role, viewerRole, soleOwner, unavailable, onSetRole
 export function MemberRow(props: Props) {
   const { person, role, isYou, viewerRole, soleOwner, busy, onRemove } = props;
   const canManage = canManageRole(viewerRole, role);
+  const manages = isWorkspaceAdmin(viewerRole);
   const moreRef = useRef<HTMLButtonElement>(null);
   const name = personLabel(person.user);
   const named = Boolean(person.user.name?.trim());
@@ -119,28 +120,39 @@ export function MemberRow(props: Props) {
           <span className="min-w-0 truncate text-small text-text-tertiary max-md:basis-full">{person.user.email}</span>
         )}
       </div>
-      {canManage ? (
+      {manages ? (
+        // A column as wide as the longest role, then one for "⋯", in every row: the addresses are placed by what is left.
         <>
-          <DropdownMenu
-            label={`Role of ${name}`}
-            items={roles}
-            align="end"
-            trigger={
-              <Button
-                size="small"
-                aria-label={`${roleLabel[role]}, change role of ${name}`}
-                aria-busy={busy || undefined}
-              >
-                {roleLabel[role]}
-              </Button>
-            }
-          />
-          <DropdownMenu
-            label={`Actions for ${name}`}
-            items={menu}
-            align="end"
-            trigger={<IconButton ref={moreRef} icon={IconDots} label={`More for ${name}`} size="small" />}
-          />
+          <span className="flex min-w-17 shrink-0 justify-end">
+            {canManage ? (
+              <DropdownMenu
+                label={`Role of ${name}`}
+                items={roles}
+                align="end"
+                trigger={
+                  <Button
+                    size="small"
+                    aria-label={`${roleLabel[role]}, change role of ${name}`}
+                    aria-busy={busy || undefined}
+                  >
+                    {roleLabel[role]}
+                  </Button>
+                }
+              />
+            ) : (
+              <span className="self-center pr-2 text-small text-text-secondary">{roleLabel[role]}</span>
+            )}
+          </span>
+          {canManage ? (
+            <DropdownMenu
+              label={`Actions for ${name}`}
+              items={menu}
+              align="end"
+              trigger={<IconButton ref={moreRef} icon={IconDots} label={`More for ${name}`} size="small" />}
+            />
+          ) : (
+            <span aria-hidden className="size-7 shrink-0" />
+          )}
         </>
       ) : (
         <span className="min-w-14 shrink-0 pr-2 text-right text-small text-text-secondary">{roleLabel[role]}</span>

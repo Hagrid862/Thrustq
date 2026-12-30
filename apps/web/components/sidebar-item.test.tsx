@@ -51,18 +51,35 @@ describe('SidebarItem', () => {
     expect(onClick).not.toHaveBeenCalled();
   });
 
-  it('leaves the pill to the favorite of the same page, and marks both as current', () => {
+  it('leaves the page to its favorite: one row is current, also when the other is a section around it', () => {
     render(
-      <CurrentFavorite value="/acme/project/WEB">
-        <SidebarItem label="Web, favorite" href="/acme/project/WEB" selected favorite />
-        <SidebarItem label="Web" href="/acme/project/WEB" selected />
+      <CurrentFavorite value>
+        <SidebarItem label="Documents" href="/acme/documents" selected />
+        <SidebarItem label="Spec" href="/acme/documents/d1" selected favorite />
       </CurrentFavorite>,
     );
-    const [favorite, project] = screen.getAllByRole('link') as HTMLElement[];
+    const [section, favorite] = screen.getAllByRole('link') as HTMLElement[];
     expect(favorite?.getAttribute('aria-current')).toBe('page');
-    expect(project?.getAttribute('aria-current')).toBe('page');
     expect(favorite?.closest('li')?.hasAttribute('data-active')).toBe(true);
-    expect(project?.closest('li')?.hasAttribute('data-active')).toBe(false);
-    expect(project?.className).toContain('text-accent');
+    // Nothing of the current row's look is left on the other: not its color, which needs the pill under it.
+    expect(section?.getAttribute('aria-current')).toBeNull();
+    expect(section?.closest('li')?.hasAttribute('data-active')).toBe(false);
+    expect(section?.classList.contains('text-on-accent')).toBe(false);
+    expect(section?.classList.contains('text-accent')).toBe(false);
+  });
+
+  it('turns an icon of its own color into the pill’s color while current', () => {
+    render(
+      <>
+        <SidebarItem icon={IconSearch} iconClassName="text-label-blue" label="Web" href="/acme/project/WEB" />
+        <SidebarItem icon={IconSearch} iconClassName="text-label-blue" label="API" href="/acme/project/API" selected />
+      </>,
+    );
+    const [web, apiRow] = screen.getAllByRole('link').map((link) => link.querySelector('svg')?.classList);
+    expect(web?.contains('motion-row-icon')).toBe(true);
+    expect(web?.contains('text-label-blue')).toBe(true);
+    expect(apiRow?.contains('motion-row-icon')).toBe(true);
+    expect(apiRow?.contains('text-on-accent')).toBe(true);
+    expect(apiRow?.contains('text-label-blue')).toBe(false);
   });
 });

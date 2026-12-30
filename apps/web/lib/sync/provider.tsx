@@ -42,6 +42,7 @@ import { countUnsentChanges, deleteLocalDatabase } from '../local-db';
 import type { LocalDatabaseLoss } from '../local-db/watch';
 import { forgetQuick } from '../markdown/quick';
 import { safeReportError } from '../report-error';
+import { clearAppPages } from '../settings/return';
 import { StoreProvider } from '../store/hooks';
 import { Store } from '../store/store';
 import { toast } from '../toast';
@@ -288,6 +289,7 @@ export function SyncProvider({
       signedOutElsewhere = true;
       // Also what a load just before this kept: a sign-out leaves no form behind.
       clearKeptForms();
+      clearAppPages();
     });
     const signingOut = () => signedOutElsewhere || isSignOutPending();
 

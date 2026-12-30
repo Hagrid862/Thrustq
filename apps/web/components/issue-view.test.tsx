@@ -430,6 +430,27 @@ describe('IssueView', () => {
       expect(mutate).toHaveBeenCalledExactlyOnceWith('issue.set_due_date', { issue_id: ISSUE, due_date: '2027-12-24' });
     });
 
+    it('keeps the saved due date when what was typed is no date, and says how to type one', async () => {
+      const store = issueStore();
+      store.batch((tx) =>
+        tx.replaceConfirmed({
+          ...issueRows,
+          issue: [{ ...rows.issue(ISSUE, WEB, 42), title: 'Fix the login', due_date: '2026-12-24' }],
+        }),
+      );
+      const { user, mutate } = setup({ store });
+      const input = screen.getByRole('combobox', { name: 'Due date' }) as HTMLInputElement;
+      for (const text of ['31.12.2026', 'December']) {
+        await typeDay(user, input, text);
+        expect(input.value).toBe('December 24, 2026');
+      }
+      expect(mutate).not.toHaveBeenCalled();
+      expect(toast).toHaveBeenCalledWith('Type the due date like "March 31, 2027".');
+      // Emptying the field is what clears it.
+      await typeDay(user, input, '');
+      expect(mutate).toHaveBeenCalledExactlyOnceWith('issue.set_due_date', { issue_id: ISSUE, due_date: null });
+    });
+
     it('clears the due date by sending null', async () => {
       const store = issueStore();
       store.batch((tx) =>

@@ -68,7 +68,7 @@ import { LazyInviteDialog } from './lazy-invite-dialog';
 import { DropdownMenu, type MenuItems } from './menu';
 import { projectIconColors, projectIconOf } from './project-icon';
 import { SettingsSidebar } from './settings-sidebar';
-import { CurrentFavorite, SidebarDetail, SidebarItem, SidebarRowAction } from './sidebar-item';
+import { CurrentFavorite, isAt, SidebarDetail, SidebarItem, SidebarRowAction } from './sidebar-item';
 import { useSidebar } from './sidebar-provider';
 import { SidebarSearchRow } from './sidebar-search-row';
 import { SidebarSyncLine } from './sidebar-sync-line';
@@ -78,11 +78,6 @@ type Props = {
   /** The workspace slug from the address. Shown as the name until the workspace row is in the local copy. */
   workspace: string;
 };
-
-/** The current page, or a page under it (a project's overview keeps the project selected). */
-function isAt(pathname: string | null, href: string) {
-  return pathname === href || Boolean(pathname?.startsWith(`${href}/`));
-}
 
 /**
  * The workspace menu (components.md, `menu` `workspace`): the workspaces to switch between, Settings, which lists every
@@ -565,7 +560,7 @@ function AppSidebar({ workspace }: Props) {
   };
 
   return (
-    <CurrentFavorite value={favorites.find((favorite) => favorite.href === pathname)?.href ?? null}>
+    <CurrentFavorite value={favorites.some((favorite) => isAt(pathname, favorite.href))}>
       <div className="relative flex h-11 shrink-0 items-center gap-2 pt-1">
         <WorkspaceMenu workspace={workspace} name={row?.name ?? workspace} logoId={row?.logo_id} role={role} />
         {/* As icons only it is the first row below. */}

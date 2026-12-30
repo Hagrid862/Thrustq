@@ -12,6 +12,7 @@ import { SyncEngineProvider, SyncIdentityProvider } from '../lib/sync/provider';
 import { FavoriteButton } from './favorite-button';
 import { FavoritesSection } from './favorites-section';
 import { fakeEngine } from './issue-picker-testing';
+import { currentItem } from './sidebar-item';
 
 vi.mock('next/navigation', () => ({ usePathname: () => '/acme/issue/WEB-1' }));
 
@@ -31,7 +32,7 @@ function setup(
     <StoreProvider store={listStore({ favorite: favorites })}>
       <SyncIdentityProvider value={{ userId: BEN, workspaceId: WORKSPACE }}>
         <SyncEngineProvider value={fake.engine}>
-          <Sidebar>
+          <Sidebar value={currentItem}>
             <SidebarNav>{node}</SidebarNav>
           </Sidebar>
         </SyncEngineProvider>

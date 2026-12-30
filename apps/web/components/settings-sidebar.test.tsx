@@ -76,7 +76,8 @@ describe('SettingsSidebar', () => {
     const back = () => screen.getByRole('link', { name: 'Back to app' }).getAttribute('href');
     expect(back()).toBe('/acme/my-issues');
     cleanup();
-    rememberAppPage('acme', '/acme/project/SITE?status=todo');
+    rememberAppPage(BEN, 'acme', '/acme/inbox');
+    rememberAppPage(ANA, 'acme', '/acme/project/SITE?status=todo');
     open(ANA);
     await waitFor(() => expect(back()).toBe('/acme/project/SITE?status=todo'));
   });

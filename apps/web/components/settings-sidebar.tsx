@@ -87,8 +87,9 @@ function ProjectGroup({ workspace, prefix }: { workspace: string; prefix: string
 /** "Back to app", as high as the workspace menu it takes the place of: to the page the person came from. */
 function BackToApp({ workspace }: { workspace: string }) {
   const [href, setHref] = useState(() => routes.myIssues(workspace));
+  const userId = useSyncIdentity()?.userId;
   // The tab's own memory: the server doesn't have it.
-  useEffect(() => setHref(lastAppPage(workspace)), [workspace]);
+  useEffect(() => setHref(lastAppPage(userId, workspace)), [userId, workspace]);
   return (
     <div className="mb-2 flex h-11 shrink-0 items-center pt-1">
       <Link

@@ -18,7 +18,7 @@ import { restoreLostFocus } from '../lib/focus';
 import { documentIconOf } from './document-glyph';
 import { DropdownMenu, type MenuItems } from './menu';
 import { projectIconColors, projectIconOf } from './project-icon';
-import { SidebarDetail, SidebarItem, SidebarRowAction } from './sidebar-item';
+import { isAt, SidebarDetail, SidebarItem, SidebarRowAction } from './sidebar-item';
 import { StatusIcon } from './status-icon';
 
 const icons = { view: IconFilter2, cycle: IconRefresh };
@@ -118,7 +118,7 @@ export function FavoritesSection({ workspace }: { workspace: string }) {
           }
           label={entry.label}
           href={entry.href}
-          selected={pathname === entry.href}
+          selected={isAt(pathname, entry.href)}
           trailing={entry.detail ? <SidebarDetail>{entry.detail}</SidebarDetail> : undefined}
           action={
             canEdit ? (

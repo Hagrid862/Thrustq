@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { ActorModule } from '../actor/actor.module.js';
 import { IssueApiModule } from '../issue-api/issue-api.module.js';
 import { PermissionModule } from '../permission/permission.module.js';
+import { CycleProgressReader } from './cycle-progress.service.js';
 import { DocumentApiController } from './document-api.controller.js';
 import { InitiativeController } from './initiative.controller.js';
 import { IssueActionsController } from './issue-actions.controller.js';
@@ -27,6 +28,6 @@ import { TemplateViewController } from './template-view.controller.js';
     TeamApiController,
     TemplateViewController,
   ],
-  providers: [IssueActions, ResourceRows, ResourceWrites],
+  providers: [CycleProgressReader, IssueActions, ResourceRows, ResourceWrites],
 })
 export class ResourceApiModule {}

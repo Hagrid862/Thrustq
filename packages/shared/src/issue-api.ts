@@ -518,6 +518,8 @@ export type ProjectListQuery = z.infer<typeof projectListQuerySchema>;
 export const cycleListQuerySchema = z.strictObject({
   team_id: commaList(uuidSchema, 'ids').optional(),
   current: z.enum(['true', 'false']).optional(),
+  /** Only the finished, the running or the coming cycles, by today in UTC. */
+  state: z.enum(['past', 'current', 'upcoming']).optional(),
 });
 export type CycleListQuery = z.infer<typeof cycleListQuerySchema>;
 

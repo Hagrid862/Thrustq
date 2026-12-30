@@ -470,6 +470,43 @@ export const teamDetailSchema = syncRowSchemas.team;
 export const teamStatusSchema = syncRowSchemas.team_status;
 export const teamStatusListSchema = z.object({ statuses: z.array(teamStatusSchema) });
 export const cycleDetailSchema = syncRowSchemas.cycle;
+
+/** How many issues (or points) are in a cycle's scope, and how many of them are started and done. */
+export const cycleCountsSchema = z.object({
+  scope: z.int().nonnegative(),
+  /** In progress or in review. */
+  started: z.int().nonnegative(),
+  completed: z.int().nonnegative(),
+});
+/** One share of a cycle's scope. `id` is `null` for "none": no assignee, no label. */
+export const cycleShareSchema = cycleCountsSchema.extend({
+  id: z.uuid().nullable(),
+  /** `null` for "none", and for a person who has left the workspace. */
+  name: z.string().nullable(),
+});
+/**
+ * `GET /api/cycles/{cycleId}/progress`: how far a cycle is, over the issues the caller can see (docs/product/cycles.md).
+ * A finished cycle reads as it stood at the end of its last day, so what rolled over still counts as not done.
+ */
+export const cycleProgressSchema = cycleCountsSchema.extend({
+  cycle_id: z.uuid(),
+  team_id: z.uuid(),
+  number: z.int().positive(),
+  name: z.string().nullable(),
+  starts_on: dateSchema,
+  ends_on: dateSchema,
+  state: z.enum(['past', 'current', 'upcoming']),
+  /** The same counts in estimate points; `null` without estimates. */
+  points: cycleCountsSchema.nullable(),
+  /** The burn-up: one entry per day from the first to today or the last; none before the cycle starts. */
+  days: z.array(cycleCountsSchema.extend({ date: dateSchema })),
+  assignees: z.array(cycleShareSchema),
+  /** An issue counts under each of its labels. */
+  labels: z.array(cycleShareSchema),
+  projects: z.array(cycleShareSchema),
+  /** Highest first. */
+  priorities: z.array(cycleCountsSchema.extend({ priority: issuePrioritySchema })),
+});
 export const templateSchema = syncRowSchemas.issue_template;
 export const templatePageSchema = pageOf(templateSchema);
 export const viewSchema = syncRowSchemas.saved_view;
@@ -513,6 +550,8 @@ export type TeamDetail = z.infer<typeof teamDetailSchema>;
 export type TeamStatusRow = z.infer<typeof teamStatusSchema>;
 export type TeamStatusList = z.infer<typeof teamStatusListSchema>;
 export type CycleDetail = z.infer<typeof cycleDetailSchema>;
+export type CycleProgress = z.infer<typeof cycleProgressSchema>;
+export type CycleShareRow = z.infer<typeof cycleShareSchema>;
 export type Template = z.infer<typeof templateSchema>;
 export type TemplatePage = z.infer<typeof templatePageSchema>;
 export type View = z.infer<typeof viewSchema>;

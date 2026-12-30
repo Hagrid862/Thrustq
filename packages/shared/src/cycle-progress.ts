@@ -39,6 +39,14 @@ export type HistoryIssue = {
   activity: readonly { readonly kind: string; readonly data: unknown; readonly created_at: string }[];
 };
 
+/** Where a cycle is in time on `today`: the end day belongs to it, and ISO dates compare as strings. */
+export type CycleStage = 'current' | 'upcoming' | 'past';
+
+export function cycleStage(cycle: { readonly starts_on: string; readonly ends_on: string }, today: string): CycleStage {
+  if (today < cycle.starts_on) return 'upcoming';
+  return today > cycle.ends_on ? 'past' : 'current';
+}
+
 type Dated = { readonly id: string; readonly starts_on: string; readonly ends_on: string };
 
 type Step = { at: string; from: unknown; to: unknown };

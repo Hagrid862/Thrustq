@@ -37,6 +37,7 @@ import { LazyCreateInitiativeDialog } from './lazy-create-initiative-dialog';
 import { stateArrival } from './list-heading';
 import { OwnerSelect } from './owner-select';
 import { ProjectGlyph } from './project-icon';
+import { propertiesAside, propertiesColumn, propertiesGrid } from './properties-layout';
 import { PropertiesTile } from './properties-tile';
 import { ColorSelect, DateField, DescriptionSection, IconSelect, useSent } from './property-fields';
 import { ShellContent } from './shell-content';
@@ -60,8 +61,8 @@ export function InitiativePage({ workspace, initiativeId }: { workspace: string;
   const sync = useSyncStatus();
   const initiative = useRow('initiative', initiativeId);
 
-  if (!identity || status !== 'ready') return <ShellPlaceholder title={TITLE} />;
-  if (!initiative) return sync.hasCopy ? <ShellNotFound /> : <ShellPlaceholder title={TITLE} />;
+  if (!identity || status !== 'ready') return <ShellPlaceholder title={TITLE} width="page" />;
+  if (!initiative) return sync.hasCopy ? <ShellNotFound /> : <ShellPlaceholder title={TITLE} width="page" />;
   return <Initiative key={initiative.id} workspace={workspace} initiative={initiative} userId={identity.userId} />;
 }
 
@@ -138,16 +139,11 @@ function Initiative({
           </>
         }
       />
-      <ShellContent>
-        {/* As a project's overview: the text on the left, the properties in a tile at the right edge of the card, which
-            stays in view while the page scrolls. Below 1024 px one column, with the tile above the text. */}
-        <div
-          className={cx(
-            'grid grid-cols-[minmax(0,1fr)] content-start gap-y-6 lg:grid-cols-[minmax(0,1fr)_18.75rem] lg:grid-rows-[auto_1fr] lg:gap-x-4',
-            stateArrival,
-          )}
-        >
-          <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2 px-4 pt-4 max-md:px-2">
+      <ShellContent width="page">
+        {/* As a project's overview: the text and, beside it, the properties in a tile that stays in view while the page scrolls.
+            Below 1024 px one column, with the tile above the text. */}
+        <div className={cx(propertiesGrid, 'gap-y-6 lg:grid-rows-[auto_1fr]', stateArrival)}>
+          <div className={cx(propertiesColumn, 'flex flex-wrap items-center gap-x-4 gap-y-2 pt-4')}>
             {health ? (
               <HealthBadge health={health} />
             ) : (
@@ -155,13 +151,10 @@ function Initiative({
             )}
             <span className="text-small text-text-tertiary">{progressSentence(progress)}</span>
           </div>
-          <Properties
-            initiative={initiative}
-            set={set}
-            // Under 1024 px no wider than the text below it.
-            className="self-start max-lg:max-w-190 lg:sticky lg:top-0 lg:col-start-2 lg:row-span-2 lg:row-start-1"
-          />
-          <div className="flex min-w-0 max-w-190 flex-col gap-8 px-4 pb-6 max-md:px-2">
+          <div className={cx(propertiesAside, 'lg:row-span-2')}>
+            <Properties initiative={initiative} set={set} />
+          </div>
+          <div className={cx(propertiesColumn, 'flex flex-col gap-8 pb-6')}>
             <DescriptionSection
               stored={initiative.description}
               readOnly={false}
@@ -358,11 +351,9 @@ function DeleteInitiative({
 function Properties({
   initiative,
   set,
-  className,
 }: {
   initiative: SyncRow<'initiative'>;
   set: (change: Change) => Promise<boolean>;
-  className: string;
 }) {
   const { unavailable } = useConnectionGuard();
   const disabled = Boolean(unavailable);
@@ -374,7 +365,7 @@ function Properties({
   const parents = useQuery(`initiative-parents:${initiative.id}`, (query) => selectParentChoices(query, initiative.id));
 
   return (
-    <PropertiesTile headingId="initiative-properties-heading" note={unavailable} className={className}>
+    <PropertiesTile headingId="initiative-properties-heading" note={unavailable}>
       <NameField value={initiative.name} disabled={disabled} save={(name) => set({ name })} />
       <Field label="Status">
         <DropdownSelect

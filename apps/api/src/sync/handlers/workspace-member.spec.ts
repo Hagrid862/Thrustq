@@ -885,6 +885,8 @@ describe.runIf(hasTestDatabase)('workspace member mutations', () => {
       'notification.snooze',
       'notification.delete',
       'notification.delete_all',
+      'notification.set_archived',
+      'notification.archive_all',
       'issue.set_reminder',
       'issue.subscribe',
       'issue.unsubscribe',

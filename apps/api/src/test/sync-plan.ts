@@ -827,6 +827,22 @@ const makers: readonly (readonly [weight: number, maker: Maker])[] = [
     }),
   ],
   [
+    2,
+    (p, userId) => {
+      const own = p.world.rows.notification.filter((row) => row.user_id === userId);
+      const target = p.rng.maybePick(own);
+      const archived = p.rng.chance(0.7);
+      return { name: 'notification.set_archived', args: { notification_id: target?.id ?? p.rng.uuid7(), archived } };
+    },
+  ],
+  [
+    1,
+    (p) => ({
+      name: 'notification.archive_all',
+      args: { read_only: p.rng.chance(0.6), before: '2099-01-01T00:00:00.000Z' },
+    }),
+  ],
+  [
     3,
     (p, userId) => {
       const target = p.issueFor(userId);

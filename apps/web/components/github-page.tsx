@@ -30,11 +30,11 @@ import { Button } from './button';
 import { ConfirmDialog } from './confirm-dialog';
 import { Field } from './field';
 import { SentryConnection } from './sentry-connection';
-import { arrival, besideField, SettingsColumn, SettingsMessage, SettingsSection } from './settings-section';
+import { SettingsColumns, SettingsPageColumn, SettingsPlaceholder } from './settings-page';
+import { arrival, besideField, SettingsMessage, SettingsSection } from './settings-section';
 import { ShellContent } from './shell-content';
 import { ShellHeader } from './shell-header';
 import { ShellNotFound } from './shell-not-found';
-import { ShellPlaceholder } from './shell-placeholder';
 import { TextInput } from './text-input';
 import { Toggle } from './toggle';
 
@@ -56,23 +56,30 @@ export function GithubPage() {
   const sync = useSyncStatus();
   const role = useWorkspaceRole(identity?.userId);
 
-  if (!identity || status !== 'ready') return <ShellPlaceholder title={TITLE} width="text" />;
+  if (!identity || status !== 'ready') return <SettingsPlaceholder title={TITLE} />;
   if (role === 'owner') {
     return (
       <>
         <ShellHeader title={TITLE} />
         <ShellContent>
-          <SettingsColumn>
-            <Connection />
-            <BranchFormat />
-            <SentryConnection />
-          </SettingsColumn>
+          <SettingsPageColumn>
+            <SettingsColumns
+              side={
+                <>
+                  <BranchFormat />
+                  <SentryConnection />
+                </>
+              }
+            >
+              <Connection />
+            </SettingsColumns>
+          </SettingsPageColumn>
         </ShellContent>
       </>
     );
   }
   if (role !== null || sync.hasCopy) return <ShellNotFound />;
-  return <ShellPlaceholder title={TITLE} width="text" />;
+  return <SettingsPlaceholder title={TITLE} />;
 }
 
 type State = { status: 'loading' } | { status: 'failed' } | { status: 'ready'; integration: GithubIntegration | null };

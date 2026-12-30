@@ -90,22 +90,22 @@ describe('ProjectsPage', () => {
     const next = setup();
     expect(shown()).toEqual(['Website']);
     await next.user.click(screen.getByRole('button', { name: 'Remove Status filter' }));
-    expect(shown()).toEqual(['Website', 'Triage', 'Security', 'Ops', 'Mobile']);
+    expect(shown()).toEqual(['Website', 'Security', 'Ops', 'Mobile']);
   });
 
   it('ignores a remembered team that no project has, and anything unreadable (#775)', () => {
     window.localStorage.setItem(`thrustq:projects-view:${WORKSPACE}`, '{"filters":{"teamId":"gone","status":"nope"}}');
     setup();
-    expect(shown()).toHaveLength(5);
+    expect(shown()).toHaveLength(4);
     cleanup();
     window.localStorage.setItem(`thrustq:projects-view:${WORKSPACE}`, 'not json');
     setup();
-    expect(shown()).toHaveLength(5);
+    expect(shown()).toHaveLength(4);
   });
 
   it('lists the projects the person can see, by name, without the archived ones', () => {
     setup();
-    expect(shown()).toEqual(['Mobile', 'Ops', 'Security', 'Triage', 'Website']);
+    expect(shown()).toEqual(['Mobile', 'Ops', 'Security', 'Website']);
     const row = screen.getByRole('row', { name: /Website/ });
     for (const text of ['Web', 'In Progress', 'High', 'At risk', 'Ben']) {
       expect(within(row).getByText(text)).toBeDefined();
@@ -115,7 +115,7 @@ describe('ProjectsPage', () => {
 
   it('leaves out a private project the person is not in', () => {
     setup(BEN);
-    expect(shown()).toEqual(['Security', 'Triage', 'Website']);
+    expect(shown()).toEqual(['Security', 'Website']);
   });
 
   it('sorts by a column, both ways', async () => {
@@ -125,7 +125,7 @@ describe('ProjectsPage', () => {
     expect(screen.getByRole('columnheader', { name: 'Priority' }).getAttribute('aria-sort')).toBe('ascending');
     await user.click(screen.getByRole('button', { name: 'Name' }));
     await user.click(screen.getByRole('button', { name: 'Name' }));
-    expect(shown()).toEqual(['Website', 'Triage', 'Security', 'Ops', 'Mobile']);
+    expect(shown()).toEqual(['Website', 'Security', 'Ops', 'Mobile']);
   });
 
   it('filters, says when nothing matches and clears', async () => {
@@ -136,7 +136,7 @@ describe('ProjectsPage', () => {
     expect(screen.queryByRole('table')).toBeNull();
     expect(screen.getByText('No projects match these filters.')).toBeDefined();
     await user.click(screen.getByRole('button', { name: 'Clear filters' }));
-    expect(shown()).toHaveLength(5);
+    expect(shown()).toHaveLength(4);
     await filterBy(user, 'Lead', 'Ben');
     expect(shown()).toEqual(['Website']);
   });
@@ -147,6 +147,23 @@ describe('ProjectsPage', () => {
     expect(shown()).toContain('Old');
     await user.click(screen.getByRole('button', { name: 'Unarchive Old' }));
     expect(mutate).toHaveBeenCalledWith('project.unarchive', { project_id: OLD });
+  });
+
+  it('shows the teams’ triage projects when asked, and says so in a chip', async () => {
+    const { user } = setup();
+    await user.click(screen.getByRole('button', { name: 'Filter projects' }));
+    await user.click(await screen.findByRole('menuitemcheckbox', { name: 'Show triage projects' }));
+    expect(shown()).toContain('Triage');
+    await user.click(screen.getByRole('button', { name: 'Remove Show filter' }));
+    expect(shown()).not.toContain('Triage');
+  });
+
+  it('offers New project to an owner, not to a member', () => {
+    setup();
+    expect(screen.getByRole('button', { name: 'New project' })).toBeDefined();
+    cleanup();
+    setup(BEN);
+    expect(screen.queryByRole('button', { name: 'New project' })).toBeNull();
   });
 
   it('offers a member no Unarchive', async () => {
@@ -160,7 +177,7 @@ describe('ProjectsPage', () => {
     const { user } = setup();
     await filterBy(user, 'Health', 'At risk');
     await user.click(screen.getByRole('button', { name: 'Remove Health filter' }));
-    expect(shown()).toHaveLength(5);
+    expect(shown()).toHaveLength(4);
     expect(screen.queryByRole('list', { name: 'Filters' })).toBeNull();
   });
 
@@ -172,9 +189,9 @@ describe('ProjectsPage', () => {
         .getAllByRole('link')
         .map((link) => link.textContent);
     expect(screen.queryByRole('table')).toBeNull();
-    expect(names()).toEqual(['Mobile', 'Ops', 'Security', 'Triage', 'Website']);
+    expect(names()).toEqual(['Mobile', 'Ops', 'Security', 'Website']);
     await user.click(screen.getByRole('button', { name: 'Sort projects' }));
     await user.click(await screen.findByRole('menuitemcheckbox', { name: 'Descending' }));
-    expect(names()).toEqual(['Website', 'Triage', 'Security', 'Ops', 'Mobile']);
+    expect(names()).toEqual(['Website', 'Security', 'Ops', 'Mobile']);
   });
 });

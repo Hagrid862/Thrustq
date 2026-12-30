@@ -72,18 +72,18 @@ export const routes = {
   archive: (workspace: string) => `/${segment(workspace)}/archive`,
   trash: (workspace: string) => `/${segment(workspace)}/trash`,
   /** The workspace's labels and label groups (#697): every member has the page. */
-  labels: (workspace: string) => `/${segment(workspace)}/labels`,
+  labels: (workspace: string) => `/${segment(workspace)}/settings/labels`,
   /** Issue templates and recurring issues (#703): every member has the page. */
-  templates: (workspace: string) => `/${segment(workspace)}/templates`,
+  templates: (workspace: string) => `/${segment(workspace)}/settings/templates`,
   /** Charts over the issues (#711), and with `?view=dashboard` the ones a person kept: every member has the page. */
   insights: (workspace: string) => `/${segment(workspace)}/insights`,
   /** The documents of the workspace, its teams and projects (#710). `?team=` narrows it to one team. */
   documents: (workspace: string) => `/${segment(workspace)}/documents`,
   document: (workspace: string, documentId: string) => `/${segment(workspace)}/documents/${segment(documentId)}`,
   /** Every team the person can see, to join and leave (#715): every member has the page. */
-  teams: (workspace: string) => `/${segment(workspace)}/teams`,
+  teams: (workspace: string) => `/${segment(workspace)}/settings/teams`,
   team: (workspace: string, teamId: string) => `/${segment(workspace)}/team/${segment(teamId)}`,
-  teamSettings: (workspace: string, teamId: string) => `/${segment(workspace)}/team/${segment(teamId)}/settings`,
+  teamSettings: (workspace: string, teamId: string) => `/${segment(workspace)}/settings/teams/${segment(teamId)}`,
   /** A team's triage queue (#708). */
   triage: (workspace: string, teamId: string) => `/${segment(workspace)}/team/${segment(teamId)}/triage`,
   /** A team's cycle by its number (P1, #427): its issues, list or board, with dates and progress. */
@@ -108,11 +108,15 @@ export const routes = {
   issue: (workspace: string, issue: string) => `/${segment(workspace)}/issue/${segment(issue)}`,
   /** A saved view (F19, #129): personal, so the address only opens for the person who made it. */
   view: (workspace: string, viewId: string) => `/${segment(workspace)}/views/${segment(viewId)}`,
-  /** Workspace settings: the name (#224). Members is its own page beside it (#95). */
+  /** Workspace settings: the name (#224) and, for every member, leaving it. Members is its own page beside it (#95). */
   settings: (workspace: string) => `/${segment(workspace)}/settings`,
   members: (workspace: string) => `/${segment(workspace)}/settings/members`,
   /** The person's own display name (#585): every member has the page. */
   profile: (workspace: string) => `/${segment(workspace)}/settings/profile`,
+  /** The theme, kept in this browser: every member has the page. */
+  appearance: (workspace: string) => `/${segment(workspace)}/settings/appearance`,
+  /** Every shortcut, and the switch for the single-key ones: every member has the page. */
+  keyboard: (workspace: string) => `/${segment(workspace)}/settings/keyboard`,
   /** Where the person is signed in (#700): their own sessions, so every member has the page. */
   sessions: (workspace: string) => `/${segment(workspace)}/settings/sessions`,
   /** The person's own API tokens (#404): not the workspace's, so every member has the page. */
@@ -145,14 +149,14 @@ export const routePatterns: Record<RouteName, string> = {
   myIssues: '/[workspace]/my-issues',
   archive: '/[workspace]/archive',
   trash: '/[workspace]/trash',
-  labels: '/[workspace]/labels',
-  templates: '/[workspace]/templates',
+  labels: '/[workspace]/settings/labels',
+  templates: '/[workspace]/settings/templates',
   insights: '/[workspace]/insights',
   documents: '/[workspace]/documents',
   document: '/[workspace]/documents/[documentId]',
-  teams: '/[workspace]/teams',
+  teams: '/[workspace]/settings/teams',
   team: '/[workspace]/team/[teamId]',
-  teamSettings: '/[workspace]/team/[teamId]/settings',
+  teamSettings: '/[workspace]/settings/teams/[teamId]',
   triage: '/[workspace]/team/[teamId]/triage',
   cycle: '/[workspace]/team/[teamId]/cycle/[number]',
   cycles: '/[workspace]/team/[teamId]/cycles',
@@ -169,6 +173,8 @@ export const routePatterns: Record<RouteName, string> = {
   settings: '/[workspace]/settings',
   members: '/[workspace]/settings/members',
   profile: '/[workspace]/settings/profile',
+  appearance: '/[workspace]/settings/appearance',
+  keyboard: '/[workspace]/settings/keyboard',
   sessions: '/[workspace]/settings/sessions',
   tokens: '/[workspace]/settings/tokens',
   webhooks: '/[workspace]/settings/webhooks',

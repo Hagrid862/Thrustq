@@ -24,11 +24,11 @@ import {
 import { Appear, Fold } from './appear';
 import { Button } from './button';
 import { ConfirmDialog } from './confirm-dialog';
-import { arrival, SettingsColumn, settingsTile } from './settings-section';
+import { SettingsPageColumn, SettingsPlaceholder } from './settings-page';
+import { arrival, settingsTile } from './settings-section';
 import { ShellContent } from './shell-content';
 import { ShellHeader } from './shell-header';
 import { ShellNotFound } from './shell-not-found';
-import { ShellPlaceholder } from './shell-placeholder';
 import { WebhookDeliveries } from './webhook-deliveries';
 import { WebhookDialog, type WebhookDialogState } from './webhook-dialogs';
 
@@ -41,7 +41,7 @@ type State = { status: 'loading' } | { status: 'failed' } | { status: 'ready'; w
 
 /**
  * The "Webhooks" page (#446, P12 to P14, no Figma frame: built from `docs/design` with the API tokens page, #404): the
- * workspace's webhooks for owners, from the workspace menu. The page decides from the local copy who may see it, like
+ * workspace's webhooks for owners, in the settings. The page decides from the local copy who may see it, like
  * workspace settings: a member who opens the address gets Not found, and until the copy says who they are the skeleton shows.
  *
  * Each webhook shows its address, what it is sent for, and whether it is on (with the reason when the server turned it
@@ -55,12 +55,12 @@ export function WebhooksPage() {
   const sync = useSyncStatus();
   const role = useWorkspaceRole(identity?.userId);
 
-  if (!identity || status !== 'ready') return <ShellPlaceholder title={TITLE} width="text" />;
+  if (!identity || status !== 'ready') return <SettingsPlaceholder title={TITLE} />;
   if (role === 'owner') return <Webhooks userId={identity.userId} />;
   // A member, or someone with no current membership in a copy that has had its first pull. Before that pull the role
   // may still be on its way.
   if (role !== null || sync.hasCopy) return <ShellNotFound />;
-  return <ShellPlaceholder title={TITLE} width="text" />;
+  return <SettingsPlaceholder title={TITLE} />;
 }
 
 function Webhooks({ userId }: { userId: string }) {
@@ -125,7 +125,7 @@ function Webhooks({ userId }: { userId: string }) {
         }
       />
       <ShellContent>
-        <SettingsColumn>
+        <SettingsPageColumn>
           <p className="m-0 max-w-144 px-4 py-2 text-small text-text-secondary">
             A webhook sends a signed request to an address of yours, or a message to a Slack, Discord or Teams channel,
             when something happens in the workspace, or in one team. It sees what the owner who made it sees.
@@ -140,7 +140,7 @@ function Webhooks({ userId }: { userId: string }) {
             onEdit={(webhook, event) => open({ kind: 'edit', webhook }, event)}
             onRotate={(webhook, event) => open({ kind: 'rotate', webhook }, event)}
           />
-        </SettingsColumn>
+        </SettingsPageColumn>
       </ShellContent>
       <WebhookDialog state={dialog} onClose={() => setDialog(null)} onChanged={changed} returnFocus={opener} />
     </>
@@ -236,7 +236,10 @@ function WebhookList({
           <ul
             aria-label="Webhooks"
             onFocus={rows.onFocus}
-            className={cx(arrival, 'm-0 flex list-none flex-col gap-2 p-0')}
+            className={cx(
+              arrival,
+              'm-0 flex list-none flex-col gap-2 p-0 @min-[60rem]:grid @min-[60rem]:grid-cols-2 @min-[60rem]:items-start',
+            )}
           >
             {state.webhooks.map((webhook) => (
               <WebhookItem

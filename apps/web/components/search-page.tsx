@@ -26,6 +26,7 @@ import { useQuery, useStoreStatus } from '../lib/store';
 import { useSyncIdentity, useSyncStatus } from '../lib/sync/provider';
 import { Button } from './button';
 import { DocumentGlyph } from './document-glyph';
+import { EmptyState } from './empty-state';
 import { FilterBar } from './filter-bar';
 import { FilterToggle } from './filter-toggle';
 import { FiltersLayout, FiltersPanel } from './filters-panel';
@@ -188,16 +189,14 @@ type RecentProps = {
   onChoose: (text: string) => void;
   /** A search was taken off the list, with its place in it, or all of them (`0`): its button is gone. */
   onRemoved: (at: number) => void;
+  /** Opens the filters, the other way to find an issue. */
+  onFilter: () => void;
 };
 
-function RecentSearches({ owner, onChoose, onRemoved }: RecentProps) {
+function RecentSearches({ owner, onChoose, onRemoved, onFilter }: RecentProps) {
   const recent = useRecentSearches(owner);
   if (recent.length === 0) {
-    return (
-      <p className={cx('mx-auto my-0 max-w-120 px-6 py-12 text-center text-reading text-text-secondary', stateArrival)}>
-        Search issues and projects by title, ID, description or comment, or filter the issues.
-      </p>
-    );
+    return <EmptyState kind="search" onFilter={onFilter} />;
   }
   return (
     <Section
@@ -373,12 +372,15 @@ export function SearchPage({ workspace }: { workspace: string }) {
                         input.current?.focus();
                       }}
                       onRemoved={focusRow}
+                      onFilter={panel.show}
                     />
                   )
                 ) : nothing ? (
-                  <p className={cx('m-0 px-6 py-12 text-center text-reading text-text-secondary', stateArrival)}>
-                    {text.trim() ? `Nothing found for “${text.trim()}”.` : 'No issues match these filters.'}
-                  </p>
+                  text.trim() ? (
+                    <EmptyState kind="not-found" words={text.trim()} />
+                  ) : (
+                    <EmptyState kind="no-results" onClearFilters={filterState.clear} />
+                  )
                 ) : (
                   <div className="flex flex-col gap-1">
                     {projects.length > 0 && (

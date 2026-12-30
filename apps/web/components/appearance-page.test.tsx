@@ -1,21 +1,33 @@
 // @vitest-environment jsdom
 import { cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { StoreProvider } from '../lib/store/hooks';
+import { sidebarStore } from '../lib/store/sidebar-fixture';
 import { isChecked } from '../lib/testing/checked';
 import { readThemeChoice, setThemeChoice } from '../lib/theme';
-import { AppearanceDialog } from './appearance-dialog';
+import { AppearancePage } from './appearance-page';
 import { themeCommand } from './theme-command';
+
+vi.mock('next/navigation', () => ({
+  usePathname: () => '/acme/settings/appearance',
+  useParams: () => ({ workspace: 'acme' }),
+  useRouter: () => ({ push: vi.fn() }),
+}));
 
 afterEach(() => {
   cleanup();
   setThemeChoice('system');
 });
 
-describe('the theme dialog', () => {
+describe('the Appearance page', () => {
   it('shows the current choice and applies another at once', async () => {
     const user = userEvent.setup();
-    render(<AppearanceDialog open onOpenChange={() => {}} />);
+    render(
+      <StoreProvider store={sidebarStore()}>
+        <AppearancePage />
+      </StoreProvider>,
+    );
     const radio = (name: string) => screen.getByRole('radio', { name });
     expect(isChecked(radio('System'))).toBe(true);
 

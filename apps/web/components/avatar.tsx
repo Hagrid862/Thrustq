@@ -6,8 +6,8 @@ import { type AvatarColor, avatarColor, initials } from '../lib/avatar';
 import { cx } from '../lib/cx';
 import { useAvatarPictureId } from '../lib/picture/pictures-context';
 
-/** 18 in rows, 20 in lists, 24 on board cards, 40 in the sidebar, 16 in picker items, 14 in the issue view's "Created by", 64 where it is changed. */
-export type AvatarSize = 14 | 16 | 18 | 20 | 24 | 40 | 64;
+/** 18 in rows, 20 in lists, 24 on board cards, 28 in the Inbox, 40 in the sidebar, 16 in picker items, 14 in the issue view's "Created by", 64 where it is changed. */
+export type AvatarSize = 14 | 16 | 18 | 20 | 24 | 28 | 40 | 64;
 
 // 20 px uses `type/micro`; the smaller ones `type/avatar-sm`, or two wide initials would not fit the circle.
 const sizes: Record<AvatarSize, string> = {
@@ -16,6 +16,7 @@ const sizes: Record<AvatarSize, string> = {
   18: 'size-4.5 text-avatar-sm',
   20: 'size-5 text-micro',
   24: 'size-6 text-micro',
+  28: 'size-7 text-micro',
   40: 'size-10 text-body-medium',
   64: 'size-16 text-section',
 };

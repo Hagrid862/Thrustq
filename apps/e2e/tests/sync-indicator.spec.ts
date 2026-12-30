@@ -184,8 +184,9 @@ test('a stopped sync takes no room from any header', async ({ page, context }) =
 
   // A team with cycles and a saved view, so those pages are there to look at.
   await page.getByRole('link', { name: 'Settings of Acme Rockets' }).click();
-  await expect(page.getByRole('heading', { level: 1, name: 'Team settings' })).toBeVisible();
-  const team = new URL(page.url()).pathname.replace(/\/settings$/, '');
+  await expect(page.getByRole('heading', { level: 1, name: /Teams.*Acme Rockets/ })).toBeVisible();
+  const teamSettings = new URL(page.url()).pathname;
+  const team = teamSettings.replace('/settings/teams/', '/team/');
   const cycles = page.getByRole('region', { name: 'Cycles' });
   await cycles.getByText('Use cycles', { exact: true }).click();
   await expectAfterPull(page, async () => {
@@ -220,10 +221,15 @@ test('a stopped sync takes no room from any header', async ({ page, context }) =
     team,
     `${team}/cycles`,
     `${team}/cycle/1`,
-    `${team}/settings`,
+    teamSettings,
     '/acme-rockets/project/ACM/settings',
     '/acme-rockets/settings',
     '/acme-rockets/settings/members',
+    '/acme-rockets/settings/teams',
+    '/acme-rockets/settings/labels',
+    '/acme-rockets/settings/templates',
+    '/acme-rockets/settings/appearance',
+    '/acme-rockets/settings/keyboard',
     '/acme-rockets/settings/profile',
     '/acme-rockets/settings/notifications',
     '/acme-rockets/settings/tokens',

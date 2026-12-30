@@ -166,7 +166,7 @@ export function InsightsView({ workspace }: { workspace: string }) {
           />
         }
       />
-      <ShellContent>
+      <ShellContent width="page">
         <FilterBar state={filterState} onOpenPanel={panel.show} />
         <div className="flex flex-col gap-2">
           {/* The fields are filled with the card's colour, as on a tile of properties. */}
@@ -263,7 +263,7 @@ export function InsightsView({ workspace }: { workspace: string }) {
             }
           >
             {ready ? (
-              <InsightChart result={result} workspace={workspace} slice={sliceName} title={title} />
+              <InsightChart result={result} workspace={workspace} slice={sliceName} title={title} numbers />
             ) : (
               <div aria-busy="true">
                 <ChartPlaceholder />

@@ -31,7 +31,8 @@ import { ConfirmDialog } from './confirm-dialog';
 import { Field } from './field';
 import { formDialog, scrimClass } from './overlay';
 import { SegmentedControl } from './segmented-control';
-import { arrival, SettingsColumn, SettingsSection } from './settings-section';
+import { SettingsPageColumn } from './settings-page';
+import { arrival, SettingsSection } from './settings-section';
 import { ShellContent } from './shell-content';
 import { ShellHeader } from './shell-header';
 import { TextInput } from './text-input';
@@ -110,7 +111,7 @@ export function ApiTokensPage() {
         }
       />
       <ShellContent>
-        <SettingsColumn>
+        <SettingsPageColumn>
           <SettingsSection
             title="Your tokens"
             headingId="api-tokens-heading"
@@ -123,7 +124,7 @@ export function ApiTokensPage() {
               onCreate={open}
             />
           </SettingsSection>
-        </SettingsColumn>
+        </SettingsPageColumn>
       </ShellContent>
       <CreateTokenDialog
         open={creating}

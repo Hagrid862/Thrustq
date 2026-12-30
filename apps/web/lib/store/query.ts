@@ -857,12 +857,20 @@ export function selectProjectHealth(query: Query, projectId: string): SyncRow<'p
   return (newest ? query.row('project_update', newest)?.health : undefined) ?? null;
 }
 
+/** The name of a new team's first project (`team.create`). */
+const TRIAGE_NAME = 'Triage';
+
 /** One row of the projects page. */
 export type ProjectListRow = {
   project: SyncRow<'project'>;
   teamName: string;
   leadName: string | null;
   health: SyncRow<'project_update'>['health'] | null;
+  /**
+   * The "Triage" a team is made with, where its new issues land: a place, not work with a plan. One that has been given
+   * another name is a project like the others.
+   */
+  isTriage: boolean;
   done: number;
   total: number;
 };
@@ -875,9 +883,11 @@ export function selectProjectList(query: Query, userId: string): ProjectListRow[
     .filter((project) => canSeeProject(query, project, userId, role))
     .map((project) => {
       const lead = project.lead_id ? query.row('user', project.lead_id) : undefined;
+      const team = query.row('team', project.team_id);
       return {
         project,
-        teamName: query.row('team', project.team_id)?.name ?? '',
+        teamName: team?.name ?? '',
+        isTriage: team?.default_project_id === project.id && project.name === TRIAGE_NAME,
         leadName: lead ? personLabel(lead) : null,
         health: selectProjectHealth(query, project.id),
         ...selectProjectProgress(query, project.id),
@@ -1136,12 +1146,23 @@ export function selectTeamVelocity(
   viewerId: string | undefined,
   today: string,
 ): Velocity | null {
-  if (query.partial()) return null;
-  const latest = selectCyclesOf(query, teamId)
+  const latest = selectCompletedCycles(query, teamId, viewerId, today, VELOCITY_CYCLES);
+  return velocityOf(latest.map(({ completed }) => completed).reverse());
+}
+
+/** What each of a team's latest `limit` finished cycles completed, oldest first; none while Activity is being read. */
+export function selectCompletedCycles(
+  query: Query,
+  teamId: string,
+  viewerId: string | undefined,
+  today: string,
+  limit: number,
+): { cycle: SyncRow<'cycle'>; completed: number }[] {
+  if (query.partial()) return [];
+  return selectCyclesOf(query, teamId)
     .filter((cycle) => cycle.ends_on < today)
-    .slice(-VELOCITY_CYCLES)
-    .reverse();
-  return velocityOf(latest.map((cycle) => selectCycleDays(query, cycle.id, viewerId, today).at(-1)?.completed ?? 0));
+    .slice(-limit)
+    .map((cycle) => ({ cycle, completed: selectCycleDays(query, cycle.id, viewerId, today).at(-1)?.completed ?? 0 }));
 }
 
 /** Whether an issue carries the "new" marker for a person: the dot on its row in My issues. */

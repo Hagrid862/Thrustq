@@ -19,6 +19,7 @@ import TeamPage from './team/[teamId]/page';
 vi.mock('next/navigation', async (importOriginal) => ({
   ...(await importOriginal<typeof import('next/navigation')>()),
   usePathname: () => '/acme/unknown',
+  useSearchParams: () => new URLSearchParams(),
   useParams: () => ({ workspace: 'acme' }),
   useRouter: () => ({ back: vi.fn(), push: vi.fn() }),
 }));

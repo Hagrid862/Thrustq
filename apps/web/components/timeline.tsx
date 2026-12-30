@@ -33,6 +33,8 @@ const bars: Record<NonNullable<SyncRow<'project'>['color']>, string> = {
 
 /** The least width of one mark of the axis, in px. The names' column is narrower on a phone. */
 const TICK = 88;
+/** The same for an axis that must fit: a label still has its place. */
+const FIT_TICK = 66;
 const names = 'sticky left-0 z-10 w-(--names) shrink-0';
 /** A bar or a mark that moves eases to its place, and one that comes grows or fades in. */
 const barMotion =
@@ -45,7 +47,16 @@ type Axis = { range: TimelineRange; ticks: { day: number; label: string }[]; tod
  * A time axis with a bar per project, from its start date to its target date, and a mark per milestone with a date
  * (#709). The drawing is for the eye; each row also says its dates and milestones in words. It reads the local copy.
  */
-export function Timeline({ workspace, sections }: { workspace: string; sections: readonly TimelineSection[] }) {
+export function Timeline({
+  workspace,
+  sections,
+  fit = false,
+}: {
+  workspace: string;
+  sections: readonly TimelineSection[];
+  /** Part of a page, not a page of its own: from 768 px the axis is no wider than its place, so nothing is cut off. */
+  fit?: boolean;
+}) {
   const today = localDay(useNow());
   const dates = sections.flatMap((section) =>
     section.projects.flatMap(({ project, milestones }) =>
@@ -75,7 +86,11 @@ export function Timeline({ workspace, sections }: { workspace: string; sections:
       tabIndex={0}
       className="relative overflow-x-auto rounded-lg outline-offset-2 [--names:min(11.5rem,50vw)] md:[--names:14rem]"
     >
-      <div ref={list} className="relative" style={{ minWidth: `calc(var(--names) + ${axis.ticks.length * TICK}px)` }}>
+      <div
+        ref={list}
+        className="relative"
+        style={{ minWidth: `calc(var(--names) + ${axis.ticks.length * (fit ? FIT_TICK : TICK)}px)` }}
+      >
         <div aria-hidden className="flex h-8 rounded-lg bg-surface-group-header">
           <div className={cx(names, 'rounded-l-lg bg-surface-group-header')} />
           <div className="relative flex-1">

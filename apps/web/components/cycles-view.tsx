@@ -1,5 +1,6 @@
 'use client';
 
+import { ProgressBar } from '@lurtia/lurt';
 import { IconRefresh } from '@tabler/icons-react';
 import { cycleLabel, type SyncRow } from '@thrustq/shared';
 import Link from 'next/link';
@@ -12,10 +13,11 @@ import { useListMotion } from '../lib/list/use-list-motion';
 import { teamViewState } from '../lib/list/view-state';
 import { pointsLabel, projectProgressLabel, projectProgressText } from '../lib/project/progress';
 import { routes } from '../lib/routes';
-import { useCyclePoints, useCyclesOf, useStoreStatus, useTeamOfPerson, useTeamVelocity } from '../lib/store';
+import { useCyclePoints, useCyclesOf, useRow, useStoreStatus, useTeamOfPerson, useTeamVelocity } from '../lib/store';
 import { useSyncIdentity, useSyncStatus } from '../lib/sync/provider';
 import { Appear } from './appear';
 import { useViewerCycleProgress } from './cycle-header';
+import { CycleTiles } from './cycle-tiles';
 import { EmptyState } from './empty-state';
 import { Icon } from './icon';
 import { ListHeading, listRow, stateArrival } from './list-heading';
@@ -32,7 +34,7 @@ const SECTIONS: readonly { key: keyof CycleGroups; title: string }[] = [
 
 /**
  * One cycle of the list: a link to its page with the name, the dates and the progress, done out of total, of the issues
- * the person can see (#427). What is drawn is hidden from a screen reader, which reads the name as one string: the same
+ * the person can see (#427), as a bar and in numbers. What is drawn is hidden from a screen reader, which reads the name as one string: the same
  * words in the same order (WCAG 2.5.3), the progress as a sentence. Built from the drawn spans, the name would get a
  * space before each comma (#506). A cycle that is not over also says how much of the team's capacity its scope takes
  * (#705), once a cycle has finished.
@@ -56,6 +58,7 @@ function CycleRow({
   const range = cycleRange(cycle, today);
   const progress = useViewerCycleProgress(cycle.id);
   const points = useCyclePoints(cycle.id, useSyncIdentity()?.userId);
+  const scale = useRow('team', cycle.team_id)?.estimate_scale;
   // The unfinished issues of a cycle that is over have moved on: only what it completed still adds up.
   const over = velocity === undefined;
   const pointsRead =
@@ -69,7 +72,10 @@ function CycleRow({
   return (
     <Link
       href={routes.cycle(workspace, cycle.team_id, cycle.number)}
-      className={cx(listRow, 'h-row text-body -outline-offset-2 max-md:h-11')}
+      className={cx(
+        listRow,
+        'h-row text-body -outline-offset-2 max-md:h-14 max-md:flex-wrap max-md:content-center max-md:gap-y-1.5',
+      )}
     >
       <span className="flex w-4 shrink-0 justify-center text-text-tertiary">
         {current && <Icon as={IconRefresh} aria-hidden />}
@@ -86,43 +92,45 @@ function CycleRow({
       <span aria-hidden className="ml-auto shrink-0 text-small text-text-tertiary tabular-nums">
         {range}
       </span>
-      {capacity !== null && (
-        <span aria-hidden className="shrink-0 text-small text-text-tertiary tabular-nums max-md:hidden">
+      {!over && velocity !== null && (
+        <span aria-hidden className="w-28 shrink-0 text-right text-small text-text-tertiary tabular-nums max-md:hidden">
           {capacity}
         </span>
       )}
-      {counted && (
-        // The narrowest phones leave the room to the name.
-        <span
-          aria-hidden
-          className="w-10 shrink-0 text-right text-small text-text-tertiary tabular-nums max-[22.5rem]:hidden"
-        >
-          {projectProgressText(progress)}
-        </span>
-      )}
-      {points && (
+      <span aria-hidden className="w-28 shrink-0 max-md:order-last max-md:w-full max-md:pl-7 max-md:empty:hidden">
+        {counted && (
+          <ProgressBar
+            aria-label="Issues done"
+            value={Math.round((progress.done / progress.total) * 100)}
+            className="bg-surface-pressed"
+          />
+        )}
+      </span>
+      <span
+        aria-hidden
+        className="shrink-0 text-right text-small text-text-tertiary tabular-nums max-md:empty:hidden md:w-12"
+      >
+        {counted && projectProgressText(progress)}
+      </span>
+      {/* The columns stand in line, so one with nothing to say keeps its place. */}
+      {scale && scale !== 'none' && (
         <span aria-hidden className="w-16 shrink-0 text-right text-small text-text-tertiary tabular-nums max-md:hidden">
-          {over ? points.done : projectProgressText(points)} pts
+          {points && `${over ? points.done : projectProgressText(points)} pts`}
         </span>
       )}
     </Link>
   );
 }
 
-/** "Velocity: 4 issues per cycle, from the last 3 cycles". */
-function velocityText({ issues, cycles }: Velocity): string {
-  const from = cycles === 1 ? 'the last cycle' : `the last ${cycles} cycles`;
-  return `Velocity: ${issues} ${issues === 1 ? 'issue' : 'issues'} per cycle, from ${from}`;
-}
-
 type SectionsProps = {
   workspace: string;
+  teamId: string;
   groups: CycleGroups;
   today: string;
   velocity: Velocity | null;
 };
 
-function CycleSections({ workspace, groups, today, velocity }: SectionsProps) {
+function CycleSections({ workspace, teamId, groups, today, velocity }: SectionsProps) {
   const headings = useId();
   const list = useRef<HTMLDivElement>(null);
   // A cycle that moves to another section, as when it starts or ends, slides there, and so do the headings.
@@ -133,9 +141,11 @@ function CycleSections({ workspace, groups, today, velocity }: SectionsProps) {
   return (
     <div className={cx('flex flex-col', stateArrival)}>
       <Appear>
-        {velocity && (
+        {(groups.current.length > 0 || velocity) && (
           <div className="motion-fold">
-            <p className="m-0 px-4 pt-2 pb-3 text-small text-text-secondary">{velocityText(velocity)}</p>
+            <div className="pb-2">
+              <CycleTiles teamId={teamId} current={groups.current[0]} today={today} velocity={velocity} />
+            </div>
           </div>
         )}
       </Appear>
@@ -222,7 +232,13 @@ export function CyclesView({ workspace, teamId }: Props) {
       />
       <ShellContent width="page">
         {kind === 'list' ? (
-          <CycleSections workspace={workspace} groups={groupCycles(cycles, today)} today={today} velocity={velocity} />
+          <CycleSections
+            workspace={workspace}
+            teamId={teamId}
+            groups={groupCycles(cycles, today)}
+            today={today}
+            velocity={velocity}
+          />
         ) : kind === 'empty' ? (
           <EmptyState kind="cycles" className={stateArrival} />
         ) : kind === 'offline' ? (

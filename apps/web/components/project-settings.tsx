@@ -38,16 +38,17 @@ import { Fold } from './appear';
 import { Button } from './button';
 import { ConfirmDialog } from './confirm-dialog';
 import { Field } from './field';
+import { InviteButton } from './invite-button';
 import { MakePrivateDialog } from './make-private-dialog';
 import { RemoveProjectMemberDialog } from './remove-project-member-dialog';
 import { RenameForm } from './rename-form';
 import { SegmentedControl } from './segmented-control';
 import { AddMemberButton, SettingsMemberRow } from './settings-members';
-import { arrival, SettingsColumn, SettingsMessage, SettingsSection } from './settings-section';
+import { SettingsColumns, SettingsPageColumn, SettingsPlaceholder } from './settings-page';
+import { arrival, SettingsMessage, SettingsSection } from './settings-section';
 import { ShellContent } from './shell-content';
 import { ShellHeader } from './shell-header';
 import { ShellNotFound } from './shell-not-found';
-import { ShellPlaceholder } from './shell-placeholder';
 import { TextInput } from './text-input';
 import { Tooltip } from './tooltip';
 
@@ -77,15 +78,15 @@ export function ProjectSettings({ prefix }: Props) {
   const role = useWorkspaceRole(identity?.userId);
   const project = useProjectByPrefix(prefix, identity?.userId);
 
-  if (!identity || status !== 'ready') return <ShellPlaceholder title={TITLE} width="text" />;
+  if (!identity || status !== 'ready') return <SettingsPlaceholder title={TITLE} />;
   if (isWorkspaceAdmin(role)) {
     if (project) return <ProjectSettingsPage key={project.id} workspaceId={identity.workspaceId} project={project} />;
-    return sync.hasCopy ? <ShellNotFound /> : <ShellPlaceholder title={TITLE} width="text" />;
+    return sync.hasCopy ? <ShellNotFound /> : <SettingsPlaceholder title={TITLE} />;
   }
   // A member, or someone with no current membership in a copy that has had its first pull (a row missing from it is
   // then really missing). Before that pull the role may still be on its way.
   if (role !== null || sync.hasCopy) return <ShellNotFound />;
-  return <ShellPlaceholder title={TITLE} width="text" />;
+  return <SettingsPlaceholder title={TITLE} />;
 }
 
 /** What is open over the page. */
@@ -271,160 +272,174 @@ function ProjectSettingsPage({ workspaceId, project }: { workspaceId: string; pr
 
   return (
     <>
-      <ShellHeader title={TITLE} />
+      <ShellHeader title={TITLE} actions={<InviteButton />} />
       <ShellContent>
-        <SettingsColumn>
-          <SettingsSection title="General" headingId="project-general-heading">
-            <RenameForm
-              label="Project name"
-              hint="Shown in the sidebar and in lists."
-              name={project.name}
-              rename={(value) =>
-                engine ? renameProject(engine, project.id, value) : Promise.resolve({ kind: 'failed' })
-              }
-              message={renameProjectMessage}
-              renamedToast="Project renamed"
-            />
-            <Field
-              label="Prefix"
-              hint={`Starts every issue ID, like ${project.prefix}-1. It can't be changed after the project is created.`}
-              className="max-w-120"
-            >
-              <TextInput name="prefix" readOnly value={project.prefix} spellCheck={false} />
-            </Field>
-          </SettingsSection>
-
-          <SettingsSection title="Access" headingId="project-access-heading">
-            {triage ? (
-              <p className="m-0 text-body text-text-secondary">
-                The Triage project is always public. Everyone in {teamName} can see it.
-              </p>
-            ) : (
-              <div className="flex flex-col gap-2">
-                <div ref={accessGroup} className="flex flex-wrap items-center gap-3">
-                  <fieldset disabled={unavailable !== null} className="m-0 min-w-0 border-0 p-0">
-                    <SegmentedControl
-                      label="Access"
-                      className="bg-surface-panel"
-                      options={ACCESS_OPTIONS}
-                      value={project.access}
-                      onValueChange={(next) => {
-                        if (next !== project.access) setFlow({ kind: next });
-                      }}
-                    />
-                  </fieldset>
-                  {unavailable && (
-                    <Tooltip label={unavailable}>
-                      <p className={cx(arrival, 'm-0 text-small text-text-tertiary')}>{unavailable}</p>
-                    </Tooltip>
-                  )}
-                </div>
-                <p className="m-0 text-small text-text-tertiary">
-                  {isPrivate
-                    ? 'Only the people listed below and the owners can see this project.'
-                    : `Everyone in ${teamName} can see this project.`}
-                </p>
-              </div>
-            )}
-            <SettingsMessage>
-              {!isPrivate &&
-                !triage &&
-                'A public project has no member list. To take someone off it, remove them from the team or make the project private.'}
-            </SettingsMessage>
-          </SettingsSection>
-
-          <Fold outer="-mt-2" className="pt-2">
-            {isPrivate && !triage ? (
-              <SettingsSection
-                title="Members"
-                headingId="project-members-heading"
-                headingRef={rows.headingRef}
-                actions={
-                  <AddMemberButton people={addable} unavailable={unavailable} onAdd={(userId) => void add(userId)} />
-                }
-                description="Owners see every project without being listed."
-              >
-                {/* The box stays when the last row goes, so that row can fade out. */}
-                <div ref={list} className="relative -mx-2">
-                  {members.length === 0 ? (
-                    <p className={cx(arrival, 'm-0 px-2 text-body text-text-tertiary')}>
-                      No one is listed. Only owners see this project.
+        <SettingsPageColumn>
+          <SettingsColumns
+            side={
+              <>
+                {' '}
+                <SettingsSection title="Access" headingId="project-access-heading">
+                  {triage ? (
+                    <p className="m-0 text-body text-text-secondary">
+                      The Triage project is always public. Everyone in {teamName} can see it.
                     </p>
                   ) : (
-                    <ul
-                      aria-label="Project members"
-                      onFocus={rows.onFocus}
-                      onBlur={rows.onBlur}
-                      className="m-0 flex list-none flex-col p-0"
-                    >
-                      {members.map((user) => (
-                        <SettingsMemberRow
-                          key={user.id}
-                          user={user}
-                          role={roleOf(user.id)}
-                          isYou={user.id === identity?.userId}
+                    <div className="flex flex-col gap-2">
+                      <div ref={accessGroup} className="flex flex-wrap items-center gap-3">
+                        <fieldset disabled={unavailable !== null} className="m-0 min-w-0 border-0 p-0">
+                          <SegmentedControl
+                            label="Access"
+                            className="bg-surface-panel"
+                            options={ACCESS_OPTIONS}
+                            value={project.access}
+                            onValueChange={(next) => {
+                              if (next !== project.access) setFlow({ kind: next });
+                            }}
+                          />
+                        </fieldset>
+                        {unavailable && (
+                          <Tooltip label={unavailable}>
+                            <p className={cx(arrival, 'm-0 text-small text-text-tertiary')}>{unavailable}</p>
+                          </Tooltip>
+                        )}
+                      </div>
+                      <p className="m-0 text-small text-text-tertiary">
+                        {isPrivate
+                          ? 'Only the people listed below and the owners can see this project.'
+                          : `Everyone in ${teamName} can see this project.`}
+                      </p>
+                    </div>
+                  )}
+                  <SettingsMessage>
+                    {!isPrivate &&
+                      !triage &&
+                      'A public project has no member list. To take someone off it, remove them from the team or make the project private.'}
+                  </SettingsMessage>
+                </SettingsSection>
+                <Fold outer="-mt-2" className="pt-2">
+                  {isPrivate && !triage ? (
+                    <SettingsSection
+                      title="Members"
+                      headingId="project-members-heading"
+                      headingRef={rows.headingRef}
+                      actions={
+                        <AddMemberButton
+                          people={addable}
                           unavailable={unavailable}
-                          onRemove={(returnFocus) =>
-                            // Counted when the dialog opens, in the local copy: what it says offline. Online, the server
-                            // counts.
-                            setFlow({
-                              kind: 'remove',
-                              userId: user.id,
-                              assignedIssues: countAssigned(project.id, user.id),
-                              returnFocus,
-                            })
-                          }
+                          onAdd={(userId) => void add(userId)}
                         />
-                      ))}
-                    </ul>
+                      }
+                      description="Owners see every project without being listed."
+                    >
+                      {/* The box stays when the last row goes, so that row can fade out. */}
+                      <div ref={list} className="relative -mx-2">
+                        {members.length === 0 ? (
+                          <p className={cx(arrival, 'm-0 px-2 text-body text-text-tertiary')}>
+                            No one is listed. Only owners see this project.
+                          </p>
+                        ) : (
+                          <ul
+                            aria-label="Project members"
+                            onFocus={rows.onFocus}
+                            onBlur={rows.onBlur}
+                            className="m-0 flex list-none flex-col p-0"
+                          >
+                            {members.map((user) => (
+                              <SettingsMemberRow
+                                key={user.id}
+                                user={user}
+                                role={roleOf(user.id)}
+                                isYou={user.id === identity?.userId}
+                                unavailable={unavailable}
+                                onRemove={(returnFocus) =>
+                                  // Counted when the dialog opens, in the local copy: what it says offline. Online, the server
+                                  // counts.
+                                  setFlow({
+                                    kind: 'remove',
+                                    userId: user.id,
+                                    assignedIssues: countAssigned(project.id, user.id),
+                                    returnFocus,
+                                  })
+                                }
+                              />
+                            ))}
+                          </ul>
+                        )}
+                      </div>
+                    </SettingsSection>
+                  ) : null}
+                </Fold>
+                <SettingsSection title="Archive" headingId="project-archive-heading">
+                  {archived ? (
+                    <div key="archived" className={cx(arrival, 'flex flex-col items-start gap-2')}>
+                      <p className="m-0 text-body text-text-secondary">
+                        This project is archived. It is hidden from navigation and read-only. Its issues keep their
+                        status.
+                      </p>
+                      <div className="flex flex-wrap items-center gap-3">
+                        <Button
+                          aria-disabled={unavailable !== null ? true : undefined}
+                          onClick={() => void unarchive()}
+                        >
+                          Unarchive project
+                        </Button>
+                        {unavailable && (
+                          <Tooltip label={unavailable}>
+                            <p className={cx(arrival, 'm-0 text-small text-text-tertiary')}>{unavailable}</p>
+                          </Tooltip>
+                        )}
+                      </div>
+                    </div>
+                  ) : triage ? (
+                    <p className="m-0 text-body text-text-secondary">The Triage project can’t be archived.</p>
+                  ) : (
+                    <div key="live" className={cx(arrival, 'flex flex-col items-start gap-2')}>
+                      <p className="m-0 text-small text-text-secondary">
+                        Hides the project from navigation and makes it read-only. Only an owner or admin can archive it.
+                      </p>
+                      <div className="flex flex-wrap items-center gap-3">
+                        <Button
+                          ref={archiveButton}
+                          aria-disabled={unavailable !== null ? true : undefined}
+                          onClick={() => setFlow({ kind: 'archive' })}
+                        >
+                          Archive project
+                        </Button>
+                        {unavailable && (
+                          <Tooltip label={unavailable}>
+                            <p className={cx(arrival, 'm-0 text-small text-text-tertiary')}>{unavailable}</p>
+                          </Tooltip>
+                        )}
+                      </div>
+                    </div>
                   )}
-                </div>
-              </SettingsSection>
-            ) : null}
-          </Fold>
-
-          <SettingsSection title="Archive" headingId="project-archive-heading">
-            {archived ? (
-              <div key="archived" className={cx(arrival, 'flex flex-col items-start gap-2')}>
-                <p className="m-0 text-body text-text-secondary">
-                  This project is archived. It is hidden from navigation and read-only. Its issues keep their status.
-                </p>
-                <div className="flex flex-wrap items-center gap-3">
-                  <Button aria-disabled={unavailable !== null ? true : undefined} onClick={() => void unarchive()}>
-                    Unarchive project
-                  </Button>
-                  {unavailable && (
-                    <Tooltip label={unavailable}>
-                      <p className={cx(arrival, 'm-0 text-small text-text-tertiary')}>{unavailable}</p>
-                    </Tooltip>
-                  )}
-                </div>
-              </div>
-            ) : triage ? (
-              <p className="m-0 text-body text-text-secondary">The Triage project can’t be archived.</p>
-            ) : (
-              <div key="live" className={cx(arrival, 'flex flex-col items-start gap-2')}>
-                <p className="m-0 text-small text-text-secondary">
-                  Hides the project from navigation and makes it read-only. Only an owner or admin can archive it.
-                </p>
-                <div className="flex flex-wrap items-center gap-3">
-                  <Button
-                    ref={archiveButton}
-                    aria-disabled={unavailable !== null ? true : undefined}
-                    onClick={() => setFlow({ kind: 'archive' })}
-                  >
-                    Archive project
-                  </Button>
-                  {unavailable && (
-                    <Tooltip label={unavailable}>
-                      <p className={cx(arrival, 'm-0 text-small text-text-tertiary')}>{unavailable}</p>
-                    </Tooltip>
-                  )}
-                </div>
-              </div>
-            )}
-          </SettingsSection>
-        </SettingsColumn>
+                </SettingsSection>
+              </>
+            }
+          >
+            {' '}
+            <SettingsSection title="General" headingId="project-general-heading">
+              <RenameForm
+                label="Project name"
+                hint="Shown in the sidebar and in lists."
+                name={project.name}
+                rename={(value) =>
+                  engine ? renameProject(engine, project.id, value) : Promise.resolve({ kind: 'failed' })
+                }
+                message={renameProjectMessage}
+                renamedToast="Project renamed"
+              />
+              <Field
+                label="Prefix"
+                hint={`Starts every issue ID, like ${project.prefix}-1. It can't be changed after the project is created.`}
+                className="max-w-120"
+              >
+                <TextInput name="prefix" readOnly value={project.prefix} spellCheck={false} />
+              </Field>
+            </SettingsSection>
+          </SettingsColumns>
+        </SettingsPageColumn>
       </ShellContent>
 
       {shown?.kind === 'private' && (

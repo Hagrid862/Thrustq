@@ -19,11 +19,13 @@ The content card fills the window; what is in it has one of three widths, always
 
 | `width` | Wide | Pages |
 | --- | --- | --- |
-| `text` | 760 | Every settings page (`SettingsColumn`) and a document |
-| `page` | 1152, which is the whole card in a 1440 px window | A page about one thing: an issue, a project's overview, an initiative (760 of text, 32 px of space and the 300 px tile of the properties, together 1092 in the middle, `components/properties-layout.ts`). The simple lists: Inbox, Triage queue, Cycles, Documents, Teams, Members, Labels, Templates, Search, the Archive, the Trash |
-| none | The whole card | What uses the room: issue lists and the board (a project, a team, a cycle, My issues, a saved view), the timeline, the tables of projects and of initiatives, Insights and dashboards |
+| `text` | 760 | A document. Settings pages have a width of their own, up to 1760 ([settings pages](#settings-pages)) |
+| `page` | 1152, which is the whole card in a 1440 px window | A page about one thing: an issue, a project's overview, an initiative (760 of text, 32 px of space and the 300 px tile of the properties, together 1092 in the middle, `components/properties-layout.ts`). The simple lists: Inbox, Triage queue, Cycles, Documents, Search, the Archive, the Trash. The chart of Insights |
+| none | The whole card | What uses the room: issue lists and the board (a project, a team, a cycle, My issues, a saved view), the timeline, the tables of projects and of initiatives, dashboards |
 
-Empty states, "Not found" and error messages stand in the middle of the card. A loading skeleton has the width of the page that comes.
+Empty states, "Not found" and error messages stand in the middle of the card.
+
+An empty state (`components/empty-state`) has an icon in a filled circle, a sentence that says what there is not, a line that says what will be here or what brings it, and at most one thing to do. A page that can't be filled from itself links to where to go: "Go to My issues", "See archived issues". A loading skeleton has the width of the page that comes.
 
 ## The accent
 
@@ -49,7 +51,7 @@ Sign-in, the sign-in link, invitations, unsubscribe, the start page and the full
 | Header | "Insights" with "Chart \| Dashboard" as pill links (`components/page-tabs`), like a project's pages. |
 | Settings of a chart | Lurt's `Select` (`components/dropdown-select`; a bottom sheet on a phone) in one filled tile. A setting the measure doesn't have closes its width and opens it again. |
 | A chart | A filled tile (`components/insight-tile`) with its title and buttons; the figures, the drawing and the numbers are panels in it. A dashboard is a grid of the same tiles, which slide to their places; the tiles of a row are as high as its highest, and a line chart in it takes the height that is over. Its figures stand in one line, or two and two in a narrow tile. |
-| Bars, columns, scatter | Lurt's `BarChart` and `ScatterChart`, teal where there is one series. They read with the pointer and the arrow keys; `Enter` opens what is picked. Laid over Lurt's lying bars, the app adds each bar's value at the end of its line and a button on its name, for a screen reader and the Tab key. The exact numbers are under "Show numbers", a Lurt `Collapsible` with a `NativeTable`. |
+| Bars, columns, scatter | Lurt's `BarChart` and `ScatterChart`, teal where there is one series. They read with the pointer and the arrow keys; `Enter` opens what is picked. Laid over Lurt's lying bars, the app adds each bar's value at the end of its line and a button on its name, for a screen reader and the Tab key. On the Chart page the exact numbers, and for counts each one's share, are a `NativeTable` beside the chart, as high as it is; under the chart where there is no room, or where a column for every segment needs the line. On a dashboard they are under "Show numbers", a Lurt `Collapsible`. |
 | Where the app overrides Lurt | Lurt rings each dot in the surface's colour, which paints out the dot before it on a dense plot: only the picked dot keeps the ring. A segment of a time, one bar under its slice, is coloured by its key, as Lurt colours by series. |
 | Dialogs | The issues behind a bar are a Lurt `Modal` (a bottom sheet on a phone). |
 | Kept the app's own | The tiles (Lurt has no figure tile), the header pills and the empty sentence, as on the other redesigned pages. |
@@ -98,10 +100,16 @@ The catalog shows the app's own parts that need no workspace data. What reads th
 
 ## Settings pages
 
-Every settings page (workspace, profile, sessions, API tokens, notifications, integrations, webhooks, team, project) is built from `components/settings-section.tsx`:
+Every settings page (workspace, members, teams, labels, templates, integrations, webhooks, team; profile, notifications, appearance, keyboard shortcuts, sessions, API tokens; project) is built from `components/settings-section.tsx`:
 
-- **`SettingsColumn`**: 760 wide in the middle of the content card, tiles 8 px apart.
+- **`SettingsSidebar`** (`components/settings-sidebar.tsx`): while a settings page is open, a project's included, it takes the place of the app's sidebar, in the dock, as icons only and in the drawer. "Back to app" leads to the page the person came from, with its filters, else to My issues (`lib/settings/return.ts`). Under it are "You" and "Workspace" with the pages the person may open; a team's settings are under "Teams", and an open project's have a group of their own on top. The two sidebars slide past each other (`Panel` in `components/sidebar.tsx`). In an open drawer, "Settings" in the workspace menu leaves the drawer open, with the list in it.
+- **`InviteButton`**: "Invite people" in the header of Members, a team's and a project's settings, as the sidebar's row of that name is away.
+- **`SettingsPageColumn`** (`components/settings-page.tsx`): the content, as wide as the card up to 1760, the same on every page. It is a container (`@container`): what is in it lays itself out by its width and not the window's.
+- **`SettingsColumns`**: the tiles in two columns from 960 px of content, under each other below. Labels, templates, notification types and webhooks stand two on a line, shortcuts in up to three columns. Text stays within 560 and fields within 480.
+- **Appearance**: the themes are three drawn cards, a Lurt `RadioGroup`.
+- **`SettingsColumn`**: 760 wide, tiles 8 px apart; only the component catalog uses it now.
 - **`SettingsSection`**: a filled tile (`bg-surface-group-header`, `rounded-lg`, no border) with an `h2`, an optional line under it and buttons at the end of the heading's line.
+- **`LeaveWorkspace`** (`components/leave-workspace.tsx`): the last tile of General, for everyone. A member and a guest have only this one there.
 - **`SettingRow`**: a setting's name on the left, its control at the right; a group of them stands 4 px apart. **`settingsRow`**: a row of a list in a tile (`rounded-md`, 40 px, 44 on phones).
 - **`SettingsMessage`**: why something is unavailable or what went wrong; it folds in and out.
 
@@ -117,6 +125,18 @@ Motion: rows come, go and slide with `useListMotion`; blocks fold with `Fold`; w
 | Filter chips, board columns | Each comes and goes on its own (`motion-item`), with `lib/use-ever-present` keeping what left until it has gone. "+ Filter" is a chip with no fill until it is hovered, not a dashed one. |
 | Bulk bar | A floating pill: the count, the actions with their icons, "Clear selection". Under 640 px wide it has no icons, and scrolls if it still doesn't fit. |
 
+## Pages about one thing
+
+A project's overview and an initiative show how it is going first, then what it is made of. Forms are out of sight until they are asked for.
+
+| Part | Now |
+| --- | --- |
+| Progress | `components/progress-tile`: how much is done, the health, a bar, and up to three figures under it, equally high. |
+| Latest update | Right under the progress. "New update" opens the form, which closes again once it is posted. |
+| Sections | `SectionHeading`: the heading, the count in a pill, and at the end of its line a "+" that opens the form that adds one. |
+| Rows | What is done now and then (edit, remove, reorder) is in one "⋯" menu, `RowMenu`. The name of the menu says whose it is. |
+| An initiative's timeline | As wide as the page, not only as the text column. |
+
 ## Pages built on issue lists
 
 | Part | Now |
@@ -124,7 +144,7 @@ Motion: rows come, go and slide with `useListMotion`; blocks fold with `Fold`; w
 | Project "Issues \| Overview" | Pills (`components/page-tabs`), the same as on Insights and the Archive. |
 | Project overview | Laid out like the issue page, the text and the tile centred together ([content widths](#content-widths)): 760 of text and, from 1024 px, the properties in a 300 px filled tile beside it, which stays in view while the page scrolls. Below that the tile stands above the text. In the tile each field is a row: name, then control, the same controls as on an initiative (`components/property-fields`). |
 | Initiatives and milestones | Rows like a list's, with a hover fill. |
-| Triage queue | Rows like a list's. On a phone the four buttons have no icons and fit one line. |
+| Triage queue | The queue on the left, the picked issue beside it with its text, properties and the same buttons, so that it can be read before it is accepted. Moving through the queue changes what is beside it. A row shows "Accept"; the rest is in its menu. On a narrow card there is only the queue, and the title opens the issue. |
 | Coming and going | An initiative, a milestone or a queued issue opens its height and folds away (`components/fold-list.tsx`); the description and its editor, a milestone and its form swap with a fade; "Mark all as seen", "Update view" and "Show snoozed" open their width; an empty state fades in. |
 
 ## Simple list pages
@@ -133,6 +153,9 @@ The Inbox, Projects, Teams, Members, Labels, Templates, Search, the Archive and 
 
 | Part | Now |
 | --- | --- |
+| Inbox | Under headings for the day: Today, Yesterday, Last 7 days, Older. A row has two lines and is 56 px high everywhere: the title and the ID, then who did what and the words of the comment. The avatar is 28 px. |
+| Teams | A row shows who is in the team (`AvatarStack`), its projects and its running cycle; "Team settings" and "Leave team" are in the row's menu. |
+| Projects | Progress is a bar with "28/35" after it, the lead an avatar. The Triage projects are left out until "Show triage projects" in the filter menu. "New project" is in the header. Under 1024 px the table stands closer and the lead and the priority are their pictures alone. |
 | Rows | `listRow` (`components/list-heading`): 40 px (44 on phones), 16 px corners, a fill under the pointer. They span the list, which is up to 1152 wide in the middle of the content card ([content widths](#content-widths)). |
 | Bar over a list | `ListHeading`, the look of the group header: "Members", "Pending invitations", a label group, a team's templates, a kind of search result, the Trash's "Select all" and its buttons. The projects table's column headers are filled the same way. |
 | Filters | The header's "Filter" opens a menu, and the set ones are chips over the list (`FilterChipsBar`), as on the issue lists. On the projects page each field takes one value, and "Show archived" is in the same menu. |
@@ -147,13 +170,14 @@ Cycles, initiatives and the timeline.
 
 | Part | Now |
 | --- | --- |
-| Lists of cycles | Sections "Current", "Upcoming" and "Past" under a `ListHeading` with its count, and `listRow` rows. |
+| Lists of cycles | Sections "Current", "Upcoming" and "Past" under a `ListHeading` with its count, and `listRow` rows with a completion bar (on a phone under the name, 56 px). The columns stand in line. |
+| Over them | Two tiles, equally high: how far the current cycle is, how long it has and how much of the capacity it takes; and the velocity, with a bar for each of the last eight finished cycles, the ones it is taken from in the accent (`components/cycle-tiles`). |
 | Cycle details | The numbers are filled tiles. The burn-up is Lurt's `LineChart`, here and on Insights: it reads a day under the pointer and with the arrow keys, and says it in words above the lines. |
 | Initiatives | A table drawn like the projects' one (`components/table-look`), on a phone a row of two lines each. "List \| Timeline" look like the List \| Board switch, and are links; on a phone they have a second line of the header, with the actions. |
 | An initiative | Laid out like a project's overview; the properties are a `PropertiesTile`, which the project's overview uses too. |
 | Fields of these pages | Lurt's `Select` (`components/dropdown-select`; a bottom sheet on a phone) and date picker. |
 | Timeline | Still the app's own drawing: a filled bar for the axis, rows with a hover fill, thinner bars that grow in. On a phone the names take at most half of the screen. |
-| Coming and going | A sub-initiative or a project opens its height and folds away; so does the velocity line. Rows of the lists and the timeline slide to their places; loaded content and empty states fade in; the description and its editor swap with a fade. |
+| Coming and going | A sub-initiative or a project opens its height and folds away; so do the tiles over the cycles. Rows of the lists and the timeline slide to their places; loaded content and empty states fade in; the description and its editor swap with a fade. |
 
 ## Command menu
 

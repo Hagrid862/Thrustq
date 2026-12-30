@@ -59,7 +59,7 @@ const bars = (title: string | RegExp) =>
     .getAllByRole('row')
     .slice(1)
     .map((row) => [...(row as HTMLTableRowElement).cells].map((cell) => cell.textContent).join(' '));
-/** The table of "Show numbers". */
+/** The exact numbers, beside the chart. */
 const numbers = async () => within(await screen.findByRole('table', { name: /, numbers$/ }));
 
 beforeEach(() => {
@@ -82,9 +82,6 @@ describe('the Insights page', () => {
     // Ben: three issues, none in Backlog, two Todo, one In Progress.
     expect(bars('Issue count by assignee and status')).toEqual(['Ben – 2 1', 'Ana – 1 –', 'Unassigned 1 – –']);
     expect(within(screen.getByRole('list', { name: 'Legend' })).getAllByRole('listitem')).toHaveLength(3);
-    // The table is built when it is asked for.
-    expect(screen.queryByRole('table', { name: /, numbers$/ })).toBeNull();
-    await user.click(screen.getByText('Show numbers'));
     const ben = (await numbers()).getByRole('rowheader', { name: 'Ben' }).closest('tr');
     expect([...(ben?.cells ?? [])].map((cell) => cell.textContent)).toEqual(['Ben', '3', '0', '2', '1']);
   });
@@ -108,11 +105,11 @@ describe('the Insights page', () => {
       issue: listRows.issue.map((issue) => (issue.title === 'Fix the login' ? { ...issue, status: 'done' } : issue)),
     });
     const user = open('insights', '?measure=throughput&range=all&segment=project', done);
-    expect(bars(/^Throughput by/)).toEqual(['Dec 2026 1']);
+    expect(bars(/^Throughput by.*(?<!numbers)$/)).toEqual(['Dec 2026 1']);
 
     await choose(user, 'Measure', 'Lead time');
     await choose(user, 'Slice by', 'Assignee');
-    expect(bars(/^Lead time by/)).toEqual(['Ben 0 min', 'Ben · Web · Triage 0 min']);
+    expect(bars(/^Lead time by.*(?<!numbers)$/)).toEqual(['Ben 0 min', 'Ben · Web · Triage 0 min']);
     expect(screen.getByText('75th percentile')).toBeTruthy();
 
     await choose(user, 'Measure', 'Cycle time');
@@ -326,14 +323,12 @@ describe('the issues behind a chart (#777)', () => {
   it('opens a whole column from the numbers', async () => {
     const issue = listRows.issue.map((each) => ({ ...each, status: 'done' as const }));
     const user = open('insights', '?measure=throughput&range=all', listStore({ issue }));
-    await user.click(screen.getByText('Show numbers'));
     await user.click((await numbers()).getByRole('button', { name: /^Show the issues of Dec 2026/ }));
     expect((await dialog()).getByRole('heading', { name: 'Dec 2026' })).toBeTruthy();
   });
 
   it('opens one segment from the numbers', async () => {
     const user = open('insights', '?slice=assignee&segment=status');
-    await user.click(screen.getByText('Show numbers'));
     const ben = (await numbers()).getByRole('rowheader', { name: 'Ben' }).closest('tr') as HTMLTableRowElement;
     await user.click(within(ben).getByRole('button', { name: '1' }));
     expect((await dialog()).getByRole('heading', { name: 'Ben · In Progress' })).toBeTruthy();

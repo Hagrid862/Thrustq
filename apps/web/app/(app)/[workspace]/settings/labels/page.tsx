@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { LabelsView } from '../../../../components/labels-view';
+import { LabelsView } from '../../../../../components/labels-view';
 
 export const metadata: Metadata = { title: 'Labels · Thrustq' };
 

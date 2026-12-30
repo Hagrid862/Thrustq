@@ -3,14 +3,26 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ApiToken } from '@thrustq/shared';
+import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { api } from '../lib/api/client';
 import { ApiRequestError } from '../lib/api/error';
+import { StoreProvider } from '../lib/store/hooks';
+import { sidebarStore } from '../lib/store/sidebar-fixture';
 import { isChecked } from '../lib/testing/checked';
 import { setViewportWidth } from '../lib/testing/viewport';
 import { toast } from '../lib/toast';
 import { ApiTokensPage } from './api-tokens-page';
 
+const InStore = ({ children }: { children: ReactNode }) => (
+  <StoreProvider store={sidebarStore()}>{children}</StoreProvider>
+);
+
+vi.mock('next/navigation', () => ({
+  usePathname: () => '/acme/settings/tokens',
+  useParams: () => ({ workspace: 'acme' }),
+  useRouter: () => ({ push: vi.fn() }),
+}));
 vi.mock('../lib/api/client', () => ({ api: vi.fn() }));
 vi.mock('../lib/toast', () => ({ toast: vi.fn() }));
 
@@ -59,7 +71,7 @@ function setup(initial: ApiToken[] = [], writeText = vi.fn(async (_text: string)
   const user = userEvent.setup();
   // After `userEvent.setup()`, which installs a clipboard of its own.
   Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
-  const view = render(<ApiTokensPage />);
+  const view = render(<ApiTokensPage />, { wrapper: InStore });
   return { user, writeText, view };
 }
 
@@ -170,7 +182,7 @@ describe('ApiTokensPage', () => {
       const user = userEvent.setup();
       server([token({})]);
       apiMock.mockRejectedValueOnce(new ApiRequestError('x', { status: 503, code: 'service_unavailable' }));
-      render(<ApiTokensPage />);
+      render(<ApiTokensPage />, { wrapper: InStore });
       expect(await screen.findByText(/Couldn’t load your tokens/)).toBeDefined();
       await user.click(screen.getByRole('button', { name: 'Try again' }));
       expect(within(await table()).getAllByRole('row')).toHaveLength(2);

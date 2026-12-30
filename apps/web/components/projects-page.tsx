@@ -1,8 +1,10 @@
 'use client';
 
-import { IconArrowDown, IconArrowsSort, IconArrowUp } from '@tabler/icons-react';
+import { ProgressBar } from '@lurtia/lurt';
+import { IconArrowDown, IconArrowsSort, IconArrowUp, IconPlus } from '@tabler/icons-react';
 import { issuePrioritySchema, isWorkspaceAdmin, type SyncRow } from '@thrustq/shared';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { cx } from '../lib/cx';
 import { useListMotion } from '../lib/list/use-list-motion';
@@ -10,6 +12,7 @@ import { dayLabel, progressSentence } from '../lib/project/format';
 import { healthNames } from '../lib/project/health';
 import {
   filterProjects,
+  isNarrowed,
   NO_FILTERS,
   type ProjectListFilters,
   type ProjectSort,
@@ -23,12 +26,14 @@ import {
   writeProjectsView,
 } from '../lib/project/list-preference';
 import { PROJECT_HEALTHS, PROJECT_STATUSES, projectStatusNames, sendOverviewMutation } from '../lib/project/overview';
+import { projectProgressText } from '../lib/project/progress';
 import { routes } from '../lib/routes';
 import { type ProjectListRow, useProjectList, useStoreStatus, useWorkspaceRole } from '../lib/store';
 import { useConnectionGuard, useSyncEngine, useSyncIdentity, useSyncStatus } from '../lib/sync/provider';
 import { toast } from '../lib/toast';
 import { usePhone } from '../lib/use-phone';
 import { Appear } from './appear';
+import { Avatar } from './avatar';
 import { Button } from './button';
 import { EmptyState } from './empty-state';
 import { FilterChipsBar } from './filter-chips-bar';
@@ -36,7 +41,8 @@ import { FilterMenuButton } from './filter-menu-button';
 import { HealthBadge } from './health-badge';
 import { Icon } from './icon';
 import { IconButton } from './icon-button';
-import { listRow, stateArrival } from './list-heading';
+import { LazyCreateProjectDialog } from './lazy-create-dialogs';
+import { listRow } from './list-heading';
 import { DropdownMenu, type MenuSection } from './menu';
 import { PriorityIcon, priorityNames } from './priority-icon';
 import { ProjectGlyph } from './project-icon';
@@ -65,8 +71,8 @@ type FilterField = { key: FieldKey; name: string; options: readonly { value: str
 
 /**
  * Every project the person can see (#696), `/{workspace}/projects`: a table sorted by a column and narrowed by status,
- * health, team and lead, which the header's "Filter" sets and the chips over the table take off. Archived projects are
- * left out until asked for; an owner or admin unarchives one from its row. A phone has no room for the table: there
+ * health, team and lead, which the header's "Filter" sets and the chips over the table take off. Archived projects, and
+ * the "Triage" each team starts with, are left out until asked for; an owner or admin unarchives one from its row. A phone has no room for the table: there
  * each project is a row of two lines and the sort is a menu of the header. It reads the local copy, so it works
  * offline. The sort and filters are remembered.
  */
@@ -166,6 +172,9 @@ export function ProjectsPage({ workspace }: { workspace: string }) {
       ...(filters.archived
         ? [{ key: 'archived', field: 'Show', value: 'Archived', onRemove: () => set({ archived: false }) }]
         : []),
+      ...(filters.triage
+        ? [{ key: 'triage', field: 'Show', value: 'Triage projects', onRemove: () => set({ triage: false }) }]
+        : []),
     ],
     [fields, filters, set],
   );
@@ -191,6 +200,7 @@ export function ProjectsPage({ workspace }: { workspace: string }) {
           <>
             {phone && <SortMenu sort={sort} onChange={(next) => remember({ filters: view.filters, sort: next })} />}
             <FilterMenu fields={fields} filters={filters} onChange={set} />
+            {manages && <NewProject workspace={workspace} />}
           </>
         }
       />
@@ -200,10 +210,14 @@ export function ProjectsPage({ workspace }: { workspace: string }) {
           {/* Over the list, so the rows on their way out fade where they were. */}
           {shown.length === 0 && (
             <EmptyState
-              kind="no-results"
-              sentence="No projects match these filters."
-              onClearFilters={() => remember({ sort, filters: NO_FILTERS })}
-              className={cx(stateArrival, 'absolute inset-0')}
+              {...(isNarrowed(filters)
+                ? {
+                    kind: 'no-results' as const,
+                    sentence: 'No projects match these filters.',
+                    onClearFilters: () => remember({ sort, filters: NO_FILTERS }),
+                  }
+                : { kind: 'projects' as const })}
+              className="absolute inset-0"
             />
           )}
           {/* Always there, so the last rows are seen to leave. */}
@@ -255,7 +269,7 @@ export function ProjectsPage({ workspace }: { workspace: string }) {
   );
 }
 
-/** The header's "Filter": a submenu per field, then whether archived projects show. */
+/** The header's "Filter": a submenu per field, then whether archived and triage projects show. */
 function FilterMenu({
   fields,
   filters,
@@ -288,6 +302,12 @@ function FilterMenu({
           label: 'Show archived',
           checked: filters.archived,
           onSelect: () => onChange({ archived: !filters.archived }),
+        },
+        {
+          id: 'triage',
+          label: 'Show triage projects',
+          checked: filters.triage,
+          onSelect: () => onChange({ triage: !filters.triage }),
         },
       ],
     },
@@ -377,7 +397,9 @@ function ProjectTableRow({ workspace, row, manages }: RowProps) {
       <td className={cell}>
         <span className="flex items-center gap-1.5">
           <PriorityIcon priority={project.priority} />
-          <span className={project.priority === issuePrioritySchema.enum.none ? 'text-text-tertiary' : undefined}>
+          <span
+            className={cx('max-lg:sr-only', project.priority === issuePrioritySchema.enum.none && 'text-text-tertiary')}
+          >
             {priorityNames[project.priority]}
           </span>
         </span>
@@ -385,9 +407,32 @@ function ProjectTableRow({ workspace, row, manages }: RowProps) {
       <td className={cell}>
         {health ? <HealthBadge health={health} /> : <span className="text-text-tertiary">No updates</span>}
       </td>
-      <td className={cell}>{row.leadName ?? <span className="text-text-tertiary">No lead</span>}</td>
+      <td className={cell}>
+        {project.lead_id && row.leadName ? (
+          <span className="flex items-center gap-2">
+            <Avatar name={row.leadName} userId={project.lead_id} size={20} aria-hidden />
+            {/* A tablet has room for the picture. */}
+            <span className="max-lg:sr-only">{row.leadName}</span>
+          </span>
+        ) : (
+          <span className="text-text-tertiary">No lead</span>
+        )}
+      </td>
       <td className={cell}>{dayLabel(project.target_date) ?? <span className="text-text-tertiary">No date</span>}</td>
-      <td className={cx(cell, 'tabular-nums')}>{progressSentence(row)}</td>
+      <td className={cx(cell, 'tabular-nums')}>
+        <span className="flex items-center gap-3">
+          {row.total > 0 ? (
+            <>
+              <Progress row={row} className="w-24 max-lg:w-12" />
+              <span aria-hidden className="text-small text-text-tertiary">
+                {projectProgressText(row)}
+              </span>
+            </>
+          ) : (
+            <span className="text-text-tertiary">{progressSentence(row)}</span>
+          )}
+        </span>
+      </td>
     </tr>
   );
 }
@@ -430,8 +475,50 @@ function ProjectListItem({ workspace, row, manages }: RowProps) {
             </span>
           ))}
         </p>
+        {row.total > 0 && <Progress row={row} className="mt-1 mb-0.5" />}
       </div>
     </li>
+  );
+}
+
+function Progress({ row, className }: { row: ProjectListRow; className: string }) {
+  return (
+    <ProgressBar
+      aria-label={`Progress of ${row.project.name}`}
+      aria-valuetext={progressSentence(row)}
+      value={Math.round((row.done / row.total) * 100)}
+      className={className}
+    />
+  );
+}
+
+/** "New project" in the page header: the dialog the sidebar's "+" opens, for the first team until another is picked. */
+function NewProject({ workspace }: { workspace: string }) {
+  const router = useRouter();
+  const { unavailable } = useConnectionGuard();
+  const [open, setOpen] = useState(false);
+  const button = useRef<HTMLButtonElement>(null);
+  return (
+    <>
+      <Button
+        ref={button}
+        variant="primary"
+        size="small"
+        icon={IconPlus}
+        aria-haspopup="dialog"
+        aria-disabled={unavailable ? true : undefined}
+        onClick={() => !unavailable && setOpen(true)}
+      >
+        New project
+      </Button>
+      <LazyCreateProjectDialog
+        open={open}
+        onOpenChange={setOpen}
+        teamId={undefined}
+        returnFocus={button}
+        onCreated={(prefix) => router.push(routes.project(workspace, prefix))}
+      />
+    </>
   );
 }
 

@@ -110,8 +110,11 @@ export function MemberRow(props: Props) {
       <Avatar name={name} userId={person.user.id} size={18} />
       {/* A phone has no room for both on one line: the address goes under the name. */}
       <div className="flex min-w-0 flex-1 items-baseline gap-2 max-md:flex-wrap max-md:gap-y-0">
-        <span className="min-w-0 truncate text-body text-text-primary">{name}</span>
-        {isYou && <span className="shrink-0 text-small text-text-tertiary">(you)</span>}
+        {/* Where the list is wide the addresses stand in a column of their own. */}
+        <span className="flex min-w-0 items-baseline gap-2 @min-[60rem]:w-2/5 @min-[60rem]:shrink-0">
+          <span className="min-w-0 truncate text-body text-text-primary">{name}</span>
+          {isYou && <span className="shrink-0 text-small text-text-tertiary">(you)</span>}
+        </span>
         {named && (
           <span className="min-w-0 truncate text-small text-text-tertiary max-md:basis-full">{person.user.email}</span>
         )}
@@ -140,7 +143,7 @@ export function MemberRow(props: Props) {
           />
         </>
       ) : (
-        <span className="shrink-0 pr-2 text-small text-text-secondary">{roleLabel[role]}</span>
+        <span className="min-w-14 shrink-0 pr-2 text-right text-small text-text-secondary">{roleLabel[role]}</span>
       )}
     </li>
   );

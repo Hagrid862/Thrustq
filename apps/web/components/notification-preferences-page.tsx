@@ -7,11 +7,11 @@ import { cx } from '../lib/cx';
 import { useNotificationPreferences } from '../lib/notification/use-preferences';
 import { useStoreStatus, useWorkspace, useWorkspaceRole } from '../lib/store';
 import { useSyncIdentity, useSyncStatus } from '../lib/sync/provider';
-import { SettingsColumn, SettingsMessage, SettingsSection, settingsRow } from './settings-section';
+import { SettingsPageColumn, SettingsPlaceholder } from './settings-page';
+import { SettingsMessage, SettingsSection, settingsRow } from './settings-section';
 import { ShellContent } from './shell-content';
 import { ShellHeader } from './shell-header';
 import { ShellNotFound } from './shell-not-found';
-import { ShellPlaceholder } from './shell-placeholder';
 import { Toggle } from './toggle';
 
 const TITLE = 'Notifications';
@@ -59,8 +59,8 @@ export function NotificationPreferencesPage() {
   const sync = useSyncStatus();
   const role = useWorkspaceRole(identity?.userId);
 
-  if (!identity || status !== 'ready') return <ShellPlaceholder title={TITLE} width="text" />;
-  if (role === null) return sync.hasCopy ? <ShellNotFound /> : <ShellPlaceholder title={TITLE} width="text" />;
+  if (!identity || status !== 'ready') return <SettingsPlaceholder title={TITLE} />;
+  if (role === null) return sync.hasCopy ? <ShellNotFound /> : <SettingsPlaceholder title={TITLE} />;
   return <Preferences userId={identity.userId} workspaceId={identity.workspaceId} />;
 }
 
@@ -74,7 +74,7 @@ function Preferences({ userId, workspaceId }: { userId: string; workspaceId: str
     <>
       <ShellHeader title={TITLE} />
       <ShellContent>
-        <SettingsColumn>
+        <SettingsPageColumn>
           <SettingsSection
             title="What reaches you"
             headingId={headingId}
@@ -83,7 +83,10 @@ function Preferences({ userId, workspaceId }: { userId: string; workspaceId: str
             <p className="m-0 -mt-2 text-small text-text-tertiary">
               These are your own choices for this workspace. Another workspace has its own.
             </p>
-            <ul aria-label="Notification types" className="-mx-2 my-0 flex list-none flex-col p-0">
+            <ul
+              aria-label="Notification types"
+              className="-mx-2 my-0 flex list-none flex-col p-0 @min-[68rem]:grid @min-[68rem]:grid-cols-2 @min-[68rem]:gap-x-6"
+            >
               {preferences.map(({ type, in_app, email }) => (
                 <TypeRow
                   key={type}
@@ -101,7 +104,7 @@ function Preferences({ userId, workspaceId }: { userId: string; workspaceId: str
             </SettingsMessage>
           </SettingsSection>
           <PushSettings userId={userId} />
-        </SettingsColumn>
+        </SettingsPageColumn>
       </ShellContent>
     </>
   );

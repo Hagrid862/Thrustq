@@ -225,12 +225,84 @@ function Bars({ result, slice, title, onShow }: BarsProps) {
   );
 }
 
-/** The exact numbers, every segment on its own: what the colours and the folded "Other" don't say. */
 type NumbersProps = { result: BarsResult; slice: string; caption: string; onShow: Show };
 
-function Numbers({ result, slice, caption, onShow }: NumbersProps) {
+/** The exact numbers, every segment on its own: what the colours and the folded "Other" don't say. */
+function NumbersTable({ result, slice, caption, onShow }: NumbersProps) {
   const { rows, segments, unit } = result;
   const value = unit === 'days' ? 'Median' : unit === 'points' ? 'Points' : null;
+  const total = rows.reduce((sum, row) => sum + row.value, 0);
+  // Medians don't add up to a whole, and an issue with two labels is in two rows: then it is part of what the rows hold.
+  const shares = unit !== 'days' && segments.length === 0 && total > 0;
+  return (
+    <NativeTable variant="simple" density="compact" className="w-full">
+      <caption className="sr-only">{caption}, numbers</caption>
+      <thead>
+        <tr>
+          {[
+            slice,
+            'Issues',
+            ...(value ? [value] : []),
+            ...(shares ? ['Share'] : []),
+            ...segments.map((segment) => segment.name),
+          ].map((heading, at) => (
+            // Two people can share a name, so the place is the key.
+            // biome-ignore lint/suspicious/noArrayIndexKey: the columns are built anew each time
+            <NativeTableHead key={at} scope="col" className="whitespace-nowrap">
+              {heading}
+            </NativeTableHead>
+          ))}
+        </tr>
+      </thead>
+      <NativeTableBody>
+        {rows.map((row) => (
+          <tr key={row.key}>
+            <th scope="row" className="whitespace-nowrap text-start font-normal text-text-primary">
+              {row.name}
+            </th>
+            <td className="tabular-nums">
+              <button
+                type="button"
+                aria-label={`Show the issues of ${row.name}: ${row.issues}`}
+                className={openable}
+                onClick={() => onShow({ slice: row.key, segments: null, heading: row.name })}
+              >
+                {row.issues}
+              </button>
+            </td>
+            {value && <td className="tabular-nums">{formatValue(row.value, unit)}</td>}
+            {shares && (
+              <td className="text-text-tertiary tabular-nums">{`${Math.round((row.value / total) * 100)}%`}</td>
+            )}
+            {segments.map(({ key, name }) => {
+              const cell = row.cells.find((each) => each.key === key);
+              return (
+                <td key={key} className="tabular-nums">
+                  {cell ? (
+                    <button
+                      type="button"
+                      className={openable}
+                      onClick={() => onShow({ slice: row.key, segments: [key], heading: `${row.name} · ${name}` })}
+                    >
+                      {formatValue(cell.value, unit)}
+                    </button>
+                  ) : unit === 'days' ? (
+                    '–'
+                  ) : (
+                    0
+                  )}
+                </td>
+              );
+            })}
+          </tr>
+        ))}
+      </NativeTableBody>
+    </NativeTable>
+  );
+}
+
+/** The table behind "Show numbers", where a chart shares its page with others. */
+function FoldedNumbers(props: NumbersProps) {
   // The table has a cell for every row and segment, so it is only built once it is asked for. Then it stays, so that
   // it can close with its motion.
   const [open, setOpen] = useState(false);
@@ -248,64 +320,7 @@ function Numbers({ result, slice, caption, onShow }: NumbersProps) {
       <CollapsiblePanel>
         {(open || asked) && (
           <div className={cx(insightPanel, 'mt-2 max-h-80 overflow-auto p-2')}>
-            <NativeTable variant="simple" density="compact" className="w-full">
-              <caption className="sr-only">{caption}, numbers</caption>
-              <thead>
-                <tr>
-                  {[slice, 'Issues', ...(value ? [value] : []), ...segments.map((segment) => segment.name)].map(
-                    (heading, at) => (
-                      // Two people can share a name, so the place is the key.
-                      // biome-ignore lint/suspicious/noArrayIndexKey: the columns are built anew each time
-                      <NativeTableHead key={at} scope="col" className="whitespace-nowrap">
-                        {heading}
-                      </NativeTableHead>
-                    ),
-                  )}
-                </tr>
-              </thead>
-              <NativeTableBody>
-                {rows.map((row) => (
-                  <tr key={row.key}>
-                    <th scope="row" className="whitespace-nowrap text-start font-normal text-text-primary">
-                      {row.name}
-                    </th>
-                    <td className="tabular-nums">
-                      <button
-                        type="button"
-                        aria-label={`Show the issues of ${row.name}: ${row.issues}`}
-                        className={openable}
-                        onClick={() => onShow({ slice: row.key, segments: null, heading: row.name })}
-                      >
-                        {row.issues}
-                      </button>
-                    </td>
-                    {value && <td className="tabular-nums">{formatValue(row.value, unit)}</td>}
-                    {segments.map(({ key, name }) => {
-                      const cell = row.cells.find((each) => each.key === key);
-                      return (
-                        <td key={key} className="tabular-nums">
-                          {cell ? (
-                            <button
-                              type="button"
-                              className={openable}
-                              onClick={() =>
-                                onShow({ slice: row.key, segments: [key], heading: `${row.name} · ${name}` })
-                              }
-                            >
-                              {formatValue(cell.value, unit)}
-                            </button>
-                          ) : unit === 'days' ? (
-                            '–'
-                          ) : (
-                            0
-                          )}
-                        </td>
-                      );
-                    })}
-                  </tr>
-                ))}
-              </NativeTableBody>
-            </NativeTable>
+            <NumbersTable {...props} />
           </div>
         )}
       </CollapsiblePanel>
@@ -396,17 +411,26 @@ type Props = {
   slice: string;
   /** The chart's heading: its name, and the table's caption. */
   title: string;
+  /** The numbers are shown with the chart, beside it where there is room, instead of behind "Show numbers". */
+  numbers?: boolean;
 };
 
 /** One chart and its numbers. The bars, the scatter plot and the burn-up are Lurt's charts. */
-export function InsightChart({ result, workspace, slice, title }: Props) {
+export function InsightChart({ result, workspace, slice, title, numbers = false }: Props) {
   const [behind, setBehind] = useState<Behind | null>(null);
   const close = useCallback(() => setBehind(null), []);
   const dialog = useKeptDialog(behind);
 
   return (
     <>
-      <ChartBody result={result} workspace={workspace} slice={slice} title={title} onShow={setBehind} />
+      <ChartBody
+        result={result}
+        workspace={workspace}
+        slice={slice}
+        title={title}
+        numbers={numbers}
+        onShow={setBehind}
+      />
       {dialog.target && (result.kind === 'bars' || result.kind === 'columns') && (
         <LazyInsightIssuesDialog
           open={dialog.open}
@@ -422,7 +446,7 @@ export function InsightChart({ result, workspace, slice, title }: Props) {
   );
 }
 
-function ChartBody({ result, workspace, slice, title, onShow }: Props & { onShow: Show }) {
+function ChartBody({ result, workspace, slice, title, numbers, onShow }: Props & { onShow: Show }) {
   if (result.kind === 'loading') {
     return (
       <div role="status" className="flex flex-1 flex-col gap-2">
@@ -474,11 +498,34 @@ function ChartBody({ result, workspace, slice, title, onShow }: Props & { onShow
   return (
     <div key="bars" className={chart}>
       <Figures result={result} />
-      <div className={cx(insightPanel, 'flex-1 p-3')}>
-        <Bars result={result} slice={slice} title={title} onShow={onShow} />
+      <div className="@container flex-1">
+        <div
+          className={cx(
+            'grid h-full gap-2',
+            // A column for every segment needs the whole line: then the table is under the chart.
+            numbers && result.segments.length === 0 && '@min-[44rem]:grid-cols-[minmax(0,1fr)_20rem]',
+          )}
+        >
+          <div className={cx(insightPanel, 'p-3')}>
+            <Bars result={result} slice={slice} title={title} onShow={onShow} />
+          </div>
+          {numbers && (
+            <div
+              className={cx(
+                insightPanel,
+                'overflow-auto p-2',
+                // As high as the chart beside it, its rows as far apart as the bars; it scrolls when it has more of them.
+                result.segments.length === 0 &&
+                  '@min-[44rem]:h-0 @min-[44rem]:min-h-full [&_:is(td,th)]:h-7.5 [&_:is(td,th)]:py-0! [&_thead_th]:h-7',
+              )}
+            >
+              <NumbersTable result={result} slice={slice} caption={title} onShow={onShow} />
+            </div>
+          )}
+        </div>
       </div>
       <Notes notes={result.notes} />
-      <Numbers result={result} slice={slice} caption={title} onShow={onShow} />
+      {!numbers && <FoldedNumbers result={result} slice={slice} caption={title} onShow={onShow} />}
     </div>
   );
 }

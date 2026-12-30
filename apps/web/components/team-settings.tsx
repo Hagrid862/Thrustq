@@ -1,10 +1,13 @@
 'use client';
 
 import { isWorkspaceAdmin } from '@thrustq/shared';
+import Link from 'next/link';
+import { useParams } from 'next/navigation';
 import { type RefObject, useEffect, useMemo, useRef, useState } from 'react';
 import { cx } from '../lib/cx';
 import { useListMotion } from '../lib/list/use-list-motion';
 import { safeReportError } from '../lib/report-error';
+import { routes } from '../lib/routes';
 import {
   personLabel,
   useRow,
@@ -19,14 +22,15 @@ import { addablePeople, renameTeam, renameTeamMessage, teamFailureText } from '.
 import { toast } from '../lib/toast';
 import { useFocusAfterRemoval } from '../lib/use-focus-after-removal';
 import { useKeptDialog } from '../lib/use-kept-dialog';
+import { InviteButton } from './invite-button';
 import { RemoveTeamMemberDialog } from './remove-team-member-dialog';
 import { RenameForm } from './rename-form';
 import { AddMemberButton, SettingsMemberRow } from './settings-members';
-import { arrival, SettingsColumn, SettingsSection } from './settings-section';
+import { SettingsColumns, SettingsPageColumn, SettingsPlaceholder } from './settings-page';
+import { arrival, SettingsSection } from './settings-section';
 import { ShellContent } from './shell-content';
 import { ShellHeader } from './shell-header';
 import { ShellNotFound } from './shell-not-found';
-import { ShellPlaceholder } from './shell-placeholder';
 import { TeamAccessSettings } from './team-access-settings';
 import { TeamCycleSettings } from './team-cycle-settings';
 import { TeamEstimateSettings } from './team-estimate-settings';
@@ -35,7 +39,7 @@ import { TeamLifecycleSettings } from './team-lifecycle-settings';
 import { TeamStatusSettings } from './team-status-settings';
 import { TeamTriageSettings } from './team-triage-settings';
 
-const TITLE = 'Team settings';
+const TITLE = 'Teams';
 
 type Props = {
   /** The team in the address. */
@@ -43,8 +47,8 @@ type Props = {
 };
 
 /**
- * Team settings (F4, F15, #180, #426), `[TEAM-SETTINGS]`: rename the team, manage its members and set its cycles, for owners and admins (#715). The entry
- * is their settings icon next to the team in the sidebar; the page checks the role again, so a member who opens the
+ * Team settings (F4, F15, #180, #426), `[TEAM-SETTINGS]`: rename the team, manage its members and set its cycles, for owners and admins (#715). It is
+ * reached from the teams in the settings, and from the settings icon next to the team in the sidebar; the page checks the role again, so a member who opens the
  * address gets the same Not found as for a page that doesn't exist (D3), as do they for a team that isn't in the
  * local copy, once the copy has had its first pull. Until the role is known the skeleton shows: a missing role is not
  * yet "not an admin".
@@ -56,7 +60,7 @@ export function TeamSettings({ teamId }: Props) {
   const role = useWorkspaceRole(identity?.userId);
   const team = useRow('team', teamId);
 
-  if (!identity || status !== 'ready') return <ShellPlaceholder title={TITLE} width="text" />;
+  if (!identity || status !== 'ready') return <SettingsPlaceholder title={TITLE} />;
   if (isWorkspaceAdmin(role)) {
     if (team)
       return (
@@ -68,12 +72,12 @@ export function TeamSettings({ teamId }: Props) {
           owner={role === 'owner'}
         />
       );
-    return sync.hasCopy ? <ShellNotFound /> : <ShellPlaceholder title={TITLE} width="text" />;
+    return sync.hasCopy ? <ShellNotFound /> : <SettingsPlaceholder title={TITLE} />;
   }
   // A member, or someone with no current membership in a copy that has had its first pull (a row missing from it is
   // then really missing). Before that pull the role may still be on its way.
   if (role !== null || sync.hasCopy) return <ShellNotFound />;
-  return <ShellPlaceholder title={TITLE} width="text" />;
+  return <SettingsPlaceholder title={TITLE} />;
 }
 
 type Removal = { userId: string; returnFocus: RefObject<HTMLElement | null> };
@@ -90,6 +94,7 @@ function TeamSettingsPage({
   /** Git automation is the owners' alone: it holds what answers to GitHub and GitLab. */
   owner: boolean;
 }) {
+  const { workspace } = useParams<{ workspace: string }>();
   const engine = useSyncEngine();
   const sync = useSyncStatus();
   const identity = useSyncIdentity();
@@ -198,64 +203,87 @@ function TeamSettingsPage({
 
   return (
     <>
-      <ShellHeader title={TITLE} />
+      <ShellHeader
+        actions={<InviteButton />}
+        title={
+          <span className="flex min-w-0 items-baseline">
+            <Link
+              href={routes.teams(workspace)}
+              className="shrink-0 rounded-xs text-text-tertiary outline-offset-2 hover:text-text-secondary max-md:-mx-1.5 max-md:-my-3 max-md:px-1.5 max-md:py-3"
+            >
+              {TITLE}
+            </Link>
+            <span aria-hidden className="shrink-0 px-1.5 text-text-tertiary">
+              /
+            </span>
+            <span className="min-w-0 truncate">{name}</span>
+          </span>
+        }
+      />
       <ShellContent>
-        <SettingsColumn>
-          <SettingsSection title="General" headingId="team-general-heading">
-            <RenameForm
-              label="Team name"
-              hint="Shown in the sidebar. The prefix of the Triage project stays the same."
-              name={name}
-              rename={(value) => (engine ? renameTeam(engine, teamId, value) : Promise.resolve({ kind: 'failed' }))}
-              message={renameTeamMessage}
-              renamedToast="Team renamed"
-            />
-          </SettingsSection>
-          <SettingsSection
-            title="Members"
-            headingId="team-members-heading"
-            headingRef={rows.headingRef}
-            actions={
-              <AddMemberButton
-                people={addable.map((person) => person.user)}
-                unavailable={unavailable}
-                onAdd={(userId) => void add(userId)}
-              />
+        <SettingsPageColumn>
+          <SettingsColumns
+            side={
+              <>
+                <TeamAccessSettings teamId={teamId} />
+                <TeamTriageSettings teamId={teamId} />
+                <TeamCycleSettings teamId={teamId} />
+                <TeamEstimateSettings teamId={teamId} />
+                <TeamLifecycleSettings teamId={teamId} />
+                {owner && <TeamGitAutomation teamId={teamId} />}
+              </>
             }
           >
-            {/* The box stays when the last row goes, so that row can fade out. */}
-            <div ref={list} className="relative -mx-2">
-              {members.length === 0 ? (
-                <p className={cx(arrival, 'm-0 px-2 text-body text-text-tertiary')}>No one is in this team yet.</p>
-              ) : (
-                <ul
-                  aria-label="Team members"
-                  onFocus={rows.onFocus}
-                  onBlur={rows.onBlur}
-                  className="m-0 flex list-none flex-col p-0"
-                >
-                  {members.map((person) => (
-                    <SettingsMemberRow
-                      key={person.user.id}
-                      user={person.user}
-                      role={person.membership.role}
-                      isYou={person.user.id === identity?.userId}
-                      unavailable={unavailable}
-                      onRemove={(returnFocus) => setRemoval({ userId: person.user.id, returnFocus })}
-                    />
-                  ))}
-                </ul>
-              )}
-            </div>
-          </SettingsSection>
-          <TeamAccessSettings teamId={teamId} />
-          <TeamStatusSettings teamId={teamId} />
-          <TeamTriageSettings teamId={teamId} />
-          <TeamCycleSettings teamId={teamId} />
-          <TeamEstimateSettings teamId={teamId} />
-          <TeamLifecycleSettings teamId={teamId} />
-          {owner && <TeamGitAutomation teamId={teamId} />}
-        </SettingsColumn>
+            <SettingsSection title="General" headingId="team-general-heading">
+              <RenameForm
+                label="Team name"
+                hint="Shown in the sidebar. The prefix of the Triage project stays the same."
+                name={name}
+                rename={(value) => (engine ? renameTeam(engine, teamId, value) : Promise.resolve({ kind: 'failed' }))}
+                message={renameTeamMessage}
+                renamedToast="Team renamed"
+              />
+            </SettingsSection>
+            <SettingsSection
+              title="Members"
+              headingId="team-members-heading"
+              headingRef={rows.headingRef}
+              actions={
+                <AddMemberButton
+                  people={addable.map((person) => person.user)}
+                  unavailable={unavailable}
+                  onAdd={(userId) => void add(userId)}
+                />
+              }
+            >
+              {/* The box stays when the last row goes, so that row can fade out. */}
+              <div ref={list} className="relative -mx-2">
+                {members.length === 0 ? (
+                  <p className={cx(arrival, 'm-0 px-2 text-body text-text-tertiary')}>No one is in this team yet.</p>
+                ) : (
+                  <ul
+                    aria-label="Team members"
+                    onFocus={rows.onFocus}
+                    onBlur={rows.onBlur}
+                    className="m-0 flex list-none flex-col p-0"
+                  >
+                    {members.map((person) => (
+                      <SettingsMemberRow
+                        key={person.user.id}
+                        user={person.user}
+                        role={person.membership.role}
+                        isYou={person.user.id === identity?.userId}
+                        unavailable={unavailable}
+                        onRemove={(returnFocus) => setRemoval({ userId: person.user.id, returnFocus })}
+                      />
+                    ))}
+                  </ul>
+                )}
+              </div>
+            </SettingsSection>
+            <TeamStatusSettings teamId={teamId} />
+          </SettingsColumns>
+        </SettingsPageColumn>
       </ShellContent>
       {gone && removing && (
         <RemoveTeamMemberDialog

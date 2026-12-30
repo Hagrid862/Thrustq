@@ -17,7 +17,8 @@ import { useFocusAfterRemoval } from '../lib/use-focus-after-removal';
 import { useKeptDialog } from '../lib/use-kept-dialog';
 import { Button } from './button';
 import { ConfirmDialog } from './confirm-dialog';
-import { arrival, SettingsColumn, SettingsMessage, SettingsSection, settingsRow } from './settings-section';
+import { SettingsColumns, SettingsPageColumn } from './settings-page';
+import { arrival, SettingsMessage, SettingsSection, settingsRow } from './settings-section';
 import { ShellContent } from './shell-content';
 import { ShellHeader } from './shell-header';
 
@@ -68,24 +69,34 @@ export function SessionsPage({
     <>
       <ShellHeader title={TITLE} />
       <ShellContent>
-        <SettingsColumn>
-          <SettingsSection
-            title="Where you’re signed in"
-            headingId="sessions-heading"
-            description="A session you end stops working at once. API tokens are separate and keep working."
+        <SettingsPageColumn>
+          <SettingsColumns
+            side={
+              <SignOutEverywhere
+                unavailable={unavailable}
+                prepare={prepare}
+                countDrafts={countDrafts}
+                perform={perform}
+              />
+            }
           >
-            <SessionList
-              state={state}
-              unavailable={unavailable}
-              onRetry={() => {
-                setState({ status: 'loading' });
-                setAttempt((count) => count + 1);
-              }}
-              onEnded={removed}
-            />
-          </SettingsSection>
-          <SignOutEverywhere unavailable={unavailable} prepare={prepare} countDrafts={countDrafts} perform={perform} />
-        </SettingsColumn>
+            <SettingsSection
+              title="Where you’re signed in"
+              headingId="sessions-heading"
+              description="A session you end stops working at once. API tokens are separate and keep working."
+            >
+              <SessionList
+                state={state}
+                unavailable={unavailable}
+                onRetry={() => {
+                  setState({ status: 'loading' });
+                  setAttempt((count) => count + 1);
+                }}
+                onEnded={removed}
+              />
+            </SettingsSection>
+          </SettingsColumns>
+        </SettingsPageColumn>
       </ShellContent>
     </>
   );

@@ -1,9 +1,10 @@
 'use client';
 
+import { IconPlus, IconTrash } from '@tabler/icons-react';
 import { isWorkspaceAdmin, nameSchema, type ParsedMutationArgs, type ProjectIcon, type SyncRow } from '@thrustq/shared';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { cx } from '../lib/cx';
 import { sendInitiativeMutation } from '../lib/initiative/initiative-mutations';
 import {
@@ -11,6 +12,7 @@ import {
   selectAtDeepest,
   selectInitiativeHealth,
   selectInitiativeProgress,
+  selectInitiativeProjects,
   selectInitiativeSubscribed,
   selectInitiativeTimeline,
   selectInitiativeUpdates,
@@ -18,8 +20,10 @@ import {
   selectSubInitiatives,
 } from '../lib/initiative/select';
 import { INITIATIVE_STATUSES, initiativeStatusNames } from '../lib/initiative/status';
+import { localDay } from '../lib/issue/due-date';
+import { useNow } from '../lib/issue/use-now';
 import { uuid7 } from '../lib/local-db/uuid7';
-import { progressSentence } from '../lib/project/format';
+import { progressSentence, targetFact } from '../lib/project/format';
 import { routes } from '../lib/routes';
 import { useQuery, useRow, useStoreStatus, useWorkspaceRole } from '../lib/store';
 import { useConnectionGuard, useSyncEngine, useSyncIdentity, useSyncStatus } from '../lib/sync/provider';
@@ -36,10 +40,13 @@ import { InitiativeProjects } from './initiative-projects';
 import { LazyCreateInitiativeDialog } from './lazy-create-initiative-dialog';
 import { stateArrival } from './list-heading';
 import { OwnerSelect } from './owner-select';
+import { ProgressTile } from './progress-tile';
 import { ProjectGlyph } from './project-icon';
 import { propertiesAside, propertiesColumn, propertiesGrid } from './properties-layout';
 import { PropertiesTile } from './properties-tile';
 import { ColorSelect, DateField, DescriptionSection, IconSelect, useSent } from './property-fields';
+import { RowMenu } from './row-menu';
+import { SectionHeading } from './section-heading';
 import { ShellContent } from './shell-content';
 import { ShellHeader } from './shell-header';
 import { ShellNotFound } from './shell-not-found';
@@ -92,6 +99,16 @@ function Initiative({
     selectInitiativeTimeline(query, id, userId),
   );
 
+  const today = localDay(useNow());
+  const projects = useQuery(`initiative-projects:${id}:${userId}`, (query) =>
+    selectInitiativeProjects(query, id, userId),
+  );
+  const facts = [
+    { label: 'Issues left', value: progress.total - progress.done },
+    { label: 'Projects', value: projects.length },
+    targetFact(initiative.target_date, today, initiative.status === 'completed'),
+  ];
+
   /** Sends one change of a property, and says when the server didn't take it. Answers whether it did. */
   const set = async (change: Change): Promise<boolean> => {
     const failure = await sendInitiativeMutation(engine, 'initiative.update', { initiative_id: id, ...change });
@@ -134,46 +151,17 @@ function Initiative({
             <FavoriteButton kind="initiative" targetId={id} />
             <FollowInitiative initiativeId={id} userId={userId} />
             {(manages || initiative.creator_id === userId) && (
-              <DeleteInitiative workspace={workspace} initiative={initiative} nested={children.length > 0} />
+              <InitiativeMenu workspace={workspace} initiative={initiative} nested={children.length > 0} />
             )}
           </>
         }
       />
       <ShellContent width="page">
         {/* As a project's overview: the text and, beside it, the properties in a tile that stays in view while the page scrolls.
-            Below 1024 px one column, with the tile above the text. */}
-        <div className={cx(propertiesGrid, 'gap-y-6 lg:grid-rows-[auto_1fr]', stateArrival)}>
-          <div className={cx(propertiesColumn, 'flex flex-wrap items-center gap-x-4 gap-y-2 pt-4')}>
-            {health ? (
-              <HealthBadge health={health} />
-            ) : (
-              <span className="text-small text-text-tertiary">No updates</span>
-            )}
-            <span className="text-small text-text-tertiary">{progressSentence(progress)}</span>
-          </div>
-          <div className={cx(propertiesAside, 'lg:row-span-2')}>
-            <Properties initiative={initiative} set={set} />
-          </div>
-          <div className={cx(propertiesColumn, 'flex flex-col gap-8 pb-6')}>
-            <DescriptionSection
-              stored={initiative.description}
-              readOnly={false}
-              unavailable={unavailable}
-              save={(description) => set({ description })}
-              headingId="initiative-description-heading"
-              placeholder="What is this initiative for?"
-            />
-            <SubInitiatives workspace={workspace} initiativeId={id} rows={children} />
-            <InitiativeProjects workspace={workspace} initiativeId={id} userId={userId} />
-            {/* The gap folds with it, so the column does not jump. */}
-            <Fold outer="-mt-8" className="pt-8">
-              {timeline.length > 0 && (
-                <div className="flex flex-col gap-2">
-                  <h2 className="text-section text-text-primary">Timeline</h2>
-                  <Timeline workspace={workspace} sections={[{ key: id, projects: timeline }]} />
-                </div>
-              )}
-            </Fold>
+            Below 1024 px one column, with the tile after how the initiative is going. */}
+        <div className={cx(propertiesGrid, 'gap-y-6 lg:min-h-0 lg:grid-rows-[auto_1fr_auto]', stateArrival)}>
+          <div className={cx(propertiesColumn, 'flex flex-col gap-6')}>
+            <ProgressTile health={health} progress={progress} facts={facts} />
             <Updates
               headingId="initiative-updates-heading"
               listLabel="Initiative updates"
@@ -202,6 +190,32 @@ function Initiative({
                 sendInitiativeMutation(engine, 'initiative_update.delete', { initiative_update_id: updateId })
               }
             />
+          </div>
+          <div className={cx(propertiesAside, 'lg:row-span-2')}>
+            <Properties initiative={initiative} set={set} />
+          </div>
+          <div className={cx(propertiesColumn, 'flex flex-col gap-8')}>
+            <DescriptionSection
+              stored={initiative.description}
+              readOnly={false}
+              unavailable={unavailable}
+              save={(description) => set({ description })}
+              headingId="initiative-description-heading"
+              placeholder="What is this initiative for?"
+            />
+            <SubInitiatives workspace={workspace} initiativeId={id} rows={children} />
+            <InitiativeProjects workspace={workspace} initiativeId={id} userId={userId} />
+          </div>
+          {/* Under both columns, for the months to have room. The gap folds with it. */}
+          <div className={cx(propertiesColumn, 'pb-6 lg:col-span-2 lg:-mt-6')}>
+            <Fold className="lg:pt-6">
+              {timeline.length > 0 && (
+                <div className="flex flex-col gap-2">
+                  <SectionHeading id="initiative-timeline-heading" title="Timeline" />
+                  <Timeline workspace={workspace} sections={[{ key: id, projects: timeline }]} fit />
+                </div>
+              )}
+            </Fold>
           </div>
         </div>
       </ShellContent>
@@ -252,14 +266,13 @@ function SubInitiatives({
   const [creating, setCreating] = useState(false);
   const deepest = useQuery(`initiative-depth:${initiativeId}`, (query) => selectAtDeepest(query, initiativeId));
   return (
-    <section aria-labelledby="sub-initiatives-heading" className="flex flex-col gap-2">
-      <div className="flex items-center justify-between gap-2">
-        <h2 id="sub-initiatives-heading" className="text-section text-text-primary">
-          Sub-initiatives
-        </h2>
+    <section aria-labelledby="sub-initiatives-heading" className="flex flex-col">
+      <SectionHeading id="sub-initiatives-heading" title="Sub-initiatives" count={rows.length}>
         {!deepest && (
           <Button
             size="small"
+            variant="text"
+            icon={IconPlus}
             aria-haspopup="dialog"
             aria-disabled={unavailable ? true : undefined}
             onClick={() => {
@@ -269,11 +282,11 @@ function SubInitiatives({
             New sub-initiative
           </Button>
         )}
-      </div>
+      </SectionHeading>
       <Appear>
         {rows.length === 0 && (
           <div className="motion-fold">
-            <p className="text-small text-text-tertiary">None yet.</p>
+            <p className="text-body text-text-tertiary">No sub-initiatives.</p>
           </div>
         )}
       </Appear>
@@ -308,7 +321,8 @@ function SubInitiatives({
   );
 }
 
-function DeleteInitiative({
+/** "⋯" of the header: deleting is there, not in red beside what is used every day. */
+function InitiativeMenu({
   workspace,
   initiative,
   nested,
@@ -321,6 +335,8 @@ function DeleteInitiative({
   const engine = useSyncEngine();
   const router = useRouter();
   const { unavailable } = useConnectionGuard();
+  const menu = useRef<HTMLButtonElement>(null);
+  const [deleting, setDeleting] = useState(false);
   const remove = async () => {
     const failure = await sendInitiativeMutation(engine, 'initiative.delete', { initiative_id: initiative.id });
     if (failure) {
@@ -330,21 +346,34 @@ function DeleteInitiative({
     router.replace(routes.initiatives(workspace));
   };
   return (
-    <ConfirmDialog
-      title={`Delete ${initiative.name}?`}
-      confirmLabel="Delete initiative"
-      tone="danger"
-      unavailable={unavailable ?? undefined}
-      onConfirm={remove}
-      trigger={
-        <Button size="small" variant="danger-text">
-          Delete
-        </Button>
-      }
-    >
-      Its updates are deleted with it. Its projects stay as they are.
-      {nested && ' Its sub-initiatives move up a level.'} It can’t be brought back.
-    </ConfirmDialog>
+    <>
+      <RowMenu
+        ref={menu}
+        label="Initiative actions"
+        items={[
+          {
+            id: 'delete',
+            label: 'Delete initiative',
+            icon: IconTrash,
+            tone: 'danger',
+            onSelect: () => setDeleting(true),
+          },
+        ]}
+      />
+      <ConfirmDialog
+        open={deleting}
+        onOpenChange={setDeleting}
+        returnFocus={menu}
+        title={`Delete ${initiative.name}?`}
+        confirmLabel="Delete initiative"
+        tone="danger"
+        unavailable={unavailable ?? undefined}
+        onConfirm={remove}
+      >
+        Its updates are deleted with it. Its projects stay as they are.
+        {nested && ' Its sub-initiatives move up a level.'} It can’t be brought back.
+      </ConfirmDialog>
+    </>
   );
 }
 

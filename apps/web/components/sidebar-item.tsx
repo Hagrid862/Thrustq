@@ -183,18 +183,13 @@ type RowActionProps = Omit<ComponentPropsWithRef<'button'>, 'children' | 'aria-l
   tooltip?: string;
   /** Makes it a link. */
   href?: string;
-  current?: boolean;
 };
 
 /** A round button or link at the end of a sidebar row or a group's heading: "+", settings, "⋯". */
-export function SidebarRowAction({ icon, label, tooltip, href, current, onClick, ...rest }: RowActionProps) {
+export function SidebarRowAction({ icon, label, tooltip, href, onClick, ...rest }: RowActionProps) {
   const { props } = inertProps({ onClick, 'aria-disabled': rest['aria-disabled'] });
   const action = href ? (
-    <SidebarAction
-      render={<Link href={href} aria-current={current ? 'page' : undefined} />}
-      aria-label={label}
-      className={cx(current && 'text-accent')}
-    >
+    <SidebarAction render={<Link href={href} />} aria-label={label}>
       <Icon as={icon} />
     </SidebarAction>
   ) : (

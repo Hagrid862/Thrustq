@@ -15,10 +15,11 @@ import { toast } from '../lib/toast';
 import { AppShell } from './app-shell';
 import { TeamsPage } from './teams-page';
 
+const push = vi.hoisted(() => vi.fn());
 vi.mock('next/navigation', () => ({
-  usePathname: () => '/acme/teams',
+  usePathname: () => '/acme/settings/teams',
   useParams: () => ({ workspace: 'acme' }),
-  useRouter: () => ({ push: vi.fn() }),
+  useRouter: () => ({ push }),
 }));
 vi.mock('../lib/toast', () => ({ toast: vi.fn() }));
 vi.mock('../lib/report-error', () => ({ safeReportError: vi.fn() }));
@@ -81,12 +82,15 @@ afterEach(() => {
 });
 
 describe('TeamsPage', () => {
-  it('lists a member their teams and the public ones, with Leave and Join', async () => {
+  it('lists a member their teams and the public ones, what each is about, and Join', async () => {
     const { user, mutate } = setup();
     expect(names()).toEqual(['Apps', 'Web']);
-    expect(screen.getByRole('button', { name: 'Leave Web' })).toBeDefined();
     expect(screen.queryByRole('button', { name: 'New team' })).toBeNull();
-    expect(screen.queryByRole('link', { name: 'Settings of Web' })).toBeNull();
+    // Not in Apps, and no one to manage it: nothing else to do there.
+    expect(screen.queryByRole('button', { name: 'Actions for Apps' })).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Actions for Web' }));
+    expect((await screen.findAllByRole('menuitem')).map((item) => item.textContent)).toEqual(['Leave team']);
+    await user.keyboard('{Escape}');
     await user.click(screen.getByRole('button', { name: 'Join Apps' }));
     expect(mutate).toHaveBeenCalledWith('team.join', { team_id: OTHER_TEAM });
     expect(toast).toHaveBeenCalledWith('You joined Apps.');
@@ -100,7 +104,8 @@ describe('TeamsPage', () => {
 
   it('asks before leaving, then sends team.leave', async () => {
     const { user, mutate } = setup();
-    await user.click(screen.getByRole('button', { name: 'Leave Web' }));
+    await user.click(screen.getByRole('button', { name: 'Actions for Web' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Leave team' }));
     const dialog = await screen.findByRole('alertdialog', { name: 'Leave Web?' });
     expect(dialog.textContent).toContain('You lose access to Web and its projects');
     expect(mutate).not.toHaveBeenCalled();
@@ -114,12 +119,12 @@ describe('TeamsPage', () => {
     expect(within(screen.getByRole('listitem', { name: 'Apps' })).getByText(', sub-team')).toBeDefined();
   });
 
-  it('gives owners and admins New team and the settings of each team', () => {
-    setup({ data: store({ role: 'admin' }) });
+  it('gives owners and admins New team and the settings of each team', async () => {
+    const { user } = setup({ data: store({ role: 'admin' }) });
     expect(screen.getByRole('button', { name: 'New team' })).toBeDefined();
-    expect(screen.getByRole('link', { name: 'Settings of Apps' }).getAttribute('href')).toBe(
-      `/acme/team/${OTHER_TEAM}/settings`,
-    );
+    await user.click(screen.getByRole('button', { name: 'Actions for Apps' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Team settings' }));
+    expect(push).toHaveBeenCalledWith(`/acme/settings/teams/${OTHER_TEAM}`);
   });
 
   it('says why a join was not taken', async () => {

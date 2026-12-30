@@ -1,6 +1,7 @@
 'use client';
 
 import { ProgressBar } from '@lurtia/lurt';
+import { IconPencil, IconPlus, IconTrash } from '@tabler/icons-react';
 import { MARKDOWN_MAX_LENGTH, nameSchema, type SyncRow } from '@thrustq/shared';
 import { type FormEvent, useRef, useState } from 'react';
 import { cx } from '../lib/cx';
@@ -11,13 +12,15 @@ import { useMilestoneProgress, useMilestonesOf } from '../lib/store';
 import { useConnectionGuard, useSyncEngine } from '../lib/sync/provider';
 import { toast } from '../lib/toast';
 import { useFadeBack } from '../lib/writing-motion';
-import { Appear } from './appear';
+import { Appear, Fold } from './appear';
 import { Button } from './button';
 import { ConfirmDialog } from './confirm-dialog';
 import { DateInput, fromDay, toDay } from './date-input';
 import { FoldList } from './fold-list';
 import { LazyMarkdown } from './lazy-markdown';
 import { MarkdownEditor } from './markdown-editor';
+import { RowMenu } from './row-menu';
+import { SectionHeading } from './section-heading';
 import { TextInput } from './text-input';
 
 type Props = {
@@ -33,11 +36,31 @@ type Props = {
  */
 export function ProjectMilestones({ projectId, readOnly }: Props) {
   const milestones = useMilestonesOf(projectId);
+  const { unavailable } = useConnectionGuard();
+  const [adding, setAdding] = useState(false);
+  const button = useRef<HTMLButtonElement>(null);
+  const close = () => {
+    setAdding(false);
+    button.current?.focus();
+  };
   return (
-    <section aria-labelledby="project-milestones-heading" className="flex flex-col gap-2">
-      <h2 id="project-milestones-heading" className="text-section text-text-primary">
-        Milestones
-      </h2>
+    <section aria-labelledby="project-milestones-heading" className="flex flex-col">
+      <SectionHeading id="project-milestones-heading" title="Milestones" count={milestones.length}>
+        {!readOnly && (
+          <Button
+            ref={button}
+            size="small"
+            variant="text"
+            icon={IconPlus}
+            aria-expanded={adding}
+            aria-disabled={unavailable ? true : undefined}
+            onClick={() => (adding ? close() : setAdding(true))}
+          >
+            New milestone
+          </Button>
+        )}
+      </SectionHeading>
+      <Fold className="pt-2 pb-1">{adding && !readOnly && <AddMilestone projectId={projectId} onClose={close} />}</Fold>
       <Appear>
         {milestones.length === 0 && (
           <div className="motion-fold">
@@ -46,10 +69,9 @@ export function ProjectMilestones({ projectId, readOnly }: Props) {
         )}
       </Appear>
       {/* Out to the edge of the column, so the text of a row lines up with the heading and its hover fill has room. */}
-      <FoldList aria-label="Milestones" className="-mx-2" items={milestones} keyOf={(milestone) => milestone.id}>
+      <FoldList aria-label="Milestones" className="-mx-2 pt-1" items={milestones} keyOf={(milestone) => milestone.id}>
         {(milestone) => <MilestoneRow milestone={milestone} readOnly={readOnly} />}
       </FoldList>
-      {!readOnly && <AddMilestone projectId={projectId} />}
     </section>
   );
 }
@@ -72,6 +94,8 @@ function MilestoneRow({ milestone, readOnly }: { milestone: SyncRow<'milestone'>
   // The values the edit form opened with; `null` while the row is not being edited.
   const [editing, setEditing] = useState<{ name: string; date: string; description: string } | null>(null);
   const percent = progress.total === 0 ? 0 : Math.round((progress.done / progress.total) * 100);
+  const [deleting, setDeleting] = useState(false);
+  const menu = useRef<HTMLButtonElement>(null);
   const back = useFadeBack(editing !== null);
 
   const remove = async () => {
@@ -110,67 +134,88 @@ function MilestoneRow({ milestone, readOnly }: { milestone: SyncRow<'milestone'>
     <div
       key="view"
       className={cx(
-        'flex min-h-menu-item flex-wrap items-center gap-x-3 gap-y-1 rounded-lg px-2 py-1 motion-state hover:bg-surface-hover',
+        'flex min-h-menu-item items-center gap-3 rounded-lg px-2 py-1 motion-state hover:bg-surface-hover',
         back,
       )}
     >
-      {/* The name keeps its room: what doesn’t fit beside it goes to the next line, on a phone all of the rest. */}
-      <span className="min-w-0 flex-1 basis-40 truncate text-body text-text-primary max-md:basis-full">
-        {milestone.name}
-      </span>
-      <span className="min-w-24 text-right text-small text-text-tertiary max-md:min-w-0 max-md:text-left">
-        {dayLabel(milestone.target_date) ?? 'No date'}
-      </span>
-      <ProgressBar
-        aria-label={`Progress of ${milestone.name}`}
-        aria-valuetext={progressSentence(progress)}
-        value={percent}
-        className="w-22"
-      />
-      {/* Wide enough for "180 of 180 done (100%)", so the bars and dates of the rows line up. */}
-      <span className="min-w-36 text-small text-text-tertiary tabular-nums">{progressSentence(progress)}</span>
+      <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1">
+        {/* The name keeps its room: what doesn’t fit beside it goes to the next line, on a phone all of the rest. */}
+        <span className="min-w-0 flex-1 basis-40 truncate text-body text-text-primary max-md:basis-full">
+          {milestone.name}
+        </span>
+        <span className="min-w-24 text-right text-small text-text-tertiary max-md:min-w-0 max-md:text-left">
+          {dayLabel(milestone.target_date) ?? 'No date'}
+        </span>
+        <ProgressBar
+          aria-label={`Progress of ${milestone.name}`}
+          aria-valuetext={progressSentence(progress)}
+          value={percent}
+          className="w-22 max-sm:w-15"
+        />
+        {/* Wide enough for "180 of 180 done (100%)", so the bars and dates of the rows line up. */}
+        <span className="min-w-36 text-small text-text-tertiary tabular-nums">{progressSentence(progress)}</span>
+        {milestone.description?.trim() && (
+          <div className="w-full">
+            <LazyMarkdown>{milestone.description}</LazyMarkdown>
+          </div>
+        )}
+      </div>
       {!readOnly && (
-        <span className="ml-auto flex items-center gap-2">
-          <Button
-            size="small"
-            variant="text"
-            aria-label={`Edit ${milestone.name}`}
-            onClick={() =>
-              setEditing({
-                name: milestone.name,
-                date: milestone.target_date ?? '',
-                description: milestone.description ?? '',
-              })
-            }
-          >
-            Edit
-          </Button>
+        <span className="flex shrink-0 max-md:-mr-2">
+          <RowMenu
+            ref={menu}
+            label={`Actions for ${milestone.name}`}
+            items={[
+              {
+                id: 'write',
+                items: [
+                  {
+                    id: 'edit',
+                    label: 'Edit milestone',
+                    icon: IconPencil,
+                    onSelect: () =>
+                      setEditing({
+                        name: milestone.name,
+                        date: milestone.target_date ?? '',
+                        description: milestone.description ?? '',
+                      }),
+                  },
+                ],
+              },
+              {
+                id: 'danger',
+                items: [
+                  {
+                    id: 'delete',
+                    label: 'Delete milestone',
+                    icon: IconTrash,
+                    tone: 'danger',
+                    onSelect: () => setDeleting(true),
+                  },
+                ],
+              },
+            ]}
+          />
           <ConfirmDialog
+            open={deleting}
+            onOpenChange={setDeleting}
+            returnFocus={menu}
             title={`Delete ${milestone.name}?`}
             confirmLabel="Delete milestone"
             tone="danger"
             unavailable={unavailable ?? undefined}
             onConfirm={remove}
-            trigger={
-              <Button size="small" variant="danger-text" aria-label={`Delete ${milestone.name}`}>
-                Delete
-              </Button>
-            }
           >
             Its issues stay in the project, without a milestone.
           </ConfirmDialog>
         </span>
       )}
-      {milestone.description?.trim() && (
-        <div className="w-full">
-          <LazyMarkdown>{milestone.description}</LazyMarkdown>
-        </div>
-      )}
     </div>
   );
 }
 
-function AddMilestone({ projectId }: { projectId: string }) {
+/** Stays open for the next one, which a plan usually has. */
+function AddMilestone({ projectId, onClose }: { projectId: string; onClose: () => void }) {
   const engine = useSyncEngine();
   // A new key empties the form after each milestone added.
   const [added, setAdded] = useState(0);
@@ -179,6 +224,7 @@ function AddMilestone({ projectId }: { projectId: string }) {
       key={added}
       initial={{ name: '', date: '' }}
       submitLabel="Add milestone"
+      onCancel={onClose}
       onSubmit={async (name, date) => {
         const failure = await sendOverviewMutation(engine, 'milestone.create', {
           id: uuid7(),
@@ -193,6 +239,9 @@ function AddMilestone({ projectId }: { projectId: string }) {
   );
 }
 
+/** The form opens on a button that asked for it. */
+const focusOnMount = (field: HTMLInputElement | null) => field?.focus();
+
 function MilestoneForm({
   initial,
   submitLabel,
@@ -204,7 +253,7 @@ function MilestoneForm({
   submitLabel: string;
   /** Answers what went wrong, or `null`. */
   onSubmit: (name: string, date: string | null, description: string) => Promise<string | null>;
-  onCancel?: () => void;
+  onCancel: () => void;
 }) {
   const { unavailable } = useConnectionGuard();
   const [name, setName] = useState(initial.name);
@@ -234,9 +283,18 @@ function MilestoneForm({
   };
 
   return (
-    <form noValidate onSubmit={submit} className="flex flex-col gap-1">
+    <form
+      noValidate
+      onSubmit={submit}
+      onKeyDown={(event) => {
+        // The calendar closes on the same key, and has then handled it.
+        if (event.key === 'Escape' && !event.defaultPrevented) onCancel();
+      }}
+      className="flex flex-col gap-1"
+    >
       <div className="flex flex-wrap items-center gap-2">
         <TextInput
+          ref={focusOnMount}
           aria-label="Milestone name"
           placeholder="Milestone name"
           autoComplete="off"
@@ -258,11 +316,9 @@ function MilestoneForm({
         <Button type="submit" size="small" aria-disabled={unavailable ? true : undefined}>
           {submitLabel}
         </Button>
-        {onCancel && (
-          <Button size="small" variant="text" onClick={onCancel}>
-            Cancel
-          </Button>
-        )}
+        <Button size="small" variant="text" onClick={onCancel}>
+          Cancel
+        </Button>
       </div>
       {initial.description !== undefined && (
         <MarkdownEditor

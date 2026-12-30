@@ -16,6 +16,11 @@ import { findPicker } from '../lib/testing/overlay';
 import { fakeEngine, OFFLINE } from './issue-picker-testing';
 import { TemplatesView } from './templates-view';
 
+vi.mock('next/navigation', () => ({
+  usePathname: () => '/acme/settings/templates',
+  useParams: () => ({ workspace: 'acme' }),
+  useRouter: () => ({ push: vi.fn() }),
+}));
 vi.mock('../lib/toast', () => ({ toast: vi.fn() }));
 
 const WORKSPACE_TEMPLATE = id('e1');

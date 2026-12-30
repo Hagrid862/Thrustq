@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { TemplatesView } from '../../../../components/templates-view';
+import { TemplatesView } from '../../../../../components/templates-view';
 
 export const metadata: Metadata = { title: 'Templates · Thrustq' };
 

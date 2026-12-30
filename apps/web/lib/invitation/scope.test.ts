@@ -7,7 +7,7 @@ const team = id('b1');
 describe('pageTarget', () => {
   it.each([
     [`/acme/team/${team}`, { kind: 'team', teamId: team }],
-    [`/acme/team/${team}/settings`, { kind: 'team', teamId: team }],
+    [`/acme/settings/teams/${team}`, { kind: 'team', teamId: team }],
     ['/acme/project/WEB', { kind: 'project', prefix: 'WEB' }],
     ['/acme/project/web/settings', { kind: 'project', prefix: 'WEB' }],
   ])('reads %s as a team or project page', (pathname, target) => {
@@ -17,6 +17,10 @@ describe('pageTarget', () => {
   it.each([
     ['/acme/my-issues'],
     ['/acme/settings/members'],
+    ['/acme/settings/teams'],
+    ['/acme/settings/teams/web'],
+    [`/acme/settings/teams/${team}/more`],
+    [`/acme/settings/labels/${team}`],
     ['/acme/issue/WEB-42'],
     ['/acme/team/not-an-id'],
     ['/acme/project/W'],

@@ -1,14 +1,24 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { cx } from '../lib/cx';
 import { isInboxFiltering, NO_INBOX_FILTERS } from '../lib/inbox/filters';
-import { useInboxClock, useInboxFilterOptions, useInboxIds, useUnreadInboxCount } from '../lib/inbox/use-inbox';
+import { inboxGroupNames, inboxItems, inboxLayout } from '../lib/inbox/layout';
+import {
+  useInboxClock,
+  useInboxFilterOptions,
+  useInboxIds,
+  useInboxTimes,
+  useUnreadInboxCount,
+} from '../lib/inbox/use-inbox';
 import { useInboxActions } from '../lib/inbox/use-inbox-actions';
 import { useInboxFilters } from '../lib/inbox/use-inbox-filters';
+import { localDay } from '../lib/issue/due-date';
+import { useNow } from '../lib/issue/use-now';
 import { useListMotion } from '../lib/list/use-list-motion';
 import { useWindowedRange } from '../lib/list/use-windowed-range';
 import { myIssuesViewState } from '../lib/list/view-state';
-import { drawnRuns, type ListLayout, offsetAt } from '../lib/list/windowing';
+import { drawnRuns, offsetAt } from '../lib/list/windowing';
 import { useShortcut } from '../lib/shortcuts/hooks';
 import { useRow, useStoreStatus } from '../lib/store';
 import { useSyncIdentity, useSyncStatus } from '../lib/sync/provider';
@@ -21,19 +31,14 @@ import { InboxFilterBar, InboxFilterMenu } from './inbox-filters';
 import { MarkAllReadButton, useMarkAllReadCommand } from './inbox-mark-all';
 import { InboxRow } from './inbox-row';
 import { LazyTimeChoiceDialog } from './lazy-time-choice-dialog';
-import { stateArrival } from './list-heading';
+import { ListHeading, stateArrival } from './list-heading';
 import { ListStateBody } from './list-state-body';
 import { ShellContent } from './shell-content';
 import { ShellHeader } from './shell-header';
 
-/** A row is `h-row` (`size/row`, 40) and `max-md:h-11` on phones (layout.md): the CSS and these must agree. */
-const ROW_HEIGHT = 40;
-const PHONE_ROW_HEIGHT = 44;
-
-/** The rows are one flat run of one height: the top of row `i` is `i` times it. */
-function rowLayout(count: number, height: number): ListLayout {
-  return { offsets: Array.from({ length: count + 1 }, (_, index) => index * height) };
-}
+/** A row is `h-14`, a heading `min-h-8` (`min-h-11` on phones) with `pt-2` and `pb-0.5`: the CSS and these must agree. */
+const HEIGHTS = { row: 56, heading: 32, above: 8, under: 2 };
+const PHONE_HEIGHTS = { ...HEIGHTS, heading: 44 };
 
 type ListProps = {
   workspace: string;
@@ -45,13 +50,19 @@ type ListProps = {
 
 function InboxList({ workspace, ids, onSnooze, onSelectedChange }: ListProps) {
   const actions = useInboxActions();
-  const now = useInboxClock(useSyncIdentity()?.userId);
+  const userId = useSyncIdentity()?.userId;
+  const now = useInboxClock(userId);
   const phone = usePhone();
-  const layout = useMemo(() => rowLayout(ids.length, phone ? PHONE_ROW_HEIGHT : ROW_HEIGHT), [ids.length, phone]);
+  const times = useInboxTimes(userId, ids, now);
+  // The person's own day: at midnight what was under "Today" goes under "Yesterday".
+  const today = localDay(useNow());
+  const items = useMemo(() => inboxItems(ids, times, new Date(`${today}T12:00:00`)), [ids, times, today]);
+  const layout = useMemo(() => inboxLayout(items, phone ? PHONE_HEIGHTS : HEIGHTS), [items, phone]);
   const { ref, range } = useWindowedRange<HTMLDivElement>(layout);
   const columns = useMemo(() => [ids], [ids]);
-  // A notification that comes, goes or moves does so in sight.
-  useListMotion(ref, ids);
+  // A notification that comes, goes or moves does so in sight, and so do the headings.
+  const keys = useMemo(() => items.map((item) => item.key), [items]);
+  useListMotion(ref, keys);
 
   const { canEdit, markRead, toggleRead, remove } = actions;
   // `Enter` follows the row's own link, so a click and the key take the same road and mark it read the same way.
@@ -96,8 +107,8 @@ function InboxList({ workspace, ids, onSnooze, onSelectedChange }: ListProps) {
   const select = selection.select;
   const elementOf = selection.elementOf;
 
-  const pinned = selection.selectedId === null ? null : ids.indexOf(selection.selectedId);
-  const runs = drawnRuns(range, ids.length, pinned === -1 ? null : pinned);
+  const pinned = selection.selectedId === null ? null : keys.indexOf(selection.selectedId);
+  const runs = drawnRuns(range, items.length, pinned === -1 ? null : pinned);
   const children = [];
   let drawnUpTo = 0;
   for (const [index, run] of runs.entries()) {
@@ -108,7 +119,16 @@ function InboxList({ workspace, ids, onSnooze, onSelectedChange }: ListProps) {
         style={{ height: offsetAt(layout, run.start) - offsetAt(layout, drawnUpTo) }}
       />,
     );
-    for (const notificationId of ids.slice(run.start, run.end)) {
+    for (const [at, entry] of items.slice(run.start, run.end).entries()) {
+      if (entry.kind === 'heading') {
+        children.push(
+          <div key={entry.key} data-motion-key={entry.key} className={cx('pb-0.5', run.start + at > 0 && 'pt-2')}>
+            <ListHeading heading title={inboxGroupNames[entry.group]} count={entry.count} />
+          </div>,
+        );
+        continue;
+      }
+      const { notificationId } = entry;
       children.push(
         <InboxRow
           key={notificationId}
@@ -123,7 +143,7 @@ function InboxList({ workspace, ids, onSnooze, onSelectedChange }: ListProps) {
     drawnUpTo = run.end;
   }
   children.push(
-    <div key="gap:end" aria-hidden style={{ height: offsetAt(layout, ids.length) - offsetAt(layout, drawnUpTo) }} />,
+    <div key="gap:end" aria-hidden style={{ height: offsetAt(layout, items.length) - offsetAt(layout, drawnUpTo) }} />,
   );
   return (
     <InboxContextMenu
@@ -142,7 +162,8 @@ function InboxList({ workspace, ids, onSnooze, onSelectedChange }: ListProps) {
 }
 
 /**
- * The Inbox (P7 to P11, #436): the person's notifications, newest first, read and unread, from the local copy only, so
+ * The Inbox (P7 to P11, #436): the person's notifications, newest first under the days they
+ * are from (Today, Yesterday, Last 7 days, Older), read and unread, from the local copy only, so
  * it works offline and a notification made on the server appears with the next pull. A notification is listed only
  * while the person's current in-app switch for its type is on and they can see its issue (`store/inbox.ts`).
  *

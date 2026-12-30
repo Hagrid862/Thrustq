@@ -18,6 +18,11 @@ import { toast } from '../lib/toast';
 import { AppShell } from './app-shell';
 import { MembersPage } from './members-page';
 
+vi.mock('next/navigation', () => ({
+  usePathname: () => '/acme/settings/members',
+  useParams: () => ({ workspace: 'acme' }),
+  useRouter: () => ({ push: vi.fn() }),
+}));
 vi.mock('../lib/api/client', () => ({ api: vi.fn() }));
 vi.mock('../lib/toast', () => ({ toast: vi.fn() }));
 vi.mock('../lib/report-error', () => ({ safeReportError: vi.fn() }));

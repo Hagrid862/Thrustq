@@ -68,6 +68,8 @@ export const ROUTES: Readonly<Record<string, RouteEntry>> = {
   'DELETE /api/tokens/{tokenId}': { reach: 'cookie', kind: 'own', testedIn: 'token-reach.spec.ts' },
   'POST /api/sync/pull': { reach: 'cookie', kind: 'read', testedIn: 'pull-paths.spec.ts' },
   'POST /api/sync/push': { reach: 'cookie', kind: 'write', testedIn: 'owner-actions.spec.ts' },
+  // Events without data, told only of the person's own rows.
+  'GET /api/live': { reach: 'cookie', kind: 'read', testedIn: 'rest-paths.spec.ts' },
   'GET /api/workspaces/{workspaceId}/trash': { reach: 'read', kind: 'read', testedIn: 'issue-api-paths.spec.ts' },
   // Emptying the trash early (#776): owners only.
   'POST /api/workspaces/{workspaceId}/trash/purge': {

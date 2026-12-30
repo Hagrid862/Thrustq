@@ -15,3 +15,18 @@ export function progressSentence({ done, total }: { done: number; total: number 
   if (total === 0) return 'No issues';
   return `${done} of ${total} done (${Math.round((done / total) * 100)}%)`;
 }
+
+/** How far a target date is from today: "Today", "In 40 days", "6 days ago". */
+export function daysUntil(date: string, today: string): string {
+  const days = Math.round((Date.parse(date) - Date.parse(today)) / 86_400_000);
+  if (days === 0) return 'Today';
+  const count = Math.abs(days) === 1 ? '1 day' : `${Math.abs(days)} days`;
+  return days > 0 ? `In ${count}` : `${count} ago`;
+}
+
+/** The target date as a figure of `ProgressTile`. How far it is says nothing once the work is over. */
+export function targetFact(date: string | null, today: string, over: boolean) {
+  const value = dayLabel(date);
+  if (!date || !value) return { label: 'Target date', value: 'None' };
+  return { label: 'Target date', value, note: over ? undefined : daysUntil(date, today) };
+}

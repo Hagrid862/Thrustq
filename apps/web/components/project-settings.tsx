@@ -38,6 +38,7 @@ import { Fold } from './appear';
 import { Button } from './button';
 import { ConfirmDialog } from './confirm-dialog';
 import { Field } from './field';
+import { InviteButton } from './invite-button';
 import { MakePrivateDialog } from './make-private-dialog';
 import { RemoveProjectMemberDialog } from './remove-project-member-dialog';
 import { RenameForm } from './rename-form';
@@ -271,7 +272,7 @@ function ProjectSettingsPage({ workspaceId, project }: { workspaceId: string; pr
 
   return (
     <>
-      <ShellHeader title={TITLE} />
+      <ShellHeader title={TITLE} actions={<InviteButton />} />
       <ShellContent>
         <SettingsPageColumn>
           <SettingsColumns

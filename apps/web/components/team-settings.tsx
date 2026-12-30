@@ -22,6 +22,7 @@ import { addablePeople, renameTeam, renameTeamMessage, teamFailureText } from '.
 import { toast } from '../lib/toast';
 import { useFocusAfterRemoval } from '../lib/use-focus-after-removal';
 import { useKeptDialog } from '../lib/use-kept-dialog';
+import { InviteButton } from './invite-button';
 import { RemoveTeamMemberDialog } from './remove-team-member-dialog';
 import { RenameForm } from './rename-form';
 import { AddMemberButton, SettingsMemberRow } from './settings-members';
@@ -203,6 +204,7 @@ function TeamSettingsPage({
   return (
     <>
       <ShellHeader
+        actions={<InviteButton />}
         title={
           <span className="flex min-w-0 items-baseline">
             <Link

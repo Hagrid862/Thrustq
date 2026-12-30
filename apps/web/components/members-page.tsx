@@ -10,6 +10,7 @@ import type { MutationHandle } from '../lib/sync';
 import { useConnectionGuard, useSyncEngine, useSyncIdentity, useSyncStatus } from '../lib/sync/provider';
 import { toast } from '../lib/toast';
 import { useFocusAfterRemoval } from '../lib/use-focus-after-removal';
+import { InviteButton } from './invite-button';
 import { ListHeading } from './list-heading';
 import { MemberRow } from './member-row';
 import { MemberSearch } from './member-search';
@@ -153,7 +154,7 @@ export function MembersPage() {
 
   return (
     <>
-      <ShellHeader title="Members" />
+      <ShellHeader title="Members" actions={manages ? <InviteButton /> : undefined} />
       <ShellContent>
         <SettingsPageColumn>
           <SettingsColumns side={<PendingInvitations manages={manages} />}>

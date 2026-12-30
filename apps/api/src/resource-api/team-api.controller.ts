@@ -26,6 +26,8 @@ import {
   type LabelRow,
   labelParamsSchema,
   labelRowSchema,
+  type MergeLabelBody,
+  mergeLabelBodySchema,
   type ReorderTeamStatusesBody,
   reorderTeamStatusesBodySchema,
   type StatusDeleteQuery,
@@ -278,6 +280,44 @@ export class TeamApiController {
     const write = { user, workspaceId, key: keyOf(header), response };
     await this.writes.change(write, 'label.update', { label_id: labelId, ...body });
     return this.rows.one(user, workspaceId, 'label', labelId);
+  }
+
+  /** The label comes off every issue and is gone; the labels of a deleted group stay. Owners and admins. */
+  @Delete('labels/:labelId')
+  @TokenWrite()
+  @ApiOkResponse({ standardSchema: deletedSchema })
+  removeLabel(
+    @SignedIn() user: RequestUser,
+    @Param({ schema: labelParamsSchema }) { labelId }: LabelParams,
+    @Headers('idempotency-key') header: string | undefined,
+    @Res({ passthrough: true }) response: Response,
+  ): Promise<Deleted> {
+    const id = labelId.toLowerCase();
+    const write = { user, key: keyOf(header), response };
+    return this.writes.remove(write, 'label', id, 'label.delete', { label_id: id });
+  }
+
+  /**
+   * Every issue with this label gets `into_label_id` instead, and this one is gone (`label.merge`). Answers the label
+   * that stays. Owners and admins.
+   */
+  @Post('labels/:labelId/merge')
+  @TokenWrite()
+  @HttpCode(HttpStatus.OK)
+  @ApiOkResponse({ standardSchema: labelRowSchema })
+  async mergeLabel(
+    @SignedIn() user: RequestUser,
+    @Param({ schema: labelParamsSchema }) { labelId }: LabelParams,
+    @Body({ schema: mergeLabelBodySchema }) body: MergeLabelBody,
+    @Headers('idempotency-key') header: string | undefined,
+    @Res({ passthrough: true }) response: Response,
+  ): Promise<LabelRow> {
+    const id = labelId.toLowerCase();
+    const into = body.into_label_id.toLowerCase();
+    const write = { user, key: keyOf(header), response };
+    await this.writes.remove(write, 'label', id, 'label.merge', { label_id: id, into_label_id: into });
+    const workspaceId = await this.rows.locate(user, 'label', into);
+    return this.rows.one(user, workspaceId, 'label', into);
   }
 
   /** 404 unless the status is one of the team the path names. */

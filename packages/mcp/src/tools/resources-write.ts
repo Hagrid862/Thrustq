@@ -62,14 +62,12 @@ import { z } from 'zod';
 import { ThrustqError } from '../api.js';
 import type { Context } from '../context.js';
 import { clipped, describeComment, describeIssue } from '../shape.js';
-import { defineTool, type ToolSetup, WRITE, WRITE_IDEMPOTENT } from './helpers.js';
+import { DESTRUCTIVE, defineTool, type ToolSetup, WRITE, WRITE_IDEMPOTENT } from './helpers.js';
 import { attachmentsRoute, issueRef } from './resources.js';
 import { checked } from './write.js';
 
 // The write tools for everything around issues (#713). Each is one call of the issue API, which runs the mutation the
 // web app runs, so the person's role decides what works.
-
-const DESTRUCTIVE: ToolAnnotations = { readOnlyHint: false, destructiveHint: true, openWorldHint: false };
 
 const key = z
   .string()
@@ -154,8 +152,8 @@ export function registerResourceWriteTools(server: McpServer, ctx: Context, setu
 
   tool(
     'update_project',
-    'Edit a project’s overview',
-    'Change a project’s description, icon, color, status, priority, lead or dates. null clears a field.',
+    'Edit a project',
+    'Change a project’s description, icon, color, status, priority, lead or dates, or its name (owners and admins only; the prefix never changes). null clears a field.',
     { project_id: uuidSchema, ...optional(z.object(projectOverviewBodySchema.shape)) },
     WRITE_IDEMPOTENT,
     async (args) =>
@@ -795,12 +793,13 @@ export function registerResourceWriteTools(server: McpServer, ctx: Context, setu
     view: (id: string) => `/api/views/${id}`,
     dashboard: (id: string) => `/api/dashboards/${id}`,
     notification: (id: string) => `/api/notifications/${id}`,
+    label: (id: string) => `/api/labels/${id}`,
   } as const;
 
   tool(
     'delete_item',
     'Delete something',
-    'Delete a milestone, update, comment, initiative, document, template, saved view, dashboard, attachment or notification. A document goes to the trash; the rest is gone for good. An issue_comment also needs issue. Issues have delete_issue.',
+    'Delete a milestone, update, comment, initiative, document, template, saved view, dashboard, attachment, notification or label. A document goes to the trash; the rest is gone for good. A label comes off every issue (owners and admins only; merge_labels keeps them labelled). An issue_comment also needs issue. Issues have delete_issue.',
     {
       kind: z.enum([...(Object.keys(DELETABLE) as (keyof typeof DELETABLE)[]), 'attachment', 'issue_comment']),
       id: uuidSchema,

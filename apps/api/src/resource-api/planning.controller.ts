@@ -53,6 +53,7 @@ import type { RequestUser } from '../actor/actor-resolver.js';
 import { milestone, projectUpdate, projectUpdateComment, projectUpdateReaction } from '../database/schema.js';
 import { fingerprint } from '../issue-api/idempotency.js';
 import { keyOf } from '../issue-api/issue-api.controller.js';
+import type { Step } from '../issue-api/issue-writer.service.js';
 import { ResourceController, TokenRead, TokenWrite } from './decorators.js';
 import { ResourceRows } from './resource-rows.service.js';
 import { ResourceWrites } from './resource-writes.service.js';
@@ -78,7 +79,7 @@ export class PlanningController {
     return this.rows.one(user, workspaceId, 'project', projectId.toLowerCase());
   }
 
-  /** Changes fields of the overview (`project.set_overview`). */
+  /** Changes fields of the overview (`project.set_overview`), and the name (`project.rename`, owners and admins). */
   @Patch('projects/:projectId')
   @TokenWrite()
   @ApiOkResponse({ standardSchema: projectDetailSchema })
@@ -92,7 +93,14 @@ export class PlanningController {
     const id = projectId.toLowerCase();
     const workspaceId = await this.rows.locate(user, 'project', id);
     const write = { user, workspaceId, key: keyOf(header), response };
-    await this.writes.change(write, 'project.set_overview', { project_id: id, ...body });
+    const { name, ...overview } = body;
+    const steps: Step[] = [];
+    // The rename goes first: it is for owners and admins, so anyone else is refused before anything changes.
+    if (name !== undefined) steps.push({ name: 'project.rename', args: { project_id: id, name } });
+    if (Object.values(overview).some((value) => value !== undefined)) {
+      steps.push({ name: 'project.set_overview', args: { project_id: id, ...overview } });
+    }
+    await this.writes.run(write, fingerprint(['project.update', id], body), () => steps);
     return this.rows.one(user, workspaceId, 'project', id);
   }
 

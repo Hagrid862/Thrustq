@@ -4,7 +4,7 @@
 
 Plain request-and-response endpoints to read and write issues, for a script, an AI agent or the MCP server. The web app does not use them: it keeps its local copy through [sync pull and push](../architecture/sync-protocol.md). Both go through the **same** rules. Every write here is one mutation of the [mutation registry](../architecture/sync-protocol.md#arguments-and-results) run by the push service, so the shared validation, the permission rule, the change log, the Activity entry and the "new" assignment marker are the web app's, not a copy of them. Every read goes through the sync pull's own visibility filter (`projectVisibleTo`).
 
-Not here, on purpose: renaming or deleting a label, creating projects or teams, archiving, deleting, moving an issue to another project or team, membership changes, bulk endpoints, GraphQL. Webhooks are managed in the web app by owners, [below](#webhooks); no token reaches them.
+Projects, teams, labels and the rest of the workspace are [below](#everything-around-issues). Not here, on purpose: invitations and workspace roles, bulk endpoints, GraphQL. Webhooks are managed in the web app by owners, [below](#webhooks); no token reaches them.
 
 ## Call it
 
@@ -65,7 +65,7 @@ All need a token of either scope.
 
 A workspace you are not a current member of is `404`, the same as one that does not exist.
 
-**Deleted and archived issues** ([issue lifecycle](../product/issue-lifecycle.md)). A deleted issue is in no answer and is `404` by its key or id. An archived issue has `archived_at` set: the list leaves it out unless you ask with `include_archived=true`; reading it and searching find it. Deleting, restoring and archiving have no REST route yet.
+**Deleted and archived issues** ([issue lifecycle](../product/issue-lifecycle.md)). A deleted issue is in no answer and is `404` by its key or id. An archived issue has `archived_at` set: the list leaves it out unless you ask with `include_archived=true`; reading it and searching find it. The routes to delete, restore, archive and move are [below](#everything-around-issues).
 
 ```bash
 # What do I have to do? My open issues in a team, newest changes first.
@@ -280,7 +280,7 @@ Cycles ([#432](https://github.com/Hagrid862/Thrustq/issues/432), roadmap rules P
 - `starts_on` and `ends_on` are days, the last day belongs to the cycle. `current` is true while **today in UTC** is in it, and `current=true` on the list keeps the cycles that are running (at most one per team), `current=false` the others. Without a `name` the cycle is called "Cycle {number}".
 - **The cycle in an issue.** Every issue, in a list, in `GET /api/issues/{idOrKey}` and in each write, has `cycle`: the object above without `team_id` and `created_at`, or `null`. The cycle is always one of the team that owns the issue's project, so whoever sees the issue may see its cycle.
 - **`cycle` in the list** is `current`, a cycle id or `none`, joined with the other filters by AND. `cycle=current` is the issues in the cycle that is running today, of every team you see; add `team_id` for one team. It is also a field of the [filters v2](#filters-v2-the-filter-parameter) model.
-- **`cycle_id`** in `POST …/issues` and `PATCH` is `issue.set_cycle` (the create takes it as an argument of `issue.create`): a cycle of the team that owns the issue's project, or `null` to take the issue out of its cycle (P2). A cycle of another team is `409` (`invalid_cycle`) when you can see both teams (an owner), and `404` when you can not see the cycle's team, exactly like a cycle that does not exist (decision 8 of [cycles](../product/cycles.md#open-points)). An issue may be put in a cycle that has ended, or in a cycle of a team that has since turned cycles off (point 6 there); the API does not offer a choice, `GET …/cycles` lists what exists. Both writes leave what the web app's do, a `cycle_changed` entry in Activity and the change rows, which the [parity test](../../apps/api/src/issue-api/issue-api.spec.ts) pins. Moving the issue to another team's project, which this API does not do, clears its cycle.
+- **`cycle_id`** in `POST …/issues` and `PATCH` is `issue.set_cycle` (the create takes it as an argument of `issue.create`): a cycle of the team that owns the issue's project, or `null` to take the issue out of its cycle (P2). A cycle of another team is `409` (`invalid_cycle`) when you can see both teams (an owner), and `404` when you can not see the cycle's team, exactly like a cycle that does not exist (decision 8 of [cycles](../product/cycles.md#open-points)). An issue may be put in a cycle that has ended, or in a cycle of a team that has since turned cycles off (point 6 there); the API does not offer a choice, `GET …/cycles` lists what exists. Both writes leave what the web app's do, a `cycle_changed` entry in Activity and the change rows, which the [parity test](../../apps/api/src/issue-api/issue-api.spec.ts) pins. Moving the issue to another team's project clears its cycle.
 - When a cycle ends, its issues that are not Done or Canceled move to the next cycle by a background job (P3, [#425](https://github.com/Hagrid862/Thrustq/issues/425)). Nothing here asks for that. Activity records it as a `cycle_rollover` entry. Besides the ids in `data`, the entry has `rollover`: `from` and `to`, each `{ "number", "name" }`, and `text`, the line the web app shows ("Moved to Cycle 5 (rollover)", with the cycle's name when it has one). The numbers and names are the cycles' current ones. A cycle of a team you may not see (the issue has since moved to another team's project), or one that has been deleted, is `null`; when that is `to`, the line says "the next cycle". The `actor` of such an entry is only the owner who last changed the team's cycle settings: nobody moved the issue by hand.
 
 ```bash
@@ -349,7 +349,10 @@ The rows keep the names of the sync protocol (`snake_case`; [data model](../arch
 
 | What | Routes (under `/api`) |
 | --- | --- |
-| Project overview | `GET`, `PATCH /projects/{id}`: description, icon, color, status, priority, `lead_id`, start and target date |
+| Projects | `POST /workspaces/{ws}/projects` (`team_id`, `name`, `prefix`, `access`, `member_ids`); `PUT`, `DELETE /projects/{id}/archive` |
+| Teams | `POST /workspaces/{ws}/teams` (`name`, `prefix` of its Triage project, `access`, `parent_id`, `member_ids`); `PATCH /workspaces/{ws}/teams/{teamId}` (`name`) |
+| Who is in them | `GET /projects/{id}/members`, `PUT`, `DELETE …/members/{userId}`; the same under `/workspaces/{ws}/teams/{teamId}/members` |
+| Project overview | `GET`, `PATCH /projects/{id}`: name, description, icon, color, status, priority, `lead_id`, start and target date |
 | Milestones | `GET`, `POST /projects/{id}/milestones`; `PATCH`, `DELETE /milestones/{id}`. An issue takes `milestone_id` in its create and `PATCH` |
 | Project updates | `GET`, `POST /projects/{id}/updates` (newest first); `PATCH`, `DELETE /project-updates/{id}`; `…/comments`, `/project-update-comments/{id}`; `…/reactions`, `PUT` and `DELETE …/reactions/{emoji}` (`?comment_id=` for a comment's) |
 | Initiatives | `GET`, `POST /workspaces/{ws}/initiatives`; `GET`, `PATCH`, `DELETE /initiatives/{id}`; `PUT`, `DELETE …/projects/{projectId}`; `GET`, `POST …/updates`; `PATCH`, `DELETE /initiative-updates/{id}`. `project_ids` names only projects you see. `parent_id` makes one a sub-initiative (five levels at most; a loop or a sixth level is `400`) |
@@ -357,11 +360,11 @@ The rows keep the names of the sync protocol (`snake_case`; [data model](../arch
 | Team settings | `GET /workspaces/{ws}/teams/{teamId}`; `PATCH …/settings`: estimate scale, triage, SLA hours, cycles (length, start day, cooldown, auto-add), auto-close and auto-archive. What you leave out stays |
 | Team statuses | `PATCH`, `DELETE …/teams/{teamId}/statuses/{statusId}` (`?move_to_id=`); `PUT …/statuses/order` |
 | Cycles | `GET`, `PATCH /cycles/{id}` (name, description, dates); `POST …/end` ends the running one |
-| Labels | `PATCH /labels/{id}`; a label is made with `description`, `parent_id` or `is_group` |
+| Labels | `PATCH`, `DELETE /labels/{id}`; `POST /labels/{id}/merge` (`into_label_id`); a label is made with `description`, `parent_id` or `is_group` |
 | Templates and recurring issues | `GET`, `POST /workspaces/{ws}/templates`; `GET`, `PATCH`, `DELETE /templates/{id}`. `repeat` is the schedule of a recurring issue |
 | Saved views (custom filters) | `GET`, `POST /workspaces/{ws}/views`; `GET`, `PATCH`, `DELETE /views/{id}`. `GET /workspaces/{ws}/issues?view_id=` lists a view's issues; the list's other filters narrow it |
 | Dashboards of Insights | `GET`, `POST /workspaces/{ws}/dashboards`; `GET`, `PATCH`, `DELETE /dashboards/{id}`. A chart is the query string of the Insights page address: `PATCH` takes `add_chart` and `remove_chart`, one at a time. Only its creator changes a shared one |
-| Issue lifecycle | `DELETE /issues/{key}` (to the trash), `POST …/restore`, `GET /workspaces/{ws}/trash`; `PUT`, `DELETE …/archive`; `POST …/duplicate` (`with_sub_issues` copies the ones that aren't archived, and is `409` when there are more than 50); `PUT …/duplicate-of`. `PATCH` takes `snoozed_until` (triage) |
+| Issue lifecycle | `DELETE /issues/{key}` (to the trash), `POST …/restore`, `GET /workspaces/{ws}/trash`; `PUT`, `DELETE …/archive`; `POST …/duplicate` (`with_sub_issues` copies the ones that aren't archived, and is `409` when there are more than 50); `PUT …/duplicate-of`; `POST …/move` (`project_id`). `PATCH` takes `snoozed_until` (triage) |
 | Comments, reminders, subscription | `PATCH`, `DELETE /issues/{key}/comments/{id}` (your own); `PUT`, `DELETE …/reminder`; `PUT`, `DELETE …/subscription`. Threads and reactions are [below](#threads-and-reactions) |
 | Files | `GET /issues/{key}/attachments`, `GET /documents/{id}/attachments`, `GET`, `DELETE /attachments/{id}`; `POST /issues/{issueId}/attachments`, `/documents/{id}/attachments`, `/workspaces/{ws}/attachments` with the file as `application/octet-stream`, 10 MB at most, its name percent-encoded in `X-File-Name`. These two upload paths take the issue's id, not its key |
 | Git links | `GET /issues/{key}/git-links` |
@@ -369,7 +372,16 @@ The rows keep the names of the sync protocol (`snake_case`; [data model](../arch
 
 An issue answers its planning fields too: `milestone_id`, `snoozed_until`, `sla_started_at`, `sla_breaches_at`, `sla_completed_at` and `completed_at`.
 
-**Not in the API:** members, invitations, roles and access; creating, renaming and archiving projects and teams; webhooks, integrations and export; emptying the trash; deleting and merging labels; moving an issue to another project; favorites, notification preferences and other settings of the web app; CSV import (create the issues); insights (the web app computes them from its own copy).
+**Projects, teams and members** are for **owners and admins**, as in the app ([permissions](../architecture/permissions.md)); a member or guest gets `403`, and `404` for what they can't see.
+
+- A `prefix` is 2 to 5 capital letters, unique in the workspace, and never changes. One that is taken is `409`.
+- A project is `public` unless `access` says otherwise (everyone who sees the team); a team is `private`. `member_ids` of a private project are members of its team.
+- An archived project takes no changes and stays readable; `DELETE …/archive` brings it back. A team's Triage project can't be archived. **A team can't be archived or deleted and a project can't be deleted**: the app has no such action.
+- Members are people who are **already in the workspace**: nothing here invites. Adding someone to a sub-team adds them to the parent team too (not a guest). Removing someone unassigns their issues they can no longer see; adding them back does not restore that.
+- **Moving an issue** gives it a key of the new project; the old key still finds it. It loses its parent, its sub-issues (which stay), its milestone, a cycle of another team and an assignee who can't see the new project.
+- **Merging a label** puts `into_label_id` on every issue that had the other and deletes it for good, as deleting does.
+
+**Not in the API:** invitations and workspace roles; changing who sees a team or project (access) or a sub-team's parent; webhooks, integrations and export; emptying the trash; favorites, notification preferences and other settings of the web app; CSV import (create the issues); insights (the web app computes them from its own copy).
 
 ## Notifications (the Inbox)
 

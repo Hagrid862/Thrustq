@@ -28,6 +28,7 @@ import { ThrustqError } from '../api.js';
 import type { Context } from '../context.js';
 import { describeComment, describeIssue, partToken, summarizeIssue, TEXT_MAX, textPart } from '../shape.js';
 import { DEFAULT_LIMIT, defineTool, MAX_LIMIT, pageOf, READ_ONLY, type ToolSetup } from './helpers.js';
+import { memberIds } from './organization.js';
 
 const issueRef = issueRefSchema.describe('The issue key such as WEB-42 (any key it ever had works), or its id');
 const limit = z
@@ -400,7 +401,7 @@ export function registerReadTools(server: McpServer, ctx: Context, setup: ToolSe
     {
       title: 'List teams',
       description:
-        'List the teams you can see. triage_project_id is the team’s Triage project, where create_issue puts an issue when you give only team_id. estimate_scale says which estimates its issues take (none means no estimates).',
+        'List the teams you can see. access is private (members and owners) or public, parent_id the team a sub-team is part of. triage_project_id is the team’s Triage project, where create_issue puts an issue when you give only team_id. estimate_scale says which estimates its issues take (none means no estimates).',
       inputSchema: { limit: listLimit, cursor },
       annotations: READ_ONLY,
     },
@@ -413,6 +414,8 @@ export function registerReadTools(server: McpServer, ctx: Context, setup: ToolSe
           name: t.name,
           triage_project_id: t.default_project_id,
           estimate_scale: t.estimate_scale,
+          access: t.access,
+          parent_id: t.parent_id,
         })),
         args.limit,
         args.cursor,
@@ -427,15 +430,24 @@ export function registerReadTools(server: McpServer, ctx: Context, setup: ToolSe
     {
       title: 'List workspace members',
       description:
-        'List the people in the workspace, with the user_id that assign_issue and the assignee filters take. email is given only for a member who has no name.',
-      inputSchema: { limit: listLimit, cursor },
+        'List the people in the workspace, with the user_id that assign_issue and the assignee filters take. email is given only for a member who has no name. With team_id or project_id, only the members of that team or private project: owners see everything without being listed, and a public project has no list of its own.',
+      inputSchema: {
+        team_id: uuidSchema.optional().describe('Only the members of this team'),
+        project_id: uuidSchema.optional().describe('Only the members of this private project'),
+        limit: listLimit,
+        cursor,
+      },
       annotations: READ_ONLY,
     },
     async (args) => {
       const { workspaceId } = await ctx.me();
       const { members } = await ctx.api.get(`/api/workspaces/${workspaceId}/members`, memberListSchema);
+      const { team_id, project_id } = args;
+      const only =
+        team_id === undefined && project_id === undefined ? null : await memberIds(ctx, { team_id, project_id });
+      const listed = members.filter((m) => only === null || only.has(m.user_id));
       return pageOf(
-        members.map((m) => ({
+        listed.map((m) => ({
           user_id: m.user_id,
           name: m.name,
           role: m.role,

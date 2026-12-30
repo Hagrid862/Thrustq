@@ -536,6 +536,61 @@ export const ROUTES: Readonly<Record<string, RouteEntry>> = {
   'PATCH /api/cycles/{cycleId}': { reach: 'read_write', kind: 'write', testedIn: 'resource-api-paths.spec.ts' },
   'POST /api/cycles/{cycleId}/end': { reach: 'read_write', kind: 'write', testedIn: 'resource-api-paths.spec.ts' },
   'PATCH /api/labels/{labelId}': { reach: 'read_write', kind: 'write', testedIn: 'resource-api-paths.spec.ts' },
+  // Projects, teams, their members, moves and label removal.
+  'DELETE /api/labels/{labelId}': { reach: 'read_write', kind: 'write', testedIn: 'resource-api-paths.spec.ts' },
+  'POST /api/labels/{labelId}/merge': { reach: 'read_write', kind: 'write', testedIn: 'resource-api-paths.spec.ts' },
+  'POST /api/issues/{idOrKey}/move': { reach: 'read_write', kind: 'write', testedIn: 'resource-api-paths.spec.ts' },
+  'POST /api/workspaces/{workspaceId}/projects': {
+    reach: 'read_write',
+    kind: 'write',
+    testedIn: 'resource-api-paths.spec.ts',
+  },
+  'PUT /api/projects/{projectId}/archive': {
+    reach: 'read_write',
+    kind: 'write',
+    testedIn: 'resource-api-paths.spec.ts',
+  },
+  'DELETE /api/projects/{projectId}/archive': {
+    reach: 'read_write',
+    kind: 'write',
+    testedIn: 'resource-api-paths.spec.ts',
+  },
+  'GET /api/projects/{projectId}/members': { reach: 'read', kind: 'read', testedIn: 'resource-api-paths.spec.ts' },
+  'PUT /api/projects/{projectId}/members/{userId}': {
+    reach: 'read_write',
+    kind: 'write',
+    testedIn: 'resource-api-paths.spec.ts',
+  },
+  'DELETE /api/projects/{projectId}/members/{userId}': {
+    reach: 'read_write',
+    kind: 'write',
+    testedIn: 'resource-api-paths.spec.ts',
+  },
+  'POST /api/workspaces/{workspaceId}/teams': {
+    reach: 'read_write',
+    kind: 'write',
+    testedIn: 'resource-api-paths.spec.ts',
+  },
+  'PATCH /api/workspaces/{workspaceId}/teams/{teamId}': {
+    reach: 'read_write',
+    kind: 'write',
+    testedIn: 'resource-api-paths.spec.ts',
+  },
+  'GET /api/workspaces/{workspaceId}/teams/{teamId}/members': {
+    reach: 'read',
+    kind: 'read',
+    testedIn: 'resource-api-paths.spec.ts',
+  },
+  'PUT /api/workspaces/{workspaceId}/teams/{teamId}/members/{userId}': {
+    reach: 'read_write',
+    kind: 'write',
+    testedIn: 'resource-api-paths.spec.ts',
+  },
+  'DELETE /api/workspaces/{workspaceId}/teams/{teamId}/members/{userId}': {
+    reach: 'read_write',
+    kind: 'write',
+    testedIn: 'resource-api-paths.spec.ts',
+  },
   'GET /api/workspaces/{workspaceId}/templates': {
     reach: 'read',
     kind: 'read',

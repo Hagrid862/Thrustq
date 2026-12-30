@@ -58,19 +58,33 @@ export class ResourceWrites {
    * answered without looking for it.
    */
   async remove(
-    { user, key, response }: Omit<Write, 'workspaceId'>,
+    write: Omit<Write, 'workspaceId'>,
     entity: SyncEntity,
     id: string,
     name: MutationName,
     args: Record<string, unknown>,
   ): Promise<Deleted> {
+    await this.undo(write, () => this.rows.locate(write.user, entity, id), id, name, args);
+    return { id, deleted: true };
+  }
+
+  /**
+   * One mutation that takes something away from the row the path names, after which the caller may not find it any
+   * more (a removed row, or a member taking themself out). Sent again with its key, the stored result is answered
+   * without looking for it: `find` gives the workspace, and 404s for a caller who does not see the row.
+   */
+  async undo(
+    { user, key, response }: Omit<Write, 'workspaceId'>,
+    find: () => Promise<string>,
+    id: string,
+    name: MutationName,
+    args: Record<string, unknown>,
+  ): Promise<void> {
     const print = fingerprint([name, id], args);
     if (await this.writer.wasApplied(user, key, name, print)) {
       response.setHeader(REPLAYED_HEADER, 'true');
     } else {
-      const workspaceId = await this.rows.locate(user, entity, id);
-      await this.run({ user, workspaceId, key, response }, print, () => [{ name, args }]);
+      await this.run({ user, workspaceId: await find(), key, response }, print, () => [{ name, args }]);
     }
-    return { id, deleted: true };
   }
 }

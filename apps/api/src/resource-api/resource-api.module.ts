@@ -7,6 +7,7 @@ import { InitiativeController } from './initiative.controller.js';
 import { IssueActionsController } from './issue-actions.controller.js';
 import { IssueActions } from './issue-actions.service.js';
 import { NotificationActionsController } from './notification-actions.controller.js';
+import { OrganizationController } from './organization.controller.js';
 import { PlanningController } from './planning.controller.js';
 import { ResourceRows } from './resource-rows.service.js';
 import { ResourceWrites } from './resource-writes.service.js';
@@ -21,6 +22,7 @@ import { TemplateViewController } from './template-view.controller.js';
     InitiativeController,
     IssueActionsController,
     NotificationActionsController,
+    OrganizationController,
     PlanningController,
     TeamApiController,
     TemplateViewController,

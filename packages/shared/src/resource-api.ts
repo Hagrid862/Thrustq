@@ -12,6 +12,7 @@ import { issuePrioritySchema } from './issue-priority.js';
 import { issueStatusSchema, workflowStatusSchema } from './issue-status.js';
 import { templateRepeatSchema, templateSubIssueSchema } from './issue-template.js';
 import { lifecycleMonthsSchema } from './lifecycle.js';
+import { projectAccessSchema, projectPrefixSchema, teamAccessSchema } from './organization.js';
 import { projectHealthSchema, projectIconSchema, projectStatusSchema } from './project.js';
 import { emojiSchema } from './reaction.js';
 import { slaHoursSchema } from './sla.js';
@@ -63,6 +64,7 @@ export const viewParamsSchema = z.object({ viewId: id });
 export const dashboardParamsSchema = z.object({ dashboardId: id });
 export const labelParamsSchema = z.object({ labelId: id });
 export const notificationParamsSchema = z.object({ notificationId: id });
+export const teamMemberInWorkspaceParamsSchema = z.object({ workspaceId: id, teamId: id, userId: id });
 export const issueCommentRefParamsSchema = z.object({ idOrKey: issueRefSchema, commentId: uuidSchema });
 
 export type InitiativeParams = z.infer<typeof initiativeParamsSchema>;
@@ -83,6 +85,7 @@ export type ViewParams = z.infer<typeof viewParamsSchema>;
 export type DashboardParams = z.infer<typeof dashboardParamsSchema>;
 export type LabelParams = z.infer<typeof labelParamsSchema>;
 export type NotificationParams = z.infer<typeof notificationParamsSchema>;
+export type TeamMemberInWorkspaceParams = z.infer<typeof teamMemberInWorkspaceParamsSchema>;
 export type IssueCommentRefParams = z.infer<typeof issueCommentRefParamsSchema>;
 
 // Queries.
@@ -149,6 +152,8 @@ export type CommentTextBody = z.infer<typeof commentTextBodySchema>;
 
 export const projectOverviewBodySchema = z
   .strictObject({
+    /** Renaming is for owners and admins; the rest for anyone who sees the project. The prefix never changes. */
+    name: syncNameSchema.optional(),
     description: textSchema.optional(),
     icon: projectIconSchema.nullable().optional(),
     color: labelColorSchema.nullable().optional(),
@@ -160,6 +165,49 @@ export const projectOverviewBodySchema = z
   })
   .refine(atLeastOne, NEEDS_ONE);
 export type ProjectOverviewBody = z.infer<typeof projectOverviewBodySchema>;
+
+// Projects, teams and their members, and what changes where an issue or a label is. Owners and admins make and
+// archive (docs/architecture/permissions.md).
+
+const memberIdsSchema = uniqueList(uuidSchema, 500);
+
+export const createProjectBodySchema = z
+  .strictObject({
+    team_id: uuidSchema,
+    name: syncNameSchema,
+    /** 2 to 5 capital letters, unique in the workspace: the WEB of WEB-42. It never changes. */
+    prefix: projectPrefixSchema,
+    /** Left out: `public`, everyone who sees the team. */
+    access: projectAccessSchema.optional(),
+    /** Who is in a private project, all of them members of its team. */
+    member_ids: memberIdsSchema.optional(),
+  })
+  .refine((body) => body.access === 'private' || body.member_ids === undefined, {
+    message: 'Only a private project has a member list',
+    path: ['member_ids'],
+  });
+export type CreateProjectBody = z.infer<typeof createProjectBodySchema>;
+
+export const createTeamBodySchema = z.strictObject({
+  name: syncNameSchema,
+  /** The prefix of the team's Triage project: 2 to 5 capital letters, unique in the workspace. */
+  prefix: projectPrefixSchema,
+  /** Left out: `private`. */
+  access: teamAccessSchema.optional(),
+  /** Makes the new team a sub-team of this one. */
+  parent_id: uuidSchema.nullable().optional(),
+  member_ids: memberIdsSchema.optional(),
+});
+export type CreateTeamBody = z.infer<typeof createTeamBodySchema>;
+
+export const renameTeamBodySchema = z.strictObject({ name: syncNameSchema });
+export type RenameTeamBody = z.infer<typeof renameTeamBodySchema>;
+
+export const moveIssueBodySchema = z.strictObject({ project_id: uuidSchema });
+export type MoveIssueBody = z.infer<typeof moveIssueBodySchema>;
+
+export const mergeLabelBodySchema = z.strictObject({ into_label_id: uuidSchema });
+export type MergeLabelBody = z.infer<typeof mergeLabelBodySchema>;
 
 export const createMilestoneBodySchema = z.strictObject({
   name: syncNameSchema,
@@ -403,6 +451,10 @@ export const initiativeUpdatePageSchema = pageOf(initiativeUpdateSchema);
 export const milestoneSchema = syncRowSchemas.milestone;
 export const milestonePageSchema = pageOf(milestoneSchema);
 export const projectDetailSchema = syncRowSchemas.project;
+export const projectMemberSchema = syncRowSchemas.project_member;
+export const projectMemberPageSchema = pageOf(projectMemberSchema);
+export const teamMemberSchema = syncRowSchemas.team_member;
+export const teamMemberPageSchema = pageOf(teamMemberSchema);
 export const projectUpdateSchema = syncRowSchemas.project_update;
 export const projectUpdatePageSchema = pageOf(projectUpdateSchema);
 export const projectUpdateCommentSchema = syncRowSchemas.project_update_comment;
@@ -444,6 +496,10 @@ export type InitiativeUpdatePage = z.infer<typeof initiativeUpdatePageSchema>;
 export type Milestone = z.infer<typeof milestoneSchema>;
 export type MilestonePage = z.infer<typeof milestonePageSchema>;
 export type ProjectDetail = z.infer<typeof projectDetailSchema>;
+export type ProjectMemberRow = z.infer<typeof projectMemberSchema>;
+export type ProjectMemberPage = z.infer<typeof projectMemberPageSchema>;
+export type TeamMemberRow = z.infer<typeof teamMemberSchema>;
+export type TeamMemberPage = z.infer<typeof teamMemberPageSchema>;
 export type ProjectUpdateRow = z.infer<typeof projectUpdateSchema>;
 export type ProjectUpdatePage = z.infer<typeof projectUpdatePageSchema>;
 export type ProjectUpdateComment = z.infer<typeof projectUpdateCommentSchema>;

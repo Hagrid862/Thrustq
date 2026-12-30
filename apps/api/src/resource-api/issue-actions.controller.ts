@@ -41,7 +41,9 @@ import {
   issueSchema,
   issueWriteQuerySchema,
   type MarkDuplicateBody,
+  type MoveIssueBody,
   markDuplicateBodySchema,
+  moveIssueBodySchema,
   type Reminder,
   reminderSchema,
   type Subscription,
@@ -135,6 +137,26 @@ export class IssueActionsController {
     @Res({ passthrough: true }) response: Response,
   ): Promise<Issue> {
     return this.shelve(user, idOrKey, query, keyOf(header), response, 'issue.unarchive');
+  }
+
+  /** Moves the issue to another project (`issue.move`): it gets a new key, and the old one still finds it. */
+  @Post('issues/:idOrKey/move')
+  @TokenWrite()
+  @HttpCode(HttpStatus.OK)
+  @ApiOkResponse({ standardSchema: issueSchema })
+  async move(
+    @SignedIn() user: RequestUser,
+    @Param({ schema: issueRefParamsSchema }) { idOrKey }: IssueRefParams,
+    @Query({ schema: issueWriteQuerySchema }) query: IssueWriteQuery,
+    @Body({ schema: moveIssueBodySchema }) body: MoveIssueBody,
+    @Headers('idempotency-key') header: string | undefined,
+    @Res({ passthrough: true }) response: Response,
+  ): Promise<Issue> {
+    const found = await this.find(user, idOrKey, query);
+    const write = { user, workspaceId: found.workspaceId, key: keyOf(header), response };
+    const project_id = body.project_id.toLowerCase();
+    await this.writes.change(write, 'issue.move', { issue_id: found.id, project_id });
+    return this.reader.issueNow(user.userId, found.id, found.workspaceId);
   }
 
   /** Copies the issue, with `with_sub_issues` its sub-issues too. Answers the copy. */

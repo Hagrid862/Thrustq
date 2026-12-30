@@ -228,6 +228,21 @@ describe('token reach, the static guard', () => {
         'GET /api/documents/{documentId}/versions: read',
         'GET /api/documents/{documentId}/versions/{versionId}: read',
         'GET /api/workspaces/{workspaceId}/documents/trash: read',
+        // Projects, teams, their members, moves and label removal.
+        'DELETE /api/labels/{labelId}: read_write',
+        'POST /api/labels/{labelId}/merge: read_write',
+        'POST /api/issues/{idOrKey}/move: read_write',
+        'POST /api/workspaces/{workspaceId}/projects: read_write',
+        'PUT /api/projects/{projectId}/archive: read_write',
+        'DELETE /api/projects/{projectId}/archive: read_write',
+        'GET /api/projects/{projectId}/members: read',
+        'PUT /api/projects/{projectId}/members/{userId}: read_write',
+        'DELETE /api/projects/{projectId}/members/{userId}: read_write',
+        'POST /api/workspaces/{workspaceId}/teams: read_write',
+        'PATCH /api/workspaces/{workspaceId}/teams/{teamId}: read_write',
+        'GET /api/workspaces/{workspaceId}/teams/{teamId}/members: read',
+        'PUT /api/workspaces/{workspaceId}/teams/{teamId}/members/{userId}: read_write',
+        'DELETE /api/workspaces/{workspaceId}/teams/{teamId}/members/{userId}: read_write',
       ].sort(),
     );
   });

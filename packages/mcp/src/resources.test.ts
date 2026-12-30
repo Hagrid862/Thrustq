@@ -119,6 +119,7 @@ describe('writes', () => {
       ['view', 'views'],
       ['dashboard', 'dashboards'],
       ['notification', 'notifications'],
+      ['label', 'labels'],
     ]) {
       expect((await call('delete_item', { kind, id: ids.other })).isError, kind).toBeFalsy();
       expect(path(fake.seen.at(-1) as Seen)).toBe(`/api/${route}/${ids.other}`);
@@ -127,6 +128,139 @@ describe('writes', () => {
     expect(path(fake.seen.at(-1) as Seen)).toBe(`/api/issues/WEB-42/comments/${ids.comment}`);
     expect(query(fake.seen.at(-1) as Seen)).toEqual({ workspace_id: ids.workspace });
     expect((await call('delete_item', { kind: 'issue_comment', id: ids.comment })).isError).toBe(true);
+  });
+
+  it('makes projects and teams, and archives a project', async () => {
+    const project = {
+      id: ids.project,
+      workspace_id: ids.workspace,
+      team_id: ids.team,
+      name: 'Lurt',
+      prefix: 'LUT',
+      access: 'public',
+      archived_at: null,
+      description: '',
+      icon: null,
+      color: null,
+      status: 'backlog',
+      priority: 'none',
+      lead_id: null,
+      start_date: null,
+      target_date: null,
+      created_at: at,
+      updated_at: at,
+    };
+    const { call, fake } = await start(() => ({ body: project }));
+    const made = await call('create_project', {
+      team_id: ids.team,
+      name: 'Lurt',
+      prefix: 'LUT',
+      idempotency_key: 'lurt-1',
+    });
+    expect(dataOf(made)).toMatchObject({ id: ids.project, prefix: 'LUT' });
+    expect(fake.seen.at(-1)).toMatchObject({
+      method: 'POST',
+      path: `/api/workspaces/${ids.workspace}/projects`,
+      headers: { 'idempotency-key': 'lurt-1' },
+      body: { team_id: ids.team, name: 'Lurt', prefix: 'LUT' },
+    });
+    const sent = fake.seen.length;
+    const open = { team_id: ids.team, name: 'x', prefix: 'XX', member_ids: [ids.user] };
+    expect((await call('create_project', open)).isError).toBe(true);
+    expect(fake.seen).toHaveLength(sent);
+
+    await call('set_project_archived', { project_id: ids.project, archived: true });
+    expect(fake.seen.at(-1)).toMatchObject({ method: 'PUT', path: `/api/projects/${ids.project}/archive` });
+    await call('set_project_archived', { project_id: ids.project, archived: false });
+    expect(fake.seen.at(-1)).toMatchObject({ method: 'DELETE', path: `/api/projects/${ids.project}/archive` });
+  });
+
+  it('adds and removes members of a team or a private project, and lists them', async () => {
+    const member = { id: ids.other, team_id: ids.team, project_id: ids.project, user_id: ids.other, created_at: at };
+    const teamMembers = `/api/workspaces/${ids.workspace}/teams/${ids.team}/members`;
+    const { call, fake } = await start((request) => {
+      if (request.method === 'DELETE') return { body: { id: ids.user } };
+      if (request.method === 'PUT') return { body: member };
+      if (path(request) === `/api/workspaces/${ids.workspace}/members`) {
+        return {
+          body: {
+            members: [
+              { user_id: ids.user, name: 'Ada', email: 'ada@example.test', role: 'owner' },
+              { user_id: ids.other, name: 'Ben', email: 'ben@example.test', role: 'member' },
+            ],
+          },
+        };
+      }
+      // Two pages: the second holds the only one.
+      const next = query(request).cursor ? null : 'more';
+      return { body: { items: next ? [] : [member], next_cursor: next } };
+    });
+
+    expect(dataOf(await call('list_members', { team_id: ids.team })).items).toEqual([
+      { user_id: ids.other, name: 'Ben', role: 'member' },
+    ]);
+    expect(path(fake.seen.at(-1) as Seen)).toBe(teamMembers);
+    expect(query(fake.seen.at(-1) as Seen)).toMatchObject({ cursor: 'more' });
+
+    expect(dataOf(await call('add_member', { project_id: ids.project, user_id: ids.other }))).toEqual({
+      project_id: ids.project,
+      user_id: ids.other,
+      member: true,
+    });
+    expect(path(fake.seen.at(-1) as Seen)).toBe(`/api/projects/${ids.project}/members/${ids.other}`);
+    await call('remove_member', { team_id: ids.team, user_id: 'me' });
+    expect(fake.seen.at(-1)).toMatchObject({ method: 'DELETE', path: `${teamMembers}/${ids.user}` });
+
+    const sent = fake.seen.length;
+    for (const of of [{}, { team_id: ids.team, project_id: ids.project }]) {
+      expect((await call('add_member', { ...of, user_id: ids.other })).isError).toBe(true);
+    }
+    expect(fake.seen.slice(sent).filter((request) => request.method !== 'GET')).toEqual([]);
+  });
+
+  it('moves an issue and merges labels', async () => {
+    const label = {
+      id: ids.other,
+      workspace_id: ids.workspace,
+      name: 'Bug',
+      color: 'red',
+      description: '',
+      parent_id: null,
+      is_group: false,
+      created_at: at,
+    };
+    const { call, fake } = await start((request) =>
+      path(request)?.endsWith('/merge') ? { body: label } : { body: issueFull({ key: 'API-1' }) },
+    );
+    expect(dataOf(await call('move_issue', { issue: 'WEB-42', project_id: ids.project })).key).toBe('API-1');
+    expect(fake.seen.at(-1)).toMatchObject({ method: 'POST', body: { project_id: ids.project } });
+    expect(path(fake.seen.at(-1) as Seen)).toBe('/api/issues/WEB-42/move');
+    expect(query(fake.seen.at(-1) as Seen)).toEqual({ workspace_id: ids.workspace });
+
+    await call('merge_labels', { label_id: ids.label, into_label_id: ids.other });
+    expect(fake.seen.at(-1)).toMatchObject({
+      method: 'POST',
+      path: `/api/labels/${ids.label}/merge`,
+      body: { into_label_id: ids.other },
+    });
+  });
+
+  it('marks what takes something away as destructive', async () => {
+    const fake = await fakeApi((request) => (path(request) === '/api/auth/me' ? { body: me } : undefined));
+    cleanups.push(fake.close);
+    const { client, close } = await connect({ baseUrl: fake.url });
+    cleanups.push(close);
+    const { tools } = await client.listTools();
+    const destructive = tools.filter((tool) => tool.annotations?.destructiveHint === true).map((tool) => tool.name);
+    expect(destructive.sort()).toEqual([
+      'delete_issue',
+      'delete_item',
+      'delete_team_status',
+      'end_cycle',
+      'merge_labels',
+      'move_issue',
+      'remove_member',
+    ]);
   });
 
   it('makes a dashboard and shares it with a second request, and refuses a chart change on a new one', async () => {

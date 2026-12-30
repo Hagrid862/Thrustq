@@ -218,6 +218,8 @@ describe.runIf(hasTestDatabase)('GitHub App', () => {
         hook_attributes: { url: `${APP_URL}/api/integrations/github-app/${s.workspace.id}/webhook` },
       });
       expect(manifest.default_permissions).not.toHaveProperty('administration');
+      // GitHub only sends a sign-in back to an address registered exactly (checked against account authorize).
+      expect(manifest.callback_urls).toEqual([`${APP_URL}/${s.workspace.slug}/settings/profile`]);
       const state = new URL(answer.action).searchParams.get('state') as string;
       const conversion = at(s, '/api/integrations/github-app/conversion');
       const forged = await as(app, s.owner).post(conversion, { code: 'abc', state: 'x'.repeat(43) });
@@ -679,6 +681,10 @@ describe.runIf(hasTestDatabase)('GitHub App', () => {
         login: null,
       });
       await register(s);
+      const started = await as(app, s.member).post(at(s, '/api/me/github-account/authorize'), {});
+      expect(new URL(githubAuthorizeSchema.parse(started.body).url).searchParams.get('redirect_uri')).toBe(
+        `${APP_URL}/${s.workspace.slug}/settings/profile`,
+      );
       const account = github.user('me');
       const connected = await connect(s, s.member, account);
       expect(githubAccountSchema.parse(connected.body)).toEqual({ available: true, login: 'me' });

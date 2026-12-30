@@ -114,7 +114,8 @@ export class GithubAppService {
           },
           redirect_url: settings,
           setup_url: settings,
-          callback_urls: [`${this.appUrl}/`],
+          // A sign-in must come back to exactly this address (GitHubAccountService); the slug never changes.
+          callback_urls: [`${this.appUrl}/${found.slug}/settings/profile`],
           // Only its owner can install it: the installations listed are all the owner's own.
           public: false,
           default_permissions: PERMISSIONS,

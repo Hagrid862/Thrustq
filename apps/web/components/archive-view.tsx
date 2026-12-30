@@ -32,7 +32,7 @@ export function ArchiveView({ workspace }: { workspace: string }) {
   return (
     <>
       <KeptIssuesHeader workspace={workspace} page="archive" />
-      <ShellContent>
+      <ShellContent width="page">
         {!ready ? (
           <SkeletonList />
         ) : ids.length === 0 ? (

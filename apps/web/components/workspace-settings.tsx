@@ -52,7 +52,7 @@ export function WorkspaceSettings({ rename = renameWorkspace, exportData = start
   const role = useWorkspaceRole(identity?.userId);
   const workspace = useWorkspace(identity?.workspaceId ?? '');
 
-  if (!identity || status !== 'ready') return <ShellPlaceholder title={TITLE} />;
+  if (!identity || status !== 'ready') return <ShellPlaceholder title={TITLE} width="text" />;
   if (isWorkspaceAdmin(role)) {
     return (
       <WorkspaceSettingsPage
@@ -69,7 +69,7 @@ export function WorkspaceSettings({ rename = renameWorkspace, exportData = start
   // A member, or someone with no current membership in a copy that has had its first pull (a row missing from it is
   // then really missing). Before that pull the role may still be on its way.
   if (role !== null || sync.hasCopy) return <ShellNotFound />;
-  return <ShellPlaceholder title={TITLE} />;
+  return <ShellPlaceholder title={TITLE} width="text" />;
 }
 
 type PageProps = {

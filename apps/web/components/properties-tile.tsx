@@ -10,20 +10,18 @@ import { Appear } from './appear';
 export function PropertiesTile({
   headingId,
   note,
-  className,
   children,
 }: {
   headingId: string;
   /** Why nothing can be changed now. */
   note?: string;
-  className?: string;
   /** The `Field`s. */
   children: ReactNode;
 }) {
   return (
     <section
       aria-labelledby={headingId}
-      className={cx('flex flex-col rounded-lg bg-surface-group-header p-2 forced-colors:border', className)}
+      className="flex flex-col rounded-lg bg-surface-group-header p-2 forced-colors:border"
     >
       <h2
         id={headingId}

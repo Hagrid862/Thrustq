@@ -93,7 +93,7 @@ export function TemplatesView() {
           )
         }
       />
-      <ShellContent>
+      <ShellContent width="page">
         {!ready ? (
           <SkeletonList />
         ) : groups.length === 0 && online ? (

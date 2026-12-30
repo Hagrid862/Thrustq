@@ -13,6 +13,18 @@ The web app is drawn with the UI library [Lurt](https://www.npmjs.com/package/@l
 | Layers | `z-dropdown` 100, `z-sticky` 200, `z-modal` 400, `z-toast` 500. |
 | Page | Header card 56 high, content card, 8 px gaps and margins; the content card has 8 px padding. Rows 40 (44 for touch). |
 
+## Content widths
+
+The content card fills the window; what is in it has one of three widths, always in the middle of the card. A page picks it with `width` of `ShellContent` (`apps/web/components/shell-content.tsx`), which is the card's side padding, so the whole card still scrolls. No page sets a width of its own at the left edge.
+
+| `width` | Wide | Pages |
+| --- | --- | --- |
+| `text` | 760 | Every settings page (`SettingsColumn`) and a document |
+| `page` | 1152, which is the whole card in a 1440 px window | A page about one thing: an issue, a project's overview, an initiative (760 of text, 32 px of space and the 300 px tile of the properties, together 1092 in the middle, `components/properties-layout.ts`). The simple lists: Inbox, Triage queue, Cycles, Documents, Teams, Members, Labels, Templates, Search, the Archive, the Trash |
+| none | The whole card | What uses the room: issue lists and the board (a project, a team, a cycle, My issues, a saved view), the timeline, the tables of projects and of initiatives, Insights and dashboards |
+
+Empty states, "Not found" and error messages stand in the middle of the card. A loading skeleton has the width of the page that comes.
+
 ## The accent
 
 Teal, with the values it had before Lurt. They are the `accent/*` tokens and `surface/selected` in `apps/web/tokens/{light,dark}.json`; one `:root:root` block in `app/globals.css` gives them to Lurt's variables (accent, its text, tints, selected rows, focus ring, first chart series and `info`, which Lurt draws blue). No component is changed. `tokens/lurt-accent.test.ts` fails when a Lurt upgrade adds an accent variable the block doesn't set.
@@ -110,7 +122,7 @@ Motion: rows come, go and slide with `useListMotion`; blocks fold with `Fold`; w
 | Part | Now |
 | --- | --- |
 | Project "Issues \| Overview" | Pills (`components/page-tabs`), the same as on Insights and the Archive. |
-| Project overview | The text on the left; from 1024 px the properties are a 300 px filled tile at the right edge of the content card, which stays in view while the page scrolls, and below that the tile stands above the text. In the tile each field is a row: name, then control, the same controls as on an initiative (`components/property-fields`). |
+| Project overview | Laid out like the issue page, the text and the tile centred together ([content widths](#content-widths)): 760 of text and, from 1024 px, the properties in a 300 px filled tile beside it, which stays in view while the page scrolls. Below that the tile stands above the text. In the tile each field is a row: name, then control, the same controls as on an initiative (`components/property-fields`). |
 | Initiatives and milestones | Rows like a list's, with a hover fill. |
 | Triage queue | Rows like a list's. On a phone the four buttons have no icons and fit one line. |
 | Coming and going | An initiative, a milestone or a queued issue opens its height and folds away (`components/fold-list.tsx`); the description and its editor, a milestone and its form swap with a fade; "Mark all as seen", "Update view" and "Show snoozed" open their width; an empty state fades in. |
@@ -121,7 +133,7 @@ The Inbox, Projects, Teams, Members, Labels, Templates, Search, the Archive and 
 
 | Part | Now |
 | --- | --- |
-| Rows | `listRow` (`components/list-heading`): 40 px (44 on phones), 16 px corners, a fill under the pointer. They span the content card's 8 px padding, with no width of their own. |
+| Rows | `listRow` (`components/list-heading`): 40 px (44 on phones), 16 px corners, a fill under the pointer. They span the list, which is up to 1152 wide in the middle of the content card ([content widths](#content-widths)). |
 | Bar over a list | `ListHeading`, the look of the group header: "Members", "Pending invitations", a label group, a team's templates, a kind of search result, the Trash's "Select all" and its buttons. The projects table's column headers are filled the same way. |
 | Filters | The header's "Filter" opens a menu, and the set ones are chips over the list (`FilterChipsBar`), as on the issue lists. On the projects page each field takes one value, and "Show archived" is in the same menu. |
 | Nothing matches | The same sentence and "Clear filters" as on the issue lists, in the middle of the card. Focus then moves to the page. |
@@ -176,7 +188,7 @@ What they take from Lurt's look:
 
 | Part | Now |
 | --- | --- |
-| Layout | The text column (760) is centred in what the properties leave. From 1024 px they are a 300 px filled tile at the right edge of the content card, which stays in view while the page scrolls; below, the tile stands under the title. No divider. |
+| Layout | The text column (760) and, from 1024 px, the properties beside it, a 300 px filled tile, are centred together in the content card ([content widths](#content-widths)). The tile stays in view while the page scrolls; below, the tile stands under the title. No divider. |
 | Properties | Its own heading, 40 px rows (44 for touch) with 8 px corners inside the tile's 16. Label chips are filled with the panel color. The due date is a `DateInput` that looks like the other rows: its border shows once it is focused or refuses what was typed. |
 | Blocks | Sub-issues, Relations, Pull requests and commits, and Activity each have a filled header bar like a list's group header (32 px, 44 on phones), with the count in a pill and the block's buttons at its end, or on a second line where there is no room. Rows below are like a list's rows. While an issue has no sub-issues, the two buttons stand alone, with no bar. |
 | Under the description | The reactions and "Attach a file" share one line. |

@@ -32,8 +32,8 @@ export function ProfileSettings({ save = setOwnName }: Props) {
   const user = useUser(identity?.userId);
   const engine = useSyncEngine();
 
-  if (!identity || status !== 'ready') return <ShellPlaceholder title={TITLE} />;
-  if (role === null || !user) return sync.hasCopy ? <ShellNotFound /> : <ShellPlaceholder title={TITLE} />;
+  if (!identity || status !== 'ready') return <ShellPlaceholder title={TITLE} width="text" />;
+  if (role === null || !user) return sync.hasCopy ? <ShellNotFound /> : <ShellPlaceholder title={TITLE} width="text" />;
   return (
     <>
       <ShellHeader title={TITLE} />

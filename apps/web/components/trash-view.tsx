@@ -163,7 +163,7 @@ export function TrashView({ workspace }: { workspace: string }) {
   return (
     <>
       <KeptIssuesHeader workspace={workspace} page="trash" />
-      <ShellContent>
+      <ShellContent width="page">
         {trash.kind === 'loading' ? (
           <SkeletonList />
         ) : trash.kind === 'offline' ? (

@@ -59,8 +59,8 @@ export function NotificationPreferencesPage() {
   const sync = useSyncStatus();
   const role = useWorkspaceRole(identity?.userId);
 
-  if (!identity || status !== 'ready') return <ShellPlaceholder title={TITLE} />;
-  if (role === null) return sync.hasCopy ? <ShellNotFound /> : <ShellPlaceholder title={TITLE} />;
+  if (!identity || status !== 'ready') return <ShellPlaceholder title={TITLE} width="text" />;
+  if (role === null) return sync.hasCopy ? <ShellNotFound /> : <ShellPlaceholder title={TITLE} width="text" />;
   return <Preferences userId={identity.userId} workspaceId={identity.workspaceId} />;
 }
 

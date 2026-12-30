@@ -226,7 +226,7 @@ export function DocumentBody({ workspace, document }: { workspace: string; docum
         }
       />
       <ShellContent>
-        <div className="mx-auto flex w-full max-w-200 flex-col gap-4 px-4 py-6 max-md:px-2">
+        <div className="mx-auto flex w-full max-w-198 flex-col gap-4 px-4 py-6 max-md:px-2">
           {/* The 20 px glyph in its round button stands over the first letter of the title. */}
           <div className="flex pl-0.5">
             <DocumentIconPicker document={document} canEdit={canEdit} />

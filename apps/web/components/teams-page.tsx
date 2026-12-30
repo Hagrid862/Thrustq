@@ -58,13 +58,13 @@ export function TeamsPage({ workspace }: { workspace: string }) {
 
   // A copy that has not had its first pull holds no team yet: not "no teams".
   if (!identity || status !== 'ready' || (rows.length === 0 && !sync.hasCopy)) {
-    return <ShellPlaceholder title={TITLE} />;
+    return <ShellPlaceholder title={TITLE} width="page" />;
   }
 
   return (
     <>
       <ShellHeader title={TITLE} actions={manages ? <NewTeam workspace={workspace} /> : undefined} />
-      <ShellContent>
+      <ShellContent width="page">
         {rows.length === 0 ? (
           <p
             className={cx(

@@ -7,6 +7,7 @@ import {
   type ProjectIcon,
   type SyncRow,
 } from '@thrustq/shared';
+import { cx } from '../lib/cx';
 import { progressSentence } from '../lib/project/format';
 import { PROJECT_STATUSES, projectStatusNames, sendOverviewMutation } from '../lib/project/overview';
 import { pointsLabel } from '../lib/project/progress';
@@ -36,6 +37,7 @@ import { ProjectActions, ProjectBreadcrumb, ProjectTabs } from './project-header
 import { ProjectInitiatives } from './project-initiatives';
 import { ProjectMilestones } from './project-milestones';
 import { ProjectUpdates } from './project-updates';
+import { propertiesAside, propertiesColumn, propertiesGrid } from './properties-layout';
 import { PropertiesTile } from './properties-tile';
 import { ColorSelect, DateField, DescriptionSection, IconSelect, useSent } from './property-fields';
 import { ShellContent } from './shell-content';
@@ -64,8 +66,8 @@ export function ProjectOverview({ workspace, prefix }: Props) {
   const sync = useSyncStatus();
   const project = useProjectByPrefix(prefix, identity?.userId);
 
-  if (!identity || status !== 'ready') return <ShellPlaceholder title={TITLE} />;
-  if (!project) return sync.hasCopy ? <ShellNotFound /> : <ShellPlaceholder title={TITLE} />;
+  if (!identity || status !== 'ready') return <ShellPlaceholder title={TITLE} width="page" />;
+  if (!project) return sync.hasCopy ? <ShellNotFound /> : <ShellPlaceholder title={TITLE} width="page" />;
   return <Overview key={project.id} workspace={workspace} project={project} userId={identity.userId} />;
 }
 
@@ -96,11 +98,11 @@ function Overview({ workspace, project, userId }: { workspace: string; project: 
         pages={<ProjectTabs workspace={workspace} prefix={project.prefix} current="overview" />}
         actions={<ProjectActions projectId={project.id} filterable={false} />}
       />
-      <ShellContent>
-        {/* As on the issue page (lurt.md): the text on the left, the properties in a tile at the right edge of the card,
-            which stays in view while the page scrolls. Below 1024 px one column, with the tile above the text. */}
-        <div className="grid grid-cols-[minmax(0,1fr)] content-start gap-y-6 lg:grid-cols-[minmax(0,1fr)_18.75rem] lg:grid-rows-[auto_1fr] lg:gap-x-4">
-          <div className="flex min-w-0 flex-col gap-4 px-4 pt-4 max-md:px-2">
+      <ShellContent width="page">
+        {/* As on the issue page (lurt.md): the text and, beside it, the properties in a tile that stays in view
+            while the page scrolls. Below 1024 px one column, with the tile above the text. */}
+        <div className={cx(propertiesGrid, 'gap-y-6 lg:grid-rows-[auto_1fr]')}>
+          <div className={cx(propertiesColumn, 'flex flex-col gap-4 pt-4')}>
             <Appear>
               {archived && (
                 <div className="motion-fold">
@@ -118,13 +120,10 @@ function Overview({ workspace, project, userId }: { workspace: string; project: 
               {points && <span className="text-small text-text-tertiary">{pointsLabel(points)}</span>}
             </div>
           </div>
-          <Properties
-            project={project}
-            readOnly={archived}
-            // Under 1024 px no wider than the text below it.
-            className="self-start max-lg:max-w-190 lg:sticky lg:top-0 lg:col-start-2 lg:row-span-2 lg:row-start-1"
-          />
-          <div className="flex min-w-0 max-w-190 flex-col gap-8 px-4 pb-6 max-md:px-2">
+          <div className={cx(propertiesAside, 'lg:row-span-2')}>
+            <Properties project={project} readOnly={archived} />
+          </div>
+          <div className={cx(propertiesColumn, 'flex flex-col gap-8 pb-6')}>
             <Description project={project} readOnly={archived} />
             <ProjectInitiatives workspace={workspace} projectId={project.id} readOnly={archived} />
             <ProjectMilestones projectId={project.id} readOnly={archived} />
@@ -156,15 +155,7 @@ function ArchivedNotice({ projectId, manages }: { projectId: string; manages: bo
   );
 }
 
-function Properties({
-  project,
-  readOnly,
-  className,
-}: {
-  project: SyncRow<'project'>;
-  readOnly: boolean;
-  className?: string;
-}) {
+function Properties({ project, readOnly }: { project: SyncRow<'project'>; readOnly: boolean }) {
   const set = useSetOverview(project.id);
   const { unavailable } = useConnectionGuard();
   const disabled = readOnly || Boolean(unavailable);
@@ -180,11 +171,7 @@ function Properties({
   const [color, setColor] = useSent(project.color, (value) => set({ color: value }));
 
   return (
-    <PropertiesTile
-      headingId="project-properties-heading"
-      note={readOnly ? undefined : unavailable}
-      className={className}
-    >
+    <PropertiesTile headingId="project-properties-heading" note={readOnly ? undefined : unavailable}>
       <Field label="Status">
         <DropdownSelect
           value={status}

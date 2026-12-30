@@ -334,7 +334,7 @@ export function SearchPage({ workspace }: { workspace: string }) {
           />
         }
       />
-      <ShellContent>
+      <ShellContent width="page">
         {/* biome-ignore lint/a11y/noStaticElementInteractions: the arrows move focus between the controls inside. */}
         <div onKeyDown={onKeyDown}>
           <div className="pb-2">

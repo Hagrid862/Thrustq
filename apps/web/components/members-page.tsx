@@ -153,7 +153,7 @@ export function MembersPage() {
   return (
     <>
       <ShellHeader title="Members" />
-      <ShellContent>
+      <ShellContent width="page">
         {loading ? (
           <SkeletonList />
         ) : (

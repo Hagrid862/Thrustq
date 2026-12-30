@@ -118,7 +118,7 @@ export function LabelsView() {
           )
         }
       />
-      <ShellContent>
+      <ShellContent width="page">
         {!ready ? (
           <SkeletonList />
         ) : empty ? (

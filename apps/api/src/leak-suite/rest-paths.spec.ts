@@ -707,14 +707,12 @@ describe.runIf(hasTestDatabase)('leak suite: routes that read workspace data', (
       const at = `/api/me/github-account?workspace_id=${world.workspaceId}`;
       const authorize = `/api/me/github-account/authorize?workspace_id=${world.workspaceId}`;
       const code = { code: 'zq', state: 'z'.repeat(43) };
-      await database.db
-        .insert(githubAccount)
-        .values({
-          workspaceId: world.workspaceId,
-          userId: world.people.teamMember,
-          githubUserId: 5,
-          login: 'zq-login',
-        });
+      await database.db.insert(githubAccount).values({
+        workspaceId: world.workspaceId,
+        userId: world.people.teamMember,
+        githubUserId: 5,
+        login: 'zq-login',
+      });
       for (const viewer of viewers) {
         const inW = ['owner', 'teamMember', 'projectMember', 'nonMember', 'otherTeamMember'].includes(viewer);
         const read = await as_(viewer).get(at);

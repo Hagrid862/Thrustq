@@ -48,9 +48,15 @@ describe('mergeIssue', () => {
     expect(merge.toLocal.title).toBeUndefined();
   });
 
-  it('sends nothing for a one-way sync', () => {
-    const merge = mergeIssue({ ...github, title: 'Theirs' }, { ...local, title: 'Ours' }, seen, false);
-    expect(merge).toMatchObject({ toLocal: { title: 'Theirs' }, toGithub: nothing });
+  it('sends nothing for a one-way sync, and overwrites nothing changed here', () => {
+    const merge = mergeIssue({ ...github, title: 'Theirs', body: 'More' }, { ...local, title: 'Ours' }, seen, false);
+    expect(merge).toEqual({ toLocal: { ...nothing, description: 'More' }, toGithub: nothing });
+  });
+
+  it('does not cut a longer description to what GitHub holds of it', () => {
+    const long = { ...local, description: 'a'.repeat(GITHUB_BODY_MAX + 10) };
+    const merge = mergeIssue({ ...github, body: 'Edited there' }, long, { github, local: long }, true);
+    expect(merge.toLocal).toEqual({ ...nothing, tooLong: true });
   });
 
   it('merges labels one by one, case aside', () => {

@@ -25,7 +25,14 @@ export const installationSchema = z.object({
   suspended_at: z.string().nullish(),
 });
 
-export const repositorySchema = z.object({ id: z.number(), full_name: z.string(), private: z.boolean() });
+export const repositorySchema = z.object({
+  id: z.number(),
+  full_name: z.string(),
+  private: z.boolean(),
+  has_issues: z.boolean().optional(),
+});
+
+export const repositoryInstallationSchema = z.object({ id: z.number() });
 
 export const installationRepositoriesSchema = z.object({ repositories: z.array(repositorySchema) });
 

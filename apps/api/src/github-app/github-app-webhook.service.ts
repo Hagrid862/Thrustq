@@ -17,6 +17,7 @@ import type { GithubAppRow } from './github-app.service.js';
 import {
   checkSuiteEventSchema,
   commonSchema,
+  installationCreatedEventSchema,
   installationRepositoriesEventSchema,
   issueEventSchema,
   pullRequestHeadSchema,
@@ -103,7 +104,15 @@ export class GithubAppWebhookService {
       }
       case 'installation':
         if (installation) {
-          await this.access(app, installation.id, null, action === 'deleted' || action === 'suspend');
+          // `created` is the app installed anew, under another id, and it names the repositories.
+          const { repositories } = installationCreatedEventSchema.safeParse(payload).data ?? {};
+          if (action === 'created' && repositories) {
+            await this.restored(
+              app,
+              installation.id,
+              repositories.map((r) => r.id),
+            );
+          } else await this.access(app, installation.id, null, action === 'deleted' || action === 'suspend');
         }
         break;
       case 'installation_repositories': {
@@ -118,11 +127,10 @@ export class GithubAppWebhookService {
               true,
             );
           if (added.length > 0)
-            await this.access(
+            await this.restored(
               app,
               installation.id,
               added.map((r) => r.id),
-              false,
             );
         }
         break;
@@ -308,6 +316,15 @@ export class GithubAppWebhookService {
       .from(githubSync)
       .where(and(eq(githubSync.appId, app.id), eq(githubSync.repositoryId, repository.id)));
     if (sync) await markGithubIssue(db, sync, { number: issue.number, createdAt: issue.created_at });
+  }
+
+  /** An installation holds these repositories (again): their syncs read them through it from now on. */
+  private async restored(app: GithubAppRow, installationId: number, repositoryIds: number[]): Promise<void> {
+    if (repositoryIds.length === 0) return;
+    await this.database.db
+      .update(githubSync)
+      .set({ installationId, lostAccess: false, updatedAt: sql`now()` })
+      .where(and(eq(githubSync.appId, app.id), inArray(githubSync.repositoryId, repositoryIds)));
   }
 
   /** The installation lost (or got back) its repositories, all of them or the ones named. */

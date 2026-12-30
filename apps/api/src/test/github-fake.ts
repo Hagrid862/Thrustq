@@ -239,6 +239,12 @@ export class FakeGithub {
         })),
       );
     }
+    const installed = /^\/repos\/([^/]+\/[^/]+)\/installation$/.exec(path);
+    if (installed) {
+      if (!this.isAppToken(token)) return send(401);
+      const found = all.find((r) => r.fullName === installed[1]);
+      return found ? send(200, { id: found.installationId }) : send(404);
+    }
     const tokens = /^\/app\/installations\/(\d+)\/access_tokens$/.exec(path);
     if (tokens) {
       if (!this.isAppToken(token)) return send(401);

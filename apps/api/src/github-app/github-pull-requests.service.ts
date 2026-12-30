@@ -7,6 +7,7 @@ import {
   githubLinkback,
   githubPullRequest,
   issue,
+  issueAlias,
   issueGitLink,
   project,
   team,
@@ -23,6 +24,7 @@ import {
 } from './github-api.js';
 import type { GithubAppRow } from './github-app.service.js';
 import { type AppKey, GithubClient, GithubError } from './github-client.js';
+import { LEASE } from './github-lease.js';
 import { isPrivatePlace } from './github-sync-pause.js';
 
 type LinkbackRow = typeof githubLinkback.$inferSelect;
@@ -89,9 +91,18 @@ export class GithubPullRequests {
       .limit(PER_RUN);
     for (const row of due) {
       if (signal?.aborted) return;
-      await this.database.db.update(githubLinkback).set({ dirtyAt: null }).where(eq(githubLinkback.id, row.id));
+      const [taken] = await this.database.db
+        .update(githubLinkback)
+        .set({ dirtyAt: LEASE })
+        .where(eq(githubLinkback.id, row.id))
+        .returning({ lease: sql<string>`${githubLinkback.dirtyAt}::text` });
+      if (!taken) continue;
       try {
         if (app.linkComments) await this.linkback(app, key, row);
+        await this.database.db
+          .update(githubLinkback)
+          .set({ dirtyAt: sql`nullif(${githubLinkback.dirtyAt}, ${taken.lease}::timestamptz)` })
+          .where(eq(githubLinkback.id, row.id));
       } catch (error) {
         const until = this.failed(app, error);
         const attempts = row.attempts + 1;
@@ -105,10 +116,12 @@ export class GithubPullRequests {
   }
 
   private async linkback(app: GithubAppRow, key: AppKey, row: LinkbackRow): Promise<void> {
-    const body = await this.body(row);
-    if (body === null || body === row.body) return;
     const token = await this.github.installationToken(key, row.installationId);
     const base = `/repos/${row.repository}`;
+    // Read now: a repository made public since the delivery must not be told a title.
+    const repository = await this.github.request('GET', base, { schema: repositorySchema, token });
+    const body = await this.body({ ...row, repositoryPrivate: repository.private });
+    if (body === null || body === row.body) return;
     const own = row.kind === 'commit' ? `${base}/comments` : `${base}/issues/comments`;
     const list = row.kind === 'commit' ? `${base}/commits/${row.ref}/comments` : `${base}/issues/${row.ref}/comments`;
     // A run that died after GitHub took the comment left no id here.
@@ -137,6 +150,8 @@ export class GithubPullRequests {
   private async body(row: LinkbackRow): Promise<string | null> {
     const links = await this.database.db
       .selectDistinct({
+        // An issue that moved has an earlier ID, which is what was typed: its new one says where it went.
+        moved: sql<boolean>`(select count(*) > 1 from ${issueAlias} where ${issueAlias.issueId} = ${issue.id})`,
         prefix: project.prefix,
         number: issue.number,
         title: issue.title,
@@ -159,10 +174,11 @@ export class GithubPullRequests {
         ),
       )
       .orderBy(asc(project.prefix), asc(issue.number));
-    if (links.length === 0) {
+    const named = links.filter((link) => !(link.moved && isPrivatePlace(link)));
+    if (named.length === 0) {
       return row.commentId === null ? null : `No Thrustq issue is linked here any more.\n\n${LINKBACK_MARKER}`;
     }
-    const lines = links.map((link) => {
+    const lines = named.map((link) => {
       const name = `${link.prefix}-${link.number}`;
       const shown = row.repositoryPrivate && !isPrivatePlace(link);
       const title = shown ? ` ${link.title.replace(/[\\`*_[\]<>#~|]/g, '\\$&').replaceAll('@', '@\u200b')}` : '';
@@ -187,12 +203,18 @@ export class GithubPullRequests {
       .limit(PER_RUN);
     for (const row of due) {
       if (signal?.aborted) return;
-      await this.database.db
+      const [taken] = await this.database.db
         .update(githubPullRequest)
-        .set({ statusDirtyAt: null })
-        .where(eq(githubPullRequest.id, row.id));
+        .set({ statusDirtyAt: LEASE })
+        .where(eq(githubPullRequest.id, row.id))
+        .returning({ lease: sql<string>`${githubPullRequest.statusDirtyAt}::text` });
+      if (!taken) continue;
       try {
         await this.status(key, row);
+        await this.database.db
+          .update(githubPullRequest)
+          .set({ statusDirtyAt: sql`nullif(${githubPullRequest.statusDirtyAt}, ${taken.lease}::timestamptz)` })
+          .where(eq(githubPullRequest.id, row.id));
       } catch (error) {
         const until = this.failed(app, error);
         const attempts = row.statusAttempts + 1;

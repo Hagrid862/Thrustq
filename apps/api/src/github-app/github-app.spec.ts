@@ -34,6 +34,7 @@ import {
   team,
   workspaceMember,
 } from '../database/schema.js';
+import { TrashPurger } from '../issue-api/trash-purger.service.js';
 import { as, push, uuid7 } from '../leak-suite/world.js';
 import { hasTestDatabase, setupTestDatabase } from '../test/database.js';
 import {
@@ -506,6 +507,110 @@ describe.runIf(hasTestDatabase)('GitHub App', () => {
       expect(onGithub.comments.at(-1)?.body).toContain('Public again');
     });
 
+    it('sends nothing edited in a private time, also one shorter than a run of the job', async () => {
+      const s = await synced();
+      const { id, onGithub } = await published(s);
+      const commentId = uuid7();
+      await mutate(s.owner, s, 'comment.create', { id: commentId, issue_id: id, body: 'Before' });
+      await run();
+      const writes = github.writes.length;
+
+      await db().update(team).set({ access: 'private' }).where(eq(team.id, s.team.id));
+      await db().execute(sql`insert into project_member (project_id, user_id) values (${s.project.id}, ${s.owner})
+        on conflict do nothing`);
+      await mutate(s.owner, s, 'comment.edit', { comment_id: commentId, body: 'Secret edit' });
+      await mutate(s.owner, s, 'issue.set_title', { issue_id: id, title: 'Secret title' });
+      // Public again before the job ever saw it private.
+      await db().update(team).set({ access: 'public' }).where(eq(team.id, s.team.id));
+      await run();
+      await told(s, onGithub.number);
+
+      expect(github.writes.length).toBe(writes);
+      expect(JSON.stringify([...s.repository.issues.values()])).not.toContain('Secret');
+    });
+
+    it('does not publish what another sync had brought in, once that one is removed', async () => {
+      const s = await synced();
+      const source = github.repository('acme/private-source', { installationId: 9001 });
+      const imported = githubSyncSchema.parse((await sync(s, source, { direction: 'import' })).body);
+      const theirs = github.issue(source, { user: github.user('insider'), title: 'Private repo secret' });
+      await told({ ...s, repository: source }, theirs.number);
+      const [row] = await issuesOf(s.project.id);
+      expect(row?.title).toBe('Private repo secret');
+
+      await as(app, s.owner).delete(at(s, `/api/integrations/github-app/syncs/${imported.id}`));
+      await mutate(s.owner, s, 'issue.set_title', { issue_id: row?.id, title: 'Private repo secret, triaged' });
+      await run();
+      expect(s.repository.issues.size).toBe(0);
+    });
+
+    it('takes a resume after lost access as no answer about a public repository', async () => {
+      const s = await synced();
+      await db().update(githubSync).set({ lostAccess: true }).where(eq(githubSync.id, s.sync.id));
+      await as(app, s.owner).post(at(s, `/api/integrations/github-app/syncs/${s.sync.id}/resume`), {});
+      s.repository.private = false;
+      await deliver(s.workspace.id, 'repository', { action: 'publicized', repository: repositoryOf(s.repository) });
+      const state = githubAppStateSchema.parse(
+        (await as(app, s.owner).get(at(s, '/api/integrations/github-app'))).body,
+      );
+      expect(state.syncs[0]?.paused).toBe('repository_public');
+    });
+
+    it('keeps the links when the repository was renamed and no delivery said so', async () => {
+      const s = await synced();
+      const { id, onGithub } = await published(s);
+      github.repositories.delete(s.repository.fullName);
+      (s.repository as { fullName: string }).fullName = `${s.repository.fullName}-renamed`;
+      github.repositories.set(s.repository.fullName, s.repository);
+      await mutate(s.owner, s, 'issue.set_title', { issue_id: id, title: 'After the rename' });
+      await run();
+      await run();
+      expect(await db().select().from(issueGithub).where(eq(issueGithub.issueId, id))).toHaveLength(1);
+      expect(onGithub.title).toBe('After the rename');
+    });
+
+    it('does not bring back an issue that was purged here', async () => {
+      const s = await synced();
+      const theirs = github.issue(s.repository, { user: github.user('x') });
+      await told(s, theirs.number);
+      const [row] = await issuesOf(s.project.id);
+      await mutate(s.owner, s, 'issue.delete', { issue_id: row?.id });
+      await app.get(TrashPurger).purge(s.owner, s.workspace.id, {});
+      await told(s, theirs.number);
+      await told(s, theirs.number);
+      expect(await issuesOf(s.project.id)).toEqual([]);
+    });
+
+    it('removes a stranger’s comment after the owner it was written under has left', async () => {
+      const s = await synced();
+      const { id, onGithub } = await published(s);
+      const theirs = github.comment(onGithub, github.user('passer-by'), 'password: hunter2');
+      await told(s, onGithub.number);
+      expect(await commentsOf(id)).toHaveLength(1);
+
+      const second = await createWorkspaceMember(db(), { workspaceId: s.workspace.id, role: 'owner' });
+      await db()
+        .update(workspaceMember)
+        .set({ removedAt: new Date() })
+        .where(and(eq(workspaceMember.workspaceId, s.workspace.id), eq(workspaceMember.userId, s.owner)));
+      await as(app, second.userId).post(at(s, '/api/integrations/github-app/take-over'), {});
+      onGithub.comments = onGithub.comments.filter((c) => c.id !== theirs.id);
+      await told(s, onGithub.number);
+      expect(await commentsOf(id)).toEqual([]);
+    });
+
+    it('takes up a mark a run left behind when it died', async () => {
+      const s = await synced();
+      const id = uuid7();
+      await mutate(s.owner, s, 'issue.create', { id, project_id: s.project.id, title: 'Survives' });
+      github.failWith = 502;
+      await run();
+      github.failWith = null;
+      // A run that died leaves its lease: the row is still marked, and due once the lease ends.
+      const [row] = await db().select().from(githubSyncedIssue).where(eq(githubSyncedIssue.issueId, id));
+      expect(row?.dirtyAt).not.toBeNull();
+    });
+
     it('pauses when the team turns private or the repository public', async () => {
       const s = await synced();
       await db().update(team).set({ access: 'private' }).where(eq(team.id, s.team.id));
@@ -645,6 +750,19 @@ describe.runIf(hasTestDatabase)('GitHub App', () => {
       const [posted] = s.repository.linkbacks.get('pr-5') ?? [];
       expect(posted?.body).toContain(`${s.project.prefix}-${row.number}`);
       expect(posted?.body).not.toContain('Secret plan');
+    });
+
+    it('does not say where an issue moved to, once that is a private project', async () => {
+      const s = await synced({ direction: 'import' });
+      const hidden = await createProject(db(), { workspaceId: s.workspace.id, teamId: s.team.id, access: 'private' });
+      await db().execute(sql`insert into project_member (project_id, user_id) values (${hidden.id}, ${s.owner})`);
+      const id = uuid7();
+      await mutate(s.owner, s, 'issue.create', { id, project_id: s.project.id, title: 'Moved' });
+      const { number } = await issueById(id);
+      await mutate(s.owner, s, 'issue.move', { issue_id: id, project_id: hidden.id });
+      await deliver(s.workspace.id, 'pull_request', pullRequest(s, `Closes ${s.project.prefix}-${number}`));
+      await run();
+      expect(s.repository.linkbacks.get('pr-5') ?? []).toEqual([]);
     });
 
     it('comments on a pushed commit, unless the owner turned that off', async () => {

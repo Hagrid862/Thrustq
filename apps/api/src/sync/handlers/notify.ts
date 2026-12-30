@@ -106,7 +106,7 @@ export async function createNotifications(
   const result = await tx.execute<{ id: string }>(sql`
     insert into ${notification} (workspace_id, user_id, issue_id, type, actor_id, comment_id, data, created_at)
     select ${workspaceId}, c.user_id, ${issueId}, ${type}, ${actorId},
-      ${spec.commentId ?? null}::uuid, ${JSON.stringify({ ...spec.data, ...(external && { via: external.via }) })}::jsonb, ${writeTime}
+      ${spec.commentId ?? null}::uuid, ${JSON.stringify({ ...spec.data, ...(external?.standIn && { via: external.via }) })}::jsonb, ${writeTime}
     from (${candidates(spec)}) as c
     where ${spec.system || external?.standIn ? sql`true` : sql`c.user_id <> ${actor.userId}::uuid`}
       and ${projectVisibleTo(sql`c.user_id`, sql`${spec.projectId}::uuid`)}

@@ -73,7 +73,7 @@ async function locate(
     const [row] = await tx.select().from(comment).where(eq(comment.id, commentId));
     if (row) {
       const current = await permissions.assertCanSeeIssue(tx, actor, row.issueId);
-      if (whatOnlyTheAuthorMay !== null && row.authorId !== actor.userId) {
+      if (whatOnlyTheAuthorMay !== null && row.authorId !== actor.userId && !context.external?.copy) {
         throw new MutationRejection('forbidden', whatOnlyTheAuthorMay);
       }
       await assertProjectNotArchived(tx, current.projectId);

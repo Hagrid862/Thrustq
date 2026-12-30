@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { and, asc, eq, isNotNull, isNull, ne, sql } from 'drizzle-orm';
+import { and, asc, eq, isNotNull, isNull, ne, type SQL, sql } from 'drizzle-orm';
 import { CLOCK, type Clock } from '../common/clock.js';
 import { Database, type Transaction } from '../database/database.js';
 import {
@@ -29,10 +29,18 @@ import {
 } from '../sync/handlers/issue.js';
 import { issueAddLabel, issueRemoveLabel } from '../sync/handlers/issue-label.js';
 import { type MutationContext, toRejection } from '../sync/mutation.js';
-import { type ApiComment, type ApiIssue, commentSchema, createdCommentSchema, issueSchema } from './github-api.js';
+import {
+  type ApiComment,
+  type ApiIssue,
+  commentSchema,
+  createdCommentSchema,
+  installationRepositoriesSchema,
+  issueSchema,
+} from './github-api.js';
 import type { GithubAppRow } from './github-app.service.js';
 import { type AppKey, GithubClient, GithubError } from './github-client.js';
 import {
+  fitsGithub,
   fromGithubText,
   fromGithubTitle,
   GITHUB_TITLE_MAX,
@@ -137,7 +145,8 @@ export class GithubReconcile {
     if (!synced || synced.unlinked) return;
     // Brought over once and purged here since: it is not made again.
     if (synced.issueId === null && (synced.localSnapshot !== null || synced.number === null)) {
-      return this.forget(synced);
+      if (synced.number === null) return this.forget(synced);
+      return this.setIssue(synced.id, { unlinked: true, dirtyAt: null });
     }
     if (synced.issueId === null) return this.import(context, synced);
     if (synced.number === null) return this.publish(context, synced, synced.issueId);
@@ -179,11 +188,7 @@ export class GithubReconcile {
     const before = Math.floor(sync.createdAt.getTime() / 1000) * 1000;
     const stranger = !sync.repositoryPrivate && !TRUSTED.has(found.author_association ?? '');
     if (Date.parse(found.created_at) < before || stranger) {
-      await this.database.db
-        .update(githubSyncedIssue)
-        .set({ unlinked: true, dirtyAt: null })
-        .where(eq(githubSyncedIssue.id, synced.id));
-      return;
+      return this.setIssue(synced.id, { unlinked: true, dirtyAt: null });
     }
     await this.assertUnderLimit(sync.id);
     const snapshot = githubSnapshotOf(found);
@@ -246,26 +251,36 @@ export class GithubReconcile {
       { schema: issueSchema.array(), token },
       1,
     );
-    const labels = local.snapshot.labels;
+    const labels = local.snapshot.labels.filter(fitsGithub);
     const login = await this.loginOf(sync.workspaceId, local.snapshot.assigneeId);
+    const text = {
+      title: local.snapshot.title.slice(0, GITHUB_TITLE_MAX),
+      body: toGithubBody(local.snapshot.description, marker('issue', issueId)),
+    };
+    const status = githubStatusOf(local.snapshot.status);
+    const found = own.find((i) => hasMarker(i.body, 'issue', issueId));
     let made =
-      own.find((i) => hasMarker(i.body, 'issue', issueId)) ??
+      found ??
       (await this.github.request('POST', `/repos/${sync.repository}/issues`, {
         schema: issueSchema,
         token,
-        body: {
-          title: local.snapshot.title.slice(0, GITHUB_TITLE_MAX),
-          body: toGithubBody(local.snapshot.description, marker('issue', issueId)),
-          ...(labels.length > 0 && { labels }),
-          ...(login && { assignees: [login] }),
-        },
+        body: { ...text, ...(labels.length > 0 && { labels }) },
       }));
-    const status = githubStatusOf(local.snapshot.status);
-    if (status.state === 'closed' && made.state !== 'closed') {
-      made = await this.github.request('PATCH', `/repos/${sync.repository}/issues/${made.number}`, {
+    const path = `/repos/${sync.repository}/issues/${made.number}`;
+    // One found may have been written before the latest edits here.
+    if (found || (status.state === 'closed' && made.state !== 'closed')) {
+      made = await this.github.request('PATCH', path, {
         schema: issueSchema,
         token,
-        body: statusBody(status),
+        body: { ...(found && text), ...(status.state !== made.state && statusBody(status)) },
+      });
+    }
+    // Asked apart: GitHub refuses a whole new issue over someone it will not assign, and only ignores them here.
+    if (login) {
+      made = await this.github.request('POST', `${path}/assignees`, {
+        schema: issueSchema,
+        token,
+        body: { assignees: [login] },
       });
     }
     await this.database.transaction(async (tx) => {
@@ -300,7 +315,10 @@ export class GithubReconcile {
     const found = await this.find(context, token, number);
     // Deleted, or transferred: GitHub answers a transferred issue with the one in its new repository.
     const moved = found && !found.html_url.toLowerCase().includes(`/${sync.repository.toLowerCase()}/`);
-    if (!found || moved) return this.unlink(synced, issueId);
+    if (!found || moved) {
+      if (!(await this.repositoryStands(context, synced.id))) return;
+      return this.unlink(synced, issueId);
+    }
 
     const github = githubSnapshotOf(found);
     const seen = {
@@ -310,7 +328,13 @@ export class GithubReconcile {
     const push = await this.maySend(context);
     const merge = mergeIssue(github, local.snapshot, seen, push);
     const onGithub = await this.push(context, token, number, issueId, local, github, merge.toGithub);
-    const problems = await this.apply(context, synced.id, local, onGithub, merge);
+    const problems = await this.apply(context, synced.id, local, onGithub, merge, push);
+    if (merge.toLocal.tooLong) {
+      problems.push('Its description is longer than GitHub takes, so the edit made there was not brought back');
+    }
+    if (push && local.snapshot.labels.some((name) => !fitsGithub(name))) {
+      problems.push('A label name is longer than GitHub takes, so it is not sent there');
+    }
     await this.note(sync.id, number, problems[0] ?? null);
     await this.comments(context, synced.id, issueId, number);
   }
@@ -394,6 +418,7 @@ export class GithubReconcile {
     before: Local,
     github: GithubSnapshot,
     { toLocal }: Merge,
+    push: boolean,
   ): Promise<string[]> {
     const issueId = before.row.id;
     const problems: string[] = [];
@@ -408,7 +433,8 @@ export class GithubReconcile {
       if (!current) return;
       const acting: Acting = {
         actor: { userId: context.app.createdBy, workspaceId: context.sync.workspaceId },
-        external: { via: 'github', standIn: false },
+        // Nobody here did it: the owner is told of it too, and no one is named for it.
+        external: { via: 'github', standIn: true },
       };
       const attempt = async (write: (mutation: MutationContext) => Promise<unknown>) => {
         try {
@@ -422,7 +448,9 @@ export class GithubReconcile {
         }
       };
       const was = before.snapshot;
-      const seen = { ...was, labels: [...was.labels] };
+      // Where nothing is sent, what was last seen here stays: a field changed here goes on counting as changed.
+      const base = push ? was : (synced.localSnapshot ?? was);
+      const seen = { ...base, labels: [...base.labels] };
 
       const { title, description, status, assignees } = toLocal;
       if (title !== undefined && current.snapshot.title === was.title && title !== was.title) {
@@ -433,8 +461,8 @@ export class GithubReconcile {
         current.snapshot.description === was.description &&
         description !== was.description
       ) {
-        const base = current.row.descriptionVersion;
-        if (await attempt((m) => issueSetDescription({ issue_id: issueId, description, base_version: base }, m))) {
+        const version = current.row.descriptionVersion;
+        if (await attempt((m) => issueSetDescription({ issue_id: issueId, description, base_version: version }, m))) {
           seen.description = description;
         }
       }
@@ -560,9 +588,10 @@ export class GithubReconcile {
   ): Promise<void> {
     if (!theirs && !complete) return;
     if (!mine) return this.setComment(link.id, { dropped: true });
+    // As an owner, on the integration's own authority: whoever the copy is recorded under may be gone.
     const acting: Acting = {
-      actor: { userId: mine.authorId, workspaceId: context.sync.workspaceId },
-      external: { via: 'github', standIn: false },
+      actor: { userId: context.app.createdBy, workspaceId: context.sync.workspaceId },
+      external: { via: 'github', standIn: true, copy: true },
     };
     const body = theirs ? fromGithubText(theirs.body) : null;
     if (body !== null && (body === link.githubBody || body === '')) return;
@@ -572,7 +601,9 @@ export class GithubReconcile {
         else await commentEdit({ comment_id: mine.id, body }, this.mutation(tx, acting));
       });
     } catch (error) {
+      // Refused (an archived project): tried again the next time the issue is looked at.
       if (!toRejection(error)) throw error;
+      return;
     }
     await this.setComment(link.id, body === null ? { dropped: true } : { githubBody: body, localBody: body });
   }
@@ -783,6 +814,54 @@ export class GithubReconcile {
         assigneeId: row.assigneeId,
       },
     };
+  }
+
+  /**
+   * Whether an issue GitHub no longer shows really left: the installation still has the repository, under this name,
+   * with issues on. A repository renamed, taken away or with issues off answers for every issue the same way.
+   */
+  private async repositoryStands(context: SyncContext, syncedId: string): Promise<boolean> {
+    const { sync, key } = context;
+    this.github.forget(key.appId);
+    const lost = async () => {
+      await this.database.db.update(githubSync).set({ lostAccess: true }).where(eq(githubSync.id, sync.id));
+      return false;
+    };
+    let repository: { id: number; full_name: string; private: boolean; has_issues?: boolean } | undefined;
+    try {
+      const all = await this.github.list(
+        '/installation/repositories',
+        { schema: installationRepositoriesSchema, token: await this.token(context) },
+        1,
+        (answer) => answer.repositories,
+      );
+      repository = all.find((r) => r.id === sync.repositoryId);
+    } catch (error) {
+      if (error instanceof GithubError && (error.gone || error.status === 422)) return lost();
+      throw error;
+    }
+    if (!repository) return lost();
+    if (repository.full_name !== sync.repository) {
+      await this.database.db
+        .update(githubSync)
+        .set({ repository: repository.full_name, repositoryPrivate: repository.private })
+        .where(eq(githubSync.id, sync.id));
+      // Looked at again, under the new name.
+      await this.setIssue(syncedId, { dirtyAt: sql`now()` });
+      return false;
+    }
+    if (repository.has_issues === false) {
+      await this.database.db
+        .update(githubSync)
+        .set({ problem: 'Issues are turned off in the repository' })
+        .where(eq(githubSync.id, sync.id));
+      return false;
+    }
+    return true;
+  }
+
+  private async setIssue(id: string, values: { unlinked?: boolean; dirtyAt?: SQL | null }): Promise<void> {
+    await this.database.db.update(githubSyncedIssue).set(values).where(eq(githubSyncedIssue.id, id));
   }
 
   private async find(context: SyncContext, token: string, number: number): Promise<ApiIssue | null> {

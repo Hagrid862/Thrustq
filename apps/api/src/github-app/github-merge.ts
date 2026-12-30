@@ -63,6 +63,14 @@ export function toGithubBody(text: string, tail = ''): string {
   return `${plainMentions(text).slice(0, GITHUB_BODY_MAX - end.length)}${end}`;
 }
 
+/** Whether GitHub holds less of this description than Thrustq does (`toGithubBody` adds a marker to it). */
+const isCut = (description: string) => plainMentions(description).length > GITHUB_BODY_MAX - 100;
+
+/** GitHub takes no longer label name. */
+export const GITHUB_LABEL_MAX = 50;
+
+export const fitsGithub = (label: string): boolean => label.length <= GITHUB_LABEL_MAX;
+
 export interface GithubStatus {
   readonly state: GithubState;
   readonly stateReason: GithubStateReason;
@@ -107,6 +115,8 @@ export interface Merge {
   readonly toLocal: {
     title?: string;
     description?: string;
+    /** The description changed on GitHub and is left as it is here, being longer than GitHub takes. */
+    tooLong?: boolean;
     status?: GithubStatus;
     addLabels: readonly string[];
     removeLabels: readonly string[];
@@ -125,9 +135,9 @@ export interface Merge {
 }
 
 /**
- * One three-way merge of an issue. `push` is off for a sync that only brings GitHub's issues over. A field both sides
- * changed goes to GitHub as Thrustq has it: GitHub keeps a history of its edits, Thrustq would lose the text for good.
- * Labels merge one by one, so what only one side has stays.
+ * One three-way merge of an issue. `push` is off for a sync that only brings GitHub's issues over. A field changed here
+ * is never overwritten: it goes to GitHub as Thrustq has it, or stays here where nothing is sent. GitHub keeps a history
+ * of its edits, Thrustq would lose the text for good. Labels merge one by one, so what only one side has stays.
  */
 export function mergeIssue(
   github: GithubSnapshot,
@@ -138,26 +148,25 @@ export function mergeIssue(
   const toLocal: Merge['toLocal'] = { addLabels: [], removeLabels: [] };
   const toGithub: Merge['toGithub'] = { addLabels: [], removeLabels: [] };
 
-  const titleHere = push && local.title !== seen.local.title;
-  if (titleHere) {
+  if (local.title !== seen.local.title) {
     const title = local.title.slice(0, GITHUB_TITLE_MAX);
-    if (title !== github.title) toGithub.title = title;
+    if (push && title !== github.title) toGithub.title = title;
   } else if (github.title !== seen.github.title) {
     toLocal.title = github.title;
   }
 
-  const textHere = push && local.description !== seen.local.description;
-  if (textHere) {
+  if (local.description !== seen.local.description) {
     const body = fromGithubText(toGithubBody(local.description));
-    if (body !== github.body) toGithub.body = toGithubBody(local.description);
+    if (push && body !== github.body) toGithub.body = toGithubBody(local.description);
   } else if (github.body !== seen.github.body) {
-    toLocal.description = github.body;
+    // What GitHub holds of a longer text is only its start: an edit of that would cut the text here.
+    if (isCut(local.description)) toLocal.tooLong = true;
+    else toLocal.description = github.body;
   }
 
-  const statusHere = push && !sameStatus(githubStatusOf(local.status), githubStatusOf(seen.local.status));
-  if (statusHere) {
+  if (!sameStatus(githubStatusOf(local.status), githubStatusOf(seen.local.status))) {
     const status = githubStatusOf(local.status);
-    if (!sameStatus(status, github)) toGithub.status = status;
+    if (push && !sameStatus(status, github)) toGithub.status = status;
   } else if (!sameStatus(github, seen.github)) {
     toLocal.status = { state: github.state, stateReason: github.stateReason };
   }
@@ -168,13 +177,12 @@ export function mergeIssue(
   if (push) {
     const fromHere = setChange(seen.local.labels, local.labels, labelKey);
     const there = new Set(github.labels.map(labelKey));
-    toGithub.addLabels = fromHere.added.filter((name) => !there.has(labelKey(name)));
+    toGithub.addLabels = fromHere.added.filter((name) => fitsGithub(name) && !there.has(labelKey(name)));
     toGithub.removeLabels = fromHere.removed.filter((name) => there.has(labelKey(name)));
   }
 
-  const assigneeHere = push && local.assigneeId !== seen.local.assigneeId;
-  if (assigneeHere) {
-    toGithub.assignee = { now: local.assigneeId, before: seen.local.assigneeId };
+  if (local.assigneeId !== seen.local.assigneeId) {
+    if (push) toGithub.assignee = { now: local.assigneeId, before: seen.local.assigneeId };
   } else {
     const changed = setChange(seen.github.assignees, github.assignees, (id) => id);
     if (changed.added.length > 0 || changed.removed.length > 0) {

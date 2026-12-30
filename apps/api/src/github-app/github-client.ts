@@ -40,6 +40,10 @@ const PER_PAGE = 100;
 /** A token is asked for again this long before GitHub stops taking it (it lasts an hour). */
 const TOKEN_MARGIN_MS = 5 * 60_000;
 
+/** A request as it is named in errors and logs: no query, and not the manifest's code, which buys the app's keys. */
+const named = (method: string, path: string) =>
+  `${method} ${(path.split('?')[0] ?? '').replace(/\/app-manifests\/[^/]+/, '/app-manifests/{code}')}`;
+
 const base64url = (value: unknown) => Buffer.from(JSON.stringify(value)).toString('base64url');
 
 /** The app's own short-lived token (RS256). The start is a minute back, for a server clock that runs ahead. */
@@ -63,6 +67,8 @@ export class GithubClient {
   readonly apiUrl: string;
   readonly webUrl: string;
   private readonly tokens = new Map<string, { token: string; expiresAt: number }>();
+  /** Installations GitHub told to wait, and until when. The limit is theirs, so nothing of theirs is asked before. */
+  private readonly blocked = new Map<string, Date>();
 
   constructor(@Inject(CONFIG) config: Config) {
     this.apiUrl = config.GITHUB_API_URL;
@@ -81,6 +87,14 @@ export class GithubClient {
     });
     this.tokens.set(key, { token: made.token, expiresAt: Date.parse(made.expires_at) });
     return made.token;
+  }
+
+  /** Which installation a token is of, or `undefined` for the app's own and a person's. */
+  private installationOf(token: string | undefined): string | undefined {
+    for (const [key, held] of this.tokens) {
+      if (held.token === token) return key.slice(0, key.lastIndexOf(':'));
+    }
+    return undefined;
   }
 
   /** Forgets the tokens of an app: it was removed, or an installation lost a repository. */
@@ -121,8 +135,12 @@ export class GithubClient {
   }
 
   private async send(method: string, url: URL, call: GithubCall<z.ZodType>): Promise<Response> {
+    const installation = this.installationOf(call.token);
+    const until = installation ? this.blocked.get(installation) : undefined;
+    if (until && until.getTime() > Date.now()) throw new GithubError(429, named(method, url.pathname), until);
+    let response: Response;
     try {
-      return await fetch(url, {
+      response = await fetch(url, {
         method,
         signal: AbortSignal.timeout(TIMEOUT_MS),
         headers: {
@@ -136,8 +154,11 @@ export class GithubClient {
       });
     } catch {
       // The cause can quote the request; only that it failed is kept.
-      throw new GithubError(0, `${method} ${url.pathname}`);
+      throw new GithubError(0, named(method, url.pathname));
     }
+    const wait = retryAt(response);
+    if (wait && installation) this.blocked.set(installation, wait);
+    return response;
   }
 
   private async read<S extends z.ZodType>(
@@ -146,7 +167,7 @@ export class GithubClient {
     path: string,
     schema: S,
   ): Promise<z.output<S>> {
-    const what = `${method} ${path.split('?')[0]}`;
+    const what = named(method, path);
     if (!response.ok) {
       await response.body?.cancel();
       throw new GithubError(response.status, what, retryAt(response));

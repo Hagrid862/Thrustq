@@ -8,6 +8,7 @@ import {
   comment,
   githubApp,
   githubSync,
+  githubSyncedComment,
   githubSyncedIssue,
   issue,
   issueAlias,
@@ -26,6 +27,7 @@ import type { GithubAppRow } from './github-app.service.js';
 import { decryptAppSecret } from './github-app-secrets.js';
 import { type AppKey, GithubClient, GithubError } from './github-client.js';
 import { markGithubIssue } from './github-issue-marks.js';
+import { LEASE } from './github-lease.js';
 import { GithubPullRequests } from './github-pull-requests.service.js';
 import {
   GithubReconcile,
@@ -148,6 +150,16 @@ export class GithubSyncJob implements OnModuleInit {
         .where(eq(githubSyncedIssue.syncId, sync.id))
         .orderBy(asc(githubSyncedIssue.id))
         .for('update');
+      // A comment edited while nothing was sent counts as seen, and one not posted yet never is.
+      await tx.execute(sql`
+        update ${githubSyncedComment} as s set local_body = c.body
+        from ${comment} as c, ${githubSyncedIssue} as i
+        where c.id = s.comment_id and i.id = s.synced_issue_id and i.sync_id = ${sync.id}::uuid and s.origin = 'thrustq'`);
+      await tx.execute(sql`
+        update ${githubSyncedComment} as s set dropped = true
+        from ${githubSyncedIssue} as i
+        where i.id = s.synced_issue_id and i.sync_id = ${sync.id}::uuid and s.origin = 'thrustq'
+          and s.github_comment_id is null`);
       for (const row of mapped) {
         if (!row.issueId) continue;
         // Waiting to be published: written while nothing may be sent.
@@ -175,9 +187,22 @@ export class GithubSyncJob implements OnModuleInit {
     });
   }
 
+  private async pauseOf(sync: GithubSyncRow) {
+    const [place] = await this.database.db
+      .select({ projectAccess: project.access, teamAccess: team.access })
+      .from(project)
+      .innerJoin(team, eq(team.id, project.teamId))
+      .where(eq(project.id, sync.projectId));
+    return place ? syncPause({ ...sync, ...place }) : null;
+  }
+
   private async sync(context: SyncContext, signal?: AbortSignal): Promise<void> {
     await this.readChanges(context.sync);
-    if (Date.now() - context.sync.sweptAt.getTime() >= SWEEP_EVERY_MS) await this.sweep(context);
+    if (Date.now() - context.sync.sweptAt.getTime() >= SWEEP_EVERY_MS) {
+      // What the sweep learnt (a new name, a repository now public) holds from this run on.
+      context = { ...context, sync: await this.sweep(context) };
+      if (await this.pauseOf(context.sync)) return;
+    }
 
     const due = await this.database.db
       .select({ id: githubSyncedIssue.id, attempts: githubSyncedIssue.attempts, dirtyAt: githubSyncedIssue.dirtyAt })
@@ -187,11 +212,21 @@ export class GithubSyncJob implements OnModuleInit {
       .limit(ISSUES_PER_RUN);
     for (const row of due) {
       if (signal?.aborted) return;
-      // Cleared first, so a delivery that comes while GitHub is asked marks it again.
-      await this.database.db.update(githubSyncedIssue).set({ dirtyAt: null }).where(eq(githubSyncedIssue.id, row.id));
+      const [taken] = await this.database.db
+        .update(githubSyncedIssue)
+        .set({ dirtyAt: LEASE })
+        .where(eq(githubSyncedIssue.id, row.id))
+        .returning({ lease: sql<string>`${githubSyncedIssue.dirtyAt}::text` });
+      if (!taken) continue;
       try {
         await this.reconcile.issue(context, row.id);
-        await this.database.db.update(githubSyncedIssue).set({ attempts: 0 }).where(eq(githubSyncedIssue.id, row.id));
+        await this.database.db
+          .update(githubSyncedIssue)
+          .set({
+            attempts: 0,
+            dirtyAt: sql`nullif(${githubSyncedIssue.dirtyAt}, ${taken.lease}::timestamptz)`,
+          })
+          .where(eq(githubSyncedIssue.id, row.id));
       } catch (error) {
         const limited = error instanceof ImportLimitReached;
         const until = error instanceof GithubError ? error.retryAt : null;
@@ -212,6 +247,20 @@ export class GithubSyncJob implements OnModuleInit {
         // The limit is the installation's: nothing else will pass either.
         if (until) return;
       }
+    }
+    // An error of the sync as a whole is over once nothing of it is failing. One that names an issue is its own.
+    if (due.length > 0) {
+      await this.database.db
+        .update(githubSync)
+        .set({ problem: null })
+        .where(
+          and(
+            eq(githubSync.id, context.sync.id),
+            sql`not starts_with(${githubSync.problem}, '#')`,
+            sql`not exists (select 1 from ${githubSyncedIssue} where ${githubSyncedIssue.syncId} = ${githubSync.id}
+              and ${githubSyncedIssue.attempts} > 0)`,
+          ),
+        );
     }
   }
 
@@ -280,6 +329,9 @@ export class GithubSyncJob implements OnModuleInit {
             eq(issue.projectId, sync.projectId),
             isNull(issue.deletedAt),
             sql`${issue.createdAt} >= ${sync.localSince}`,
+            // One brought from GitHub was written there, also once the sync that brought it is gone.
+            sql`not exists (select 1 from ${activityEvent} where ${activityEvent.issueId} = ${issue.id}
+              and ${activityEvent.kind} = 'issue_created' and ${activityEvent.data} ->> 'via' = 'github')`,
             sql`not exists (select 1 from ${githubSyncedIssue} where ${githubSyncedIssue.issueId} = ${issue.id})`,
             sql`(select ${issueAlias.projectId} from ${issueAlias} where ${issueAlias.issueId} = ${issue.id}
               order by ${issueAlias.createdAt}, ${issueAlias.id} limit 1) = ${sync.projectId}::uuid`,
@@ -296,7 +348,7 @@ export class GithubSyncJob implements OnModuleInit {
   }
 
   /** Asks GitHub what changed since the last time, for deliveries that were lost: GitHub sends none again by itself. */
-  private async sweep({ app, key, sync }: SyncContext): Promise<void> {
+  private async sweep({ app, key, sync }: SyncContext): Promise<GithubSyncRow> {
     const started = new Date();
     const token = await this.github.installationToken(key, sync.installationId, sync.repositoryId);
     const since = encodeURIComponent(new Date(sync.sweptAt.getTime() - 2 * 60_000).toISOString());
@@ -321,11 +373,13 @@ export class GithubSyncJob implements OnModuleInit {
         .set({ dirtyAt: sql`now()` })
         .where(and(eq(githubSyncedIssue.syncId, sync.id), inArray(githubSyncedIssue.number, numbers)));
     }
-    await this.database.db
+    const [swept] = await this.database.db
       .update(githubSync)
       .set({ sweptAt: started, repository: found.full_name, repositoryPrivate: found.private })
-      .where(eq(githubSync.id, sync.id));
+      .where(eq(githubSync.id, sync.id))
+      .returning();
     this.logger.debug(`github app ${app.appId}: swept sync ${sync.id}`);
+    return swept ?? sync;
   }
 
   private report(what: string, error: unknown): void {

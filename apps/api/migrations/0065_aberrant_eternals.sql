@@ -159,4 +159,21 @@ CREATE INDEX "github_sync_project_id_idx" ON "github_sync" USING btree ("project
 CREATE INDEX "github_synced_issue_dirty_idx" ON "github_synced_issue" USING btree ("dirty_at") WHERE "github_synced_issue"."dirty_at" is not null;--> statement-breakpoint
 ALTER TABLE "change" ADD CONSTRAINT "change_entity_check" CHECK ("change"."entity" in ('workspace', 'user', 'workspace_member', 'label', 'team', 'team_member', 'team_status', 'cycle', 'project', 'project_member', 'milestone', 'project_update', 'initiative', 'initiative_project', 'initiative_update', 'project_update_comment', 'project_update_reaction', 'issue', 'issue_alias', 'issue_label', 'issue_relation', 'comment', 'reaction', 'activity_event', 'activity_event_ref', 'assignment_marker', 'saved_view', 'dashboard', 'notification', 'page_notification', 'page_subscription', 'issue_reminder', 'issue_subscription', 'notification_preference', 'group_collapse', 'favorite', 'issue_git_link', 'issue_github', 'git_settings', 'issue_template', 'document', 'document_comment', 'document_template'));--> statement-breakpoint
 ALTER TABLE "issue_git_link" ADD CONSTRAINT "issue_git_link_review_check" CHECK ("issue_git_link"."review" in ('approved', 'changes_requested'));--> statement-breakpoint
-ALTER TABLE "issue_git_link" ADD CONSTRAINT "issue_git_link_checks_check" CHECK ("issue_git_link"."checks" in ('pending', 'success', 'failure'));
+ALTER TABLE "issue_git_link" ADD CONSTRAINT "issue_git_link_checks_check" CHECK ("issue_git_link"."checks" in ('pending', 'success', 'failure'));--> statement-breakpoint
+-- What is written in a private project or team never goes to GitHub, also when it is made public again before the sync
+-- job looks: the two-way syncs are held the moment their place turns private, whatever changed it.
+CREATE FUNCTION "github_sync_hold"() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  UPDATE "github_sync" AS s SET "held_at" = coalesce(s."held_at", now())
+  FROM "project" AS p JOIN "team" AS t ON t."id" = p."team_id"
+  WHERE p."id" = s."project_id" AND s."direction" = 'two_way' AND (p."access" = 'private' OR t."access" = 'private')
+    AND (CASE WHEN TG_TABLE_NAME = 'project' THEN p."id" ELSE t."id" END) = NEW."id";
+  RETURN NULL;
+END $$;
+--> statement-breakpoint
+CREATE TRIGGER "github_sync_hold_project" AFTER UPDATE OF "access", "team_id" ON "project"
+  FOR EACH ROW WHEN (OLD."access" IS DISTINCT FROM NEW."access" OR OLD."team_id" IS DISTINCT FROM NEW."team_id")
+  EXECUTE FUNCTION "github_sync_hold"();
+--> statement-breakpoint
+CREATE TRIGGER "github_sync_hold_team" AFTER UPDATE OF "access" ON "team"
+  FOR EACH ROW WHEN (OLD."access" IS DISTINCT FROM NEW."access") EXECUTE FUNCTION "github_sync_hold"();

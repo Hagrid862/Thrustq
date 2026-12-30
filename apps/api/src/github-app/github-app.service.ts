@@ -27,7 +27,12 @@ import { isPaused } from '../github/github-paused.js';
 import { type Actor, PermissionService } from '../permission/permission.service.js';
 import { changes } from '../sync/change-writer.js';
 import { WEBHOOK_SECRET_KEY } from '../webhook/webhook-secret.js';
-import { installationRepositoriesSchema, installationSchema, manifestConversionSchema } from './github-api.js';
+import {
+  installationRepositoriesSchema,
+  installationSchema,
+  manifestConversionSchema,
+  repositoryInstallationSchema,
+} from './github-api.js';
 import { decryptAppSecret, encryptAppSecret } from './github-app-secrets.js';
 import { type AppKey, appJwt, GithubClient, GithubError } from './github-client.js';
 import { GithubState } from './github-state.js';
@@ -114,6 +119,7 @@ export class GithubAppService {
           },
           redirect_url: settings,
           setup_url: settings,
+          setup_on_update: true,
           // A sign-in must come back to exactly this address (GitHubAccountService); the slug never changes.
           callback_urls: [`${this.appUrl}/${found.slug}/settings/profile`],
           // Only its owner can install it: the installations listed are all the owner's own.
@@ -133,9 +139,9 @@ export class GithubAppService {
       if (await this.row(tx, actor.workspaceId)) throw new ConflictException('A GitHub App is already connected');
       return actor;
     });
-    const made = await this.github.request('POST', `/app-manifests/${input.code}/conversions`, {
-      schema: manifestConversionSchema,
-    });
+    const made = await this.asGateway(() =>
+      this.github.request('POST', `/app-manifests/${input.code}/conversions`, { schema: manifestConversionSchema }),
+    );
     return this.database.transaction(async (tx) => {
       await this.owner(tx, userId, actor.workspaceId);
       const encrypt = (field: Parameters<typeof encryptAppSecret>[2], value: string) =>
@@ -300,17 +306,52 @@ export class GithubAppService {
 
   /** Runs a sync again after its private repository became public, or after the access it lost came back. */
   async resumeSync(userId: string, workspaceId: string | undefined, syncId: string): Promise<GithubSync> {
+    const installationId = await this.installationNow(userId, workspaceId, syncId);
     const workspaceOf = await this.database.transaction(async (tx) => {
       const actor = await this.owner(tx, userId, workspaceId);
-      const [row] = await tx
-        .update(githubSync)
-        .set({ publicAllowed: true, lostAccess: false, problem: null, updatedAt: sql`now()` })
+      const [found] = await tx
+        .select()
+        .from(githubSync)
         .where(and(eq(githubSync.id, syncId), eq(githubSync.workspaceId, actor.workspaceId)))
-        .returning({ id: githubSync.id });
-      if (!row) throw new NotFoundException();
+        .for('update');
+      if (!found) throw new NotFoundException();
+      await tx
+        .update(githubSync)
+        .set({
+          // Only a pause that says the repository is public is an answer about that: else it may turn public unnoticed.
+          ...(!found.lostAccess && !found.repositoryPrivate && { publicAllowed: true }),
+          lostAccess: false,
+          ...(installationId !== null && { installationId }),
+          problem: null,
+          updatedAt: sql`now()`,
+        })
+        .where(eq(githubSync.id, syncId));
       return actor.workspaceId;
     });
     return this.syncOf(workspaceOf, syncId);
+  }
+
+  /**
+   * The installation that holds a sync's repository now: an app installed anew has another id. `null` when GitHub
+   * does not say, and the one kept stays.
+   */
+  private async installationNow(userId: string, workspaceId: string | undefined, syncId: string) {
+    const { app, row } = await this.appOf(userId, workspaceId);
+    const [sync] = await this.database.db
+      .select({ repository: githubSync.repository })
+      .from(githubSync)
+      .where(and(eq(githubSync.id, syncId), eq(githubSync.workspaceId, row.workspaceId)));
+    if (!sync) throw new NotFoundException();
+    try {
+      const found = await this.github.request('GET', `/repos/${sync.repository}/installation`, {
+        schema: repositoryInstallationSchema,
+        token: appJwt(app),
+      });
+      return found.id;
+    } catch (error) {
+      if (!(error instanceof GithubError)) throw error;
+      return null;
+    }
   }
 
   /** Stops syncing. Both sides keep their issues; none is linked any more. */

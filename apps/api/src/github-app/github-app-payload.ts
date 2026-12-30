@@ -27,6 +27,8 @@ export const statusEventSchema = z.object({ sha });
 export const pullRequestHeadSchema = z.object({ pull_request: z.object({ number: id, head: z.object({ sha }) }) });
 export const pushShasSchema = z.object({ commits: z.array(z.object({ id: sha })).optional() });
 
+export const installationCreatedEventSchema = z.object({ repositories: z.array(z.object({ id })).optional() });
+
 export const installationRepositoriesEventSchema = z.object({
   repositories_added: z.array(z.object({ id })).optional(),
   repositories_removed: z.array(z.object({ id })).optional(),

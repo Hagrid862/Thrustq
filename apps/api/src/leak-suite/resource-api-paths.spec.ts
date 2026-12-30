@@ -52,6 +52,8 @@ interface Targets {
   initiative: string;
   initiativeUpdate: string;
   notification: string;
+  /** A current member who is in neither the other team nor the private project. */
+  person: string;
   file: string;
   documentFile: string;
   workspace: string;
@@ -344,6 +346,60 @@ const CASES: readonly Case[] = [
     'PATCH /api/labels/{labelId}',
     at((t) => `/api/labels/${t.label}`, { name: 'x' }),
   ),
+  // Projects, teams and their members, moving an issue, and removing labels.
+  secret(
+    'POST /api/issues/{idOrKey}/move',
+    at(issuePath('/move'), (t) => ({ project_id: t.project })),
+  ),
+  secret(
+    'POST /api/workspaces/{workspaceId}/projects',
+    at(inWorkspace('/projects'), (t) => ({ team_id: t.team, name: 'x', prefix: 'QQQ' })),
+  ),
+  secret(
+    'PUT /api/projects/{projectId}/archive',
+    at((t) => `/api/projects/${t.project}/archive`),
+  ),
+  secret(
+    'DELETE /api/projects/{projectId}/archive',
+    at((t) => `/api/projects/${t.project}/archive`),
+  ),
+  secret(
+    'GET /api/projects/{projectId}/members',
+    at((t) => `/api/projects/${t.project}/members`),
+  ),
+  secret(
+    'PUT /api/projects/{projectId}/members/{userId}',
+    at((t) => `/api/projects/${t.project}/members/${t.person}`),
+  ),
+  secret(
+    'DELETE /api/projects/{projectId}/members/{userId}',
+    at((t) => `/api/projects/${t.project}/members/${t.person}`),
+  ),
+  shared('POST /api/workspaces/{workspaceId}/teams', at(inWorkspace('/teams'), { name: 'x', prefix: 'QQR' })),
+  secret(
+    'PATCH /api/workspaces/{workspaceId}/teams/{teamId}',
+    at((t) => `/api/workspaces/${t.workspace}/teams/${t.team}`, { name: 'x' }),
+  ),
+  secret(
+    'GET /api/workspaces/{workspaceId}/teams/{teamId}/members',
+    at((t) => `/api/workspaces/${t.workspace}/teams/${t.team}/members`),
+  ),
+  secret(
+    'PUT /api/workspaces/{workspaceId}/teams/{teamId}/members/{userId}',
+    at((t) => `/api/workspaces/${t.workspace}/teams/${t.team}/members/${t.person}`),
+  ),
+  secret(
+    'DELETE /api/workspaces/{workspaceId}/teams/{teamId}/members/{userId}',
+    at((t) => `/api/workspaces/${t.workspace}/teams/${t.team}/members/${t.person}`),
+  ),
+  shared(
+    'DELETE /api/labels/{labelId}',
+    at((t) => `/api/labels/${t.label}`),
+  ),
+  shared(
+    'POST /api/labels/{labelId}/merge',
+    at((t) => `/api/labels/${t.label}/merge`, { into_label_id: MISSING }),
+  ),
   // Templates, saved views and notifications.
   shared('GET /api/workspaces/{workspaceId}/templates', at(inWorkspace('/templates'))),
   shared('POST /api/workspaces/{workspaceId}/templates', at(inWorkspace('/templates'), { name: 'x' })),
@@ -461,6 +517,7 @@ describe.runIf(hasTestDatabase)('leak suite: the resource API, with API tokens',
       initiative: world.ids.initiativeId,
       initiativeUpdate: row('initiative_update', 'update of the initiative'),
       notification: notificationNamed(world, 'projectMember', 'secret'),
+      person: world.people.nonMember,
       file: await upload(`/api/issues/${world.ids.issueS}/attachments`),
       documentFile: await upload(`/api/documents/${world.ids.documentS}/attachments`),
       workspace: world.workspaceId,
@@ -592,6 +649,14 @@ describe.runIf(hasTestDatabase)('leak suite: the resource API, with API tokens',
       ['a document under one of W', 'post', `${x}/documents`, { title: 'x', parent_id: world.ids.documentS }],
       ['a move under a document of W', 'put', `/api/documents/${page}/location`, { parent_id: world.ids.documentS }],
       ['a move to a project of W', 'put', `/api/documents/${page}/location`, { project_id: world.ids.projectS }],
+      ['a project in a team of W', 'post', `${x}/projects`, { team_id: world.ids.teamB, name: 'x', prefix: 'QQS' }],
+      ['a sub-team of a team of W', 'post', `${x}/teams`, { name: 'x', prefix: 'QQT', parent_id: world.ids.teamB }],
+      [
+        'a move to a project of W',
+        'post',
+        `/api/issues/${own('issue of workspace X')}/move`,
+        { project_id: world.ids.projectS },
+      ],
       ['a template of a team of W', 'post', `${x}/templates`, { name: 'x', team_id: world.ids.teamB }],
       ['a view of a team of W', 'post', `${x}/views`, { name: 'x', scope: 'team', team_id: world.ids.teamB, filters }],
       ['a view shared with a team of W', 'patch', `/api/views/${view}`, { shared_with_team_id: world.ids.teamB }],

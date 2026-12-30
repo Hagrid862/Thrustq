@@ -134,14 +134,14 @@ describe('the project contract', () => {
     ]);
   });
 
-  it('has no route that creates or moves a project, and none that takes a prefix besides creating a workspace', () => {
+  it('has no route that moves a project, and takes a prefix only where a workspace, team or project is created', () => {
     const document = JSON.parse(readFileSync(new URL('../../../openapi.json', import.meta.url), 'utf8')) as {
       paths: Record<string, Record<string, { requestBody?: unknown }>>;
       components: { schemas: Record<string, unknown> };
     };
     // The dry runs (of an access change, of a member's removal), the list of the projects a token or a session may see
-    // (#405), and what is planned in a project (#713): its overview, milestones, updates and place in an initiative.
-    // None takes a prefix.
+    // (#405), what is planned in a project (#713): its overview, milestones, updates and place in an initiative, and
+    // creating one, archiving it and its members. Only creating takes a prefix, and no body names another team for one.
     expect(
       Object.keys(document.paths)
         .filter((path) => /project|prefix|triage/i.test(path))
@@ -155,6 +155,9 @@ describe('the project contract', () => {
       '/api/project-updates/{updateId}/reactions/{emoji}',
       '/api/projects/{projectId}',
       '/api/projects/{projectId}/access-impact',
+      '/api/projects/{projectId}/archive',
+      '/api/projects/{projectId}/members',
+      '/api/projects/{projectId}/members/{userId}',
       '/api/projects/{projectId}/members/{userId}/removal-impact',
       '/api/projects/{projectId}/milestones',
       '/api/projects/{projectId}/updates',
@@ -172,7 +175,11 @@ describe('the project contract', () => {
         })
         .map(([method]) => `${method} ${path}`),
     );
-    expect(withPrefix).toEqual(['post /api/workspaces']);
+    expect(withPrefix.sort()).toEqual([
+      'post /api/workspaces',
+      'post /api/workspaces/{workspaceId}/projects',
+      'post /api/workspaces/{workspaceId}/teams',
+    ]);
     const documented = Object.keys(document.components.schemas)
       .filter((name) => name.startsWith('SyncMutationArgs.'))
       .map((name) => name.slice('SyncMutationArgs.'.length));

@@ -137,6 +137,9 @@ const allowed: Record<string, string> = {
   'sync/handlers/user.spec.ts': 'removes a member to test that they can no longer set their name in that workspace',
   'invitation/invitation-revocation.spec.ts':
     'demotes and removes people, directly and through the mutations, to test that their invitations stop working',
+  'resource-api/organization.controller.ts':
+    'lists member rows through the pull’s filter and adds and removes them with the member mutations (no access decision)',
+  'resource-api/organization.spec.ts': 'checks the memberships left after a person takes themself out of a team',
   'sync/sync-user.spec.ts': "names the leak fixture's people (`projectMember`) as the session's person",
 };
 

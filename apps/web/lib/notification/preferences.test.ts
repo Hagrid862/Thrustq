@@ -35,6 +35,7 @@ describe('selectPreferences', () => {
       'reminder',
       'due_soon',
       'initiative_updated',
+      'pull_request',
     ]);
     expect([...NOTIFICATION_TYPES].sort()).toEqual([...notificationTypeSchema.options].sort());
     expect(read(ANA).map((entry) => entry.type)).toEqual(NOTIFICATION_TYPES);
@@ -50,6 +51,7 @@ describe('selectPreferences', () => {
       { type: 'reminder', in_app: true, email: false },
       { type: 'due_soon', in_app: true, email: false },
       { type: 'initiative_updated', in_app: true, email: false },
+      { type: 'pull_request', in_app: true, email: false },
     ]);
   });
 

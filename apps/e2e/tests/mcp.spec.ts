@@ -9,6 +9,7 @@ import { apiLog, appUrl } from '../support/stack';
 const READ_TOOLS = [
   'get_attachment',
   'get_cycle',
+  'get_cycle_progress',
   'get_document',
   'get_initiative',
   'get_issue',
@@ -79,8 +80,10 @@ const WRITE_TOOLS = [
   'save_view',
   'save_dashboard',
   'set_initiative_project',
+  'set_issues_cycle',
   'set_issue_archived',
   'set_issue_status',
+  'set_notification_archived',
   'set_project_archived',
   'set_reaction',
   'set_reminder',

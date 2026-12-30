@@ -13,6 +13,10 @@ import { z } from 'zod';
  * recipient, and nothing shows it. They also carry triage and SLA notices (#708): a `reminder` with `{ snooze: true }`
  * (an issue you snoozed is back) and a `due_soon` with `{ sla: 'at_risk' | 'breached' }`.
  *
+ * `pull_request` is the result of a pull request (or a GitLab merge request) linked to an issue you are subscribed to:
+ * merged, closed, approved, changes requested or checks failed (`pullRequestDataSchema`). Nobody here did it, so its
+ * `actor_id` is the recipient too.
+ *
  * Documents and initiatives have notifications too (#810): `mentioned` and `commented` on a document, and
  * `initiative_updated` (a new status update of an initiative you are subscribed to).
  */
@@ -25,9 +29,34 @@ export const notificationTypeSchema = z.enum([
   'reminder',
   'due_soon',
   'initiative_updated',
+  'pull_request',
 ]);
 
 export type NotificationType = z.infer<typeof notificationTypeSchema>;
+
+export const pullRequestResultSchema = z.enum(['merged', 'closed', 'approved', 'changes_requested', 'checks_failed']);
+export type PullRequestResult = z.infer<typeof pullRequestResultSchema>;
+
+/** The `data` of a `pull_request` notification. A source may add keys of its own. */
+export const pullRequestDataSchema = z.object({
+  result: pullRequestResultSchema,
+  number: z.int().positive(),
+  repository: z.string(),
+  title: z.string(),
+});
+export type PullRequestData = z.infer<typeof pullRequestDataSchema>;
+
+/** What happened to the pull request, as one phrase: "Pull request #12 merged". */
+export function pullRequestPhrase({ result, number }: Pick<PullRequestData, 'result' | 'number'>): string {
+  const what: Record<PullRequestResult, string> = {
+    merged: 'merged',
+    closed: 'closed without merging',
+    approved: 'approved',
+    changes_requested: 'needs changes',
+    checks_failed: 'failed its checks',
+  };
+  return `Pull request #${number} ${what[result]}`;
+}
 
 /** The types a notification about an issue can have. */
 export const ISSUE_NOTIFICATION_TYPES = notificationTypeSchema.exclude(['initiative_updated']).options;

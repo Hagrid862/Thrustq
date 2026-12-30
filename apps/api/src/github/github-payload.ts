@@ -41,8 +41,15 @@ export const pullRequestEventSchema = z.object({
   action: z.string(),
   pull_request: pullRequest,
   repository,
-  /** A review event's review. */
-  review: z.object({ user: z.object({ login: text(100) }).nullable(), author_association: association }).optional(),
+  /** A review event's review. `state` is `approved`, `changes_requested` or `commented`. */
+  review: z
+    .object({
+      id: z.int().optional(),
+      state: z.string().optional(),
+      user: z.object({ login: text(100) }).nullable(),
+      author_association: association,
+    })
+    .optional(),
 });
 export type PullRequestEvent = z.infer<typeof pullRequestEventSchema>;
 

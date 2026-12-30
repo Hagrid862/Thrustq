@@ -6,7 +6,7 @@ import { useIssueFilters } from '../lib/filters/use-issue-filters';
 import { TEAM, WEB } from '../lib/local-db/testing';
 import { MY_ISSUES_FILTER_FIELDS, type SavedViewTarget } from '../lib/saved-views/model';
 import { listStore } from '../lib/store/list-fixture';
-import { BEN } from '../lib/store/sidebar-fixture';
+import { BEN, SECURITY } from '../lib/store/sidebar-fixture';
 import { setViewportWidth } from '../lib/testing/viewport';
 import { clearToasts, getToasts } from '../lib/toast';
 import { FilterBar } from './filter-bar';
@@ -163,5 +163,38 @@ describe('SaveViewButton', () => {
     await save(user, 'Offline view{Enter}');
     await waitFor(() => expect(mutate).toHaveBeenCalled());
     expect(router.push).toHaveBeenCalled();
+  });
+
+  it('can share the new view with the team at once, saying who will see it; off to start with', async () => {
+    const { user, mutate } = open('?status=todo', { target: { scope: 'team', teamId: TEAM } });
+    const popover = await save(user, 'Web todo');
+    const share = within(popover).getByRole('switch', { name: 'Share with Web' });
+    expect(share.getAttribute('aria-checked')).toBe('false');
+    expect(popover.textContent).not.toContain('will see it');
+    await user.click(share);
+    expect(popover.textContent).toContain('Everyone in Web will see it under Team views.');
+    await user.click(within(popover).getByRole('button', { name: 'Save view' }));
+    await waitFor(() => expect(router.push).toHaveBeenCalled());
+    const calls = mutate.mock.calls as unknown as [string, Record<string, unknown>][];
+    expect(calls.map(([name]) => name)).toEqual(['saved_view.create', 'saved_view.set_sharing']);
+    expect(calls[1]?.[1]).toEqual({ saved_view_id: calls[0]?.[1].id, team_id: TEAM });
+  });
+
+  it('sends no sharing while the switch is off, and offers none for My issues', async () => {
+    const { user, mutate } = open('?status=todo', { target: { scope: 'team', teamId: TEAM } });
+    const popover = await save(user, 'Mine alone');
+    await user.click(within(popover).getByRole('button', { name: 'Save view' }));
+    await waitFor(() => expect(router.push).toHaveBeenCalled());
+    expect(mutate).toHaveBeenCalledTimes(1);
+    cleanup();
+    const mine = open('?status=todo');
+    expect(within(await save(mine.user, '')).queryByRole('switch')).toBeNull();
+  });
+
+  it('says that only people who see a private project will see its shared view', async () => {
+    const { user } = open('?status=todo', { target: { scope: 'project', projectId: SECURITY } });
+    const popover = await save(user, '');
+    await user.click(within(popover).getByRole('switch', { name: 'Share with Web' }));
+    expect(popover.textContent).toContain('People in Web who can see this private project will see it');
   });
 });

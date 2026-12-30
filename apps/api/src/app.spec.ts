@@ -150,11 +150,14 @@ describe('api', () => {
     expect(operations.length).toBeGreaterThan(0);
     for (const operation of operations) {
       const success = operation.responses['200'] ?? operation.responses['201'];
-      // A picture (#700) and an attached file (#701) are the answers that are not JSON.
+      // A picture (#700), an attached file (#701) and the live events are the answers that are not JSON.
       const { content } = success;
-      expect(
-        (content['application/json'] ?? content['image/*'] ?? content['application/octet-stream']).schema,
-      ).toBeDefined();
+      const answer =
+        content['application/json'] ??
+        content['image/*'] ??
+        content['application/octet-stream'] ??
+        content['text/event-stream'];
+      expect(answer.schema).toBeDefined();
       expect(operation.responses.default.content['application/json'].schema.$ref).toBe('#/components/schemas/ApiError');
       const responses: Record<string, { content?: Record<string, { schema?: { $ref?: string } }> }> =
         operation.responses;

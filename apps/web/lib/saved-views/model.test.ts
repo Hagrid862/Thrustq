@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { EMPTY_FILTERS, filtersFromFields, filterValues, type IssueFilters, NO_ASSIGNEE } from '../filters/model';
 import {
   CYCLE_PAGE_FILTER_FIELDS,
+  copyName,
   filterFieldsOf,
   fromStoredFilters,
   isChanged,
@@ -150,5 +151,13 @@ describe('viewNameMessage', () => {
     // Counted in code points, as the server does: 80 emoji are fine, 81 are not.
     expect(viewNameMessage('😀'.repeat(80))).toBeUndefined();
     expect(viewNameMessage('😀'.repeat(81))).toBe('Use 80 characters or fewer.');
+  });
+});
+
+describe('the name of a copy', () => {
+  it('says it is one, and still fits', () => {
+    expect(copyName('Urgent bugs')).toBe('Urgent bugs (copy)');
+    expect([...copyName('🐞'.repeat(80))]).toHaveLength(80);
+    expect(viewNameMessage(copyName('a'.repeat(80)))).toBeUndefined();
   });
 });

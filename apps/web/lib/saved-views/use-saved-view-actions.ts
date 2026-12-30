@@ -1,12 +1,26 @@
 'use client';
 
-import { type DisplayOptions, type MutationArgs, type SavedViewLayout, sameDisplayOptions } from '@thrustq/shared';
+import {
+  type DisplayOptions,
+  type MutationArgs,
+  type SavedViewLayout,
+  type SyncRow,
+  sameDisplayOptions,
+} from '@thrustq/shared';
 import { useCallback, useMemo } from 'react';
 import type { IssueFilters } from '../filters/model';
 import { useIssueMutation } from '../issue/use-issue-mutation';
 import { uuid7 } from '../local-db/uuid7';
 import { toast } from '../toast';
-import { type SavedViewTarget, toStoredFilters, viewFiltersMessage } from './model';
+import {
+  copyName,
+  filterFieldsOf,
+  fromStoredFilters,
+  type SavedViewTarget,
+  targetOf,
+  toStoredFilters,
+  viewFiltersMessage,
+} from './model';
 
 /** What a view is made of: the name, what it is a view of, the filters and the layout on screen now. */
 export type NewSavedView = {
@@ -16,6 +30,8 @@ export type NewSavedView = {
   layout: SavedViewLayout;
   /** The display options on screen (#694). Left out, or the default ones, the view stores none. */
   display?: DisplayOptions;
+  /** The team to share it with at once (P5). Left out, it is personal. */
+  shareWith?: string;
 };
 
 export type SavedViewActions = {
@@ -27,6 +43,10 @@ export type SavedViewActions = {
   update: (viewId: string, change: { filters: IssueFilters; layout: SavedViewLayout }) => Promise<boolean>;
   /** Stores a view's display options (#694), creator only: part of "Update view". The default ones are stored as none. */
   setDisplay: (viewId: string, display: DisplayOptions) => Promise<boolean>;
+  /** Renames a view, creator only. */
+  rename: (viewId: string, name: string) => Promise<boolean>;
+  /** Makes a personal copy of a view as it is stored. Returns its id, or `null` when nothing was sent. */
+  duplicate: (view: SyncRow<'saved_view'>) => Promise<string | null>;
   /** Deletes a view. */
   remove: (viewId: string) => Promise<boolean>;
   /** Shares a view with its team (`teamId`), or makes it personal again (`null`), creator only (P5, #444). */
@@ -48,7 +68,7 @@ export function useSavedViewActions(): SavedViewActions {
   const { canEdit, mutate } = useIssueMutation();
 
   const create = useCallback(
-    async ({ name, target, filters, layout, display }: NewSavedView) => {
+    async ({ name, target, filters, layout, display, shareWith }: NewSavedView) => {
       if (refused(filters)) return null;
       const id = uuid7();
       const base = { id, name: name.trim(), filters: toStoredFilters(filters), layout };
@@ -63,9 +83,31 @@ export function useSavedViewActions(): SavedViewActions {
       if (display && !sameDisplayOptions(display, null)) {
         await mutate('saved_view.set_display', { saved_view_id: id, display });
       }
+      if (shareWith) await mutate('saved_view.set_sharing', { saved_view_id: id, team_id: shareWith });
       return id;
     },
     [mutate],
+  );
+
+  const rename = useCallback(
+    async (viewId: string, name: string) =>
+      (await mutate('saved_view.update', { saved_view_id: viewId, name: name.trim() })) !== null,
+    [mutate],
+  );
+
+  const duplicate = useCallback(
+    async (view: SyncRow<'saved_view'>) => {
+      const target = targetOf(view);
+      if (!target) return null;
+      return create({
+        name: copyName(view.name),
+        target,
+        filters: fromStoredFilters(view.filters, filterFieldsOf(view.scope)),
+        layout: view.layout,
+        display: view.display ?? undefined,
+      });
+    },
+    [create],
   );
 
   const setDisplay = useCallback(
@@ -100,7 +142,7 @@ export function useSavedViewActions(): SavedViewActions {
   );
 
   return useMemo(
-    () => ({ canEdit, create, update, setDisplay, remove, setSharing }),
-    [canEdit, create, update, setDisplay, remove, setSharing],
+    () => ({ canEdit, create, rename, duplicate, update, setDisplay, remove, setSharing }),
+    [canEdit, create, rename, duplicate, update, setDisplay, remove, setSharing],
   );
 }

@@ -22,6 +22,7 @@ import { InboxNoticesModule } from './jobs/inbox-notices.js';
 import { IssueLifecycleModule } from './jobs/issue-lifecycle.js';
 import { JobsModule } from './jobs/jobs.js';
 import { RecurringIssuesModule } from './jobs/recurring-issues.js';
+import { LiveModule } from './live/live.module.js';
 import { MailModule } from './mail/mail.module.js';
 import { McpModule } from './mcp/mcp.module.js';
 import { NotificationDigestModule } from './notification-digest/notification-digest.module.js';
@@ -51,6 +52,7 @@ import { WorkspaceModule } from './workspace/workspace.module.js';
     AuthModule,
     ActorModule,
     SyncModule,
+    LiveModule,
     IssueApiModule,
     ResourceApiModule,
     McpModule,

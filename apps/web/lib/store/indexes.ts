@@ -320,6 +320,11 @@ export const INDEX_DEFINITIONS = {
     entity: 'notification',
     key: (row) => (row.snoozed_until === null ? null : row.user_id),
   }),
+  /** A person's archived notifications, which the Inbox leaves out. */
+  archivedNotificationsByUser: group({
+    entity: 'notification',
+    key: (row) => (row.archived_at === null ? null : row.user_id),
+  }),
   /** A person's reminder on an issue (`user_id:issue_id`): at most one. */
   reminderByUserIssue: unique('issue_reminder', (row) => subscriptionKey(row.user_id, row.issue_id)),
   // Subscribing to an issue (#442).

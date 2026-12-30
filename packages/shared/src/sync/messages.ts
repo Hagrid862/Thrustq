@@ -39,6 +39,22 @@ const uniqueIds = z.array(uuidSchema).refine(isUnique, 'Must be unique');
  */
 export const SYNC_USER_HEADER = 'x-thrustq-user';
 
+/**
+ * Names the closed lists the client knows: a value added to one since is left out of the answers to a build that doesn't
+ * send it (`apps/api/src/sync/earlier-build.ts`). Raise `SYNC_BUILD` with every such value.
+ */
+export const SYNC_BUILD_HEADER = 'x-thrustq-build';
+/** 2: the `pull_request` notification type. A build without the header is 1. */
+export const SYNC_BUILD = 2;
+
+/**
+ * `GET /api/live` (sync-protocol.md, Live updates): server-sent events that only say a pull is worth making, `ready`
+ * once the connection is watched and `changed` when the person's own rows have changed. No event carries data.
+ */
+export const LIVE_PATH = '/api/live';
+export const liveQuerySchema = z.strictObject({ workspace_id: uuidSchema });
+export type LiveQuery = z.infer<typeof liveQuerySchema>;
+
 export const pullRequestSchema = z
   .strictObject({
     protocol_version: protocolVersion,

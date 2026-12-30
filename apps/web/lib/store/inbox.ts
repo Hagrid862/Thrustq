@@ -7,7 +7,8 @@
  * - the person must still see the issue (P8): it is in the copy, in a project they can see. The server sends only such
  *   rows, but the copy can hold one until the next pull purges it;
  * - it must not be snoozed at `now` (#704), unless the filters ask for snoozed ones. One whose snooze has passed is
- *   ordered by the moment it came back.
+ *   ordered by the moment it came back;
+ * - it must not be archived, unless the filters ask for archived ones.
  */
 import { type NotificationType, notificationPreferenceOf, type SyncRow } from '@thrustq/shared';
 import { type InboxFilters, isSystemNotification } from '../inbox/filters';
@@ -115,7 +116,9 @@ function filtered(query: Query, ids: string[], filters: InboxFilters): string[] 
 export function selectInboxIds(query: Query, userId: string, now: string, filters?: InboxFilters): string[] {
   const { running, woken } = snoozes(query, userId, now);
   const shown = shownIds(query, userId, query.ids('notificationsByUser', userId));
-  const awake = running.size === 0 || filters?.showSnoozed ? shown : shown.filter((id) => !running.has(id));
+  const awakeOnes = running.size === 0 || filters?.showSnoozed ? shown : shown.filter((id) => !running.has(id));
+  const archived = new Set(query.ids('archivedNotificationsByUser', userId));
+  const awake = archived.size === 0 || filters?.showArchived ? awakeOnes : awakeOnes.filter((id) => !archived.has(id));
   const ids = filters ? filtered(query, awake, filters) : awake;
   if (woken.size === 0) return ids;
   const at = (id: string) => woken.get(id) ?? query.peek('notification', id)?.created_at ?? '';

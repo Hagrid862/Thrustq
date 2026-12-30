@@ -10,8 +10,10 @@ import type { Store } from '../lib/store/store';
 import type { SyncStatus } from '../lib/sync/status';
 import { isChecked } from '../lib/testing/checked';
 import { setViewportWidth } from '../lib/testing/viewport';
+import { CommandMenuProvider } from './command-menu-provider';
 import { fakeEngine, ListProviders, pulled } from './list-view-testing';
 import { SavedViewPage } from './saved-view-page';
+import { ViewDialogs } from './view-dialogs';
 
 /** What an update sends for no filters: the v2 shape, even where the stored row is the MVP's `{}` (#420). */
 const EMPTY_V2 = { version: 2, match: 'all', conditions: [] };
@@ -61,7 +63,10 @@ function open({
   const engine = fakeEngine(status);
   render(
     <ListProviders store={store} userId={userId} engine={engine}>
-      <SavedViewPage workspace="acme" viewId={viewId} />
+      <CommandMenuProvider>
+        <SavedViewPage workspace="acme" viewId={viewId} />
+        <ViewDialogs workspace="acme" />
+      </CommandMenuProvider>
     </ListProviders>,
   );
   return { user: userEvent.setup(), mutate: engine.mutate };
@@ -177,6 +182,9 @@ describe('SavedViewPage', () => {
       expect(items.getAllByRole('menuitem').map((item) => item.textContent)).toEqual([
         'Save as new view',
         'Export as CSV',
+        'Rename view',
+        'Duplicate view',
+        'Copy link',
         'Share with team',
         'Delete view',
       ]);
@@ -214,6 +222,36 @@ describe('SavedViewPage', () => {
       await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Delete view' }));
       await waitFor(() => expect(mutate).toHaveBeenCalledWith('saved_view.delete', { saved_view_id: VIEW }));
       expect(router.replace).toHaveBeenCalledWith(`/acme/team/${TEAM}`);
+    });
+  });
+
+  describe('in the command menu', () => {
+    const command = async (user: ReturnType<typeof userEvent.setup>, query: string) => {
+      await user.keyboard('{Control>}k{/Control}');
+      await screen.findByRole('dialog', { name: 'Command menu' });
+      await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('combobox')));
+      await user.keyboard(query);
+    };
+
+    it('renames the view from its page', async () => {
+      const { user } = open();
+      await command(user, 'rename view{Enter}');
+      expect(await screen.findByRole('dialog', { name: 'Rename view' })).toBeTruthy();
+    });
+
+    it('asks before deleting', async () => {
+      const { user, mutate } = open();
+      await command(user, 'delete view{Enter}');
+      expect(await screen.findByRole('alertdialog', { name: 'Delete “Todo in Web”?' })).toBeTruthy();
+      expect(mutate).not.toHaveBeenCalled();
+    });
+
+    it('offers a reader only what a reader may do', async () => {
+      const { user } = open({ view: savedView({ user_id: ANA, shared_with_team_id: TEAM }) });
+      await command(user, 'view');
+      const names = screen.getAllByRole('option').map((option) => option.textContent);
+      expect(names.some((name) => name?.includes('Duplicate view'))).toBe(true);
+      expect(names.some((name) => /Rename|Delete|sharing/.test(name ?? ''))).toBe(false);
     });
   });
 
@@ -291,6 +329,9 @@ describe('SavedViewPage', () => {
       expect(items.getAllByRole('menuitem').map((item) => item.textContent)).toEqual([
         'Save as new view',
         'Export as CSV',
+        'Rename view',
+        'Duplicate view',
+        'Copy link',
         'Delete view',
       ]);
     });
@@ -301,6 +342,9 @@ describe('SavedViewPage', () => {
       expect(items.getAllByRole('menuitem').map((item) => item.textContent)).toEqual([
         'Save as new view',
         'Export as CSV',
+        'Rename view',
+        'Duplicate view',
+        'Copy link',
         'Stop sharing',
         'Delete view',
       ]);
@@ -327,6 +371,8 @@ describe('SavedViewPage', () => {
       expect(items.getAllByRole('menuitem').map((item) => item.textContent)).toEqual([
         'Save as new view',
         'Export as CSV',
+        'Duplicate view',
+        'Copy link',
       ]);
       await user.keyboard('{Escape}');
       // Changing the filters changes what they see, never the view: there is no Update view.

@@ -6,6 +6,8 @@ import {
   issueStatusSchema,
   type NotificationType,
   notificationTypeSchema,
+  pullRequestDataSchema,
+  pullRequestPhrase,
 } from '@thrustq/shared';
 import { type SQL, sql } from 'drizzle-orm';
 import { CLOCK, type Clock } from '../common/clock.js';
@@ -91,6 +93,7 @@ const TYPE_LABELS: Record<NotificationType, string> = {
   reminder: 'Reminders',
   due_soon: 'Due dates',
   initiative_updated: 'Initiative updates',
+  pull_request: 'Pull requests',
 };
 
 const STATUS_LABELS: Record<IssueStatus, string> = {
@@ -129,6 +132,11 @@ export function describeChange(row: Pick<ClaimedRow, 'type' | 'data' | 'actor_na
         : `${actor} reacted`;
     case 'initiative_updated':
       return `${actor} posted an update`;
+    // Nobody here did it. The pull request's title stays out of the email, as a comment's text does.
+    case 'pull_request': {
+      const data = pullRequestDataSchema.safeParse(row.data);
+      return data.success ? pullRequestPhrase(data.data) : 'Its pull request changed';
+    }
     case 'status_changed': {
       const to = issueStatusSchema.safeParse(row.data.to);
       // The team's own name for it, where it says more than the category (#714).

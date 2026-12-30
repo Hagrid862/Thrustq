@@ -58,6 +58,13 @@ export interface NotifySpec {
    * left out for having caused it.
    */
   readonly system?: true;
+  /**
+   * Kept in `data.key`: a person who already has a notification of this type about the issue with this key gets no
+   * second one. For a source that can hear of one thing twice.
+   */
+  readonly once?: string;
+  /** A person not to tell, when `system` names no actor to leave out. */
+  readonly except?: string;
 }
 
 /** The people who may be notified: one set of user ids, as a derived table `c(user_id)`. */
@@ -103,14 +110,27 @@ export async function createNotifications(
   const defaults = defaultNotificationPreference(spec.type);
   // A variable of its own: a template inside the statement would hide its `writeTime` from the write-time check.
   const actorId = spec.system ? sql`c.user_id` : sql`${actor.userId}::uuid`;
+  const data = JSON.stringify({
+    ...spec.data,
+    ...(spec.once !== undefined && { key: spec.once }),
+    ...(external?.standIn && { via: external.via }),
+  });
+  const told =
+    spec.once === undefined
+      ? sql``
+      : sql`and not exists (
+        select 1 from ${notification} as n
+        where n.issue_id = ${issueId} and n.user_id = c.user_id and n.type = ${type} and n.data->>'key' = ${spec.once})`;
   const result = await tx.execute<{ id: string }>(sql`
     insert into ${notification} (workspace_id, user_id, issue_id, type, actor_id, comment_id, data, created_at)
     select ${workspaceId}, c.user_id, ${issueId}, ${type}, ${actorId},
-      ${spec.commentId ?? null}::uuid, ${JSON.stringify({ ...spec.data, ...(external?.standIn && { via: external.via }) })}::jsonb, ${writeTime}
+      ${spec.commentId ?? null}::uuid, ${data}::jsonb, ${writeTime}
     from (${candidates(spec)}) as c
     where ${spec.system || external?.standIn ? sql`true` : sql`c.user_id <> ${actor.userId}::uuid`}
       and ${projectVisibleTo(sql`c.user_id`, sql`${spec.projectId}::uuid`)}
       ${unsubscribed}
+      ${spec.except === undefined ? sql`` : sql`and c.user_id <> ${spec.except}::uuid`}
+      ${told}
       and coalesce((
         select p.in_app or p.email from ${notificationPreference} as p
         where p.user_id = c.user_id and p.workspace_id = ${workspaceId} and p.type = ${type}),

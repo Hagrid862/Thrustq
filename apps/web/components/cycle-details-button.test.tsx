@@ -55,15 +55,34 @@ describe('CycleDetailsDialog', () => {
   it('shows the running cycle’s numbers, its capacity and the chart', async () => {
     const { dialog } = await open(CURRENT);
     expect(within(dialog).getByRole('heading', { name: 'Cycle 2' })).toBeTruthy();
-    expect(stats(dialog)).toEqual(['Scope4', 'Completed1', 'Capacity1400% used, from the last cycle']);
+    expect(stats(dialog)).toEqual(['Scope4', 'Started1', 'Completed1', 'Capacity1400% used, from the last cycle']);
     const chart = within(dialog).getByRole('slider', { name: 'Burn-up chart, day by day' });
     expect(chart.getAttribute('aria-valuetext')).toBe('Dec 14: Scope 4, Started 1, Completed 1, Even pace 0');
     expect(within(dialog).getByRole('table')).toBeTruthy();
   });
 
+  it('splits the scope by person, label, priority and project', async () => {
+    const { dialog, user } = await open(CURRENT);
+    const breakdown = within(dialog).getByRole('region', { name: 'Breakdown' });
+    const rows = () =>
+      within(breakdown)
+        .getAllByRole('listitem')
+        .map((row) => row.querySelector('.sr-only')?.textContent);
+    const total = (sentences: (string | null | undefined)[]) =>
+      sentences.reduce((sum, text) => sum + Number(/(\d+) of (\d+) done/.exec(text ?? '')?.[2] ?? 0), 0);
+
+    expect(total(rows())).toBe(4);
+    expect(rows().join()).toContain('Unassigned:');
+    await user.click(within(breakdown).getByRole('radio', { name: 'Priority' }));
+    expect(total(rows())).toBe(4);
+    expect(rows().join()).not.toContain('Unassigned');
+    await user.click(within(breakdown).getByRole('radio', { name: 'Projects' }));
+    expect(total(rows())).toBe(4);
+  });
+
   it('moves through the days of a finished cycle with the arrow keys', async () => {
     const { dialog, user } = await open(PAST);
-    expect(stats(dialog)).toEqual(['Scope1', 'Completed1']);
+    expect(stats(dialog)).toEqual(['Scope1', 'Started0', 'Completed1']);
     const chart = within(dialog).getByRole('slider');
     expect(chart.getAttribute('aria-valuenow')).toBe('13');
     chart.focus();

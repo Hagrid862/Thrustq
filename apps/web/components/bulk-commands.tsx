@@ -81,6 +81,7 @@ import type { PickerItem, PickerSection } from './picker';
 import { priorityItems } from './priority-picker';
 import { projectSections } from './project-sections';
 import { statusPicker } from './status-picker';
+import { useStepShortcut } from './use-step-shortcut';
 
 const flatten = (items: readonly PickerItem[] | readonly PickerSection[]): PickerItem[] =>
   items.flatMap((entry) => ('items' in entry ? [...entry.items] : [entry]));
@@ -111,6 +112,7 @@ function EditableIssueCommands({ issueIds }: { issueIds: readonly string[] }) {
 function MarkedIssueCommands({ issueIds, skipped }: { issueIds: readonly string[]; skipped: number }) {
   const { source, dialog } = useMarkedCommandSource(issueIds, skipped);
   useRegisterCommands(source);
+  useStepShortcut('issue.add-to-cycle', source, 'bulk-actions:add-to-cycle');
   return dialog;
 }
 
@@ -430,6 +432,7 @@ function useMarkedCommandSource(issueIds: readonly string[], skipped: number) {
         title: 'Add to cycle…',
         group: 'issue',
         icon: IconRefresh,
+        shortcut: 'issue.add-to-cycle',
         reference,
         keywords: ['sprint', 'cycle'],
         opensStep: true,

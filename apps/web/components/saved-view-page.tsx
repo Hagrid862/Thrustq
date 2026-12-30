@@ -1,18 +1,17 @@
 'use client';
 
 import { type SavedViewLayout, type SyncRow, sameDisplayOptions } from '@thrustq/shared';
-import { useRouter } from 'next/navigation';
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { useExportCsv } from '../lib/csv/use-export-csv';
 import { scopeKindOf } from '../lib/display/options';
 import { useDisplayOptions } from '../lib/display/use-display-options';
 import { useFiltersPanel } from '../lib/filters/use-filters-panel';
 import { resetViewAddress, useIssueFilters } from '../lib/filters/use-issue-filters';
 import { restoreLostFocus } from '../lib/focus';
-import { type ProjectViewState, projectViewState } from '../lib/project/view-state';
-import { routes } from '../lib/routes';
+import { projectViewState } from '../lib/project/view-state';
+import { isLeaving } from '../lib/saved-views/dialogs';
 import { useViewLayout } from '../lib/saved-views/layout-param';
-import { filterFieldsOf, fromStoredFilters, isChanged, shareableTeamId, targetOf } from '../lib/saved-views/model';
+import { filterFieldsOf, fromStoredFilters, isChanged, targetOf } from '../lib/saved-views/model';
 import { useSavedViewActions } from '../lib/saved-views/use-saved-view-actions';
 import {
   type IssueScope,
@@ -73,7 +72,7 @@ export function SavedViewPage({ workspace, viewId }: Props) {
   });
 
   if (view && identity) return <SavedViewBody workspace={workspace} view={view} userId={identity.userId} />;
-  if (kind === 'not-found') return <ShellNotFound />;
+  if (kind === 'not-found' && !isLeaving(viewId)) return <ShellNotFound />;
   return (
     <FiltersLayout panel={null}>
       <ShellHeader />
@@ -82,15 +81,6 @@ export function SavedViewPage({ workspace, viewId }: Props) {
       </ShellContent>
     </FiltersLayout>
   );
-}
-
-/** Where the person goes when the view is deleted: the page it was a view of, My issues when that is gone. */
-function useParentPath(workspace: string, view: SyncRow<'saved_view'>, userId: string): string {
-  const project = useRow('project', view.project_id);
-  const team = useTeamOfPerson(view.team_id ?? '', userId);
-  if (view.scope === 'project' && project) return routes.project(workspace, project.prefix);
-  if (view.scope === 'team' && team) return routes.team(workspace, team.id);
-  return routes.myIssues(workspace);
 }
 
 function SavedViewBody({
@@ -102,7 +92,6 @@ function SavedViewBody({
   view: SyncRow<'saved_view'>;
   userId: string;
 }) {
-  const router = useRouter();
   const storeStatus = useStoreStatus();
   const sync = useSyncStatus();
   const identity = useSyncIdentity();
@@ -110,7 +99,6 @@ function SavedViewBody({
   const exportCsv = useExportCsv();
   const panel = useFiltersPanel();
   const noBoard = useNoBoard();
-  const [leaving, setLeaving] = useState(false);
   // The tab says which view this is, not only that it is one.
   useDocumentTitle(`${view.name} · Thrustq`);
 
@@ -128,13 +116,8 @@ function SavedViewBody({
   const target = targetOf(view);
   const project = useRow('project', view.project_id);
   const team = useTeamOfPerson(view.team_id ?? '', userId);
-  const parent = useParentPath(workspace, view, userId);
-  // Sharing (P5, #444): only the creator shares, edits and deletes. The team a view can be shared with is the one it is
-  // of, or its project's.
+  // Only the creator changes, shares and deletes a view (P5, #444).
   const creator = view.user_id === userId;
-  const shareableId = shareableTeamId(view, project?.team_id ?? null);
-  const shareableTeam = useRow('team', shareableId ?? '');
-  const sharedWithTeam = useRow('team', view.shared_with_team_id ?? '');
 
   // The scope of what the view lists. A lost project or team has no issues in the copy, so it lists none (F19).
   const scope = useMemo<IssueScope>(() => {
@@ -147,17 +130,15 @@ function SavedViewBody({
   const display = useDisplayOptions(`view:${view.id}`, view.display);
   const matchingCount = useScopeMatchCount(scope, filterState.filters);
 
-  const state: ProjectViewState['kind'] = leaving
-    ? 'loading'
-    : projectViewState({
-        identified: identity !== null,
-        storeReady: storeStatus === 'ready',
-        projectFound: true,
-        sync,
-        issueCount,
-        filtersActive: filterState.active,
-        matchingCount,
-      }).kind;
+  const state = projectViewState({
+    identified: identity !== null,
+    storeReady: storeStatus === 'ready',
+    projectFound: true,
+    sync,
+    issueCount,
+    filtersActive: filterState.active,
+    matchingCount,
+  }).kind;
 
   if (!target) return <ShellNotFound />;
 
@@ -172,31 +153,12 @@ function SavedViewBody({
     // The view is saved, so the button goes: focus moves to the header's Filter button, not to `body` (WCAG 2.4.3).
     restoreLostFocus(focusFiltersToggle);
   };
-  const remove = async () => {
-    // Leave first: the row is gone from the copy as soon as the mutation is made, and its page would say Not found.
-    setLeaving(true);
-    router.replace(parent);
-    if (!(await actions.remove(view.id))) setLeaving(false);
-  };
-
-  const setSharing = async (teamId: string | null) => {
-    await actions.setSharing(view.id, teamId);
-  };
   const menu = (
     <SavedViewMenu
       workspace={workspace}
       view={view}
-      target={target}
-      filters={filterState.filters}
-      layout={savedLayout}
-      display={display.options}
-      sharing={{
-        creator,
-        sharedWith: sharedWithTeam ? { id: sharedWithTeam.id, name: sharedWithTeam.name } : null,
-        shareable: shareableTeam ? { id: shareableTeam.id, name: shareableTeam.name } : null,
-        onSetSharing: setSharing,
-      }}
-      onDelete={remove}
+      userId={userId}
+      seed={{ target, filters: filterState.filters, layout: savedLayout, display: display.options }}
       onExport={() =>
         void exportCsv({ name: view.name, scope, options: display.options, filters: filterState.filters })
       }

@@ -335,6 +335,10 @@ const CASES: readonly Case[] = [
     at((t) => `/api/cycles/${t.cycle}`),
   ),
   secret(
+    'GET /api/cycles/{cycleId}/progress',
+    at((t) => `/api/cycles/${t.cycle}/progress`),
+  ),
+  secret(
     'PATCH /api/cycles/{cycleId}',
     at((t) => `/api/cycles/${t.cycle}`, { name: 'x' }),
   ),
@@ -449,6 +453,10 @@ const CASES: readonly Case[] = [
   secret(
     'PUT /api/notifications/{notificationId}/snooze',
     at((t) => `/api/notifications/${t.notification}/snooze`, { until: '2030-01-01T00:00:00.000Z' }),
+  ),
+  secret(
+    'PUT /api/notifications/{notificationId}/archived',
+    at((t) => `/api/notifications/${t.notification}/archived`, { archived: true }),
   ),
   secret(
     'DELETE /api/notifications/{notificationId}',

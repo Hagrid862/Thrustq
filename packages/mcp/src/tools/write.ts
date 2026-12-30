@@ -66,6 +66,11 @@ async function resolvePerson(ctx: Context, value: string | null | undefined): Pr
   return value;
 }
 
+/** How many issues `set_issues_cycle` takes: under the writes a token may make in a minute. */
+const CYCLE_ISSUES_MAX = 50;
+/** An answer that every issue after this one would get too: no token for it, or no more writes this minute. */
+const STOPS = new Set([401, 403, 429]);
+
 export function registerWriteTools(server: McpServer, ctx: Context, setup: ToolSetup): void {
   defineTool(
     server,
@@ -493,6 +498,48 @@ export function registerWriteTools(server: McpServer, ctx: Context, setup: ToolS
         }
         throw error;
       }
+    },
+  );
+
+  defineTool(
+    server,
+    setup,
+    'set_issues_cycle',
+    {
+      title: 'Add issues to a cycle',
+      description:
+        `Put up to ${CYCLE_ISSUES_MAX} issues in a cycle (list_cycles), or take them out of theirs with cycle_id null. Each issue must be of the cycle’s team. ` +
+        'Answers the keys that are now there and, for any other, why not: one refusal does not stop the rest.',
+      inputSchema: {
+        cycle_id: uuidSchema.nullable().describe('From list_cycles; null takes the issues out of their cycle'),
+        issues: z.array(issueRef).min(1).max(CYCLE_ISSUES_MAX),
+      },
+      annotations: WRITE_IDEMPOTENT,
+    },
+    async (args) => {
+      const body = checked<UpdateIssueBody>(updateIssueBodySchema, { cycle_id: args.cycle_id });
+      const issues = [...new Set(args.issues)];
+      const changed: string[] = [];
+      const failed: { issue: string; error: string }[] = [];
+      let notTried: string[] = [];
+      for (const [index, ref] of issues.entries()) {
+        try {
+          const { path, query } = await ctx.issueRoute(ref);
+          const issue = await ctx.api.send('PATCH', path, issueSchema, { body, query });
+          changed.push(issue.key);
+        } catch (error) {
+          if (!(error instanceof ThrustqError)) throw error;
+          const stops = error.status !== undefined && STOPS.has(error.status);
+          // With nothing done, a refusal of the token is the answer of the whole call.
+          if (stops && changed.length === 0 && failed.length === 0) throw error;
+          failed.push({ issue: ref, error: error.message });
+          if (stops) {
+            notTried = issues.slice(index + 1);
+            break;
+          }
+        }
+      }
+      return { changed, failed, not_tried: notTried };
     },
   );
 }

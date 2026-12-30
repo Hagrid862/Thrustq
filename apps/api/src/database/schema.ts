@@ -1405,6 +1405,8 @@ export const notification = pgTable(
     readAt: timestamp({ withTimezone: true }),
     /** Hidden from the Inbox until then (#704). */
     snoozedUntil: timestamp({ withTimezone: true }),
+    /** Set while its owner has it in the archive, out of the Inbox. An archived one is read. */
+    archivedAt: timestamp({ withTimezone: true }),
     /** When the email digest took it in. Server only. */
     emailedAt: timestamp({ withTimezone: true }),
     /** When the web push job took it in (#704). Server only. */
@@ -1451,6 +1453,7 @@ export const pageNotification = pgTable(
     data: jsonb().$type<Record<string, unknown>>().notNull().default({}),
     readAt: timestamp({ withTimezone: true }),
     snoozedUntil: timestamp({ withTimezone: true }),
+    archivedAt: timestamp({ withTimezone: true }),
     emailedAt: timestamp({ withTimezone: true }),
     pushedAt: timestamp({ withTimezone: true }),
     createdAt: writtenAt(),

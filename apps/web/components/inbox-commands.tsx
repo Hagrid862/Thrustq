@@ -1,8 +1,17 @@
 'use client';
 
-import { IconAlarm, IconChecks, IconDots, IconTrash, IconTrashX } from '@tabler/icons-react';
+import {
+  IconAlarm,
+  IconArchive,
+  IconArchiveOff,
+  IconChecks,
+  IconDots,
+  IconTrash,
+  IconTrashX,
+} from '@tabler/icons-react';
 import { useMemo, useState } from 'react';
 import type { CommandSource } from '../lib/command-menu/commands';
+import { useRow } from '../lib/store';
 import { Appear } from './appear';
 import { useRegisterCommands } from './command-menu-provider';
 import { ConfirmDialog } from './confirm-dialog';
@@ -21,16 +30,20 @@ type Props = {
   snooze: (notificationId: string) => void;
   remove: (notificationId: string) => void;
   removeAll: (readOnly: boolean) => void;
+  toggleArchived: (notificationId: string) => void;
+  archiveAll: (readOnly: boolean) => void;
   /** Only while something is unread. */
   markAllRead?: () => void;
 };
 
 /**
- * What the Inbox adds beyond reading (#704): the header's "⋯" with "Delete all read" and "Delete all…" (which asks
- * first), and the same with "Snooze" and "Delete" of the selected row in `⌘K`.
+ * What the Inbox adds beyond reading (#704): the header's "⋯" with "Archive all read", "Delete all read" and "Delete
+ * all…" (which asks first), and the same with "Snooze", "Archive" and "Delete" of the selected row in `⌘K`.
  */
 export function InboxActionsMenu(props: Props) {
   const { visible, anyRead, anyAwake, selectedId, snooze, remove, removeAll, markAllRead } = props;
+  const { toggleArchived, archiveAll } = props;
+  const selectedArchived = useRow('notification', selectedId)?.archived_at != null;
   const [asking, setAsking] = useState(false);
 
   const source = useMemo<CommandSource | null>(() => {
@@ -56,6 +69,17 @@ export function InboxActionsMenu(props: Props) {
               },
               {
                 ...careful,
+                id: 'inbox-archive',
+                title: selectedArchived ? 'Move notification to Inbox' : 'Archive notification',
+                icon: selectedArchived ? IconArchiveOff : IconArchive,
+                shortcut: 'inbox.archive' as const,
+                run: (menu: { close: () => void }) => {
+                  menu.close();
+                  toggleArchived(selectedId);
+                },
+              },
+              {
+                ...careful,
                 id: 'inbox-delete',
                 title: 'Delete notification',
                 icon: IconTrash,
@@ -68,6 +92,16 @@ export function InboxActionsMenu(props: Props) {
             ]),
         ...(anyRead
           ? [
+              {
+                ...careful,
+                id: 'inbox-archive-read',
+                title: 'Archive all read notifications',
+                icon: IconArchive,
+                run: (menu: { close: () => void }) => {
+                  menu.close();
+                  archiveAll(true);
+                },
+              },
               {
                 ...careful,
                 id: 'inbox-delete-read',
@@ -96,7 +130,7 @@ export function InboxActionsMenu(props: Props) {
           : []),
       ],
     };
-  }, [visible, anyRead, anyAwake, selectedId, snooze, remove, removeAll]);
+  }, [visible, anyRead, anyAwake, selectedId, selectedArchived, snooze, remove, removeAll, toggleArchived, archiveAll]);
   useRegisterCommands(source);
 
   return (
@@ -113,6 +147,13 @@ export function InboxActionsMenu(props: Props) {
                   ...(markAllRead
                     ? [{ id: 'mark-all-read', label: 'Mark all as read', icon: IconChecks, onSelect: markAllRead }]
                     : []),
+                  {
+                    id: 'archive-read',
+                    label: 'Archive all read',
+                    icon: IconArchive,
+                    disabled: !anyRead,
+                    onSelect: () => archiveAll(true),
+                  },
                   {
                     id: 'delete-read',
                     label: 'Delete all read',
@@ -142,7 +183,7 @@ export function InboxActionsMenu(props: Props) {
         onOpenChange={setAsking}
         onConfirm={() => removeAll(false)}
       >
-        Every notification in your Inbox is deleted, read and unread. Snoozed ones stay.
+        Every notification in your Inbox is deleted, read and unread. Snoozed and archived ones stay.
       </ConfirmDialog>
     </>
   );

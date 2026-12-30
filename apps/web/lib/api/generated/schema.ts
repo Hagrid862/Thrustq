@@ -305,6 +305,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/live": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["LiveController_watch"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/workspaces/{workspaceId}/issues": {
         parameters: {
             query?: never;
@@ -1089,6 +1105,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/notifications/{notificationId}/archived": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["NotificationActionsController_archive"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/notifications/{notificationId}": {
         parameters: {
             query?: never;
@@ -1407,6 +1439,22 @@ export interface paths {
         options?: never;
         head?: never;
         patch: operations["TeamApiController_updateCycle"];
+        trace?: never;
+    };
+    "/api/cycles/{cycleId}/progress": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["TeamApiController_cycleProgress"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/cycles/{cycleId}/end": {
@@ -3769,7 +3817,7 @@ export interface components {
                     initiative_id?: string | null;
                     document_id?: string | null;
                     /** @enum {string} */
-                    type: "assigned" | "mentioned" | "commented" | "status_changed" | "reacted" | "reminder" | "due_soon" | "initiative_updated";
+                    type: "assigned" | "mentioned" | "commented" | "status_changed" | "reacted" | "reminder" | "due_soon" | "initiative_updated" | "pull_request";
                     actor_id: string;
                     comment_id: string | null;
                     data: {
@@ -3782,6 +3830,11 @@ export interface components {
                      * @default null
                      */
                     snoozed_until: string | null;
+                    /**
+                     * Format: date-time
+                     * @default null
+                     */
+                    archived_at: string | null;
                     /** Format: date-time */
                     created_at: string;
                 };
@@ -3798,7 +3851,7 @@ export interface components {
                     initiative_id: string | null;
                     document_id: string | null;
                     /** @enum {string} */
-                    type: "assigned" | "mentioned" | "commented" | "status_changed" | "reacted" | "reminder" | "due_soon" | "initiative_updated";
+                    type: "assigned" | "mentioned" | "commented" | "status_changed" | "reacted" | "reminder" | "due_soon" | "initiative_updated" | "pull_request";
                     actor_id: string;
                     comment_id: string | null;
                     data: {
@@ -3808,6 +3861,11 @@ export interface components {
                     read_at: string | null;
                     /** Format: date-time */
                     snoozed_until: string | null;
+                    /**
+                     * Format: date-time
+                     * @default null
+                     */
+                    archived_at: string | null;
                     /** Format: date-time */
                     created_at: string;
                 };
@@ -3868,7 +3926,7 @@ export interface components {
                     workspace_id: string;
                     user_id: string;
                     /** @enum {string} */
-                    type: "assigned" | "mentioned" | "commented" | "status_changed" | "reacted" | "reminder" | "due_soon" | "initiative_updated";
+                    type: "assigned" | "mentioned" | "commented" | "status_changed" | "reacted" | "reminder" | "due_soon" | "initiative_updated" | "pull_request";
                     in_app: boolean;
                     email: boolean;
                 };
@@ -7803,6 +7861,17 @@ export interface components {
             before: string;
         };
         "SyncMutationResult.notification.delete_all": Record<string, never>;
+        "SyncMutationArgs.notification.set_archived": {
+            notification_id: string;
+            archived: boolean;
+        };
+        "SyncMutationResult.notification.set_archived": Record<string, never>;
+        "SyncMutationArgs.notification.archive_all": {
+            read_only: boolean;
+            /** Format: date-time */
+            before: string;
+        };
+        "SyncMutationResult.notification.archive_all": Record<string, never>;
         "SyncMutationArgs.issue.set_reminder": {
             issue_id: string;
             /** Format: date-time */
@@ -7819,7 +7888,7 @@ export interface components {
         "SyncMutationResult.issue.unsubscribe": Record<string, never>;
         "SyncMutationArgs.notification_preference.set": {
             /** @enum {string} */
-            type: "assigned" | "mentioned" | "commented" | "status_changed" | "reacted" | "reminder" | "due_soon" | "initiative_updated";
+            type: "assigned" | "mentioned" | "commented" | "status_changed" | "reacted" | "reminder" | "due_soon" | "initiative_updated" | "pull_request";
             in_app?: boolean;
             email?: boolean;
         };
@@ -10099,6 +10168,75 @@ export interface operations {
             /** @description The protocol version is newer than the server */
             503: {
                 headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Error. Every error has this body. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    LiveController_watch: {
+        parameters: {
+            query: {
+                workspace_id: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Server-sent events `ready` and `changed`, without data */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": string;
+                };
+            };
+            /** @description The request is not valid */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not signed in, or the token is unknown, revoked or expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description No such workspace for this person */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Too many requests by this person. `Retry-After` says when. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before the next try */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -14906,6 +15044,7 @@ export interface operations {
             query?: {
                 team_id?: string;
                 current?: "true" | "false";
+                state?: "past" | "current" | "upcoming";
             };
             header?: never;
             path: {
@@ -14941,7 +15080,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description `team_id` or `current` is not valid */
+            /** @description `team_id`, `current` or `state` is not valid */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -15371,7 +15510,7 @@ export interface operations {
                             /** Format: uuid */
                             id: string;
                             /** @enum {string} */
-                            type: "assigned" | "mentioned" | "commented" | "status_changed" | "reacted" | "reminder" | "due_soon" | "initiative_updated";
+                            type: "assigned" | "mentioned" | "commented" | "status_changed" | "reacted" | "reminder" | "due_soon" | "initiative_updated" | "pull_request";
                             issue: {
                                 /** Format: uuid */
                                 id: string;
@@ -22523,6 +22662,132 @@ export interface operations {
             };
         };
     };
+    NotificationActionsController_archive: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Makes a retry safe: the same request with the same key gets the first answer and changes nothing. One key per request, at most 128 printable characters (a UUID is fine). Without it a retry is a new write. */
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                notificationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    archived: boolean;
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                    };
+                };
+            };
+            /** @description The body is not valid */
+            400: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not signed in, or the token is unknown, revoked or expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The API token can only read, or the caller’s role does not allow this */
+            403: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not found, or not something the caller may see: both answer alike */
+            404: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A rule of the data refused the change */
+            409: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The `Idempotency-Key` was used for another target or body (`idempotency_key_reused`): nothing was changed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Too many writes by this token, or requests by this person. `Retry-After` says when. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before the next try */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The server is busy. `Retry-After` says when. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Error. Every error has this body. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     NotificationActionsController_remove: {
         parameters: {
             query?: never;
@@ -26790,6 +27055,133 @@ export interface operations {
             /** @description The server is busy. `Retry-After` says when. */
             503: {
                 headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Error. Every error has this body. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    TeamApiController_cycleProgress: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                cycleId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        scope: number;
+                        started: number;
+                        completed: number;
+                        /** Format: uuid */
+                        cycle_id: string;
+                        /** Format: uuid */
+                        team_id: string;
+                        number: number;
+                        name: string | null;
+                        /** Format: date */
+                        starts_on: string;
+                        /** Format: date */
+                        ends_on: string;
+                        /** @enum {string} */
+                        state: "past" | "current" | "upcoming";
+                        points: {
+                            scope: number;
+                            started: number;
+                            completed: number;
+                        } | null;
+                        days: {
+                            scope: number;
+                            started: number;
+                            completed: number;
+                            /** Format: date */
+                            date: string;
+                        }[];
+                        assignees: {
+                            scope: number;
+                            started: number;
+                            completed: number;
+                            /** Format: uuid */
+                            id: string | null;
+                            name: string | null;
+                        }[];
+                        labels: {
+                            scope: number;
+                            started: number;
+                            completed: number;
+                            /** Format: uuid */
+                            id: string | null;
+                            name: string | null;
+                        }[];
+                        projects: {
+                            scope: number;
+                            started: number;
+                            completed: number;
+                            /** Format: uuid */
+                            id: string | null;
+                            name: string | null;
+                        }[];
+                        priorities: {
+                            scope: number;
+                            started: number;
+                            completed: number;
+                            /** @enum {string} */
+                            priority: "urgent" | "high" | "medium" | "low" | "none";
+                        }[];
+                    };
+                };
+            };
+            /** @description The request is not valid */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not signed in, or the token is unknown, revoked or expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not found, or not something the caller may see: both answer alike */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Too many requests by this person. `Retry-After` says when. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before the next try */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {

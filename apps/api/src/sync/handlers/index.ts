@@ -77,12 +77,14 @@ import {
   issueSetReminder,
   issueSubscribe,
   issueUnsubscribe,
+  notificationArchiveAll,
   notificationDelete,
   notificationDeleteAll,
   notificationMarkAllRead,
   notificationMarkRead,
   notificationMarkUnread,
   notificationPreferenceSet,
+  notificationSetArchived,
   notificationSnooze,
 } from './notification.js';
 import { projectArchive, projectCreate, projectRename, projectSetAccess, projectUnarchive } from './project.js';
@@ -185,6 +187,8 @@ export const mutationHandlers: Omit<MutationHandlers<MutationContext>, NotImplem
   'notification.snooze': notificationSnooze,
   'notification.delete': notificationDelete,
   'notification.delete_all': notificationDeleteAll,
+  'notification.set_archived': notificationSetArchived,
+  'notification.archive_all': notificationArchiveAll,
   'issue.set_reminder': issueSetReminder,
   'issue.subscribe': issueSubscribe,
   'issue.unsubscribe': issueUnsubscribe,

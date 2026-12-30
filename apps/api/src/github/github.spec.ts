@@ -18,7 +18,10 @@ import {
   gitSettings,
   issue,
   issueGitLink,
+  issueSubscription,
+  notification,
   project,
+  projectMember,
   rateLimitCounter,
   team,
   workspaceMember,
@@ -55,7 +58,7 @@ interface PullRequest {
   reviewers?: number;
   author?: string;
   updatedAt?: string;
-  review?: { user: { login: string }; author_association?: string };
+  review?: { id?: number; state?: string; user: { login: string }; author_association?: string };
   /** The repository the branch is in; a fork's for a pull request from outside. */
   from?: string;
   association?: string;
@@ -324,7 +327,9 @@ describe.runIf(hasTestDatabase)('github integration', { timeout: 60_000 }, () =>
         .select({ entity: change.entity })
         .from(change)
         .where(eq(change.workspaceId, workspaceId));
-      expect(new Set(logged.map((row) => row.entity))).toEqual(new Set(['issue', 'issue_git_link', 'activity_event']));
+      expect(new Set(logged.map((row) => row.entity))).toEqual(
+        new Set(['issue', 'issue_git_link', 'activity_event', 'notification']),
+      );
     });
 
     it('puts a pull request in review for someone else’s review, not the author’s answer', async () => {
@@ -469,6 +474,88 @@ describe.runIf(hasTestDatabase)('github integration', { timeout: 60_000 }, () =>
       const body = `Fixes https://app.thrustq.test/${slug}/issue/WEB-1`;
       await accept(connection, 'pull_request', pullRequest({ branch: 'x', body }));
       expect(await linksOf(first.id)).toHaveLength(1);
+    });
+  });
+
+  describe('what it tells the Inbox', () => {
+    const notices = async (issueId: string) =>
+      (
+        await database.db
+          .select({
+            userId: notification.userId,
+            actorId: notification.actorId,
+            type: notification.type,
+            data: notification.data,
+          })
+          .from(notification)
+          .where(eq(notification.issueId, issueId))
+          .orderBy(asc(notification.id))
+      ).map(({ userId, actorId, type, data }) => ({ userId, actorId, type, result: data.result, number: data.number }));
+    const told = (userId: string, result: string) => ({
+      userId,
+      // Nobody here did it.
+      actorId: userId,
+      type: 'pull_request',
+      result,
+      number: 1,
+    });
+    const review = (state: string, id: number) =>
+      pullRequest({
+        action: 'submitted',
+        review: { id, state, user: { login: 'sam' }, author_association: 'COLLABORATOR' },
+      });
+    const merged = () => pullRequest({ action: 'closed', state: 'closed', merged: true });
+
+    it('tells the subscribers of changes asked for, an approval and a merge, each once', async () => {
+      const { owner, connection, first } = await setup();
+      await accept(connection, 'pull_request', pullRequest());
+      await accept(connection, 'pull_request_review', review('commented', 1));
+      expect(await notices(first.id)).toEqual([]);
+
+      await accept(connection, 'pull_request_review', review('changes_requested', 2));
+      await accept(connection, 'pull_request_review', review('approved', 3));
+      const close = merged();
+      await accept(connection, 'pull_request', close);
+      await accept(connection, 'pull_request', close);
+      expect(await notices(first.id)).toEqual([
+        told(owner, 'changes_requested'),
+        told(owner, 'approved'),
+        told(owner, 'merged'),
+      ]);
+    });
+
+    it('tells of a close without a merge, and nothing of a pull request that only mentions the issue', async () => {
+      const { owner, connection, first, make } = await setup();
+      const mentioned = await make();
+      const named = { branch: 'work', body: `Fixes WEB-1. Related to WEB-${mentioned.number}` };
+      await accept(connection, 'pull_request', pullRequest(named));
+      await accept(connection, 'pull_request', pullRequest({ ...named, action: 'closed', state: 'closed' }));
+      expect(await notices(first.id)).toEqual([told(owner, 'closed')]);
+      expect(await notices(mentioned.id)).toEqual([]);
+    });
+
+    it('takes no word of a review from someone outside a public repository', async () => {
+      const { connection, first } = await setup();
+      await accept(connection, 'pull_request', pullRequest());
+      await accept(
+        connection,
+        'pull_request_review',
+        pullRequest({
+          action: 'submitted',
+          review: { id: 9, state: 'approved', user: { login: 'stranger' }, author_association: 'NONE' },
+        }),
+      );
+      expect(await notices(first.id)).toEqual([]);
+    });
+
+    it('tells nobody who cannot see a private project, subscribed by hand or not', async () => {
+      const { owner, member, connection, first, web } = await setup();
+      await database.db.insert(issueSubscription).values({ userId: member, issueId: first.id, subscribed: true });
+      await database.db.update(project).set({ access: 'private' }).where(eq(project.id, web.id));
+      await database.db.insert(projectMember).values({ projectId: web.id, userId: owner });
+      await accept(connection, 'pull_request', pullRequest());
+      await accept(connection, 'pull_request', merged());
+      expect(await notices(first.id)).toEqual([told(owner, 'merged')]);
     });
   });
 

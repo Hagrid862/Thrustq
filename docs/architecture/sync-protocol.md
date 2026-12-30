@@ -70,7 +70,7 @@ A length counts Unicode code points, not bytes or UTF-16 units, so every languag
 | `POST /api/sync/pull` | Everything that changed since the client's cursor, filtered by what the person can see **now**, plus `purge` and `bootstrap` |
 | `POST /api/sync/push` | An ordered batch of named mutations. Each is applied once, in its own transaction |
 
-Both are authenticated by the session (the web's cookie; a native token later, ADR 0003). Both are in the OpenAPI contract.
+Both are authenticated by the session (the web's cookie; a native token later, ADR 0003). Both are in the OpenAPI contract. `GET /api/live` only tells a client when a pull is worth making ([Live updates](#live-updates)).
 
 The client keeps two things apart:
 
@@ -91,7 +91,13 @@ sequenceDiagram
   Note over C: one local transaction:<br/>purge, apply changes, save cursor,<br/>drop dangling mutations, rebase
 ```
 
-A round runs on focus, when the connection comes back, after each local change (debounced), and every 30 seconds while the app is visible (ADR 0002). Push comes first when the queue is not empty, so the pull that follows contains the pushed changes. With an empty queue a round is only a pull.
+A round runs on focus, when the connection comes back, after each local change (debounced), when the server says the person's own rows have changed, and every 30 seconds while the app is visible (ADR 0002). Push comes first when the queue is not empty, so the pull that follows contains the pushed changes. With an empty queue a round is only a pull.
+
+### Live updates
+
+`GET /api/live?workspace_id=…` is a stream of server-sent events for a signed-in member (the session cookie only, no API token; anyone else gets `401` or `404`). Its events carry no data: `ready` once the connection is watched, and `changed` when a change row scoped to **this person** (`user_id`: a notification, a preference, a subscription, a reminder and the like) has been committed. A change to anything else, such as an issue another person edited, is told to nobody, so the stream says nothing about a team or project; it arrives with the next pull. The server looks at the change log once a second while somebody is connected, so every writer and every API process is covered. A comment line every 15 s keeps proxies from cutting the connection, the server ends it after 5 minutes (the client reconnects and membership is checked again), and one person has at most 8, the oldest ended first.
+
+The web client holds one stream while the tab is visible and runs a pull on `changed`, and on `ready` after a lost connection. Nothing depends on it: without it the 30 second pull finds the same rows.
 
 ## Every request
 
@@ -549,6 +555,8 @@ Notifications (the person's own rows, offline):
 | `notification.snooze` | `notification_id: uuid`, `until: timestamp \| null` | `{}` |
 | `notification.delete` | `notification_id: uuid` | `{}` |
 | `notification.delete_all` | `read_only: boolean`, `before: timestamp` | `{}` |
+| `notification.set_archived` | `notification_id: uuid`, `archived: boolean` | `{}` |
+| `notification.archive_all` | `read_only: boolean`, `before: timestamp` | `{}` |
 | `issue.set_reminder` | `issue_id: uuid`, `remind_at: timestamp \| null` | `{}` |
 | `issue.subscribe` | `issue_id: uuid` | `{}` |
 | `issue.unsubscribe` | `issue_id: uuid` | `{}` |
@@ -987,6 +995,7 @@ A push answered `400` sends nothing and stores nothing, and the same queue gets 
 
 - **Protocol version** in every request. The server supports the current version and the one before it (ADR 0002); this is version 1, so it supports only 1. A newer server answers older clients in the shape of their version.
 - **A new value in a closed list** (a status, a role, an Activity `kind`) fails the whole pull of a web build from before it. The API tells the build of the release before by the headers it does not send, and answers it with values it knows, or leaves the row out (`apps/api/src/sync/earlier-build.ts`). A new list value needs a line there.
+- **A later build names itself** with `x-thrustq-build` (`SYNC_BUILD`, now `2`: the `pull_request` notification type), so what it doesn't know can still be left out of its answers. No header means build 1, or an older one told apart as above. A new list value raises `SYNC_BUILD` and gets a line in `earlier-build.ts`.
 - **A new version is needed** for any change an older client would misread: a changed field, a changed meaning, a new required field, a new `type`, a new rejection code. Adding an optional response key is not one (clients ignore unknown keys).
 - **New synced entities and columns** come with a local schema version bump in the client. An old client ignores an unknown entity or key. The updated client re-downloads ([above](#the-local-database)), so it gets what it skipped. **A new column of an entity that is already out has a default in its row schema:** the newer client can reach an older server, and one missing column fails the whole pull. A copy downloaded from a server from before team statuses is dropped and downloaded again at the first change that names a status (`apps/web/lib/local-db/old-server-copy.ts`).
 - **A push carries only what the server it may reach knows.** During a deploy a newer client can reach an older server, which answers a key it does not know with a `400`. Where that points into `mutations`, the client takes it for [a refused change](#a-refused-change) and offers to discard what the person did. So a new key of a mutation or its arguments, optional ones too, is sent only once every server that may answer accepts it.
@@ -1120,6 +1129,7 @@ Open points the earlier documents left, decided for protocol version 1.
 82. **Sub-initiatives, and notifications about initiatives and documents: `parent_id` on `initiative`, `initiative.subscribe`, `.unsubscribe`, the entities `page_notification` and `page_subscription`** (#810, [initiatives](../product/initiatives.md)). `initiative.create` and `.update` take `parent_id`; a loop or a sixth level is `validation_failed`, and writers of the tree take one advisory lock per workspace. A notification about something that is not an issue is a `page_notification`, an entity of its own, so a client from before it goes on reading `notification` with an `issue_id` and ignores the rest. A client that knows it keeps both in one table (`issue_id: null`), and `notification.mark_read`, `.mark_unread`, `.snooze`, `.delete`, `.mark_all_read` and `.delete_all` work on both by id. Both new entities are in the **user** scope; a document's also carries the document's project or team, so losing the place loses the row, and one about a document in the trash is a `delete`. An initiative's carries neither, and a guest is sent none. The issue API's notification list stays about issues. Old clients ignore the new entities and `parent_id`; the local schema version went up. A tab still on the build from before can't read a pull that carries an initiative favorite or an `initiative_updated` preference, both of which only a newer client makes, and needs a reload (decisions 63 and 79).
 83. **Document templates, and following a document: `document.subscribe`, `.unsubscribe`, `document_template.create`, `.update`, `.delete` and the entity `document_template`** (#810, [documents](../product/documents.md#templates)). All online. A template never changes team, so its scope never changes. A document's creator and commenters are followers without a row; a comment writes `commented` page notifications, and a text or comment that newly mentions someone writes `mentioned` ones and their `page_subscription`. The page rows are in their document's scope, so `document.move` writes their `delete` under the old place before the `upsert` under the new one, and `document.delete` and `.restore` write them with the document.
 
+84. **Archive, pull request results and live updates.** `notification.set_archived` and `.archive_all` (offline), `archived_at` on `notification` and `page_notification`, the notification type `pull_request`, the request header `x-thrustq-build` and `GET /api/live` ([Live updates](#live-updates)). Events without data, not the changes themselves: the pull stays the only way rows reach a client, so visibility is decided in one place.
 
 ## Left open
 

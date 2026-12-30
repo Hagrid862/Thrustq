@@ -3,25 +3,30 @@
  * one of those topics changes, so a component re-renders only when its own data did.
  */
 import {
+  type CycleCounts,
+  type CycleDay,
+  type CycleSlice,
+  cycleBreakdown,
+  cycleCounts,
+  cycleDays,
+  cycleStanding,
+  type HistoryIssue,
   type IssueRelationSide,
   type IssueStatus,
   isClosedStatus,
   isDroppedStatus,
+  issuePrioritySchema,
   issueRelationSide,
   issueStatusSchema,
+  namedSlices,
   otherIssueOfRelation,
   PROJECT_PREFIX_PATTERN,
   type SyncEntity,
   type SyncRow,
-} from '@thrustq/shared';
-import {
-  type CycleDay,
-  cycleDays,
-  type HistoryIssue,
   VELOCITY_CYCLES,
   type Velocity,
   velocityOf,
-} from '../cycle/history';
+} from '@thrustq/shared';
 import { filterContext } from '../filters/clock';
 import { compileFilters, type IssueFilters, isFiltering } from '../filters/model';
 import { issueKey } from '../issue/issue-key';
@@ -1101,7 +1106,11 @@ export function selectCycleProgress(query: Query, cycleId: string, viewerId?: st
  * The issues that are, or ever were, in a cycle, each with its Activity: what `cycleDays` counts. Only those of projects
  * `viewerId` can see (P2). Archived ones count, as in the progress; a deleted one is not in the local copy.
  */
-export function selectCycleHistory(query: Query, cycleId: string, viewerId?: string): HistoryIssue[] {
+export function selectCycleHistory(
+  query: Query,
+  cycleId: string,
+  viewerId?: string,
+): (HistoryIssue & { issue: SyncRow<'issue'> })[] {
   const ids = new Set<string>();
   for (const status of LIST_STATUS_ORDER) {
     for (const index of ['issuesByCycleStatus', 'archivedByCycleStatus'] as const) {
@@ -1134,6 +1143,96 @@ export function selectCycleDays(
 ): CycleDay[] {
   const cycle = query.row('cycle', cycleId);
   return cycle ? cycleDays(cycle, selectCycleHistory(query, cycleId, viewerId), today) : [];
+}
+
+/** An issue that could be put in a cycle. */
+export type CycleCandidate = {
+  issue: SyncRow<'issue'>;
+  project: SyncRow<'project'>;
+  /** The cycle it is in now: adding it takes it out of that one. */
+  cycle: SyncRow<'cycle'> | undefined;
+};
+
+/** Nearest to being done first: what is being worked on is what most likely belongs in a cycle. */
+const CANDIDATE_STATUSES = ['in_progress', 'in_review', 'todo', 'backlog'] as const satisfies readonly IssueStatus[];
+
+/**
+ * The open issues of a cycle's team that are not in the cycle, in the projects `viewerId` can see: what "Add issues" of
+ * a cycle page offers. Issues in no cycle come first, then by priority and status. Archived issues and projects are
+ * read-only, so they are left out.
+ */
+export function selectCycleCandidates(query: Query, cycleId: string, viewerId?: string): CycleCandidate[] {
+  const cycle = query.row('cycle', cycleId);
+  if (!cycle) return [];
+  const found: CycleCandidate[] = [];
+  for (const projectId of teamProjectIds(query, { teamId: cycle.team_id, viewerId })) {
+    const project = query.row('project', projectId);
+    if (!project || project.archived_at !== null) continue;
+    for (const status of CANDIDATE_STATUSES) {
+      for (const id of query.ids('issuesByProjectStatus', `${projectId}:${status}`)) {
+        const issue = query.row('issue', id);
+        if (!issue || issue.cycle_id === cycleId) continue;
+        const current = issue.cycle_id === null ? undefined : query.row('cycle', issue.cycle_id);
+        found.push({ issue, project, cycle: current });
+      }
+    }
+  }
+  const status = (candidate: CycleCandidate) => CANDIDATE_STATUSES.indexOf(candidate.issue.status as 'todo');
+  return found.sort(
+    (a, b) =>
+      Number(a.issue.cycle_id !== null) - Number(b.issue.cycle_id !== null) ||
+      issuePrioritySchema.options.indexOf(a.issue.priority) - issuePrioritySchema.options.indexOf(b.issue.priority) ||
+      status(a) - status(b) ||
+      compareIssues(a.issue, b.issue),
+  );
+}
+
+/** One row of a cycle's breakdown: what people read for it, and its counts. */
+export type CycleShare = CycleSlice & { name: string };
+
+export type CycleShares = CycleCounts & {
+  assignees: CycleShare[];
+  labels: CycleShare[];
+  /** Keys are priorities, highest first; the screen names them. */
+  priorities: CycleSlice[];
+  projects: CycleShare[];
+};
+
+/**
+ * What a cycle holds, split by assignee, label, priority and project, over the issues `viewerId` can see (P2). A
+ * finished cycle reads as it stood at the end of its last day, so what rolled over is still counted as not done; who
+ * has an issue and its labels are as they are now.
+ */
+export function selectCycleShares(
+  query: Query,
+  cycleId: string,
+  viewerId: string | undefined,
+  today: string,
+): CycleShares | null {
+  const cycle = query.row('cycle', cycleId);
+  if (!cycle) return null;
+  const standing = cycleStanding(cycle, selectCycleHistory(query, cycleId, viewerId), today);
+  const breakdown = cycleBreakdown(
+    standing.map(({ item: { issue }, status }) => ({
+      status,
+      assigneeId: issue.assignee_id,
+      priority: issue.priority,
+      projectId: issue.project_id,
+      labelIds: selectIssueLabels(query, issue.id).map((label) => label.id),
+    })),
+  );
+  return {
+    ...cycleCounts(standing.map(({ status }) => status)),
+    assignees: namedSlices(breakdown.assignees, (id) => {
+      const user = id === null ? undefined : query.row('user', id);
+      return id === null ? 'Unassigned' : user ? personLabel(user) : 'Unknown';
+    }),
+    labels: namedSlices(breakdown.labels, (id) =>
+      id === null ? 'No label' : (query.row('label', id)?.name ?? 'Unknown'),
+    ),
+    priorities: breakdown.priorities,
+    projects: namedSlices(breakdown.projects, (id) => query.row('project', id ?? '')?.name ?? 'Unknown'),
+  };
 }
 
 /**

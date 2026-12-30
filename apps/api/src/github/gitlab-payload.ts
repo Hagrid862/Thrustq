@@ -81,6 +81,9 @@ export function readMergeRequest(payload: unknown): MergeRequestEvent | null {
   const event = pullRequestEventSchema.safeParse({
     action,
     repository,
+    // Shaped as GitHub's review event, so an approval is told of like any other.
+    ...(approved &&
+      !isAuthor && { review: { state: 'approved', user: user?.username ? { login: user.username } : null } }),
     pull_request: {
       number: mr.iid,
       title: mr.title,

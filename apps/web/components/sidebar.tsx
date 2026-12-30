@@ -74,6 +74,7 @@ import { RevealRow, useSidebarReveal } from './sidebar-reveal';
 import { SidebarSearchRow } from './sidebar-search-row';
 import { SidebarSyncLine } from './sidebar-sync-line';
 import { useSignOut } from './use-sign-out';
+import { ViewRowMenu } from './view-row-menu';
 
 type Props = {
   /** The workspace slug from the address. Shown as the name until the workspace row is in the local copy. */
@@ -464,7 +465,14 @@ function SavedViewsSection({ workspace, userId }: { workspace: string; userId: s
       {views.map((view) => {
         const href = routes.view(workspace, view.id);
         return (
-          <SidebarItem key={view.id} icon={IconFilter2} label={view.name} href={href} selected={pathname === href} />
+          <SidebarItem
+            key={view.id}
+            icon={IconFilter2}
+            label={view.name}
+            href={href}
+            selected={pathname === href}
+            action={<ViewRowMenu key="options" workspace={workspace} view={view} userId={userId} />}
+          />
         );
       })}
     </SidebarGroup>
@@ -492,6 +500,7 @@ function TeamViewsSection({ workspace, userId }: { workspace: string; userId: st
             href={href}
             selected={pathname === href}
             trailing={<SidebarDetail>{team.name}</SidebarDetail>}
+            action={<ViewRowMenu key="options" workspace={workspace} view={view} userId={userId} />}
           />
         );
       })}

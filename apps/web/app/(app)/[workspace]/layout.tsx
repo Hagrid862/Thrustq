@@ -17,6 +17,7 @@ import { RememberAppPage } from '../../../components/remember-app-page';
 import { ShellShortcuts } from '../../../components/shell-shortcuts';
 import { Sidebar } from '../../../components/sidebar';
 import { SyncAnnouncer } from '../../../components/sync-announcer';
+import { ViewDialogs } from '../../../components/view-dialogs';
 import { DeletionNotice } from '../../../components/workspace-deletion';
 import { isWorkspaceSlug } from '../../../lib/routes';
 import {
@@ -38,6 +39,7 @@ import { SyncProvider } from '../../../lib/sync/provider';
  * `LocalCopyGate` takes the pages' place when there is no local copy to show (#580).
  * `CreateIssueProvider` is the create issue form, opened by `C` and the Create issue buttons (#105).
  * `KeptDialogs` opens the create project and team dialogs again after a load the app made under them (#632).
+ * `ViewDialogs` draws the rename, delete, share and save dialogs of the saved views.
  * `CommandMenuProvider` is the command menu, opened by `⌘K`; `WorkspaceCommands` fills it with the pages (#193) and `IssueJumpCommands` with the issues (#195).
  * `RememberAppPage` notes where the person was, for "Back to app" in the settings.
  * `ShellShortcuts` is `?` and the `G` and `O` sequences (#699).
@@ -63,6 +65,7 @@ export default async function WorkspaceLayout({ children, params }: LayoutProps<
                 <RememberAppPage workspace={workspace} />
               </Suspense>
               <KeptDialogs workspace={workspace} />
+              <ViewDialogs workspace={workspace} />
               <AppShell
                 sidebar={<Sidebar workspace={workspace} />}
                 sidebarMode={parseSidebarMode(jar.get(SIDEBAR_MODE_COOKIE)?.value)}

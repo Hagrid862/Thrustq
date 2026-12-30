@@ -2,13 +2,18 @@
 
 import { type FormEvent, useRef, useState } from 'react';
 import { viewNameMessage } from '../lib/saved-views/model';
+import { type ShareTeam, sharedAudience } from '../lib/saved-views/use-view-sharing';
+import { Appear } from './appear';
 import { Button } from './button';
 import { Field } from './field';
 import { TextInput } from './text-input';
+import { Toggle } from './toggle';
 
 type Props = {
   /** Saves the view under this name (trimmed by the caller). Runs once the name is valid. */
-  onSubmit: (name: string) => void | PromiseLike<void>;
+  onSubmit: (name: string, share: boolean) => void | PromiseLike<void>;
+  /** The team the new view can be shared with at once: a switch under the name, off to start with. */
+  shareWith?: ShareTeam | null;
   /** Cancel: the popover or dialog closes. */
   onCancel: () => void;
   /** The primary button, "Save view" by default. */
@@ -33,12 +38,14 @@ export function SaveViewForm({
   onCancel,
   submitLabel = 'Save view',
   disabled = false,
+  shareWith,
   initialName = '',
   placeholder = 'Urgent bugs',
   validate = viewNameMessage,
 }: Props) {
   const [name, setName] = useState(initialName);
   const [error, setError] = useState<string>();
+  const [share, setShare] = useState(false);
   const [pending, setPending] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   // The state updates after the render; the ref stops a second submit in the same tick.
@@ -56,7 +63,7 @@ export function SaveViewForm({
     sending.current = true;
     setPending(true);
     try {
-      await onSubmit(name.trim());
+      await onSubmit(name.trim(), Boolean(shareWith) && share);
     } finally {
       sending.current = false;
       setPending(false);
@@ -80,6 +87,23 @@ export function SaveViewForm({
           autoFocus
         />
       </Field>
+      {shareWith && (
+        // One box, so the line about who sees it folds in under the switch without the form's gap jumping in first.
+        <div>
+          <Toggle label={`Share with ${shareWith.name}`} checked={share} onCheckedChange={setShare} />
+          <Appear>
+            {share && (
+              <div className="motion-fold">
+                <div>
+                  <p className="pt-2 text-small text-text-secondary">
+                    {sharedAudience(shareWith)} will see it under Team views. Only you can change it.
+                  </p>
+                </div>
+              </div>
+            )}
+          </Appear>
+        </div>
+      )}
       <div className="flex justify-end gap-2">
         <Button variant="secondary" size="small" onClick={onCancel} disabled={pending}>
           Cancel

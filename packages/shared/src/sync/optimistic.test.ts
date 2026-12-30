@@ -713,6 +713,7 @@ describe('notification mutators', () => {
     data: {},
     read_at: null,
     snoozed_until: null,
+    archived_at: null,
     created_at: EARLIER,
     ...overrides,
   });
@@ -783,6 +784,26 @@ describe('notification mutators', () => {
     // One notification of a hidden type marked by its id (e.g. from the API) is marked.
     run(view, 'notification.mark_read', { notification_id: id('f3') });
     expect(view.all('notification').find((row) => row.id === id('f3'))?.read_at).toBe(AT);
+  });
+
+  it('archives a notification, read and awake, and takes it back read or, marked unread, back into the Inbox', () => {
+    const view = mapView({ notification: [note({ snoozed_until: '2099-01-01T00:00:00.000Z' })] });
+    run(view, 'notification.set_archived', { notification_id: NOTE, archived: true });
+    expect(view.get('notification', NOTE)).toMatchObject({ archived_at: AT, read_at: AT, snoozed_until: null });
+    run(view, 'notification.set_archived', { notification_id: NOTE, archived: false });
+    expect(view.get('notification', NOTE)).toMatchObject({ archived_at: null, read_at: AT });
+
+    run(view, 'notification.set_archived', { notification_id: NOTE, archived: true });
+    run(view, 'notification.mark_unread', { notification_id: NOTE });
+    expect(view.get('notification', NOTE)).toMatchObject({ archived_at: null, read_at: null });
+  });
+
+  it('archives all the Inbox shows, or the read ones only, and "delete all" leaves the archive', () => {
+    const view = mapView({ notification: [note(), note({ id: id('f3'), read_at: EARLIER })] });
+    run(view, 'notification.archive_all', { read_only: true, before: AT });
+    expect(view.all('notification').map((row) => row.archived_at)).toEqual([null, AT]);
+    run(view, 'notification.delete_all', { read_only: false, before: AT });
+    expect(view.all('notification').map((row) => row.id)).toEqual([id('f3')]);
   });
 
   it('subscribes and unsubscribes as a row of the person, with the mutation id, and flips an existing one', () => {

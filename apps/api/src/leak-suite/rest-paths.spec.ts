@@ -572,6 +572,18 @@ describe.runIf(hasTestDatabase)('leak suite: routes that read workspace data', (
     });
   });
 
+  // What an open stream is told is tested in `live/live.spec.ts`.
+  describe('GET /api/live', () => {
+    it('refuses nobody, a person outside the workspace and a workspace that is not there', async () => {
+      const path = `/api/live?workspace_id=${world.workspaceId}`;
+      expect((await as_(null).get(path)).status).toBe(401);
+      expect((await as_('outsider').get(path)).status).toBe(404);
+      expect((await as_('former').get(path)).status).toBe(404);
+      expect((await as_('stranger').get(path)).status).toBe(404);
+      expect((await as_('owner').get(`/api/live?workspace_id=${world.otherWorkspaceId}`)).status).toBe(404);
+    });
+  });
+
   describe('GET /api/auth/me', () => {
     it('names the person’s own workspace and role, and never another workspace’s, a former one’s or a private row', async () => {
       for (const viewer of viewers) {

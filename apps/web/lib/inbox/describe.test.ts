@@ -21,6 +21,17 @@ describe('notificationWhat', () => {
     expect(notificationWhat({ type: 'reminder', data: {} })).toBe('Reminder');
   });
 
+  it('says how a pull request went, and does not fail on a result it does not know', () => {
+    const data = { result: 'merged', number: 12, repository: 'acme/app', title: 'Fix the login' };
+    expect(notificationWhat({ type: 'pull_request', data })).toBe('Pull request #12 merged');
+    expect(notificationWhat({ type: 'pull_request', data: { ...data, result: 'checks_failed' } })).toBe(
+      'Pull request #12 failed its checks',
+    );
+    expect(notificationWhat({ type: 'pull_request', data: { ...data, result: 'queued' } })).toBe(
+      'Pull request updated',
+    );
+  });
+
   it('does not fail on a status change whose data it does not know', () => {
     expect(notificationWhat({ type: 'status_changed', data: {} })).toBe('Status changed');
     expect(notificationWhat({ type: 'status_changed', data: { to: 'paused' } })).toBe('Status changed');

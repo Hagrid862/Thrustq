@@ -27,7 +27,9 @@ describe('notificationWhat', () => {
     expect(notificationWhat({ type: 'pull_request', data: { ...data, result: 'checks_failed' } })).toBe(
       'Pull request #12 failed its checks',
     );
-    expect(notificationWhat({ type: 'pull_request', data: { ...data, result: 'queued' } })).toBe('Pull request updated');
+    expect(notificationWhat({ type: 'pull_request', data: { ...data, result: 'queued' } })).toBe(
+      'Pull request updated',
+    );
   });
 
   it('does not fail on a status change whose data it does not know', () => {

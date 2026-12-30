@@ -31,9 +31,11 @@ test('an owner makes a webhook, copies its secret, sends a test event and reads 
   await expect(page.getByRole('button', { name: 'Acme Rockets' }).first()).toBeVisible();
   await guardAgainstMouse(page);
 
-  // The page, from the workspace menu (owners only).
+  // The page, from the workspace menu and the list of settings (owners only).
   await press(page, 'Acme Rockets', 'button', true);
-  await press(page, 'Webhooks', 'menuitem');
+  await press(page, 'Settings', 'menuitem');
+  await page.getByRole('navigation', { name: 'Settings' }).getByRole('link', { name: 'Webhooks' }).focus();
+  await page.keyboard.press('Enter');
   await expect(page).toHaveURL(/\/acme-rockets\/settings\/webhooks$/);
   await expect(page.getByRole('heading', { level: 1, name: 'Webhooks' })).toBeVisible();
   await expect(page.getByText(/No webhooks yet\./)).toBeVisible();
@@ -128,7 +130,7 @@ test('an owner makes a webhook, copies its secret, sends a test event and reads 
   expect(await mouseEvents(page)).toEqual([]);
 });
 
-test('a member does not see Webhooks in the workspace menu, and the address is Not found for them', async ({
+test('a member does not see Webhooks among the settings, and the address is Not found for them', async ({
   page,
   browser,
 }) => {
@@ -136,9 +138,10 @@ test('a member does not see Webhooks in the workspace menu, and the address is N
   const { member } = await twoPeople(page, browser);
   await member.page.goto('/acme-rockets/project/ACM');
   await member.page.getByRole('button', { name: 'Acme Rockets', exact: true }).click();
-  await expect(member.page.getByRole('menuitem', { name: 'Members' })).toBeVisible();
-  await expect(member.page.getByRole('menuitem', { name: 'Webhooks' })).toHaveCount(0);
-  await member.page.keyboard.press('Escape');
+  await member.page.getByRole('menuitem', { name: 'Settings' }).click();
+  const settings = member.page.getByRole('navigation', { name: 'Settings' });
+  await expect(settings.getByRole('link', { name: 'Profile' })).toBeVisible();
+  await expect(settings.getByRole('link', { name: 'Webhooks' })).toHaveCount(0);
   await member.page.goto('/acme-rockets/settings/webhooks');
   await expect(member.page.getByRole('main')).toContainText('Not found');
   await expect(member.page.getByRole('button', { name: 'Create webhook' })).toHaveCount(0);

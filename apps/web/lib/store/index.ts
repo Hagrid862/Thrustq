@@ -6,6 +6,7 @@ export {
   useCommentAuthor,
   useCommentIds,
   useCycleByNumber,
+  useCycleCandidates,
   useCycleDays,
   useCyclePoints,
   useCycleProgress,
@@ -78,6 +79,7 @@ export {
 export { loadStore } from './load';
 export {
   type CommentAuthor,
+  type CycleCandidate,
   type CycleShare,
   type CycleShares,
   canSeeProject,
@@ -101,6 +103,7 @@ export {
   sameResult,
   selectArchivedIssueIds,
   selectCommentAuthor,
+  selectCycleCandidates,
   selectCycleProgress,
   selectCycleShares,
   selectCyclesOf,

@@ -11,6 +11,7 @@ import { filtersKey, type IssueFilters } from '../filters/model';
 import { type IssueRefs, issueKeysIn } from '../markdown/issue-refs';
 import {
   type CommentAuthor,
+  type CycleCandidate,
   type CycleShares,
   countAssignedIssues,
   type IssueByKey,
@@ -26,6 +27,7 @@ import {
   selectArchivedIssueIds,
   selectCommentAuthor,
   selectCycleByNumber,
+  selectCycleCandidates,
   selectCycleDays,
   selectCyclePoints,
   selectCycleProgress,
@@ -266,6 +268,13 @@ export function useCycleDays(cycleId: string, viewerId: string | undefined, toda
 export function useCycleShares(cycleId: string, viewerId: string | undefined, today: string): CycleShares | null {
   return useQuery(`cycle-shares:${cycleId}:${viewerId}:${today}`, (query) =>
     selectCycleShares(query, cycleId, viewerId, today),
+  );
+}
+
+/** The open issues of a cycle's team that are not in it, for "Add issues". */
+export function useCycleCandidates(cycleId: string, viewerId: string | undefined): CycleCandidate[] {
+  return useQuery(`cycle-candidates:${cycleId}:${viewerId}`, (query) =>
+    selectCycleCandidates(query, cycleId, viewerId),
   );
 }
 

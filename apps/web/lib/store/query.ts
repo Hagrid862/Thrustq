@@ -15,6 +15,7 @@ import {
   type IssueStatus,
   isClosedStatus,
   isDroppedStatus,
+  issuePrioritySchema,
   issueRelationSide,
   issueStatusSchema,
   namedSlices,
@@ -1142,6 +1143,48 @@ export function selectCycleDays(
 ): CycleDay[] {
   const cycle = query.row('cycle', cycleId);
   return cycle ? cycleDays(cycle, selectCycleHistory(query, cycleId, viewerId), today) : [];
+}
+
+/** An issue that could be put in a cycle. */
+export type CycleCandidate = {
+  issue: SyncRow<'issue'>;
+  project: SyncRow<'project'>;
+  /** The cycle it is in now: adding it takes it out of that one. */
+  cycle: SyncRow<'cycle'> | undefined;
+};
+
+/** Nearest to being done first: what is being worked on is what most likely belongs in a cycle. */
+const CANDIDATE_STATUSES = ['in_progress', 'in_review', 'todo', 'backlog'] as const satisfies readonly IssueStatus[];
+
+/**
+ * The open issues of a cycle's team that are not in the cycle, in the projects `viewerId` can see: what "Add issues" of
+ * a cycle page offers. Issues in no cycle come first, then by priority and status. Archived issues and projects are
+ * read-only, so they are left out.
+ */
+export function selectCycleCandidates(query: Query, cycleId: string, viewerId?: string): CycleCandidate[] {
+  const cycle = query.row('cycle', cycleId);
+  if (!cycle) return [];
+  const found: CycleCandidate[] = [];
+  for (const projectId of teamProjectIds(query, { teamId: cycle.team_id, viewerId })) {
+    const project = query.row('project', projectId);
+    if (!project || project.archived_at !== null) continue;
+    for (const status of CANDIDATE_STATUSES) {
+      for (const id of query.ids('issuesByProjectStatus', `${projectId}:${status}`)) {
+        const issue = query.row('issue', id);
+        if (!issue || issue.cycle_id === cycleId) continue;
+        const current = issue.cycle_id === null ? undefined : query.row('cycle', issue.cycle_id);
+        found.push({ issue, project, cycle: current });
+      }
+    }
+  }
+  const status = (candidate: CycleCandidate) => CANDIDATE_STATUSES.indexOf(candidate.issue.status as 'todo');
+  return found.sort(
+    (a, b) =>
+      Number(a.issue.cycle_id !== null) - Number(b.issue.cycle_id !== null) ||
+      issuePrioritySchema.options.indexOf(a.issue.priority) - issuePrioritySchema.options.indexOf(b.issue.priority) ||
+      status(a) - status(b) ||
+      compareIssues(a.issue, b.issue),
+  );
 }
 
 /** One row of a cycle's breakdown: what people read for it, and its counts. */

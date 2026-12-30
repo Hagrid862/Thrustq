@@ -14,14 +14,21 @@ import { cx } from '../lib/cx';
 import { cycleRange, cycleStage, shortDate, todayOf } from '../lib/cycle/cycles';
 import { cycleFailureText, setCycleDescription } from '../lib/cycle/settings';
 import { useNow } from '../lib/issue/use-now';
-import { useCycleDays, useCyclePoints, useStorePartial, useTeamVelocity, useWorkspaceRole } from '../lib/store';
+import {
+  useCycleDays,
+  useCyclePoints,
+  useCycleShares,
+  useStorePartial,
+  useTeamVelocity,
+  useWorkspaceRole,
+} from '../lib/store';
 import { useConnectionGuard, useSyncEngine, useSyncIdentity } from '../lib/sync/provider';
 import { useContentHeight } from '../lib/use-content-height';
 import { useFadeBack } from '../lib/writing-motion';
 import { Appear } from './appear';
 import { Button } from './button';
+import { CycleBreakdown } from './cycle-breakdown';
 import { CycleChart } from './cycle-chart';
-import { useViewerCycleProgress } from './cycle-header';
 import { LazyMarkdown } from './lazy-markdown';
 import { stateArrival } from './list-heading';
 import { MarkdownEditor } from './markdown-editor';
@@ -34,8 +41,8 @@ type Props = {
 };
 
 /**
- * "Cycle details" of a cycle page (#705): what the cycle is for, its burn-up chart, and how its scope compares with the
- * team's capacity, the issues it completed per cycle lately. Everything is read from the local copy; only the
+ * "Cycle details" of a cycle page (#705): what the cycle is for, its burn-up chart, how its scope splits by person,
+ * label, priority and project, and how it compares with the team's capacity, the issues it completed per cycle lately. Everything is read from the local copy; only the
  * description is written, by an owner or admin and while online.
  */
 export function CycleDetailsDialog({ cycle, open, onOpenChange }: Props) {
@@ -106,15 +113,13 @@ function Details({ cycle, unsaved }: { cycle: SyncRow<'cycle'>; unsaved: RefObje
   const today = todayOf(useNow());
   const stage = cycleStage(cycle, today);
   const days = useCycleDays(cycle.id, viewerId, today);
-  const progress = useViewerCycleProgress(cycle.id);
+  // What the cycle holds: as it is now, and for a past one as it ended, what has rolled over since included.
+  const shares = useCycleShares(cycle.id, viewerId, today);
   const points = useCyclePoints(cycle.id, viewerId);
   const velocity = useTeamVelocity(cycle.team_id, viewerId, today);
   // The days are read from Activity, which the first load brings last.
   const loading = useStorePartial();
-  const latest = days.at(-1);
-  // A past cycle reads as it ended: its unfinished issues have moved on since.
-  const scope = stage === 'past' ? (latest?.scope ?? 0) : progress.total;
-  const completed = stage === 'past' ? (latest?.completed ?? 0) : progress.done;
+  const scope = shares?.scope ?? 0;
 
   return (
     <div className="flex flex-col gap-5">
@@ -131,7 +136,8 @@ function Details({ cycle, unsaved }: { cycle: SyncRow<'cycle'>; unsaved: RefObje
         <div className={cx('flex flex-col gap-4', stateArrival)}>
           <dl className="m-0 flex flex-wrap gap-2">
             <Stat label="Scope" value={scope} />
-            <Stat label="Completed" value={completed} />
+            <Stat label="Started" value={shares?.started ?? 0} />
+            <Stat label="Completed" value={shares?.completed ?? 0} />
             {/* The unfinished issues of a past cycle have moved on, so only what it completed still adds up. */}
             {points && stage !== 'past' && <Stat label="Points" value={points.total} />}
             {points && <Stat label="Points completed" value={points.done} />}
@@ -144,6 +150,7 @@ function Details({ cycle, unsaved }: { cycle: SyncRow<'cycle'>; unsaved: RefObje
           ) : (
             <p className="text-body text-text-tertiary">The chart starts on {shortDate(cycle.starts_on, today)}.</p>
           )}
+          {shares && shares.scope > 0 && <CycleBreakdown shares={shares} />}
         </div>
       )}
       <Description cycle={cycle} unsaved={unsaved} />

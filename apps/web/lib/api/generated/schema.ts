@@ -1409,6 +1409,22 @@ export interface paths {
         patch: operations["TeamApiController_updateCycle"];
         trace?: never;
     };
+    "/api/cycles/{cycleId}/progress": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["TeamApiController_cycleProgress"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/cycles/{cycleId}/end": {
         parameters: {
             query?: never;
@@ -14782,6 +14798,7 @@ export interface operations {
             query?: {
                 team_id?: string;
                 current?: "true" | "false";
+                state?: "past" | "current" | "upcoming";
             };
             header?: never;
             path: {
@@ -14817,7 +14834,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description `team_id` or `current` is not valid */
+            /** @description `team_id`, `current` or `state` is not valid */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -26656,6 +26673,133 @@ export interface operations {
             /** @description The server is busy. `Retry-After` says when. */
             503: {
                 headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Error. Every error has this body. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    TeamApiController_cycleProgress: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                cycleId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        scope: number;
+                        started: number;
+                        completed: number;
+                        /** Format: uuid */
+                        cycle_id: string;
+                        /** Format: uuid */
+                        team_id: string;
+                        number: number;
+                        name: string | null;
+                        /** Format: date */
+                        starts_on: string;
+                        /** Format: date */
+                        ends_on: string;
+                        /** @enum {string} */
+                        state: "past" | "current" | "upcoming";
+                        points: {
+                            scope: number;
+                            started: number;
+                            completed: number;
+                        } | null;
+                        days: {
+                            scope: number;
+                            started: number;
+                            completed: number;
+                            /** Format: date */
+                            date: string;
+                        }[];
+                        assignees: {
+                            scope: number;
+                            started: number;
+                            completed: number;
+                            /** Format: uuid */
+                            id: string | null;
+                            name: string | null;
+                        }[];
+                        labels: {
+                            scope: number;
+                            started: number;
+                            completed: number;
+                            /** Format: uuid */
+                            id: string | null;
+                            name: string | null;
+                        }[];
+                        projects: {
+                            scope: number;
+                            started: number;
+                            completed: number;
+                            /** Format: uuid */
+                            id: string | null;
+                            name: string | null;
+                        }[];
+                        priorities: {
+                            scope: number;
+                            started: number;
+                            completed: number;
+                            /** @enum {string} */
+                            priority: "urgent" | "high" | "medium" | "low" | "none";
+                        }[];
+                    };
+                };
+            };
+            /** @description The request is not valid */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not signed in, or the token is unknown, revoked or expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not found, or not something the caller may see: both answer alike */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Too many requests by this person. `Retry-After` says when. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before the next try */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {

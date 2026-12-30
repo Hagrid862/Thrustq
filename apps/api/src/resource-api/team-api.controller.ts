@@ -18,8 +18,10 @@ import { ApiOkResponse } from '@nestjs/swagger';
 import {
   type CycleDetail,
   type CycleParams,
+  type CycleProgress,
   cycleDetailSchema,
   cycleParamsSchema,
+  cycleProgressSchema,
   type Deleted,
   deletedSchema,
   type LabelParams,
@@ -59,6 +61,7 @@ import { teamStatus } from '../database/schema.js';
 import { fingerprint } from '../issue-api/idempotency.js';
 import { keyOf } from '../issue-api/issue-api.controller.js';
 import type { Step } from '../issue-api/issue-writer.service.js';
+import { CycleProgressReader } from './cycle-progress.service.js';
 import { ResourceController, TokenRead, TokenWrite } from './decorators.js';
 import { ResourceRows } from './resource-rows.service.js';
 import { ResourceWrites } from './resource-writes.service.js';
@@ -113,6 +116,7 @@ export class TeamApiController {
   constructor(
     private readonly rows: ResourceRows,
     private readonly writes: ResourceWrites,
+    private readonly progress: CycleProgressReader,
   ) {}
 
   /** A team with its settings: estimates, triage, SLA hours, cycles and automations. */
@@ -220,6 +224,17 @@ export class TeamApiController {
   ): Promise<CycleDetail> {
     const workspaceId = await this.rows.locate(user, 'cycle', cycleId);
     return this.rows.one(user, workspaceId, 'cycle', cycleId);
+  }
+
+  /** How far a cycle is: scope, started and completed, day by day, and by assignee, label, priority and project. */
+  @Get('cycles/:cycleId/progress')
+  @TokenRead()
+  @ApiOkResponse({ standardSchema: cycleProgressSchema })
+  cycleProgress(
+    @SignedIn() user: RequestUser,
+    @Param({ schema: cycleParamsSchema }) { cycleId }: CycleParams,
+  ): Promise<CycleProgress> {
+    return this.progress.read(user, cycleId);
   }
 
   /** Changes a cycle’s dates, name and description. Dates go first: they are the change most likely to be refused. */

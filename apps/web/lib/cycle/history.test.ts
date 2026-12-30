@@ -1,11 +1,10 @@
-import type { SyncRow } from '@thrustq/shared';
+import { capacityUsed, cycleDays, type HistoryIssue, type SyncRow, velocityOf } from '@thrustq/shared';
 import { describe, expect, it } from 'vitest';
 import { id, rows } from '../local-db/testing';
 import { CURRENT, cyclePagesRows, cyclePagesStore, PAST, UPCOMING } from '../store/cycle-pages-fixture';
 import { LOGIN, OPS_TASK } from '../store/list-fixture';
 import { Query, selectCycleDays, selectTeamVelocity } from '../store/query';
 import { ANA, BEN, TEAM } from '../store/sidebar-fixture';
-import { capacityUsed, cycleDays, type HistoryIssue, velocityOf } from './history';
 
 const CYCLE = { id: 'c1', starts_on: '2026-12-01', ends_on: '2026-12-05' };
 const at = (day: number) => `2026-12-0${day}T10:00:00.000Z`;

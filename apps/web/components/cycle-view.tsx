@@ -1,5 +1,6 @@
 'use client';
 
+import { IconPlaylistAdd } from '@tabler/icons-react';
 import { useMemo } from 'react';
 import { cycleStage, todayOf } from '../lib/cycle/cycles';
 import { useDisplayOptions } from '../lib/display/use-display-options';
@@ -18,6 +19,7 @@ import {
 } from '../lib/store';
 import { useSyncIdentity, useSyncStatus } from '../lib/sync/provider';
 import { useNoBoard } from '../lib/use-phone';
+import { useAddToCycle } from './add-to-cycle';
 import { useCreateIssue } from './create-issue-provider';
 import { CycleDetailsButton } from './cycle-details-button';
 import { CycleBreadcrumb } from './cycle-header';
@@ -26,6 +28,7 @@ import { EmptyState } from './empty-state';
 import { FavoriteButton } from './favorite-button';
 import { FilterBar } from './filter-bar';
 import { FiltersLayout, FiltersPanel } from './filters-panel';
+import { IconButton } from './icon-button';
 import { IssueList } from './issue-list';
 import { LazyIssueBoard } from './lazy-issue-board';
 import { ListActions } from './list-actions';
@@ -78,6 +81,9 @@ export function CycleView({ workspace, teamId, number }: Props) {
   const layout = useNoBoard() ? 'list' : chosenLayout;
   const display = useDisplayOptions(`cycle:${teamId}`);
   const today = todayOf(useNow());
+  // Nothing is added to a cycle that is over, nor to one of a team that has turned cycles off (as in the picker).
+  const takesIssues = shown !== undefined && team?.cycles_enabled === true && cycleStage(shown, today) !== 'past';
+  const addIssues = useAddToCycle(takesIssues ? shown : undefined);
 
   const { kind } = teamViewState({
     identified: identity !== null,
@@ -140,7 +146,23 @@ export function CycleView({ workspace, teamId, number }: Props) {
             filters={filterState}
             onToggleFilters={panel.toggle}
             panelOpen={panel.open}
-            leading={shown && <CycleDetailsButton cycle={shown} />}
+            leading={
+              shown && (
+                <>
+                  {addIssues.open && (
+                    <IconButton
+                      icon={IconPlaylistAdd}
+                      label="Add issues to cycle"
+                      aria-haspopup="dialog"
+                      // Under 400 px the header has no room for it: the command menu and the empty page offer it.
+                      className="max-[400px]:hidden max-md:size-11"
+                      onClick={addIssues.open}
+                    />
+                  )}
+                  <CycleDetailsButton cycle={shown} />
+                </>
+              )
+            }
             display={<DisplayButton display={display} kind="cycle" layout={layout} onLayoutChange={setLayout} />}
           >
             {shown && <FavoriteButton kind="cycle" targetId={shown.id} />}
@@ -160,11 +182,14 @@ export function CycleView({ workspace, teamId, number }: Props) {
           // A board that nothing matches keeps its six columns, each saying "No issues" (F9): the bar's "Clear filters" is the way out.
           state={kind === 'no-results' && layout === 'board' ? 'list' : kind}
           list={list}
-          empty={<EmptyState kind="cycle" onCreateIssue={() => createIssue.open(create)} />}
+          empty={
+            <EmptyState kind="cycle" onCreateIssue={() => createIssue.open(create)} onAddIssues={addIssues.open} />
+          }
           onClearFilters={filterState.clear}
           filterBar={<FilterBar scope={scope} state={filterState} onOpenPanel={panel.show} />}
         />
       </ShellContent>
+      {addIssues.dialog}
     </FiltersLayout>
   );
 }

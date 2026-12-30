@@ -2,12 +2,11 @@
 
 import { ProgressBar } from '@lurtia/lurt';
 import { IconRefresh } from '@tabler/icons-react';
-import { cycleLabel, type SyncRow } from '@thrustq/shared';
+import { capacityUsed, cycleLabel, type SyncRow, type Velocity } from '@thrustq/shared';
 import Link from 'next/link';
 import { useId, useRef } from 'react';
 import { cx } from '../lib/cx';
 import { type CycleGroups, cycleRange, groupCycles, todayOf } from '../lib/cycle/cycles';
-import { capacityUsed, type Velocity } from '../lib/cycle/history';
 import { useNow } from '../lib/issue/use-now';
 import { useListMotion } from '../lib/list/use-list-motion';
 import { teamViewState } from '../lib/list/view-state';

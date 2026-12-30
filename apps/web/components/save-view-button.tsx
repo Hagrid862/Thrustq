@@ -6,6 +6,8 @@ import type { IssueFilters } from '../lib/filters/model';
 import type { SavedViewTarget } from '../lib/saved-views/model';
 import { useCreateView } from '../lib/saved-views/use-create-view';
 import { useSavedViewActions } from '../lib/saved-views/use-saved-view-actions';
+import { useShareTeamOfTarget } from '../lib/saved-views/use-view-sharing';
+import { useSyncIdentity } from '../lib/sync/provider';
 import { Button } from './button';
 import { Popover } from './popover';
 import { SaveViewForm } from './save-view-form';
@@ -32,6 +34,8 @@ export function SaveViewButton({ workspace, target, filters, layout, display }: 
   const [open, setOpen] = useState(false);
   const save = useCreateView(workspace);
   const { canEdit } = useSavedViewActions();
+  const identity = useSyncIdentity();
+  const team = useShareTeamOfTarget(target, identity?.userId ?? '');
 
   return (
     <Popover
@@ -49,8 +53,10 @@ export function SaveViewButton({ workspace, target, filters, layout, display }: 
       <SaveViewForm
         disabled={!canEdit}
         onCancel={() => setOpen(false)}
-        onSubmit={async (name) => {
-          if (await save({ name, target, filters, layout, display })) setOpen(false);
+        shareWith={team}
+        onSubmit={async (name, share) => {
+          const shareWith = share ? team?.id : undefined;
+          if (await save({ name, target, filters, layout, display, shareWith })) setOpen(false);
         }}
       />
     </Popover>

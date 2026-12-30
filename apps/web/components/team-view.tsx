@@ -117,6 +117,7 @@ export function TeamView({ workspace, teamId }: Props) {
               <ListCsvMenu
                 name={team?.name ?? 'team'}
                 view={{ scope, options: display.options, filters: filterState.filters }}
+                saveAs={{ target: { scope: 'team', teamId }, layout }}
               />
             </ListActions>
           </>

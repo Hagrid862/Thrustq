@@ -3,20 +3,14 @@
  * is in time, how its dates read, which cycles an issue may be put in and what a refused change tells the person.
  * The dates are whole days in UTC (P1), so "today" is the UTC date, not the person's.
  */
-import { cycleLabel, type SyncRow, utcDate } from '@thrustq/shared';
+import { type CycleStage, cycleLabel, cycleStage, type SyncRow, utcDate } from '@thrustq/shared';
 
-export type CycleStage = 'current' | 'upcoming' | 'past';
+export { type CycleStage, cycleStage };
 
 type Dated = Pick<SyncRow<'cycle'>, 'starts_on' | 'ends_on'>;
 
 /** The UTC date of an instant in ms: what "today" means for a cycle. */
 export const todayOf = (now: number): string => utcDate(new Date(now));
-
-/** Running on `today` (the end day belongs to the cycle), not started yet, or over. ISO dates compare as strings. */
-export function cycleStage(cycle: Dated, today: string): CycleStage {
-  if (today < cycle.starts_on) return 'upcoming';
-  return today > cycle.ends_on ? 'past' : 'current';
-}
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 

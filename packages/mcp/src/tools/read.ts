@@ -5,6 +5,7 @@ import {
   commentPageSchema,
   cycleLabel,
   cycleListSchema,
+  cycleStage,
   ISSUE_API_PAGE_MAX,
   issueDetailSchema,
   issueFilterSchema,
@@ -21,6 +22,7 @@ import {
   statusListSchema,
   teamListSchema,
   timeZoneSchema,
+  utcDate,
   uuidSchema,
 } from '@thrustq/shared';
 import { z } from 'zod';
@@ -359,13 +361,17 @@ export function registerReadTools(server: McpServer, ctx: Context, setup: ToolSe
       title: 'List cycles',
       description:
         'List the cycles (sprints) of the teams you can see, newest first within a team, with the id that list_issues (cycle), create_issue and update_issue (cycle_id) take. ' +
-        'A cycle runs for whole days in UTC, the last day included; current is true while today is in it. Teams that have not turned cycles on have none. Without team_id you get every team you see.',
+        'A cycle runs for whole days in UTC, the last day included; current is true while today is in it, and state says past, current or upcoming. Teams that have not turned cycles on have none. Without team_id you get every team you see. get_cycle_progress says how far one is.',
       inputSchema: {
         team_id: z.array(uuidSchema).max(20).optional().describe('Only the cycles of these teams (list_teams)'),
         current: z
           .boolean()
           .optional()
           .describe('true: only the cycles running today; false: only the others; leave out for all'),
+        state: z
+          .enum(['past', 'current', 'upcoming'])
+          .optional()
+          .describe('Only the finished, the running or the coming cycles; leave out for all'),
         limit: listLimit,
         cursor,
       },
@@ -376,7 +382,9 @@ export function registerReadTools(server: McpServer, ctx: Context, setup: ToolSe
       const { cycles } = await ctx.api.get(`/api/workspaces/${workspaceId}/cycles`, cycleListSchema, {
         team_id: csv(args.team_id),
         current: args.current === undefined ? undefined : String(args.current),
+        state: args.state,
       });
+      const today = utcDate(new Date());
       return pageOf(
         cycles.map((c) => ({
           id: c.id,
@@ -387,6 +395,7 @@ export function registerReadTools(server: McpServer, ctx: Context, setup: ToolSe
           starts_on: c.starts_on,
           ends_on: c.ends_on,
           current: c.current,
+          state: c.current ? 'current' : cycleStage(c, today) === 'upcoming' ? 'upcoming' : 'past',
         })),
         args.limit,
         args.cursor,

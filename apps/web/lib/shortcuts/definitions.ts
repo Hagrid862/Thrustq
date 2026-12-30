@@ -166,6 +166,8 @@ export const shortcuts = defineShortcuts({
   /** As in Linear (#775). */
   'issue.set-estimate': { scope: 'issue', label: 'Set estimate…', keys: [{ key: 'e', shift: true }] },
   'issue.set-due-date': { scope: 'issue', label: 'Set due date…', keys: [{ key: 'd', shift: true }] },
+  /** As in Linear: opens the command menu's cycles for the issue, or for the marked ones. */
+  'issue.add-to-cycle': { scope: 'issue', label: 'Add to cycle…', keys: [{ key: 'c', shift: true }] },
   'issue.remind': { scope: 'issue', label: 'Remind me…', keys: [{ key: 'h', shift: true }] },
   /** #693, as in Linear. */
   'issue.copy-branch': {

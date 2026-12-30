@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { Sidebar as LurtSidebar } from '@lurtia/lurt';
-import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -1226,6 +1226,15 @@ describe('Sidebar, the rows stay where the person left them', () => {
     const { go } = renderScrolling();
     at['/acme/projects'] = VIEW - ROW;
     go('/acme/projects');
+    await settle();
+    expect(scrollTo).not.toHaveBeenCalled();
+  });
+
+  it('leaves the rows to a person who scrolls while the new row is still watched', async () => {
+    const { box, go } = renderScrolling();
+    go('/acme/projects');
+    fireEvent.wheel(link('Projects'));
+    box.scrollTop = 400;
     await settle();
     expect(scrollTo).not.toHaveBeenCalled();
   });

@@ -5,6 +5,7 @@ import { createContext, type MouseEvent, type RefObject, useCallback, useEffect,
 /** How long a row that became current is watched, as rows that just came are still opening, and the room left around it. */
 const REVEAL_MS = 500;
 const REVEAL_ROOM = 4;
+const TAKES_OVER = ['wheel', 'touchstart', 'pointerdown'] as const;
 
 /**
  * The page a link of the sidebar was opened to. The person picked it where the rows stood, so they stay there: in the
@@ -42,7 +43,15 @@ export function useSidebarReveal(pathname: string | null) {
     const behavior = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
     const end = performance.now() + REVEAL_MS;
     let asked: number | null = null;
-    let frame = requestAnimationFrame(function step() {
+    let frame = 0;
+    const nav = row.current?.closest('nav');
+    const stop = () => {
+      cancelAnimationFrame(frame);
+      for (const type of TAKES_OVER) nav?.removeEventListener(type, stop);
+    };
+    // A wheel or a finger on the rows: where they are is the person's again.
+    for (const type of TAKES_OVER) nav?.addEventListener(type, stop, { passive: true });
+    frame = requestAnimationFrame(function step() {
       seen.current = at;
       const link = row.current;
       const box = link?.closest('[data-scrolls]');
@@ -60,7 +69,7 @@ export function useSidebarReveal(pathname: string | null) {
       }
       if (performance.now() < end) frame = requestAnimationFrame(step);
     });
-    return () => cancelAnimationFrame(frame);
+    return stop;
   }, []);
 
   /** Every link of the sidebar, opened by a click or `Enter`; one opened in a new tab leaves this page as it is. */

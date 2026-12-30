@@ -2,7 +2,7 @@
 import { Sidebar as LurtSidebar } from '@lurtia/lurt';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import type { ReactNode } from 'react';
+import { type ReactNode, startTransition, useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { notification, preference } from '../lib/inbox/inbox-fixture';
 import { id, rows } from '../lib/local-db/testing';
@@ -1302,5 +1302,72 @@ describe('Sidebar, the rows stay where the person left them', () => {
     await settle();
     expect(screen.getByRole('link', { name: 'Website' }).getAttribute('aria-current')).toBe('page');
     expect(scrollTo).not.toHaveBeenCalled();
+  });
+});
+
+/** How the page that is shown is changed, as the router does it. */
+let route: (pathname: string) => void = () => {};
+/** What happens while the next page is still being drawn. */
+let meanwhile: () => void = () => {};
+
+/** A part of the page slow enough that React stops for breath after it, in the middle of drawing. */
+function Slow({ pathname }: { pathname: string }) {
+  if (pathname === '/acme/settings') {
+    meanwhile();
+    const until = performance.now() + 10;
+    while (performance.now() < until);
+  }
+  return null;
+}
+
+function Routed({ store }: { store: Store }) {
+  const [pathname, setPathname] = useState('/acme/settings/profile');
+  navigation.pathname = pathname;
+  route = setPathname;
+  return (
+    <>
+      <Providers store={store} userId={BEN}>
+        <Sidebar workspace="acme" />
+      </Providers>
+      <Slow pathname={pathname} />
+      <Slow pathname="" />
+    </>
+  );
+}
+
+describe('Sidebar, the app’s rows and the settings’ slide past each other', () => {
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+    Reflect.deleteProperty(Element.prototype, 'getAnimations');
+    meanwhile = () => {};
+  });
+
+  it('keeps the settings that come back just as they have slid out', async () => {
+    // A panel on its way out is there until the test says it has arrived.
+    const arrive: (() => void)[] = [];
+    Object.defineProperty(Element.prototype, 'getAnimations', {
+      configurable: true,
+      value(this: Element) {
+        if (!this.hasAttribute('data-ending-style')) return [];
+        const finished = new Promise<void>((resolve) => arrive.push(resolve));
+        return [{ effect: { getComputedTiming: () => ({ endTime: 300 }) }, finished }];
+      },
+    });
+    render(<Routed store={sidebarStore()} />);
+    act(() => route('/acme/my-issues'));
+    const settingsArrive = arrive.at(-1) as () => void;
+
+    // As in a browser: the way back to the settings is being drawn when their way out ends.
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', false);
+    meanwhile = () => {
+      meanwhile = () => {};
+      settingsArrive();
+    };
+    startTransition(() => route('/acme/settings'));
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    vi.unstubAllGlobals();
+
+    expect(screen.getByRole('link', { name: 'Back to app' })).toBeDefined();
   });
 });

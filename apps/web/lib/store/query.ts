@@ -1146,12 +1146,23 @@ export function selectTeamVelocity(
   viewerId: string | undefined,
   today: string,
 ): Velocity | null {
-  if (query.partial()) return null;
-  const latest = selectCyclesOf(query, teamId)
+  const latest = selectCompletedCycles(query, teamId, viewerId, today, VELOCITY_CYCLES);
+  return velocityOf(latest.map(({ completed }) => completed).reverse());
+}
+
+/** What each of a team's latest `limit` finished cycles completed, oldest first; none while Activity is being read. */
+export function selectCompletedCycles(
+  query: Query,
+  teamId: string,
+  viewerId: string | undefined,
+  today: string,
+  limit: number,
+): { cycle: SyncRow<'cycle'>; completed: number }[] {
+  if (query.partial()) return [];
+  return selectCyclesOf(query, teamId)
     .filter((cycle) => cycle.ends_on < today)
-    .slice(-VELOCITY_CYCLES)
-    .reverse();
-  return velocityOf(latest.map((cycle) => selectCycleDays(query, cycle.id, viewerId, today).at(-1)?.completed ?? 0));
+    .slice(-limit)
+    .map((cycle) => ({ cycle, completed: selectCycleDays(query, cycle.id, viewerId, today).at(-1)?.completed ?? 0 }));
 }
 
 /** Whether an issue carries the "new" marker for a person: the dot on its row in My issues. */

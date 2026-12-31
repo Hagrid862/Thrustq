@@ -77,6 +77,8 @@ Most issue trackers grow into configuration mazes: dozens of fields, nested menu
 | `U`                    | Mark notification as read or unread                   | In a list                     |
 | `H`                    | Snooze notification                                   | In a list                     |
 | `Backspace` / `Delete` | Delete notification                                   | In a list                     |
+| `E`                    | Archive notification or move it back                  | In a list                     |
+| `⇧U`                   | Mark all notifications as read                        | In a list                     |
 | `↓` / `J`              | Move down                                             | On the board                  |
 | `↑` / `K`              | Move up                                               | On the board                  |
 | `←`                    | Move left                                             | On the board                  |
@@ -94,6 +96,7 @@ Most issue trackers grow into configuration mazes: dozens of fields, nested menu
 | `L`                    | Add labels                                            | On the selected or open issue |
 | `⇧E`                   | Set estimate…                                         | On the selected or open issue |
 | `⇧D`                   | Set due date…                                         | On the selected or open issue |
+| `⇧C`                   | Add to cycle…                                         | On the selected or open issue |
 | `⇧H`                   | Remind me…                                            | On the selected or open issue |
 | `⌘⇧.`                  | Copy git branch name                                  | On the selected or open issue |
 | `J`                    | Next issue (on an issue’s page)                       | On the selected or open issue |

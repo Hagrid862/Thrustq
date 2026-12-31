@@ -162,6 +162,30 @@ describe('connection state, retries and sign-in', () => {
     expect(await readQueue(db)).toEqual([]);
   });
 
+  it('pulls when the server says the person’s rows changed, and stops listening once closed', async () => {
+    const environment = manualEnvironment();
+    const pulls = pullEndpoint(environment);
+    let asked = 0;
+    const { engine } = await openTab({
+      environment,
+      send: server.send,
+      sendPull: async (request, signal) => {
+        asked++;
+        return pulls.send(request, signal);
+      },
+    });
+    expect(environment.watched).toEqual([]);
+    engine.start();
+    await until(() => engine.getStatus().state === 'idle' && asked === 1);
+    expect(environment.watched).toEqual([WORKSPACE]);
+
+    environment.serverChanged();
+    await until(() => asked === 2);
+
+    engine.close();
+    expect(environment.watched).toEqual([]);
+  });
+
   it('keeps syncing between a push that sent something and the end of the pull that follows', async () => {
     const pulls = pullEndpoint();
     const release: (() => void)[] = [];

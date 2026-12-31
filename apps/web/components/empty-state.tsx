@@ -28,7 +28,9 @@ import { Icon } from './icon';
 
 /** Each kind, with the handler of its one action where it has one. */
 type Props = { className?: string } & (
-  | { kind: 'project' | 'cycle'; onCreateIssue: () => void }
+  | { kind: 'project'; onCreateIssue: () => void }
+  /** `onAddIssues` picks issues there already are; left out where the cycle takes none. */
+  | { kind: 'cycle'; onCreateIssue: () => void; onAddIssues?: () => void }
   /**
    * The Triage project right after the workspace was created. Create project (#181) shows only with a handler: it is
    * for owners, so whoever can't create a project never sees the button. Create issue comes with #105.
@@ -82,7 +84,7 @@ const contents: Record<Props['kind'], Content> = {
   cycle: {
     icon: IconRefresh,
     title: 'No issues in this cycle yet.',
-    text: 'Create one here, or set the cycle of an issue you have.',
+    text: 'Create one here, or add issues you already have.',
   },
   cycles: { icon: IconRefresh, title: 'This team has no cycles.', text: 'An owner can turn them on in team settings.' },
   'first-run': { icon: IconCopyCheck, title: 'No issues yet.', text: 'Write down the first thing to be done.' },
@@ -193,11 +195,23 @@ export function EmptyState(props: Props) {
 function Action(props: Props): ReactNode {
   switch (props.kind) {
     case 'project':
-    case 'cycle':
       return (
         <Button shortcut="create-issue" onClick={props.onCreateIssue}>
           Create issue
         </Button>
+      );
+    case 'cycle':
+      return (
+        <div className="flex flex-wrap justify-center gap-2">
+          <Button shortcut="create-issue" onClick={props.onCreateIssue}>
+            Create issue
+          </Button>
+          {props.onAddIssues && (
+            <Button aria-haspopup="dialog" onClick={props.onAddIssues}>
+              Add issues
+            </Button>
+          )}
+        </div>
       );
     case 'first-run':
       return (

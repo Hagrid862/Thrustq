@@ -3,8 +3,14 @@
  * numbers of a group, the weeks and months of throughput and the days of a burn-up. Pure functions over the issues and
  * their `status_changed` entries in the local copy; dates are whole days in UTC.
  */
-import { addDays, daysBetween, type IssueStatus, onOrBeforeWeekday, type SyncRow } from '@thrustq/shared';
-import type { CycleDay } from '../cycle/history';
+import {
+  addDays,
+  type CycleDay,
+  daysBetween,
+  type IssueStatus,
+  onOrBeforeWeekday,
+  type SyncRow,
+} from '@thrustq/shared';
 import type { Range } from './model';
 
 type IssueNow = Pick<SyncRow<'issue'>, 'status' | 'created_at' | 'updated_at'> & { archived_at?: string | null };

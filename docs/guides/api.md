@@ -56,7 +56,7 @@ All need a token of either scope.
 | `GET /api/issues/{idOrKey}/activity` | The Activity, oldest first, paged. A `moved` entry has `moved: { from, to }`: the keys, and `null` for a project you may not see. A `cycle_rollover` entry has `rollover: { from, to, text }` ([cycles](#cycles)) |
 | `GET /api/workspaces/{workspaceId}/teams` | The teams you may see (an owner sees all, a guest their own, everyone else their own and the public ones: [permissions](../architecture/permissions.md)), each with `access`, `parent_id` and its `estimate_scale` ([estimates](../product/estimates.md): `none`, `exponential`, `fibonacci`, `linear` or `tshirt`). Every issue has `estimate`, a number or `null` |
 | `GET /api/workspaces/{workspaceId}/projects` | The projects you may see, archived ones too. `?team_id=` narrows it |
-| `GET /api/workspaces/{workspaceId}/cycles` | The [cycles](#cycles) of the teams you may see, newest first within a team. `?team_id=` (one or more ids) and `?current=true\|false` narrow it |
+| `GET /api/workspaces/{workspaceId}/cycles` | The [cycles](#cycles) of the teams you may see, newest first within a team. `?team_id=` (one or more ids), `?current=true\|false` and `?state=past\|current\|upcoming` narrow it |
 | `GET /api/workspaces/{workspaceId}/members` | The current members, with `user_id`, name, address and role |
 | `GET /api/workspaces/{workspaceId}/labels` | The workspace's labels and [label groups](../product/labels.md): `id`, `name`, `color`, `description`, `parent_id` (its group, or `null`) and `is_group` |
 | `GET /api/workspaces/{workspaceId}/statuses` | The six status categories in workflow order, the five priorities, highest first, and `team_statuses`: the [statuses of each team](../product/statuses.md) the caller can see. An issue answers `status` (the category), `status_id` and `status_name`; `POST` and `PATCH` take `status_id` in place of `status` |
@@ -278,6 +278,8 @@ Cycles ([#432](https://github.com/Hagrid862/Thrustq/issues/432), roadmap rules P
 
 - `GET /api/workspaces/{workspaceId}/cycles` lists the cycles of the teams you can see: the members of a team and the owners of the workspace (the same rule as the team itself and the sync pull). A person outside the team gets no cycle and no cycle name, from this route or any other. `team_id` names one or more teams (comma-separated); a team you may not see is an empty list, exactly like one that does not exist. The list is not paged: a team has one cycle every few weeks. It is newest first within a team (`number` descending), teams by name.
 - `starts_on` and `ends_on` are days, the last day belongs to the cycle. `current` is true while **today in UTC** is in it, and `current=true` on the list keeps the cycles that are running (at most one per team), `current=false` the others. Without a `name` the cycle is called "Cycle {number}".
+- `state=past|current|upcoming` keeps the finished, the running or the coming cycles, by today in UTC. With `current` too, both apply.
+- **Progress.** `GET /api/cycles/{id}/progress` answers how far a cycle is, over the issues **you** can see (P2), by the rules of the web app's [cycle pages](../product/cycles.md): `scope`, `started` (in progress or in review) and `completed`, with Canceled, Duplicate and Triage left out; `points`, the same three in estimate points (`null` without estimates); `days`, the burn-up from the first day to today or the last; and `assignees`, `labels`, `priorities` and `projects`, each with the same three counts (`id: null` is "none", and an issue counts under each of its labels). A finished cycle reads as it stood at the end of its last day, so what rolled over counts as not completed; who has an issue, its labels, priority and project are as they are now.
 - **The cycle in an issue.** Every issue, in a list, in `GET /api/issues/{idOrKey}` and in each write, has `cycle`: the object above without `team_id` and `created_at`, or `null`. The cycle is always one of the team that owns the issue's project, so whoever sees the issue may see its cycle.
 - **`cycle` in the list** is `current`, a cycle id or `none`, joined with the other filters by AND. `cycle=current` is the issues in the cycle that is running today, of every team you see; add `team_id` for one team. It is also a field of the [filters v2](#filters-v2-the-filter-parameter) model.
 - **`cycle_id`** in `POST …/issues` and `PATCH` is `issue.set_cycle` (the create takes it as an argument of `issue.create`): a cycle of the team that owns the issue's project, or `null` to take the issue out of its cycle (P2). A cycle of another team is `409` (`invalid_cycle`) when you can see both teams (an owner), and `404` when you can not see the cycle's team, exactly like a cycle that does not exist (decision 8 of [cycles](../product/cycles.md#open-points)). An issue may be put in a cycle that has ended, or in a cycle of a team that has since turned cycles off (point 6 there); the API does not offer a choice, `GET …/cycles` lists what exists. Both writes leave what the web app's do, a `cycle_changed` entry in Activity and the change rows, which the [parity test](../../apps/api/src/issue-api/issue-api.spec.ts) pins. Moving the issue to another team's project clears its cycle.
@@ -289,6 +291,8 @@ curl -s "$TQ/api/workspaces/$WS/issues?cycle=current&team_id=$TEAM&status=todo,i
 # The cycles of a team, and the running one
 curl -s "$TQ/api/workspaces/$WS/cycles?team_id=$TEAM" -H "Authorization: Bearer $TOKEN"
 curl -s "$TQ/api/workspaces/$WS/cycles?team_id=$TEAM&current=true" -H "Authorization: Bearer $TOKEN"
+# How far that cycle is
+curl -s "$TQ/api/cycles/$CYCLE/progress" -H "Authorization: Bearer $TOKEN"
 # Put WEB-42 in a cycle, and take it out
 curl -s -X PATCH "$TQ/api/issues/WEB-42" -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{"cycle_id":"'$CYCLE'"}'
 curl -s -X PATCH "$TQ/api/issues/WEB-42" -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{"cycle_id":null}'
@@ -359,7 +363,7 @@ The rows keep the names of the sync protocol (`snake_case`; [data model](../arch
 | Documents | `GET`, `POST /workspaces/{ws}/documents` (`team_id`, `project_id`, `parent_id`; the list leaves out the text); `GET`, `PATCH`, `DELETE /documents/{id}`; `PUT …/location`; `POST …/restore`; `PUT`, `DELETE …/reactions/{emoji}`; `…/comments`, `/document-comments/{id}` with `…/resolution` and `…/reactions/{emoji}`; `GET …/versions`, `…/versions/{versionId}`; `GET /workspaces/{ws}/documents/trash`. New text takes the `content_version` you read: an older one is `409` |
 | Team settings | `GET /workspaces/{ws}/teams/{teamId}`; `PATCH …/settings`: estimate scale, triage, SLA hours, cycles (length, start day, cooldown, auto-add), auto-close and auto-archive. What you leave out stays |
 | Team statuses | `PATCH`, `DELETE …/teams/{teamId}/statuses/{statusId}` (`?move_to_id=`); `PUT …/statuses/order` |
-| Cycles | `GET`, `PATCH /cycles/{id}` (name, description, dates); `POST …/end` ends the running one |
+| Cycles | `GET`, `PATCH /cycles/{id}` (name, description, dates); `GET …/progress` ([cycles](#cycles)); `POST …/end` ends the running one |
 | Labels | `PATCH`, `DELETE /labels/{id}`; `POST /labels/{id}/merge` (`into_label_id`); a label is made with `description`, `parent_id` or `is_group` |
 | Templates and recurring issues | `GET`, `POST /workspaces/{ws}/templates`; `GET`, `PATCH`, `DELETE /templates/{id}`. `repeat` is the schedule of a recurring issue |
 | Saved views (custom filters) | `GET`, `POST /workspaces/{ws}/views`; `GET`, `PATCH`, `DELETE /views/{id}`. `GET /workspaces/{ws}/issues?view_id=` lists a view's issues; the list's other filters narrow it |
@@ -368,7 +372,7 @@ The rows keep the names of the sync protocol (`snake_case`; [data model](../arch
 | Comments, reminders, subscription | `PATCH`, `DELETE /issues/{key}/comments/{id}` (your own); `PUT`, `DELETE …/reminder`; `PUT`, `DELETE …/subscription`. Threads and reactions are [below](#threads-and-reactions) |
 | Files | `GET /issues/{key}/attachments`, `GET /documents/{id}/attachments`, `GET`, `DELETE /attachments/{id}`; `POST /issues/{issueId}/attachments`, `/documents/{id}/attachments`, `/workspaces/{ws}/attachments` with the file as `application/octet-stream`, 10 MB at most, its name percent-encoded in `X-File-Name`. These two upload paths take the issue's id, not its key |
 | Git links | `GET /issues/{key}/git-links` |
-| Notifications | `PUT /notifications/{id}/snooze` (`{ "until" }`, `null` wakes it), `DELETE /notifications/{id}` |
+| Notifications | `PUT /notifications/{id}/snooze` (`{ "until" }`, `null` wakes it), `PUT /notifications/{id}/archived` (`{ "archived" }`), `DELETE /notifications/{id}` |
 
 An issue answers its planning fields too: `milestone_id`, `snoozed_until`, `sla_started_at`, `sla_breaches_at`, `sla_completed_at` and `completed_at`.
 
@@ -398,6 +402,7 @@ A notification is listed only when **all** of these hold, checked on every reque
 
 - It is yours. Nobody's notifications but your own are ever listed or touched, whatever the role.
 - It is about an issue you can **see now** (through its current project, P8). A notification about an issue you can no longer see, because you left the project or the issue moved into a private one, is not listed and cannot be marked: it answers like one that does not exist.
+- It is not **archived**.
 - Its type has the **in-app** switch on **now** (P11). A notification can exist only for the email digest (in-app off, email on): the server writes it so the digest can send it, but it is not an Inbox item, so the API does not list it, exactly as the web app's Inbox and badge do not. With no setting, every type is in-app on.
 
 ```bash
@@ -410,7 +415,7 @@ curl -s -X POST "$TQ/api/notifications/read" -H "Authorization: Bearer $TOKEN" -
   -d '{"all":true,"workspace_id":"'$WS'"}'
 ```
 
-An item is `{ id, type, issue: { id, key, title, status }, actor: { id, name }, comment_id, data, read_at, created_at }`. `type` is `assigned`, `mentioned`, `commented`, `status_changed` or `reacted`; `actor` is who did it (`name` is `null` for someone who left); `comment_id` is set for `commented` (and `mentioned`, and `reacted` on a comment) and names a comment that `GET /api/issues/{idOrKey}/comments` reads, or is `null`; `data` is `{ "from", "to" }` for `status_changed`, `{ "parent_id" }` for `commented` on a reply and `{ "emoji" }` for `reacted`; `read_at` is `null` while unread.
+An item is `{ id, type, issue: { id, key, title, status }, actor: { id, name }, comment_id, data, read_at, created_at }`. `type` is `assigned`, `mentioned`, `commented`, `status_changed`, `reacted`, `reminder`, `due_soon` or `pull_request`; `actor` is who did it (`name` is `null` for someone who left; for `reminder`, `due_soon` and `pull_request`, which no member did, it is you); `comment_id` is set for `commented` (and `mentioned`, and `reacted` on a comment) and names a comment that `GET /api/issues/{idOrKey}/comments` reads, or is `null`; `data` is `{ "from", "to" }` for `status_changed`, `{ "parent_id" }` for `commented` on a reply `{ "emoji" }` for `reacted` and `{ "result", "repository", "number", "title" }` for `pull_request`; `read_at` is `null` while unread.
 
 - **Marking read** is the mutations `notification.mark_read` and `notification.mark_all_read`, run by the push service, so the change reaches your devices as a `notification` row. An id that is not yours, does not exist, or is about an issue you can't see is skipped and counts for nothing in `marked_read`; the answer is the same for all three, so an id says nothing about other people's notifications or hidden issues. Marking one that is read changes nothing. A bad body (neither `ids` nor `all`, both, `all` without `workspace_id`, more than 100 or repeated ids) is `400`; `all` for a workspace you are not a member of is `404`.
 - **The list holds notifications about issues.** Those about initiatives and documents are in the app, the digest and push; the unread counts and `all` include them.

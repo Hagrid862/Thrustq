@@ -5,6 +5,7 @@
  */
 import {
   addDays,
+  type CycleDay,
   cycleLabel,
   type EstimateScale,
   isClosedStatus,
@@ -15,7 +16,6 @@ import {
 import { priorityNames } from '../../components/priority-icon';
 import { statusNames } from '../../components/status-icon';
 import { shortDate } from '../cycle/cycles';
-import type { CycleDay } from '../cycle/history';
 import { type IssueFilters, isFiltering } from '../filters/model';
 import { estimateName } from '../issue/estimate';
 import { applicableLabels } from '../issue/label-groups';

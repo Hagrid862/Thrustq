@@ -64,7 +64,7 @@ function InboxList({ workspace, ids, onSnooze, onSelectedChange }: ListProps) {
   const keys = useMemo(() => items.map((item) => item.key), [items]);
   useListMotion(ref, keys);
 
-  const { canEdit, markRead, toggleRead, remove } = actions;
+  const { canEdit, markRead, toggleRead, remove, toggleArchived } = actions;
   // `Enter` follows the row's own link, so a click and the key take the same road and mark it read the same way.
   const openRow = useCallback(
     (notificationId: string) => {
@@ -98,6 +98,15 @@ function InboxList({ workspace, ids, onSnooze, onSelectedChange }: ListProps) {
     () => {
       if (!selection.selectedId) return false;
       void remove(selection.selectedId);
+      return true;
+    },
+    { enabled: selected !== undefined && canEdit },
+  );
+  useShortcut(
+    'inbox.archive',
+    () => {
+      if (!selection.selectedId) return false;
+      void toggleArchived(selection.selectedId);
       return true;
     },
     { enabled: selected !== undefined && canEdit },
@@ -152,6 +161,7 @@ function InboxList({ workspace, ids, onSnooze, onSelectedChange }: ListProps) {
       toggleRead={(id) => void toggleRead(id)}
       snooze={onSnooze}
       remove={(id) => void remove(id)}
+      toggleArchived={(id) => void toggleArchived(id)}
       disabled={!canEdit}
     >
       <div ref={ref} className="relative">
@@ -168,11 +178,12 @@ function InboxList({ workspace, ids, onSnooze, onSelectedChange }: ListProps) {
  * while the person's current in-app switch for its type is on and they can see its issue (`store/inbox.ts`).
  *
  * Keyboard: `J` / `K` (and the arrows) move the selection, `Enter` opens the issue and marks the notification read,
- * `U` toggles read and unread, `H` snoozes and `Backspace` deletes (#704); a row's context menu has the same. "Mark all as read" is a text button of the header and a `⌘K` command, both only while
+ * `U` toggles read and unread, `E` archives, `H` snoozes and `Backspace` deletes (#704); a row's context menu has the
+ * same. "Mark all as read" (`⇧U`) is a text button of the header and a `⌘K` command, both only while
  * something is unread. Nothing in it: "You're all caught up."
  *
- * "Filter" narrows the list by type, person, team and project, to unread only, or adds the snoozed ones (#704). The
- * choice is kept per browser.
+ * "Filter" narrows the list by type, person, team and project, to unread only, or adds the snoozed (#704) or the
+ * archived ones. The choice is kept per browser.
  */
 export function InboxView({ workspace }: { workspace: string }) {
   const identity = useSyncIdentity();
@@ -185,14 +196,17 @@ export function InboxView({ workspace }: { workspace: string }) {
   const filtering = isInboxFiltering(filters);
   const ids = useInboxIds(userId, filtering ? filters : undefined);
   const unread = useUnreadInboxCount(userId);
-  const { canEdit, markAllRead, snooze, remove, removeAll } = useInboxActions();
+  const { canEdit, markAllRead, snooze, remove, removeAll, toggleArchived, archiveAll } = useInboxActions();
   const markAll = { visible: canEdit && unread > 0, run: markAllRead };
   useMarkAllReadCommand(markAll);
+  useShortcut('inbox.mark-all-read', () => void markAllRead(), { enabled: markAll.visible });
   const [selectedId, setSelectedId] = useState<string | null>(null);
   // The notification whose snooze is being picked.
   const [snoozing, setSnoozing] = useState<string | null>(null);
   const stopSnoozing = useCallback(() => setSnoozing(null), []);
   const removeOne = useCallback((id: string) => void remove(id), [remove]);
+  const archiveOne = useCallback((id: string) => void toggleArchived(id), [toggleArchived]);
+  const archiveMany = useCallback((readOnly: boolean) => void archiveAll(readOnly, allIds), [archiveAll, allIds]);
   // "Delete all" is about the whole Inbox, not what the filters leave of it.
   const removeMany = useCallback((readOnly: boolean) => void removeAll(readOnly, allIds), [removeAll, allIds]);
   const snoozedRow = useRow('notification', snoozing);
@@ -225,6 +239,8 @@ export function InboxView({ workspace }: { workspace: string }) {
               snooze={setSnoozing}
               remove={removeOne}
               removeAll={removeMany}
+              toggleArchived={archiveOne}
+              archiveAll={archiveMany}
               markAllRead={markAll.visible ? () => void markAllRead() : undefined}
             />
           </>

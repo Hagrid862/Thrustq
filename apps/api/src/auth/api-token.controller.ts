@@ -27,9 +27,9 @@ import type { RequestUser } from '../actor/actor-resolver.js';
 import { ApiTokenService } from './api-token.service.js';
 
 /**
- * The signed-in person's personal access tokens. Browser session only, apart from `self`: a token can't make, list or
- * revoke tokens, so a leaked one can't mint a longer-lived one (the route doesn't opt in with `@AllowApiToken`, so it
- * is `403` for every token).
+ * The signed-in person's personal access tokens. Browser session only, apart from `self`: a token can't make or list
+ * tokens, or revoke another one, so a leaked one can't mint a longer-lived one (those routes don't opt in with
+ * `@AllowApiToken`, so they are `403` for every token). The one thing a token may do to tokens is end itself.
  */
 @Controller('tokens')
 @ApiUnauthorizedResponse({ description: 'Not signed in' })
@@ -50,6 +50,20 @@ export class ApiTokenController {
   self(@SignedIn() signedIn: RequestUser): Promise<ApiToken> {
     if (signedIn.credential?.kind !== 'api_token') throw new NotFoundException('Token not found');
     return this.tokens.find(signedIn.userId, signedIn.credential.id);
+  }
+
+  /**
+   * Revokes the calling token, so a client that signs out (the mobile app) leaves no working secret behind. Open to a
+   * token of either scope: it only takes access away. A browser session has no "self" token and gets `404`.
+   */
+  @Delete('self')
+  @AllowApiToken('read')
+  @Header('Cache-Control', 'no-store')
+  @ApiOkResponse({ standardSchema: apiTokenSchema })
+  @ApiNotFoundResponse({ description: 'The request used the session cookie, not an API token' })
+  revokeSelf(@SignedIn() signedIn: RequestUser): Promise<ApiToken> {
+    if (signedIn.credential?.kind !== 'api_token') throw new NotFoundException('Token not found');
+    return this.tokens.revoke(signedIn.userId, signedIn.credential.id);
   }
 
   /**

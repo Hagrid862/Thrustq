@@ -39,6 +39,12 @@ const running = (yes: boolean, today: string) => {
   return yes ? inside : sql`not ${inside}`;
 };
 
+/** The finished, running or coming cycles, as `cycleStage` of shared reads them. */
+const staged = (state: 'past' | 'current' | 'upcoming', today: string) => {
+  if (state === 'current') return running(true, today);
+  return state === 'past' ? sql`${cycle.endsOn} < ${today}::date` : sql`${cycle.startsOn} > ${today}::date`;
+};
+
 /**
  * The lists a client needs to name things in a write: the teams, projects, people and labels of a workspace, and the
  * fixed statuses and priorities. Teams and projects are filtered by `teamVisibleTo` and `projectVisibleTo`, the sync
@@ -121,7 +127,8 @@ export class WorkspaceCatalog {
   /**
    * The cycles of the teams the caller can see (`teamVisibleTo`, the pull's filter for team rows: a team's members and
    * the workspace's owners), newest first within a team. A team the caller can't see has none in the answer, and naming
-   * it in `team_id` is an empty list, as for the projects. `current` keeps the running cycle of each team (today in UTC).
+   * it in `team_id` is an empty list, as for the projects. `current` keeps the running cycle of each team (today in UTC),
+   * `state` the past, running or coming ones.
    */
   cycles(userId: string, workspaceId: string, query: CycleListQuery): Promise<CycleList> {
     return this.database.snapshot(async (tx) => {
@@ -146,6 +153,7 @@ export class WorkspaceCatalog {
             teamVisibleTo(userId, cycle.teamId),
             query.team_id === undefined ? undefined : isAnyUuid(cycle.teamId, query.team_id.split(',')),
             query.current === undefined ? undefined : running(query.current === 'true', today),
+            query.state === undefined ? undefined : staged(query.state, today),
           ),
         )
         .orderBy(asc(team.name), asc(cycle.teamId), desc(cycle.number));

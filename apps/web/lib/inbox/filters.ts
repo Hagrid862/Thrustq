@@ -1,6 +1,6 @@
 /**
  * The filters of the Inbox (#704), per browser and workspace: which types, from whom, about which teams' and
- * projects' issues, only the unread ones, and whether snoozed ones show.
+ * projects' issues, only the unread ones, and whether snoozed and archived ones show.
  */
 import { type NotificationType, notificationTypeSchema } from '@thrustq/shared';
 
@@ -11,6 +11,7 @@ export type InboxFilterField = (typeof INBOX_FILTER_FIELDS)[number];
 export type InboxFilters = Readonly<Record<InboxFilterField, readonly string[]>> & {
   readonly unreadOnly: boolean;
   readonly showSnoozed: boolean;
+  readonly showArchived: boolean;
 };
 
 export const NO_INBOX_FILTERS: InboxFilters = {
@@ -20,6 +21,7 @@ export const NO_INBOX_FILTERS: InboxFilters = {
   project: [],
   unreadOnly: false,
   showSnoozed: false,
+  showArchived: false,
 };
 
 export const INBOX_FIELD_NAMES: Readonly<Record<InboxFilterField, string>> = {
@@ -38,15 +40,17 @@ export const INBOX_TYPE_NAMES: Readonly<Record<NotificationType, string>> = {
   reminder: 'Reminders',
   due_soon: 'Due dates',
   initiative_updated: 'Initiative updates',
+  pull_request: 'Pull requests',
 };
 
-/** A notification no person caused (#704): the row shows no one, though `actor_id` is filled in. */
+/** A notification no person here caused (#704): the row shows no one, though `actor_id` is filled in. */
 export function isSystemNotification(type: NotificationType): boolean {
-  return type === 'reminder' || type === 'due_soon';
+  return type === 'reminder' || type === 'due_soon' || type === 'pull_request';
 }
 
 export function isInboxFiltering(filters: InboxFilters): boolean {
-  return INBOX_FILTER_FIELDS.some((field) => filters[field].length > 0) || filters.unreadOnly || filters.showSnoozed;
+  const fields = INBOX_FILTER_FIELDS.some((field) => filters[field].length > 0);
+  return fields || filters.unreadOnly || filters.showSnoozed || filters.showArchived;
 }
 
 export function toggleInboxValue(filters: InboxFilters, field: InboxFilterField, value: string): InboxFilters {
@@ -71,6 +75,7 @@ export function parseInboxFilters(text: string | null): InboxFilters {
       project: strings(stored.project),
       unreadOnly: stored.unreadOnly === true,
       showSnoozed: stored.showSnoozed === true,
+      showArchived: stored.showArchived === true,
     };
   } catch {
     return NO_INBOX_FILTERS;

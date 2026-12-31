@@ -66,6 +66,7 @@ async function open(issues: SyncRow<'issue'>[], { connected = true }: { connecte
       onWake: () => () => {},
       isOnline: () => true,
       onConnectionChange: () => () => {},
+      watchServer: () => () => {},
     },
   });
   await engine.load();

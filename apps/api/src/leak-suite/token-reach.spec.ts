@@ -101,6 +101,7 @@ describe('token reach, the static guard', () => {
       [
         'GET /api/auth/me: read',
         'GET /api/tokens/self: read',
+        'DELETE /api/tokens/self: read',
         // The hosted MCP endpoint (#713): a read token is offered the read tools only.
         'POST /api/mcp: read',
         // The issue endpoints (#405): reads for any token, every write for a token made with `read_write`.
@@ -177,6 +178,7 @@ describe('token reach, the static guard', () => {
         'GET /api/documents/{documentId}/attachments: read',
         'GET /api/issues/{idOrKey}/git-links: read',
         'PUT /api/notifications/{notificationId}/snooze: read_write',
+        'PUT /api/notifications/{notificationId}/archived: read_write',
         'DELETE /api/notifications/{notificationId}: read_write',
         'GET /api/projects/{projectId}: read',
         'PATCH /api/projects/{projectId}: read_write',
@@ -201,6 +203,7 @@ describe('token reach, the static guard', () => {
         'DELETE /api/workspaces/{workspaceId}/teams/{teamId}/statuses/{statusId}: read_write',
         'PUT /api/workspaces/{workspaceId}/teams/{teamId}/statuses/order: read_write',
         'GET /api/cycles/{cycleId}: read',
+        'GET /api/cycles/{cycleId}/progress: read',
         'PATCH /api/cycles/{cycleId}: read_write',
         'POST /api/cycles/{cycleId}/end: read_write',
         'PATCH /api/labels/{labelId}: read_write',

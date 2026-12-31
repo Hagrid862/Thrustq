@@ -1,4 +1,12 @@
-import { type IssueStatus, isEmoji, issueStatusSchema, type NotificationType, type SyncRow } from '@thrustq/shared';
+import {
+  type IssueStatus,
+  isEmoji,
+  issueStatusSchema,
+  type NotificationType,
+  pullRequestDataSchema,
+  pullRequestPhrase,
+  type SyncRow,
+} from '@thrustq/shared';
 import { statusNames } from '../../components/status-icon';
 import { listDate } from '../list/format-date';
 import { isSystemNotification } from './filters';
@@ -18,7 +26,13 @@ export function notificationWhat(notification: Pick<SyncRow<'notification'>, 'ty
     reminder: 'Reminder',
     due_soon: 'Due soon',
     initiative_updated: 'posted an update',
+    // A newer server could send a result this build doesn't know.
+    pull_request: 'Pull request updated',
   };
+  if (notification.type === 'pull_request') {
+    const data = pullRequestDataSchema.safeParse(notification.data);
+    return data.success ? pullRequestPhrase(data.data) : labels.pull_request;
+  }
   // A job's notices about triage and SLAs share the types of a reminder and a due date (#708).
   if (notification.type === 'reminder' && notification.data.snooze === true) return 'Back in triage';
   if (notification.type === 'due_soon' && notification.data.sla === 'at_risk') return 'SLA at risk';

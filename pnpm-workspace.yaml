@@ -7,10 +7,15 @@ allowBuilds:
   "@scarf/scarf": false
   # Its install script only checks the platform binary, which comes as an optional dependency.
   esbuild: false
+  # Jest's file watcher (apps/mobile); its native parts come prebuilt as optional dependencies.
+  "@parcel/watcher": false
 # pnpm holds back releases younger than a day. Lurt is our own library, so its pinned release may be installed at once;
 # the line can go when the version is older than that.
 minimumReleaseAgeExclude:
   - "@lurtia/lurt@0.2.0"
+  - "@lurtia/lurt-native@0.1.0"
+  # Lurt Native 0.1.0 asks for lucide ^1.97.0, released the same day.
+  - "lucide-react-native@1.97.0"
 # Dev-tool dependencies with advisories (pnpm audit, #223). None is in the production images; each override is the
 # fixed release of the same package, so remove an override when its parent has moved on.
 overrides:

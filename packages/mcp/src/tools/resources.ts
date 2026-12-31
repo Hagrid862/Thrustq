@@ -2,6 +2,7 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import {
   attachmentListSchema,
   cycleDetailSchema,
+  cycleProgressSchema,
   dashboardPageSchema,
   documentCommentPageSchema,
   documentPageSchema,
@@ -235,6 +236,14 @@ export function registerResourceReadTools(server: McpServer, ctx: Context, setup
         'description',
         args.description_offset ?? 0,
       ),
+  );
+
+  tool(
+    'get_cycle_progress',
+    'Read a cycle’s progress',
+    'How far a cycle is: scope, started and completed issues (points too, for a team that estimates), the burn-up day by day, and the split by assignee, label, priority and project. Only issues you can see are counted. A finished cycle reads as it ended, so what rolled over counts as not completed.',
+    { cycle_id: uuidSchema.describe('From list_cycles') },
+    async (args) => ctx.api.get(`/api/cycles/${args.cycle_id}/progress`, cycleProgressSchema),
   );
 
   tool(

@@ -215,6 +215,15 @@ export const MIGRATION_LOCKS: Readonly<Record<string, readonly (readonly [table:
     ['public."user"', 'share row exclusive'],
     ['public.change', 'access exclusive'],
   ],
+  // The issue notifications first: more is written there than for pages and settings.
+  '0065_notification-archive': [
+    ['public.notification', 'access exclusive'],
+    ['public.page_notification', 'access exclusive'],
+  ],
+  '0066_pull-request-notifications': [
+    ['public.notification', 'access exclusive'],
+    ['public.notification_preference', 'access exclusive'],
+  ],
 };
 
 /**

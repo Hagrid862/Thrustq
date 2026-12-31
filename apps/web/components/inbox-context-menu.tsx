@@ -1,6 +1,14 @@
 'use client';
 
-import { IconAlarm, IconArrowUpRight, IconMail, IconMailOpened, IconTrash } from '@tabler/icons-react';
+import {
+  IconAlarm,
+  IconArchive,
+  IconArchiveOff,
+  IconArrowUpRight,
+  IconMail,
+  IconMailOpened,
+  IconTrash,
+} from '@tabler/icons-react';
 import { cloneElement, type ReactElement, type SyntheticEvent, useRef, useState } from 'react';
 import { useRow } from '../lib/store';
 import { ContextMenu, ContextMenuPopup } from './menu';
@@ -16,6 +24,7 @@ type Props = {
   toggleRead: (notificationId: string) => void;
   snooze: (notificationId: string) => void;
   remove: (notificationId: string) => void;
+  toggleArchived: (notificationId: string) => void;
   disabled?: boolean;
   /** The element around the rows, each of which carries `data-notification-id`. */
   children: ReactElement<CaptureProps>;
@@ -25,13 +34,15 @@ type Props = {
  * The context menu of the Inbox's rows (#704): right-click, long press, `Shift+F10` or the `ContextMenu` key. One menu
  * for the list, so rows stay cheap. A right-click beside the rows keeps the browser's own menu.
  */
-export function InboxContextMenu({ select, elementOf, toggleRead, snooze, remove, disabled, children }: Props) {
+export function InboxContextMenu(props: Props) {
+  const { select, elementOf, toggleRead, snooze, remove, toggleArchived, disabled, children } = props;
   const [open, setOpen] = useState(false);
   const [target, setTarget] = useState<string | null>(null);
   const pressed = useRef<string | null>(null);
   const afterClose = useRef<(() => void) | null>(null);
   const row = useRow('notification', target);
   const unread = row?.read_at === null;
+  const archived = row !== undefined && row.archived_at !== null;
 
   const press = (event: SyntheticEvent<HTMLElement>) => {
     const item = (event.target as Element).closest<HTMLElement>('[data-notification-id]');
@@ -83,6 +94,13 @@ export function InboxContextMenu({ select, elementOf, toggleRead, snooze, remove
                 onSelect: () => {
                   afterClose.current = () => snooze(target);
                 },
+              },
+              {
+                id: 'archive',
+                label: archived ? 'Move to Inbox' : 'Archive',
+                icon: archived ? IconArchiveOff : IconArchive,
+                shortcut: 'inbox.archive',
+                onSelect: () => toggleArchived(target),
               },
               {
                 id: 'delete',

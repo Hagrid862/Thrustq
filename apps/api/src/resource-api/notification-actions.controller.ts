@@ -5,8 +5,10 @@ import {
   type Done,
   deletedSchema,
   doneSchema,
+  type NotificationArchivedBody,
   type NotificationParams,
   type NotificationSnoozeBody,
+  notificationArchivedBodySchema,
   notificationParamsSchema,
   notificationSnoozeBodySchema,
 } from '@thrustq/shared';
@@ -18,7 +20,7 @@ import { ResourceController, TokenWrite } from './decorators.js';
 import { ResourceRows } from './resource-rows.service.js';
 import { ResourceWrites } from './resource-writes.service.js';
 
-/** Snoozing and removing an item of the caller’s own Inbox (#704, #713). Another person’s is not found. */
+/** Snoozing, archiving and removing an item of the caller’s own Inbox (#704, #713). Another person’s is not found. */
 @Controller()
 @ResourceController()
 export class NotificationActionsController {
@@ -41,6 +43,23 @@ export class NotificationActionsController {
     const workspaceId = await this.rows.locate(user, 'notification', notificationId);
     const write = { user, workspaceId, key: keyOf(header), response };
     await this.writes.change(write, 'notification.snooze', { notification_id: notificationId, until });
+    return { id: notificationId };
+  }
+
+  /** Puts a notification in the archive, read, or takes it back. */
+  @Put('notifications/:notificationId/archived')
+  @TokenWrite()
+  @ApiOkResponse({ standardSchema: doneSchema })
+  async archive(
+    @SignedIn() user: RequestUser,
+    @Param({ schema: notificationParamsSchema }) { notificationId }: NotificationParams,
+    @Body({ schema: notificationArchivedBodySchema }) { archived }: NotificationArchivedBody,
+    @Headers('idempotency-key') header: string | undefined,
+    @Res({ passthrough: true }) response: Response,
+  ): Promise<Done> {
+    const workspaceId = await this.rows.locate(user, 'notification', notificationId);
+    const write = { user, workspaceId, key: keyOf(header), response };
+    await this.writes.change(write, 'notification.set_archived', { notification_id: notificationId, archived });
     return { id: notificationId };
   }
 

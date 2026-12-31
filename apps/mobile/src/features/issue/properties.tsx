@@ -2,7 +2,7 @@ import { List, ListItem, ListSection, Picker, Text, useColor, useToastManager } 
 import type { Issue, UpdateIssueBody } from '@thrustq/shared';
 import { useRouter } from 'expo-router';
 import { CalendarDays, Folder } from 'lucide-react-native';
-import { useState } from 'react';
+import { type ComponentRef, useRef, useState } from 'react';
 import { View } from 'react-native';
 import { useMembers, useTeamStatuses, useUpdateIssue } from '../../api/queries';
 import { useApi } from '../../auth/session-context';
@@ -25,6 +25,12 @@ export function IssueProperties({ issue, routeKey }: { issue: Issue; routeKey: s
   const update = useUpdateIssue(routeKey);
   const muted = useColor('text-muted');
   const [open, setOpen] = useState<Property | null>(null);
+  // On a tablet a picker is a popover, which stands by the row it changes.
+  const rows = {
+    status: useRef<ComponentRef<typeof View>>(null),
+    priority: useRef<ComponentRef<typeof View>>(null),
+    assignee: useRef<ComponentRef<typeof View>>(null),
+  };
 
   const change = (body: UpdateIssueBody, preview: Partial<Issue>) =>
     update.mutate(
@@ -33,6 +39,8 @@ export function IssueProperties({ issue, routeKey }: { issue: Issue; routeKey: s
     );
   const press = (property: Property) => (canWrite ? () => setOpen(property) : undefined);
   const picker = (property: Property) => ({
+    anchor: rows[property],
+    align: 'end' as const,
     open: open === property,
     onOpenChange: (next: boolean) => setOpen(next ? property : null),
   });
@@ -46,6 +54,7 @@ export function IssueProperties({ issue, routeKey }: { issue: Issue; routeKey: s
         <ListSection>
           <ListItem
             key="status"
+            ref={rows.status}
             title="Status"
             leading={<StatusIcon status={issue.status} />}
             value={statusNameOf(issue)}
@@ -54,6 +63,7 @@ export function IssueProperties({ issue, routeKey }: { issue: Issue; routeKey: s
           />
           <ListItem
             key="priority"
+            ref={rows.priority}
             title="Priority"
             leading={<PriorityIcon priority={issue.priority} />}
             value={PRIORITY_NAMES[issue.priority]}
@@ -62,10 +72,11 @@ export function IssueProperties({ issue, routeKey }: { issue: Issue; routeKey: s
           />
           <ListItem
             key="assignee"
+            ref={rows.assignee}
             title="Assignee"
             leading={
               issue.assignee ? (
-                <PersonAvatar person={issue.assignee} avatarSize="xs" />
+                <PersonAvatar person={issue.assignee} size="xs" />
               ) : (
                 <View className="size-5 rounded-control border border-dashed border-line-input" />
               )
@@ -99,6 +110,7 @@ export function IssueProperties({ issue, routeKey }: { issue: Issue; routeKey: s
       <Picker
         label="Status"
         options={statuses}
+        searchable={false}
         value={issue.status_id ?? issue.status}
         {...picker('status')}
         onValueChange={(choice) => {
@@ -114,6 +126,7 @@ export function IssueProperties({ issue, routeKey }: { issue: Issue; routeKey: s
       <Picker
         label="Priority"
         options={priorityOptions()}
+        searchable={false}
         value={issue.priority}
         {...picker('priority')}
         onValueChange={(choice) => {

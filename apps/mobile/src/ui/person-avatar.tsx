@@ -10,23 +10,14 @@ export const avatarColor = (id: string) => {
   return COLORS[sum];
 };
 
-/**
- * The prop is `avatarSize` on purpose: a list item gives any element in its `leading` a numeric `size` and a `color`,
- * the way it sizes an icon, and `Avatar` crashes on a number.
- */
 export function PersonAvatar({
   person,
-  avatarSize = 'sm',
+  size = 'sm',
 }: {
   person: { id: string; name: string | null };
-  avatarSize?: AvatarProps['size'];
+  size?: AvatarProps['size'];
 }) {
   return (
-    <Avatar
-      size={avatarSize}
-      color={avatarColor(person.id)}
-      initials={initialsOf(person.name)}
-      alt={personName(person)}
-    />
+    <Avatar size={size} color={avatarColor(person.id)} initials={initialsOf(person.name)} alt={personName(person)} />
   );
 }

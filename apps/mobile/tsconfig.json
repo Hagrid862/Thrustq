@@ -6,5 +6,5 @@
     "types": ["jest"],
     "paths": { "@/*": ["./src/*"] }
   },
-  "include": ["app", "src", "test", "*.d.ts", "jest.setup.tsx"]
+  "include": ["app", "src", "test", "*.d.ts"]
 }

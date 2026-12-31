@@ -8,9 +8,18 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { TEST_USER_HEADER } from '../actor/actor-resolver.js';
 import { configureApp } from '../app.js';
 import { AppModule } from '../app.module.js';
+import { ApiTokenService } from '../auth/api-token.service.js';
 import { CONFIG, loadConfig } from '../config/config.js';
 import type { Transaction } from '../database/database.js';
-import { invitation, projectMember, teamMember, user, workspaceCounter, workspaceMember } from '../database/schema.js';
+import {
+  invitation,
+  projectMember,
+  team,
+  teamMember,
+  user,
+  workspaceCounter,
+  workspaceMember,
+} from '../database/schema.js';
 import { hasTestDatabase, setupTestDatabase } from '../test/database.js';
 import {
   createInvitation,
@@ -129,7 +138,52 @@ describe.runIf(hasTestDatabase)('invitations of a removed or demoted person', { 
   const demote = (s: Setup, userId: string) => run(s, 'workspace_member.set_role', { user_id: userId, role: 'member' });
   const applied = (result: MutationResultEntry) => expect(result.status).toBe('applied');
 
+  describe('a team turned private', () => {
+    it('revokes the pending invitations for it, its projects and its sub-teams', async () => {
+      const s = await setup();
+      await database.db.update(team).set({ access: 'public' }).where(eq(team.id, s.team.id));
+      const sub = await createTeam(database.db, { workspaceId: s.workspaceId, parentId: s.team.id, access: 'private' });
+      const closed = [
+        await invite(s, s.owner, null, { teamId: s.team.id }),
+        await invite(s, s.owner, address(), { teamId: s.team.id }),
+        await invite(s, s.owner, null, { teamId: s.team.id, projectId: s.secret.id }),
+        await invite(s, s.owner, null, { teamId: sub.id }),
+      ];
+      const kept = [await invite(s, s.owner, null), await invite(s, s.owner, null, { teamId: s.secondTeam.id })];
+
+      applied(await run(s, 'team.set_access', { team_id: s.team.id, access: 'private' }));
+
+      expect(await revoked(...closed)).toEqual([true, true, true, true]);
+      expect(await revoked(...kept)).toEqual([false, false]);
+      const someone = await createUser(database.db, { email: address() });
+      expect(await accept(someone.id, closed[0]?.token ?? '')).toBe('revoked');
+      expect(await database.db.select().from(teamMember).where(eq(teamMember.userId, someone.id))).toEqual([]);
+    });
+  });
+
   describe('removing from the workspace', () => {
+    it('ends the person’s API tokens for it, so joining again does not bring one back', async () => {
+      const s = await setup();
+      const elsewhere = await setup();
+      const person = await teammate(s);
+      await createWorkspaceMember(database.db, { workspaceId: elsewhere.workspaceId, userId: person.userId });
+      const tokenFor = async (workspaceId: string) => {
+        const input = { name: 'agent', scope: 'read_write', expiresInDays: 30 } as const;
+        return (await app.get(ApiTokenService, { strict: false }).create(person.userId, input, workspaceId)).secret;
+      };
+      const ended = await tokenFor(s.workspaceId);
+      const kept = await tokenFor(elsewhere.workspaceId);
+      const me = (secret: string) => http().get('/api/auth/me').set('Authorization', `Bearer ${secret}`);
+      await me(ended).expect(200);
+
+      applied(await removeFromWorkspace(s, person.userId));
+      const { token } = await invite(s, s.owner, person.address);
+      expect(await accept(person.userId, token)).toBe('accepted');
+
+      await me(ended).expect(401);
+      await me(kept).expect(200);
+    });
+
     it('revokes every pending invitation the person sent', async () => {
       const s = await setup();
       const sent = [

@@ -23,7 +23,7 @@ export default function Search() {
       <View className="px-3 pb-2">
         <SearchInput
           aria-label="Search issues"
-          placeholder="Title, text or key such as WEB-42"
+          placeholder="Words, WEB-42 or status:done"
           value={text}
           onValueChange={setText}
           autoCapitalize="none"
@@ -44,7 +44,13 @@ export default function Search() {
           contentContainerStyle={{ paddingHorizontal: 12, paddingBottom: 32 }}
           onAction={(hit) => router.push(`/issues/${hit.issue.key}`)}
           renderItem={(hit, props) => (
-            <IssueRow issue={hit.issue} snippet={hit.match?.snippet} onPress={props.onPress} />
+            <IssueRow
+              issue={hit.issue}
+              snippet={hit.match?.snippet}
+              titleRanges={hit.title_ranges}
+              snippetRanges={hit.match?.ranges}
+              onPress={props.onPress}
+            />
           )}
           empty={
             query && results.isPending ? (
@@ -58,7 +64,11 @@ export default function Search() {
                 // Without one `no-data` draws a folder.
                 icon={query ? undefined : <SearchIcon size={24} color={muted} />}
                 title={query ? 'No issues found' : 'Search issues'}
-                description={query ? 'Try other words.' : 'Find an issue by its title, description, comment or key.'}
+                description={
+                  query
+                    ? 'Try other words.'
+                    : 'Find an issue by its title, description, comment or key. Narrow with status:, assignee:, label: and project:.'
+                }
               />
             )
           }

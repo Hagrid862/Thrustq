@@ -3,6 +3,7 @@ import type { IssueSummary } from '@thrustq/shared';
 import { View } from 'react-native';
 import { formatDay, isOverdue, personName } from '../lib/format';
 import { PRIORITY_NAMES, statusNameOf } from '../lib/issue-meta';
+import { highlighted, type Range } from './highlighted';
 import { PriorityIcon, StatusIcon } from './issue-icons';
 import { useLabelColors } from './label-color';
 import { PersonAvatar } from './person-avatar';
@@ -14,10 +15,13 @@ interface IssueRowProps {
   onPress?: () => void;
   /** Words found by a search, under the title. */
   snippet?: string;
+  /** Where the searched words are in the title and in the snippet, to mark them. */
+  titleRanges?: readonly Range[];
+  snippetRanges?: readonly Range[];
   className?: string;
 }
 
-export function IssueRow({ issue, onPress, snippet, className }: IssueRowProps) {
+export function IssueRow({ issue, onPress, snippet, titleRanges, snippetRanges, className }: IssueRowProps) {
   const labelColors = useLabelColors();
   const overdue = issue.due_date !== null && OPEN.has(issue.status) && isOverdue(issue.due_date);
   const label = [
@@ -45,7 +49,7 @@ export function IssueRow({ issue, onPress, snippet, className }: IssueRowProps) 
       }
       title={
         <Text size="lg" numberOfLines={2}>
-          {issue.title}
+          {highlighted(issue.title, titleRanges, 'lg')}
         </Text>
       }
       description={
@@ -70,7 +74,7 @@ export function IssueRow({ issue, onPress, snippet, className }: IssueRowProps) 
           </View>
           {snippet ? (
             <Text size="sm" tone="subtle" numberOfLines={2}>
-              {snippet}
+              {highlighted(snippet, snippetRanges, 'sm')}
             </Text>
           ) : null}
         </View>

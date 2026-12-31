@@ -301,3 +301,115 @@ export function textMatch(
   }
   return null;
 }
+
+/** A typed word of this many letters may be one typo away from a word of a title. */
+export const TYPO_MIN_TITLE = 4;
+/** In a description or a comment the word has to be longer: there are far more words to be near to. */
+export const TYPO_MIN_TEXT = 6;
+/** No typo is looked for in a longer word: the expression grows with the square of its length. */
+export const TYPO_MAX_LENGTH = 32;
+/** Typos are looked for only when fewer issues than this have the words as typed. */
+export const TYPO_BELOW = 10;
+
+/** Every word is in the title, some with a typo. After every match of the words as typed. */
+export const TYPO_TITLE_RANK = 7;
+/** Every word is in the title or the description, some with a typo. */
+export const TYPO_TEXT_RANK = 8;
+/** Every word is in the title, the description or one comment, some with a typo. */
+export const TYPO_COMMENT_RANK = 9;
+
+/**
+ * A regular expression for the start of a word that is `word` (folded) with at most one typo: a wrong, missing or extra
+ * letter, or two neighbours swapped. Null when the word is too short or is not all letters. An extra letter is forgiven
+ * from five letters on: a word of four without one of them is too little to go by. The same source works in JavaScript
+ * (flag `u`, after `TYPO_BOUNDARY`) and, with `\y` and `[[:alpha:]]`, in PostgreSQL: see `typoPattern`.
+ */
+export function typoAlternatives(word: string, letter: string): string | null {
+  const letters = [...word];
+  if (letters.length < TYPO_MIN_TITLE || letters.length > TYPO_MAX_LENGTH || !/^\p{L}+$/u.test(word)) return null;
+  const variants = new Set<string>([word]);
+  const part = (from: number, to?: number) => letters.slice(from, to).join('');
+  for (let i = 0; i < letters.length; i++) {
+    // A letter missing from what was typed, then a wrong one.
+    variants.add(`${part(0, i)}${letter}${part(i)}`);
+    variants.add(`${part(0, i)}${letter}${part(i + 1)}`);
+    if (i + 1 < letters.length) variants.add(`${part(0, i)}${letters[i + 1]}${letters[i]}${part(i + 2)}`);
+    if (letters.length > TYPO_MIN_TITLE) variants.add(`${part(0, i)}${part(i + 1)}`);
+  }
+  return [...variants].join('|');
+}
+
+const typoExpressions = new Map<string, RegExp | null>();
+
+function typoExpression(word: string): RegExp | null {
+  let expression = typoExpressions.get(word);
+  if (expression === undefined) {
+    const alternatives = typoAlternatives(word, '\\p{L}');
+    expression = alternatives === null ? null : new RegExp(`(?<![\\p{L}\\p{N}_])(?:${alternatives})`, 'u');
+    if (typoExpressions.size > 100) typoExpressions.clear();
+    typoExpressions.set(word, expression);
+  }
+  return expression;
+}
+
+/** What of `folded` answers to the typed `word`: the word itself, a near miss when `typos` allows one, or null. */
+function foundAs(folded: string, word: string, typos: boolean): string | null {
+  if (folded.includes(word)) return word;
+  return typos ? (typoExpression(word)?.exec(folded)?.[0] ?? null) : null;
+}
+
+/** True when a search of these words can find more by forgiving a typo. */
+export const canForgiveTypos = (needle: SearchNeedle): boolean =>
+  needle.words.some((word) => typoExpression(word) !== null);
+
+export interface TypoMatch {
+  readonly rank: number;
+  /** What of the title answered to the typed words, to mark. */
+  readonly titleWords: string[];
+  /** Set when some word is only in the description or a comment. */
+  readonly text: TextMatch | null;
+}
+
+/**
+ * `rankOf` and `textMatch` for a search with a typo, for issues they don't match. Words of one letter are left out, as
+ * in a text. `comments` are the issue's, newest first, read only when title and description don't decide it.
+ */
+export function typoMatch(
+  description: string,
+  entry: SearchEntry,
+  needle: SearchNeedle,
+  comments: Iterable<SearchText>,
+): TypoMatch | null {
+  const words = needle.words.filter((word) => word.length >= MIN_TEXT_WORD);
+  if (words.length === 0) return null;
+  const titleWords: string[] = [];
+  const outside: string[] = [];
+  for (const word of words) {
+    const found = inTitle(entry, word) ? word : foundAs(entry.title, word, true);
+    if (found === null) outside.push(word);
+    else titleWords.push(found);
+  }
+  if (outside.length === 0) return { rank: TYPO_TITLE_RANK, titleWords, text: null };
+
+  const inText = (folded: string, word: string) => foundAs(folded, word, word.length >= TYPO_MIN_TEXT);
+  entry.description ??= fold(description);
+  const folded = entry.description;
+  const inDescription: string[] = [];
+  const rest: string[] = [];
+  for (const word of outside) {
+    const found = inText(folded, word);
+    if (found === null) rest.push(word);
+    else inDescription.push(found);
+  }
+  if (rest.length === 0) {
+    const text = { rank: TYPO_TEXT_RANK, field: 'description' as const, text: description, folded };
+    return { rank: TYPO_TEXT_RANK, titleWords, text: { ...text, words: inDescription } };
+  }
+  for (const comment of comments) {
+    const found = rest.map((word) => inText(comment.folded, word));
+    if (found.includes(null)) continue;
+    const text = { rank: TYPO_COMMENT_RANK, field: 'comment' as const, text: comment.text, folded: comment.folded };
+    return { rank: TYPO_COMMENT_RANK, titleWords, text: { ...text, words: found as string[] } };
+  }
+  return null;
+}

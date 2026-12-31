@@ -7,6 +7,7 @@ import { issueRelationSideSchema } from './issue-relation.js';
 import { issueStatusSchema, workflowStatusSchema } from './issue-status.js';
 import { projectAccessSchema, teamAccessSchema, workspaceRoleSchema } from './organization.js';
 import { emojiSchema } from './reaction.js';
+import { parseSearchQuery } from './search-query.js';
 import {
   bodySchema,
   dateSchema,
@@ -356,6 +357,8 @@ export type StatusList = z.infer<typeof statusListSchema>;
 
 export const searchHitSchema = z.object({
   issue: issueSummarySchema,
+  /** Where the searched words are in `issue.title`, as `match.ranges`. */
+  title_ranges: z.array(z.object({ start: z.number().int().min(0), end: z.number().int().min(0) })).optional(),
   /** Set when the words are in the description or a comment only, never when the title or key has them. */
   match: z
     .object({
@@ -390,15 +393,18 @@ const limitSchema = wholeNumber.refine((value) => Number(value) >= 1 && Number(v
 const cursorQuery = z.string().min(1).max(512);
 /** Every word of a search is one more scan of the visible texts, so a search has few of them. */
 export const ISSUE_API_QUERY_MAX_WORDS = 8;
-const searchText = z
-  .string()
-  .trim()
-  .min(1)
-  .max(ISSUE_API_QUERY_MAX_LENGTH)
-  .refine(isStorableText, 'Must be Unicode text without U+0000')
-  .refine((text) => text.split(/\s+/).length <= ISSUE_API_QUERY_MAX_WORDS, {
-    message: `Use at most ${ISSUE_API_QUERY_MAX_WORDS} words`,
-  });
+const textUpToWords = (countedIn: (text: string) => string) =>
+  z
+    .string()
+    .trim()
+    .min(1)
+    .max(ISSUE_API_QUERY_MAX_LENGTH)
+    .refine(isStorableText, 'Must be Unicode text without U+0000')
+    .refine((text) => countedIn(text).split(/\s+/).length <= ISSUE_API_QUERY_MAX_WORDS, {
+      message: `Use at most ${ISSUE_API_QUERY_MAX_WORDS} words`,
+    });
+
+const searchText = textUpToWords((text) => text);
 
 /** The longest `filter` parameter, in characters of JSON: room for the 20 conditions with a few dozen ids each, groups included. */
 export const ISSUE_API_FILTER_MAX_LENGTH = 8000;
@@ -525,7 +531,8 @@ export type CycleListQuery = z.infer<typeof cycleListQuerySchema>;
 
 /** `GET /api/workspaces/{workspaceId}/search`. */
 export const searchQuerySchema = z.strictObject({
-  q: searchText,
+  // The filters typed into a search (`status:done`, see `search-query.ts`) are not words to look for.
+  q: textUpToWords((text) => parseSearchQuery(text).text),
   limit: limitSchema.optional(),
 });
 export type SearchQuery = z.infer<typeof searchQuerySchema>;

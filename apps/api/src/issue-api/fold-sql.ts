@@ -15,7 +15,7 @@ export const DESCRIPTION_CHARS = 50_000;
  * Reads of the search and the list may scan every text the caller sees: past this a statement is cancelled, so a
  * hostile query can't keep a pooled connection (the sync and sign-in share the pool) for long. Per transaction.
  */
-const READ_TIMEOUT_MS = 5_000;
+export const READ_TIMEOUT_MS = 5_000;
 
 /**
  * The settings of a transaction that looks for words. What it takes must follow from what the caller can see and not

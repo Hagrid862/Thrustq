@@ -101,7 +101,7 @@ Decided by the owner on 2026-12-22 ([#527](https://github.com/Hagrid862/Thrustq/
 
 ### Import
 
-- **P17.** Importers are command-line scripts like the GitHub importer (#407), run by a person with their own source credentials, which are never stored. They are built and tested on recorded fixtures, so no account is needed to build them; running them for real is Nikodem's step. An in-app import screen is not planned yet.
+- **P17.** Importers are command-line scripts like the GitHub importer (#407), run by a person with their own source credentials, which are never stored. They are built and tested on recorded fixtures, so no account is needed to build them; running them for real is Nikodem's step. An in-app import screen for GitHub and Linear was added on 2026-12-31 ([guide](guides/import-in-app.md)): it keeps the token encrypted only while the import is open; the scripts stay.
 
 ### Hardening
 

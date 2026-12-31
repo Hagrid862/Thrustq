@@ -125,6 +125,8 @@ export const routes = {
   webhooks: (workspace: string) => `/${segment(workspace)}/settings/webhooks`,
   /** The GitHub integration and the branch name format (#693): owners only. */
   github: (workspace: string) => `/${segment(workspace)}/settings/github`,
+  /** Import of issues from GitHub and Linear (#57): owners only. */
+  importIssues: (workspace: string) => `/${segment(workspace)}/settings/import`,
   /** The person's own notification switches for the workspace (#442): every member has the page. */
   notifications: (workspace: string) => `/${segment(workspace)}/settings/notifications`,
 } as const;
@@ -179,5 +181,6 @@ export const routePatterns: Record<RouteName, string> = {
   tokens: '/[workspace]/settings/tokens',
   webhooks: '/[workspace]/settings/webhooks',
   github: '/[workspace]/settings/github',
+  importIssues: '/[workspace]/settings/import',
   notifications: '/[workspace]/settings/notifications',
 };

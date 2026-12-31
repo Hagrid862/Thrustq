@@ -1,6 +1,6 @@
 # Import a Linear workspace into Thrustq
 
-> Issue: [#454](https://github.com/Hagrid862/Thrustq/issues/454), part of the import epic [#57](https://github.com/Hagrid862/Thrustq/issues/57), roadmap decision [P17](../roadmap-post-mvp.md#decisions). The script is `scripts/import-linear/`. It is a source on top of the shared importer core (`scripts/import-core/`, [#452](https://github.com/Hagrid862/Thrustq/issues/452)), as the [GitHub importer](import-github.md) is.
+> Issue: [#454](https://github.com/Hagrid862/Thrustq/issues/454), part of the import epic [#57](https://github.com/Hagrid862/Thrustq/issues/57), roadmap decision [P17](../roadmap-post-mvp.md#decisions). The script is `scripts/import-linear/`. It is a source on top of the shared importer core (`scripts/import-core/`, [#452](https://github.com/Hagrid862/Thrustq/issues/452)), as the [GitHub importer](import-github.md) is. To import one team without a terminal, use [the Import page](import-in-app.md). Do not run this script over what that page imported: it does not recognize it.
 
 A one-off, **idempotent** script that copies the issues of a Linear workspace (every team, or the ones you pick; open, closed and archived; with comments, labels and sub-issues) into a Thrustq workspace. It reads Linear through its GraphQL API with a **personal API key** that you give it, and writes to Thrustq **only through the [issue API](api.md)** with a personal access token. Neither is stored. Run it twice and the second run changes nothing.
 

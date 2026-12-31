@@ -216,6 +216,8 @@ export async function startApp(databaseUrl: string): Promise<INestApplication> {
     NODE_ENV: 'test',
     DATABASE_URL: databaseUrl,
     JOBS_RUNNER: 'on',
+    // So the suite walks the GitHub App's routes, which are not there without it.
+    GITHUB_APP: 'on',
     PUBLIC_APP_URL: 'https://app.thrustq.test',
     SIGN_IN_CODE_SECRET: 'test-only-sign-in-code-secret-0123456789',
   });

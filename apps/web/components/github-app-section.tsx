@@ -53,6 +53,8 @@ const PAUSED: Record<GithubSyncPause, string> = {
 
 type State =
   | { status: 'loading' }
+  // The server has no GitHub App (`GITHUB_APP` is not on).
+  | { status: 'off' }
   | { status: 'failed' }
   | { status: 'ready'; app: GithubApp | null; syncs: GithubSync[] };
 
@@ -88,6 +90,7 @@ export function GithubAppSection() {
     readGithubApp(controller.signal).then((answer) => {
       if (controller.signal.aborted) return;
       if (answer.ok) setState({ status: 'ready', app: answer.value.app, syncs: answer.value.syncs });
+      else if (answer.gone) setState({ status: 'off' });
       else {
         setState((previous) => (previous.status === 'ready' ? previous : { status: 'failed' }));
         // `attempt` re-runs it, for "Try again" and "Check again".
@@ -98,6 +101,9 @@ export function GithubAppSection() {
   }, [attempt]);
 
   const readAgain = () => setAttempt((count) => count + 1);
+
+  // Nothing is drawn before the server has said that it has the app: the page must not offer what it can't do.
+  if (state.status === 'loading' || state.status === 'off') return null;
 
   return (
     <SettingsSection
@@ -112,7 +118,6 @@ export function GithubAppSection() {
         </>
       }
     >
-      {state.status === 'loading' && <p className="m-0 text-small text-text-tertiary">Loading…</p>}
       {state.status === 'failed' && (
         <p className={cx(arrival, 'm-0 text-small text-text-secondary')}>
           Couldn’t load the GitHub App.{' '}

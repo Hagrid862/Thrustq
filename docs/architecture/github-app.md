@@ -10,6 +10,8 @@ Out: code review in the app, `{TEAM}-NEW`, magic words in pull request comments,
 
 ## Decisions
 
+**Off by default.** `GITHUB_APP=on` turns the feature on for a server ([guide](../guides/github-app.md#turning-it-on)). The check is in the API: a guard on the module's controllers, and in the job. The web app only follows what the API answers.
+
 **One app per workspace.** An owner registers it with the manifest flow; its id, private key, client secret and webhook secret are stored in the database. No app is shared between workspaces: whoever owns an app on GitHub holds its private key and could read every installation of it, so a shared one would let one workspace reach another's repositories. The app is private (`public: false`): it can be installed only on the account that owns it (personal, or the organisation chosen before registering).
 
 **Installations are read with the app's own JWT** (`GET /app/installations`), never taken from the redirect's `installation_id`, which anyone can write. The setup URL only brings the person back.

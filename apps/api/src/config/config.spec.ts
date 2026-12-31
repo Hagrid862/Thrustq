@@ -25,9 +25,16 @@ describe('loadConfig', () => {
       CLEANUP_CRON: '0 * * * *',
       CLEANUP_TIME_ZONE: 'UTC',
       ATTACHMENT_WORKSPACE_LIMIT_MB: 1024,
+      GITHUB_APP: 'off',
       GITHUB_API_URL: 'https://api.github.com',
       GITHUB_WEB_URL: 'https://github.com',
     });
+  });
+
+  it('turns the GitHub App on only with `on`', () => {
+    expect(loadConfig({ GITHUB_APP: '' }).GITHUB_APP).toBe('off');
+    expect(loadConfig({ GITHUB_APP: 'on' }).GITHUB_APP).toBe('on');
+    expect(() => loadConfig({ GITHUB_APP: 'true' })).toThrow('GITHUB_APP');
   });
 
   it('treats empty values as not set', () => {
@@ -58,6 +65,7 @@ describe('loadConfig', () => {
       JOBS_STOP_TIMEOUT_SECONDS: '50',
       CLEANUP_CRON: ' 30 3 * * * ',
       CLEANUP_TIME_ZONE: 'Europe/Warsaw',
+      GITHUB_APP: 'on',
     });
     expect(config).toEqual({
       NODE_ENV: 'production',
@@ -85,6 +93,7 @@ describe('loadConfig', () => {
       CLEANUP_CRON: '30 3 * * *',
       CLEANUP_TIME_ZONE: 'Europe/Warsaw',
       ATTACHMENT_WORKSPACE_LIMIT_MB: 1024,
+      GITHUB_APP: 'on',
       GITHUB_API_URL: 'https://api.github.com',
       GITHUB_WEB_URL: 'https://github.com',
     });

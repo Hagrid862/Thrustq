@@ -103,6 +103,14 @@ afterEach(() => {
 });
 
 describe('GithubAppSection', () => {
+  it('draws nothing when the server has no GitHub App', async () => {
+    serve({ 'get ': new ApiRequestError('Not found', { code: 'not_found', status: 404 }) });
+    setup();
+    await waitFor(() => expect(api).toHaveBeenCalled());
+    await waitFor(() => expect(screen.queryByRole('heading', { name: 'GitHub App' })).toBeNull());
+    expect(screen.queryByRole('button')).toBeNull();
+  });
+
   it('posts the manifest to GitHub, for an organization', async () => {
     serve({
       'get ': { app: null, syncs: [] },

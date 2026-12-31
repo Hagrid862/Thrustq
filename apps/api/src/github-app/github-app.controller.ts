@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, Header, HttpCode, Param, Patch, Post, Query } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Header, HttpCode, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
 import {
   ApiConflictResponse,
   ApiCreatedResponse,
@@ -34,9 +34,11 @@ import {
 import { SignedIn } from '../actor/actor.guard.js';
 import type { RequestUser } from '../actor/actor-resolver.js';
 import { GithubAppService } from './github-app.service.js';
+import { GithubAppEnabled } from './github-app-enabled.guard.js';
 
 /** The GitHub App of a workspace the signed-in person owns. Browser session only. */
 @Controller('integrations/github-app')
+@UseGuards(GithubAppEnabled)
 @ApiUnauthorizedResponse({ description: 'Not signed in' })
 @ApiForbiddenResponse({ description: 'The person is a member, not an owner (D3), or the request used an API token' })
 @ApiNotFoundResponse({ description: 'No such workspace for this person, or no such app, sync or repository' })

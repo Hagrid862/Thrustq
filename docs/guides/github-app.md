@@ -2,12 +2,22 @@
 
 A GitHub App of your own for one workspace. It adds to the [repository webhook](github.md) what a webhook can't do: two-way issue sync, a comment on pull requests and commits that links their issue, and checks and reviews on the issue. Why it is built this way: [the plan](../architecture/github-app.md).
 
+## Turning it on
+
+The app is **off** unless the server has `GITHUB_APP=on` (on the `api` service). While it is off:
+
+- Its routes answer `404`, the webhook included, whatever is stored.
+- Its background job does nothing and has no schedule, so nothing is sent to or read from GitHub.
+- **Settings → Integrations** and **Profile** show nothing of it.
+
+Turning it off again keeps what was stored: apps, syncs and connected accounts, and an issue that was synced still shows **Synced with owner/repo#12**, although nothing is sent meanwhile. After it is on again the syncs go on, and what was written in Thrustq in between is sent (except while a sync was paused for [privacy](#privacy)). To stop for good, **Remove app** before turning it off.
+
 ## Requirements
 
 - Thrustq at a public **https** address (`PUBLIC_APP_URL`). GitHub must reach it, so the app can't be registered from `localhost`.
 - An owner of the workspace, and a GitHub account or organization that may register apps.
 
-Nothing to configure on the server: the app's keys are made by GitHub during registration and stored encrypted in the database. `GITHUB_API_URL` and `GITHUB_WEB_URL` ([setup](setup.md#production-variables)) are only for another GitHub server.
+Nothing else to configure on the server: the app's keys are made by GitHub during registration and stored encrypted in the database. `GITHUB_API_URL` and `GITHUB_WEB_URL` ([setup](setup.md#production-variables)) are only for another GitHub server.
 
 ## Set it up
 

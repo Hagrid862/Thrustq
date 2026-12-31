@@ -1,4 +1,4 @@
-import { Controller, Header, HttpCode, Inject, Param, Post, Req } from '@nestjs/common';
+import { Controller, Header, HttpCode, Inject, Param, Post, Req, UseGuards } from '@nestjs/common';
 import { ApiForbiddenResponse, ApiOkResponse, ApiUnauthorizedResponse } from '@nestjs/swagger';
 import {
   type GithubAppWebhookParams,
@@ -11,10 +11,12 @@ import { Public } from '../actor/actor.guard.js';
 import { clientIp } from '../common/client-ip.js';
 import { CONFIG, type Config } from '../config/config.js';
 import { GITHUB_SIGNATURE_HEADER } from '../github/github-signature.js';
+import { GithubAppEnabled } from './github-app-enabled.guard.js';
 import { GithubAppWebhookService } from './github-app-webhook.service.js';
 
 /** The webhook URL of a workspace's GitHub App (docs/guides/github-app.md). No session: the signature is the proof. */
 @Controller('integrations/github-app')
+@UseGuards(GithubAppEnabled)
 export class GithubAppWebhookController {
   constructor(
     private readonly webhooks: GithubAppWebhookService,

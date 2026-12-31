@@ -12,15 +12,16 @@ import {
 } from '@thrustq/shared';
 import { and, asc, eq, sql } from 'drizzle-orm';
 import request from 'supertest';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { configureApp } from '../app.js';
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { configureApp, openApiDocument } from '../app.js';
 import { AppModule } from '../app.module.js';
-import { CONFIG, loadConfig } from '../config/config.js';
+import { CONFIG, type Config, loadConfig } from '../config/config.js';
 import {
   activityEvent,
   change,
   comment,
   githubApp,
+  githubState,
   githubSync,
   githubSyncedComment,
   githubSyncedIssue,
@@ -36,6 +37,7 @@ import {
   workspaceMember,
 } from '../database/schema.js';
 import { TrashPurger } from '../issue-api/trash-purger.service.js';
+import { Jobs } from '../jobs/jobs.js';
 import { as, push, uuid7 } from '../leak-suite/world.js';
 import { hasTestDatabase, setupTestDatabase } from '../test/database.js';
 import {
@@ -59,23 +61,31 @@ describe.runIf(hasTestDatabase)('GitHub App', () => {
   const github = new FakeGithub();
   let app: INestApplication;
   const db = () => database.db;
+  let config: Config;
+  const environment = () => ({
+    NODE_ENV: 'test',
+    DATABASE_URL: database.url,
+    PUBLIC_APP_URL: APP_URL,
+    SIGN_IN_CODE_SECRET: 'test-only-sign-in-code-secret-0123456789',
+    GITHUB_APP: 'on',
+    GITHUB_API_URL: github.url,
+    GITHUB_WEB_URL: github.url,
+  });
+
+  async function startApp(used: Config) {
+    const module = await Test.createTestingModule({ imports: [AppModule] })
+      .overrideProvider(CONFIG)
+      .useValue(used)
+      .compile();
+    const started = configureApp(module.createNestApplication({ logger: false }));
+    await started.init();
+    return started;
+  }
 
   beforeAll(async () => {
     await github.start();
-    const config = loadConfig({
-      NODE_ENV: 'test',
-      DATABASE_URL: database.url,
-      PUBLIC_APP_URL: APP_URL,
-      SIGN_IN_CODE_SECRET: 'test-only-sign-in-code-secret-0123456789',
-      GITHUB_API_URL: github.url,
-      GITHUB_WEB_URL: github.url,
-    });
-    const module = await Test.createTestingModule({ imports: [AppModule] })
-      .overrideProvider(CONFIG)
-      .useValue(config)
-      .compile();
-    app = configureApp(module.createNestApplication({ logger: false }));
-    await app.init();
+    config = loadConfig(environment());
+    app = await startApp(config);
   });
 
   afterAll(async () => {
@@ -980,6 +990,104 @@ describe.runIf(hasTestDatabase)('GitHub App', () => {
       expect(githubAccountSchema.parse(connected.body)).toEqual({ available: true, login: 'me' });
       expect((await connect(s, s.owner, account)).status).toBe(409);
       expect(githubAccountSchema.parse((await as(app, s.member).delete(path)).body).login).toBeNull();
+    });
+  });
+
+  describe('with GITHUB_APP off', () => {
+    afterEach(() => {
+      config.GITHUB_APP = 'on';
+      github.before = null;
+    });
+
+    /** Every route of the two controllers of the app and of its webhook, from the OpenAPI document. */
+    function routes() {
+      return Object.entries(openApiDocument(app).paths)
+        .filter(([path]) => /^\/api\/(integrations\/github-app|me\/github-account)(\/|$)/.test(path))
+        .flatMap(([path, operations]) =>
+          Object.keys(operations).map((method) => ({
+            method: method as 'get' | 'post' | 'put' | 'patch' | 'delete',
+            path,
+          })),
+        );
+    }
+
+    it('answers 404 on every route, to the owner of an app that is already there', async () => {
+      const s = await synced();
+      const fresh = await workspaceWithOwner();
+      const states = (await db().select().from(githubState)).length;
+      config.GITHUB_APP = 'off';
+
+      const all = routes();
+      expect(all).toHaveLength(15);
+      for (const { method, path } of all) {
+        for (const who of [s, fresh]) {
+          const url = at(who, path.replace('{workspaceId}', who.workspace.id).replace('{syncId}', s.sync.id));
+          const answer = await as(app, who.owner)[method](url);
+          expect(answer.status, `${method} ${path}`).toBe(404);
+        }
+      }
+
+      expect(await db().select().from(githubState)).toHaveLength(states);
+      expect(await db().select().from(githubApp).where(eq(githubApp.workspaceId, fresh.workspace.id))).toEqual([]);
+      expect(await db().select().from(githubSync).where(eq(githubSync.id, s.sync.id))).toHaveLength(1);
+    });
+
+    it('takes no delivery, also a correctly signed one', async () => {
+      const s = await synced();
+      const row = await createIssue(db(), { projectId: s.project.id, creatorId: s.owner });
+      const onGithub = github.issue(s.repository, { user: github.user('late'), title: 'Sent while off' });
+      config.GITHUB_APP = 'off';
+
+      const marked = await deliver(s.workspace.id, 'issues', {
+        action: 'opened',
+        issue: { number: onGithub.number, created_at: onGithub.created_at },
+        repository: repositoryOf(s.repository),
+        installation: { id: s.repository.installationId },
+      });
+      expect(marked.status).toBe(404);
+      const pushed = await deliver(s.workspace.id, 'push', {
+        ref: 'refs/heads/main',
+        repository: repositoryOf(s.repository),
+        installation: { id: s.repository.installationId },
+        commits: [
+          {
+            id: 'd'.repeat(40),
+            message: `fixes ${s.project.prefix}-${row.number}`,
+            url: `https://github.com/${s.repository.fullName}/commit/${'d'.repeat(40)}`,
+          },
+        ],
+      });
+      expect(pushed.status).toBe(404);
+
+      expect(await db().select().from(githubSyncedIssue).where(eq(githubSyncedIssue.syncId, s.sync.id))).toEqual([]);
+      expect(await db().select().from(issueGitLink).where(eq(issueGitLink.issueId, row.id))).toEqual([]);
+    });
+
+    it('asks GitHub nothing from the job, whatever waits to be sent', async () => {
+      const s = await synced();
+      config.GITHUB_APP = 'off';
+      const asked: string[] = [];
+      github.before = async (method, path) => {
+        asked.push(`${method} ${path}`);
+      };
+      await mutate(s.owner, s, 'issue.create', { id: uuid7(), project_id: s.project.id, title: 'Stays here' });
+      await run();
+      expect(asked).toEqual([]);
+      expect(s.repository.issues.size).toBe(0);
+    });
+
+    it('keeps no schedule of the job, also one written while it was on', async () => {
+      const scheduled = async (value: 'on' | 'off') => {
+        const started = await startApp(loadConfig({ ...environment(), JOBS_RUNNER: 'on', GITHUB_APP: value }));
+        try {
+          const schedules = await started.get(Jobs).jobRunner?.queue.getSchedules();
+          return schedules?.map((schedule) => schedule.name) ?? [];
+        } finally {
+          await started.close();
+        }
+      };
+      expect(await scheduled('on')).toContain('github.sync');
+      expect(await scheduled('off')).not.toContain('github.sync');
     });
   });
 

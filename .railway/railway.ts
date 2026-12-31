@@ -37,6 +37,8 @@ export default defineRailway((railway) => {
       VAPID_PUBLIC_KEY: preserve(),
       VAPID_PRIVATE_KEY: preserve(),
       VAPID_SUBJECT: preserve(),
+      // Optional: the GitHub App stays off unless this is `on` (docs/guides/github-app.md).
+      GITHUB_APP: preserve(),
       SENTRY_DSN: preserve(),
       // Optional: attached files (docs/guides/setup.md, Attachments). Without a bucket they are kept in the database.
       // Set in the dashboard.

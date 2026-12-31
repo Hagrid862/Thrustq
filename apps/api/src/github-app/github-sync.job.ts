@@ -1,6 +1,7 @@
 import { Inject, Injectable, Logger, type OnModuleInit } from '@nestjs/common';
 import { and, asc, eq, gt, inArray, isNull, lte, sql } from 'drizzle-orm';
 import { z } from 'zod';
+import { CONFIG, type Config } from '../config/config.js';
 import { Database, type Transaction } from '../database/database.js';
 import {
   activityEvent,
@@ -83,16 +84,21 @@ export class GithubSyncJob implements OnModuleInit {
     private readonly pullRequests: GithubPullRequests,
     private readonly jobs: Jobs,
     @Inject(WEBHOOK_SECRET_KEY) private readonly key: Buffer,
+    @Inject(CONFIG) private readonly config: Config,
   ) {}
 
   onModuleInit() {
-    this.jobs.register(githubSyncJob, async (_payload, { signal }) => this.run(signal), {
-      cron: GITHUB_SYNC_CRON,
-      timeZone: 'UTC',
-    });
+    // Registered without a schedule while the app is off, so that one written while it was on is removed.
+    this.jobs.register(
+      githubSyncJob,
+      async (_payload, { signal }) => this.run(signal),
+      this.config.GITHUB_APP === 'on' ? { cron: GITHUB_SYNC_CRON, timeZone: 'UTC' } : undefined,
+    );
   }
 
   async run(signal?: AbortSignal): Promise<void> {
+    // A job queued before the app was turned off does nothing either.
+    if (this.config.GITHUB_APP !== 'on') return;
     const apps = await this.database.db.select().from(githubApp).orderBy(asc(githubApp.id));
     for (const app of apps) {
       if (signal?.aborted) return;

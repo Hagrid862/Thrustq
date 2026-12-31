@@ -184,8 +184,8 @@ function Connection() {
   const made = shown && shown.integrationId === integration?.id ? shown : null;
   const intro = (
     <p className="m-0 max-w-140 text-small text-text-secondary">
-      Without an app: a webhook added by hand, for one GitHub repository or a GitLab project. Pull requests and commits
-      that name an issue ID link to the issue and move its status.{' '}
+      A webhook added by hand, for one GitHub repository or a GitLab project. Pull requests and commits that name an
+      issue ID link to the issue and move its status.{' '}
       <a href={GUIDE_URL} target="_blank" rel="noopener noreferrer" className={link}>
         How it works
       </a>

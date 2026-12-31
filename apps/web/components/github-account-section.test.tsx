@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { StrictMode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { api } from '../lib/api/client';
+import { ApiRequestError } from '../lib/api/error';
 import * as githubApp from '../lib/git/github-app';
 import { toast } from '../lib/toast';
 import { GithubAccountSection } from './github-account-section';
@@ -36,6 +37,14 @@ describe('GithubAccountSection', () => {
     setup();
     await waitFor(() => expect(api).toHaveBeenCalled());
     expect(screen.queryByRole('heading', { name: 'GitHub account' })).toBeNull();
+  });
+
+  it('draws nothing when the server has no GitHub App', async () => {
+    vi.mocked(api).mockRejectedValue(new ApiRequestError('Not found', { code: 'not_found', status: 404 }));
+    setup();
+    await waitFor(() => expect(api).toHaveBeenCalled());
+    expect(screen.queryByRole('heading', { name: 'GitHub account' })).toBeNull();
+    expect(toast).not.toHaveBeenCalled();
   });
 
   it('sends the person to GitHub to sign in', async () => {

@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, Header, HttpCode, Post, Query } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Header, HttpCode, Post, Query, UseGuards } from '@nestjs/common';
 import { ApiConflictResponse, ApiNotFoundResponse, ApiOkResponse, ApiUnauthorizedResponse } from '@nestjs/swagger';
 import {
   type ActingWorkspaceQuery,
@@ -13,9 +13,11 @@ import {
 import { SignedIn } from '../actor/actor.guard.js';
 import type { RequestUser } from '../actor/actor-resolver.js';
 import { GithubAccountService } from './github-account.service.js';
+import { GithubAppEnabled } from './github-app-enabled.guard.js';
 
 /** The signed-in person's connected GitHub account in a workspace. Browser session only. */
 @Controller('me/github-account')
+@UseGuards(GithubAppEnabled)
 @ApiUnauthorizedResponse({ description: 'Not signed in' })
 @ApiNotFoundResponse({ description: 'No such workspace for this person, or it has no GitHub App' })
 export class GithubAccountController {

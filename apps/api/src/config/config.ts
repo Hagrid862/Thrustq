@@ -62,6 +62,9 @@ const envSchema = z.object({
       return url?.pathname === '/' && !url.search && !url.hash && !url.username && !url.password;
     }, 'Must be an origin, like https://thrustq.example.com'),
   ),
+  // The GitHub App (docs/guides/github-app.md) is off unless this is `on`: its routes, the webhook included, answer
+  // 404 and its job does nothing.
+  GITHUB_APP: optional(z.enum(['on', 'off'])).default('off'),
   // Where the GitHub App talks to GitHub (docs/guides/github-app.md). Change them only for GitHub Enterprise Server.
   GITHUB_API_URL: optional(z.url({ protocol: /^https?$/ })).default('https://api.github.com'),
   GITHUB_WEB_URL: optional(z.url({ protocol: /^https?$/ })).default('https://github.com'),

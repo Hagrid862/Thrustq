@@ -245,7 +245,11 @@ function Imports({ workspace }: { workspace: string }) {
         )}
         <SettingsMessage>{!online && needsConnection}</SettingsMessage>
       </SettingsSection>
-      <History imports={history.filter((row) => row.id !== current?.id)} onStop={cancel} />
+      <History
+        // A draft given up before anything was made is not an import.
+        imports={history.filter((row) => row.id !== current?.id && (row.status !== 'canceled' || row.report))}
+        onStop={cancel}
+      />
     </>
   );
 }
@@ -424,7 +428,11 @@ function Result({ workspace, value, onAgain }: { workspace: string; value: DataI
           <li>{count(report.commentsCreated, 'comment')} imported.</li>
           {report.labelsCreated > 0 && <li>{count(report.labelsCreated, 'label')} created.</li>}
           {report.issuesSkipped > 0 && (
-            <li>{count(report.issuesSkipped, 'issue')} were already here and left as they are.</li>
+            <li>
+              {report.issuesSkipped === 1
+                ? '1 issue was already here and left as it is.'
+                : `${report.issuesSkipped} issues were already here and left as they are.`}
+            </li>
           )}
           {report.unassigned > 0 && (
             <li>{count(report.unassigned, 'issue')} left unassigned: the person can’t see the project.</li>
@@ -479,7 +487,7 @@ function History({ imports, onStop }: { imports: DataImportList['imports']; onSt
       >
         {(row) => (
           <div className={`${settingsRow} flex-wrap py-1`}>
-            <span className="min-w-0 flex-1 truncate text-body text-text-primary">
+            <span className="min-w-0 flex-1 truncate text-body text-text-primary max-sm:basis-full">
               {SOURCES[row.source].name}
               {row.container ? ` · ${row.container}` : ''}
             </span>

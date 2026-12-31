@@ -159,6 +159,21 @@ describe('ImportPage', () => {
     expect(screen.getByRole('button', { name: 'Import more' })).toBeTruthy();
   });
 
+  it('leaves out of the earlier imports a draft that was given up', async () => {
+    const given: DataImport = { ...base, status: 'canceled', source: 'linear', containers: [] };
+    const failed: DataImport = {
+      ...base,
+      id: '0193f500-0000-7000-8000-000000000002',
+      status: 'failed',
+      containers: [],
+      error: 'expired',
+    };
+    vi.mocked(api).mockImplementation((async () => ({ imports: [summary(given), summary(failed)] })) as never);
+    setup(ANA);
+    expect(await screen.findByText('Failed')).toBeTruthy();
+    expect(screen.queryByText('Canceled')).toBeNull();
+  });
+
   it('is not there for a member', async () => {
     setup(BEN);
     expect(screen.queryByRole('heading', { name: 'Import issues' })).toBeNull();

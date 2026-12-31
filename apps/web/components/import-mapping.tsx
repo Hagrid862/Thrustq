@@ -80,7 +80,8 @@ export function ImportMapping({ preview, source, busy, error, onStart, onBack, o
       <p className="m-0 text-body text-text-primary">
         {count(counts.issues, 'issue')}, {count(counts.comments, 'comment')}
         {counts.subIssues > 0 && `, ${count(counts.subIssues, 'sub-issue')}`}.
-        {counts.alreadyImported > 0 && ` ${counts.alreadyImported} already imported: they are not made again.`}
+        {counts.alreadyImported > 0 &&
+          ` ${counts.alreadyImported} already imported: ${counts.alreadyImported === 1 ? 'it is' : 'they are'} not made again.`}
         {counts.pullRequestsSkipped > 0 && ` ${count(counts.pullRequestsSkipped, 'pull request')} left out.`}
       </p>
 

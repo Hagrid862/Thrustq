@@ -272,7 +272,8 @@ function view(row: ImportRow, userId: string): DataImport {
     containers: row.createdBy === userId && !isFinalImportStatus(row.status) ? row.containers : [],
     container: row.containers.find((container) => container.id === row.containerId)?.name ?? null,
     projectId: row.projectId,
-    preview: row.status === 'ready' || row.status === 'importing' ? row.preview : null,
+    // Read with the token of who started it, so it is theirs alone to see.
+    preview: row.createdBy === userId && (row.status === 'ready' || row.status === 'importing') ? row.preview : null,
     progress: row.progress,
     report: row.report,
     error: row.errorCode,

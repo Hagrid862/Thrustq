@@ -47,6 +47,9 @@ class LinkedMeanwhile extends Error {}
 /** As many unexpected errors in a row as stop the run: the database is then more likely at fault than an issue. */
 const MAX_ERRORS_IN_A_ROW = 5;
 
+/** How many comments of one issue, or relations, are made between two looks at whether to go on. */
+const CHECK_EVERY = 50;
+
 interface Link {
   readonly issueId: string;
   readonly commentId: string | null;
@@ -191,8 +194,10 @@ export async function writeImport(deps: WriteDeps, run: ImportWrite, data: Sourc
   const suggested = new Map(data.states.map((state) => [state.key, state.suggested]));
   const structure = planStructure(data.issues);
 
-  const addComments = async (entry: SourceIssue, issueId: string) => {
-    for (const source_ of entry.comments) {
+  const addComments = async (entry: SourceIssue, issueId: string, done: number) => {
+    for (const [index, source_] of entry.comments.entries()) {
+      // An issue can have thousands: a stop is not left waiting for all of them.
+      if (index > 0 && index % CHECK_EVERY === 0) await checkpoint('issues', done, structure.order.length, report);
       const known = links.comments.get(source_.externalId);
       if (known) {
         if (known.importId === importId) report.commentsCreated++;
@@ -319,11 +324,13 @@ export async function writeImport(deps: WriteDeps, run: ImportWrite, data: Sourc
           isNull(project.archivedAt),
         ),
       );
-    if (open && (await permissions.canSeeIssue(db, actor, linked.issueId))) await addComments(entry, linked.issueId);
+    if (open && (await permissions.canSeeIssue(db, actor, linked.issueId)))
+      await addComments(entry, linked.issueId, done);
   }
 
   await checkpoint('relations', done, structure.order.length, report);
-  for (const relation of data.relations) {
+  for (const [index, relation] of data.relations.entries()) {
+    if (index > 0 && index % CHECK_EVERY === 0) await checkpoint('relations', done, structure.order.length, report);
     const from = links.issues.get(relation.fromExternalId);
     const to = links.issues.get(relation.toExternalId);
     // Only for an issue this import made: a relation removed here between two older ones stays removed.

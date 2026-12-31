@@ -630,6 +630,45 @@ describe.runIf(hasTestDatabase)('import from GitHub and Linear', { timeout: 60_0
     expect(foreign.status).toBe(404);
   });
 
+  it('shows the preview only to who started the import', async () => {
+    const w = await world();
+    const other = await w.person('Second Owner', 'owner');
+    const { id } = await create(w);
+    await call(w, `/${id}/scan`, { containerId: 'acme/web' });
+    expect((await until(w, id, 'ready')).preview).not.toBeNull();
+
+    expect(await call(w, `/${id}`, undefined, other)).toMatchObject({ mine: false, preview: null, containers: [] });
+  });
+
+  it('stops an import of a person who stops being an owner while it runs', async () => {
+    const w = await world();
+    const { id } = await create(w);
+    await call(w, `/${id}/scan`, { containerId: 'acme/web' });
+    await until(w, id, 'ready');
+    let release = () => {};
+    github.state.gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const before = github.state.requests;
+    await call(w, `/${id}/start`, { projectId: w.project.id, statuses: [], labels: [], people: [] });
+    // The job has passed its first check and waits for the source.
+    await vi.waitFor(() => expect(github.state.requests).toBeGreaterThan(before), { timeout: 20_000 });
+    await database.db
+      .update(workspaceMember)
+      .set({ role: 'member' })
+      .where(and(eq(workspaceMember.workspaceId, w.workspaceId), eq(workspaceMember.userId, w.owner)));
+    release();
+
+    await vi.waitFor(
+      async () => {
+        const [row] = await database.db.select().from(issueImport).where(eq(issueImport.id, id));
+        expect(row).toMatchObject({ status: 'failed', errorCode: 'not_allowed', tokenEncrypted: null });
+      },
+      { timeout: 20_000, interval: 100 },
+    );
+    expect(await database.db.select().from(issueImportLink).where(eq(issueImportLink.importId, id))).toEqual([]);
+  });
+
   it('stops a canceled import and keeps what it made', async () => {
     const w = await world();
     const ready = await scanned(w);

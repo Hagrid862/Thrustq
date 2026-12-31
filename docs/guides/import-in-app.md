@@ -8,7 +8,7 @@ It copies the issues of one GitHub repository, or one Linear team, into one proj
 
 1. **Connect.** Pick GitHub or Linear and paste a token. GitHub: a fine-grained token with read access to Issues (and Metadata), or a classic one with `repo` (`public_repo` for public repositories). Linear: a personal API key (Settings → Security & access); read access is enough.
 2. **Pick** the repository or team.
-3. **Preview.** The source is read in the background; nothing is written yet. The page shows the counts, a few issues, and the mapping.
+3. **Preview.** The source is read in the background; nothing is written yet. The page shows the counts, a few issues, and the mapping. Only the person who connected sees it, as it is read with their token.
 4. **Map.**
    - **Project:** where every issue goes.
    - **Statuses:** each state of the source to a status of the project's team. A status of the same name is proposed, else the category that fits.

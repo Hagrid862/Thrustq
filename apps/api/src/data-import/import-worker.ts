@@ -1,4 +1,4 @@
-import { Inject, Injectable, Logger, type OnModuleInit } from '@nestjs/common';
+import { HttpException, Inject, Injectable, Logger, type OnModuleInit } from '@nestjs/common';
 import {
   type ImportErrorCode,
   type ImportPhase,
@@ -150,16 +150,21 @@ export class ImportWorker implements OnModuleInit {
   }
 
   private async sourceOf(row: ImportRow, signal: AbortSignal): Promise<SourceClient> {
-    const actor = { userId: row.createdBy, workspaceId: row.workspaceId };
-    try {
-      await this.permissions.assertOwner(this.database.db, actor);
-    } catch {
-      throw new ImportFailed('not_allowed');
-    }
+    await this.assertStillOwner(row);
     const expired = !row.tokenExpiresAt || row.tokenExpiresAt <= new Date();
     const token = !expired && row.tokenEncrypted ? decryptImportToken(this.key, row.id, row.tokenEncrypted) : null;
     if (token === null) throw new ImportFailed('expired');
     return this.sources.make(row.source as ImportSourceKind, token, { maxWaitMs: MAX_RATE_LIMIT_WAIT_MS, signal });
+  }
+
+  private async assertStillOwner(row: ImportRow): Promise<void> {
+    try {
+      await this.permissions.assertOwner(this.database.db, { userId: row.createdBy, workspaceId: row.workspaceId });
+    } catch (error) {
+      // A refusal ends the import; a database error is tried again.
+      if (error instanceof HttpException) throw new ImportFailed('not_allowed');
+      throw error;
+    }
   }
 
   /** While the source is read: how much came, saved now and then, and whether to go on. */
@@ -182,6 +187,8 @@ export class ImportWorker implements OnModuleInit {
     report: ImportReport,
   ): Promise<void> {
     context.signal.throwIfAborted();
+    // Who lost the owner role meanwhile imports nothing more.
+    await this.assertStillOwner(row);
     await this.save(row, { progress: { phase, done, total }, report });
   }
 

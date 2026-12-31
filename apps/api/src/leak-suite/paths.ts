@@ -448,6 +448,11 @@ export const ROUTES: Readonly<Record<string, RouteEntry>> = {
     kind: 'write',
     testedIn: 'resource-api-paths.spec.ts',
   },
+  'PUT /api/notifications/{notificationId}/read': {
+    reach: 'read_write',
+    kind: 'write',
+    testedIn: 'resource-api-paths.spec.ts',
+  },
   'PUT /api/notifications/{notificationId}/archived': {
     reach: 'read_write',
     kind: 'write',

@@ -137,6 +137,18 @@ describe.runIf(hasTestDatabase)('notification endpoints', () => {
       expect(idsOf(notificationPageSchema.parse((await list('', 'other')).body))).toHaveLength(1);
     });
 
+    it('lists the archive, and only it, with archived=true', async () => {
+      const kept = await note(member);
+      const archived = await note(member, { readAt: new Date(clock), archivedAt: new Date(clock) });
+      await note(member, { issueId: secretIssueId, archivedAt: new Date(clock) });
+      await note(other, { archivedAt: new Date(clock) });
+      const idsFrom = async (query: string) => idsOf(notificationPageSchema.parse((await list(query)).body));
+      expect(await idsFrom('?archived=true')).toEqual([archived.id]);
+      expect(await idsFrom('?archived=false')).toEqual([kept.id]);
+      expect(await idsFrom('')).toEqual([kept.id]);
+      expect((await list('?archived=yes')).status).toBe(400);
+    });
+
     it('lists unread first and read after, each newest first', async () => {
       const oldRead = await note(member, { readAt: new Date(clock) });
       const oldUnread = await note(member);

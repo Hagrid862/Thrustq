@@ -378,7 +378,7 @@ The rows keep the names of the sync protocol (`snake_case`; [data model](../arch
 | Comments, reminders, subscription | `PATCH`, `DELETE /issues/{key}/comments/{id}` (your own); `PUT`, `DELETE …/reminder`; `PUT`, `DELETE …/subscription`. Threads and reactions are [below](#threads-and-reactions) |
 | Files | `GET /issues/{key}/attachments`, `GET /documents/{id}/attachments`, `GET`, `DELETE /attachments/{id}`; `POST /issues/{issueId}/attachments`, `/documents/{id}/attachments`, `/workspaces/{ws}/attachments` with the file as `application/octet-stream`, 10 MB at most, its name percent-encoded in `X-File-Name`. These two upload paths take the issue's id, not its key |
 | Git links | `GET /issues/{key}/git-links` |
-| Notifications | `PUT /notifications/{id}/snooze` (`{ "until" }`, `null` wakes it), `PUT /notifications/{id}/archived` (`{ "archived" }`), `DELETE /notifications/{id}` |
+| Notifications | `PUT /notifications/{id}/snooze` (`{ "until" }`, `null` wakes it), `PUT /notifications/{id}/read` (`{ "read" }`; unread brings an archived one back), `PUT /notifications/{id}/archived` (`{ "archived" }`), `DELETE /notifications/{id}` |
 
 An issue answers its planning fields too: `milestone_id`, `snoozed_until`, `sla_started_at`, `sla_breaches_at`, `sla_completed_at` and `completed_at`.
 
@@ -401,14 +401,14 @@ An agent can read its Inbox and mark it read. The two routes answer **what the I
 
 | Route | Token | What it does |
 | --- | --- | --- |
-| `GET /api/workspaces/{workspaceId}/notifications` | `read` | **Your** notifications in that workspace, unread first, then read, each group newest first (unlike the Inbox page of the web app, which keeps rows in time order so a row does not jump when you read it). `limit` (1 to 100, default 50) and `cursor` as every list |
+| `GET /api/workspaces/{workspaceId}/notifications` | `read` | **Your** notifications in that workspace, unread first, then read, each group newest first (unlike the Inbox page of the web app, which keeps rows in time order so a row does not jump when you read it). `limit` (1 to 100, default 50) and `cursor` as every list. `archived=true` lists the archive instead |
 | `POST /api/notifications/read` | `read_write` | Marks notifications read: `{ "ids": ["…", …] }` (1 to 100), or `{ "all": true, "workspace_id": "…" }` for every unread Inbox item you have in that workspace (not the email-only ones). Answers `{ "marked_read": 2 }` |
 
 A notification is listed only when **all** of these hold, checked on every request:
 
 - It is yours. Nobody's notifications but your own are ever listed or touched, whatever the role.
 - It is about an issue you can **see now** (through its current project, P8). A notification about an issue you can no longer see, because you left the project or the issue moved into a private one, is not listed and cannot be marked: it answers like one that does not exist.
-- It is not **archived**.
+- It is not **archived** (with `archived=true` it is the other way round: only archived ones are listed).
 - Its type has the **in-app** switch on **now** (P11). A notification can exist only for the email digest (in-app off, email on): the server writes it so the digest can send it, but it is not an Inbox item, so the API does not list it, exactly as the web app's Inbox and badge do not. With no setting, every type is in-app on.
 
 ```bash

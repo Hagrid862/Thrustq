@@ -6,6 +6,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   assignmentMarker,
   change,
+  issueImport,
   notification,
   pageNotification,
   webhook,
@@ -81,7 +82,36 @@ describe.runIf(hasTestDatabase)('leak suite: owner actions', () => {
       readonly sees: readonly Viewer[];
       /** Whether the request names a row of W, so that the owner of another workspace gets 404 for it. */
       readonly namesRow: boolean;
+      /** Run before the owner's own request. */
+      readonly before?: () => Promise<unknown>;
     }
+
+    // The imports the routes below act on, each at the step its request takes.
+    const imports = { read: '', scan: '', start: '', cancel: '' };
+    const importUrl = (w: World, path = '') => `/api/imports${path}?workspace_id=${w.workspaceId}`;
+    beforeAll(async () => {
+      const made = await database.db
+        .insert(issueImport)
+        .values(
+          (['done', 'connected', 'ready', 'connected'] as const).map((status) => ({
+            workspaceId: world.workspaceId,
+            createdBy: world.people.owner,
+            source: 'github' as const,
+            status,
+            containers: [{ id: 'acme/web', name: 'acme/web', private: true }],
+            containerId: status === 'ready' ? 'acme/web' : null,
+            tokenEncrypted: status === 'done' ? null : Buffer.from('not a token'),
+            tokenExpiresAt: status === 'done' ? null : new Date(Date.now() + 3_600_000),
+          })),
+        )
+        .returning({ id: issueImport.id });
+      [imports.read, imports.scan, imports.start, imports.cancel] = made.map((row) => row.id) as [
+        string,
+        string,
+        string,
+        string,
+      ];
+    });
 
     const cases: readonly EndpointCase[] = [
       // The owner's list of files (#776).
@@ -97,6 +127,62 @@ describe.runIf(hasTestDatabase)('leak suite: owner actions', () => {
         route: 'POST /api/workspaces/{workspaceId}/trash/purge',
         send: (who, w) => who.post(`/api/workspaces/${w.workspaceId}/trash/purge`, {}),
         ok: 200,
+        sees: CURRENT,
+        namesRow: true,
+      },
+      // The import from GitHub and Linear (#57).
+      {
+        route: 'GET /api/imports',
+        send: (who, w) => who.get(importUrl(w)),
+        ok: 200,
+        sees: CURRENT,
+        namesRow: true,
+      },
+      {
+        route: 'GET /api/imports/{importId}',
+        send: (who, w) => who.get(importUrl(w, `/${imports.read}`)),
+        ok: 200,
+        sees: CURRENT,
+        namesRow: true,
+      },
+      {
+        route: 'POST /api/imports/{importId}/scan',
+        send: (who, w) => who.post(importUrl(w, `/${imports.scan}/scan`), { containerId: 'acme/web' }),
+        ok: 200,
+        sees: CURRENT,
+        namesRow: true,
+      },
+      {
+        route: 'POST /api/imports/{importId}/start',
+        send: (who, w) =>
+          who.post(importUrl(w, `/${imports.start}/start`), {
+            projectId: w.ids.projectP,
+            statuses: [],
+            labels: [],
+            people: [],
+          }),
+        ok: 200,
+        sees: CURRENT,
+        namesRow: true,
+        // One import of a workspace runs at a time: the one the scan above queued makes room.
+        before: () =>
+          database.db
+            .update(issueImport)
+            .set({ status: 'canceled', tokenEncrypted: null })
+            .where(eq(issueImport.id, imports.scan)),
+      },
+      {
+        route: 'POST /api/imports/{importId}/cancel',
+        send: (who, w) => who.post(importUrl(w, `/${imports.cancel}/cancel`), {}),
+        ok: 200,
+        sees: CURRENT,
+        namesRow: true,
+      },
+      // Last of the five: a new import ends the drafts of the workspace.
+      {
+        route: 'POST /api/imports',
+        send: (who, w) => who.post(importUrl(w), { source: 'github', token: 'zq-leak-import-token' }),
+        ok: 201,
         sees: CURRENT,
         namesRow: true,
       },
@@ -365,7 +451,7 @@ describe.runIf(hasTestDatabase)('leak suite: owner actions', () => {
       deliveryOfRedeliver = entry?.id ?? '';
     });
 
-    describe.each(cases)('$route', ({ send, ok, sees, namesRow }) => {
+    describe.each(cases)('$route', ({ send, ok, sees, namesRow, before }) => {
       it('is refused to a member who is not an owner: 403 when they may see what it names, else 404, never a count or a name', async () => {
         for (const viewer of MEMBERS) {
           const response = await send(client(viewer), world);
@@ -390,6 +476,7 @@ describe.runIf(hasTestDatabase)('leak suite: owner actions', () => {
       });
 
       it('lets the owner through', async () => {
+        await before?.();
         const response = await send(client('owner'), world);
         expect(response.status, JSON.stringify(response.body)).toBe(ok);
       });

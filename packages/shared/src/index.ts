@@ -5,6 +5,8 @@ export * from './auth.js';
 export * from './cycle.js';
 export * from './cycle-progress.js';
 export * from './dashboard.js';
+// Types only: the schemas are the API's (`@thrustq/shared/data-import`), and zod calls are not dropped from the web bundle.
+export type * from './data-import.js';
 export * from './display-options.js';
 export * from './document.js';
 export * from './estimate.js';

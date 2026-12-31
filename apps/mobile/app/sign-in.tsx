@@ -96,7 +96,10 @@ export default function SignIn() {
       const baseUrl = instance();
       if (!baseUrl) return;
       if (!token.trim()) return setError('Paste an API token.');
-      await signIn(await signInWithToken(baseUrl, token));
+      const session = await signInWithToken(baseUrl, token);
+      // iOS offers to save a secret field that still has text as it leaves the screen, `oneTimeCode` or not.
+      setToken('');
+      await signIn(session);
     });
 
   const choose = async (baseUrl: string, me: CurrentUser, workspace: CurrentUserWorkspace) => {
@@ -124,7 +127,10 @@ export default function SignIn() {
   };
 
   return (
-    <KeyboardAwareScrollView className="flex-1 bg-bg" contentContainerClassName="grow justify-center gap-5 p-6">
+    <KeyboardAwareScrollView
+      className="flex-1 bg-bg" // On a tablet the form keeps the width of a phone instead of stretching across the screen.
+      contentContainerClassName="w-full max-w-md grow justify-center gap-5 self-center p-6"
+    >
       <View className="items-center gap-3">
         <Image source={require('../assets/splash-icon.png')} className="size-16" aria-hidden />
         <Heading level="h2">Sign in to Thrustq</Heading>

@@ -37,6 +37,23 @@ describe('the sign-in screen', () => {
     await fireEvent.press(screen.getByTestId('send-code'));
     expect(await screen.findByText('Enter the 6-digit code sent to ada@example.test.')).toBeTruthy();
   });
+
+  // A secret field that leaves the screen with its text makes iOS offer to save it in Passwords.
+  it('empties the token field before it signs in', async () => {
+    answers({
+      'GET /health': { status: 'ok' },
+      'GET /auth/me': { user: { id: 'u1' }, workspace: { id: 'w1', name: 'Seed' } },
+      'GET /tokens/self': { scope: 'read' },
+    });
+    await inApp(<SignIn />);
+    await fireEvent.press(screen.getByText('API token', { includeHiddenElements: true }));
+    await fireEvent.changeText(screen.getByTestId('instance-address'), 'tasks.example.com');
+    await fireEvent.changeText(screen.getByTestId('api-token'), 'tq_secret');
+    await fireEvent.press(screen.getByTestId('use-token'));
+    await waitFor(() => expect(mockSignIn).toHaveBeenCalled());
+    // The screen is still up while the session is written to the Keychain.
+    expect(screen.getByTestId('api-token').props.value).toBe('');
+  });
 });
 
 describe('an issue row', () => {

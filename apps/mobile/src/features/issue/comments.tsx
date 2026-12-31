@@ -1,10 +1,10 @@
 import { Button, Skeleton, Text } from '@lurtia/lurt-native';
-import { Markdown } from '@lurtia/lurt-native/markdown';
 import type { Comment } from '@thrustq/shared';
 import { View } from 'react-native';
 import Animated, { FadeIn, FadeInDown, FadeOut, LinearTransition } from 'react-native-reanimated';
 import { useComments } from '../../api/queries';
 import { formatAgo, personName } from '../../lib/format';
+import { IssueMarkdown } from '../../ui/markdown';
 import { PersonAvatar } from '../../ui/person-avatar';
 import { ErrorState } from '../../ui/states';
 
@@ -27,7 +27,7 @@ function CommentCard({ comment, reply }: { comment: Comment; reply: boolean }) {
           {comment.resolved_at ? ' · resolved' : ''}
         </Text>
       </View>
-      <Markdown>{comment.body}</Markdown>
+      <IssueMarkdown>{comment.body}</IssueMarkdown>
     </Animated.View>
   );
 }

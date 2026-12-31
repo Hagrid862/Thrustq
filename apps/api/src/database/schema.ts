@@ -394,6 +394,7 @@ export const teamStatus = pgTable(
     updatedAt: updatedAt(),
   },
   (t) => [
+    index('team_status_workspace_id_idx').on(t.workspaceId),
     foreignKey({
       name: 'team_status_team_fk',
       columns: [t.teamId, t.workspaceId],
@@ -433,6 +434,7 @@ export const cycle = pgTable(
     createdAt: createdAt(),
   },
   (t) => [
+    index('cycle_workspace_id_idx').on(t.workspaceId),
     unique('cycle_team_id_number_unique').on(t.teamId, t.number),
     // The team, in the same workspace as the cycle.
     foreignKey({
@@ -523,6 +525,7 @@ export const milestone = pgTable(
     updatedAt: updatedAt(),
   },
   (t) => [
+    index('milestone_workspace_id_idx').on(t.workspaceId),
     // The target of the issue's foreign key: a milestone of another project can't be set.
     unique('milestone_id_project_id_unique').on(t.id, t.projectId),
     index('milestone_project_id_idx').on(t.projectId),
@@ -553,6 +556,7 @@ export const projectUpdate = pgTable(
     createdAt: createdAt(),
   },
   (t) => [
+    index('project_update_workspace_id_idx').on(t.workspaceId),
     index('project_update_project_id_idx').on(t.projectId),
     check('project_update_health_check', isOneOf(t.health, projectHealthSchema.options)),
     check('project_update_body_check', sql`char_length(${t.body}) between 1 and ${number(MARKDOWN_MAX_LENGTH)}`),
@@ -621,6 +625,7 @@ export const initiativeProject = pgTable(
     createdAt: createdAt(),
   },
   (t) => [
+    index('initiative_project_workspace_id_idx').on(t.workspaceId),
     // `restrict`, not `cascade`: every row that goes has to be in the change log, so the writer deletes them itself.
     foreignKey({
       name: 'initiative_project_initiative_fk',
@@ -651,6 +656,7 @@ export const initiativeUpdate = pgTable(
     createdAt: createdAt(),
   },
   (t) => [
+    index('initiative_update_workspace_id_idx').on(t.workspaceId),
     foreignKey({
       name: 'initiative_update_initiative_fk',
       columns: [t.initiativeId, t.workspaceId],
@@ -687,6 +693,7 @@ export const projectUpdateComment = pgTable(
     createdAt: createdAt(),
   },
   (t) => [
+    index('project_update_comment_workspace_id_idx').on(t.workspaceId),
     index('project_update_comment_project_update_id_idx').on(t.projectUpdateId),
     index('project_update_comment_project_id_idx').on(t.projectId),
     check(
@@ -720,6 +727,7 @@ export const projectUpdateReaction = pgTable(
     createdAt: createdAt(),
   },
   (t) => [
+    index('project_update_reaction_workspace_id_idx').on(t.workspaceId),
     index('project_update_reaction_project_update_id_idx').on(t.projectUpdateId),
     index('project_update_reaction_project_id_idx').on(t.projectId),
     uniqueIndex('project_update_reaction_comment_id_user_id_emoji_unique')
@@ -1075,6 +1083,7 @@ export const issueRelation = pgTable(
     createdAt: createdAt(),
   },
   (t) => [
+    index('issue_relation_workspace_id_idx').on(t.workspaceId),
     unique('issue_relation_issue_id_related_issue_id_type_unique').on(t.issueId, t.relatedIssueId, t.type),
     index('issue_relation_related_issue_id_idx').on(t.relatedIssueId),
     check('issue_relation_type_check', isOneOf(t.type, issueRelationTypeSchema.options)),
@@ -1211,6 +1220,13 @@ export const activityEvent = pgTable(
   },
   (t) => [
     index('activity_event_issue_id_created_at_idx').on(t.issueId, t.createdAt),
+    // The issues that were ever in a cycle (`GET /api/cycles/{cycleId}/progress`): without these, every entry is read.
+    index('activity_event_cycle_to_idx')
+      .on(sql`(${t.data}->>'to')`)
+      .where(sql`${t.kind} in ('cycle_changed', 'cycle_rollover')`),
+    index('activity_event_cycle_from_idx')
+      .on(sql`(${t.data}->>'from')`)
+      .where(sql`${t.kind} in ('cycle_changed', 'cycle_rollover')`),
     // A deleted comment is found by its entry (`comment.edit`, `comment.delete`, `comment.create`'s id check).
     index('activity_event_comment_id_idx').on(t.commentId).where(sql`${t.commentId} is not null`),
     check('activity_event_kind_check', isOneOf(t.kind, activityEventKindSchema.options)),
@@ -1301,6 +1317,7 @@ export const savedView = pgTable(
     updatedAt: updatedAt(),
   },
   (t) => [
+    index('saved_view_workspace_id_idx').on(t.workspaceId),
     index('saved_view_user_id_idx').on(t.userId),
     // The team scope's snapshot and purge read the views of a team.
     index('saved_view_shared_with_team_id_idx').on(t.sharedWithTeamId).where(sql`${t.sharedWithTeamId} is not null`),

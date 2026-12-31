@@ -3,6 +3,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react-nativ
 import type { ReactNode } from 'react';
 import SignIn from '../app/sign-in';
 import { IssueRow } from '../src/ui/issue-row';
+import { IssueMarkdown } from '../src/ui/markdown';
 import { PersonAvatar } from '../src/ui/person-avatar';
 
 const mockSignIn = jest.fn();
@@ -79,5 +80,14 @@ describe('a person in a list item', () => {
       </List>,
     );
     expect(screen.getByText('AL', { includeHiddenElements: true })).toBeTruthy();
+  });
+});
+
+describe('the text of an issue', () => {
+  it('loads no image, and shows where it points as a link', async () => {
+    const text = '![tracker](https://elsewhere.example/pixel.png)';
+    await inApp(<IssueMarkdown>{text}</IssueMarkdown>);
+    expect(screen.getByRole('link', { name: 'tracker' })).toBeTruthy();
+    expect(JSON.stringify(screen.toJSON())).not.toContain('"source"');
   });
 });

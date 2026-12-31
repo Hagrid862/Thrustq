@@ -9,7 +9,6 @@ import {
   useColor,
   useToastManager,
 } from '@lurtia/lurt-native';
-import { Markdown } from '@lurtia/lurt-native/markdown';
 import type { Issue } from '@thrustq/shared';
 import { useRouter } from 'expo-router';
 import { Folder } from 'lucide-react-native';
@@ -21,6 +20,7 @@ import { useCreateIssue, useMembers, useProjects, useTeamStatuses, useUpdateIssu
 import { useApi } from '../../auth/session-context';
 import { parseDay, toDay } from '../../lib/format';
 import { newRequestKey } from '../../lib/ids';
+import { IssueMarkdown } from '../../ui/markdown';
 import { Screen } from '../../ui/screen';
 import { errorText } from '../../ui/states';
 import { assigneeOptions, priorityOptions, statusOptions } from './choices';
@@ -141,7 +141,7 @@ export function IssueForm({ issue, project, onReload }: IssueFormProps) {
             label="Description"
             value={draft.description}
             onValueChange={(value) => set('description', value)}
-            renderPreview={(value) => <Markdown>{value}</Markdown>}
+            renderPreview={(value) => <IssueMarkdown>{value}</IssueMarkdown>}
             minRows={6}
             maxRows={14}
             placeholder="What should be done?"

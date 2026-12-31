@@ -3,6 +3,7 @@ import { canManageRole, isWorkspaceAdmin } from '@thrustq/shared';
 import { and, count, eq, isNull, ne, type SQL, sql } from 'drizzle-orm';
 import type { Transaction } from '../../database/database.js';
 import {
+  apiToken,
   document,
   documentComment,
   documentTemplate,
@@ -77,8 +78,8 @@ export interface WorkspaceRemoval {
 
 /**
  * Sets `removed_at` on the person's membership and deletes their team and private project memberships in this
- * workspace (data-model.md: "Sets `removed_at`, deletes their team and project memberships"). The role stays, and
- * so do their comments, Activity and created issues (D9). Writes no change. Shared by `workspace_member.remove` and
+ * workspace (data-model.md: "Sets `removed_at`, deletes their team and project memberships"), and revokes their API
+ * tokens for it. The role stays, and so do their comments, Activity and created issues (D9). Writes no change. Shared by `workspace_member.remove` and
  * its dry run, so the impact the dialog shows is the impact the removal has.
  */
 export async function removeFromWorkspace(
@@ -110,6 +111,12 @@ export async function removeFromWorkspace(
       ),
     )
     .returning();
+  // Their tokens for this workspace end with the membership: joining again must not bring back a token that was made,
+  // and may have leaked, before the removal.
+  await tx
+    .update(apiToken)
+    .set({ revokedAt: sql`now()` })
+    .where(and(eq(apiToken.userId, userId), eq(apiToken.workspaceId, workspaceId), isNull(apiToken.revokedAt)));
   return { member, teamMembers, projectMembers };
 }
 

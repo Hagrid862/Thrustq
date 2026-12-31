@@ -14,7 +14,11 @@ import {
   teamMember,
   teamStatus,
 } from '../../database/schema.js';
-import { lockForInvitationRevocation, withdrawInvitations } from '../../invitation/invitation-access.js';
+import {
+  lockForInvitationRevocation,
+  revokeInvitations,
+  withdrawInvitations,
+} from '../../invitation/invitation-access.js';
 import { changes } from '../change-writer.js';
 import { type MutationContext, type MutationHandler, MutationRejection } from '../mutation.js';
 import { lockVisibleTeam } from './checks.js';
@@ -244,14 +248,19 @@ export const teamJoin: MutationHandler<'team.join'> = async ({ team_id }, contex
  * `team.set_access` (#715). Checks: the team visible (step 3), the actor an owner or admin (step 4), then
  * `invalid_team` for a public sub-team of a private team and for a private team with public sub-teams, and
  * `membership_invalid` for an admin who would shut themself out. Making a team private applies D9 to its projects:
- * whoever can't see them any more is unassigned and no longer leads them, and their next pull purges the team.
+ * whoever can't see them any more is unassigned and no longer leads them, and their next pull purges the team. It also
+ * revokes the pending invitations for the team, its sub-teams and their projects, as `project.set_access` does.
  *
- * Lock order: the team's projects in id order (going private), every team row, the projects again, then the issues and
- * the change writer's counter.
+ * Lock order: the workspace's invitation lock and the team's projects in id order (both going private), every team
+ * row, the projects again, then the issues and the change writer's counter.
  */
 export const teamSetAccess: MutationHandler<'team.set_access'> = async ({ team_id, access }, context) => {
   const { tx, actor, permissions } = context;
-  if (access === 'private') await lockTeamProjects(tx, actor.workspaceId, [team_id]);
+  if (access === 'private') {
+    // Before any row lock (`invitation-access.ts`).
+    await lockForInvitationRevocation(tx, actor.workspaceId);
+    await lockTeamProjects(tx, actor.workspaceId, [team_id]);
+  }
   await lockAllTeams(tx, actor.workspaceId);
   const current = await lockVisibleTeam(context, team_id);
   if (current.access === access) return {};
@@ -280,6 +289,9 @@ export const teamSetAccess: MutationHandler<'team.set_access'> = async ({ team_i
     await changes.upsert(tx, 'team', team_id);
     return {};
   }
+  // An invitation to a sub-team adds the person to this team too, and a project's invitation names its team.
+  const teamIds = await teamAndSubTeamIds(tx, actor.workspaceId, team_id);
+  await revokeInvitations(tx, actor.workspaceId, isAnyUuid(invitation.teamId, teamIds));
   const projectIds = await lockTeamProjects(tx, actor.workspaceId, [team_id]);
   const leadless = await clearLostLeads(tx, isAnyUuid(project.id, projectIds));
   const lost = await unassignLostAccess(tx, actor.userId, issuesOfProjects(projectIds));

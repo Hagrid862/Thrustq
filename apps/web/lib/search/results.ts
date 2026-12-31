@@ -2,7 +2,7 @@
  * What the search page (#706) lists: the issues the words and the filters find, and the projects the words find. Pure
  * selectors over the local copy, so it works offline and lists only what the person may see.
  */
-import { fold, type MatchRange, matchRanges, type SyncRow } from '@thrustq/shared';
+import { fold, hasSearchFilters, type MatchRange, matchRanges, parseSearchQuery, type SyncRow } from '@thrustq/shared';
 import { useFilterClockKey } from '../filters/clock';
 import { filtersKey, type IssueFilters, isFiltering } from '../filters/model';
 import { issueKey } from '../issue/issue-key';
@@ -99,7 +99,8 @@ export function selectSearchResults(
         total = count;
       },
     });
-    const projects = searchProjects(query, userId, typed);
+    // Typed filters (`status:done`) are about issues: with them, no projects.
+    const projects = hasSearchFilters(parseSearchQuery(typed)) ? [] : searchProjects(query, userId, typed);
     return { issues, total, projects: projects.slice(0, PROJECT_HIT_LIMIT), projectTotal: projects.length };
   }
   const found = visibleIssues(query, userId, keep);

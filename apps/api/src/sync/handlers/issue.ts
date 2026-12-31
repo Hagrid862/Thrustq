@@ -193,7 +193,7 @@ export const issueCreate: MutationHandler<'issue.create'> = async (args, context
   const status =
     chosen?.category ?? args.status ?? (await createdStatus(context, inProject.teamId, locked?.triage ?? false));
   // Without a cycle of its own, an issue created as started joins the running one, where the team asks for that.
-  const joins = cycleId ?? (await cycleToJoin(context, projectId, null, status));
+  const joins = cycleId ?? (context.origin === 'import' ? null : await cycleToJoin(context, projectId, null, status));
   const labelIds = oneOfEachGroup(wantedLabels);
 
   // A duplicate's files (#776). The text is what they leave of it: a file that can't be copied keeps its old link.
@@ -259,7 +259,7 @@ export const issueCreate: MutationHandler<'issue.create'> = async (args, context
         issueId: id,
         userId: assigneeId,
         assignedAt,
-        assignmentSeenAt: assigneeId === actor.userId ? assignedAt : null,
+        assignmentSeenAt: assigneeId === actor.userId || context.origin === 'import' ? assignedAt : null,
       })
       .returning({ id: assignmentMarker.id });
     markerId = marker?.id ?? null;

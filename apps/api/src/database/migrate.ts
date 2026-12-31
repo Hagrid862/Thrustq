@@ -238,6 +238,13 @@ export const MIGRATION_LOCKS: Readonly<Record<string, readonly (readonly [table:
     ['public.cycle', 'share'],
     ['public.team_status', 'share'],
   ],
+  // The issue first (an import's link points at it), then what the two new tables' keys name.
+  '0069_add-issue-import': [
+    ['public.issue', 'share row exclusive'],
+    ['public.project', 'share row exclusive'],
+    ['public.workspace', 'share row exclusive'],
+    ['public."user"', 'share row exclusive'],
+  ],
 };
 
 /**

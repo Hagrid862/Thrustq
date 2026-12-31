@@ -141,6 +141,7 @@ const allowed: Record<string, string> = {
   'resource-api/organization.controller.ts':
     'lists member rows through the pull’s filter and adds and removes them with the member mutations (no access decision)',
   'resource-api/organization.spec.ts': 'checks the memberships left after a person takes themself out of a team',
+  'data-import/import.spec.ts': 'demotes the owner who started an import to test that it is not continued',
   'sync/sync-user.spec.ts': "names the leak fixture's people (`projectMember`) as the session's person",
 };
 

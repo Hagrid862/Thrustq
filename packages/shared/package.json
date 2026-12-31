@@ -12,6 +12,10 @@
       "types": "./dist/sentry.d.ts",
       "default": "./dist/sentry.js"
     },
+    "./data-import": {
+      "types": "./dist/data-import.d.ts",
+      "default": "./dist/data-import.js"
+    },
     "./monitoring": {
       "types": "./dist/monitoring.d.ts",
       "default": "./dist/monitoring.js"

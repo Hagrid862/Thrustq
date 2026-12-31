@@ -36,6 +36,7 @@ export * from './project.js';
 export * from './push.js';
 export * from './reaction.js';
 export * from './resource-api.js';
+export * from './search-query.js';
 // Types only: the schemas are the API's (`@thrustq/shared/sentry`), and zod calls are not dropped from the web bundle.
 export type * from './sentry.js';
 export * from './session.js';

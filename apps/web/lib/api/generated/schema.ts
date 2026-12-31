@@ -15290,6 +15290,10 @@ export interface operations {
                                 /** Format: date-time */
                                 updated_at: string;
                             };
+                            title_ranges?: {
+                                start: number;
+                                end: number;
+                            }[];
                             match: {
                                 /** @enum {string} */
                                 field: "description" | "comment";

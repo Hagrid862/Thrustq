@@ -65,7 +65,7 @@ export function IssueProperties({ issue, routeKey }: { issue: Issue; routeKey: s
             title="Assignee"
             leading={
               issue.assignee ? (
-                <PersonAvatar person={issue.assignee} avatarSize="xs" />
+                <PersonAvatar person={issue.assignee} size="xs" />
               ) : (
                 <View className="size-5 rounded-control border border-dashed border-line-input" />
               )

@@ -75,7 +75,7 @@ export function IssueRow({ issue, onPress, snippet, className }: IssueRowProps) 
           ) : null}
         </View>
       }
-      trailing={issue.assignee ? <PersonAvatar person={issue.assignee} avatarSize="xs" /> : undefined}
+      trailing={issue.assignee ? <PersonAvatar person={issue.assignee} size="xs" /> : undefined}
     />
   );
 }

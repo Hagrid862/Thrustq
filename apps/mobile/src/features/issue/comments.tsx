@@ -17,7 +17,7 @@ function CommentCard({ comment, reply }: { comment: Comment; reply: boolean }) {
       className={reply ? 'ms-6 gap-2 rounded-lg bg-surface p-3' : 'gap-2 rounded-lg bg-surface p-3'}
     >
       <View className="flex-row items-center gap-2">
-        <PersonAvatar person={comment.author} avatarSize="xs" />
+        <PersonAvatar person={comment.author} size="xs" />
         <Text size="md" weight="semibold">
           {personName(comment.author)}
         </Text>

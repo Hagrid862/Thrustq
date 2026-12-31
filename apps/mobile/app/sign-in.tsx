@@ -124,122 +124,119 @@ export default function SignIn() {
   };
 
   return (
-    <KeyboardAwareScrollView className="flex-1 bg-bg" contentContainerClassName="grow">
-      {/* The padding is here: the scroll view's safe area padding replaces the one of its content container. */}
-      <View className="grow justify-center gap-5 p-6">
-        <View className="items-center gap-3">
-          <Image source={require('../assets/splash-icon.png')} className="size-16" aria-hidden />
-          <Heading level="h2">Sign in to Thrustq</Heading>
-        </View>
-
-        {error ? <Alert appear tone="danger" title={error} /> : null}
-
-        <Animated.View
-          key={step.name}
-          entering={FadeInRight.duration(240)}
-          exiting={FadeOut.duration(80)}
-          className="gap-4"
-        >
-          {step.name === 'start' ? (
-            <>
-              <SegmentedControl fullWidth aria-label="Sign in with" value={method} onValueChange={setMethod}>
-                <Segment value="email">Email</Segment>
-                <Segment value="token">API token</Segment>
-              </SegmentedControl>
-              <TextField
-                label="Instance address"
-                placeholder="tasks.example.com"
-                value={address}
-                onValueChange={setAddress}
-                autoCapitalize="none"
-                autoCorrect={false}
-                keyboardType="url"
-                textContentType="URL"
-                testID="instance-address"
-              />
-              {method === 'email' ? (
-                <Animated.View key="email" entering={FadeInRight.duration(180)} className="gap-4">
-                  <TextField
-                    label="Email"
-                    value={email}
-                    onValueChange={setEmail}
-                    autoCapitalize="none"
-                    autoCorrect={false}
-                    autoComplete="email"
-                    keyboardType="email-address"
-                    textContentType="emailAddress"
-                    returnKeyType="send"
-                    onSubmitEditing={sendCode}
-                    testID="email"
-                  />
-                  <Button loading={busy} onPress={sendCode} testID="send-code">
-                    Send sign-in code
-                  </Button>
-                </Animated.View>
-              ) : (
-                <Animated.View key="token" entering={FadeInRight.duration(180)} className="gap-4">
-                  <PasswordInput
-                    label="API token"
-                    helper="Make one in the web app: Settings, API tokens."
-                    value={token}
-                    onValueChange={setToken}
-                    autoCapitalize="none"
-                    autoCorrect={false}
-                    autoComplete="off"
-                    // Keeps iOS from offering to save the token in Passwords, where it does not belong.
-                    textContentType="oneTimeCode"
-                    onSubmitEditing={submitToken}
-                    testID="api-token"
-                  />
-                  <Button loading={busy} onPress={submitToken} testID="use-token">
-                    Sign in
-                  </Button>
-                </Animated.View>
-              )}
-            </>
-          ) : step.name === 'code' ? (
-            <>
-              <Text size="md" tone="muted" className="text-center">
-                Enter the 6-digit code sent to {step.email}.
-              </Text>
-              <OtpInput
-                className="items-center"
-                aria-label="Sign-in code"
-                length={6}
-                value={code}
-                onValueChange={setCode}
-                onValueComplete={confirm}
-                loading={busy}
-                autoFocus
-                testID="code"
-              />
-              <Button variant="ghost" onPress={back}>
-                Use another address
-              </Button>
-            </>
-          ) : (
-            <>
-              <List>
-                <ListSection title="Choose a workspace">
-                  {step.me.workspaces.map((workspace) => (
-                    <ListItem
-                      key={workspace.id}
-                      title={workspace.name}
-                      description={workspace.role}
-                      disabled={busy}
-                      onPress={() => run(() => choose(step.baseUrl, step.me, workspace))}
-                    />
-                  ))}
-                </ListSection>
-              </List>
-              <Button variant="ghost" onPress={back}>
-                Cancel
-              </Button>
-            </>
-          )}
-        </Animated.View>
-        <Animated.View layout={LinearTransition.duration(180)} />
+    <KeyboardAwareScrollView className="flex-1 bg-bg" contentContainerClassName="grow justify-center gap-5 p-6">
+      <View className="items-center gap-3">
+        <Image source={require('../assets/splash-icon.png')} className="size-16" aria-hidden />
+        <Heading level="h2">Sign in to Thrustq</Heading>
       </View>
+
+      {error ? <Alert appear tone="danger" title={error} /> : null}
+
+      <Animated.View
+        key={step.name}
+        entering={FadeInRight.duration(240)}
+        exiting={FadeOut.duration(80)}
+        className="gap-4"
+      >
+        {step.name === 'start' ? (
+          <>
+            <SegmentedControl fullWidth aria-label="Sign in with" value={method} onValueChange={setMethod}>
+              <Segment value="email">Email</Segment>
+              <Segment value="token">API token</Segment>
+            </SegmentedControl>
+            <TextField
+              label="Instance address"
+              placeholder="tasks.example.com"
+              value={address}
+              onValueChange={setAddress}
+              autoCapitalize="none"
+              autoCorrect={false}
+              keyboardType="url"
+              textContentType="URL"
+              testID="instance-address"
+            />
+            {method === 'email' ? (
+              <Animated.View key="email" entering={FadeInRight.duration(180)} className="gap-4">
+                <TextField
+                  label="Email"
+                  value={email}
+                  onValueChange={setEmail}
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  autoComplete="email"
+                  keyboardType="email-address"
+                  textContentType="emailAddress"
+                  returnKeyType="send"
+                  onSubmitEditing={sendCode}
+                  testID="email"
+                />
+                <Button loading={busy} onPress={sendCode} testID="send-code">
+                  Send sign-in code
+                </Button>
+              </Animated.View>
+            ) : (
+              <Animated.View key="token" entering={FadeInRight.duration(180)} className="gap-4">
+                <PasswordInput
+                  label="API token"
+                  helper="Make one in the web app: Settings, API tokens."
+                  value={token}
+                  onValueChange={setToken}
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  autoComplete="off"
+                  // Keeps iOS from offering to save the token in Passwords, where it does not belong.
+                  textContentType="oneTimeCode"
+                  onSubmitEditing={submitToken}
+                  testID="api-token"
+                />
+                <Button loading={busy} onPress={submitToken} testID="use-token">
+                  Sign in
+                </Button>
+              </Animated.View>
+            )}
+          </>
+        ) : step.name === 'code' ? (
+          <>
+            <Text size="md" tone="muted" className="text-center">
+              Enter the 6-digit code sent to {step.email}.
+            </Text>
+            <OtpInput
+              className="items-center"
+              aria-label="Sign-in code"
+              length={6}
+              value={code}
+              onValueChange={setCode}
+              onValueComplete={confirm}
+              loading={busy}
+              autoFocus
+              testID="code"
+            />
+            <Button variant="ghost" onPress={back}>
+              Use another address
+            </Button>
+          </>
+        ) : (
+          <>
+            <List>
+              <ListSection title="Choose a workspace">
+                {step.me.workspaces.map((workspace) => (
+                  <ListItem
+                    key={workspace.id}
+                    title={workspace.name}
+                    description={workspace.role}
+                    disabled={busy}
+                    onPress={() => run(() => choose(step.baseUrl, step.me, workspace))}
+                  />
+                ))}
+              </ListSection>
+            </List>
+            <Button variant="ghost" onPress={back}>
+              Cancel
+            </Button>
+          </>
+        )}
+      </Animated.View>
+      <Animated.View layout={LinearTransition.duration(180)} />
     </KeyboardAwareScrollView>
   );
 }

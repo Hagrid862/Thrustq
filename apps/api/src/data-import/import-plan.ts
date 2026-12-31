@@ -1,4 +1,5 @@
 import { IMPORT_MAX_STATES, type ImportPreview } from '@thrustq/shared/data-import';
+import { storable } from './import-text.js';
 import type { SourceData, SourceIssue, SourcePerson } from './source.js';
 
 // The pure part of an import: what goes under what, and what the preview shows.
@@ -105,17 +106,21 @@ export function buildPreview(
     },
     states: data.states
       .slice(0, IMPORT_MAX_STATES)
-      .map((state) => ({ ...state, count: counts.get(`state:${state.key}`) ?? 0 })),
-    labels: data.labels.map((label) => ({ ...label, count: counts.get(`label:${label.key}`) ?? 0 })),
+      .map((state) => ({ ...state, name: storable(state.name), count: counts.get(`state:${state.key}`) ?? 0 })),
+    labels: data.labels.map((label) => ({
+      ...label,
+      name: storable(label.name),
+      count: counts.get(`label:${label.key}`) ?? 0,
+    })),
     people: data.people.map((person) => ({
       key: person.key,
-      name: person.name,
+      name: storable(person.name),
       count: counts.get(`person:${person.key}`) ?? 0,
       suggestedUserId: suggestedMember(person, members),
     })),
     sample: data.issues.slice(0, SAMPLE).map((issue) => ({
       ref: issue.ref,
-      title: issue.title,
+      title: storable(issue.title),
       stateKey: issue.stateKey,
       assigneeKey: issue.assigneeKey,
       labelKeys: [...issue.labelKeys],

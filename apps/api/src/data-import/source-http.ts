@@ -1,3 +1,4 @@
+import { setTimeout as delay } from 'node:timers/promises';
 import { SourceError } from './source.js';
 
 // One request to a source: retried after a network error or a `5xx`, and after a rate limit that ends soon enough.
@@ -20,8 +21,6 @@ export interface HttpOptions {
 const MAX_ATTEMPTS = 5;
 const TIMEOUT_MS = 30_000;
 
-const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
-
 /** `Retry-After` in seconds, else the moment a limit resets (GitHub in seconds, Linear in milliseconds). */
 function rateLimitWait(response: Response): number | null {
   const after = Number(response.headers.get('retry-after'));
@@ -42,7 +41,14 @@ function rateLimitWait(response: Response): number | null {
 export async function send(
   url: string,
   init: RequestInit,
-  { fetch: doFetch, maxWaitMs, sleep = wait, attempts = MAX_ATTEMPTS, signal }: HttpOptions,
+  {
+    fetch: doFetch,
+    maxWaitMs,
+    signal,
+    // A job that is stopped does not sit out a rate limit first.
+    sleep = (ms) => delay(ms, undefined, { signal }),
+    attempts = MAX_ATTEMPTS,
+  }: HttpOptions,
   limited: (body: unknown) => boolean = () => false,
 ): Promise<{ response: Response; body: unknown }> {
   for (let attempt = 1; ; attempt++) {

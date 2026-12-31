@@ -197,6 +197,8 @@ export class GithubSource implements SourceClient {
           },
         },
         this.http,
+        // A secondary limit is a `403` that may carry no rate limit header, only this message.
+        (answer) => isRecord(answer) && /rate limit/i.test(text(answer.message)),
       );
       if (response.status === 401) throw new SourceError('token_rejected');
       if (response.status === 403) throw new SourceError('no_access');

@@ -75,15 +75,16 @@ export class GithubClient {
     this.webUrl = config.GITHUB_WEB_URL;
   }
 
-  /** A token of one installation, for one repository only when it is named. */
-  async installationToken(app: AppKey, installationId: number, repositoryId?: number): Promise<string> {
-    const key = `${app.appId}:${installationId}:${repositoryId ?? '*'}`;
+  /** A token of one installation, for one repository only when it is named: by its id, or as `owner/name`. */
+  async installationToken(app: AppKey, installationId: number, repository?: number | string): Promise<string> {
+    const key = `${app.appId}:${installationId}:${repository ?? '*'}`;
     const held = this.tokens.get(key);
     if (held && held.expiresAt - Date.now() > TOKEN_MARGIN_MS) return held.token;
     const made = await this.request('POST', `/app/installations/${installationId}/access_tokens`, {
       schema: accessTokenSchema,
       token: appJwt(app),
-      ...(repositoryId !== undefined && { body: { repository_ids: [repositoryId] } }),
+      ...(typeof repository === 'number' && { body: { repository_ids: [repository] } }),
+      ...(typeof repository === 'string' && { body: { repositories: [repository.split('/').at(-1)] } }),
     });
     this.tokens.set(key, { token: made.token, expiresAt: Date.parse(made.expires_at) });
     return made.token;

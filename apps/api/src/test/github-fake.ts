@@ -254,7 +254,10 @@ export class FakeGithub {
       const installationId = Number(tokens[1]);
       const held = all.filter((r) => r.installationId === installationId);
       if (held.length === 0) return send(404);
-      const wanted: number[] | undefined = body.repository_ids;
+      // Named by id, or by name without the owner.
+      const named: string[] | undefined = body.repositories;
+      const wanted: (number | undefined)[] | undefined =
+        body.repository_ids ?? named?.map((name) => held.find((r) => r.fullName.split('/')[1] === name)?.id);
       if (wanted?.some((id) => !held.some((r) => r.id === id))) return send(422);
       return send(201, {
         token: `installation:${installationId}:${wanted?.join(',') ?? '*'}`,

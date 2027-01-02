@@ -118,7 +118,7 @@ export class GithubPullRequests {
   }
 
   private async linkback(app: GithubAppRow, key: AppKey, row: LinkbackRow): Promise<void> {
-    const token = await this.github.installationToken(key, row.installationId);
+    const token = await this.github.installationToken(key, row.installationId, row.repository);
     const base = `/repos/${row.repository}`;
     // Read now: a repository made public since the delivery must not be told a title.
     const repository = await this.github.request('GET', base, { schema: repositorySchema, token });
@@ -246,7 +246,7 @@ export class GithubPullRequests {
     );
     const [any] = await this.database.db.select({ id: issueGitLink.id }).from(issueGitLink).where(linked).limit(1);
     if (!any) return;
-    const token = await this.github.installationToken(key, row.installationId as number);
+    const token = await this.github.installationToken(key, row.installationId as number, row.repository);
     const base = `/repos/${row.repository}`;
     const [runs, combined, reviews] = await Promise.all([
       this.github.request('GET', `${base}/commits/${row.headSha}/check-runs?per_page=100`, {

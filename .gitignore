@@ -9,6 +9,9 @@ next-env.d.ts
 .DS_Store
 .serena/
 
+# Firebase's settings for push in the mobile app (docs/guides/mobile.md): the owner's, not the repo's.
+google-services.json
+
 # Graphify output (rebuilt locally, see AGENTS.md)
 graphify-out/
 

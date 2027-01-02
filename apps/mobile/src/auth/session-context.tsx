@@ -2,6 +2,7 @@ import { useToastManager } from '@lurtia/lurt-native';
 import { useQueryClient } from '@tanstack/react-query';
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { ApiError, apiRequest, type RequestOptions } from '../api/client';
+import { forgetDevice } from '../push/push';
 import { clearSession, loadSession, type Session, saveSession } from './session-storage';
 import { revokeSessionToken } from './sign-in';
 
@@ -44,6 +45,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   const signOut = useCallback(async () => {
     if (!session) return;
+    // Before the token is revoked: it is what the instance knows this device by.
+    await forgetDevice(session);
     const revoked = await revokeSessionToken(session);
     await drop();
     if (!revoked) {
@@ -68,7 +71,8 @@ export function useSession(): SessionState {
 /** For screens behind the sign-in: the session and requests made with its token. A `401` signs the person out. */
 export function useApi() {
   const { session, drop } = useSession();
-  const toasts = useToastManager();
+  // The manager is a new object on every render, `add` is not: `request` has to stay the same while toasts come and go.
+  const { add } = useToastManager();
   if (!session) throw new Error('useApi needs a signed-in person');
 
   const request = useCallback(
@@ -77,13 +81,13 @@ export function useApi() {
         return await apiRequest<T>(session.baseUrl, path, { ...options, token: session.token });
       } catch (error) {
         if (error instanceof ApiError && error.status === 401) {
-          toasts.add({ id: 'signed-out', type: 'warning', title: 'You were signed out. Sign in again.' });
+          add({ id: 'signed-out', type: 'warning', title: 'You were signed out. Sign in again.' });
           await drop();
         }
         throw error;
       }
     },
-    [session, drop, toasts],
+    [session, drop, add],
   );
 
   return useMemo(

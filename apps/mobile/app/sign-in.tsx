@@ -14,7 +14,7 @@ import {
   TextField,
 } from '@lurtia/lurt-native';
 import type { CurrentUser, CurrentUserWorkspace } from '@thrustq/shared';
-import { useEffect, useState } from 'react';
+import { type ComponentRef, useEffect, useRef, useState } from 'react';
 import { Image, Platform, View } from 'react-native';
 import Animated, { FadeInRight, FadeOut, LinearTransition } from 'react-native-reanimated';
 import { useSession } from '../src/auth/session-context';
@@ -50,6 +50,16 @@ export default function SignIn() {
   const [code, setCode] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+
+  const codeInput = useRef<ComponentRef<typeof OtpInput>>(null);
+
+  // Android closes the keyboard as the email field leaves, also one `autoFocus` has just opened for the code. So
+  // there the code takes the focus once that field is gone.
+  useEffect(() => {
+    if (step.name !== 'code' || Platform.OS !== 'android') return;
+    const timer = setTimeout(() => codeInput.current?.focus(), 300);
+    return () => clearTimeout(timer);
+  }, [step.name]);
 
   useEffect(() => {
     loadLastUrl()
@@ -214,7 +224,8 @@ export default function SignIn() {
               onValueChange={setCode}
               onValueComplete={confirm}
               loading={busy}
-              autoFocus
+              autoFocus={Platform.OS !== 'android'}
+              ref={codeInput}
               testID="code"
             />
             <Button variant="ghost" onPress={back}>

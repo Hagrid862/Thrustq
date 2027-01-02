@@ -187,7 +187,13 @@ curl -s "$TQ/api/issues/WEB-42/comments?limit=20&cursor=$COMMENTS_CURSOR" -H "Au
 
 ### Search
 
-`GET /api/workspaces/{workspaceId}/search?q=…&limit=…` ranks exactly as the web app's command menu does, because both run the same code (`packages/shared/src/issue-search.ts`): a key (`web-42`, `web-4`, `42`, and an old key such as `web-9` for an issue that moved, which also says `moved_from`), then the words of the title, then of the description, then of a comment. A hit from a text has a `match` with the snippet around the words. `match` also has `ranges`, the places of the words in `snippet` as `{ start, end }` (UTF-16 offsets, `end` not included, in order), for a client that marks them; it is absent for answers from older servers and the MCP tool leaves it out. A search has at most 8 words (each is another condition on the visible texts, `400` over that), looks in the first 50,000 characters of a description, and is cancelled after 5 s (`503`). At most 3 searches (or lists with `q`) run at once per API process, and one person holds at most 3 places in that line; the others wait without holding a database connection, for at most 10 s, and more than 50 waiting is `429`. A search for a whole key (`web-42`) reads no description or comment and is not slowed by the amount of them; the price is that it finds the issue by key or by the same letters in a title, and does not find issues whose description or comment only mentions the key (search `blocked by` words instead, or read the issue). The database first narrows the issues to the ones that could match, newest-updated first, and the shared ranking orders at most the 500 it hands over; a word in nearly every issue is therefore ranked over the 500 changed last.
+`GET /api/workspaces/{workspaceId}/search?q=…&limit=…` ranks exactly as the web app's command menu does, because both run the same code (`packages/shared/src/issue-search.ts`): a key (`web-42`, `web-4`, `42`, and an old key such as `web-9` for an issue that moved, which also says `moved_from`), then the words of the title, then of the description, then of a comment. Case and accents don't count. A hit from a text has a `match` with the snippet around the words. `match` also has `ranges`, the places of the words in `snippet` as `{ start, end }` (UTF-16 offsets, `end` not included, in order), for a client that marks them; it is absent for answers from older servers and the MCP tool leaves it out. `title_ranges` are the same places in `issue.title`.
+
+**Filters** can be typed with the words or alone: `status:todo`, `assignee:me` (or `none`, or the start of a name or an e-mail), `label:bug`, `project:WEB` (a prefix or a name). Several values of one filter are alternatives (`status:todo,done`), different filters all have to hold, and a value with spaces is quoted (`label:"needs design"`). `status` also takes the name of a team's status. Names are read against what the caller can see, so a name of something hidden finds the same as a name nobody has: nothing. Filters alone list the last updated first. The web app reads them the same way (`search-query.ts`).
+
+**Typos.** When fewer than 10 issues have the words as typed, the ones that have them with one typo per word (a wrong, missing or extra letter, or two neighbours swapped) follow, below every other hit: in a title for words of 4 letters or more (an extra letter from 5), in a description or a comment from 6. The first letter after the start of a word counts like any other; numbers and keys are never guessed. This look has its own limit of 2 s; past it the search answers without it.
+
+A search has at most 8 words, filters not counted (each word is another condition on the visible texts, `400` over that), looks in the first 50,000 characters of a description, and is cancelled after 5 s (`503`). At most 3 searches (or lists with `q`) run at once per API process, and one person holds at most 3 places in that line; the others wait without holding a database connection, for at most 10 s, and more than 50 waiting is `429`. A search for a whole key (`web-42`) reads no description or comment and is not slowed by the amount of them; the price is that it finds the issue by key or by the same letters in a title, and does not find issues whose description or comment only mentions the key (search `blocked by` words instead, or read the issue). The database first narrows the issues to the ones that could match, newest-updated first, and the shared ranking orders at most the 500 it hands over; a word in nearly every issue is therefore ranked over the 500 changed last.
 
 ```bash
 curl -s "$TQ/api/workspaces/$WS/search?q=login%20redirect&limit=10" -H "Authorization: Bearer $TOKEN"
@@ -372,7 +378,7 @@ The rows keep the names of the sync protocol (`snake_case`; [data model](../arch
 | Comments, reminders, subscription | `PATCH`, `DELETE /issues/{key}/comments/{id}` (your own); `PUT`, `DELETE …/reminder`; `PUT`, `DELETE …/subscription`. Threads and reactions are [below](#threads-and-reactions) |
 | Files | `GET /issues/{key}/attachments`, `GET /documents/{id}/attachments`, `GET`, `DELETE /attachments/{id}`; `POST /issues/{issueId}/attachments`, `/documents/{id}/attachments`, `/workspaces/{ws}/attachments` with the file as `application/octet-stream`, 10 MB at most, its name percent-encoded in `X-File-Name`. These two upload paths take the issue's id, not its key |
 | Git links | `GET /issues/{key}/git-links` |
-| Notifications | `PUT /notifications/{id}/snooze` (`{ "until" }`, `null` wakes it), `PUT /notifications/{id}/archived` (`{ "archived" }`), `DELETE /notifications/{id}` |
+| Notifications | `PUT /notifications/{id}/snooze` (`{ "until" }`, `null` wakes it), `PUT /notifications/{id}/read` (`{ "read" }`; unread brings an archived one back), `PUT /notifications/{id}/archived` (`{ "archived" }`), `DELETE /notifications/{id}` |
 
 An issue answers its planning fields too: `milestone_id`, `snoozed_until`, `sla_started_at`, `sla_breaches_at`, `sla_completed_at` and `completed_at`.
 
@@ -395,14 +401,14 @@ An agent can read its Inbox and mark it read. The two routes answer **what the I
 
 | Route | Token | What it does |
 | --- | --- | --- |
-| `GET /api/workspaces/{workspaceId}/notifications` | `read` | **Your** notifications in that workspace, unread first, then read, each group newest first (unlike the Inbox page of the web app, which keeps rows in time order so a row does not jump when you read it). `limit` (1 to 100, default 50) and `cursor` as every list |
+| `GET /api/workspaces/{workspaceId}/notifications` | `read` | **Your** notifications in that workspace, unread first, then read, each group newest first (unlike the Inbox page of the web app, which keeps rows in time order so a row does not jump when you read it). `limit` (1 to 100, default 50) and `cursor` as every list. `order=newest` keeps read and unread together by time; `archived=true` lists the archive instead |
 | `POST /api/notifications/read` | `read_write` | Marks notifications read: `{ "ids": ["…", …] }` (1 to 100), or `{ "all": true, "workspace_id": "…" }` for every unread Inbox item you have in that workspace (not the email-only ones). Answers `{ "marked_read": 2 }` |
 
 A notification is listed only when **all** of these hold, checked on every request:
 
 - It is yours. Nobody's notifications but your own are ever listed or touched, whatever the role.
 - It is about an issue you can **see now** (through its current project, P8). A notification about an issue you can no longer see, because you left the project or the issue moved into a private one, is not listed and cannot be marked: it answers like one that does not exist.
-- It is not **archived**.
+- It is not **archived** (with `archived=true` it is the other way round: only archived ones are listed).
 - Its type has the **in-app** switch on **now** (P11). A notification can exist only for the email digest (in-app off, email on): the server writes it so the digest can send it, but it is not an Inbox item, so the API does not list it, exactly as the web app's Inbox and badge do not. With no setting, every type is in-app on.
 
 ```bash

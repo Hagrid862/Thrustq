@@ -136,8 +136,8 @@ importers:
         specifier: 5.2.14
         version: 5.2.14(7981c3f54b1530c1dc8054f4d315d7ae)
       '@lurtia/lurt-native':
-        specifier: 0.1.0
-        version: 0.1.0(1b9d03aa00fa4cfe69fa40db03ab0c63)
+        specifier: 0.1.1
+        version: 0.1.1(4d63c0ed2cb38854462d2b0558bcc0e0)
       '@tanstack/react-query':
         specifier: ^5.109.0
         version: 5.109.0(@types/react@19.3.3)(react@19.3.0)
@@ -2354,9 +2354,9 @@ packages:
     resolution: {integrity: sha512-Z7C/xXCiGWsg0KuKsHTKJxbWhpI3Vs5GwLfOean7MGyVFGqdRgBbAjOCh6u4bbjPc/8MJ2pZmK/0DLdCbivLDA==}
     engines: {node: '>=8'}
 
-  '@lurtia/lurt-native@0.1.0':
-    resolution: {integrity: sha512-JwzSB5VUUb9MKNqXnXyXUud+kHE26sjDYFcYxETSg2INV7C3rACbKmgED40EjNbWXQpeCxGx9GlZc2fk2Cv38Q==}
-    engines: {node: '>=22.12'}
+  '@lurtia/lurt-native@0.1.1':
+    resolution: {integrity: sha512-PfDXsYWui8wxCiFd5svn0hkimVcUjmOg7ohtjgPVrFxog+PxUCqc0WivYDNNCTaHzgFEKs7YtG5I+859SzGa7w==}
+    engines: {node: '>=22.11'}
     peerDependencies:
       '@gorhom/bottom-sheet': ^5.2.0
       expo-document-picker: '*'
@@ -2365,7 +2365,7 @@ packages:
       react: '>=19.2.0'
       react-native: '>=0.83.0'
       react-native-enriched-html: ~1.3.1
-      react-native-gesture-handler: '>=3.0.0'
+      react-native-gesture-handler: '>=2.30.0'
       react-native-reanimated: '>=4.0.0'
       react-native-safe-area-context: '>=5.5.0'
       react-native-svg: '>=15.0.0'
@@ -2977,19 +2977,6 @@ packages:
   '@preact/signals-core@1.15.0':
     resolution: {integrity: sha512-iYhZ8rLdxFjzrBhQol4fKeSgYUJzjVEqeYeIJdT6EbcFSOpbMtA6org/SdJ2mBxVqvRJVdRD67SH+kKGpNTlMg==}
 
-  '@radix-ui/react-checkbox@1.4.8':
-    resolution: {integrity: sha512-OHvUqqaX3FLB4menm7OZYp0gyit5e4x3cK5/eyFJVGhS9PxkUoHUmU+fa93ZXy1TE4nFYmEMsO4VA/tdqIhPkA==}
-    peerDependencies:
-      '@types/react': '*'
-      '@types/react-dom': '*'
-      react: ^16.8 || ^17.0 || ^18.0 || ^19.0 || ^19.0.0-rc
-      react-dom: ^16.8 || ^17.0 || ^18.0 || ^19.0 || ^19.0.0-rc
-    peerDependenciesMeta:
-      '@types/react':
-        optional: true
-      '@types/react-dom':
-        optional: true
-
   '@radix-ui/react-collection@1.2.6':
     resolution: {integrity: sha512-dLBW8liPYI06wS3BIoqftlS9HUpmYneWZS1/UoNnGicTh3md6EW+Df73xsEyRKwJsY586ot5UjGJXKFXhpV0Pg==}
     peerDependencies:
@@ -3087,19 +3074,6 @@ packages:
       '@types/react':
         optional: true
 
-  '@radix-ui/react-switch@1.4.8':
-    resolution: {integrity: sha512-7mo2NWcJ5FJVcrCuFlTtLqgTMmIbCf3zNvCXy0oLaIZUHJEh+EgHknijwfT3QpXS1Po1iFXHGpb4XKYj4dgwTw==}
-    peerDependencies:
-      '@types/react': '*'
-      '@types/react-dom': '*'
-      react: ^16.8 || ^17.0 || ^18.0 || ^19.0 || ^19.0.0-rc
-      react-dom: ^16.8 || ^17.0 || ^18.0 || ^19.0 || ^19.0.0-rc
-    peerDependenciesMeta:
-      '@types/react':
-        optional: true
-      '@types/react-dom':
-        optional: true
-
   '@radix-ui/react-tabs@1.2.8':
     resolution: {integrity: sha512-6iOJ+b606FFMEEwwpXktdn8i3pZmqYMlhTEo9okcb37ZRNUaXCNuhNu9vGyOHEBsQukGjo8ZkESaglOmtGUXAg==}
     peerDependencies:
@@ -3151,15 +3125,6 @@ packages:
 
   '@radix-ui/react-use-layout-effect@1.1.8':
     resolution: {integrity: sha512-NnWrbnOig1IwmhVYGcsEuQtaMt3c4ujD0Lf8LO/PXo6MQo8mWvPoCJ9dFKrP+Cd9wcUF+7v77fG4rfkwy0NWfw==}
-    peerDependencies:
-      '@types/react': '*'
-      react: ^16.8 || ^17.0 || ^18.0 || ^19.0 || ^19.0.0-rc
-    peerDependenciesMeta:
-      '@types/react':
-        optional: true
-
-  '@radix-ui/react-use-size@1.1.10':
-    resolution: {integrity: sha512-2tCWhQDsyLKvrskd6spsJr+V42Pg5n6z7MXhS37pT8bjW4UVe9Gzhb2mEK/mWVAVcFPo/t+948XxtYdRRQ9vXw==}
     peerDependencies:
       '@types/react': '*'
       react: ^16.8 || ^17.0 || ^18.0 || ^19.0 || ^19.0.0-rc
@@ -3278,66 +3243,6 @@ packages:
   '@redocly/openapi-core@1.34.24':
     resolution: {integrity: sha512-jDFMu4zirFVOF9nEWCT31s7OzzVhkxZkb4lO3yZhkdPXAOspLo10ED9thVgm6gtI0dJBTLa+mNP0IYeZpVSYGA==}
     engines: {node: '>=18.17.0', npm: '>=9.5.0'}
-
-  '@rn-primitives/checkbox@1.5.2':
-    resolution: {integrity: sha512-wZzxfDHms+DKCiZssbM3KUuDg2A7dmRDLTHhAyq/QPqaxSwvzp7O6ul/E6fmiSQ2s+A37UwjBTzCNoSNGYexdQ==}
-    peerDependencies:
-      react: '*'
-      react-native: '*'
-      react-native-web: '*'
-    peerDependenciesMeta:
-      react-native:
-        optional: true
-      react-native-web:
-        optional: true
-
-  '@rn-primitives/hooks@1.5.2':
-    resolution: {integrity: sha512-7XUVqR/nS309Fpltd19GflRTUPE/bYwZnOh/ofEDw7UMMelfI5CIgc70BXfZPHAkrjG9/tU3JAZl0KWSrWLJCQ==}
-    peerDependencies:
-      react: '*'
-      react-native: '*'
-      react-native-web: '*'
-    peerDependenciesMeta:
-      react-native:
-        optional: true
-      react-native-web:
-        optional: true
-
-  '@rn-primitives/slot@1.5.2':
-    resolution: {integrity: sha512-TGSMB8hMALrcI6d5logiS8/0YzPRUQvsHghaF7FAuia+MF84WZS96Jvm959W4sDEP26AiDJtuQfCkTHOv0oxbw==}
-    peerDependencies:
-      react: '*'
-      react-native: '*'
-      react-native-web: '*'
-    peerDependenciesMeta:
-      react-native:
-        optional: true
-      react-native-web:
-        optional: true
-
-  '@rn-primitives/switch@1.5.2':
-    resolution: {integrity: sha512-0VOYYl670I84345wXuNT3NbG6jOvRWw2YNGEe/qhlIENj0LpdBs7SJebVWdnzPI3HIrESa0uOEhTB3i0/0EsXw==}
-    peerDependencies:
-      react: '*'
-      react-native: '*'
-      react-native-web: '*'
-    peerDependenciesMeta:
-      react-native:
-        optional: true
-      react-native-web:
-        optional: true
-
-  '@rn-primitives/types@1.5.2':
-    resolution: {integrity: sha512-qoJOeCGBvQCTyEdKl4CL5MHwTLA2P3Lr6EzuJAxQcc/dUL0ev7IDtsAxHpoLraDD2kZdIkqnFtNsasr2iH25ZQ==}
-    peerDependencies:
-      react: '*'
-      react-native: '*'
-      react-native-web: '*'
-    peerDependenciesMeta:
-      react-native:
-        optional: true
-      react-native-web:
-        optional: true
 
   '@rolldown/binding-android-arm-eabi@1.3.4':
     resolution: {integrity: sha512-xCW8CkL/ualx/SbYqeG9iK87lJCZGDQ0soE+kaORJ0Bd+pHALyE4qK7BStmEAyYWLEzZ3/biSIpA6/7GDFvzIg==}
@@ -10434,11 +10339,9 @@ snapshots:
 
   '@lukeed/csprng@1.1.0': {}
 
-  '@lurtia/lurt-native@0.1.0(1b9d03aa00fa4cfe69fa40db03ab0c63)':
+  '@lurtia/lurt-native@0.1.1(4d63c0ed2cb38854462d2b0558bcc0e0)':
     dependencies:
       '@gorhom/bottom-sheet': 5.2.14(7981c3f54b1530c1dc8054f4d315d7ae)
-      '@rn-primitives/checkbox': 1.5.2(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.0))(react-native@0.88.2(@babel/core@7.29.21(supports-color@10.2.2))(@react-native/metro-config@0.88.2(@babel/core@7.29.21(supports-color@10.2.2))(supports-color@10.2.2))(@types/react@19.3.3)(react@19.3.0)(supports-color@10.2.2))(react@19.3.0)
-      '@rn-primitives/switch': 1.5.2(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.0))(react-native@0.88.2(@babel/core@7.29.21(supports-color@10.2.2))(@react-native/metro-config@0.88.2(@babel/core@7.29.21(supports-color@10.2.2))(supports-color@10.2.2))(@types/react@19.3.3)(react@19.3.0)(supports-color@10.2.2))(react@19.3.0)
       class-variance-authority: 0.7.1
       clsx: 2.1.1
       lucide-react-native: 1.97.0(@types/react@19.3.3)(react-native-svg@15.16.0(react-native@0.88.2(@babel/core@7.29.21(supports-color@10.2.2))(@react-native/metro-config@0.88.2(@babel/core@7.29.21(supports-color@10.2.2))(supports-color@10.2.2))(@types/react@19.3.3)(react@19.3.0)(supports-color@10.2.2))(react@19.3.0))(react-native@0.88.2(@babel/core@7.29.21(supports-color@10.2.2))(@react-native/metro-config@0.88.2(@babel/core@7.29.21(supports-color@10.2.2))(supports-color@10.2.2))(@types/react@19.3.3)(react@19.3.0)(supports-color@10.2.2))(react@19.3.0)
@@ -10456,9 +10359,6 @@ snapshots:
       marked: 18.0.14
     transitivePeerDependencies:
       - '@types/react'
-      - '@types/react-dom'
-      - react-dom
-      - react-native-web
 
   '@lurtia/lurt@0.2.0(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react-markdown@10.1.0(@types/react@19.3.3)(react@19.3.1)(supports-color@10.2.2))(react@19.3.1)(tailwindcss@4.3.5)':
     dependencies:
@@ -10839,23 +10739,6 @@ snapshots:
 
   '@preact/signals-core@1.15.0': {}
 
-  '@radix-ui/react-checkbox@1.4.8(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.0))(react@19.3.0)':
-    dependencies:
-      '@radix-ui/react-compose-refs': 1.1.7(@types/react@19.3.3)(react@19.3.0)
-      '@radix-ui/react-context': 1.3.2(@types/react@19.3.3)(react@19.3.0)
-      '@radix-ui/react-presence': 1.1.17(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.0))(react@19.3.0)
-      '@radix-ui/react-primitive': 2.2.6(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.0))(react@19.3.0)
-      '@radix-ui/react-use-callback-ref': 1.1.9(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.0))(react@19.3.0)
-      '@radix-ui/react-use-controllable-state': 1.3.6(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.0))(react@19.3.0)
-      '@radix-ui/react-use-is-hydrated': 0.1.5(@types/react@19.3.3)(react@19.3.0)
-      '@radix-ui/react-use-size': 1.1.10(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.0))(react@19.3.0)
-      '@radix-ui/utils': 0.0.8(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.0))(react@19.3.0)
-      react: 19.3.0
-      react-dom: 19.3.1(react@19.3.0)
-    optionalDependencies:
-      '@types/react': 19.3.3
-      '@types/react-dom': 19.3.0(@types/react@19.3.3)
-
   '@radix-ui/react-collection@1.2.6(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.0))(react@19.3.0)':
     dependencies:
       '@radix-ui/react-compose-refs': 1.1.7(@types/react@19.3.3)(react@19.3.0)
@@ -10946,22 +10829,6 @@ snapshots:
       - '@types/react-dom'
       - react-dom
 
-  '@radix-ui/react-switch@1.4.8(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.0))(react@19.3.0)':
-    dependencies:
-      '@radix-ui/react-compose-refs': 1.1.7(@types/react@19.3.3)(react@19.3.0)
-      '@radix-ui/react-context': 1.3.2(@types/react@19.3.3)(react@19.3.0)
-      '@radix-ui/react-primitive': 2.2.6(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.0))(react@19.3.0)
-      '@radix-ui/react-use-callback-ref': 1.1.9(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.0))(react@19.3.0)
-      '@radix-ui/react-use-controllable-state': 1.3.6(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.0))(react@19.3.0)
-      '@radix-ui/react-use-is-hydrated': 0.1.5(@types/react@19.3.3)(react@19.3.0)
-      '@radix-ui/react-use-size': 1.1.10(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.0))(react@19.3.0)
-      '@radix-ui/utils': 0.0.8(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.0))(react@19.3.0)
-      react: 19.3.0
-      react-dom: 19.3.1(react@19.3.0)
-    optionalDependencies:
-      '@types/react': 19.3.3
-      '@types/react-dom': 19.3.0(@types/react@19.3.3)
-
   '@radix-ui/react-tabs@1.2.8(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.0))(react@19.3.0)':
     dependencies:
       '@radix-ui/react-context': 1.3.2(@types/react@19.3.3)(react@19.3.0)
@@ -11019,16 +10886,6 @@ snapshots:
   '@radix-ui/react-use-layout-effect@1.1.8(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.0))(react@19.3.0)':
     dependencies:
       '@radix-ui/utils': 0.0.8(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.0))(react@19.3.0)
-      react: 19.3.0
-    optionalDependencies:
-      '@types/react': 19.3.3
-    transitivePeerDependencies:
-      - '@types/react-dom'
-      - react-dom
-
-  '@radix-ui/react-use-size@1.1.10(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.0))(react@19.3.0)':
-    dependencies:
-      '@radix-ui/react-use-layout-effect': 1.1.8(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.0))(react@19.3.0)
       react: 19.3.0
     optionalDependencies:
       '@types/react': 19.3.3
@@ -11216,52 +11073,6 @@ snapshots:
       yaml-ast-parser: 0.0.43
     transitivePeerDependencies:
       - supports-color
-
-  '@rn-primitives/checkbox@1.5.2(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.0))(react-native@0.88.2(@babel/core@7.29.21(supports-color@10.2.2))(@react-native/metro-config@0.88.2(@babel/core@7.29.21(supports-color@10.2.2))(supports-color@10.2.2))(@types/react@19.3.3)(react@19.3.0)(supports-color@10.2.2))(react@19.3.0)':
-    dependencies:
-      '@radix-ui/react-checkbox': 1.4.8(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.0))(react@19.3.0)
-      '@rn-primitives/hooks': 1.5.2(react-native@0.88.2(@babel/core@7.29.21(supports-color@10.2.2))(@react-native/metro-config@0.88.2(@babel/core@7.29.21(supports-color@10.2.2))(supports-color@10.2.2))(@types/react@19.3.3)(react@19.3.0)(supports-color@10.2.2))(react@19.3.0)
-      '@rn-primitives/slot': 1.5.2(react-native@0.88.2(@babel/core@7.29.21(supports-color@10.2.2))(@react-native/metro-config@0.88.2(@babel/core@7.29.21(supports-color@10.2.2))(supports-color@10.2.2))(@types/react@19.3.3)(react@19.3.0)(supports-color@10.2.2))(react@19.3.0)
-      '@rn-primitives/types': 1.5.2(react-native@0.88.2(@babel/core@7.29.21(supports-color@10.2.2))(@react-native/metro-config@0.88.2(@babel/core@7.29.21(supports-color@10.2.2))(supports-color@10.2.2))(@types/react@19.3.3)(react@19.3.0)(supports-color@10.2.2))(react@19.3.0)
-      react: 19.3.0
-    optionalDependencies:
-      react-native: 0.88.2(@babel/core@7.29.21(supports-color@10.2.2))(@react-native/metro-config@0.88.2(@babel/core@7.29.21(supports-color@10.2.2))(supports-color@10.2.2))(@types/react@19.3.3)(react@19.3.0)(supports-color@10.2.2)
-    transitivePeerDependencies:
-      - '@types/react'
-      - '@types/react-dom'
-      - react-dom
-
-  '@rn-primitives/hooks@1.5.2(react-native@0.88.2(@babel/core@7.29.21(supports-color@10.2.2))(@react-native/metro-config@0.88.2(@babel/core@7.29.21(supports-color@10.2.2))(supports-color@10.2.2))(@types/react@19.3.3)(react@19.3.0)(supports-color@10.2.2))(react@19.3.0)':
-    dependencies:
-      '@rn-primitives/types': 1.5.2(react-native@0.88.2(@babel/core@7.29.21(supports-color@10.2.2))(@react-native/metro-config@0.88.2(@babel/core@7.29.21(supports-color@10.2.2))(supports-color@10.2.2))(@types/react@19.3.3)(react@19.3.0)(supports-color@10.2.2))(react@19.3.0)
-      react: 19.3.0
-    optionalDependencies:
-      react-native: 0.88.2(@babel/core@7.29.21(supports-color@10.2.2))(@react-native/metro-config@0.88.2(@babel/core@7.29.21(supports-color@10.2.2))(supports-color@10.2.2))(@types/react@19.3.3)(react@19.3.0)(supports-color@10.2.2)
-
-  '@rn-primitives/slot@1.5.2(react-native@0.88.2(@babel/core@7.29.21(supports-color@10.2.2))(@react-native/metro-config@0.88.2(@babel/core@7.29.21(supports-color@10.2.2))(supports-color@10.2.2))(@types/react@19.3.3)(react@19.3.0)(supports-color@10.2.2))(react@19.3.0)':
-    dependencies:
-      react: 19.3.0
-    optionalDependencies:
-      react-native: 0.88.2(@babel/core@7.29.21(supports-color@10.2.2))(@react-native/metro-config@0.88.2(@babel/core@7.29.21(supports-color@10.2.2))(supports-color@10.2.2))(@types/react@19.3.3)(react@19.3.0)(supports-color@10.2.2)
-
-  '@rn-primitives/switch@1.5.2(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.0))(react-native@0.88.2(@babel/core@7.29.21(supports-color@10.2.2))(@react-native/metro-config@0.88.2(@babel/core@7.29.21(supports-color@10.2.2))(supports-color@10.2.2))(@types/react@19.3.3)(react@19.3.0)(supports-color@10.2.2))(react@19.3.0)':
-    dependencies:
-      '@radix-ui/react-switch': 1.4.8(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.0))(react@19.3.0)
-      '@rn-primitives/slot': 1.5.2(react-native@0.88.2(@babel/core@7.29.21(supports-color@10.2.2))(@react-native/metro-config@0.88.2(@babel/core@7.29.21(supports-color@10.2.2))(supports-color@10.2.2))(@types/react@19.3.3)(react@19.3.0)(supports-color@10.2.2))(react@19.3.0)
-      '@rn-primitives/types': 1.5.2(react-native@0.88.2(@babel/core@7.29.21(supports-color@10.2.2))(@react-native/metro-config@0.88.2(@babel/core@7.29.21(supports-color@10.2.2))(supports-color@10.2.2))(@types/react@19.3.3)(react@19.3.0)(supports-color@10.2.2))(react@19.3.0)
-      react: 19.3.0
-    optionalDependencies:
-      react-native: 0.88.2(@babel/core@7.29.21(supports-color@10.2.2))(@react-native/metro-config@0.88.2(@babel/core@7.29.21(supports-color@10.2.2))(supports-color@10.2.2))(@types/react@19.3.3)(react@19.3.0)(supports-color@10.2.2)
-    transitivePeerDependencies:
-      - '@types/react'
-      - '@types/react-dom'
-      - react-dom
-
-  '@rn-primitives/types@1.5.2(react-native@0.88.2(@babel/core@7.29.21(supports-color@10.2.2))(@react-native/metro-config@0.88.2(@babel/core@7.29.21(supports-color@10.2.2))(supports-color@10.2.2))(@types/react@19.3.3)(react@19.3.0)(supports-color@10.2.2))(react@19.3.0)':
-    dependencies:
-      react: 19.3.0
-    optionalDependencies:
-      react-native: 0.88.2(@babel/core@7.29.21(supports-color@10.2.2))(@react-native/metro-config@0.88.2(@babel/core@7.29.21(supports-color@10.2.2))(supports-color@10.2.2))(@types/react@19.3.3)(react@19.3.0)(supports-color@10.2.2)
 
   '@rolldown/binding-android-arm-eabi@1.3.4':
     optional: true

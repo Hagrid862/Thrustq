@@ -43,6 +43,7 @@ Every page of the signed-in app sits under the workspace slug, so addresses are 
 | `/[workspace]/settings/tokens`              | API tokens (the person's own)                                 | #404             |
 | `/[workspace]/settings/webhooks`            | Webhooks: delivery log, test event, redeliver (owners)        | #446             |
 | `/[workspace]/settings/github`              | GitHub integration and branch name format (owners)            | #693             |
+| `/[workspace]/settings/import`              | Import of issues from GitHub and Linear (owners)              | #57              |
 | `/[workspace]/settings/notifications`       | Notifications (the person's own switches)                     | #442             |
 
 Outside the workspace: `/` ([start](#first-run): the person's My issues, or the first run), `/invite` ([accepting an invitation](#invitations), public), `/sign-in` and its pages (public, [`lib/auth/return-to.ts`](lib/auth/return-to.ts)), `/unsubscribe` (stops notification emails, public), `/dev/*` (specimen pages, development only).

@@ -34,6 +34,6 @@ export const assigneeOptions = (members: MemberList['members'], meId: string): P
       label: member.name ?? member.email,
       description: member.name ? member.email : undefined,
       keywords: [member.email],
-      leading: <PersonAvatar person={{ id: member.user_id, name: member.name ?? member.email }} avatarSize="xs" />,
+      leading: <PersonAvatar person={{ id: member.user_id, name: member.name ?? member.email }} size="xs" />,
     })),
 ];

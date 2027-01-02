@@ -76,6 +76,7 @@ describe('routes', () => {
     expect(routes.profile('acme')).toBe(fill(routePatterns.profile));
     expect(routes.tokens('acme')).toBe(fill(routePatterns.tokens));
     expect(routes.webhooks('acme')).toBe(fill(routePatterns.webhooks));
+    expect(routes.importIssues('acme')).toBe(fill(routePatterns.importIssues));
     expect(routes.notifications('acme')).toBe(fill(routePatterns.notifications));
   });
 });

@@ -19,9 +19,6 @@
       --color-accent-text: #0b7461;
       --color-accent-text-hover: #0b5d4f;
       --color-accent-text-pressed: #0a3f37;
-      --text-color-accent: #0b7461;
-      --text-color-accent-hover: #0b5d4f;
-      --text-color-accent-pressed: #0a3f37;
       --color-row-selected: #e3f3ef;
       --color-row-selected-hover: #dbeee9;
       --color-focus-ring: #0e9479;
@@ -43,9 +40,6 @@
       --color-accent-text: #52dfc2;
       --color-accent-text-hover: #52dfc2;
       --color-accent-text-pressed: #16b394;
-      --text-color-accent: #52dfc2;
-      --text-color-accent-hover: #52dfc2;
-      --text-color-accent-pressed: #16b394;
       --color-row-selected: #18211f;
       --color-row-selected-hover: #1c2d29;
       --color-focus-ring: #2ccdae;

@@ -53,6 +53,10 @@ export const notificationListQuerySchema = z.strictObject({
     .refine((value) => Number(value) >= 1 && Number(value) <= 100, { message: 'Must be from 1 to 100' })
     .optional(),
   cursor: z.string().min(1).max(512).optional(),
+  /** `true` lists the archive instead of the Inbox. */
+  archived: z.enum(['true', 'false']).optional(),
+  /** `newest` keeps read and unread together by time, as the web app's Inbox does. The default is `unread` first. */
+  order: z.enum(['unread', 'newest']).optional(),
 });
 export type NotificationListQuery = z.infer<typeof notificationListQuerySchema>;
 

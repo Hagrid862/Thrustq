@@ -6,6 +6,7 @@ import {
   IconBellCog,
   IconBrandGithub,
   IconDevices,
+  IconDownload,
   IconKey,
   IconKeyboard,
   IconSettings,
@@ -59,6 +60,7 @@ function useSettingsPages(workspace: string): { label: string; pages: SettingsLi
           ? [
               { label: 'Integrations', icon: IconBrandGithub, href: routes.github(workspace) },
               { label: 'Webhooks', icon: IconWebhook, href: routes.webhooks(workspace) },
+              { label: 'Import', icon: IconDownload, href: routes.importIssues(workspace) },
             ]
           : []),
       ],

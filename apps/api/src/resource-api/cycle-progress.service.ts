@@ -11,7 +11,7 @@ import {
   namedSlices,
   utcDate,
 } from '@thrustq/shared';
-import { and, asc, eq, inArray, isNull, or, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import type { RequestUser } from '../actor/actor-resolver.js';
 import { Database, isAnyUuid } from '../database/database.js';
 import { activityEvent, issue, issueLabel, label, project, team } from '../database/schema.js';
@@ -20,8 +20,7 @@ import { projectVisibleTo } from '../permission/visibility.js';
 import { ResourceRows } from './resource-rows.service.js';
 
 /** The entries that say which cycle an issue was in, and with which status. */
-const CYCLE_KINDS = ['cycle_changed', 'cycle_rollover'] as const;
-const HISTORY_KINDS = [...CYCLE_KINDS, 'status_changed'] as const;
+const HISTORY_KINDS = ['cycle_changed', 'cycle_rollover', 'status_changed'] as const;
 
 /**
  * How far a cycle is (`GET /api/cycles/{cycleId}/progress`): the numbers, the days of the burn-up and the breakdown, by
@@ -42,15 +41,14 @@ export class CycleProgressReader {
 
     return this.database.snapshot(async (tx) => {
       // The issues that are, or ever were, in the cycle. One that has since moved to another team still names it.
-      const named = tx
-        .select({ id: activityEvent.issueId })
-        .from(activityEvent)
-        .where(
-          and(
-            inArray(activityEvent.kind, [...CYCLE_KINDS]),
-            sql`(${activityEvent.data}->>'to' = ${cycle.id} or ${activityEvent.data}->>'from' = ${cycle.id})`,
-          ),
-        );
+      // A union, not an `or` with `issue.cycle_id`: each part is found by its index, where an `or` reads every issue of
+      // the workspace. The kinds are written out so the planner can prove the partial indexes hold.
+      const named = sql`(
+        select ${issue.id} from ${issue} where ${issue.cycleId} = ${cycle.id}
+        union
+        select ${activityEvent.issueId} from ${activityEvent}
+        where ${activityEvent.kind} in ('cycle_changed', 'cycle_rollover')
+          and (${activityEvent.data}->>'to' = ${cycle.id} or ${activityEvent.data}->>'from' = ${cycle.id}))`;
       const found = await tx
         .select({
           id: issue.id,
@@ -70,7 +68,7 @@ export class CycleProgressReader {
             eq(project.workspaceId, workspaceId),
             isNull(issue.deletedAt),
             projectVisibleTo(user.userId, issue.projectId),
-            or(eq(issue.cycleId, cycle.id), inArray(issue.id, named)),
+            sql`${issue.id} in ${named}`,
           ),
         );
       const ids = found.map((row) => row.id);

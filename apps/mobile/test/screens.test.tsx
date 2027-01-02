@@ -3,6 +3,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react-nativ
 import type { ReactNode } from 'react';
 import SignIn from '../app/sign-in';
 import { IssueRow } from '../src/ui/issue-row';
+import { IssueMarkdown } from '../src/ui/markdown';
 import { PersonAvatar } from '../src/ui/person-avatar';
 
 const mockSignIn = jest.fn();
@@ -35,6 +36,23 @@ describe('the sign-in screen', () => {
     await fireEvent.changeText(screen.getByTestId('email'), 'Ada@Example.test');
     await fireEvent.press(screen.getByTestId('send-code'));
     expect(await screen.findByText('Enter the 6-digit code sent to ada@example.test.')).toBeTruthy();
+  });
+
+  // A secret field that leaves the screen with its text makes iOS offer to save it in Passwords.
+  it('empties the token field before it signs in', async () => {
+    answers({
+      'GET /health': { status: 'ok' },
+      'GET /auth/me': { user: { id: 'u1' }, workspace: { id: 'w1', name: 'Seed' } },
+      'GET /tokens/self': { scope: 'read' },
+    });
+    await inApp(<SignIn />);
+    await fireEvent.press(screen.getByText('API token', { includeHiddenElements: true }));
+    await fireEvent.changeText(screen.getByTestId('instance-address'), 'tasks.example.com');
+    await fireEvent.changeText(screen.getByTestId('api-token'), 'tq_secret');
+    await fireEvent.press(screen.getByTestId('use-token'));
+    await waitFor(() => expect(mockSignIn).toHaveBeenCalled());
+    // The screen is still up while the session is written to the Keychain.
+    expect(screen.getByTestId('api-token').props.value).toBe('');
   });
 });
 
@@ -79,5 +97,14 @@ describe('a person in a list item', () => {
       </List>,
     );
     expect(screen.getByText('AL', { includeHiddenElements: true })).toBeTruthy();
+  });
+});
+
+describe('the text of an issue', () => {
+  it('loads no image, and shows where it points as a link', async () => {
+    const text = '![tracker](https://elsewhere.example/pixel.png)';
+    await inApp(<IssueMarkdown>{text}</IssueMarkdown>);
+    expect(screen.getByRole('link', { name: 'tracker' })).toBeTruthy();
+    expect(JSON.stringify(screen.toJSON())).not.toContain('"source"');
   });
 });

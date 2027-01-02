@@ -102,6 +102,18 @@ import {
   workflowStatusSchema,
   workspaceRoleSchema,
 } from '@thrustq/shared';
+import {
+  type ImportContainer,
+  type ImportErrorCode,
+  type ImportPreview,
+  type ImportProgress,
+  type ImportReport,
+  type ImportSourceKind,
+  type ImportStatus,
+  importSourceSchema,
+  importStatusSchema,
+  type StartDataImport,
+} from '@thrustq/shared/data-import';
 import { type SQL, type SQLWrapper, sql } from 'drizzle-orm';
 import {
   type AnyPgColumn,
@@ -394,6 +406,7 @@ export const teamStatus = pgTable(
     updatedAt: updatedAt(),
   },
   (t) => [
+    index('team_status_workspace_id_idx').on(t.workspaceId),
     foreignKey({
       name: 'team_status_team_fk',
       columns: [t.teamId, t.workspaceId],
@@ -433,6 +446,7 @@ export const cycle = pgTable(
     createdAt: createdAt(),
   },
   (t) => [
+    index('cycle_workspace_id_idx').on(t.workspaceId),
     unique('cycle_team_id_number_unique').on(t.teamId, t.number),
     // The team, in the same workspace as the cycle.
     foreignKey({
@@ -523,6 +537,7 @@ export const milestone = pgTable(
     updatedAt: updatedAt(),
   },
   (t) => [
+    index('milestone_workspace_id_idx').on(t.workspaceId),
     // The target of the issue's foreign key: a milestone of another project can't be set.
     unique('milestone_id_project_id_unique').on(t.id, t.projectId),
     index('milestone_project_id_idx').on(t.projectId),
@@ -553,6 +568,7 @@ export const projectUpdate = pgTable(
     createdAt: createdAt(),
   },
   (t) => [
+    index('project_update_workspace_id_idx').on(t.workspaceId),
     index('project_update_project_id_idx').on(t.projectId),
     check('project_update_health_check', isOneOf(t.health, projectHealthSchema.options)),
     check('project_update_body_check', sql`char_length(${t.body}) between 1 and ${number(MARKDOWN_MAX_LENGTH)}`),
@@ -621,6 +637,7 @@ export const initiativeProject = pgTable(
     createdAt: createdAt(),
   },
   (t) => [
+    index('initiative_project_workspace_id_idx').on(t.workspaceId),
     // `restrict`, not `cascade`: every row that goes has to be in the change log, so the writer deletes them itself.
     foreignKey({
       name: 'initiative_project_initiative_fk',
@@ -651,6 +668,7 @@ export const initiativeUpdate = pgTable(
     createdAt: createdAt(),
   },
   (t) => [
+    index('initiative_update_workspace_id_idx').on(t.workspaceId),
     foreignKey({
       name: 'initiative_update_initiative_fk',
       columns: [t.initiativeId, t.workspaceId],
@@ -687,6 +705,7 @@ export const projectUpdateComment = pgTable(
     createdAt: createdAt(),
   },
   (t) => [
+    index('project_update_comment_workspace_id_idx').on(t.workspaceId),
     index('project_update_comment_project_update_id_idx').on(t.projectUpdateId),
     index('project_update_comment_project_id_idx').on(t.projectId),
     check(
@@ -720,6 +739,7 @@ export const projectUpdateReaction = pgTable(
     createdAt: createdAt(),
   },
   (t) => [
+    index('project_update_reaction_workspace_id_idx').on(t.workspaceId),
     index('project_update_reaction_project_update_id_idx').on(t.projectUpdateId),
     index('project_update_reaction_project_id_idx').on(t.projectId),
     uniqueIndex('project_update_reaction_comment_id_user_id_emoji_unique')
@@ -1075,6 +1095,7 @@ export const issueRelation = pgTable(
     createdAt: createdAt(),
   },
   (t) => [
+    index('issue_relation_workspace_id_idx').on(t.workspaceId),
     unique('issue_relation_issue_id_related_issue_id_type_unique').on(t.issueId, t.relatedIssueId, t.type),
     index('issue_relation_related_issue_id_idx').on(t.relatedIssueId),
     check('issue_relation_type_check', isOneOf(t.type, issueRelationTypeSchema.options)),
@@ -1211,6 +1232,13 @@ export const activityEvent = pgTable(
   },
   (t) => [
     index('activity_event_issue_id_created_at_idx').on(t.issueId, t.createdAt),
+    // The issues that were ever in a cycle (`GET /api/cycles/{cycleId}/progress`): without these, every entry is read.
+    index('activity_event_cycle_to_idx')
+      .on(sql`(${t.data}->>'to')`)
+      .where(sql`${t.kind} in ('cycle_changed', 'cycle_rollover')`),
+    index('activity_event_cycle_from_idx')
+      .on(sql`(${t.data}->>'from')`)
+      .where(sql`${t.kind} in ('cycle_changed', 'cycle_rollover')`),
     // A deleted comment is found by its entry (`comment.edit`, `comment.delete`, `comment.create`'s id check).
     index('activity_event_comment_id_idx').on(t.commentId).where(sql`${t.commentId} is not null`),
     check('activity_event_kind_check', isOneOf(t.kind, activityEventKindSchema.options)),
@@ -1301,6 +1329,7 @@ export const savedView = pgTable(
     updatedAt: updatedAt(),
   },
   (t) => [
+    index('saved_view_workspace_id_idx').on(t.workspaceId),
     index('saved_view_user_id_idx').on(t.userId),
     // The team scope's snapshot and purge read the views of a team.
     index('saved_view_shared_with_team_id_idx').on(t.sharedWithTeamId).where(sql`${t.sharedWithTeamId} is not null`),
@@ -2431,6 +2460,84 @@ export const webhookDelivery = pgTable(
     check('webhook_delivery_attempt_check', sql`${t.attempt} >= 1`),
     check('webhook_delivery_status_code_check', sql`${t.statusCode} is null or ${t.statusCode} between 100 and 599`),
     check('webhook_delivery_duration_ms_check', sql`${t.durationMs} is null or ${t.durationMs} >= 0`),
+  ],
+);
+
+// The import of issues from GitHub and Linear (docs/guides/import-in-app.md). Server-only: neither table syncs.
+
+/**
+ * One import a person started. The source's token is here only while the import needs it, always encrypted
+ * (`import-secret.ts`): the database refuses a final status with a token left.
+ */
+export const issueImport = pgTable(
+  'issue_import',
+  {
+    id: id(),
+    workspaceId: uuid()
+      .notNull()
+      .references(() => workspace.id, { onDelete: 'cascade' }),
+    /** Whose token it is and who the imported issues are made as. */
+    createdBy: uuid()
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    source: text().$type<ImportSourceKind>().notNull(),
+    status: text().$type<ImportStatus>().notNull(),
+    tokenEncrypted: bytea(),
+    /** When the cleanup takes the token, whatever the import is doing. */
+    tokenExpiresAt: timestamp({ withTimezone: true }),
+    /** The repositories or teams the token can read. */
+    containers: jsonb().$type<ImportContainer[]>().notNull(),
+    containerId: text(),
+    projectId: uuid().references(() => project.id, { onDelete: 'set null' }),
+    mapping: jsonb().$type<StartDataImport>(),
+    preview: jsonb().$type<ImportPreview>(),
+    progress: jsonb().$type<ImportProgress>(),
+    report: jsonb().$type<ImportReport>(),
+    errorCode: text().$type<ImportErrorCode>(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+    finishedAt: timestamp({ withTimezone: true }),
+  },
+  (t) => [
+    check('issue_import_source_check', isOneOf(t.source, importSourceSchema.options)),
+    check('issue_import_status_check', isOneOf(t.status, importStatusSchema.options)),
+    check(
+      'issue_import_token_check',
+      sql`${t.status} not in ('done', 'failed', 'canceled') or ${t.tokenEncrypted} is null`,
+    ),
+    // One import of a workspace runs at a time.
+    uniqueIndex('issue_import_running_unique').on(t.workspaceId).where(sql`${t.status} in ('scanning', 'importing')`),
+    index('issue_import_workspace_id_index').on(t.workspaceId, t.createdAt),
+  ],
+);
+
+/**
+ * What an imported issue or comment is in its source, which is how importing again makes no duplicate. A link goes
+ * with its issue: an issue removed for good is imported again. A comment's link stays when the comment is deleted,
+ * so a deleted comment is not brought back.
+ */
+export const issueImportLink = pgTable(
+  'issue_import_link',
+  {
+    workspaceId: uuid()
+      .notNull()
+      .references(() => workspace.id, { onDelete: 'cascade' }),
+    source: text().$type<ImportSourceKind>().notNull(),
+    kind: text().$type<'issue' | 'comment'>().notNull(),
+    externalId: text().notNull(),
+    issueId: uuid()
+      .notNull()
+      .references(() => issue.id, { onDelete: 'cascade' }),
+    commentId: uuid(),
+    /** The import that made the link. No key: the link outlives the import's row. */
+    importId: uuid().notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.workspaceId, t.source, t.kind, t.externalId] }),
+    check('issue_import_link_source_check', isOneOf(t.source, importSourceSchema.options)),
+    check('issue_import_link_kind_check', isOneOf(t.kind, ['issue', 'comment'])),
+    index('issue_import_link_issue_id_index').on(t.issueId),
   ],
 );
 

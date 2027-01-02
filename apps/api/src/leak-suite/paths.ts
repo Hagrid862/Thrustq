@@ -133,6 +133,14 @@ export const ROUTES: Readonly<Record<string, RouteEntry>> = {
     kind: 'owner',
     testedIn: 'owner-actions.spec.ts',
   },
+  // The import from GitHub and Linear (#57): owners only, browser session only. A token can't hand in a source's token
+  // or start an import.
+  'GET /api/imports': { reach: 'cookie', kind: 'owner', testedIn: 'owner-actions.spec.ts' },
+  'POST /api/imports': { reach: 'cookie', kind: 'owner', testedIn: 'owner-actions.spec.ts' },
+  'GET /api/imports/{importId}': { reach: 'cookie', kind: 'owner', testedIn: 'owner-actions.spec.ts' },
+  'POST /api/imports/{importId}/scan': { reach: 'cookie', kind: 'owner', testedIn: 'owner-actions.spec.ts' },
+  'POST /api/imports/{importId}/start': { reach: 'cookie', kind: 'owner', testedIn: 'owner-actions.spec.ts' },
+  'POST /api/imports/{importId}/cancel': { reach: 'cookie', kind: 'owner', testedIn: 'owner-actions.spec.ts' },
   'GET /api/invitations': { reach: 'cookie', kind: 'owner', testedIn: 'rest-paths.spec.ts' },
   'POST /api/invitations': { reach: 'cookie', kind: 'owner', testedIn: 'owner-actions.spec.ts' },
   'POST /api/invitations/link': { reach: 'cookie', kind: 'owner', testedIn: 'owner-actions.spec.ts' },
@@ -436,6 +444,11 @@ export const ROUTES: Readonly<Record<string, RouteEntry>> = {
   },
   'GET /api/issues/{idOrKey}/git-links': { reach: 'read', kind: 'read', testedIn: 'resource-api-paths.spec.ts' },
   'PUT /api/notifications/{notificationId}/snooze': {
+    reach: 'read_write',
+    kind: 'write',
+    testedIn: 'resource-api-paths.spec.ts',
+  },
+  'PUT /api/notifications/{notificationId}/read': {
     reach: 'read_write',
     kind: 'write',
     testedIn: 'resource-api-paths.spec.ts',

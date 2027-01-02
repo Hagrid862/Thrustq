@@ -1,7 +1,7 @@
 'use client';
 
 import { IconClockHour4, IconX } from '@tabler/icons-react';
-import { hasIssueNumber } from '@thrustq/shared';
+import { hasIssueNumber, hasSearchFilters, parseSearchQuery } from '@thrustq/shared';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { type KeyboardEvent, type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
@@ -274,7 +274,8 @@ export function SearchPage({ workspace }: { workspace: string }) {
   const idle = text.trim() === '' && !filterState.active;
   // Documents (#710) are found by the words alone: the filters are about issues.
   const documents = useQuery(`search-documents:${userId}:${text}`, (query) =>
-    userId ? searchDocuments(query, userId, text, DOCUMENT_LIMIT) : [],
+    // Typed filters are about issues, like the panel's.
+    userId && !hasSearchFilters(parseSearchQuery(text)) ? searchDocuments(query, userId, text, DOCUMENT_LIMIT) : [],
   );
   const nothing = !idle && issues.length === 0 && projects.length === 0 && documents.length === 0;
 
@@ -341,7 +342,7 @@ export function SearchPage({ workspace }: { workspace: string }) {
               ref={input}
               type="search"
               aria-label="Search issues and projects"
-              placeholder="Search…"
+              placeholder="Search… status:done assignee:me label:bug project:WEB"
               value={text}
               onChange={(event) => setText(event.currentTarget.value)}
               onKeyDown={(event) => {

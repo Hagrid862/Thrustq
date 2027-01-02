@@ -1105,6 +1105,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/notifications/{notificationId}/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["NotificationActionsController_read"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/notifications/{notificationId}/archived": {
         parameters: {
             query?: never;
@@ -1964,6 +1980,86 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["SentryWebhookController_receive"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/imports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["DataImportController_list"];
+        put?: never;
+        post: operations["DataImportController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/imports/{importId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["DataImportController_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/imports/{importId}/scan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["DataImportController_scan"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/imports/{importId}/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["DataImportController_start"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/imports/{importId}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["DataImportController_cancel"];
         delete?: never;
         options?: never;
         head?: never;
@@ -15290,6 +15386,10 @@ export interface operations {
                                 /** Format: date-time */
                                 updated_at: string;
                             };
+                            title_ranges?: {
+                                start: number;
+                                end: number;
+                            }[];
                             match: {
                                 /** @enum {string} */
                                 field: "description" | "comment";
@@ -15367,6 +15467,8 @@ export interface operations {
             query?: {
                 limit?: string;
                 cursor?: string;
+                archived?: "true" | "false";
+                order?: "unread" | "newest";
             };
             header?: never;
             path: {
@@ -22418,6 +22520,132 @@ export interface operations {
                 "application/json": {
                     /** Format: date-time */
                     until: string | null;
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                    };
+                };
+            };
+            /** @description The body is not valid */
+            400: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not signed in, or the token is unknown, revoked or expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The API token can only read, or the caller’s role does not allow this */
+            403: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not found, or not something the caller may see: both answer alike */
+            404: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A rule of the data refused the change */
+            409: {
+                headers: {
+                    /** @description `true` when this is the stored result of an earlier request with the same `Idempotency-Key` */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The `Idempotency-Key` was used for another target or body (`idempotency_key_reused`): nothing was changed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Too many writes by this token, or requests by this person. `Retry-After` says when. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before the next try */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The server is busy. `Retry-After` says when. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Error. Every error has this body. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    NotificationActionsController_read: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Makes a retry safe: the same request with the same key gets the first answer and changes nothing. One key per request, at most 128 printable characters (a UUID is fine). Without it a retry is a new write. */
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                notificationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    read: boolean;
                 };
             };
         };
@@ -37289,6 +37517,947 @@ export interface operations {
             /** @description Whoever entered the secret is no longer an owner of the workspace */
             403: {
                 headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Error. Every error has this body. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    DataImportController_list: {
+        parameters: {
+            query?: {
+                workspace_id?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        imports: {
+                            id: string;
+                            /** @enum {string} */
+                            source: "github" | "linear";
+                            /** @enum {string} */
+                            status: "connected" | "scanning" | "ready" | "importing" | "done" | "failed" | "canceled";
+                            mine: boolean;
+                            container: string | null;
+                            report: {
+                                issuesCreated: number;
+                                issuesSkipped: number;
+                                commentsCreated: number;
+                                labelsCreated: number;
+                                unassigned: number;
+                                failed: number;
+                                failures: {
+                                    ref: string;
+                                    reason: string;
+                                }[];
+                            } | null;
+                            /** @enum {string|null} */
+                            error: "token_rejected" | "no_access" | "not_found" | "rate_limited" | "source_unavailable" | "too_large" | "not_allowed" | "project_unavailable" | "expired" | "internal" | null;
+                            /** Format: date-time */
+                            createdAt: string;
+                            /** Format: date-time */
+                            finishedAt: string | null;
+                        }[];
+                    };
+                };
+            };
+            /** @description The request is not valid */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The person is a member, not an owner, or did not make the import, or the request used an API token */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description No such workspace, import, repository, team or project for this person */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Too many requests by this person. `Retry-After` says when. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before the next try */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Error. Every error has this body. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    DataImportController_create: {
+        parameters: {
+            query?: {
+                workspace_id?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    source: "github" | "linear";
+                    token: string;
+                };
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        id: string;
+                        /** @enum {string} */
+                        source: "github" | "linear";
+                        /** @enum {string} */
+                        status: "connected" | "scanning" | "ready" | "importing" | "done" | "failed" | "canceled";
+                        mine: boolean;
+                        containers: {
+                            id: string;
+                            name: string;
+                            private: boolean;
+                        }[];
+                        container: string | null;
+                        projectId: string | null;
+                        preview: {
+                            counts: {
+                                issues: number;
+                                comments: number;
+                                subIssues: number;
+                                alreadyImported: number;
+                                pullRequestsSkipped: number;
+                            };
+                            states: {
+                                key: string;
+                                name: string;
+                                count: number;
+                                /** @enum {string} */
+                                suggested: "triage" | "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled" | "duplicate";
+                            }[];
+                            labels: {
+                                key: string;
+                                name: string;
+                                /** @enum {string} */
+                                color: "red" | "blue" | "purple" | "orange" | "green";
+                                count: number;
+                            }[];
+                            people: {
+                                key: string;
+                                name: string;
+                                count: number;
+                                suggestedUserId: string | null;
+                            }[];
+                            sample: {
+                                ref: string;
+                                title: string;
+                                stateKey: string;
+                                assigneeKey: string | null;
+                                labelKeys: string[];
+                                /** @enum {string|null} */
+                                priority: "urgent" | "high" | "medium" | "low" | "none" | null;
+                                imported: boolean;
+                            }[];
+                        } | null;
+                        progress: {
+                            /** @enum {string} */
+                            phase: "queued" | "reading" | "labels" | "issues" | "relations";
+                            done: number;
+                            total: number;
+                        } | null;
+                        report: {
+                            issuesCreated: number;
+                            issuesSkipped: number;
+                            commentsCreated: number;
+                            labelsCreated: number;
+                            unassigned: number;
+                            failed: number;
+                            failures: {
+                                ref: string;
+                                reason: string;
+                            }[];
+                        } | null;
+                        /** @enum {string|null} */
+                        error: "token_rejected" | "no_access" | "not_found" | "rate_limited" | "source_unavailable" | "too_large" | "not_allowed" | "project_unavailable" | "expired" | "internal" | null;
+                        /** Format: date-time */
+                        createdAt: string;
+                        /** Format: date-time */
+                        finishedAt: string | null;
+                    };
+                };
+            };
+            /** @description The request is not valid */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The person is a member, not an owner, or did not make the import, or the request used an API token */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description No such workspace, import, repository, team or project for this person */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Too many requests by this person. `Retry-After` says when. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before the next try */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Error. Every error has this body. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    DataImportController_get: {
+        parameters: {
+            query?: {
+                workspace_id?: string;
+            };
+            header?: never;
+            path: {
+                importId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        id: string;
+                        /** @enum {string} */
+                        source: "github" | "linear";
+                        /** @enum {string} */
+                        status: "connected" | "scanning" | "ready" | "importing" | "done" | "failed" | "canceled";
+                        mine: boolean;
+                        containers: {
+                            id: string;
+                            name: string;
+                            private: boolean;
+                        }[];
+                        container: string | null;
+                        projectId: string | null;
+                        preview: {
+                            counts: {
+                                issues: number;
+                                comments: number;
+                                subIssues: number;
+                                alreadyImported: number;
+                                pullRequestsSkipped: number;
+                            };
+                            states: {
+                                key: string;
+                                name: string;
+                                count: number;
+                                /** @enum {string} */
+                                suggested: "triage" | "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled" | "duplicate";
+                            }[];
+                            labels: {
+                                key: string;
+                                name: string;
+                                /** @enum {string} */
+                                color: "red" | "blue" | "purple" | "orange" | "green";
+                                count: number;
+                            }[];
+                            people: {
+                                key: string;
+                                name: string;
+                                count: number;
+                                suggestedUserId: string | null;
+                            }[];
+                            sample: {
+                                ref: string;
+                                title: string;
+                                stateKey: string;
+                                assigneeKey: string | null;
+                                labelKeys: string[];
+                                /** @enum {string|null} */
+                                priority: "urgent" | "high" | "medium" | "low" | "none" | null;
+                                imported: boolean;
+                            }[];
+                        } | null;
+                        progress: {
+                            /** @enum {string} */
+                            phase: "queued" | "reading" | "labels" | "issues" | "relations";
+                            done: number;
+                            total: number;
+                        } | null;
+                        report: {
+                            issuesCreated: number;
+                            issuesSkipped: number;
+                            commentsCreated: number;
+                            labelsCreated: number;
+                            unassigned: number;
+                            failed: number;
+                            failures: {
+                                ref: string;
+                                reason: string;
+                            }[];
+                        } | null;
+                        /** @enum {string|null} */
+                        error: "token_rejected" | "no_access" | "not_found" | "rate_limited" | "source_unavailable" | "too_large" | "not_allowed" | "project_unavailable" | "expired" | "internal" | null;
+                        /** Format: date-time */
+                        createdAt: string;
+                        /** Format: date-time */
+                        finishedAt: string | null;
+                    };
+                };
+            };
+            /** @description The request is not valid */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The person is a member, not an owner, or did not make the import, or the request used an API token */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description No such workspace, import, repository, team or project for this person */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Too many requests by this person. `Retry-After` says when. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before the next try */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Error. Every error has this body. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    DataImportController_scan: {
+        parameters: {
+            query?: {
+                workspace_id?: string;
+            };
+            header?: never;
+            path: {
+                importId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    containerId: string;
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        id: string;
+                        /** @enum {string} */
+                        source: "github" | "linear";
+                        /** @enum {string} */
+                        status: "connected" | "scanning" | "ready" | "importing" | "done" | "failed" | "canceled";
+                        mine: boolean;
+                        containers: {
+                            id: string;
+                            name: string;
+                            private: boolean;
+                        }[];
+                        container: string | null;
+                        projectId: string | null;
+                        preview: {
+                            counts: {
+                                issues: number;
+                                comments: number;
+                                subIssues: number;
+                                alreadyImported: number;
+                                pullRequestsSkipped: number;
+                            };
+                            states: {
+                                key: string;
+                                name: string;
+                                count: number;
+                                /** @enum {string} */
+                                suggested: "triage" | "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled" | "duplicate";
+                            }[];
+                            labels: {
+                                key: string;
+                                name: string;
+                                /** @enum {string} */
+                                color: "red" | "blue" | "purple" | "orange" | "green";
+                                count: number;
+                            }[];
+                            people: {
+                                key: string;
+                                name: string;
+                                count: number;
+                                suggestedUserId: string | null;
+                            }[];
+                            sample: {
+                                ref: string;
+                                title: string;
+                                stateKey: string;
+                                assigneeKey: string | null;
+                                labelKeys: string[];
+                                /** @enum {string|null} */
+                                priority: "urgent" | "high" | "medium" | "low" | "none" | null;
+                                imported: boolean;
+                            }[];
+                        } | null;
+                        progress: {
+                            /** @enum {string} */
+                            phase: "queued" | "reading" | "labels" | "issues" | "relations";
+                            done: number;
+                            total: number;
+                        } | null;
+                        report: {
+                            issuesCreated: number;
+                            issuesSkipped: number;
+                            commentsCreated: number;
+                            labelsCreated: number;
+                            unassigned: number;
+                            failed: number;
+                            failures: {
+                                ref: string;
+                                reason: string;
+                            }[];
+                        } | null;
+                        /** @enum {string|null} */
+                        error: "token_rejected" | "no_access" | "not_found" | "rate_limited" | "source_unavailable" | "too_large" | "not_allowed" | "project_unavailable" | "expired" | "internal" | null;
+                        /** Format: date-time */
+                        createdAt: string;
+                        /** Format: date-time */
+                        finishedAt: string | null;
+                    };
+                };
+            };
+            /** @description The request is not valid */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The person is a member, not an owner, or did not make the import, or the request used an API token */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description No such workspace, import, repository, team or project for this person */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not at this step, the token is gone, or another import is running */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Too many requests by this person. `Retry-After` says when. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before the next try */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Error. Every error has this body. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    DataImportController_start: {
+        parameters: {
+            query?: {
+                workspace_id?: string;
+            };
+            header?: never;
+            path: {
+                importId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    projectId: string;
+                    statuses: {
+                        key: string;
+                        /** @enum {string} */
+                        status: "triage" | "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled" | "duplicate";
+                        statusId?: string;
+                    }[];
+                    labels: ({
+                        key: string;
+                        /** @enum {string} */
+                        action: "map";
+                        labelId: string;
+                    } | {
+                        key: string;
+                        /** @enum {string} */
+                        action: "skip";
+                    })[];
+                    people: {
+                        key: string;
+                        userId: string;
+                    }[];
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        id: string;
+                        /** @enum {string} */
+                        source: "github" | "linear";
+                        /** @enum {string} */
+                        status: "connected" | "scanning" | "ready" | "importing" | "done" | "failed" | "canceled";
+                        mine: boolean;
+                        containers: {
+                            id: string;
+                            name: string;
+                            private: boolean;
+                        }[];
+                        container: string | null;
+                        projectId: string | null;
+                        preview: {
+                            counts: {
+                                issues: number;
+                                comments: number;
+                                subIssues: number;
+                                alreadyImported: number;
+                                pullRequestsSkipped: number;
+                            };
+                            states: {
+                                key: string;
+                                name: string;
+                                count: number;
+                                /** @enum {string} */
+                                suggested: "triage" | "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled" | "duplicate";
+                            }[];
+                            labels: {
+                                key: string;
+                                name: string;
+                                /** @enum {string} */
+                                color: "red" | "blue" | "purple" | "orange" | "green";
+                                count: number;
+                            }[];
+                            people: {
+                                key: string;
+                                name: string;
+                                count: number;
+                                suggestedUserId: string | null;
+                            }[];
+                            sample: {
+                                ref: string;
+                                title: string;
+                                stateKey: string;
+                                assigneeKey: string | null;
+                                labelKeys: string[];
+                                /** @enum {string|null} */
+                                priority: "urgent" | "high" | "medium" | "low" | "none" | null;
+                                imported: boolean;
+                            }[];
+                        } | null;
+                        progress: {
+                            /** @enum {string} */
+                            phase: "queued" | "reading" | "labels" | "issues" | "relations";
+                            done: number;
+                            total: number;
+                        } | null;
+                        report: {
+                            issuesCreated: number;
+                            issuesSkipped: number;
+                            commentsCreated: number;
+                            labelsCreated: number;
+                            unassigned: number;
+                            failed: number;
+                            failures: {
+                                ref: string;
+                                reason: string;
+                            }[];
+                        } | null;
+                        /** @enum {string|null} */
+                        error: "token_rejected" | "no_access" | "not_found" | "rate_limited" | "source_unavailable" | "too_large" | "not_allowed" | "project_unavailable" | "expired" | "internal" | null;
+                        /** Format: date-time */
+                        createdAt: string;
+                        /** Format: date-time */
+                        finishedAt: string | null;
+                    };
+                };
+            };
+            /** @description The request is not valid */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The person is a member, not an owner, or did not make the import, or the request used an API token */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description No such workspace, import, repository, team or project for this person */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not at this step, the token is gone, or another import is running */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Too many requests by this person. `Retry-After` says when. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before the next try */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Error. Every error has this body. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    DataImportController_cancel: {
+        parameters: {
+            query?: {
+                workspace_id?: string;
+            };
+            header?: never;
+            path: {
+                importId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        id: string;
+                        /** @enum {string} */
+                        source: "github" | "linear";
+                        /** @enum {string} */
+                        status: "connected" | "scanning" | "ready" | "importing" | "done" | "failed" | "canceled";
+                        mine: boolean;
+                        containers: {
+                            id: string;
+                            name: string;
+                            private: boolean;
+                        }[];
+                        container: string | null;
+                        projectId: string | null;
+                        preview: {
+                            counts: {
+                                issues: number;
+                                comments: number;
+                                subIssues: number;
+                                alreadyImported: number;
+                                pullRequestsSkipped: number;
+                            };
+                            states: {
+                                key: string;
+                                name: string;
+                                count: number;
+                                /** @enum {string} */
+                                suggested: "triage" | "backlog" | "todo" | "in_progress" | "in_review" | "done" | "canceled" | "duplicate";
+                            }[];
+                            labels: {
+                                key: string;
+                                name: string;
+                                /** @enum {string} */
+                                color: "red" | "blue" | "purple" | "orange" | "green";
+                                count: number;
+                            }[];
+                            people: {
+                                key: string;
+                                name: string;
+                                count: number;
+                                suggestedUserId: string | null;
+                            }[];
+                            sample: {
+                                ref: string;
+                                title: string;
+                                stateKey: string;
+                                assigneeKey: string | null;
+                                labelKeys: string[];
+                                /** @enum {string|null} */
+                                priority: "urgent" | "high" | "medium" | "low" | "none" | null;
+                                imported: boolean;
+                            }[];
+                        } | null;
+                        progress: {
+                            /** @enum {string} */
+                            phase: "queued" | "reading" | "labels" | "issues" | "relations";
+                            done: number;
+                            total: number;
+                        } | null;
+                        report: {
+                            issuesCreated: number;
+                            issuesSkipped: number;
+                            commentsCreated: number;
+                            labelsCreated: number;
+                            unassigned: number;
+                            failed: number;
+                            failures: {
+                                ref: string;
+                                reason: string;
+                            }[];
+                        } | null;
+                        /** @enum {string|null} */
+                        error: "token_rejected" | "no_access" | "not_found" | "rate_limited" | "source_unavailable" | "too_large" | "not_allowed" | "project_unavailable" | "expired" | "internal" | null;
+                        /** Format: date-time */
+                        createdAt: string;
+                        /** Format: date-time */
+                        finishedAt: string | null;
+                    };
+                };
+            };
+            /** @description The request is not valid */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The person is a member, not an owner, or did not make the import, or the request used an API token */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description No such workspace, import, repository, team or project for this person */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Too many requests by this person. `Retry-After` says when. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before the next try */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {

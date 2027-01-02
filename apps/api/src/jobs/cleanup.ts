@@ -6,6 +6,7 @@ import { z } from 'zod';
 import { AttachmentStorage } from '../attachment/attachment-storage.js';
 import { sweepUnlinkedAttachments } from '../attachment/links.js';
 import { CONFIG, type Config } from '../config/config.js';
+import { ended } from '../data-import/import-worker.js';
 import { Database, type Db } from '../database/database.js';
 import {
   apiToken,
@@ -14,6 +15,7 @@ import {
   clientMutationResult,
   dueNotice,
   invitation,
+  issueImport,
   notification,
   pageNotification,
   session,
@@ -68,7 +70,8 @@ export const cleanupJob = defineJob({
  * - workspaces whose deletion date has passed (#700), with everything in them (`workspace-purge.ts`),
  * - files uploaded over a week ago for an issue that was never made (#701),
  * - files on an issue that no text has linked to for 30 days after their upload (#776, `attachment/links.ts`),
- * - the stored bytes of deleted files and of uploads that never finished (#701).
+ * - the stored bytes of deleted files and of uploads that never finished (#701),
+ * - the token of an import (#57) past its time: the import ends as failed.
  * Rate limit counters are deleted by the rate limiter, and the change log is kept for the whole MVP.
  */
 export const CLEANUP_TARGETS = {
@@ -105,7 +108,12 @@ export const CLEANUP_TARGETS = {
 } satisfies Record<string, { table: PgTable; expired: SQL }>;
 
 export type CleanupResult = Record<
-  keyof typeof CLEANUP_TARGETS | 'unlinkedAttachments' | 'notifications' | 'workspaces' | 'attachmentFiles',
+  | keyof typeof CLEANUP_TARGETS
+  | 'unlinkedAttachments'
+  | 'notifications'
+  | 'workspaces'
+  | 'attachmentFiles'
+  | 'expiredImports',
   number
 >;
 
@@ -183,6 +191,19 @@ export async function deleteExpiredNotifications(
 }
 
 /**
+ * Ends every import whose token has had its time (an owner who left the preview, a job that died): the token goes, so
+ * none stays stored longer than it may (docs/guides/import-in-app.md#tokens). Returns how many ended.
+ */
+export async function expireImports(db: Db): Promise<number> {
+  const rows = await db
+    .update(issueImport)
+    .set({ ...ended('failed'), errorCode: 'expired' })
+    .where(sql`${issueImport.tokenExpiresAt} <= now() and ${issueImport.tokenEncrypted} is not null`)
+    .returning({ id: issueImport.id });
+  return rows.length;
+}
+
+/**
  * Removes the bytes that `attachment_trash` notes (#701): those of deleted files at once, those of uploads that never
  * finished after `ATTACHMENT_TRASH_GRACE_MINUTES`. A note goes only once its bytes are gone, so a bucket that is down
  * delays the removal and loses nothing. Notes of a bucket that is no longer configured stay.
@@ -252,6 +273,7 @@ export async function cleanUp(db: Db, options: CleanupOptions = {}): Promise<Cle
     result[name as keyof typeof CLEANUP_TARGETS] = await deleteInBatches(db, table, expired, options);
   }
   result.unlinkedAttachments = await sweepUnlinkedAttachments(db);
+  result.expiredImports = await expireImports(db);
   result.notifications = await deleteExpiredNotifications(db, options);
   result.workspaces = await purgeDueWorkspaces(db, options);
   // Last, so that what the steps above deleted goes in this run.

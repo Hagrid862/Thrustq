@@ -35,7 +35,7 @@ const RETRY_PAUSE_SECONDS = 0.05;
 /** PostgreSQL's `lock_not_available` and `deadlock_detected`: the transaction can simply be run again. */
 const LOCK_FAILURES = new Set(['55P03', '40P01']);
 
-type LockMode = 'access exclusive' | 'share row exclusive';
+type LockMode = 'access exclusive' | 'share row exclusive' | 'share';
 
 /**
  * The tables a migration locks against writes, for one that locks more than one, by its tag. They are locked before its
@@ -223,6 +223,27 @@ export const MIGRATION_LOCKS: Readonly<Record<string, readonly (readonly [table:
   '0066_pull-request-notifications': [
     ['public.notification', 'access exclusive'],
     ['public.notification_preference', 'access exclusive'],
+  ],
+  // Indexes only.
+  '0067_add-workspace-cycle-indexes': [
+    ['public.activity_event', 'share'],
+    ['public.issue_relation', 'share'],
+    ['public.saved_view', 'share'],
+    ['public.project_update', 'share'],
+    ['public.project_update_comment', 'share'],
+    ['public.project_update_reaction', 'share'],
+    ['public.initiative_update', 'share'],
+    ['public.initiative_project', 'share'],
+    ['public.milestone', 'share'],
+    ['public.cycle', 'share'],
+    ['public.team_status', 'share'],
+  ],
+  // The issue first (an import's link points at it), then what the two new tables' keys name.
+  '0069_add-issue-import': [
+    ['public.issue', 'share row exclusive'],
+    ['public.project', 'share row exclusive'],
+    ['public.workspace', 'share row exclusive'],
+    ['public."user"', 'share row exclusive'],
   ],
 };
 

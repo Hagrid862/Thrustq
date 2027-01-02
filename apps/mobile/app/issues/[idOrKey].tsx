@@ -11,7 +11,6 @@ import {
   Text,
   useToastManager,
 } from '@lurtia/lurt-native';
-import { Markdown } from '@lurtia/lurt-native/markdown';
 import type { IssueRelationSide } from '@thrustq/shared';
 import * as Clipboard from 'expo-clipboard';
 import { useLocalSearchParams, useRouter } from 'expo-router';
@@ -26,6 +25,7 @@ import { formatAgo, personName } from '../../src/lib/format';
 import { newRequestKey } from '../../src/lib/ids';
 import { StatusIcon } from '../../src/ui/issue-icons';
 import { useLabelColors } from '../../src/ui/label-color';
+import { IssueMarkdown } from '../../src/ui/markdown';
 import { Appear, Screen } from '../../src/ui/screen';
 import { ErrorState, errorText, LoadingRows } from '../../src/ui/states';
 
@@ -159,7 +159,7 @@ export default function IssueScreen() {
                 <IssueProperties issue={data} routeKey={idOrKey} />
 
                 {data.description.trim() ? (
-                  <Markdown>{data.description}</Markdown>
+                  <IssueMarkdown>{data.description}</IssueMarkdown>
                 ) : (
                   <Text size="md" tone="subtle">
                     No description.

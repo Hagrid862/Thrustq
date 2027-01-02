@@ -539,6 +539,17 @@ U `(workspace_id, lower(name))`. Creating and renaming a label are online-only (
 
 U `(issue_id, label_id)`. Index `(label_id)`. Labels change by add and remove operations, never by replacing the set (ADR 0002). Adding a label that is there, or removing one that isn't, is a no-op that succeeds.
 
+#### `issue_import`, `issue_import_link`
+
+The [import from GitHub and Linear](../guides/import-in-app.md) (#57). **Not synced**: the Import page reads them over plain endpoints.
+
+| Table | Columns |
+| --- | --- |
+| `issue_import` | `id` (PK), `workspace_id` (FK, cascade), `created_by` (FK `user`, cascade), `source` (`github`, `linear`), `status`, `token_encrypted` (null once the import has ended: check), `token_expires_at`, `containers`, `container_id`, `project_id` (FK, set null), `mapping`, `preview`, `progress`, `report`, `error_code`, `created_at`, `updated_at`, `finished_at` |
+| `issue_import_link` | PK `(workspace_id, source, kind, external_id)`: what the source's issue or comment became here. `issue_id` (FK, cascade), `comment_id` (no FK: a deleted comment stays deleted), `import_id` (no FK), `created_at` |
+
+One import of a workspace is `scanning` or `importing` at a time (partial unique index).
+
 #### `issue_relation`
 
 A relation between two issues (post-MVP, decision P15 of the [roadmap](../roadmap-post-mvp.md#decisions); glossary: [relation](../product/glossary.md)). One row per pair of issues and type. It is stored once for both sides: the other side reads it turned around.
@@ -997,7 +1008,7 @@ A personal access token (epic #403, #404): a credential of its own for a script,
 
 Indexes `(user_id)`, `(workspace_id)`, the unique `(token_hash)` (the lookup) and `(expires_at)` (the cleanup job's lookup). A token is valid when `revoked_at IS NULL AND expires_at > now()`. A person has at most 20 valid tokens (the API refuses the 21st with `409`). The cleanup job deletes a token 30 days after it expired or was revoked.
 
-A token acts as its owner: membership, role and `visible_project` are read on every request, and nothing is cached per token, so access lost (D9) is lost for the token on its next request, exactly as for the cookie. A token belongs to one person and one of their workspaces (#716): the one it was made in. Its requests are held to that workspace, another is `404`, and `GET /api/auth/me` lists only that one. Tokens from before were given their owner's one workspace by the migration. There is no deactivated-user state and users are never deleted in the MVP; `ON DELETE CASCADE` covers a later deletion, and any later "deactivate" feature must revoke that person's tokens. Signing out does not revoke tokens.
+A token acts as its owner: membership, role and `visible_project` are read on every request, and nothing is cached per token, so access lost (D9) is lost for the token on its next request, exactly as for the cookie. A token belongs to one person and one of their workspaces (#716): the one it was made in. Its requests are held to that workspace, another is `404`, and `GET /api/auth/me` lists only that one. Tokens from before were given their owner's one workspace by the migration. There is no deactivated-user state and users are never deleted in the MVP; `ON DELETE CASCADE` covers a later deletion, and any later "deactivate" feature must revoke that person's tokens. Signing out does not revoke tokens. Removal from the workspace does (`workspace_member.remove`, `workspace.leave`): their tokens for it get `revoked_at`, so joining again does not bring one back.
 
 #### `webhook`
 
@@ -1090,8 +1101,8 @@ An offer to join a workspace, team or project (D18). It gives the workspace role
 - State: **Pending** when not accepted, not revoked and not expired; then **Expired**, **Revoked** or accepted.
 - **The sender must still be able to send it** (#715, [permissions](permissions.md#invitations)). An invitation whose sender is no longer a current owner, or an admin for a role below owner, or no longer sees its team, parent team or project, answers `revoked` on lookup and accept, and lets nobody sign in. `workspace_member.remove` and a demotion also set `revoked_at` on pending invitations the person sent, in the same transaction.
 - **A removal takes back what was open to the person.** Its scope is the workspace (`workspace_member.remove`), the team and its projects (`team_member.remove`) or the project (`project_member.remove`). In that scope the pending email invitations to their address are revoked. A link invitation has no address and stays for whoever else it is given to: the pending links in the scope are closed to the person (`excluded_user_ids`), who gets `revoked` from them, also after joining again. A link made after the removal invites them again. While the person is still out of the workspace, a link made before their removal is refused to them by its date as well, and joining again first records them on those links: so a removal made while migration 0034 was applied, by the API still serving then, holds too.
-- **A project that becomes private** revokes every pending invitation for it, by email and by link (`project.set_access`). The owner invites again who should join.
-- Sending and accepting invitations take a per-workspace advisory lock shared, removals, demotions and a project becoming private take it exclusively, before any row lock. So none of them runs alongside sending or accepting.
+- **A project that becomes private** revokes every pending invitation for it, by email and by link (`project.set_access`). **A team that becomes private** does the same for the invitations to it, its sub-teams and their projects (`team.set_access`). The owner invites again who should join.
+- Sending and accepting invitations take a per-workspace advisory lock shared, removals, demotions and a project or team becoming private take it exclusively, before any row lock. So none of them runs alongside sending or accepting.
 - U `(workspace_id, email, team_id, project_id) NULLS NOT DISTINCT WHERE kind = 'email' AND accepted_at IS NULL AND revoked_at IS NULL`: one open email invitation per address and scope. Inviting again resends it; an expired one is revoked first.
 - Index `(workspace_id) WHERE accepted_at IS NULL AND revoked_at IS NULL`, for the pending lists.
 - Index `(expires_at)` (the cleanup job's lookup). Checks: a link has a `token_hash`; the unique index treats a null team or project as a value, so the workspace scope is covered too (`NULLS NOT DISTINCT`, written with `coalesce`).
@@ -1483,9 +1494,9 @@ Owners and admins, within what they see; only an owner deletes the workspace or 
 | `workspace.delete` | `name` | Schedules the deletion ([deletion](#deletion), #700). `name` is the workspace's name, typed by the person and compared on the server. Already scheduled is a no-op: the date doesn't move |
 | `workspace.restore` | | Takes a scheduled deletion back (#700). Nothing scheduled is a no-op |
 | `workspace_member.set_role` | `user_id`, `role` | Keeps at least one owner (D10). An admin can't change an owner or grant `owner`. Losing a role revokes the pending invitations the person sent that they could no longer send, and applies D9 (a demoted owner, or a new guest, sees less). A person never in the workspace is `not_found`, a former member `membership_invalid` |
-| `workspace_member.remove` | `user_id` | Keeps at least one owner. Sets `removed_at`, deletes their team and project memberships. Sessions stay; their next pull is refused and the client deletes the local copy (F15). Revokes the pending invitations the person sent or was sent, and closes the pending links to them. Applies D9. Removing a former member is a no-op |
+| `workspace_member.remove` | `user_id` | Keeps at least one owner. Sets `removed_at`, deletes their team and project memberships, and revokes their API tokens for the workspace. Sessions stay; their next pull is refused and the client deletes the local copy (F15). Revokes the pending invitations the person sent or was sent, and closes the pending links to them. Applies D9. Removing a former member is a no-op |
 | `team.create` | `id`, `name`, `default_project` (`id`, `prefix`), `member_ids`, `access?` (`private`), `parent_id?` | Creates the Triage project ("Triage", public) in the same transaction. `invalid_team` for a parent that has a parent, or a public sub-team of a private one |
-| `team.set_access` | `team_id`, `access` | Going private: refused (`invalid_team`) with a public sub-team, and `membership_invalid` for an admin who isn't in the team; applies D9. A public sub-team of a private team is `invalid_team` |
+| `team.set_access` | `team_id`, `access` | Going private: refused (`invalid_team`) with a public sub-team, and `membership_invalid` for an admin who isn't in the team; revokes the pending invitations for the team, its sub-teams and their projects; applies D9. A public sub-team of a private team is `invalid_team` |
 | `team.set_parent` | `team_id`, `parent_id` (`null` for none) | One level. Its members who are not guests join the parent. `invalid_team` for a second level or a public team under a private one |
 | `team.join` | `team_id` | Anyone, for a team they see. In a sub-team it joins the parent too |
 | `team.leave` | `team_id` | Anyone, themself. As `team_member.remove` |
@@ -1530,6 +1541,7 @@ These run before a local copy exists, or touch data that doesn't sync. All onlin
 | Impact of an access change (F5 confirm, dry run of `project.set_access`) | Owners and admins | Nothing: the change runs in a transaction that is rolled back, and the same D9 rule counts who would lose access and what it would unassign. `POST` with the mutation's arguments, because the "who stays" list can hold 500 ids |
 | Make, list, revoke API tokens (#404) | Signed in, browser session only | `api_token` |
 | Manage webhooks (#440, #446) | Owners, browser session only | `webhook`, `webhook_delivery` |
+| Import from GitHub and Linear (#57) | Owners, browser session only; continued by who started it | `issue_import`; its job writes `issue`, `comment`, `label`, `issue_relation` and `issue_import_link` through the mutations' handlers |
 | One-click unsubscribe (#445) | Anyone with a signed link | `notification_preference` |
 | GitHub settings, branch format, team automation (#693) | Owners, browser session only | `github_integration`, `git_settings`, `team_git_automation` |
 | GitHub webhook delivery (#693) | Anyone with the integration's secret | `github_pull_request`, `issue_git_link`, `issue.status`, `activity_event` |

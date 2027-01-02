@@ -4,26 +4,44 @@
  * person can't see: a project the sidebar would not list for them (`canSeeProject`) hides its issues even if the copy
  * still holds them. By title, by current ID and by an old ID (an issue that moved to another project), which comes
  * back with the key it had (`movedFrom`), and by words of the description and of the comments (#131), which come
- * back with the snippet around the match, always below the matches in a title or an ID.
+ * back with the snippet around the match, always below the matches in a title or an ID. Filters typed with the words
+ * (`status:done assignee:me`, `search-query.ts`) narrow what is found, and when few issues have the words as typed, the
+ * ones that have them with a typo follow.
  */
 import {
+  canForgiveTypos,
   fold,
   hasIssueNumber,
+  hasSearchFilters,
   highlightWords,
+  ISSUE_FILTER_NESTED_VERSION,
   type MatchRange,
   MIN_TEXT_WORD,
   makeSearchEntry,
   matchRanges,
+  parseSearchQuery,
+  type SearchCatalog,
   type SearchEntry,
+  type SearchQueryParts,
   type SearchText,
   type SyncRow,
+  searchFilter,
   searchNeedle,
   textMatch as sharedTextMatch,
   snippetWithRanges,
   type TextMatch,
+  TYPO_BELOW,
   titleRank,
+  typoMatch,
 } from '@thrustq/shared';
-import { canSeeProject, parseIssueKey, type Query, selectIssueByKey, selectWorkspaceRole } from '../store';
+import {
+  canSeeProject,
+  issueFilterTest,
+  parseIssueKey,
+  type Query,
+  selectIssueByKey,
+  selectWorkspaceRole,
+} from '../store';
 import { compareCreated } from '../store/indexes';
 import { issueKey } from './issue-key';
 
@@ -112,6 +130,28 @@ function entryOf(issue: SyncRow<'issue'>, prefix: string): SearchEntry {
   return entry;
 }
 
+/** The names the typed filters are read against: the local copy holds only what the person may see. */
+function catalogOf(query: Query, userId: string): SearchCatalog {
+  return {
+    userId,
+    members: query.rows('workspace_member').flatMap((member) => {
+      const user = member.removed_at === null ? query.row('user', member.user_id) : undefined;
+      return user ? [{ id: user.id, name: user.name ?? '', email: user.email }] : [];
+    }),
+    labels: query.rows('label'),
+    projects: query.rows('project'),
+    teamStatuses: query.rows('team_status'),
+  };
+}
+
+/** Whether an issue passes the filters typed with the search; null when none was typed. */
+function typedFilterTest(query: Query, userId: string, typed: SearchQueryParts) {
+  // The lists are read only when a filter was typed.
+  if (!hasSearchFilters(typed)) return null;
+  const filter = searchFilter(typed, catalogOf(query, userId));
+  return filter && issueFilterTest(query, { version: ISSUE_FILTER_NESTED_VERSION, ...filter });
+}
+
 /**
  * Whether an issue's title or ID has what was typed, the way the search matches them: what "Find in view" narrows a
  * list by (#706). Empty text keeps every issue.
@@ -151,11 +191,13 @@ export function searchIssues(
     onFound?: (count: number) => void;
   } = {},
 ): IssueHit[] {
-  const needle = searchNeedle(text);
-  if (!needle) return [];
+  const typed = parseSearchQuery(text);
+  const needle = searchNeedle(typed.text);
   const role = selectWorkspaceRole(query, userId);
   if (role === null) return [];
-
+  const passes = typedFilterTest(query, userId, typed);
+  if (!needle && !passes) return [];
+  const wanted = (issue: SyncRow<'issue'>) => (!keep || keep(issue)) && (!passes || passes(issue));
   const projects = new Map<string, SyncRow<'project'> | null>();
   const visible = (projectId: string) => {
     if (!projects.has(projectId)) {
@@ -165,14 +207,28 @@ export function searchIssues(
     return projects.get(projectId) ?? null;
   };
 
+  // Filters alone list what they keep, the last updated first.
+  if (!needle) {
+    const listed: IssueHit[] = [];
+    for (const issue of query.rows('issue')) {
+      const project = visible(issue.project_id);
+      if (project && wanted(issue)) listed.push({ issue, project, key: issueKey(project.prefix, issue) });
+    }
+    listed.sort((a, b) => b.issue.updated_at.localeCompare(a.issue.updated_at) || a.issue.id.localeCompare(b.issue.id));
+    onFound?.(listed.length);
+    return listed.slice(0, limit);
+  }
+
   // A word of one letter looks in no description or comment, so a text of such words reads no comment.
   const comments = needle.words.some((word) => word.length >= MIN_TEXT_WORD) ? commentTextsByIssue(query) : null;
 
-  const found: { hit: IssueHit; rank: number; text?: TextMatch }[] = [];
+  const found: { hit: IssueHit; rank: number; text?: TextMatch; titleWords?: string[] }[] = [];
+  /** The issues the words as typed don't find, for the look with typos. */
+  const missed: { issue: SyncRow<'issue'>; project: SyncRow<'project'> }[] = [];
   const number = (issue: SyncRow<'issue'>) => (hasIssueNumber(issue) ? String(issue.number) : null);
   for (const issue of query.rows('issue')) {
     const project = visible(issue.project_id);
-    if (!project || (keep && !keep(issue))) continue;
+    if (!project || !wanted(issue)) continue;
     const entry = entryOf(issue, project.prefix);
     const rank = titleRank(entry, number(issue), needle);
     if (rank !== null) {
@@ -181,12 +237,13 @@ export function searchIssues(
     }
     const text = sharedTextMatch(issue.description, entry, needle.words, comments?.get(issue.id) ?? NO_COMMENTS);
     if (text) found.push({ hit: { issue, project, key: issueKey(project.prefix, issue) }, rank: text.rank, text });
+    else missed.push({ issue, project });
   }
 
   // An old ID (the issue moved, D4) is typed whole: `web-9` finds the issue that was WEB-9, on top like a current ID.
   // The issue must be one the person can see, like every other hit, so a moved private issue stays hidden.
   const old = needle.words.length === 1 ? selectIssueByKey(query, needle.text) : null;
-  const oldProject = old?.moved && (!keep || keep(old.issue)) ? visible(old.issue.project_id) : null;
+  const oldProject = old?.moved && wanted(old.issue) ? visible(old.issue.project_id) : null;
   if (old?.moved && oldProject) {
     const { prefix, number } = parseIssueKey(needle.text) as { prefix: string; number: number };
     const movedFrom = `${prefix}-${number}`;
@@ -199,6 +256,25 @@ export function searchIssues(
       found.push({
         hit: { issue: old.issue, project: oldProject, key: issueKey(oldProject.prefix, old.issue), movedFrom },
         rank: 0,
+      });
+    }
+  }
+  if (found.length < TYPO_BELOW && canForgiveTypos(needle)) {
+    const listed = new Set(found.map((entry) => entry.hit.issue.id));
+    for (const { issue, project } of missed) {
+      if (listed.has(issue.id)) continue;
+      const match = typoMatch(
+        issue.description,
+        entryOf(issue, project.prefix),
+        needle,
+        comments?.get(issue.id) ?? NO_COMMENTS,
+      );
+      if (!match) continue;
+      found.push({
+        hit: { issue, project, key: issueKey(project.prefix, issue) },
+        rank: match.rank,
+        text: match.text ?? undefined,
+        titleWords: match.titleWords,
       });
     }
   }
@@ -215,9 +291,10 @@ export function searchIssues(
   onFound?.(found.length);
   // The snippets and the marks are made for the listed hits only: cutting and folding cost more than finding.
   const marked = highlightWords(needle);
-  return found.slice(0, limit).map(({ hit, text }) => {
+  return found.slice(0, limit).map(({ hit, text, titleWords }) => {
     if (text) hit.match = { field: text.field, ...snippetWithRanges(text.text, text.words, text.folded) };
-    if (!hit.movedFrom) hit.titleRanges = matchRanges(hit.issue.title, marked);
+    if (!hit.movedFrom)
+      hit.titleRanges = matchRanges(hit.issue.title, titleWords ? [...marked, ...titleWords] : marked);
     return hit;
   });
 }

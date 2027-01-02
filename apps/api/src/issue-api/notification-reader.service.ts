@@ -7,7 +7,7 @@ import {
   type NotificationUnread,
   notificationTypeSchema,
 } from '@thrustq/shared';
-import { and, eq, isNull, type SQL, sql } from 'drizzle-orm';
+import { and, eq, isNotNull, isNull, type SQL, sql } from 'drizzle-orm';
 import { type Client, Database, isAnyUuid } from '../database/database.js';
 import { issue, notification, notificationPreference, pageNotification, project } from '../database/schema.js';
 import { type Actor, PermissionService } from '../permission/permission.service.js';
@@ -68,7 +68,7 @@ export function inAppNow(table: typeof notification | typeof pageNotification = 
  * the email digest (in-app off, email on) is not an Inbox item and is never read through here. Shared with the web
  * app's Inbox by rule, not by code: the web filters the local copy of the same rows.
  */
-export function inboxWhere(userId: string, workspaceId: string): SQL[] {
+export function inboxWhere(userId: string, workspaceId: string, archived = false): SQL[] {
   return [
     eq(notification.userId, userId),
     eq(notification.workspaceId, workspaceId),
@@ -78,7 +78,7 @@ export function inboxWhere(userId: string, workspaceId: string): SQL[] {
     inAppNow(),
     // A snoozed one is not in the Inbox until its time (#704), and an archived one is out of it.
     notSnoozedNow(),
-    isNull(notification.archivedAt),
+    archived ? isNotNull(notification.archivedAt) : isNull(notification.archivedAt),
   ];
 }
 
@@ -95,7 +95,8 @@ export class NotificationReader {
 
   /**
    * `GET /api/workspaces/{workspaceId}/notifications`: unread first, then read, each newest first, paged by an opaque
-   * cursor. 404 when the caller is not a current member of the workspace.
+   * cursor. With `order=newest` read and unread stay together,
+   * newest first. With `archived=true` the archive is listed instead, by the same rules. 404 when the caller is not a current member of the workspace.
    *
    * The cursor says where the last row was, so a notification marked read between two pages can show once more or be
    * missed: read the pages in one go, or list again.
@@ -109,14 +110,21 @@ export class NotificationReader {
       const unread = sql`(${notification.readAt} is null)`;
       // `not (read_at is null)` would be rewritten to `is not null`, which is not the index's expression.
       const read = sql`${unread} <= false`;
-      let stretches: SQL[][] = [[]];
+      const newest = query.order === 'newest';
+      // By time alone there are still two stretches, merged below, so each is read off the same index.
+      let stretches: SQL[][] = newest ? [[unread], [read]] : [[]];
       if (query.cursor !== undefined) {
         const cursor = decodeCursor(query.cursor);
         const older = sql`(${notification.createdAt}, ${notification.id}) < (${cursor.t}::timestamptz, ${cursor.id}::uuid)`;
-        stretches = cursor.g === 0 ? [[unread, older], [read]] : [[read, older]];
+        if (newest)
+          stretches = [
+            [unread, older],
+            [read, older],
+          ];
+        else stretches = cursor.g === 0 ? [[unread, older], [read]] : [[read, older]];
       }
-      const where = inboxWhere(userId, workspaceId);
-      const rows = await firstRows(stretches, limit + 1, (stretch, take) =>
+      const where = inboxWhere(userId, workspaceId, query.archived === 'true');
+      const readStretch = (stretch: SQL[], take: number) =>
         tx
           .select({
             id: notification.id,
@@ -138,8 +146,20 @@ export class NotificationReader {
           .innerJoin(project, eq(project.id, issue.projectId))
           .where(and(...where, ...stretch))
           .orderBy(sql`${unread} desc`, sql`${notification.createdAt} desc`, sql`${notification.id} desc`)
-          .limit(take),
-      );
+          .limit(take);
+      let rows: Awaited<ReturnType<typeof readStretch>>;
+      if (newest) {
+        const found: typeof rows = [];
+        for (const stretch of stretches) found.push(...(await readStretch(stretch, limit + 1)));
+        // The text keeps the microseconds a `Date` drops.
+        rows = found.sort(
+          (a, b) =>
+            b.createdAt.getTime() - a.createdAt.getTime() ||
+            (a.createdText < b.createdText ? 1 : a.createdText > b.createdText ? -1 : a.id < b.id ? 1 : -1),
+        );
+      } else {
+        rows = await firstRows(stretches, limit + 1, readStretch);
+      }
       const page = rows.slice(0, limit);
       const last = page.at(-1);
       const people = await personRefs(

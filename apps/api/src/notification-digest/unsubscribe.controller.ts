@@ -58,9 +58,6 @@ export class UnsubscribeController {
     response.setHeader('Cache-Control', 'no-store');
     const token = query.token ?? body?.token;
     if (token === undefined) throw new BadRequestException('The unsubscribe token is missing');
-    return this.unsubscribing.unsubscribe(
-      token,
-      clientIp(http.socket.remoteAddress, http.headers['x-forwarded-for'], this.config.TRUSTED_PROXY_HOPS),
-    );
+    return this.unsubscribing.unsubscribe(token, clientIp(http, this.config));
   }
 }

@@ -42,7 +42,7 @@ export class GitlabWebhookController {
       contentType: request.get('content-type'),
       signature: request.get(GITLAB_TOKEN_HEADER),
       event: request.get('x-gitlab-event'),
-      ip: clientIp(request.socket.remoteAddress, request.headers['x-forwarded-for'], this.config.TRUSTED_PROXY_HOPS),
+      ip: clientIp(request, this.config),
     });
   }
 }

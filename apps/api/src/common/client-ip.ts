@@ -1,31 +1,48 @@
+import type { IncomingMessage } from 'node:http';
 import { isIPv4, isIPv6 } from 'node:net';
+import type { Config } from '../config/config.js';
 
 // The client's IP address behind proxies (ADR 0003, Hosting), for the per-IP rate limits.
 //
 // In production the chain is: browser → Railway's edge → `web` (Next.js) → `api` over the private network.
-// - The edge writes the address it received the request from at the end of `X-Forwarded-For` (and in `X-Real-IP`).
-//   A client can send its own `X-Forwarded-For`; whatever it sends stays to the left of what the edge writes.
-//   Railway doesn't document this: it is checked once on the deployed app (docs/needs-nikodem.md, #172).
-// - `web` forwards `/api/*` with `X-Forwarded-For` unchanged: Next's rewrite proxy runs without `xfwd`, so it
-//   appends nothing, and sets nothing when the header is missing.
-// - The API's peer is `web`, which only the private network reaches.
-// So in production exactly one entry, the last one, was written by a proxy we trust: `TRUSTED_PROXY_HOPS=1`.
-// Everything to its left is the client's word and is never used. Locally, and when nothing is configured, the hop
-// count is 0 and the header is ignored: the connection's address is the client.
+// - The edge writes the address of the client in `X-Real-IP`, replacing whatever the client sent.
+// - Its `X-Forwarded-For` ends with a node of Railway's own network, and Railway promises no number of entries, so
+//   counting entries from the end names the wrong machine. The header is not read in production.
+// - `web` forwards `/api/*` with both headers unchanged, and the API's peer is `web`, which only the private network
+//   reaches.
+// So production names the one header its proxy writes: `TRUSTED_CLIENT_IP_HEADER=x-real-ip`. Behind a proxy that only
+// appends to `X-Forwarded-For`, `TRUSTED_PROXY_HOPS` says how many entries at its end are trusted. Locally, and when
+// neither is set, no header is read: the connection's address is the client.
+
+/** Which header of a request, if any, a proxy we trust wrote. */
+export type ProxyTrust = Pick<Config, 'TRUSTED_CLIENT_IP_HEADER' | 'TRUSTED_PROXY_HOPS'>;
 
 /**
- * The client's address: the `trustedHops`-th entry of `X-Forwarded-For` counted from the end, or the connection's
- * address when `trustedHops` is 0. Walking from the end stops at the first entry that is not an IP address (and then
- * keeps the one before it), and at the start of the header when it is shorter than expected. Addresses come back
- * normalised by `normaliseIp`; `undefined` only when even the connection's address is unusable.
+ * The client's address. With `TRUSTED_CLIENT_IP_HEADER`, the one address in that header, and nothing else is read: a
+ * request without it (or with something that is not one address) counts as its connection's address. Otherwise
+ * `forwardedIp`. `undefined` only when even the connection's address is unusable.
  */
 export function clientIp(
-  peer: string | undefined,
-  forwardedFor: string | readonly string[] | undefined,
-  trustedHops: number,
+  request: { headers: IncomingMessage['headers']; socket: { remoteAddress?: string | undefined } },
+  trust: ProxyTrust,
 ): string | undefined {
-  let ip = normaliseIp(peer);
-  if (trustedHops === 0 || ip === undefined) return ip;
+  const peer = normaliseIp(request.socket.remoteAddress);
+  if (peer === undefined) return undefined;
+  const header = trust.TRUSTED_CLIENT_IP_HEADER;
+  if (header === undefined) {
+    return forwardedIp(peer, request.headers['x-forwarded-for'], trust.TRUSTED_PROXY_HOPS);
+  }
+  const value = request.headers[header];
+  return (typeof value === 'string' ? normaliseIp(value) : undefined) ?? peer;
+}
+
+/**
+ * The `trustedHops`-th entry of `X-Forwarded-For` counted from the end, or the connection's address `peer` when
+ * `trustedHops` is 0. Walking from the end stops at the first entry that is not an IP address (and then keeps the one
+ * before it), and at the start of the header when it is shorter than expected.
+ */
+function forwardedIp(peer: string, forwardedFor: string | string[] | undefined, trustedHops: number): string {
+  let ip = peer;
   // Node joins repeated headers with ", " already; an array only comes from tests or other callers.
   const header = typeof forwardedFor === 'string' ? forwardedFor : (forwardedFor ?? []).join(',');
   const entries = header.split(',').filter((entry) => entry.trim() !== '');

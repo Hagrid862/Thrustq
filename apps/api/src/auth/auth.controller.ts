@@ -163,6 +163,6 @@ export class AuthController {
   }
 
   private clientIp(http: Request): string | undefined {
-    return clientIp(http.socket.remoteAddress, http.headers['x-forwarded-for'], this.config.TRUSTED_PROXY_HOPS);
+    return clientIp(http, this.config);
   }
 }

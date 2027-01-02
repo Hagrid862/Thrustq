@@ -49,7 +49,7 @@ export class InvitationAcceptController {
     response.setHeader('Cache-Control', 'no-store');
     const person = await this.actors.resolve(http, response);
     return this.accepting.lookup(body.token, {
-      ip: clientIp(http.socket.remoteAddress, http.headers['x-forwarded-for'], this.config.TRUSTED_PROXY_HOPS),
+      ip: clientIp(http, this.config),
       userId: person?.userId ?? null,
     });
   }

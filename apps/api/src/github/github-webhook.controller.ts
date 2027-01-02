@@ -42,7 +42,7 @@ export class GithubWebhookController {
       contentType: request.get('content-type'),
       signature: request.get(GITHUB_SIGNATURE_HEADER),
       event: request.get('x-github-event'),
-      ip: clientIp(request.socket.remoteAddress, request.headers['x-forwarded-for'], this.config.TRUSTED_PROXY_HOPS),
+      ip: clientIp(request, this.config),
     });
   }
 }

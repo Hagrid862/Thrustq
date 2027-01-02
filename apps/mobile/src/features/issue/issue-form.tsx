@@ -1,5 +1,7 @@
 import {
   Alert,
+  AlertDialog,
+  AlertDialogContent,
   Button,
   DatePicker,
   KeyboardAwareScrollView,
@@ -10,10 +12,10 @@ import {
   useToastManager,
 } from '@lurtia/lurt-native';
 import type { Issue } from '@thrustq/shared';
-import { useRouter } from 'expo-router';
+import { useNavigation, usePreventRemove, useRouter } from 'expo-router';
 import { Folder } from 'lucide-react-native';
-import { useRef, useState } from 'react';
-import { View } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { Keyboard, View } from 'react-native';
 import Animated, { FadeIn, FadeOut, LinearTransition } from 'react-native-reanimated';
 import { ApiError } from '../../api/client';
 import { useCreateIssue, useMembers, useProjects, useTeamStatuses, useUpdateIssue } from '../../api/queries';
@@ -70,7 +72,25 @@ export function IssueForm({ issue, project, onReload }: IssueFormProps) {
     draft.status;
   const saving = create.isPending || update.isPending;
 
-  const leave = () => (router.canGoBack() ? router.back() : router.replace('/'));
+  // Leaving an edit with changes asks first: the button in the app bar, the swipe and Android's back alike.
+  const navigation = useNavigation();
+  const [saved, setSaved] = useState(false);
+  const dirty = Boolean(issue) && updateBody(before.draft, draft, before.version) !== null;
+  const [leaving, setLeaving] = useState<Parameters<typeof navigation.dispatch>[0] | null>(null);
+  const [discarding, setDiscarding] = useState(false);
+  usePreventRemove(dirty && !saved && !discarding, ({ data }) => {
+    Keyboard.dismiss();
+    setLeaving(data.action);
+  });
+  // Only now that nothing holds the screen back can it go.
+  useEffect(() => {
+    if (!saved) return;
+    if (router.canGoBack()) router.back();
+    else router.replace('/');
+  }, [saved, router]);
+  useEffect(() => {
+    if (discarding && leaving) navigation.dispatch(leaving);
+  }, [discarding, leaving, navigation]);
 
   const save = async () => {
     if (!draft.title.trim()) return setMissingTitle(true);
@@ -80,7 +100,7 @@ export function IssueForm({ issue, project, onReload }: IssueFormProps) {
         const body = updateBody(before.draft, draft, before.version);
         if (body) await update.mutateAsync({ id: issue.id, body });
         toasts.add({ type: 'success', title: `${issue.key} saved` });
-        leave();
+        setSaved(true);
       } else {
         if (!projectId) return toasts.add({ type: 'error', title: 'Choose a project' });
         const body = createBody({ ...draft, status: statusValue }, projectId);
@@ -201,6 +221,20 @@ export function IssueForm({ issue, project, onReload }: IssueFormProps) {
           )}
         </Animated.View>
       </KeyboardAwareScrollView>
+      <AlertDialog open={leaving !== null && !discarding} onOpenChange={(open) => !open && setLeaving(null)}>
+        <AlertDialogContent
+          tone="danger"
+          title="Discard changes?"
+          description="What you changed in this issue is not saved."
+          cancelLabel="Keep editing"
+          confirmLabel="Discard"
+          onConfirm={() => {
+            // The dialog closes by itself after this, so the action is kept.
+            setDiscarding(true);
+            return false;
+          }}
+        />
+      </AlertDialog>
     </Screen>
   );
 }

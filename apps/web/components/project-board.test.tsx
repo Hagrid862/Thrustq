@@ -61,7 +61,10 @@ beforeEach(() => {
   setViewportWidth(1440);
   createIssue.open.mockReset();
 });
-afterEach(() => cleanup());
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
 
 describe('columns', () => {
   it('lists all six statuses in workflow order, Backlog to Canceled', () => {
@@ -168,6 +171,8 @@ describe('cards', () => {
   });
 
   it('reads the due date, sub-issue progress and comment count', () => {
+    // The year is left out for this year's dates, so the clock is pinned.
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-15T12:00:00') });
     const parent = issue(1, 'todo', { due_date: '2026-12-12' });
     const store = storeWith(
       [parent, issue(2, 'done', { parent_id: parent.id }), issue(3, 'todo', { parent_id: parent.id })],

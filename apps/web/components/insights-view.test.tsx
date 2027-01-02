@@ -68,7 +68,10 @@ beforeEach(() => {
   resetCollapsedForTests();
   setViewportWidth(1440);
 });
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
 
 describe('the Insights page', () => {
   it('counts by status, and writes each choice to the address', async () => {
@@ -100,6 +103,8 @@ describe('the Insights page', () => {
   });
 
   it('draws throughput as columns and medians as bars under each slice', async () => {
+    // The year is left out for this year's dates, so the clock is pinned.
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-15T12:00:00') });
     // LOGIN was made as Done, so it was finished the day it was made and was never started.
     const done = listStore({
       issue: listRows.issue.map((issue) => (issue.title === 'Fix the login' ? { ...issue, status: 'done' } : issue)),

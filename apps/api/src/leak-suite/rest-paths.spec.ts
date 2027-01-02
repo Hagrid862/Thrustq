@@ -15,11 +15,13 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { TEST_USER_HEADER } from '../actor/actor-resolver.js';
 import { SessionService } from '../auth/session.service.js';
 import {
+  apiToken,
   documentVersion,
   githubAccount,
   issue,
   issueGitLink,
   project,
+  pushDevice,
   pushSubscription,
   session,
 } from '../database/schema.js';
@@ -377,6 +379,48 @@ describe.runIf(hasTestDatabase)('leak suite: routes that read workspace data', (
       expect((await remove('teamMember')).status).toBe(200);
       expect(await database.db.select().from(pushSubscription)).toEqual([]);
       await database.db.delete(session).where(eq(session.id, made?.id as string));
+    });
+  });
+
+  describe('GET /api/push/devices/config, PUT /api/push/devices and DELETE /api/push/devices', () => {
+    // This app has no device push keys, the default: `push/push-device.spec.ts` covers them with keys.
+    it('says push is off to everyone signed in, takes no device of a session, and removes only the person’s own', async () => {
+      const [made] = await database.db
+        .insert(apiToken)
+        .values({
+          userId: world.people.teamMember,
+          workspaceId: world.workspaceId,
+          name: 'phone',
+          tokenHash: Buffer.alloc(32, 9),
+          scope: 'read_write',
+          expiresAt: new Date(Date.now() + 60_000),
+        })
+        .returning({ id: apiToken.id });
+      const token = 'zq-device-token-0000';
+      await database.db.insert(pushDevice).values({
+        userId: world.people.teamMember,
+        apiTokenId: made?.id as string,
+        platform: 'android',
+        token,
+      });
+      const remove = (viewer: Viewer | null) => as_(viewer).delete('/api/push/devices').send({ token });
+      for (const viewer of viewers) {
+        const configured = await as_(viewer).get('/api/push/devices/config');
+        expect(configured.body, label(viewer)).toEqual({ ios: false, android: false });
+        const put = await as_(viewer).put('/api/push/devices', { platform: 'android', token });
+        expect(put.status, label(viewer)).toBe(403);
+        expectAbsent(put.text, 'zq-', label(viewer));
+        if (viewer === 'teamMember') continue;
+        const removed = await remove(viewer);
+        expect(removed.body, label(viewer)).toEqual({ status: 'removed' });
+        expect(await database.db.select().from(pushDevice), label(viewer)).toHaveLength(1);
+      }
+      expect((await as_(null).get('/api/push/devices/config')).status).toBe(401);
+      expect((await as_(null).put('/api/push/devices', { platform: 'android', token })).status).toBe(401);
+      expect((await remove(null)).status).toBe(401);
+      expect((await remove('teamMember')).status).toBe(200);
+      expect(await database.db.select().from(pushDevice)).toEqual([]);
+      await database.db.delete(apiToken).where(eq(apiToken.id, made?.id as string));
     });
   });
 

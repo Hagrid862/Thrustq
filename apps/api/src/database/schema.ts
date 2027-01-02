@@ -3,6 +3,7 @@ import {
   type ActivityEventRefSide,
   API_TOKEN_NAME_MAX_LENGTH,
   type ApiTokenScope,
+  type ApnsEnvironment,
   ATTACHMENT_CONTENT_TYPES,
   ATTACHMENT_MAX_BYTES,
   ATTACHMENT_NAME_MAX_LENGTH,
@@ -10,6 +11,7 @@ import {
   activityEventKindSchema,
   activityEventRefSideSchema,
   apiTokenScopeSchema,
+  apnsEnvironmentSchema,
   appliedResultSchema,
   CYCLE_COOLDOWN_WEEKS_MAX,
   CYCLE_DEFAULT_LENGTH_WEEKS,
@@ -67,11 +69,14 @@ import {
   type ProjectHealth,
   type ProjectIcon,
   type ProjectStatus,
+  PUSH_DEVICE_TOKEN_MAX_LENGTH,
   PUSH_ENDPOINT_MAX_LENGTH,
+  type PushDevicePlatform,
   projectAccessSchema,
   projectHealthSchema,
   projectIconSchema,
   projectStatusSchema,
+  pushDevicePlatformSchema,
   REACTION_EMOJI_MAX_LENGTH,
   type RepeatUnit,
   rejectedResultSchema,
@@ -2166,6 +2171,38 @@ export const pushSubscription = pgTable(
     index('push_subscription_user_id_idx').on(t.userId),
     index('push_subscription_session_id_idx').on(t.sessionId),
     check('push_subscription_endpoint_check', isAtMost(t.endpoint, PUSH_ENDPOINT_MAX_LENGTH)),
+  ],
+);
+
+/**
+ * A device of the mobile app to push to: the token Apple or Google gave it. It belongs to the API token it was
+ * registered with and is pushed to only while that one works, about that one's workspace. Server-only: it doesn't sync.
+ */
+export const pushDevice = pgTable(
+  'push_device',
+  {
+    id: id(),
+    userId: uuid()
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    apiTokenId: uuid()
+      .notNull()
+      .references(() => apiToken.id, { onDelete: 'cascade' }),
+    platform: text().$type<PushDevicePlatform>().notNull(),
+    /** A capability, never logged or sent back. */
+    token: text().notNull(),
+    /** Which APNs gateway the token is for. Null for Android. */
+    apnsEnvironment: text().$type<ApnsEnvironment>(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    unique('push_device_token_unique').on(t.token),
+    index('push_device_user_id_idx').on(t.userId),
+    index('push_device_api_token_id_idx').on(t.apiTokenId),
+    check('push_device_token_check', isAtMost(t.token, PUSH_DEVICE_TOKEN_MAX_LENGTH)),
+    check('push_device_platform_check', isOneOf(t.platform, pushDevicePlatformSchema.options)),
+    check('push_device_apns_environment_check', isOneOf(t.apnsEnvironment, apnsEnvironmentSchema.options)),
+    check('push_device_environment_platform_check', sql`(${t.platform} = 'ios') = (${t.apnsEnvironment} is not null)`),
   ],
 );
 

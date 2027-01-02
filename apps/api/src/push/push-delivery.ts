@@ -1,17 +1,19 @@
 import { Inject, Injectable, Logger, type OnModuleInit } from '@nestjs/common';
-import { and, asc, eq, inArray, isNull, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNull, type SQL, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { stillValid } from '../auth/session.service.js';
 import { CLOCK, type Clock } from '../common/clock.js';
 import type { Config } from '../config/config.js';
 import { Database, isAnyUuid } from '../database/database.js';
 import {
+  apiToken,
   document,
   initiative,
   issue,
   notification,
   pageNotification,
   project,
+  pushDevice,
   pushSubscription,
   session,
   user,
@@ -24,6 +26,8 @@ import { describeChange, notificationPath } from '../notification-digest/notific
 import { inAnotherWorkspace, pageVisibleTo, projectVisibleTo } from '../permission/visibility.js';
 import { systemResolver } from '../webhook/ssrf-guard.js';
 import { type SendRequest, type SendResult, send } from '../webhook/webhook-sender.js';
+import { NATIVE_PUSH, type NativeMessage, type NativePush } from './native-push.js';
+import { tokenValid } from './push-devices.js';
 import { VAPID_KEYS } from './push-keys.js';
 import { encryptPushMessage, type VapidKeys, vapidAuthorization } from './web-push.js';
 
@@ -90,11 +94,49 @@ export interface PushPayload {
   readonly tag: string;
 }
 
+/** One message to one person, about one workspace. */
+interface Message {
+  userId: string;
+  workspaceId: string;
+  ids: string[];
+  payload: PushPayload;
+  /** The screen of the mobile app a tap goes to, or null when it has none for what this is about. */
+  appPath: string | null;
+}
+
+/** What one send came to, whatever it was sent to. */
+interface Attempt {
+  sent: boolean;
+  /** The address or token is of nobody any more. */
+  gone: boolean;
+  /** Not to be tried again in this run: gone, or the service did not answer. */
+  skip: boolean;
+  /** What a push service of devices said about a refusal. */
+  reason?: string;
+}
+
+/** A browser or a device, and one message for it. */
+interface Delivery {
+  userId: string;
+  message: Message;
+  /** The row of the browser or device. */
+  target: string;
+  attempt: () => Promise<Attempt>;
+  forget: Set<string>;
+}
+
+/** What the mobile app shows, from what the web app would. */
+function nativeMessage({ workspaceId, payload, appPath }: Message): NativeMessage {
+  const data = appPath ? { workspace_id: workspaceId, path: appPath } : { workspace_id: workspaceId };
+  return { title: payload.title, body: payload.body, tag: payload.tag, data };
+}
+
 /**
- * Web push of new notifications (#704). Every run claims the ones made in the last `PUSH_MAX_AGE_MINUTES` for people
- * who have it on (`pushed_at`), then sends those that are still unread, not snoozed, about an issue the person sees
- * now, of a type whose in-app switch is on. Claim first, then send: a notification is pushed at most once. Those a run
- * had no time to try are given back to the next one. Without VAPID keys nothing is claimed or sent.
+ * Push of new notifications: web push to browsers (#704) and to the devices of the mobile app. Every run claims the
+ * ones made in the last `PUSH_MAX_AGE_MINUTES` for people who have it on (`pushed_at`), then sends those that are still
+ * unread, not snoozed, about an issue the person sees now, of a type whose in-app switch is on. Claim first, then send:
+ * a notification is pushed at most once. Those a run had no time to try are given back to the next one. A device hears
+ * only about the workspace of its API token. Without VAPID keys and device push keys nothing is claimed or sent.
  */
 @Injectable()
 export class PushDelivery implements OnModuleInit {
@@ -106,6 +148,7 @@ export class PushDelivery implements OnModuleInit {
     @Inject(CLOCK) private readonly clock: Clock,
     @Inject(VAPID_KEYS) private readonly keys: VapidKeys | null,
     @Inject(PUSH_SEND) private readonly send: PushSend,
+    @Inject(NATIVE_PUSH) private readonly native: NativePush,
   ) {}
 
   onModuleInit() {
@@ -117,14 +160,85 @@ export class PushDelivery implements OnModuleInit {
 
   /** One run, as of `asOf`. Returns how many messages the push services took. */
   async run(asOf: Date = this.clock.now(), signal?: AbortSignal): Promise<number> {
-    const keys = this.keys;
-    if (!keys) return 0;
+    if (!this.keys && this.native.platforms.length === 0) return 0;
     const started = performance.now();
     const over = () => signal?.aborted || performance.now() - started >= SEND_BUDGET_MS;
     const ids = await this.claim(asOf);
     if (ids.length === 0) return 0;
     const messages = await this.messages(ids);
     if (messages.length === 0) return 0;
+    const userIds = [...new Set(messages.map((m) => m.userId))];
+    const goneBrowsers = new Set<string>();
+    const goneDevices = new Set<string>();
+    const sender = this.native.open();
+    try {
+      const deliveries: Delivery[] = [
+        ...(await this.toBrowsers(messages, userIds, asOf, goneBrowsers)),
+        ...(await this.toDevices(messages, userIds, asOf, sender, goneDevices)),
+      ];
+      const queue = inTurns(deliveries, (delivery) => delivery.userId);
+      const untried = new Set(queue.map((delivery) => delivery.message));
+      // Not to be tried again in this run: gone, or their push service did not answer.
+      const skipped = new Set<string>();
+      const reasons = new Set<string>();
+      let sent = 0;
+      let failed = 0;
+      const worker = async () => {
+        for (let next = queue.shift(); next && !over(); next = queue.shift()) {
+          untried.delete(next.message);
+          if (skipped.has(next.target)) continue;
+          try {
+            const result = await next.attempt();
+            if (result.sent) sent += 1;
+            else failed += 1;
+            if (result.gone) next.forget.add(next.target);
+            if (result.skip) skipped.add(next.target);
+            if (result.reason) reasons.add(result.reason);
+          } catch {
+            failed += 1;
+          }
+        }
+      };
+      await Promise.all(Array.from({ length: CONCURRENCY }, worker));
+      const waiting = [...untried].flatMap((message) => message.ids);
+      if (waiting.length > 0) {
+        await this.database.db.update(notification).set({ pushedAt: null }).where(isAnyUuid(notification.id, waiting));
+        await this.database.db
+          .update(pageNotification)
+          .set({ pushedAt: null })
+          .where(isAnyUuid(pageNotification.id, waiting));
+        this.logger.warn({ event: 'push_deferred', notifications: waiting.length });
+      }
+      if (goneBrowsers.size > 0) {
+        await this.database.db.delete(pushSubscription).where(isAnyUuid(pushSubscription.id, [...goneBrowsers]));
+      }
+      if (goneDevices.size > 0) {
+        await this.database.db.delete(pushDevice).where(isAnyUuid(pushDevice.id, [...goneDevices]));
+      }
+      // Counts and the services' own words: an endpoint or device token is a capability, and a payload holds titles.
+      if (failed > 0) {
+        this.logger.warn({
+          event: 'push_failed',
+          failed,
+          removed: goneBrowsers.size + goneDevices.size,
+          ...(reasons.size > 0 && { reasons: [...reasons].sort() }),
+        });
+      }
+      return sent;
+    } finally {
+      sender.close();
+    }
+  }
+
+  /** Each message for each browser of its person. */
+  private async toBrowsers(
+    messages: readonly Message[],
+    userIds: string[],
+    asOf: Date,
+    forget: Set<string>,
+  ): Promise<Delivery[]> {
+    const keys = this.keys;
+    if (!keys) return [];
     const subscriptions = await this.database.db
       .select({
         id: pushSubscription.id,
@@ -136,64 +250,81 @@ export class PushDelivery implements OnModuleInit {
       .from(pushSubscription)
       // Not one of a session that has ended: signing out, there or everywhere, stops the pushes.
       .innerJoin(session, eq(session.id, pushSubscription.sessionId))
-      .where(and(inArray(pushSubscription.userId, [...new Set(messages.map((m) => m.userId))]), stillValid()));
+      .where(and(inArray(pushSubscription.userId, userIds), stillValid()));
 
-    const queue = inTurns(
-      messages.flatMap((message) =>
-        subscriptions.filter((s) => s.userId === message.userId).map((to) => ({ to, message })),
-      ),
-      (entry) => entry.message.userId,
+    return messages.flatMap((message) =>
+      subscriptions
+        .filter((to) => to.userId === message.userId)
+        .map((to) => ({
+          userId: message.userId,
+          message,
+          target: to.id,
+          forget,
+          attempt: async () => {
+            const result = await this.send({
+              url: to.endpoint,
+              body: encryptPushMessage(Buffer.from(JSON.stringify(message.payload)), to),
+              headers: {
+                Authorization: vapidAuthorization(keys, to.endpoint, asOf),
+                'Content-Encoding': 'aes128gcm',
+                TTL: String(TIME_TO_LIVE_SECONDS),
+                Urgency: 'normal',
+              },
+              contentType: 'application/octet-stream',
+              userAgent: 'Thrustq-Push/1',
+            });
+            // The push service says the browser is no longer subscribed.
+            const gone = result.statusCode === 404 || result.statusCode === 410;
+            return { sent: result.error === null, gone, skip: gone || result.statusCode === null };
+          },
+        })),
     );
-    const untried = new Set(queue.map((entry) => entry.message));
-    const gone = new Set<string>();
-    // Browsers not to be tried again in this run: gone, or their push service did not answer.
-    const skipped = new Set<string>();
-    let sent = 0;
-    let failed = 0;
-    const worker = async () => {
-      for (let next = queue.shift(); next && !over(); next = queue.shift()) {
-        const { to, message } = next;
-        untried.delete(message);
-        if (skipped.has(to.id)) continue;
-        try {
-          const result = await this.send({
-            url: to.endpoint,
-            body: encryptPushMessage(Buffer.from(JSON.stringify(message.payload)), to),
-            headers: {
-              Authorization: vapidAuthorization(keys, to.endpoint, asOf),
-              'Content-Encoding': 'aes128gcm',
-              TTL: String(TIME_TO_LIVE_SECONDS),
-              Urgency: 'normal',
-            },
-            contentType: 'application/octet-stream',
-            userAgent: 'Thrustq-Push/1',
-          });
-          if (result.error === null) sent += 1;
-          else failed += 1;
-          // The push service says the browser is no longer subscribed.
-          if (result.statusCode === 404 || result.statusCode === 410) gone.add(to.id);
-          if (gone.has(to.id) || result.statusCode === null) skipped.add(to.id);
-        } catch {
-          failed += 1;
-        }
-      }
-    };
-    await Promise.all(Array.from({ length: CONCURRENCY }, worker));
-    const waiting = [...untried].flatMap((message) => message.ids);
-    if (waiting.length > 0) {
-      await this.database.db.update(notification).set({ pushedAt: null }).where(isAnyUuid(notification.id, waiting));
-      await this.database.db
-        .update(pageNotification)
-        .set({ pushedAt: null })
-        .where(isAnyUuid(pageNotification.id, waiting));
-      this.logger.warn({ event: 'web_push_deferred', notifications: waiting.length });
-    }
-    if (gone.size > 0) {
-      await this.database.db.delete(pushSubscription).where(isAnyUuid(pushSubscription.id, [...gone]));
-    }
-    // Counts only: an endpoint is a capability, and a payload holds titles.
-    if (failed > 0) this.logger.warn({ event: 'web_push_failed', failed, removed: gone.size });
-    return sent;
+  }
+
+  /** Each message for each device its person signed in on in that workspace. */
+  private async toDevices(
+    messages: readonly Message[],
+    userIds: string[],
+    asOf: Date,
+    sender: ReturnType<NativePush['open']>,
+    forget: Set<string>,
+  ): Promise<Delivery[]> {
+    if (this.native.platforms.length === 0) return [];
+    const devices = await this.database.db
+      .select({
+        id: pushDevice.id,
+        userId: pushDevice.userId,
+        workspaceId: apiToken.workspaceId,
+        platform: pushDevice.platform,
+        token: pushDevice.token,
+        apnsEnvironment: pushDevice.apnsEnvironment,
+      })
+      .from(pushDevice)
+      // Not one of a token that has ended: signing out revokes it, and that stops the pushes.
+      .innerJoin(apiToken, eq(apiToken.id, pushDevice.apiTokenId))
+      .where(
+        and(
+          inArray(pushDevice.userId, userIds),
+          inArray(pushDevice.platform, [...this.native.platforms]),
+          tokenValid(),
+        ),
+      );
+
+    return messages.flatMap((message) =>
+      devices
+        .filter((to) => to.userId === message.userId && to.workspaceId === message.workspaceId)
+        .map((to) => ({
+          userId: message.userId,
+          message,
+          target: to.id,
+          forget,
+          attempt: async () => {
+            const { outcome, reason } = await sender.send(to, nativeMessage(message), asOf);
+            const gone = outcome === 'gone';
+            return { sent: outcome === 'sent', gone, skip: gone || outcome === 'unreachable', reason };
+          },
+        })),
+    );
   }
 
   /** Marks the new notifications of people with push on, so no other run takes them, and returns their ids. */
@@ -216,14 +347,30 @@ export class PushDelivery implements OnModuleInit {
       where id in (
         select n.id from ${table} as n
         where n.pushed_at is null and n.created_at > ${since}::timestamptz
-          and exists (
-            select 1 from ${pushSubscription} as s
-            join ${session} on ${session.id} = s.session_id
-            where s.user_id = n.user_id and s.created_at <= n.created_at and ${stillValid()})
+          and (${this.somewhereToPush()})
         order by n.created_at limit ${limit}
         for update of n skip locked)
       returning id`);
     return result.rows.map((row) => row.id);
+  }
+
+  /**
+   * Whether the person of the notification `n` had push on when it was made: a browser, or a device signed in to its
+   * workspace, of a kind the server can push to.
+   */
+  private somewhereToPush(): SQL {
+    const browser = sql`exists (
+      select 1 from ${pushSubscription} as s
+      join ${session} on ${session.id} = s.session_id
+      where s.user_id = n.user_id and s.created_at <= n.created_at and ${stillValid()})`;
+    const { platforms } = this.native;
+    if (platforms.length === 0) return browser;
+    const device = sql`exists (
+      select 1 from ${pushDevice} as d
+      join ${apiToken} on ${apiToken.id} = d.api_token_id
+      where d.user_id = n.user_id and ${apiToken.workspaceId} = n.workspace_id and d.created_at <= n.created_at
+        and d.platform in ${[...platforms]} and ${tokenValid()})`;
+    return this.keys ? sql`${browser} or ${device}` : device;
   }
 
   /** The claimed notifications about initiatives and documents that are still to be said (#810). */
@@ -271,7 +418,7 @@ export class PushDelivery implements OnModuleInit {
   }
 
   /** What to say about the claimed rows: one message each, or one for all of a person's many in a workspace. */
-  private async messages(ids: readonly string[]): Promise<{ userId: string; ids: string[]; payload: PushPayload }[]> {
+  private async messages(ids: readonly string[]): Promise<Message[]> {
     const rows = await this.database.db
       .select({
         id: notification.id,
@@ -328,7 +475,8 @@ export class PushDelivery implements OnModuleInit {
           url: `/${slug}/inbox`,
           tag: `thrustq-${first.workspaceId}`,
         };
-        return [{ userId: first.userId, ids: group.map((row) => row.id), payload }];
+        const ids = group.map((row) => row.id);
+        return [{ userId: first.userId, workspaceId: first.workspaceId, ids, payload, appPath: '/inbox' }];
       }
       return group.map((row) => {
         const path = notificationPath({
@@ -344,7 +492,9 @@ export class PushDelivery implements OnModuleInit {
           url: `/${slug}/${path}`,
           tag: `thrustq-${row.id}`,
         };
-        return { userId: row.userId, ids: [row.id], payload };
+        // The app has no screen for a document or an initiative.
+        const appPath = row.documentId || row.initiativeId ? null : `/issues/${row.key}`;
+        return { userId: row.userId, workspaceId: row.workspaceId, ids: [row.id], payload, appPath };
       });
     });
   }

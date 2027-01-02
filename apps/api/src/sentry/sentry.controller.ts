@@ -103,7 +103,7 @@ export class SentryWebhookController {
       body: Buffer.isBuffer(request.body) ? request.body : Buffer.alloc(0),
       signature: request.get(SENTRY_SIGNATURE_HEADER),
       resource: request.get('sentry-hook-resource'),
-      ip: clientIp(request.socket.remoteAddress, request.headers['x-forwarded-for'], this.config.TRUSTED_PROXY_HOPS),
+      ip: clientIp(request, this.config),
     });
   }
 }

@@ -2,7 +2,14 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createApiClient } from '../api/client';
 import { identityHints, signInMark, writeIdentityHint } from '../sync/identity-hint';
-import { confirmWithCode, confirmWithToken, parseCode, signInConfirmMessage, tokenFromHash } from './sign-in-confirm';
+import {
+  confirmWithCode,
+  confirmWithToken,
+  describeLink,
+  parseCode,
+  signInConfirmMessage,
+  tokenFromHash,
+} from './sign-in-confirm';
 
 const json = (body: unknown, status = 200, headers?: Record<string, string>) =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json', ...headers } });
@@ -90,7 +97,7 @@ describe('confirmWithCode', () => {
 describe('confirmWithToken', () => {
   it('posts only the token', async () => {
     const { api, send } = client(json({ status: 'signed_in', redirectPath: null }));
-    expect(await confirmWithToken(token, api)).toEqual({ kind: 'signed-in', to: '/' });
+    expect(await confirmWithToken(token, false, api)).toEqual({ kind: 'signed-in', to: '/' });
     expect(JSON.parse(String(send.mock.calls[0]?.[1]?.body))).toEqual({ token });
   });
 
@@ -101,7 +108,7 @@ describe('confirmWithToken', () => {
     writeIdentityHint('acme', { userId: 'ana', workspaceId: 'w1' });
     const { api } = client(json(answer));
     const mark = signInMark();
-    await confirmWithToken(token, api);
+    await confirmWithToken(token, false, api);
     expect(identityHints()).toHaveLength(left);
     // A new mark tells every tab that what it asked before may name someone else.
     expect(signInMark() !== mark).toBe(left === 0);
@@ -110,7 +117,47 @@ describe('confirmWithToken', () => {
 
   it('reads a 400 as a broken link', async () => {
     const { api } = client(apiError('validation_failed', 400));
-    expect(await confirmWithToken(token, api)).toEqual({ kind: 'invalid-link' });
+    expect(await confirmWithToken(token, false, api)).toEqual({ kind: 'invalid-link' });
+  });
+
+  it('says it switches accounts only when the person chose to', async () => {
+    const { api, send } = client(json({ status: 'signed_in', redirectPath: null }));
+    await confirmWithToken(token, true, api);
+    expect(JSON.parse(String(send.mock.calls[0]?.[1]?.body))).toEqual({ token, switchAccount: true });
+  });
+
+  it('keeps who was remembered when another account is signed in', async () => {
+    writeIdentityHint('acme', { userId: 'ana', workspaceId: 'w1' });
+    const answer = { status: 'other_account', email: 'bo@example.test', signedInAs: 'ana@example.test' };
+    const { api } = client(json(answer));
+    expect(await confirmWithToken(token, false, api)).toEqual({
+      kind: 'other-account',
+      email: 'bo@example.test',
+      signedInAs: 'ana@example.test',
+    });
+    expect(identityHints()).toHaveLength(1);
+    localStorage.clear();
+  });
+});
+
+describe('describeLink', () => {
+  it('names whose the link is', async () => {
+    const answer = { status: 'valid', email: 'bo@example.test', signedInAs: null };
+    const { api, send } = client(json(answer));
+    expect(await describeLink(token, api)).toEqual({ kind: 'valid', email: 'bo@example.test', signedInAs: null });
+    expect(send.mock.calls[0]?.[0]).toBe('/api/auth/sign-in/link');
+    expect(JSON.parse(String(send.mock.calls[0]?.[1]?.body))).toEqual({ token });
+  });
+
+  it.each([
+    [json({ status: 'expired' }), { kind: 'expired' }],
+    [apiError('validation_failed', 400), { kind: 'invalid-link' }],
+    [new TypeError('offline'), { kind: 'unknown', message: expect.stringContaining("Can't reach Thrustq") }],
+    [apiError('rate_limited', 429), { kind: 'unknown', message: expect.stringContaining('Too many tries') }],
+    [apiError('internal', 500), { kind: 'unknown', message: 'Something went wrong. Try again.' }],
+  ])('reads the other answers (%#)', async (answer, outcome) => {
+    const { api } = client(answer);
+    expect(await describeLink(token, api)).toEqual(outcome);
   });
 });
 

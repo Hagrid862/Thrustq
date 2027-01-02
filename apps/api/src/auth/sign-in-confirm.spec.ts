@@ -2,7 +2,7 @@ import 'reflect-metadata';
 import { createHash } from 'node:crypto';
 import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
-import { apiErrorSchema, signInConfirmResultSchema } from '@thrustq/shared';
+import { apiErrorSchema, signInConfirmResultSchema, signInLinkResultSchema } from '@thrustq/shared';
 import { eq, sql } from 'drizzle-orm';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -319,9 +319,101 @@ describe.runIf(hasTestDatabase)('POST /api/auth/sign-in/confirm', () => {
     expect(await sessions.authenticate(second?.token)).toMatchObject({ extended: false });
   });
 
+  describe('a link opened in a browser signed in to another account', () => {
+    const mine = 'member@example.test';
+    const theirs = 'other-member@example.test';
+    const look = (token: string, cookie?: string) => {
+      const call = request(app.getHttpServer()).post('/api/auth/sign-in/link');
+      if (cookie) call.set('Cookie', cookie);
+      return call.send({ token });
+    };
+    /** A browser signed in as `mine`, and a link for `theirs`. */
+    const setup = async () => {
+      const cookie = sessionCookie(await confirm({ token: (await emailFor(mine)).token }).expect(200));
+      const { token } = await emailFor(theirs);
+      return { cookie: cookie?.pair ?? '', sessionToken: cookie?.token, token };
+    };
+
+    beforeAll(() => createUser(database.db, { email: theirs }));
+
+    it('says whose the link is and which account the browser has, and changes nothing', async () => {
+      const { cookie, sessionToken, token } = await setup();
+
+      const response = await look(token, cookie).expect(200);
+
+      expect(signInLinkResultSchema.parse(response.body)).toEqual({
+        status: 'valid',
+        email: theirs,
+        signedInAs: mine,
+      });
+      expect(response.headers['cache-control']).toBe('no-store');
+      expect(response.headers['set-cookie']).toBeUndefined();
+      expect((await requestRow(theirs))?.consumedAt).toBeNull();
+      expect(await app.get(SessionService).authenticate(sessionToken)).not.toBeNull();
+    });
+
+    it('signs nobody in and uses nothing up unless the person chose to switch', async () => {
+      const { cookie, sessionToken, token } = await setup();
+
+      for (const body of [{ token }, { token, switchAccount: false }]) {
+        const response = await confirm(body, cookie).expect(200);
+        expect(signInConfirmResultSchema.parse(response.body)).toEqual({
+          status: 'other_account',
+          email: theirs,
+          signedInAs: mine,
+        });
+        expect(sessionCookie(response)).toBeUndefined();
+      }
+
+      expect((await requestRow(theirs))?.consumedAt).toBeNull();
+      expect(await app.get(SessionService).authenticate(sessionToken)).not.toBeNull();
+    });
+
+    it('switches when the person chose to, and ends the session it leaves', async () => {
+      const { cookie, sessionToken, token } = await setup();
+
+      const response = await confirm({ token, switchAccount: true }, cookie).expect(200);
+
+      expect(response.body).toEqual({ status: 'signed_in', redirectPath: null });
+      const sessions = app.get(SessionService);
+      expect(await sessions.authenticate(sessionToken)).toBeNull();
+      expect(await sessions.authenticate(sessionCookie(response)?.token)).not.toBeNull();
+    });
+
+    it('asks nothing without a session that works, or for the account the link is for', async () => {
+      const { cookie, sessionToken, token } = await setup();
+      const valid = { status: 'valid', email: theirs, signedInAs: null };
+      await look(token).expect(200, valid);
+      await look(token, `${cookieName}=${'a'.repeat(43)}`).expect(200, valid);
+      await app.get(SessionService).signOut(sessionToken);
+      await look(token, cookie).expect(200, valid);
+
+      const own = sessionCookie(await confirm({ token }, cookie).expect(200));
+      await look((await emailFor(theirs)).token, own?.pair).expect(200, valid);
+    });
+
+    it('answers expired for a link that was used, replaced or never sent', async () => {
+      const { cookie, token } = await setup();
+      const newer = (await emailFor(theirs)).token;
+      for (const old of [token, 'a'.repeat(43)]) {
+        await look(old, cookie).expect(200, { status: 'expired' });
+        await confirm({ token: old }, cookie).expect(200, { status: 'expired' });
+      }
+      await confirm({ token: newer, switchAccount: true }, cookie).expect(200);
+      await look(newer).expect(200, { status: 'expired' });
+    });
+
+    it('does not stand in the way of a code, whose address the person typed', async () => {
+      const { cookie } = await setup();
+      const { code } = await emailFor(theirs);
+      await confirm({ email: theirs, code }, cookie).expect(200, { status: 'signed_in', redirectPath: null });
+    });
+  });
+
   it.each([
     {},
     { token: 'short' },
+    { email: 'member@example.test', code: '123456', switchAccount: true },
     { email: 'member@example.test' },
     { email: 'member@example.test', code: '12345' },
     { email: 'member@example.test', code: 'abcdef' },

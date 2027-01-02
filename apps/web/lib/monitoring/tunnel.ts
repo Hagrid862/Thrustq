@@ -50,8 +50,13 @@ export function scrubEnvelope(envelope: string): string | null {
  */
 export const TUNNEL_LIMITS = { perAddress: 10, hourly: 30, daily: 60 };
 
-/** The client's address: Railway's edge writes it at the end of X-Forwarded-For. */
-const addressOf = (request: Request) => request.headers.get('x-forwarded-for')?.split(',').at(-1)?.trim() || 'unknown';
+/**
+ * The client's address: what the proxy in front of us wrote in the one header it is configured to write
+ * (`TRUSTED_CLIENT_IP_HEADER`, Railway's edge: x-real-ip). No other header is believed: without that one, or with none
+ * configured, every request shares one count.
+ */
+const addressOf = (request: Request, header: string | undefined) =>
+  (header && request.headers.get(header)?.trim()) || 'unknown';
 
 /**
  * What the limit of one address counts by: an IPv4 address, also one written as IPv6 (`::ffff:192.0.2.1`), or the /64
@@ -85,7 +90,9 @@ async function readLimited(request: Request): Promise<string | null> {
   return new TextDecoder().decode(await new Blob(chunks as BlobPart[]).arrayBuffer());
 }
 
-export function createTunnel({ dsn, send = fetch }: { dsn: string | undefined; send?: typeof fetch }) {
+type TunnelOptions = { dsn: string | undefined; clientIpHeader?: string | undefined; send?: typeof fetch };
+
+export function createTunnel({ dsn, clientIpHeader, send = fetch }: TunnelOptions) {
   const target = dsn ? ingestUrl(dsn) : null;
   // The limit of one address is checked before the body is read. The shared limits count only the error events that
   // are about to be forwarded.
@@ -99,7 +106,7 @@ export function createTunnel({ dsn, send = fetch }: { dsn: string | undefined; s
     const site = request.headers.get('sec-fetch-site');
     if (site && site !== 'same-origin') return answer(403);
     if (Number(request.headers.get('content-length') ?? 0) > MAX_ENVELOPE_BYTES) return answer(413);
-    if (!address(addressKey(addressOf(request)))) return answer(429);
+    if (!address(addressKey(addressOf(request, clientIpHeader)))) return answer(429);
     const body = await readLimited(request);
     if (body === null) return answer(413);
     const envelope = scrubEnvelope(body);

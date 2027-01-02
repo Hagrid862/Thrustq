@@ -85,11 +85,33 @@ export const signInCodeSchema = z
   .pipe(z.string().regex(/^\d{6}$/, 'Must be the 6-digit code from the email'));
 
 /**
+ * `POST /api/auth/sign-in/link`: what the page a magic link opens asks before it offers to sign in, so the person sees
+ * which account the link is for. It uses nothing up and signs nobody in.
+ */
+export const signInLinkSchema = z.object({ token: signInTokenSchema }).strict();
+
+export type SignInLink = z.infer<typeof signInLinkSchema>;
+
+/**
+ * The answer about a link:
+ * - `valid`: `email` is the address the link signs in. `signedInAs` is the address of another account this browser is
+ *   signed in to, which signing in would replace; null when there is none, or when it is the link's own.
+ * - `expired`: as for a confirmation.
+ */
+export const signInLinkResultSchema = z.discriminatedUnion('status', [
+  z.object({ status: z.literal('valid'), email: z.string(), signedInAs: z.string().nullable() }),
+  z.object({ status: z.literal('expired') }),
+]);
+
+export type SignInLinkResult = z.infer<typeof signInLinkResultSchema>;
+
+/**
  * `POST /api/auth/sign-in/confirm`: uses a sign-in email, by its link token (the "Sign in" button of the page the link
  * opens) or by its code with the address it was sent to. Opening the link alone never signs in (ADR 0003).
+ * `switchAccount` says the person chose to leave the account this browser is signed in to (see `other_account`).
  */
 export const signInConfirmSchema = z.union([
-  z.object({ token: signInTokenSchema }).strict(),
+  z.object({ token: signInTokenSchema, switchAccount: z.boolean().optional() }).strict(),
   z.object({ email: emailSchema, code: signInCodeSchema }).strict(),
 ]);
 
@@ -103,12 +125,15 @@ export type SignInConfirm = z.infer<typeof signInConfirmSchema>;
  *   there is no such sign-in ("This link has expired, send a new one").
  * - `invite_only`: the email was valid, but the address may no longer sign in, e.g. someone else became the first
  *   user meanwhile (D17). The sign-in is used up and nobody is signed in.
+ * - `other_account`: a link, in a browser signed in to another account, without `switchAccount`. Nothing is used up
+ *   and the session stays. `email` is the link's address, `signedInAs` the one of the session.
  */
 export const signInConfirmResultSchema = z.discriminatedUnion('status', [
   z.object({ status: z.literal('signed_in'), redirectPath: redirectPathSchema.nullable() }),
   z.object({ status: z.literal('wrong_code') }),
   z.object({ status: z.literal('expired') }),
   z.object({ status: z.literal('invite_only') }),
+  z.object({ status: z.literal('other_account'), email: z.string(), signedInAs: z.string() }),
 ]);
 
 export type SignInConfirmResult = z.infer<typeof signInConfirmResultSchema>;

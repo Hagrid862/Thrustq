@@ -39,7 +39,7 @@ The limits are counted in memory, so they start again after every restart and de
 
 ### The browser's tunnel
 
-The browser posts to `/error_tunnel` on the app's own origin, so the Content Security Policy stays `connect-src 'self'`. The web server takes the error event out, scrubs it again and sends it to its own project only. It reads at most 10 requests an hour from one address (one /64 of IPv6 is one address), and at most 64 KiB of each. The limits for everyone count only error events about to be sent (an event id and an exception or a message). The Sentry SDK is loaded on the first error, not with the page. Stack traces from the browser name the built (minified) files: source maps are not uploaded.
+The browser posts to `/error_tunnel` on the app's own origin, so the Content Security Policy stays `connect-src 'self'`. The web server takes the error event out, scrubs it again and sends it to its own project only. It reads at most 10 requests an hour from one address (one /64 of IPv6 is one address), and at most 64 KiB of each. The address is the one in the header `TRUSTED_CLIENT_IP_HEADER` names ([rate limits](setup.md#rate-limits)); without it, all requests share that count. The limits for everyone count only error events about to be sent (an event id and an exception or a message). The Sentry SDK is loaded on the first error, not with the page. Stack traces from the browser name the built (minified) files: source maps are not uploaded.
 
 ### Test error
 

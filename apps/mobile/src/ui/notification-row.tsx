@@ -11,7 +11,7 @@ import {
 } from 'lucide-react-native';
 import { View } from 'react-native';
 import Animated, { ZoomIn, ZoomOut } from 'react-native-reanimated';
-import { isSystem, notificationPhrase, notificationTime } from '../lib/notifications';
+import { isSystem, notificationActor, notificationPhrase, notificationTime } from '../lib/notifications';
 import { PersonAvatar } from './person-avatar';
 
 const SYSTEM_ICONS = { reminder: AlarmClock, due_soon: CalendarClock, pull_request: GitPullRequest } as const;
@@ -83,7 +83,7 @@ export function NotificationRow({ item, onPress, archived, onChange }: Notificat
                 <SystemIcon size={16} color={muted} />
               </View>
             ) : (
-              <PersonAvatar person={item.actor} size="md" />
+              <PersonAvatar person={notificationActor(item)} size="md" />
             )}
           </View>
         }

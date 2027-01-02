@@ -46,11 +46,19 @@ export function notificationWhat({ type, data }: Pick<NotificationEntry, 'type' 
   return WHAT[type] ?? 'updated';
 }
 
+/**
+ * Who a notification shows. What came from GitHub from someone who is no connected member is recorded under an owner of
+ * the workspace, who didn't do it.
+ */
+export const notificationActor = ({ id, actor, data }: NotificationEntry): NotificationEntry['actor'] =>
+  data.via === 'github' ? { id, name: 'GitHub' } : actor;
+
 /** "Ada commented", "Ada · Status: Done", or the notice alone when no person caused it. */
 export function notificationPhrase(item: NotificationEntry): string {
   const what = notificationWhat(item);
   if (isSystem(item)) return what;
-  const who = item.actor.name ?? personName(item.actor);
+  const actor = notificationActor(item);
+  const who = actor.name ?? personName(actor);
   return item.type === 'status_changed' ? `${who} · ${what}` : `${who} ${what}`;
 }
 

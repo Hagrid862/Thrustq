@@ -30,6 +30,10 @@ describe('what a notification says', () => {
     expect(notificationPhrase(entry('a', { type: 'due_soon', data: { overdue: true } }))).toBe('Overdue');
   });
 
+  it('does not name the owner for what someone on GitHub did', () => {
+    expect(notificationPhrase(entry('a', { data: { via: 'github' } }))).toBe('GitHub commented');
+  });
+
   it('keeps someone who left as a former member', () => {
     expect(notificationPhrase(entry('a', { actor: { id: 'u2', name: null } }))).toBe('Former member commented');
   });

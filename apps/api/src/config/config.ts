@@ -1,6 +1,8 @@
 import { emailSchema } from '@thrustq/shared';
 import { CronExpressionParser } from 'cron-parser';
 import { z } from 'zod';
+import { apnsKey } from '../push/apns.js';
+import { fcmAccount } from '../push/fcm.js';
 import { vapidKeys } from '../push/web-push.js';
 
 // Empty values (`DATABASE_URL=` in .env) count as not set.
@@ -137,6 +139,30 @@ const envSchema = z.object({
   VAPID_PUBLIC_KEY: optional(z.string().trim()),
   VAPID_PRIVATE_KEY: optional(z.string().trim()),
   VAPID_SUBJECT: optional(z.string().regex(/^(mailto:|https:\/\/)\S+$/, 'Must start with mailto: or https://')),
+  // Push to the mobile app (docs/guides/setup.md, Mobile push). All unset: nothing is sent to a device. iOS needs an
+  // APNs token signing key (the `.p8` file's text) with its id and the team's; Android a Firebase service account's
+  // JSON, as it is or base64. Either works without the other.
+  APNS_PRIVATE_KEY: optional(z.string()),
+  APNS_KEY_ID: optional(
+    z
+      .string()
+      .trim()
+      .regex(/^[A-Z0-9]{10}$/, 'Must be the 10 characters Apple shows'),
+  ),
+  APNS_TEAM_ID: optional(
+    z
+      .string()
+      .trim()
+      .regex(/^[A-Z0-9]{10}$/, 'Must be the 10 characters Apple shows'),
+  ),
+  // Defaults to the bundle identifier of `apps/mobile`.
+  APNS_BUNDLE_ID: optional(
+    z
+      .string()
+      .trim()
+      .regex(/^[A-Za-z0-9.-]+$/, 'Must be a bundle identifier'),
+  ),
+  FCM_SERVICE_ACCOUNT: optional(z.string()),
   // Both set by Railway; they name the release and the environment of an error.
   RAILWAY_GIT_COMMIT_SHA: optional(z.string()),
   RAILWAY_ENVIRONMENT_NAME: optional(z.string()),
@@ -203,6 +229,19 @@ export function loadConfig(env: Record<string, string | undefined>): Config {
     } else if (!vapidKeys(publicKey.trim(), privateKey.trim(), 'mailto:check@invalid')) {
       problems.push('- VAPID_PUBLIC_KEY and VAPID_PRIVATE_KEY: Must be one P-256 key pair, base64url');
     }
+  }
+  const apple = ['APNS_PRIVATE_KEY', 'APNS_KEY_ID', 'APNS_TEAM_ID'];
+  if (apple.some((name) => env[name])) {
+    for (const name of apple) {
+      if (!env[name])
+        problems.push(`- ${name}: Required with the other APNS_ variables, or set none to leave iOS push off`);
+    }
+    if (env.APNS_PRIVATE_KEY && !apnsKey(env.APNS_PRIVATE_KEY, '', '', '')) {
+      problems.push('- APNS_PRIVATE_KEY: Must be the text of a .p8 key file (a P-256 private key)');
+    }
+  }
+  if (env.FCM_SERVICE_ACCOUNT && !fcmAccount(env.FCM_SERVICE_ACCOUNT)) {
+    problems.push('- FCM_SERVICE_ACCOUNT: Must be the JSON of a Firebase service account key, or base64 of it');
   }
   const bucket = ['S3_ENDPOINT', 'S3_BUCKET', 'S3_ACCESS_KEY_ID', 'S3_SECRET_ACCESS_KEY'];
   // A half-set bucket would quietly keep files in the database.

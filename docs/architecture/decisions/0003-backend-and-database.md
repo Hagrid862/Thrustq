@@ -88,7 +88,7 @@ The build must fail if a schema can't be converted to OpenAPI: the contract is n
 - **One sign-in request, one row:** a hash of the link token (long and random) and an HMAC of the 6-digit code with a server secret. Link and code therefore share one expiry, and using either one uses up both (D16).
 - **Expiry:** 15 minutes. **Code attempts:** 5. A new email invalidates the previous request.
 - **Single use is atomic:** consuming a request is one conditional update, so two parallel attempts can't both succeed.
-- **The link opens a page with a "Sign in" button.** Opening the link alone signs nobody in, because mail scanners follow links and would use up the token.
+- **The link opens a page with a "Sign in" button.** Opening the link alone signs nobody in, because mail scanners follow links and would use up the token. The page names the address the link signs in, and in a browser signed in to another account it asks before switching: a link someone else sent must not change the account unnoticed.
 - **Rate limits** per email address and per IP, with counters in PostgreSQL. The numbers are set during implementation.
 - Tokens, codes and session secrets come from Node's `crypto`. No home-made cryptography.
 - The allowlist (D17) and invitations (D18) are ordinary application logic on top of sign-in.

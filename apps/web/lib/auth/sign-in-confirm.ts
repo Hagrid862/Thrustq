@@ -17,6 +17,8 @@ export type SignInConfirmOutcome =
   | { kind: 'wrong-code' }
   /** The link or code expired, was used, or was voided (a newer email, too many wrong codes). */
   | { kind: 'expired' }
+  /** A link, in a browser signed in to another account: nothing was used up, and switching needs the person's yes. */
+  | { kind: 'other-account'; email: string; signedInAs: string }
   /** The email was valid, but the address may not sign in (any more). Nobody is signed in. */
   | { kind: 'invite-only' }
   /** Not a 6-digit code, by our check or the API's (400). `empty` when nothing was typed. */
@@ -44,16 +46,14 @@ export function tokenFromHash(hash: string): string | undefined {
   return signInTokenSchema.safeParse(value).success ? value : undefined;
 }
 
-function confirm(
-  body: { token: string } | { email: string; code: string },
-  send: Send,
-  invalid: SignInConfirmOutcome,
-): Promise<SignInConfirmOutcome> {
+type ConfirmBody = { token: string; switchAccount?: boolean } | { email: string; code: string };
+
+function confirm(body: ConfirmBody, send: Send, invalid: SignInConfirmOutcome): Promise<SignInConfirmOutcome> {
   return whileSigningIn(() => sendConfirm(body, send, invalid));
 }
 
 async function sendConfirm(
-  body: { token: string } | { email: string; code: string },
+  body: ConfirmBody,
   send: Send,
   invalid: SignInConfirmOutcome,
 ): Promise<SignInConfirmOutcome> {
@@ -73,21 +73,28 @@ async function sendConfirm(
         return { kind: 'wrong-code' };
       case 'invite_only':
         return { kind: 'invite-only' };
+      case 'other_account':
+        return { kind: 'other-account', email: result.email, signedInAs: result.signedInAs };
       default:
         return { kind: 'expired' };
     }
   } catch (error) {
-    if (!(error instanceof ApiRequestError)) return { kind: 'failed' };
-    switch (error.code) {
-      case 'validation_failed':
-        return invalid;
-      case 'rate_limited':
-        return { kind: 'rate-limited', retryAfterSeconds: error.retryAfterSeconds };
-      case 'network_error':
-        return { kind: 'offline' };
-      default:
-        return { kind: 'failed' };
-    }
+    return errorOutcome(error, invalid);
+  }
+}
+
+/** A request that failed, as the screens show it. `invalid` is what a refused body means for this one. */
+function errorOutcome(error: unknown, invalid: SignInConfirmOutcome): SignInConfirmOutcome {
+  if (!(error instanceof ApiRequestError)) return { kind: 'failed' };
+  switch (error.code) {
+    case 'validation_failed':
+      return invalid;
+    case 'rate_limited':
+      return { kind: 'rate-limited', retryAfterSeconds: error.retryAfterSeconds };
+    case 'network_error':
+      return { kind: 'offline' };
+    default:
+      return { kind: 'failed' };
   }
 }
 
@@ -101,9 +108,39 @@ export function confirmWithCode(email: string, input: string, send: Send = api):
   return confirm({ email, code }, send, { kind: 'invalid-code', empty: false });
 }
 
-/** Signs in with the token of a magic link: the "Sign in" button of `/sign-in/confirm`, never on load. Never throws. */
-export function confirmWithToken(token: string, send: Send = api): Promise<SignInConfirmOutcome> {
-  return confirm({ token }, send, { kind: 'invalid-link' });
+/**
+ * Signs in with the token of a magic link: the button of `/sign-in/confirm`, never on load. `switchAccount` only when
+ * the person was told which account they leave. Never throws.
+ */
+export function confirmWithToken(
+  token: string,
+  switchAccount = false,
+  send: Send = api,
+): Promise<SignInConfirmOutcome> {
+  return confirm(switchAccount ? { token, switchAccount } : { token }, send, { kind: 'invalid-link' });
+}
+
+/** What `/sign-in/confirm` learns about its link before it offers the button. */
+export type SignInLinkOutcome =
+  /** `email` is who the link signs in; `signedInAs` another account this browser is signed in to, or null. */
+  | { kind: 'valid'; email: string; signedInAs: string | null }
+  | { kind: 'expired' }
+  | { kind: 'invalid-link' }
+  /** It couldn't be asked: `message` says why. */
+  | { kind: 'unknown'; message: string };
+
+/** Asks whose the link is (`POST /api/auth/sign-in/link`). It uses nothing up. Never throws. */
+export async function describeLink(token: string, send: Send = api): Promise<SignInLinkOutcome> {
+  try {
+    const result = await send('post', '/api/auth/sign-in/link', { body: { token } });
+    return result.status === 'valid'
+      ? { kind: 'valid', email: result.email, signedInAs: result.signedInAs }
+      : { kind: 'expired' };
+  } catch (error) {
+    const outcome = errorOutcome(error, { kind: 'invalid-link' });
+    if (outcome.kind === 'invalid-link') return outcome;
+    return { kind: 'unknown', message: signInConfirmMessage(outcome) ?? 'Something went wrong. Try again.' };
+  }
 }
 
 /** The message for an outcome that keeps the person on the same step, or `undefined` for the others. */

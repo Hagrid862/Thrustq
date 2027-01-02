@@ -1,10 +1,16 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
-import { SIGN_IN_MAX_CODE_ATTEMPTS, type SignInConfirm, type SignInConfirmResult } from '@thrustq/shared';
+import {
+  SIGN_IN_MAX_CODE_ATTEMPTS,
+  type SignInConfirm,
+  type SignInConfirmResult,
+  type SignInLink,
+  type SignInLinkResult,
+} from '@thrustq/shared';
 import { and, eq, gt, isNull, lt, sql } from 'drizzle-orm';
 import { ipRateLimitSubject } from '../common/client-ip.js';
 import { RateLimitedException } from '../common/errors.js';
 import { CONFIG, type Config } from '../config/config.js';
-import { Database, type Transaction } from '../database/database.js';
+import { type Client, Database, type Transaction } from '../database/database.js';
 import { signInRequest, user } from '../database/schema.js';
 import { type RateLimit, RateLimiter } from '../rate-limit/rate-limiter.js';
 import { InvitedAddress } from './invited-address.js';
@@ -19,7 +25,7 @@ export interface SignInConfirmOutcome {
 }
 
 type Consumed = { email: string; redirectPath: string | null; invitationId: string | null };
-type Refused = Exclude<SignInConfirmResult['status'], 'signed_in' | 'invite_only'>;
+type Refused = Exclude<SignInConfirmResult['status'], 'signed_in' | 'invite_only' | 'other_account'>;
 
 /**
  * Wrong codes of one address in a day (a fixed window, from midnight UTC), over all its emails: after them no code of
@@ -42,6 +48,10 @@ const NEW_USER_LOCK = sql`select pg_advisory_xact_lock(hashtextextended('sign_in
  * reset the count of `WRONG_CODE_LIMIT`, which is per address: over it a code is answered `expired` and counted
  * nowhere, so the request stays usable by its link.
  *
+ * A link is opened from a message anyone can send, so it never replaces the session of another account by itself: the
+ * page says whose link it is (`describeLink`), and `confirm` answers `other_account` and uses nothing up until
+ * `switchAccount` says the person chose to. The code needs no such step: the person typed the address themselves.
+ *
  * May the address still sign in? The sign-in request checked it, but things change in 15 minutes: an existing user
  * always may, and a new one only if the address is allowlisted or invited, or if there is still no user at all. New
  * users are created one at a time, so two people who both asked while there was no user can't both become the first.
@@ -51,6 +61,7 @@ export class SignInConfirmService {
   private readonly logger = new Logger(SignInConfirmService.name);
   private readonly allowlist: ReadonlySet<string>;
   private readonly ipLimit: RateLimit;
+  private readonly linkLimit: RateLimit;
 
   constructor(
     private readonly database: Database,
@@ -66,6 +77,20 @@ export class SignInConfirmService {
       limit: config.SIGN_IN_CONFIRM_IP_LIMIT,
       windowSeconds: config.SIGN_IN_IP_WINDOW_MINUTES * 60,
     };
+    // Counted apart, so that looking at a link never takes one of the confirmations.
+    this.linkLimit = { ...this.ipLimit, name: 'sign_in_link:ip' };
+  }
+
+  /** Whose link `input.token` is, and which other account the browser is signed in to. Changes nothing. */
+  async describeLink(
+    input: SignInLink,
+    context: { ip: string | undefined; previousToken: string | undefined },
+  ): Promise<SignInLinkResult> {
+    await this.enforceLimit(this.linkLimit, context.ip);
+    const email = await this.linkAddress(this.database.db, input.token);
+    if (email === null) return { status: 'expired' };
+    const current = await this.sessions.account(this.database.db, context.previousToken);
+    return { status: 'valid', email, signedInAs: current && current.email !== email ? current.email : null };
   }
 
   /**
@@ -76,15 +101,14 @@ export class SignInConfirmService {
     input: SignInConfirm,
     context: { ip: string | undefined; userAgent: string | undefined; previousToken: string | undefined },
   ): Promise<SignInConfirmOutcome> {
-    const ipSubject = context.ip === undefined ? 'unknown' : ipRateLimitSubject(context.ip);
-    const limited = await this.rateLimiter.hit(this.ipLimit, ipSubject);
-    if (!limited.allowed) {
-      this.logger.warn({ event: 'sign_in_rate_limited', limit: this.ipLimit.name });
-      throw new RateLimitedException(limited.retryAfterSeconds);
-    }
+    await this.enforceLimit(this.ipLimit, context.ip);
     const method = 'token' in input ? 'link' : 'code';
 
     const outcome = await this.database.transaction(async (tx): Promise<SignInConfirmOutcome> => {
+      if ('token' in input && !input.switchAccount) {
+        const other = await this.otherAccount(tx, input.token, context.previousToken);
+        if (other) return { result: { status: 'other_account', ...other } };
+      }
       const consumed =
         'token' in input ? await this.consumeByToken(tx, input.token) : await this.consumeByCode(tx, input);
       if (typeof consumed === 'string') return { result: { status: consumed } };
@@ -100,6 +124,32 @@ export class SignInConfirmService {
     // The method and the answer only: no address, token or code.
     this.logger.log({ event: 'sign_in_confirm', method, status: outcome.result.status });
     return outcome;
+  }
+
+  private async enforceLimit(limit: RateLimit, ip: string | undefined): Promise<void> {
+    const subject = ip === undefined ? 'unknown' : ipRateLimitSubject(ip);
+    const limited = await this.rateLimiter.hit(limit, subject);
+    if (!limited.allowed) {
+      this.logger.warn({ event: 'sign_in_rate_limited', limit: limit.name });
+      throw new RateLimitedException(limited.retryAfterSeconds);
+    }
+  }
+
+  /** The address of a link that still works, or null. */
+  private async linkAddress(client: Client, token: string): Promise<string | null> {
+    const [row] = await client
+      .select({ email: signInRequest.email })
+      .from(signInRequest)
+      .where(and(eq(signInRequest.tokenHash, hashSignInToken(token)), ...this.usable()));
+    return row?.email ?? null;
+  }
+
+  /** Both addresses when the link works and the session is another account's; otherwise null. */
+  private async otherAccount(tx: Transaction, token: string, sessionToken: string | undefined) {
+    const current = await this.sessions.account(tx, sessionToken);
+    if (!current) return null;
+    const email = await this.linkAddress(tx, token);
+    return email === null || email === current.email ? null : { email, signedInAs: current.email };
   }
 
   /** The link: one conditional update by the token's hash. */

@@ -51,6 +51,7 @@ export const ROUTES: Readonly<Record<string, RouteEntry>> = {
   'POST /api/mcp': { reach: 'read', kind: 'read', testedIn: 'mcp-paths.spec.ts' },
   'POST /api/auth/sign-in': { reach: 'public', kind: 'public', testedIn: null },
   'POST /api/auth/sign-in/confirm': { reach: 'public', kind: 'public', testedIn: null },
+  'POST /api/auth/sign-in/link': { reach: 'public', kind: 'public', testedIn: null },
   'POST /api/auth/sign-out': { reach: 'public', kind: 'public', testedIn: null },
   'GET /api/auth/me': { reach: 'read', kind: 'own', testedIn: 'rest-paths.spec.ts' },
   // The person's own sessions (#700): where they are signed in, ending one and ending all. Never a token's.

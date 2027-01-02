@@ -30,8 +30,10 @@ const INTERVAL = { name: 'sign_in:email_interval', windowSeconds: 3600 };
 
 describe.runIf(hasTestDatabase)('sign-in rate limits', () => {
   const database = setupTestDatabase();
-  /** Behind one trusted proxy, like production on Railway. */
+  /** Behind one trusted proxy that appends to `X-Forwarded-For`. */
   let app: INestApplication;
+  /** Behind a proxy that writes the address in one header, like production on Railway. */
+  let named: INestApplication;
   /** Trusting no proxy: `X-Forwarded-For` is ignored. */
   let direct: INestApplication;
 
@@ -51,11 +53,13 @@ describe.runIf(hasTestDatabase)('sign-in rate limits', () => {
     await createUser(database.db, { email: 'first-user@example.test' });
     app = await start({ TRUSTED_PROXY_HOPS: '1' });
     direct = await start({ TRUSTED_PROXY_HOPS: '0' });
+    named = await start({ TRUSTED_CLIENT_IP_HEADER: 'x-real-ip', TRUSTED_PROXY_HOPS: '1' });
   });
 
   afterAll(async () => {
     await app?.close();
     await direct?.close();
+    await named?.close();
   });
 
   let ipSequence = 0;
@@ -159,6 +163,20 @@ describe.runIf(hasTestDatabase)('sign-in rate limits', () => {
         .where(like(rateLimitCounter.key, 'sign_in:ip:%'));
       expect(counters).toContainEqual({ key: 'sign_in:ip:127.0.0.1', count: 5 });
       for (const ip of claimed) expect(counters.map((counter) => counter.key)).not.toContain(`sign_in:ip:${ip}`);
+    });
+
+    it('counts the address in the named header, whatever X-Forwarded-For says', async () => {
+      const ip = nextIp();
+      /** As Railway's edge forwards it: the client, then a node of its own, which every visitor near it shares. */
+      const from = (client: string) =>
+        ask(named, `someone-${nextSequence()}@example.test`, `${client}, 192.0.2.33`).set('X-Real-IP', client);
+      for (let i = 0; i < 4; i++) {
+        await from(ip).expect(200);
+        await carry(IP);
+      }
+      expectLimited(await from(ip));
+      // Another visitor behind the same node has a count of their own.
+      await from(nextIp()).expect(200);
     });
 
     it('counts an IPv6 client by its /64', async () => {

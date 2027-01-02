@@ -3,39 +3,81 @@ import { clientIp, ipRateLimitSubject, normaliseIp } from './client-ip.js';
 
 const web = 'fd12:3456:789a::5'; // `web` on Railway's private network: the API's peer.
 
-describe('clientIp', () => {
-  it('uses the connection address and ignores the header when no proxy is trusted', () => {
-    expect(clientIp('198.51.100.7', '203.0.113.9', 0)).toBe('198.51.100.7');
-    expect(clientIp('::ffff:127.0.0.1', '203.0.113.9', 0)).toBe('127.0.0.1');
+const request = (peer: string | undefined, headers: Record<string, string | string[]> = {}) => ({
+  socket: { remoteAddress: peer },
+  headers,
+});
+
+describe('clientIp with a header the proxy writes (Railway)', () => {
+  const trust = { TRUSTED_CLIENT_IP_HEADER: 'x-real-ip', TRUSTED_PROXY_HOPS: 1 };
+
+  it('takes the address the edge wrote in it', () => {
+    expect(clientIp(request(web, { 'x-real-ip': '203.0.113.9' }), trust)).toBe('203.0.113.9');
+    expect(clientIp(request(web, { 'x-real-ip': '::ffff:203.0.113.9' }), trust)).toBe('203.0.113.9');
   });
 
-  it("takes the address the edge wrote, behind one trusted hop (Railway's chain)", () => {
-    expect(clientIp(web, '203.0.113.9', 1)).toBe('203.0.113.9');
+  it('never reads X-Forwarded-For, whose last entry is a node of the edge', () => {
+    const headers = { 'x-forwarded-for': '203.0.113.9, 192.0.2.33', 'x-real-ip': '203.0.113.9' };
+    expect(clientIp(request(web, headers), trust)).toBe('203.0.113.9');
+    expect(clientIp(request(web, { 'x-forwarded-for': '1.1.1.1' }), trust)).toBe(normaliseIp(web));
   });
 
-  it('ignores what the client wrote to the left of the trusted entry', () => {
-    // The client sent `X-Forwarded-For: 1.1.1.1, 2.2.2.2`; the edge appended the address it really came from.
-    expect(clientIp(web, '1.1.1.1, 2.2.2.2, 203.0.113.9', 1)).toBe('203.0.113.9');
-    expect(clientIp(web, ['1.1.1.1', '203.0.113.9'], 1)).toBe('203.0.113.9');
-  });
-
-  it('counts hops from the end of the header', () => {
-    expect(clientIp(web, '1.1.1.1, 203.0.113.9, 10.0.0.2', 2)).toBe('203.0.113.9');
-  });
-
-  it('stops at the start of a header shorter than the trusted hops', () => {
-    expect(clientIp(web, '203.0.113.9', 3)).toBe('203.0.113.9');
-    expect(clientIp(web, undefined, 1)).toBe(normaliseIp(web));
-    expect(clientIp(web, ' , ', 1)).toBe(normaliseIp(web));
-  });
-
-  it('stops at an entry that is not an IP address and keeps the trusted one before it', () => {
-    expect(clientIp(web, '203.0.113.9:4711', 1)).toBe(normaliseIp(web));
-    expect(clientIp(web, '1.1.1.1, unknown, 10.0.0.2', 3)).toBe('10.0.0.2');
+  it('counts a request without one usable address as its connection', () => {
+    for (const value of ['', 'unknown', '203.0.113.9, 1.1.1.1', '203.0.113.9:4711', ['203.0.113.9']]) {
+      expect(clientIp(request(web, { 'x-real-ip': value }), trust), String(value)).toBe(normaliseIp(web));
+    }
   });
 
   it('has no address without a usable connection address', () => {
-    expect(clientIp(undefined, '203.0.113.9', 1)).toBeUndefined();
+    expect(clientIp(request(undefined, { 'x-real-ip': '203.0.113.9' }), trust)).toBeUndefined();
+  });
+});
+
+describe('clientIp with X-Forwarded-For', () => {
+  const ip = (peer: string | undefined, forwardedFor: string | string[] | undefined, hops: number) =>
+    clientIp(request(peer, forwardedFor === undefined ? {} : { 'x-forwarded-for': forwardedFor }), {
+      TRUSTED_CLIENT_IP_HEADER: undefined,
+      TRUSTED_PROXY_HOPS: hops,
+    });
+
+  it('uses the connection address and reads no header when no proxy is trusted', () => {
+    expect(ip('198.51.100.7', '203.0.113.9', 0)).toBe('198.51.100.7');
+    expect(ip('::ffff:127.0.0.1', '203.0.113.9', 0)).toBe('127.0.0.1');
+    expect(
+      clientIp(request('198.51.100.7', { 'x-real-ip': '203.0.113.9' }), {
+        TRUSTED_CLIENT_IP_HEADER: undefined,
+        TRUSTED_PROXY_HOPS: 0,
+      }),
+    ).toBe('198.51.100.7');
+  });
+
+  it('takes the address the proxy appended, behind one trusted hop', () => {
+    expect(ip(web, '203.0.113.9', 1)).toBe('203.0.113.9');
+  });
+
+  it('ignores what the client wrote to the left of the trusted entry', () => {
+    // The client sent `X-Forwarded-For: 1.1.1.1, 2.2.2.2`; the proxy appended the address it really came from.
+    expect(ip(web, '1.1.1.1, 2.2.2.2, 203.0.113.9', 1)).toBe('203.0.113.9');
+    expect(ip(web, ['1.1.1.1', '203.0.113.9'], 1)).toBe('203.0.113.9');
+  });
+
+  it('counts hops from the end of the header', () => {
+    expect(ip(web, '1.1.1.1, 203.0.113.9, 10.0.0.2', 2)).toBe('203.0.113.9');
+  });
+
+  it('stops at the start of a header shorter than the trusted hops', () => {
+    expect(ip(web, '203.0.113.9', 3)).toBe('203.0.113.9');
+    expect(ip(web, undefined, 1)).toBe(normaliseIp(web));
+    expect(ip(web, ' , ', 1)).toBe(normaliseIp(web));
+  });
+
+  it('stops at an entry that is not an IP address and keeps the trusted one before it', () => {
+    expect(ip(web, '203.0.113.9:4711', 1)).toBe(normaliseIp(web));
+    expect(ip(web, '1.1.1.1, unknown, 10.0.0.2', 3)).toBe('10.0.0.2');
+  });
+
+  it('has no address without a usable connection address', () => {
+    expect(ip(undefined, '203.0.113.9', 1)).toBeUndefined();
   });
 });
 

@@ -64,13 +64,29 @@ describe('error tunnel', () => {
     expect(send).not.toHaveBeenCalled();
   });
 
-  const from = (address: string, body = envelope) => post(body, { 'x-forwarded-for': `9.9.9.9, ${address}` });
+  const from = (address: string, body = envelope) => post(body, { 'x-real-ip': address });
+  const behindProxy = (send: typeof fetch) => createTunnel({ dsn, clientIpHeader: 'x-real-ip', send });
+
+  it('counts the address in the header the proxy writes, and believes no other', async () => {
+    const tunnel = behindProxy(vi.fn<typeof fetch>(async () => new Response()));
+    const status = async (headers: Record<string, string>) => (await tunnel(post(envelope, headers))).status;
+    for (let index = 0; index < TUNNEL_LIMITS.perAddress; index++) {
+      expect(await status({ 'x-real-ip': 'a', 'x-forwarded-for': `forged-${index}, node` })).toBe(200);
+    }
+    expect(await status({ 'x-real-ip': 'a' })).toBe(429);
+    expect(await status({ 'x-real-ip': 'b', 'x-forwarded-for': 'a, node' })).toBe(200);
+    // Without the header there is one count for all, whatever else the request says.
+    for (let index = 0; index < TUNNEL_LIMITS.perAddress; index++) {
+      expect(await status({ 'x-forwarded-for': `c${index}` })).toBe(200);
+    }
+    expect(await status({ 'x-forwarded-for': 'd' })).toBe(429);
+  });
 
   it('limits one address, then everyone in an hour, then in a day', async () => {
     vi.useFakeTimers();
     try {
       const send = vi.fn<typeof fetch>(async () => new Response());
-      const tunnel = createTunnel({ dsn, send });
+      const tunnel = behindProxy(send);
       const status = async (address: string) => (await tunnel(from(address))).status;
       for (let index = 0; index < TUNNEL_LIMITS.perAddress; index++) expect(await status('a')).toBe(200);
       expect(await status('a')).toBe(429);
@@ -88,7 +104,7 @@ describe('error tunnel', () => {
   });
 
   it('refuses over the limit without reading the body, and counts a body that has no length', async () => {
-    const tunnel = createTunnel({ dsn, send: vi.fn<typeof fetch>(async () => new Response()) });
+    const tunnel = behindProxy(vi.fn<typeof fetch>(async () => new Response()));
     for (let index = 0; index < TUNNEL_LIMITS.perAddress; index++) await tunnel(from('a', 'junk'));
     const flood = from('a');
     expect((await tunnel(flood)).status).toBe(429);
@@ -96,7 +112,7 @@ describe('error tunnel', () => {
 
     const chunked = new Request('https://app.example.com/error_tunnel', {
       method: 'POST',
-      headers: { 'x-forwarded-for': 'b' },
+      headers: { 'x-real-ip': 'b' },
       body: new Blob(['x'.repeat(MAX_ENVELOPE_BYTES + 1)]).stream(),
       duplex: 'half',
     } as RequestInit);
@@ -125,7 +141,7 @@ describe('error tunnel', () => {
 
   it('counts only what it forwards against the shared limits', async () => {
     const send = vi.fn<typeof fetch>(async () => new Response());
-    const tunnel = createTunnel({ dsn, send });
+    const tunnel = behindProxy(send);
     const tooLarge = 'x'.repeat(MAX_ENVELOPE_BYTES + 1);
     for (let index = 0; index < TUNNEL_LIMITS.daily; index++) {
       expect((await tunnel(from(`junk${index}`, 'junk'))).status).toBe(400);
@@ -140,7 +156,7 @@ describe('error tunnel', () => {
   });
 
   it('counts one IPv6 /64 as one address', async () => {
-    const tunnel = createTunnel({ dsn, send: vi.fn<typeof fetch>(async () => new Response()) });
+    const tunnel = behindProxy(vi.fn<typeof fetch>(async () => new Response()));
     for (let index = 0; index < TUNNEL_LIMITS.perAddress; index++) {
       expect((await tunnel(from(`2001:db8:1:2::${index + 1}`, 'junk'))).status).toBe(400);
     }

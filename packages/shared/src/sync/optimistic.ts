@@ -707,6 +707,7 @@ export const optimisticMutators: OptimisticMutators = {
       'reaction',
       'issue_label',
       'issue_git_link',
+      'issue_github',
       'assignment_marker',
       'notification',
       'issue_reminder',
@@ -747,6 +748,7 @@ export const optimisticMutators: OptimisticMutators = {
       parent_id: args.parent_id ?? null,
       resolved_at: null,
       resolved_by: null,
+      external_author: null,
     });
     wake(view, args.issue_id);
   },

@@ -53,6 +53,7 @@ describe('issuesCsv', () => {
       resolved_at: null,
       resolved_by: null,
       edited_at: null,
+      external_author: null,
       created_at: `2026-12-01T10:0${minute}:00.000Z`,
     });
     store.batch((tx) =>

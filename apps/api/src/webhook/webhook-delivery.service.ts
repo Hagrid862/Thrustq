@@ -616,7 +616,7 @@ export class WebhookDelivery implements OnModuleInit, OnModuleDestroy {
     const data = payload.data as {
       issue: { id: string; key: string; title?: string };
       changes?: readonly { field: string; to?: unknown }[];
-      comment?: { body?: string };
+      comment?: { body?: string; external_author?: string | null };
     };
     const { id, key, title } = data.issue;
     const deleted = payload.type === 'issue.deleted';
@@ -639,11 +639,13 @@ export class WebhookDelivery implements OnModuleInit, OnModuleDestroy {
       if (event?.kind === 'comment_resolved') thread = 'resolved';
       else if (event?.kind === 'comment_unresolved') thread = 'reopened';
     }
+    // A comment from GitHub by someone who is no member is not said to be the member's it is recorded under.
+    const outsider = payload.type === 'comment.created' ? data.comment?.external_author : null;
     return {
       body: chatBody(format, {
         type: payload.type,
         thread,
-        actor: payload.actor?.name ?? null,
+        actor: outsider ? `${outsider} on GitHub` : (payload.actor?.name ?? null),
         // The title of a deleted issue is not repeated to a channel.
         issue: { key, title: title ?? '', url: `${this.appUrl}/${found.slug}/issue/${key}` },
         changes: data.changes,

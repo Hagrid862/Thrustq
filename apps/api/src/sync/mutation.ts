@@ -23,6 +23,19 @@ export interface MutationContext {
    * a person asked for it. An import tells nobody, marks nothing as new and adds nothing to the running cycle.
    */
   readonly origin?: 'integration' | 'schedule' | 'import';
+  /**
+   * A change brought over from GitHub (docs/architecture/github-app.md). Its Activity says so, and its text mentions
+   * and references nobody: names and keys written there are GitHub's. `actor` is the connected member who made it, or
+   * the person who set the integration up standing in for someone else (`standIn`), who is then told like anyone else.
+   * `author` is that someone's GitHub login, for a comment that names them.
+   */
+  readonly external?: {
+    readonly via: 'github';
+    readonly standIn: boolean;
+    readonly author?: string | null;
+    /** The row written is the integration's copy of what a side there wrote: it may change it whoever its author is. */
+    readonly copy?: boolean;
+  };
 }
 
 /** The handler of one mutation: its arguments are already validated by the registry's schema. */

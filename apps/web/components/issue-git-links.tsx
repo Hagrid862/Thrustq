@@ -11,7 +11,7 @@ import type { SyncRow } from '@thrustq/shared';
 import { useId, useMemo } from 'react';
 import { cx } from '../lib/cx';
 import { useQuery } from '../lib/store';
-import { Appear } from './appear';
+import { Appear, Fold } from './appear';
 import { CountPill } from './count-pill';
 import { FoldList } from './fold-list';
 import { Icon } from './icon';
@@ -87,7 +87,22 @@ export function IssueGitLinks({ issueId }: { issueId: string }) {
   );
 }
 
+/** What the checks and reviews of a pull request say (the GitHub App reads them), in words and colour. */
+const CHECKS = {
+  pending: { text: 'Checks running', tone: 'text-text-secondary' },
+  success: { text: 'Checks passed', tone: 'text-success-text' },
+  failure: { text: 'Checks failed', tone: 'text-danger-text' },
+};
+const REVIEWS = {
+  approved: { text: 'Approved', tone: 'text-success-text' },
+  changes_requested: { text: 'Changes requested', tone: 'text-danger-text' },
+};
+
 function GitLinkRow({ link }: { link: Link }) {
+  // Once it is merged or closed they say nothing anyone can act on.
+  const live = link.state !== 'merged' && link.state !== 'closed';
+  const review = live && link.review ? REVIEWS[link.review] : null;
+  const checks = live && link.checks ? CHECKS[link.checks] : null;
   const relation = RELATION_NAMES[link.relation];
   const details = [relation, reference(link), link.author].filter(Boolean).join(' · ');
   // The server takes only web addresses; a row is still not trusted to be one.
@@ -110,6 +125,14 @@ function GitLinkRow({ link }: { link: Link }) {
           <span className="block truncate">{link.title}</span>
         </a>
         <span className="truncate text-small text-text-tertiary">{details}</span>
+        <Fold>
+          {review || checks ? (
+            <span className="flex flex-wrap gap-x-3 text-small">
+              {review && <span className={review.tone}>{review.text}</span>}
+              {checks && <span className={checks.tone}>{checks.text}</span>}
+            </span>
+          ) : null}
+        </Fold>
       </div>
       <span className="inline-flex h-6 shrink-0 items-center rounded-control border border-border-strong px-2.5 text-small text-text-secondary">
         {STATE_NAMES[link.state]}

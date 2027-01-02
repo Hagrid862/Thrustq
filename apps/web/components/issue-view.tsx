@@ -19,6 +19,7 @@ import { IssueCommands } from './issue-commands';
 import { IssueComments } from './issue-comments';
 import { IssueDescription } from './issue-description';
 import { IssueGitLinks } from './issue-git-links';
+import { IssueGithubLink } from './issue-github-link';
 import { IssueHeaderRow } from './issue-header-row';
 import { IssueParentLink } from './issue-parent-link';
 import { IssueProperties } from './issue-properties';
@@ -133,6 +134,7 @@ function IssuePage({ workspace, issue }: { workspace: string; issue: SyncRow<'is
           <div className={propertiesColumn}>
             <IssueSubIssues issue={issue} workspace={workspace} />
             <IssueRelations issue={issue} workspace={workspace} />
+            <IssueGithubLink issueId={issue.id} />
             <IssueGitLinks issueId={issue.id} />
           </div>
           <div className={cx(propertiesColumn, 'pt-6 pb-6')}>

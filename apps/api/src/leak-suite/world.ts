@@ -24,6 +24,7 @@ import {
   comment,
   document,
   issueAlias,
+  issueGithub,
   issueGitLink,
   issueRelation,
   projectMember,
@@ -47,6 +48,7 @@ import {
   createInitiativeProject,
   createInitiativeUpdate,
   createIssue,
+  createIssueGithub,
   createIssueGitLink,
   createIssueLabel,
   createIssueRelation,
@@ -215,6 +217,8 @@ export async function startApp(databaseUrl: string): Promise<INestApplication> {
     NODE_ENV: 'test',
     DATABASE_URL: databaseUrl,
     JOBS_RUNNER: 'on',
+    // So the suite walks the GitHub App's routes, which are not there without it.
+    GITHUB_APP: 'on',
     PUBLIC_APP_URL: 'https://app.thrustq.test',
     SIGN_IN_CODE_SECRET: 'test-only-sign-in-code-secret-0123456789',
   });
@@ -641,6 +645,12 @@ export async function createWorld(db: Db, app: INestApplication): Promise<World>
       needles: [link.title, link.repository],
       projects,
     });
+    const onGithub = await createIssueGithub(db, {
+      issueId: created.id,
+      repository: `acme/zq-synced-${tag}`,
+      url: `https://github.com/acme/zq-synced-${tag}/issues/1`,
+    });
+    track('issue_github', onGithub.id, `GitHub issue of ${tag}`, to, { needles: [onGithub.repository], projects });
     if (extra.label) {
       const attached = await createIssueLabel(db, { issueId: created.id, labelId: workspaceLabel.id });
       track('issue_label', attached.id, `label on ${tag}`, to, { projects });
@@ -928,6 +938,9 @@ export async function createWorld(db: Db, app: INestApplication): Promise<World>
     }
     for (const row of await db.select().from(issueGitLink).where(eq(issueGitLink.issueId, moving))) {
       retarget('issue_git_link', row.id, nowIn, wasIn, inNow);
+    }
+    for (const row of await db.select().from(issueGithub).where(eq(issueGithub.issueId, moving))) {
+      retarget('issue_github', row.id, nowIn, wasIn, inNow);
     }
     for (const row of await db.select().from(reaction).where(eq(reaction.issueId, moving))) {
       retarget('reaction', row.id, nowIn, wasIn, inNow);

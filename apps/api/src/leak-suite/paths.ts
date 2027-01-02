@@ -171,6 +171,38 @@ export const ROUTES: Readonly<Record<string, RouteEntry>> = {
   'PATCH /api/integrations/github': { reach: 'cookie', kind: 'owner', testedIn: 'owner-actions.spec.ts' },
   'DELETE /api/integrations/github': { reach: 'cookie', kind: 'owner', testedIn: 'owner-actions.spec.ts' },
   'POST /api/integrations/github/rotate-secret': { reach: 'cookie', kind: 'owner', testedIn: 'owner-actions.spec.ts' },
+  // The GitHub App: settings for owners, a person's own GitHub account, and a webhook proven by GitHub's signature.
+  'GET /api/integrations/github-app': { reach: 'cookie', kind: 'owner', testedIn: 'owner-actions.spec.ts' },
+  'PATCH /api/integrations/github-app': { reach: 'cookie', kind: 'owner', testedIn: 'owner-actions.spec.ts' },
+  'DELETE /api/integrations/github-app': { reach: 'cookie', kind: 'owner', testedIn: 'owner-actions.spec.ts' },
+  'POST /api/integrations/github-app/manifest': { reach: 'cookie', kind: 'owner', testedIn: 'owner-actions.spec.ts' },
+  'POST /api/integrations/github-app/conversion': { reach: 'cookie', kind: 'owner', testedIn: 'owner-actions.spec.ts' },
+  'POST /api/integrations/github-app/take-over': { reach: 'cookie', kind: 'owner', testedIn: 'owner-actions.spec.ts' },
+  'GET /api/integrations/github-app/installations': {
+    reach: 'cookie',
+    kind: 'owner',
+    testedIn: 'owner-actions.spec.ts',
+  },
+  'POST /api/integrations/github-app/syncs': { reach: 'cookie', kind: 'owner', testedIn: 'owner-actions.spec.ts' },
+  'POST /api/integrations/github-app/syncs/{syncId}/resume': {
+    reach: 'cookie',
+    kind: 'owner',
+    testedIn: 'owner-actions.spec.ts',
+  },
+  'DELETE /api/integrations/github-app/syncs/{syncId}': {
+    reach: 'cookie',
+    kind: 'owner',
+    testedIn: 'owner-actions.spec.ts',
+  },
+  'GET /api/me/github-account': { reach: 'cookie', kind: 'own', testedIn: 'rest-paths.spec.ts' },
+  'POST /api/me/github-account': { reach: 'cookie', kind: 'own', testedIn: 'rest-paths.spec.ts' },
+  'DELETE /api/me/github-account': { reach: 'cookie', kind: 'own', testedIn: 'rest-paths.spec.ts' },
+  'POST /api/me/github-account/authorize': { reach: 'cookie', kind: 'own', testedIn: 'rest-paths.spec.ts' },
+  'POST /api/integrations/github-app/{workspaceId}/webhook': {
+    reach: 'public',
+    kind: 'token',
+    testedIn: 'rest-paths.spec.ts',
+  },
   // The Sentry integration (#707): settings for owners, and a webhook proven by Sentry's signature.
   'GET /api/integrations/sentry': { reach: 'cookie', kind: 'owner', testedIn: 'owner-actions.spec.ts' },
   'PUT /api/integrations/sentry': { reach: 'cookie', kind: 'owner', testedIn: 'owner-actions.spec.ts' },

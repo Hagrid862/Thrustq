@@ -14,6 +14,7 @@ export * from './example.js';
 export * from './export.js';
 export * from './favorite.js';
 export * from './git.js';
+export * from './github-app.js';
 export * from './group-collapse.js';
 export * from './health.js';
 export * from './initiative.js';

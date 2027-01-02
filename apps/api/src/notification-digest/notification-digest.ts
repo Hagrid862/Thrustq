@@ -109,7 +109,8 @@ const STATUS_LABELS: Record<IssueStatus, string> = {
 
 /** What happened, in a few words, from the actor's name. No comment text: the email names the issue and no more. */
 export function describeChange(row: Pick<ClaimedRow, 'type' | 'data' | 'actor_name'>): string {
-  const actor = row.actor_name?.trim() || 'Someone';
+  // What came from GitHub from someone who isn't a connected member is recorded under an owner, who didn't do it.
+  const actor = row.data.via === 'github' ? 'GitHub' : row.actor_name?.trim() || 'Someone';
   switch (row.type) {
     case 'assigned':
       return `${actor} assigned you`;

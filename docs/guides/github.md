@@ -1,12 +1,12 @@
 # GitHub and GitLab integration
 
-Pull requests and commits of your repositories link to issues and move their status ([#693](https://github.com/Hagrid862/Thrustq/issues/693)). It uses a **repository webhook**, so there is no GitHub App to install and Thrustq never calls GitHub: it only reads what GitHub sends. The behaviour follows Linear's GitHub integration where a webhook can.
+Pull requests and commits of your repositories link to issues and move their status ([#693](https://github.com/Hagrid862/Thrustq/issues/693)). This page is about the **repository webhook**: there is no app to install and Thrustq never calls GitHub over it, it only reads what GitHub sends. For issue sync, comments on pull requests and check status, use the [GitHub App](github-app.md); the linking and automation below are the same for both. The behaviour follows Linear's GitHub integration where a webhook can.
 
 ## Set it up
 
 Only an owner can.
 
-1. In Thrustq, open the workspace menu, then **Settings**, then **Integrations**, then **Connect GitHub**. You get the **payload URL** and the **secret**. The secret is shown this once.
+1. In Thrustq, open the workspace menu, then **Settings**, then **Integrations**, then, under **Repository webhook**, **Connect GitHub**. You get the **payload URL** and the **secret**. The secret is shown this once.
 2. In the repository on GitHub, open **Settings → Webhooks → Add webhook**:
    - **Payload URL:** the URL from step 1.
    - **Content type:** `application/json` (`application/x-www-form-urlencoded` works too).
@@ -79,6 +79,8 @@ How the status moves:
 
 The subscribers of an issue are told in the Inbox when a pull request that closes or fixes it is **merged**, **closed without a merge**, **approved** or **asked for changes**. A pull request that only mentions the issue tells nobody. Reviews count as for the status: not the author's own, and from GitHub only from someone who belongs to the repository. Each result is told once, however often it is delivered. The type is "Pull requests" in the notification settings: in the Inbox by default, not in the email digest.
 
+With the [GitHub App](github-app.md) they are also told when the checks of an open pull request **fail**, once for each commit.
+
 A member is told only about issues they can see. Nobody is matched to a GitHub user, so whoever did it on GitHub is told too if they follow the issue.
 
 ## Commits
@@ -128,4 +130,4 @@ A failed delivery is not retried by GitHub on its own. Redeliver it from the web
 
 ## What is not there
 
-Because there is no GitHub App: Thrustq doesn't comment on pull requests, doesn't read check results, and doesn't sync GitHub Issues. A GitHub user is not matched to a member, so opening a pull request doesn't assign anyone. The workspace export, the issue API and the MCP server don't include the links yet.
+With the webhook alone (the [GitHub App](github-app.md) does these): Thrustq doesn't comment on pull requests, doesn't read check results, and doesn't sync GitHub Issues. A GitHub user is not matched to a member, so opening a pull request doesn't assign anyone. The workspace export, the issue API and the MCP server don't include the links yet.

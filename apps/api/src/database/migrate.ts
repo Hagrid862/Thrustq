@@ -245,6 +245,18 @@ export const MIGRATION_LOCKS: Readonly<Record<string, readonly (readonly [table:
     ['public.workspace', 'share row exclusive'],
     ['public."user"', 'share row exclusive'],
   ],
+  // The GitHub App: new columns, and the new tables' foreign keys.
+  '0070_github-app': [
+    ['public.project', 'share row exclusive'],
+    ['public.team', 'share row exclusive'],
+    ['public.issue', 'share row exclusive'],
+    ['public.comment', 'access exclusive'],
+    ['public.issue_git_link', 'access exclusive'],
+    ['public.github_pull_request', 'access exclusive'],
+    ['public.workspace', 'share row exclusive'],
+    ['public."user"', 'share row exclusive'],
+    ['public.change', 'access exclusive'],
+  ],
 };
 
 /**

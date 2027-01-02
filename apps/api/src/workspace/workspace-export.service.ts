@@ -795,6 +795,7 @@ export class WorkspaceExportService {
         comments: (commentsOf.get(row.id) ?? []).map((item) => ({
           id: item.id,
           authorId: item.authorId,
+          externalAuthor: item.externalAuthor,
           body: item.body,
           createdAt: iso(item.createdAt),
           editedAt: item.editedAt ? iso(item.editedAt) : null,

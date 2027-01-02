@@ -29,6 +29,7 @@ import { Fold } from './appear';
 import { Button } from './button';
 import { ConfirmDialog } from './confirm-dialog';
 import { Field } from './field';
+import { GithubAppSection } from './github-app-section';
 import { SentryConnection } from './sentry-connection';
 import { SettingsColumns, SettingsPageColumn, SettingsPlaceholder } from './settings-page';
 import { arrival, besideField, SettingsMessage, SettingsSection } from './settings-section';
@@ -46,8 +47,8 @@ const link =
   'rounded-xs text-accent-text underline outline-offset-2 focus-visible:outline-2 focus-visible:outline-accent-focus focus-visible:outline-solid';
 
 /**
- * The "Integrations" page: GitHub and GitLab (#693, no Figma frame: built from `docs/design` with the Webhooks page): connect the workspace's
- * repository webhook, its payload URL and secret, whether commits are linked, and the branch name format. Owners only, as
+ * The "Integrations" page: GitHub and GitLab (#693, no Figma frame: built from `docs/design` with the Webhooks page): the
+ * workspace's GitHub App (`github-app-section.tsx`), and the repository webhook, its payload URL and secret, whether commits are linked, and the branch name format. Owners only, as
  * the Webhooks page decides it.
  */
 export function GithubPage() {
@@ -71,6 +72,7 @@ export function GithubPage() {
                 </>
               }
             >
+              <GithubAppSection />
               <Connection />
             </SettingsColumns>
           </SettingsPageColumn>
@@ -162,7 +164,7 @@ function Connection() {
   };
 
   const tile = (content: ReactNode) => (
-    <SettingsSection title="GitHub" headingId="github-heading" label="Connection">
+    <SettingsSection title="Repository webhook" headingId="github-heading" label="Connection">
       {content}
     </SettingsSection>
   );
@@ -182,15 +184,15 @@ function Connection() {
   const made = shown && shown.integrationId === integration?.id ? shown : null;
   const intro = (
     <p className="m-0 max-w-140 text-small text-text-secondary">
-      Pull requests and commits that name an issue ID link to the issue and move its status. It uses a repository
-      webhook.{' '}
+      A webhook added by hand, for one GitHub repository or a GitLab project. Pull requests and commits that name an
+      issue ID link to the issue and move its status.{' '}
       <a href={GUIDE_URL} target="_blank" rel="noopener noreferrer" className={link}>
         How it works
       </a>
     </p>
   );
   return (
-    <SettingsSection title="GitHub" headingId="github-heading" label="Connection">
+    <SettingsSection title="Repository webhook" headingId="github-heading" label="Connection">
       {!integration ? (
         <div key="off" className={cx(arrival, 'flex flex-col items-start gap-3')}>
           {intro}

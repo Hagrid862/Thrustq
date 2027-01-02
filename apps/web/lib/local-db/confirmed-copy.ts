@@ -78,6 +78,7 @@ async function deleteIssues(db: LocalDatabase, issueIds: string[]): Promise<void
   await db.comment.where('issue_id').anyOf(issueIds).delete();
   await db.reaction.where('issue_id').anyOf(issueIds).delete();
   await db.issue_git_link.where('issue_id').anyOf(issueIds).delete();
+  await db.issue_github.where('issue_id').anyOf(issueIds).delete();
   await db.assignment_marker.where('issue_id').anyOf(issueIds).delete();
   await db.notification.where('issue_id').anyOf(issueIds).delete();
   await db.issue_subscription.where('issue_id').anyOf(issueIds).delete();

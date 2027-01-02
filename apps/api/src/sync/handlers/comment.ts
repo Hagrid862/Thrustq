@@ -54,6 +54,12 @@ export async function commentOfIssue(tx: Transaction, issueId: string, commentId
   throw new NotFoundException();
 }
 
+async function projectOfIssue(tx: Transaction, issueId: string): Promise<{ projectId: string }> {
+  const [row] = await tx.select({ projectId: issue.projectId }).from(issue).where(eq(issue.id, issueId));
+  if (!row) throw new NotFoundException();
+  return row;
+}
+
 /**
  * Steps 3 to 5 for `comment.edit`, `comment.delete` and `comment.set_resolved`: the comment visible (`not_found` for one that doesn't exist,
  * is in a project the person can't see, or in another workspace), the person its author (`forbidden`; `null` lets
@@ -72,8 +78,11 @@ async function locate(
     // Read again under the lock: a delete that was ahead of this one has committed, and the row is gone.
     const [row] = await tx.select().from(comment).where(eq(comment.id, commentId));
     if (row) {
-      const current = await permissions.assertCanSeeIssue(tx, actor, row.issueId);
-      if (whatOnlyTheAuthorMay !== null && row.authorId !== actor.userId) {
+      // The integration's copy is changed as what it copies was, whether or not the owner it acts as can see it.
+      const current = context.external?.copy
+        ? await projectOfIssue(tx, row.issueId)
+        : await permissions.assertCanSeeIssue(tx, actor, row.issueId);
+      if (whatOnlyTheAuthorMay !== null && row.authorId !== actor.userId && !context.external?.copy) {
         throw new MutationRejection('forbidden', whatOnlyTheAuthorMay);
       }
       await assertProjectNotArchived(tx, current.projectId);
@@ -112,7 +121,7 @@ export const commentCreate: MutationHandler<'comment.create'> = async (
   // check and this insert.
   const created = await tx
     .insert(comment)
-    .values({ id, issueId, authorId: actor.userId, body, parentId })
+    .values({ id, issueId, authorId: actor.userId, body, parentId, externalAuthor: context.external?.author ?? null })
     .onConflictDoNothing()
     .returning({ id: comment.id });
   if (created.length === 0) throw new MutationRejection('id_conflict', 'This id is already in use');

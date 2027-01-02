@@ -19,5 +19,6 @@ import { GitlabWebhookController } from './gitlab-webhook.controller.js';
   imports: [ClockModule, PermissionModule, RateLimitModule, WebhookModule],
   controllers: [GithubSettingsController, GithubWebhookController, GitlabWebhookController],
   providers: [GithubSettings, GithubEvents, GithubWebhookService],
+  exports: [GithubEvents],
 })
 export class GithubModule {}

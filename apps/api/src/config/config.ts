@@ -62,6 +62,12 @@ const envSchema = z.object({
       return url?.pathname === '/' && !url.search && !url.hash && !url.username && !url.password;
     }, 'Must be an origin, like https://thrustq.example.com'),
   ),
+  // The GitHub App (docs/guides/github-app.md) is off unless this is `on`: its routes, the webhook included, answer
+  // 404 and its job does nothing.
+  GITHUB_APP: optional(z.enum(['on', 'off'])).default('off'),
+  // Where the GitHub App talks to GitHub (docs/guides/github-app.md). Change them only for GitHub Enterprise Server.
+  GITHUB_API_URL: optional(z.url({ protocol: /^https?$/ })).default('https://api.github.com'),
+  GITHUB_WEB_URL: optional(z.url({ protocol: /^https?$/ })).default('https://github.com'),
   // The HMAC key of sign-in codes. Required in production; elsewhere a random key per process is used.
   SIGN_IN_CODE_SECRET: optional(z.string().regex(/^[!-~]{32,}$/, 'Must be at least 32 characters, without spaces')),
   // D17: addresses that may sign in (and create a workspace) without an account or an invitation.
@@ -181,6 +187,10 @@ export function loadConfig(env: Record<string, string | undefined>): Config {
     if (URL.parse(env.PUBLIC_APP_URL ?? '')?.protocol === 'http:') {
       problems.push('- PUBLIC_APP_URL: Must use https in production');
     }
+    // The app's keys and tokens go to these.
+    for (const name of ['GITHUB_API_URL', 'GITHUB_WEB_URL']) {
+      if (URL.parse(env[name] ?? '')?.protocol === 'http:') problems.push(`- ${name}: Must use https in production`);
+    }
     if (env.SIGN_IN_CODE_SECRET === EXAMPLE_SIGN_IN_CODE_SECRET) {
       problems.push('- SIGN_IN_CODE_SECRET: The example value is not allowed in production');
     }
@@ -205,6 +215,9 @@ export function loadConfig(env: Record<string, string | undefined>): Config {
       MAIL_TRANSPORT: result.data.MAIL_TRANSPORT ?? (production ? 'resend' : 'local'),
       JOBS_RUNNER: result.data.JOBS_RUNNER ?? (env.NODE_ENV === 'test' ? 'off' : 'on'),
       PUBLIC_APP_URL: new URL(result.data.PUBLIC_APP_URL ?? DEVELOPMENT_APP_URL).origin,
+      // Without a trailing slash: paths are appended. Enterprise Server's API has a path of its own (`/api/v3`).
+      GITHUB_API_URL: result.data.GITHUB_API_URL.replace(/\/+$/, ''),
+      GITHUB_WEB_URL: result.data.GITHUB_WEB_URL.replace(/\/+$/, ''),
     };
   }
   throw new Error(`Invalid environment configuration:\n${problems.join('\n')}`);

@@ -94,7 +94,7 @@ export function candidates(spec: Pick<NotifySpec, 'issueId' | 'to'>): SQL {
  * Call it after the handler's own checks and its no-op return, never for a change that wrote nothing.
  */
 export async function createNotifications(
-  { tx, actor, origin }: Pick<MutationContext, 'tx' | 'actor' | 'origin'>,
+  { tx, actor, origin, external }: Pick<MutationContext, 'tx' | 'actor' | 'origin' | 'external'>,
   spec: NotifySpec,
 ): Promise<string[]> {
   // What is imported happened long ago, somewhere else: nobody is told of it.
@@ -112,7 +112,11 @@ export async function createNotifications(
   const defaults = defaultNotificationPreference(spec.type);
   // A variable of its own: a template inside the statement would hide its `writeTime` from the write-time check.
   const actorId = spec.system ? sql`c.user_id` : sql`${actor.userId}::uuid`;
-  const data = JSON.stringify({ ...spec.data, ...(spec.once !== undefined && { key: spec.once }) });
+  const data = JSON.stringify({
+    ...spec.data,
+    ...(spec.once !== undefined && { key: spec.once }),
+    ...(external?.standIn && { via: external.via }),
+  });
   const told =
     spec.once === undefined
       ? sql``
@@ -124,7 +128,7 @@ export async function createNotifications(
     select ${workspaceId}, c.user_id, ${issueId}, ${type}, ${actorId},
       ${spec.commentId ?? null}::uuid, ${data}::jsonb, ${writeTime}
     from (${candidates(spec)}) as c
-    where ${spec.system ? sql`true` : sql`c.user_id <> ${actor.userId}::uuid`}
+    where ${spec.system || external?.standIn ? sql`true` : sql`c.user_id <> ${actor.userId}::uuid`}
       and ${projectVisibleTo(sql`c.user_id`, sql`${spec.projectId}::uuid`)}
       ${unsubscribed}
       ${spec.except === undefined ? sql`` : sql`and c.user_id <> ${spec.except}::uuid`}

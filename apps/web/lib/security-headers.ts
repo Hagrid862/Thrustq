@@ -25,9 +25,13 @@ export function makeNonce(): string {
  * - Fonts, images (and `data:` ones, for the CSS icons, and `blob:` ones, for the preview of a picture that was just
  *   picked, which only this page's own scripts can make), workers, `fetch`, sync and the dev server's socket stay on this
  *   origin.
- *   Nothing is framed, no plugin loads, the page cannot change its base URL, and forms post only to this origin.
+ *   Nothing is framed, no plugin loads, the page cannot change its base URL, and forms post only to this origin and to
+ *   GitHub, where registering a workspace's GitHub App takes a form post (docs/guides/github-app.md).
  */
-export function contentSecurityPolicy(nonce: string, { development }: { development: boolean }): string {
+export function contentSecurityPolicy(
+  nonce: string,
+  { development, githubUrl = 'https://github.com' }: { development: boolean; githubUrl?: string },
+): string {
   const directives = [
     "default-src 'self'",
     `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'${development ? " 'unsafe-eval'" : ''}`,
@@ -44,7 +48,7 @@ export function contentSecurityPolicy(nonce: string, { development }: { developm
     "manifest-src 'self'",
     "object-src 'none'",
     "base-uri 'self'",
-    "form-action 'self'",
+    `form-action 'self' ${new URL(githubUrl).origin}`,
     "frame-ancestors 'none'",
   ];
   return directives.join('; ');

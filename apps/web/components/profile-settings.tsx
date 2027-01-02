@@ -4,6 +4,7 @@ import { setNameMessage, setOwnName } from '../lib/profile/set-name';
 import { useStoreStatus, useUser, useWorkspaceRole } from '../lib/store';
 import { useSyncEngine, useSyncIdentity, useSyncStatus } from '../lib/sync/provider';
 import { GitBranchPreferences } from './git-branch-preferences';
+import { GithubAccountSection } from './github-account-section';
 import { PictureField } from './picture-field';
 import { RenameForm } from './rename-form';
 import { SettingsColumns, SettingsPageColumn, SettingsPlaceholder } from './settings-page';
@@ -39,7 +40,14 @@ export function ProfileSettings({ save = setOwnName }: Props) {
       <ShellHeader title={TITLE} />
       <ShellContent>
         <SettingsPageColumn>
-          <SettingsColumns side={<GitBranchPreferences />}>
+          <SettingsColumns
+            side={
+              <>
+                <GitBranchPreferences />
+                <GithubAccountSection />
+              </>
+            }
+          >
             <SettingsSection title="General" headingId="profile-general-heading">
               <PictureField
                 label="Picture"

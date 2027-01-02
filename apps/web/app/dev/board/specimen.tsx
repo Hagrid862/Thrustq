@@ -111,6 +111,7 @@ export function boardStore(count: number): Store {
         parent_id: null,
         resolved_at: null,
         resolved_by: null,
+        external_author: null,
       });
     }
   }

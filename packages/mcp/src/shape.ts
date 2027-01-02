@@ -140,7 +140,8 @@ function describeReactions(reactions: readonly ReactionSummary[]) {
 export function describeComment(comment: Comment) {
   return {
     id: comment.id,
-    author: person(comment.author),
+    // From GitHub, by someone who is no member: the member it is recorded under did not write it.
+    author: comment.external_author ? { github_login: comment.external_author, member: false } : person(comment.author),
     body: comment.body,
     created_at: comment.created_at,
     edited_at: comment.edited_at,

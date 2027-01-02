@@ -22,6 +22,8 @@ const link = (n: number, values: Partial<SyncRow<'issue_git_link'>>): SyncRow<'i
   state: 'open',
   author: 'kim',
   branch: 'web-42',
+  review: null,
+  checks: null,
   created_at: `2026-12-0${n}T00:00:00.000Z`,
   updated_at: `2026-12-0${n}T00:00:00.000Z`,
   ...values,

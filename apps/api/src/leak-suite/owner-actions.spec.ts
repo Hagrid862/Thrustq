@@ -6,6 +6,8 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   assignmentMarker,
   change,
+  githubApp,
+  githubSync,
   issueImport,
   notification,
   pageNotification,
@@ -325,6 +327,83 @@ describe.runIf(hasTestDatabase)('leak suite: owner actions', () => {
         sees: CURRENT,
         namesRow: false,
       },
+      // The GitHub App. W has one, seeded below, whose keys can't be read, so nothing is ever asked of GitHub.
+      {
+        route: 'GET /api/integrations/github-app',
+        send: (who) => who.get('/api/integrations/github-app'),
+        ok: 200,
+        sees: CURRENT,
+        namesRow: false,
+      },
+      {
+        route: 'POST /api/integrations/github-app/manifest',
+        send: (who) => who.post('/api/integrations/github-app/manifest', {}),
+        ok: 409,
+        sees: CURRENT,
+        namesRow: false,
+      },
+      {
+        route: 'POST /api/integrations/github-app/conversion',
+        send: (who) => who.post('/api/integrations/github-app/conversion', { code: 'zq', state: 'z'.repeat(43) }),
+        ok: 400,
+        sees: CURRENT,
+        namesRow: false,
+      },
+      {
+        route: 'PATCH /api/integrations/github-app',
+        send: (who) => who.patch('/api/integrations/github-app', { linkComments: false }),
+        ok: 200,
+        sees: CURRENT,
+        namesRow: false,
+      },
+      {
+        route: 'POST /api/integrations/github-app/take-over',
+        send: (who) => who.post('/api/integrations/github-app/take-over'),
+        ok: 200,
+        sees: CURRENT,
+        namesRow: false,
+      },
+      {
+        route: 'GET /api/integrations/github-app/installations',
+        send: (who) => who.get('/api/integrations/github-app/installations'),
+        ok: 409,
+        sees: CURRENT,
+        namesRow: false,
+      },
+      {
+        route: 'POST /api/integrations/github-app/syncs',
+        send: (who, w) =>
+          who.post('/api/integrations/github-app/syncs', {
+            installationId: 1,
+            repositoryId: 1,
+            projectId: w.ids.projectS,
+            direction: 'import',
+          }),
+        ok: 409,
+        sees: CURRENT,
+        namesRow: true,
+      },
+      {
+        route: 'POST /api/integrations/github-app/syncs/{syncId}/resume',
+        send: (who) => who.post(`/api/integrations/github-app/syncs/${githubSyncId}/resume`),
+        ok: 200,
+        sees: CURRENT,
+        namesRow: true,
+      },
+      {
+        route: 'DELETE /api/integrations/github-app/syncs/{syncId}',
+        send: (who) => who.delete(`/api/integrations/github-app/syncs/${githubSyncId}`),
+        ok: 200,
+        sees: CURRENT,
+        namesRow: true,
+      },
+      {
+        route: 'DELETE /api/integrations/github-app',
+        send: (who) => who.delete('/api/integrations/github-app'),
+        ok: 200,
+        sees: CURRENT,
+        namesRow: false,
+      },
       // The Sentry integration (#707): the owner connects it to a project, reads and disconnects it.
       {
         route: 'PUT /api/integrations/sentry',
@@ -422,6 +501,42 @@ describe.runIf(hasTestDatabase)('leak suite: owner actions', () => {
         teamId: world.ids.teamT,
       });
       pendingInvitationId = pending.id;
+    });
+
+    let githubSyncId = '';
+    beforeAll(async () => {
+      const [made] = await database.db
+        .insert(githubApp)
+        .values({
+          workspaceId: world.workspaceId,
+          appId: 1,
+          slug: 'zq-app',
+          name: 'zq-app-name',
+          ownerLogin: 'zq-app-owner',
+          htmlUrl: 'https://github.com/apps/zq-app',
+          clientId: 'zq',
+          clientSecretEncrypted: Buffer.from('unreadable'),
+          privateKeyEncrypted: Buffer.from('unreadable'),
+          webhookSecretEncrypted: Buffer.from('unreadable'),
+          createdBy: world.people.owner,
+        })
+        .returning();
+      const [sync] = await database.db
+        .insert(githubSync)
+        .values({
+          workspaceId: world.workspaceId,
+          appId: made?.id ?? '',
+          installationId: 1,
+          repositoryId: 2,
+          repository: 'acme/zq-synced-repository',
+          repositoryPrivate: true,
+          publicAllowed: false,
+          projectId: world.ids.projectS,
+          direction: 'import',
+          changeSeq: 0,
+        })
+        .returning();
+      githubSyncId = sync?.id ?? '';
     });
 
     // The webhooks the routes above change: one each, made by the owner, so that the owner's own request goes last.

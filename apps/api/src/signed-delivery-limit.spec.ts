@@ -21,7 +21,8 @@ describe.runIf(hasTestDatabase)('the size limit of signed deliveries', () => {
   let port: number;
 
   beforeAll(async () => {
-    const config = loadConfig({ NODE_ENV: 'test', DATABASE_URL: database.url });
+    // The GitHub App's webhook is a route only where the app is on.
+    const config = loadConfig({ NODE_ENV: 'test', DATABASE_URL: database.url, GITHUB_APP: 'on' });
     const module = await Test.createTestingModule({ imports: [AppModule] })
       .overrideProvider(CONFIG)
       .useValue(config)
@@ -67,7 +68,7 @@ describe.runIf(hasTestDatabase)('the size limit of signed deliveries', () => {
   const within = Buffer.alloc(1024, 'x');
   const over = Buffer.alloc(GITHUB_WEBHOOK_MAX_BYTES + 1, 'x');
 
-  describe.each(['github', 'gitlab', 'sentry'])('%s', (integration) => {
+  describe.each(['github', 'github-app', 'gitlab', 'sentry'])('%s', (integration) => {
     const path = () => `/api/integrations/${integration}/${randomUUID()}/webhook`;
 
     it.each(['application/json', 'application/x-www-form-urlencoded', 'text/plain', 'application/octet-stream'])(

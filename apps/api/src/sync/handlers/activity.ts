@@ -15,7 +15,7 @@ export type ActivityKind = typeof activityEvent.$inferInsert.kind;
  * `commentId` is for the comment kinds only.
  */
 export async function writeActivity(
-  { tx, actor }: Pick<MutationContext, 'tx' | 'actor'>,
+  { tx, actor, external }: Pick<MutationContext, 'tx' | 'actor' | 'external'>,
   issueId: string,
   kind: ActivityKind,
   data: Record<string, unknown>,
@@ -23,7 +23,13 @@ export async function writeActivity(
 ): Promise<string> {
   const [event] = await tx
     .insert(activityEvent)
-    .values({ issueId, actorId: actor.userId, kind, data, commentId: options.commentId ?? null })
+    .values({
+      issueId,
+      actorId: actor.userId,
+      kind,
+      data: external ? { ...data, via: external.via } : data,
+      commentId: options.commentId ?? null,
+    })
     .returning({ id: activityEvent.id });
   if (!event) throw new Error('The activity event was not written');
   return event.id;

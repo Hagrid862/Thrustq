@@ -9,6 +9,7 @@ import {
   comment,
   issue,
   issueAlias,
+  issueGithub,
   issueGitLink,
   issueLabel,
   issueRelation,
@@ -258,6 +259,9 @@ async function rowsUnder(tx: Transaction, issueId: string) {
         .from(issueGitLink)
         .where(eq(issueGitLink.issueId, issueId))
         .orderBy(issueGitLink.id),
+    ),
+    issue_github: await ids(
+      tx.select({ id: issueGithub.id }).from(issueGithub).where(eq(issueGithub.issueId, issueId)),
     ),
     assignment_marker: await ids(
       tx

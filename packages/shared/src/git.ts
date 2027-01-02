@@ -25,6 +25,14 @@ export type GitLinkRelation = z.infer<typeof gitLinkRelationSchema>;
 export const gitLinkStateSchema = z.enum(['draft', 'open', 'in_review', 'merged', 'closed', 'pushed']);
 export type GitLinkState = z.infer<typeof gitLinkStateSchema>;
 
+/** What the reviews of an open pull request amount to: somebody asks for changes, or somebody approved and nobody does. */
+export const gitReviewStateSchema = z.enum(['approved', 'changes_requested']);
+export type GitReviewState = z.infer<typeof gitReviewStateSchema>;
+
+/** The CI checks and commit statuses of a pull request's newest commit, taken together. */
+export const gitChecksStateSchema = z.enum(['pending', 'success', 'failure']);
+export type GitChecksState = z.infer<typeof gitChecksStateSchema>;
+
 // ---------------------------------------------------------------------------------------------------------------------
 // Status automation, per team.
 

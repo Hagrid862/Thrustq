@@ -11,7 +11,11 @@ export function proxy(request: NextRequest) {
   if (request.nextUrl.pathname.startsWith('/api/sync/')) return refuseEarlierTab(request);
 
   const nonce = makeNonce();
-  const policy = contentSecurityPolicy(nonce, { development: process.env.NODE_ENV === 'development' });
+  const policy = contentSecurityPolicy(nonce, {
+    development: process.env.NODE_ENV === 'development',
+    // The same setting the API reads: a server that talks to another GitHub posts its manifest there.
+    githubUrl: process.env.GITHUB_WEB_URL || undefined,
+  });
 
   const requestHeaders = new Headers(request.headers);
   requestHeaders.set('Content-Security-Policy', policy);

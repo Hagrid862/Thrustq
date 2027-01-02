@@ -212,7 +212,7 @@ Options (environment variables): `PROFILES=desktop` or `slow`; `ONLY=optimistic,
 
 ## Push budget
 
-[#487](https://github.com/Hagrid862/Thrustq/issues/487). `apps/api/src/sync/push-budget.spec.ts` holds the server's time and statements for one push of **one mutation**, and runs with the other API tests (`pnpm test`, so CI too).
+[#487](https://github.com/Hagrid862/Thrustq/issues/487). `apps/api/src/sync/push-budget.spec.ts` holds the server's time and statements for one push of **one mutation**, and runs with the other API tests (`pnpm test`). In CI it runs by itself, in the `check` job.
 
 | Mutation | p50 | p95 | Statements |
 | --- | --- | --- | --- |

@@ -4,7 +4,7 @@
 
 A non-member never sees a private project's issues through list, board, My issues, search, `⌘K`, direct URL, old-ID redirect, Activity, comments or a copied prompt. A person who loses access, or is removed, keeps nothing.
 
-The suite is `apps/web/lib/leak-suite/`: `world.ts` and `leak.test.tsx`. It runs with `pnpm test` (so in CI, job `check`) and needs no database or browser: jsdom, `fake-indexeddb` and the real code.
+The suite is `apps/web/lib/leak-suite/`: `world.ts` and `leak.test.tsx`. It runs with `pnpm test` (so in CI, job `test-web`) and needs no database or browser: jsdom, `fake-indexeddb` and the real code.
 
 ## How it works
 

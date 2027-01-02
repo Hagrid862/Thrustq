@@ -12,7 +12,9 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
+# Jobs run next to each other, so the run takes as long as the slowest of them (docs/guides/setup.md#ci).
 jobs:
+  # Lint, types, migrations, build and the tests of every package but the API and the web app.
   check:
     runs-on: ubuntu-latest
     services:
@@ -56,10 +58,71 @@ jobs:
         run: |
           pnpm --filter @thrustq/api db:generate
           test -z "$(git status --porcelain apps/api/migrations)" || { echo "Run pnpm --filter @thrustq/api db:generate and commit the migration"; exit 1; }
-      - run: pnpm test
+      - name: Tests of the packages and scripts
+        run: pnpm -r --filter '!@thrustq/api' --filter '!@thrustq/web' run test
+      # Here and not with the other API tests: it times the server, so nothing else may run beside it, and its database
+      # must wait for the disk as a real one does.
+      - name: The server stays within its push budget
+        run: pnpm --filter @thrustq/api exec vitest run src/sync/push-budget.spec.ts
       - run: pnpm build
       - name: The JavaScript bundle stays within its budget
         run: pnpm bundle-size
+
+  test-api:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_PASSWORD: ci
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -h 127.0.0.1 -U postgres" --health-interval 2s --health-retries 30
+    env:
+      DATABASE_URL: postgres://postgres:ci@127.0.0.1:5432/postgres
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      # The database is thrown away with the runner, so it need not survive a crash. Without waiting for the disk, the
+      # database tests take about half as long.
+      - name: The test database does not wait for the disk
+        run: >-
+          docker exec ${{ job.services.postgres.id }} psql -U postgres -v ON_ERROR_STOP=1
+          -c 'alter system set fsync = off'
+          -c 'alter system set synchronous_commit = off'
+          -c 'alter system set full_page_writes = off'
+          -c 'select pg_reload_conf()'
+      - run: pnpm run prepare:shared
+      - name: API tests
+        run: >-
+          pnpm --filter @thrustq/api exec vitest run --shard=${{ matrix.shard }}/2
+          --exclude '**/push-budget.spec.ts'
+
+  test-web:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm run prepare:shared
+      - name: Web tests
+        run: pnpm --filter @thrustq/web exec vitest run --shard=${{ matrix.shard }}/2
 
   images:
     runs-on: ubuntu-latest
@@ -90,10 +153,25 @@ jobs:
         if: failure()
         run: docker compose -f compose.smoke.yaml logs
 
-  # Playwright against the production images (apps/e2e, docs/guides/setup.md#end-to-end-tests). A job of its own, so
-  # it runs next to `check` and `images`.
+  # Playwright against the production images (apps/e2e, docs/guides/setup.md#end-to-end-tests). The tests share one
+  # database and run one at a time, so they are split over runners, each with images of its own.
   e2e:
+    name: e2e (${{ matrix.part }})
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # The axe walk through the screens is one test several times longer than any other, so its file has a runner to
+        # itself. The shards take every other file, new ones included.
+        include:
+          - part: screens
+            args: tests/accessibility.spec.ts
+          - part: 1 of 3
+            args: --grep-invert accessibility.spec.ts --shard=1/3
+          - part: 2 of 3
+            args: --grep-invert accessibility.spec.ts --shard=2/3
+          - part: 3 of 3
+            args: --grep-invert accessibility.spec.ts --shard=3/3
     env:
       # The images are built and started by the step below, so the global setup of the tests leaves them alone.
       E2E_STACK: external
@@ -110,12 +188,12 @@ jobs:
       - name: Build and start the production images
         run: docker compose -f compose.smoke.yaml -f compose.e2e.yaml up -d --build --wait
       - name: End-to-end tests
-        run: pnpm --filter @thrustq/e2e e2e
+        run: pnpm --filter @thrustq/e2e e2e ${{ matrix.args }}
       - name: Report and traces of failed tests
         if: failure()
         uses: actions/upload-artifact@v7
         with:
-          name: playwright
+          name: playwright-${{ strategy.job-index }}
           path: |
             apps/e2e/playwright-report
             apps/e2e/test-results

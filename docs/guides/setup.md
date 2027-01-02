@@ -227,6 +227,8 @@ describe.runIf(hasTestDatabase)('issues', () => {
 });
 ```
 
+In CI the server of the `test-api` jobs has `fsync`, `synchronous_commit` and `full_page_writes` off: the database goes with the runner, and the database tests take about half as long. The [push budget](performance.md#push-budget) times the server, so it runs in the `check` job instead, alone and on a database that waits for the disk.
+
 Factories in `apps/api/src/test/factories.ts` create valid rows with unique defaults. Tests in one file share its database, so don't count on an empty table. Without `DATABASE_URL`, the database tests are skipped locally and fail in CI.
 
 A run uses at most 4 Vitest workers (`apps/api/vitest.config.ts`), because every test file holds several connection pools and the Compose database accepts 100 connections. One run peaks at about 40 connections, so two runs at once (two worktrees, say) still fit.
@@ -421,7 +423,7 @@ It needs Docker and nothing else running on port 3200 (the web app of the test s
 | Use images you started yourself | `E2E_STACK=external`: the global setup and teardown do nothing. CI does this. |
 | Two checkouts on one machine | Each needs its own stack: `E2E_PORT=3214 COMPOSE_PROJECT_NAME=thrustq-e2e-214 pnpm --filter @thrustq/e2e e2e`. Without that, a run takes down the images of the other. Give the same two variables to every `docker compose` command you run by hand. |
 | One test, or a look at it | `pnpm --filter @thrustq/e2e e2e -g "wrong code"`, add `--headed` or `--ui`. |
-| A failed test | `playwright-report/` (open with `pnpm --filter @thrustq/e2e e2e:report`) and `test-results/` hold the trace, screenshot and error context of failed tests only. In CI they are the `playwright` artifact of the run. |
+| A failed test | `playwright-report/` (open with `pnpm --filter @thrustq/e2e e2e:report`) and `test-results/` hold the trace, screenshot and error context of failed tests only. In CI they are the `playwright-<n>` artifact of the job that failed. |
 
 **The test stack** is `compose.e2e.yaml` laid over `compose.smoke.yaml`: the same images, with these changes, each for a reason:
 
@@ -452,27 +454,24 @@ It needs Docker and nothing else running on port 3200 (the web app of the test s
 
 The global setup also builds `packages/mcp` (`pnpm --filter '@thrustq/mcp...' build`), because `tests/mcp.spec.ts` starts the built server over stdio ([MCP](mcp.md#for-developers)).
 
-CI runs the suite in the `e2e` job, next to `check` and `images`, with traces kept for failed tests. A change to the suite is merged only after it passed three times in a row, to catch flakiness.
+CI runs the suite in four `e2e` jobs side by side, with traces kept for failed tests. A change to the suite is merged only after it passed three times in a row, to catch flakiness.
 
-**What it costs in CI** (recorded on 2026-12-13, #214, 14 tests; update the row when the suite grows a lot):
+**How the suite is split.** The tests share one database, so a runner runs them one at a time, and the suite is spread over runners, each with images of its own. `tests/accessibility.spec.ts` holds the walk through the screens, one test several times longer than any other, so it has a job to itself (`e2e (screens)`). The other files are split in three by Playwright's `--shard`, which hands out whole files in order, by their number of tests. A new spec file is picked up by itself. To run one part as CI does:
 
-| Job | Time | Of which |
-| --- | --- | --- |
-| `e2e` | about 8 min (2026-12-16, 43 tests; 2.5 to 3 min on 2026-12-13 with 14 tests) | install and browser 30 s, build and start the images 80 s, the tests the rest |
-| `check` (for comparison) | about 6 to 7.5 min (2026-12-16; 3.5 min on 2026-12-13) | tests the most of it |
-| `images` (for comparison) | about 1 min | |
+```bash
+pnpm --filter @thrustq/e2e e2e --grep-invert accessibility.spec.ts --shard=2/3
+```
 
-**Since the post-MVP screens** (2026-12-16, [#459](https://github.com/Hagrid862/Thrustq/issues/459)): the suite has 43 tests and takes 3.6 minutes whole on a fast laptop with the images already running (3.3 minutes with 38 tests, before this branch was rebased onto the newer `dev`). The tests of #459 add about 12 seconds on that machine: the unsubscribe test 2 s, the saved view, the new filter fields and the tokens page in the workspace walk 7 s, the empty cycle page and the cycle filter 3 s; they use no extra first run. In CI the first run of the pull request took `e2e` 8 min 3 s, `check` 7 min 17 s and `images` 1 min 27 s (the run of #528: `e2e` 7 min 40 s, `check` 6 min 1 s); update the table when the suite grows again.
-
-The jobs run side by side, so a pull request waits for `e2e`, now the slowest (`check` is close), and the suite adds a little to the wait. It adds the cost of one more runner (about 2 minutes of billed time per run), and its time will grow with the flows of #214 to #216: the image build stays the same, the tests add a few seconds each (14 tests: 40 s).
+**What it costs.** On 2026-12-31 one job ran all 65 tests and took 15.5 minutes (median of 25 runs: 2 minutes to build and start the images, 13 for the tests). Split in four, the parts took 2 to 3 minutes each on a fast laptop (2027-01-02). Record the times of the jobs here once CI has run the split a few times, and look at the split again when one part is far slower than the others.
 
 ## CI
 
-`.github/workflows/ci.yml` runs on pull requests and on pushes to `dev` and `main`.
+`.github/workflows/ci.yml` runs on pull requests and on pushes to `dev` and `main`. Its jobs run side by side, so a pull request waits for the slowest one.
 
-- **check:** commit messages, lint, types, tests against a real PostgreSQL, build, the [JavaScript bundle budget](performance.md#bundle-budget).
+- **check:** commit messages, lint, types, migrations against a real PostgreSQL, the tests of every package but the API and the web app, the [push budget](performance.md#push-budget), build, the [JavaScript bundle budget](performance.md#bundle-budget).
+- **test-api** (2 jobs) and **test-web** (2 jobs): the Vitest tests of `apps/api`, against a real PostgreSQL, and of `apps/web`, split in two by Vitest's `--shard`. Apart, so that neither suite takes the other's processors, which made tests run into their time limits.
 - **images:** builds both Docker images, starts them with PostgreSQL, calls the API through the web app and checks that the API's job runner started.
-- **e2e:** builds the same images with `compose.e2e.yaml` and runs the Playwright tests of `apps/e2e` against them ([End-to-end tests](#end-to-end-tests)). It runs next to the other two, so it adds to the time of a pull request only when it is the slowest. Its time is recorded in that section.
+- **e2e** (4 jobs): builds the same images with `compose.e2e.yaml` and runs a part of the Playwright tests of `apps/e2e` against them ([End-to-end tests](#end-to-end-tests)).
 - **Pull request body** (`.github/workflows/pr-body.yml`, a workflow of its own): fails a pull request whose body names no issue, see [Pull request check](#pull-request-check).
 
 ## How work is tracked

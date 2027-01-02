@@ -4,7 +4,7 @@
 
 Criterion 2: a non-member never sees a private project's issues, through list, board, My issues, search, `⌘K`, direct URL, old-ID redirect, Activity, comments or a copied prompt. A member can't perform owner actions. A removed member loses access immediately.
 
-The suite is `apps/api/src/leak-suite/`. It runs with `pnpm test` (and so in CI, job `check`), against the real API and a real database. Without `DATABASE_URL` the database specs are skipped locally, as everywhere in the API; CI always has one.
+The suite is `apps/api/src/leak-suite/`. It runs with `pnpm test` (and so in CI, job `test-api`), against the real API and a real database. Without `DATABASE_URL` the database specs are skipped locally, as everywhere in the API; CI always has one.
 
 ## The people
 

@@ -23,11 +23,15 @@ import {
   currentUserSchema,
   type SignInConfirm,
   type SignInConfirmResult,
+  type SignInLink,
+  type SignInLinkResult,
   type SignInRequest,
   type SignInRequestResult,
   type SignOutResult,
   signInConfirmResultSchema,
   signInConfirmSchema,
+  signInLinkResultSchema,
+  signInLinkSchema,
   signInRequestResultSchema,
   signInRequestSchema,
   signOutResultSchema,
@@ -72,6 +76,24 @@ export class AuthController {
     @Req() http: Request,
   ): Promise<SignInRequestResult> {
     return this.signIn.request(input, this.clientIp(http));
+  }
+
+  /**
+   * Whose a sign-in link is, for the page the link opens: its address, and the address of another account this browser
+   * is signed in to. Nothing is used up and nobody is signed in. Only the holder of the link's token learns anything,
+   * and that token signs in by itself. Too many from the client's IP are refused with 429.
+   */
+  @Post('sign-in/link')
+  @Public()
+  @HttpCode(HttpStatus.OK)
+  @Header('Cache-Control', 'no-store')
+  @ApiOkResponse({ standardSchema: signInLinkResultSchema })
+  @ApiTooManyRequestsResponse({ description: 'Too many requests from this IP. `Retry-After` says when to try again.' })
+  link(@Body({ schema: signInLinkSchema }) input: SignInLink, @Req() http: Request): Promise<SignInLinkResult> {
+    return this.signInConfirm.describeLink(input, {
+      ip: this.clientIp(http),
+      previousToken: this.sessionCookie.read(http),
+    });
   }
 
   /**

@@ -104,6 +104,10 @@ describe('token reach, the static guard', () => {
         'DELETE /api/tokens/self: read',
         // The hosted MCP endpoint (#713): a read token is offered the read tools only.
         'POST /api/mcp: read',
+        // Push to the mobile app (docs/guides/setup.md, Mobile push): the app's own device, whoever it is signed in as.
+        'GET /api/push/devices/config: read',
+        'PUT /api/push/devices: read_write',
+        'DELETE /api/push/devices: read_write',
         // The issue endpoints (#405): reads for any token, every write for a token made with `read_write`.
         'GET /api/workspaces/{workspaceId}/issues: read',
         'POST /api/workspaces/{workspaceId}/issues: read_write',

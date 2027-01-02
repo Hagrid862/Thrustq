@@ -40,6 +40,7 @@ export const PURGED_TABLES = [
   'webhook',
   'github_synced_issue',
   'github_sync',
+  'push_device',
   'issue',
   'label',
   'cycle',
@@ -97,6 +98,9 @@ async function removeRows(tx: Transaction, workspaceId: string, logoId: string |
   await run(sql`delete from github_synced_issue
     where sync_id in (select id from github_sync where workspace_id = ${workspaceId})`);
   await run(sql`delete from github_sync where workspace_id = ${workspaceId}`);
+  // Devices of the mobile app go with their API token; named here because the token is not.
+  await run(sql`delete from push_device where api_token_id in
+    (select id from api_token where workspace_id = ${workspaceId})`);
   // A sub-issue points at its parent, and `RESTRICT` checks row by row.
   await run(sql`update issue set parent_id = null where parent_id is not null and project_id in ${projects}`);
   await run(sql`delete from issue where project_id in ${projects}`);

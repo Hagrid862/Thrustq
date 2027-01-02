@@ -11,6 +11,7 @@ import { useEffect, useState } from 'react';
 import { AppState } from 'react-native';
 import { ApiError } from '../src/api/client';
 import { SessionProvider, useSession } from '../src/auth/session-context';
+import { PushNotifications } from '../src/push/push-notifications';
 import { AppearanceProvider } from '../src/ui/appearance';
 
 SplashScreen.preventAutoHideAsync();
@@ -78,6 +79,8 @@ function Navigator() {
           <Stack.Screen name="sign-in" options={{ animation: 'fade' }} />
         </Stack.Protected>
       </Stack>
+      {/* After the stack, which has to be there before a tapped notification can open a screen of it. */}
+      <PushNotifications />
     </ThemeProvider>
   );
 }

@@ -36,3 +36,56 @@ export const pushUnsubscribedSchema = z.object({ status: z.literal('unsubscribed
 
 export type PushSubscribed = z.infer<typeof pushSubscribedSchema>;
 export type PushUnsubscribed = z.infer<typeof pushUnsubscribedSchema>;
+
+// Push to the mobile app (`apps/mobile`): the token Apple (APNs) or Google (FCM) gave a device, kept by the server
+// with the API token the app signed in with. Off until the server has the keys of one of them.
+
+/** The devices one person can have push turned on in. A newer one takes the place of the oldest. */
+export const PUSH_DEVICES_PER_PERSON = 10;
+
+/** An FCM registration token is a few hundred characters. */
+export const PUSH_DEVICE_TOKEN_MAX_LENGTH = 4096;
+
+/** The APNs gateway a token belongs to: a development build's is `development`, TestFlight and the store's aren't. */
+export const apnsEnvironmentSchema = z.enum(['development', 'production']);
+
+export type ApnsEnvironment = z.infer<typeof apnsEnvironmentSchema>;
+
+export const pushDevicePlatformSchema = z.enum(['ios', 'android']);
+
+export type PushDevicePlatform = z.infer<typeof pushDevicePlatformSchema>;
+
+/** `PUT /api/push/devices`. */
+export const pushDeviceSchema = z.discriminatedUnion('platform', [
+  z.strictObject({
+    platform: z.literal('ios'),
+    // It becomes part of the request path to Apple, so hex alone.
+    token: z.string().regex(/^[0-9a-fA-F]{64,200}$/),
+    environment: apnsEnvironmentSchema,
+  }),
+  z.strictObject({
+    platform: z.literal('android'),
+    token: z
+      .string()
+      .max(PUSH_DEVICE_TOKEN_MAX_LENGTH)
+      .regex(/^[\w:.-]{16,}$/),
+  }),
+]);
+
+export type PushDeviceInput = z.infer<typeof pushDeviceSchema>;
+
+/** `DELETE /api/push/devices`. */
+export const pushDeviceTokenSchema = z.strictObject({ token: z.string().min(1).max(PUSH_DEVICE_TOKEN_MAX_LENGTH) });
+
+export type PushDeviceToken = z.infer<typeof pushDeviceTokenSchema>;
+
+/** `GET /api/push/devices/config`: the platforms this server can push to. */
+export const pushDeviceConfigSchema = z.object({ ios: z.boolean(), android: z.boolean() });
+
+export type PushDeviceConfig = z.infer<typeof pushDeviceConfigSchema>;
+
+export const pushDeviceRegisteredSchema = z.object({ status: z.literal('registered') });
+export const pushDeviceRemovedSchema = z.object({ status: z.literal('removed') });
+
+export type PushDeviceRegistered = z.infer<typeof pushDeviceRegisteredSchema>;
+export type PushDeviceRemoved = z.infer<typeof pushDeviceRemovedSchema>;

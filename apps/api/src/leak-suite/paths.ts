@@ -62,6 +62,10 @@ export const ROUTES: Readonly<Record<string, RouteEntry>> = {
   'GET /api/push/config': { reach: 'cookie', kind: 'own', testedIn: 'rest-paths.spec.ts' },
   'PUT /api/push/subscriptions': { reach: 'cookie', kind: 'own', testedIn: 'rest-paths.spec.ts' },
   'DELETE /api/push/subscriptions': { reach: 'cookie', kind: 'own', testedIn: 'rest-paths.spec.ts' },
+  // Push to the mobile app's devices, which sign in with a token. A device token only ever goes to Apple or Google.
+  'GET /api/push/devices/config': { reach: 'read', kind: 'own', testedIn: 'rest-paths.spec.ts' },
+  'PUT /api/push/devices': { reach: 'read_write', kind: 'own', testedIn: 'rest-paths.spec.ts' },
+  'DELETE /api/push/devices': { reach: 'read_write', kind: 'own', testedIn: 'rest-paths.spec.ts' },
   'POST /api/workspaces': { reach: 'cookie', kind: 'own', testedIn: null },
   'POST /api/tokens': { reach: 'cookie', kind: 'own', testedIn: 'token-reach.spec.ts' },
   'GET /api/tokens': { reach: 'cookie', kind: 'own', testedIn: 'token-reach.spec.ts' },

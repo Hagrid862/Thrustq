@@ -257,6 +257,11 @@ export const MIGRATION_LOCKS: Readonly<Record<string, readonly (readonly [table:
     ['public."user"', 'share row exclusive'],
     ['public.change', 'access exclusive'],
   ],
+  // The tables the new one's keys name.
+  '0071_add-push-devices': [
+    ['public.api_token', 'share row exclusive'],
+    ['public."user"', 'share row exclusive'],
+  ],
 };
 
 /**

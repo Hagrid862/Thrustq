@@ -30,6 +30,7 @@ import {
 } from '../test/factories.js';
 import { createLeakFixture, type LeakFixture } from '../test/leak.js';
 import type { SendRequest, SendResult } from '../webhook/webhook-sender.js';
+import { NATIVE_PUSH } from './native-push.js';
 import { createPushSender, PUSH_SEND, PushDelivery, type PushPayload } from './push-delivery.js';
 
 const pair = () => {
@@ -338,6 +339,7 @@ describe.runIf(hasTestDatabase)('web push', () => {
         { now: () => new Date() },
         null,
         app.get(PUSH_SEND),
+        app.get(NATIVE_PUSH),
       );
       expect(await off.run()).toBe(0);
       expect(await unpushed()).toHaveLength(1);

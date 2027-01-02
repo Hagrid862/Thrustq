@@ -288,6 +288,18 @@ describe('loadConfig', () => {
       expect(loadConfig({ ...production, TRUSTED_PROXY_HOPS: '0' }).TRUSTED_PROXY_HOPS).toBe(0);
     });
 
+    it('takes the name of the header the proxy writes instead of the hops', () => {
+      const named = { ...production, TRUSTED_PROXY_HOPS: undefined, TRUSTED_CLIENT_IP_HEADER: ' X-Real-IP ' };
+      expect(loadConfig(named).TRUSTED_CLIENT_IP_HEADER).toBe('x-real-ip');
+    });
+
+    it.each(['X-Forwarded-For', 'x real ip', 'x-real-ip, cf-connecting-ip'])(
+      'refuses TRUSTED_CLIENT_IP_HEADER=%s',
+      (value) => {
+        expect(() => loadConfig({ TRUSTED_CLIENT_IP_HEADER: value })).toThrow(/TRUSTED_CLIENT_IP_HEADER:/);
+      },
+    );
+
     it('turns the interval off with 0', () => {
       expect(loadConfig({ SIGN_IN_EMAIL_INTERVAL_SECONDS: '0' }).SIGN_IN_EMAIL_INTERVAL_SECONDS).toBe(0);
     });

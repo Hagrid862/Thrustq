@@ -88,6 +88,7 @@ const PUBLIC_ROUTES = [
   'GET /api/health',
   'POST /api/auth/sign-in',
   'POST /api/auth/sign-in/confirm',
+  'POST /api/auth/sign-in/link',
   'POST /api/auth/sign-out',
   // The delivery's signature is the proof (docs/guides/github.md).
   'POST /api/integrations/github/{integrationId}/webhook',

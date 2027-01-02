@@ -31,7 +31,7 @@ export async function requestCode(baseUrl: string, email: string): Promise<SignI
 }
 
 export type CodeResult =
-  | { status: Exclude<SignInConfirmResult['status'], 'signed_in'> }
+  | { status: Exclude<SignInConfirmResult['status'], 'signed_in' | 'other_account'> }
   | { status: 'no_workspace' }
   | { status: 'signed_in'; me: CurrentUser };
 
@@ -45,6 +45,8 @@ export async function confirmCode(baseUrl: string, email: string, code: string):
     body: { email, code },
     cookies: true,
   });
+  // `other_account` answers a sign-in link only, never a code.
+  if (result.status === 'other_account') return { status: 'expired' };
   if (result.status !== 'signed_in') return { status: result.status };
   const me = await apiRequest<CurrentUser>(baseUrl, '/auth/me', { cookies: true });
   if (me.workspaces.length === 0) {

@@ -84,7 +84,7 @@ The first change of a transaction locks the workspace's counter row until commit
 
 ## Actor
 
-Every route needs a session (or, on the routes that opt in, an API token) unless it is marked `@Public()` (from `actor/actor.guard.ts`): `ActorGuard` is a global guard (`APP_GUARD` in `AppModule`). A route reads the person with `@SignedIn() user: RequestUser` (`{ userId }`). No valid session is `401 unauthorized`, the same answer for no cookie, an unknown, an expired or a revoked session. The workspace is never part of the actor: it comes from the request (a sync request's `workspace_id`) and is checked against the membership there. Public today: `GET /api/health`, `POST /api/auth/sign-in`, `POST /api/auth/sign-in/confirm`, `POST /api/auth/sign-out`, `POST /api/invitations/lookup` and `POST /api/notifications/unsubscribe`; `actor/actor.spec.ts` sends every other route of the contract without a session and expects 401, and lists the public ones, so a new public route has to be added there on purpose.
+Every route needs a session (or, on the routes that opt in, an API token) unless it is marked `@Public()` (from `actor/actor.guard.ts`): `ActorGuard` is a global guard (`APP_GUARD` in `AppModule`). A route reads the person with `@SignedIn() user: RequestUser` (`{ userId }`). No valid session is `401 unauthorized`, the same answer for no cookie, an unknown, an expired or a revoked session. The workspace is never part of the actor: it comes from the request (a sync request's `workspace_id`) and is checked against the membership there. Public today: `GET /api/health`, `POST /api/auth/sign-in`, `POST /api/auth/sign-in/link`, `POST /api/auth/sign-in/confirm`, `POST /api/auth/sign-out`, `POST /api/invitations/lookup` and `POST /api/notifications/unsubscribe`; `actor/actor.spec.ts` sends every other route of the contract without a session and expects 401, and lists the public ones, so a new public route has to be added there on purpose.
 
 The guard asks `ActorResolver`, which is `SessionActorResolver` (it reads the session cookie and calls `SessionService.authenticate`); a request with `Authorization: Bearer` skips it and goes to `TokenActorResolver` (API token, below). When that use extended the session, it sends the cookie again with the new expiry and `Cache-Control: no-store`.
 
@@ -195,6 +195,7 @@ await mail.sendSignInEmail({ to, link, code, expiresInMinutes: 15 });
 - **Invitations:** the `InvitedAddress` provider (`auth/invited-address.ts`), implemented by `InvitationEligibility` from the `invitation` table: a pending email invitation for the address, or `invitationToken` in the request, the token of a pending link invitation. The request remembers that link (`sign_in_request.invitation_id`), and the confirmation asks again, so a link revoked, used or expired in between lets nobody in. A malformed token is a `400`; an unknown, revoked, used or expired one changes nothing (`invite_only` for an address that isn't otherwise allowed).
 - **Stored:** one `sign_in_request` row per address. A new request deletes the earlier ones in the same transaction, under an advisory lock on the address. The row has `hashSignInToken(token)` (SHA-256) and `signInCodeHmac(key, code)` (HMAC-SHA-256 with `SIGN_IN_CODE_SECRET`, injected as `SIGN_IN_CODE_KEY`), from `auth/sign-in-secrets.ts`. Compare them with `sameDigest`.
 - **The link** is `PUBLIC_APP_URL/sign-in/confirm#token=…`: the token is in the fragment, which browsers never send to a server.
+- **Whose link it is:** anyone can send a link, so `POST /api/auth/sign-in/link` tells the page its address before the person signs in, and a confirmation by link in a browser signed in to another account answers `other_account`, using nothing up, until it says `switchAccount`.
 - **Email not accepted:** 503 `service_unavailable`; the person asks again, right away: the address's interval is given back, the other limits keep the hit.
 - **Rate limits:** checked first, for every address alike, so a limited answer says nothing about the address: 429 `rate_limited` with `Retry-After`, and no new request, so the email already sent keeps working. Per client IP (`SIGN_IN_IP_LIMIT`), one request per address per `SIGN_IN_EMAIL_INTERVAL_SECONDS`, and `SIGN_IN_EMAIL_LIMIT` per address per window. A request refused by one limit doesn't count against the ones after it (IP, then interval, then window). Values: [setup guide](../../docs/guides/setup.md#rate-limits).
 
@@ -274,7 +275,7 @@ await rateLimiter.reset(limit, subject); // forget the current window's hits
 
 - `name` starts the key (`<name>:<subject>`) and must be unique per limit. Hash anything personal before it becomes a `subject` (sign-in uses the SHA-256 of the address).
 - Fixed windows on the database clock, aligned to their length. Every hit counts, allowed or not. Old windows are never read again; a hit deletes those older than a day (so no window is longer than that), at most once an hour.
-- **Client IP:** `clientIp(socket address, X-Forwarded-For, TRUSTED_PROXY_HOPS)` in `common/client-ip.ts`, then `ipRateLimitSubject` (IPv4 as is, IPv6 by its /64). The header is used only as far as `TRUSTED_PROXY_HOPS` entries from its end; the file explains the production chain.
+- **Client IP:** `clientIp(request, config)` in `common/client-ip.ts`, then `ipRateLimitSubject` (IPv4 as is, IPv6 by its /64). It reads only the header the trusted proxy writes (`TRUSTED_CLIENT_IP_HEADER`), or else `X-Forwarded-For` as far as `TRUSTED_PROXY_HOPS` entries from its end, or else nothing; the file explains the production chain.
 
 ## Errors
 
@@ -295,7 +296,7 @@ Every error has one body, `apiErrorSchema` in `packages/shared`:
 
 ## Configuration
 
-Environment variables are listed in `.env.example` at the repository root and checked by `src/config/config.ts`. Invalid values always stop the server; production also requires `DATABASE_URL`, `RESEND_API_KEY`, `EMAIL_FROM`, `PUBLIC_APP_URL`, `SIGN_IN_CODE_SECRET` and `TRUSTED_PROXY_HOPS`. Error messages name the variable, never its value.
+Environment variables are listed in `.env.example` at the repository root and checked by `src/config/config.ts`. Invalid values always stop the server; production also requires `DATABASE_URL`, `RESEND_API_KEY`, `EMAIL_FROM`, `PUBLIC_APP_URL`, `SIGN_IN_CODE_SECRET` and `TRUSTED_CLIENT_IP_HEADER` or `TRUSTED_PROXY_HOPS`. Error messages name the variable, never its value.
 
 ## Logs
 

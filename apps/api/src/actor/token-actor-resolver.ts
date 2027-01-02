@@ -2,9 +2,9 @@ import { createHash } from 'node:crypto';
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import type { Request } from 'express';
 import { ApiTokenService } from '../auth/api-token.service.js';
-import { clientIp, ipRateLimitSubject } from '../common/client-ip.js';
+import { clientIp, ipRateLimitSubject, type ProxyTrust } from '../common/client-ip.js';
 import { RateLimitedException } from '../common/errors.js';
-import { CONFIG, type Config } from '../config/config.js';
+import { CONFIG } from '../config/config.js';
 import { type RateLimit, RateLimiter } from '../rate-limit/rate-limiter.js';
 import type { RequestUser } from './actor-resolver.js';
 
@@ -42,7 +42,7 @@ export class TokenActorResolver {
   constructor(
     private readonly tokens: ApiTokenService,
     private readonly rateLimiter: RateLimiter,
-    @Inject(CONFIG) private readonly config: Pick<Config, 'TRUSTED_PROXY_HOPS'>,
+    @Inject(CONFIG) private readonly config: ProxyTrust,
   ) {}
 
   async resolve(request: Request): Promise<RequestUser | null> {
@@ -57,11 +57,7 @@ export class TokenActorResolver {
   }
 
   private async countFailure(request: Request, presented: string): Promise<void> {
-    const ip = clientIp(
-      request.socket.remoteAddress,
-      request.headers['x-forwarded-for'],
-      this.config.TRUSTED_PROXY_HOPS,
-    );
+    const ip = clientIp(request, this.config);
     // The subject is a hash, never the value: a wrong token may be a right one with a typo.
     const subject = createHash('sha256').update(presented.slice(0, 512), 'utf8').digest('hex');
     const results = [

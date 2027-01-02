@@ -10,6 +10,7 @@ export default defineRailway((railway) => {
   const dev = railway.isEnvironment('dev');
   const source = github('Hagrid862/Thrustq', { branch: dev ? 'dev' : 'main' });
   const db = postgres('postgres');
+  const clientIpHeader = dev ? 'cf-connecting-ip' : 'x-real-ip';
 
   // Private: no public domain. Only `web` reaches it (in `dev`, the tunnel too).
   const api = service('api', {
@@ -48,9 +49,11 @@ export default defineRailway((railway) => {
       S3_REGION: preserve(),
       S3_ACCESS_KEY_ID: preserve(),
       S3_SECRET_ACCESS_KEY: preserve(),
-      // Railway's edge writes the client's address at the end of X-Forwarded-For and `web` passes the header on
-      // unchanged, so one entry is trusted (apps/api/src/common/client-ip.ts). In `dev` Cloudflare's edge writes it
-      // and the tunnel passes it on, so the count is the same. The rate limits keep their defaults.
+      // The one header the edge writes the client's address in, whatever the client sent, and `web` passes on
+      // (apps/api/src/common/client-ip.ts). Railway's edge writes X-Real-IP; in `dev` the edge is Cloudflare's. With
+      // it set, X-Forwarded-For is not read. The rate limits keep their defaults.
+      TRUSTED_CLIENT_IP_HEADER: clientIpHeader,
+      // Not read while the header above is set. It stays so that a release from before the header still starts.
       TRUSTED_PROXY_HOPS: '1',
       // Seconds between SIGTERM and SIGKILL (Railway's deployment draining time). The job runner lets running jobs
       // finish for JOBS_STOP_TIMEOUT_SECONDS (25 by default) within it, then fails the rest for a retry. The cleanup
@@ -70,6 +73,8 @@ export default defineRailway((railway) => {
       API_URL: 'http://${{api.RAILWAY_PRIVATE_DOMAIN}}:3001',
       // Optional, read at build time too: the web app's own project in the error tracker.
       SENTRY_DSN: preserve(),
+      // The same as `api`'s, for the per-address limit of the browser's error tunnel.
+      TRUSTED_CLIENT_IP_HEADER: clientIpHeader,
       // In `dev` the tunnel calls `web` over the private network, so its port is fixed and it listens on IPv6 too.
       ...(dev ? { PORT: '3000', HOSTNAME: '::' } : {}),
     },

@@ -89,8 +89,18 @@ const envSchema = z.object({
   FIRST_SYNC_CONCURRENCY: optional(whole(1, 20)).default(2),
   // How long one waits for its turn before `503`. The web's proxy gives up on the API after 30 s.
   FIRST_SYNC_WAIT_SECONDS: optional(whole(0, 25)).default(15),
-  // How many addresses at the end of X-Forwarded-For were written by proxies we trust. 0 ignores the header and uses
-  // the connection's address. Required in production (Railway: 1). See common/client-ip.ts.
+  // The one header the proxy in front of us writes the client's address in (Railway's edge: x-real-ip). Set,
+  // X-Forwarded-For is never read. See common/client-ip.ts.
+  TRUSTED_CLIENT_IP_HEADER: optional(
+    z
+      .string()
+      .trim()
+      .toLowerCase()
+      .regex(/^[a-z0-9-]{1,64}$/, 'Must be the name of a header, like x-real-ip')
+      .refine((name) => name !== 'x-forwarded-for', 'X-Forwarded-For is a list: use TRUSTED_PROXY_HOPS for it'),
+  ),
+  // For a proxy that only appends to X-Forwarded-For: how many addresses at its end were written by proxies we trust.
+  // 0 ignores the header and uses the connection's address. Production sets this or TRUSTED_CLIENT_IP_HEADER.
   TRUSTED_PROXY_HOPS: optional(whole(0, 10)).default(0),
   // Background jobs (docs/guides/setup.md, Background jobs). `on` runs pg-boss's worker and schedules in this process;
   // defaults to `on`, and to `off` when NODE_ENV is test, where only the job tests start it. With `off` nothing can be
@@ -167,8 +177,11 @@ export function loadConfig(env: Record<string, string | undefined>): Config {
   if (production) {
     // Required so the deploy says how the client's address arrives: a wrong value either trusts a header anyone can
     // write, or counts every person as the proxy's one address.
-    for (const name of ['PUBLIC_APP_URL', 'SIGN_IN_CODE_SECRET', 'TRUSTED_PROXY_HOPS']) {
+    for (const name of ['PUBLIC_APP_URL', 'SIGN_IN_CODE_SECRET']) {
       if (!env[name]) problems.push(`- ${name}: Required in production`);
+    }
+    if (!env.TRUSTED_CLIENT_IP_HEADER && !env.TRUSTED_PROXY_HOPS) {
+      problems.push('- TRUSTED_CLIENT_IP_HEADER or TRUSTED_PROXY_HOPS: Required in production');
     }
     // The sign-in link carries a token, so it never goes out over plain http.
     if (URL.parse(env.PUBLIC_APP_URL ?? '')?.protocol === 'http:') {

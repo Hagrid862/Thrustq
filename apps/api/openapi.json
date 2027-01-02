@@ -292,6 +292,126 @@
         ]
       }
     },
+    "/api/auth/sign-in/link": {
+      "post": {
+        "operationId": "AuthController_link",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "token": {
+                    "type": "string",
+                    "pattern": "^[\\w-]{43}$"
+                  }
+                },
+                "required": [
+                  "token"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "status": {
+                          "type": "string",
+                          "enum": [
+                            "valid"
+                          ]
+                        },
+                        "email": {
+                          "type": "string"
+                        },
+                        "signedInAs": {
+                          "nullable": true,
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "status",
+                        "email",
+                        "signedInAs"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "status": {
+                          "type": "string",
+                          "enum": [
+                            "expired"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "status"
+                      ],
+                      "additionalProperties": false
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is not valid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests from this IP. `Retry-After` says when to try again.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before the next try",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error. Every error has this body.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [],
+        "tags": [
+          "Auth"
+        ]
+      }
+    },
     "/api/auth/sign-in/confirm": {
       "post": {
         "operationId": "AuthController_confirm",
@@ -308,6 +428,9 @@
                       "token": {
                         "type": "string",
                         "pattern": "^[\\w-]{43}$"
+                      },
+                      "switchAccount": {
+                        "type": "boolean"
                       }
                     },
                     "required": [
@@ -408,6 +531,29 @@
                       },
                       "required": [
                         "status"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "status": {
+                          "type": "string",
+                          "enum": [
+                            "other_account"
+                          ]
+                        },
+                        "email": {
+                          "type": "string"
+                        },
+                        "signedInAs": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "status",
+                        "email",
+                        "signedInAs"
                       ],
                       "additionalProperties": false
                     }

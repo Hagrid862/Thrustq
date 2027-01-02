@@ -40,7 +40,7 @@ export class GithubAppWebhookController {
       body: Buffer.isBuffer(request.body) ? request.body : Buffer.alloc(0),
       signature: request.get(GITHUB_SIGNATURE_HEADER),
       event: request.get('x-github-event'),
-      ip: clientIp(request.socket.remoteAddress, request.headers['x-forwarded-for'], this.config.TRUSTED_PROXY_HOPS),
+      ip: clientIp(request, this.config),
     });
   }
 }

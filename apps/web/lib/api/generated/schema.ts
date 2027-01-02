@@ -49,6 +49,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/auth/sign-in/link": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["AuthController_link"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/auth/sign-in/confirm": {
         parameters: {
             query?: never;
@@ -8654,6 +8670,68 @@ export interface operations {
             };
         };
     };
+    AuthController_link: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    token: string;
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        status: "valid";
+                        email: string;
+                        signedInAs: string | null;
+                    } | {
+                        /** @enum {string} */
+                        status: "expired";
+                    };
+                };
+            };
+            /** @description The request is not valid */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Too many requests from this IP. `Retry-After` says when to try again. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before the next try */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Error. Every error has this body. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     AuthController_confirm: {
         parameters: {
             query?: never;
@@ -8665,6 +8743,7 @@ export interface operations {
             content: {
                 "application/json": {
                     token: string;
+                    switchAccount?: boolean;
                 } | {
                     email: string;
                     code: string;
@@ -8691,6 +8770,11 @@ export interface operations {
                     } | {
                         /** @enum {string} */
                         status: "invite_only";
+                    } | {
+                        /** @enum {string} */
+                        status: "other_account";
+                        email: string;
+                        signedInAs: string;
                     };
                 };
             };

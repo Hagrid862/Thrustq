@@ -39,12 +39,14 @@ Done on production: the API runs there, so both variables are set. Blocks (for a
 
 ## #172 Check the client IP behind Railway once deployed
 
-Blocks: nothing. `railway config apply` sets `TRUSTED_PROXY_HOPS=1` on `api`; you set nothing. Railway documents `X-Real-IP` but not how its edge writes `X-Forwarded-For`, which the per-IP sign-in limit reads, so check it once after the first deploy (#141):
+Blocks: nothing. Checked on 2027-01-02: Railway's edge replaces a client's `X-Forwarded-For` and `X-Real-IP`, writes the client's address in `X-Real-IP`, and ends `X-Forwarded-For` with a node of its own. The API therefore reads `X-Real-IP` (`TRUSTED_CLIENT_IP_HEADER=x-real-ip`). Before the next release, that variable has to be set on `api` and `web` (`railway config apply`, [release](guides/release.md#before-the-release)); until then production keeps counting by the edge's node.
 
-1. From your computer, run (your own address, the `web` domain):
-   `curl -X POST https://<web domain>/api/auth/sign-in -H 'Content-Type: application/json' -H 'X-Forwarded-For: 192.0.2.1' -d '{"email":"<your address>"}'`
-2. On the Railway database, run `select key from rate_limit_counter where key like 'sign_in:ip:%' order by window_start desc;`.
-3. The key must end with your own public IP (for IPv6: its first four groups and `::/64`). If it shows `192.0.2.1`, a client can choose its address; if it shows some other address, visitors are counted together. In both cases tell an agent, referencing #172.
+After that release:
+
+1. From your computer, run (the `web` domain; a made-up token signs nobody in and sends no email):
+   `curl -X POST https://<web domain>/api/auth/sign-in/confirm -H 'Content-Type: application/json' -H 'X-Real-IP: 192.0.2.2' -d '{"token":"0000000000000000000000000000000000000000000"}'`
+2. On the Railway database, run `select key from rate_limit_counter where key like 'sign_in_confirm:ip:%' order by window_start desc limit 5;`.
+3. The key must end with your own public IP (for IPv6: its first four groups and `::/64`). If it shows `192.0.2.2`, a client can choose its address; if it shows some other address, visitors are counted together. In both cases tell an agent, referencing #172.
 
 ## #183 Background jobs on the `api` service
 

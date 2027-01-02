@@ -2,8 +2,8 @@ import { createHash, randomBytes } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
 import { SESSION_LIFETIME_DAYS, SESSION_MAX_AGE_DAYS } from '@thrustq/shared';
 import { and, desc, eq, gt, isNull, type SQL, sql } from 'drizzle-orm';
-import { Database, type Transaction, transaction } from '../database/database.js';
-import { SESSION_USER_AGENT_MAX_LENGTH, session } from '../database/schema.js';
+import { type Client, Database, type Transaction, transaction } from '../database/database.js';
+import { SESSION_USER_AGENT_MAX_LENGTH, session, user } from '../database/schema.js';
 
 // Sessions (ADR 0003): a random opaque token in a cookie, never a JWT. The database keeps only its SHA-256.
 
@@ -111,6 +111,17 @@ export class SessionService {
       .where(and(eq(session.id, current.sessionId), valid))
       .returning({ sessionId: session.id, userId: session.userId, expiresAt: session.expiresAt });
     return extended ? { ...extended, extended: true } : null;
+  }
+
+  /** Whose the valid session of `token` is, or null when there is none. Looking doesn't extend it. */
+  async account(client: Client, token: string | undefined): Promise<{ userId: string; email: string } | null> {
+    if (!token || !SESSION_TOKEN_PATTERN.test(token)) return null;
+    const [row] = await client
+      .select({ userId: user.id, email: user.email })
+      .from(session)
+      .innerJoin(user, eq(user.id, session.userId))
+      .where(and(eq(session.tokenHash, hashSessionToken(token)), stillValid()));
+    return row ?? null;
   }
 
   /** Ends the session of `token`, if it is valid. A revoked session never works again. */

@@ -11,6 +11,7 @@ import {
   issue,
   issueAlias,
   issueGithub,
+  issueImportLink,
   issueLabel,
   label,
   project,
@@ -599,6 +600,12 @@ export class GithubReconcile {
 
     if (!send) return;
     const known = new Set(links.map((l) => l.commentId));
+    // What an import brought from another system was written there, however late.
+    const imported = await this.database.db
+      .select({ commentId: issueImportLink.commentId })
+      .from(issueImportLink)
+      .where(and(eq(issueImportLink.issueId, issueId), eq(issueImportLink.kind, 'comment')));
+    for (const { commentId } of imported) known.add(commentId);
     for (const mine of ours) {
       if (known.has(mine.id) || mine.externalAuthor !== null || mine.createdAt < sync.localSince) continue;
       // Noted before it is sent, so a run that dies finds it again by its marker rather than posting it twice.

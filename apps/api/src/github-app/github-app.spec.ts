@@ -28,6 +28,7 @@ import {
   issue,
   issueGithub,
   issueGitLink,
+  issueImportLink,
   issueLabel,
   issueRelation,
   label,
@@ -371,6 +372,37 @@ describe.runIf(hasTestDatabase)('GitHub App', () => {
       expect(onGithub.body).toContain('Hello **there**');
       expect(onGithub.body).toContain(`<!-- thrustq:issue:${id} -->`);
       expect(await issuesOf(s.project.id)).toHaveLength(2);
+    });
+
+    it('sends nothing an import brought from another system', async () => {
+      const s = await synced();
+      const imported = (issueId: string, commentId: string | null = null) =>
+        db()
+          .insert(issueImportLink)
+          .values({
+            workspaceId: s.workspace.id,
+            source: 'github',
+            kind: commentId ? 'comment' : 'issue',
+            externalId: commentId ?? issueId,
+            issueId,
+            commentId,
+            importId: uuid7(),
+          });
+
+      const brought = uuid7();
+      await mutate(s.owner, s, 'issue.create', { id: brought, project_id: s.project.id, title: 'Brought over' });
+      await imported(brought);
+      await run();
+      await run();
+      expect(s.repository.issues.size).toBe(0);
+
+      const { id, onGithub } = await published(s);
+      const commentId = uuid7();
+      await mutate(s.owner, s, 'comment.create', { id: commentId, issue_id: id, body: 'Said elsewhere' });
+      await imported(id, commentId);
+      await run();
+      await run();
+      expect(onGithub.comments).toEqual([]);
     });
 
     it('keeps the fields of both sides together, and settles without a loop', async () => {

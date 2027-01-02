@@ -13,6 +13,7 @@ import {
   githubSyncedIssue,
   issue,
   issueAlias,
+  issueImportLink,
   project,
   team,
   workspaceCounter,
@@ -405,6 +406,8 @@ export class GithubSyncJob implements OnModuleInit {
             sql`not exists (select 1 from ${activityEvent} where ${activityEvent.issueId} = ${issue.id}
               and ${activityEvent.kind} = 'issue_created' and ${activityEvent.data} ->> 'via' = 'github')`,
             sql`not exists (select 1 from ${githubSyncedIssue} where ${githubSyncedIssue.issueId} = ${issue.id})`,
+            // Nor one an import brought from another system: it was made there, and may well be a GitHub issue already.
+            sql`not exists (select 1 from ${issueImportLink} where ${issueImportLink.issueId} = ${issue.id})`,
             // Never in another project: what was written there was written for its readers.
             sql`(select count(*) from ${issueAlias} where ${issueAlias.issueId} = ${issue.id}) = 1`,
           ),

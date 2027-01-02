@@ -191,7 +191,7 @@ Grouped by project in the order of `projects`, then by number.
 | `comments` | array | Oldest first, below |
 | `activity` | array | Oldest first, below |
 
-**`comments[]`:** `id`, `authorId`, `body` (Markdown), `createdAt`, `editedAt` (null when never edited), and since [threads](https://github.com/Hagrid862/Thrustq/issues/695) `parentId` (the first comment of the thread a reply is in, which may have been deleted), `resolvedAt` and `resolvedById` (set on a resolved thread's first comment) and `reactions`. A deleted comment is gone, with its reactions; its Activity entry stays. A reaction, here and in an issue's `reactions` (the ones on its description), is `{ "userId", "emoji", "createdAt" }`, oldest first. These members did not bump `version`: a file without them has top-level comments with no reactions.
+**`comments[]`:** `id`, `authorId`, `externalAuthor` (null, or the GitHub login that wrote a comment the [GitHub App](github-app.md) brought over from someone who is not a member; `authorId` is then only whom it is recorded under), `body` (Markdown), `createdAt`, `editedAt` (null when never edited), and since [threads](https://github.com/Hagrid862/Thrustq/issues/695) `parentId` (the first comment of the thread a reply is in, which may have been deleted), `resolvedAt` and `resolvedById` (set on a resolved thread's first comment) and `reactions`. A deleted comment is gone, with its reactions; its Activity entry stays. A reaction, here and in an issue's `reactions` (the ones on its description), is `{ "userId", "emoji", "createdAt" }`, oldest first. These members did not bump `version`: a file without them has top-level comments with no reactions.
 
 **`activity[]`:** one entry per change, never edited.
 

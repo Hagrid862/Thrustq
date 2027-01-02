@@ -183,6 +183,11 @@ export const commentSchema = z.object({
   id: z.uuid(),
   issue_id: z.uuid(),
   author: personRefSchema,
+  /**
+   * The GitHub login that wrote a comment issue sync brought over, when that account is no member here (the GitHub App).
+   * `author` is then only whom the comment is recorded under, not who wrote it. A missing key reads as `null`.
+   */
+  external_author: z.string().nullable().default(null),
   body: z.string(),
   created_at: timestampSchema,
   edited_at: timestampSchema.nullable(),

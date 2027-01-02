@@ -1,6 +1,7 @@
 import { createHmac, randomUUID } from 'node:crypto';
 import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
+import type { Comment } from '@thrustq/shared';
 import {
   githubAccountSchema,
   githubAppSchema,
@@ -501,6 +502,16 @@ describe.runIf(hasTestDatabase)('GitHub App', () => {
         ]),
       );
       expect(rows).toHaveLength(3);
+      // The issue API, which agents and the mobile app read, says who wrote the stranger's too.
+      const listed = await as(app, s.owner).get(`/api/issues/${id}/comments`);
+      expect(listed.status, JSON.stringify(listed.body)).toBe(200);
+      expect(listed.body.items.map((c: Comment) => [c.body, c.external_author])).toEqual(
+        expect.arrayContaining([
+          ['From here', null],
+          ['From a member', null],
+          ['From a stranger', 'passer-by'],
+        ]),
+      );
       // The owner is told of a stranger's comment, though it is written in their name.
       const commented = await db()
         .select()

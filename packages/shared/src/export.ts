@@ -215,6 +215,8 @@ export const exportedCycleSchema = z.object({
 export const exportedCommentSchema = z.object({
   id: z.uuid(),
   authorId: z.uuid(),
+  /** The GitHub login that wrote it, when not a member: `authorId` is then only whom it is recorded under. */
+  externalAuthor: z.string().nullable().default(null),
   /** Markdown. */
   body: z.string(),
   createdAt: timestamp,

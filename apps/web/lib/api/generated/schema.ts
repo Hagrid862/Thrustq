@@ -11551,6 +11551,8 @@ export interface operations {
                                     id: string;
                                     name: string | null;
                                 };
+                                /** @default null */
+                                external_author: string | null;
                                 body: string;
                                 /** Format: date-time */
                                 created_at: string;
@@ -12183,6 +12185,8 @@ export interface operations {
                                 id: string;
                                 name: string | null;
                             };
+                            /** @default null */
+                            external_author: string | null;
                             body: string;
                             /** Format: date-time */
                             created_at: string;
@@ -12308,6 +12312,8 @@ export interface operations {
                             id: string;
                             name: string | null;
                         };
+                        /** @default null */
+                        external_author: string | null;
                         body: string;
                         /** Format: date-time */
                         created_at: string;
@@ -13910,6 +13916,8 @@ export interface operations {
                             id: string;
                             name: string | null;
                         };
+                        /** @default null */
+                        external_author: string | null;
                         body: string;
                         /** Format: date-time */
                         created_at: string;
@@ -14062,6 +14070,8 @@ export interface operations {
                             id: string;
                             name: string | null;
                         };
+                        /** @default null */
+                        external_author: string | null;
                         body: string;
                         /** Format: date-time */
                         created_at: string;
@@ -21714,6 +21724,8 @@ export interface operations {
                             id: string;
                             name: string | null;
                         };
+                        /** @default null */
+                        external_author: string | null;
                         body: string;
                         /** Format: date-time */
                         created_at: string;

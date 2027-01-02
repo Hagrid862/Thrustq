@@ -6628,6 +6628,11 @@
                                 ],
                                 "additionalProperties": false
                               },
+                              "external_author": {
+                                "default": null,
+                                "nullable": true,
+                                "type": "string"
+                              },
                               "body": {
                                 "type": "string"
                               },
@@ -6728,6 +6733,7 @@
                               "id",
                               "issue_id",
                               "author",
+                              "external_author",
                               "body",
                               "created_at",
                               "edited_at",
@@ -8376,6 +8382,11 @@
                             ],
                             "additionalProperties": false
                           },
+                          "external_author": {
+                            "default": null,
+                            "nullable": true,
+                            "type": "string"
+                          },
                           "body": {
                             "type": "string"
                           },
@@ -8476,6 +8487,7 @@
                           "id",
                           "issue_id",
                           "author",
+                          "external_author",
                           "body",
                           "created_at",
                           "edited_at",
@@ -8668,6 +8680,11 @@
                       ],
                       "additionalProperties": false
                     },
+                    "external_author": {
+                      "default": null,
+                      "nullable": true,
+                      "type": "string"
+                    },
                     "body": {
                       "type": "string"
                     },
@@ -8768,6 +8785,7 @@
                     "id",
                     "issue_id",
                     "author",
+                    "external_author",
                     "body",
                     "created_at",
                     "edited_at",
@@ -13147,6 +13165,11 @@
                       ],
                       "additionalProperties": false
                     },
+                    "external_author": {
+                      "default": null,
+                      "nullable": true,
+                      "type": "string"
+                    },
                     "body": {
                       "type": "string"
                     },
@@ -13247,6 +13270,7 @@
                     "id",
                     "issue_id",
                     "author",
+                    "external_author",
                     "body",
                     "created_at",
                     "edited_at",
@@ -13480,6 +13504,11 @@
                       ],
                       "additionalProperties": false
                     },
+                    "external_author": {
+                      "default": null,
+                      "nullable": true,
+                      "type": "string"
+                    },
                     "body": {
                       "type": "string"
                     },
@@ -13580,6 +13609,7 @@
                     "id",
                     "issue_id",
                     "author",
+                    "external_author",
                     "body",
                     "created_at",
                     "edited_at",
@@ -30908,6 +30938,11 @@
                       ],
                       "additionalProperties": false
                     },
+                    "external_author": {
+                      "default": null,
+                      "nullable": true,
+                      "type": "string"
+                    },
                     "body": {
                       "type": "string"
                     },
@@ -31008,6 +31043,7 @@
                     "id",
                     "issue_id",
                     "author",
+                    "external_author",
                     "body",
                     "created_at",
                     "edited_at",

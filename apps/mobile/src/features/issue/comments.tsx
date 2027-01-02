@@ -9,6 +9,8 @@ import { PersonAvatar } from '../../ui/person-avatar';
 import { ErrorState } from '../../ui/states';
 
 function CommentCard({ comment, reply }: { comment: Comment; reply: boolean }) {
+  // From GitHub, by someone who is no member: the member it is recorded under did not write it.
+  const writer = comment.external_author ? { id: comment.id, name: comment.external_author } : comment.author;
   return (
     <Animated.View
       entering={FadeInDown.duration(240)}
@@ -17,11 +19,12 @@ function CommentCard({ comment, reply }: { comment: Comment; reply: boolean }) {
       className={reply ? 'ms-6 gap-2 rounded-lg bg-surface p-3' : 'gap-2 rounded-lg bg-surface p-3'}
     >
       <View className="flex-row items-center gap-2">
-        <PersonAvatar person={comment.author} size="xs" />
+        <PersonAvatar person={writer} size="xs" />
         <Text size="md" weight="semibold">
-          {personName(comment.author)}
+          {personName(writer)}
         </Text>
         <Text size="sm" tone="subtle">
+          {comment.external_author ? 'via GitHub · ' : ''}
           {formatAgo(comment.created_at)}
           {comment.edited_at ? ' · edited' : ''}
           {comment.resolved_at ? ' · resolved' : ''}

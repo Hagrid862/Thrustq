@@ -252,7 +252,7 @@ curl -s -X DELETE "$TQ/api/issues/WEB-42/labels/$BUG" -H "Authorization: Bearer 
 
 ### Threads and reactions
 
-Threads are one level deep ([#695](https://github.com/Hagrid862/Thrustq/issues/695)). Every comment has `parent_id` (the first comment of its thread, `null` for a first comment), `resolved_at` and `resolved_by` (set on a resolved thread's first comment) and `reactions`. An issue read by id or key has `reactions` too, the ones on its description. Each reaction is `{ "emoji", "count", "users": [{ "id", "name" }] }`, one entry per emoji, in the order the emojis were first used. Comments are listed oldest first whatever their thread, so group them by `parent_id`. A `parent_id` can name a comment that is no longer there: deleting the first comment of a thread keeps its replies.
+Threads are one level deep ([#695](https://github.com/Hagrid862/Thrustq/issues/695)). Every comment has `parent_id` (the first comment of its thread, `null` for a first comment), `resolved_at` and `resolved_by` (set on a resolved thread's first comment) and `reactions`. An issue read by id or key has `reactions` too, the ones on its description. Each reaction is `{ "emoji", "count", "users": [{ "id", "name" }] }`, one entry per emoji, in the order the emojis were first used. Comments are listed oldest first whatever their thread, so group them by `parent_id`. `external_author` is `null`, or the GitHub login that wrote a comment [issue sync](github-app.md#issue-sync) brought over from someone who is not a member: `author` is then only whom it is recorded under. A `parent_id` can name a comment that is no longer there: deleting the first comment of a thread keeps its replies.
 
 ```bash
 # Reply in a thread, resolve it, react to a comment and to the description

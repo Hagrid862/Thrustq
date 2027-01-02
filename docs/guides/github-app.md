@@ -38,13 +38,15 @@ Only issues **made after** the sync was turned on. Nothing that exists on either
 | Both ways | An issue made on either side is made on the other. Title, description, status, labels, assignee and comments follow |
 | Import only | Issues made on GitHub are brought over and kept up to date. Nothing is sent to GitHub |
 
+An issue or comment that an [import](import-in-app.md) brought into a synced project is not sent to GitHub. Import history before you turn the sync on: an import does not know which issues a sync already brought, and makes them again.
+
 A repository syncs with one project. A project takes any number of imports and at most one two-way sync. An issue of a synced project shows **Synced with owner/repo#12**, and says whether what you write there is sent to GitHub.
 
 - **Status.** Done closes the GitHub issue as *completed*, Canceled and Duplicate as *not planned*. Every other status is open; a reopened issue becomes To Do.
 - **Labels** match by name, case aside. A label GitHub lacks is created there; one only GitHub has is **not** created in Thrustq.
 - **Assignee** follows only between members who connected their GitHub account and can see the project.
 - **Both sides changed the same field:** Thrustq wins (GitHub keeps the history of its edits). A field changed in Thrustq is never overwritten, also in an import.
-- **Comments** belong to the side that wrote them; the other holds a copy. Editing or deleting the original changes the copy. Deleting a copy leaves the original. A comment from GitHub shows the person's login and **via GitHub**, unless they are a connected member.
+- **Comments** belong to the side that wrote them; the other holds a copy. Editing or deleting the original changes the copy. Deleting a copy leaves the original. A comment from GitHub shows the person's login and **via GitHub**, unless they are a connected member. The [API](api.md), MCP, webhooks and the export name that login (`external_author`, `externalAuthor` in the export): the author they give is then only whom the comment is recorded under.
 - **Limits.** At most 60 new issues and 300 comments an hour for one sync; the rest follow later. A description longer than GitHub's 65,536 characters is sent cut, and edits made to it on GitHub are not brought back.
 - **Unlinking.** Moving an issue to another project or removing a sync leaves both issues and their comments where they are. They are not linked again.
 - **Delay.** A change is sent within about 10 seconds. A delivery GitHub failed to send is found within 10 minutes.

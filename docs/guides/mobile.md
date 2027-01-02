@@ -13,7 +13,33 @@ It is not published to any store. You build it yourself and install it on your o
 - Creating and editing an issue; changing status, priority and assignee in place. Leaving an edit with unsaved changes asks first.
 - Light and dark, following the device or set in Settings.
 
-It needs a connection: there is no offline copy, and no push notifications. The archive, marking unread and the time order of the Inbox need an instance as new as the app; an older one lists unread first, and refuses the other two.
+It needs a connection: there is no offline copy. [Push notifications](#push-notifications) are built and off until you give them keys. The archive, marking unread and the time order of the Inbox need an instance as new as the app; an older one lists unread first, and refuses the other two.
+
+## Push notifications
+
+A build made for it, signed in to an instance that can send, asks once for the permission and then gets the new notifications of its workspace within about a minute, while the app is closed too. With the app open the banner appears and the Inbox updates, without a sound. Tapping one about an issue opens the issue; one for many at once opens the Inbox; one about a document or an initiative only opens the app, which has no screen for those yet. Signing out stops them.
+
+Without the setup below nothing changes: no permission is asked for, and iOS gets no push entitlement.
+
+Needed as well: a token that can write (a read-only one gets no push), and an instance as new as the app.
+
+### Turning it on
+
+Each platform is on by itself. The keys are yours to make; nothing here is in the repository.
+
+**iOS** needs a paid Apple Developer Program membership (a free personal team can't use push).
+
+1. [Certificates, Identifiers & Profiles](https://developer.apple.com/account/resources/authkeys/list) → **Keys** → **+**, tick **Apple Push Notifications service (APNs)**, for sandbox and production. Download the `.p8` file (Apple gives it once) and note the **Key ID**. The **Team ID** is on the Membership page.
+2. On the `api` service set `APNS_PRIVATE_KEY` (the file's text), `APNS_KEY_ID`, `APNS_TEAM_ID`, and `APNS_BUNDLE_ID` if you changed the bundle identifier ([variables](setup.md#mobile-push)).
+3. Set `expo.extra.iosPush` to `true` in `apps/mobile/app.json`, run `expo prebuild --platform ios` again and build as [below](#a-release-build-on-your-iphone). Automatic signing adds the Push Notifications capability to the app identifier.
+
+**Android** needs a Firebase project (free).
+
+1. In the [Firebase console](https://console.firebase.google.com) create a project and add an Android app with the package `com.hagrid862.thrustq`. Download `google-services.json` to `apps/mobile/` (it is in `.gitignore`; `GOOGLE_SERVICES_JSON` may name another path).
+2. **Project settings** → **Service accounts** → **Generate new private key**. Set the JSON, as it is or base64, as `FCM_SERVICE_ACCOUNT` on the `api` service. The Firebase Cloud Messaging API (V1) has to be enabled, as it is in a new project.
+3. Build the app again (`expo prebuild --platform android`, then the build).
+
+Then sign in on the device, allow notifications, and have someone else comment on an issue you follow. Nothing arriving: look for `push_failed` in the API's log.
 
 ## Signing in
 
@@ -72,6 +98,7 @@ Both are part of `pnpm test` and `pnpm typecheck`, so CI runs them. CI does not 
 | `app/` | The screens, one file a route ([Expo Router](https://docs.expo.dev/router/introduction/)). |
 | `src/api/` | The HTTP client and the queries. |
 | `src/auth/` | Sign-in, sign-out and the stored session. |
+| `src/push/` | Push notifications: registering the device and opening what was tapped. `app.config.js` decides what a build has. |
 | `src/features/`, `src/ui/` | The parts of the issue screens and shared components. |
 | `global.css` | The Lurt Native theme with the teal accent. |
 

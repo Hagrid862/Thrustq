@@ -514,6 +514,7 @@ Every variable a deployment reads. Set the ones marked **you** in the Railway da
 | `web` | `API_URL` | `railway.ts` | `http://${{api.RAILWAY_PRIVATE_DOMAIN}}:3001`, read when `web` is built (`next.config.ts`). |
 | `api` | `ATTACHMENT_WORKSPACE_LIMIT_MB`, `S3_ENDPOINT`, `S3_BUCKET`, `S3_REGION`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | **you** | Optional: the room for attached files and their bucket ([Attachments](#attachments)). |
 | `api` | `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | **you** | Optional: the key pair that turns on web push ([Web push](#web-push)). Without it push is off. |
+| `api` | `APNS_PRIVATE_KEY`, `APNS_KEY_ID`, `APNS_TEAM_ID`, `APNS_BUNDLE_ID`, `FCM_SERVICE_ACCOUNT` | **you** | Optional: the keys that turn on push to the mobile app ([Mobile push](#mobile-push)). Without them nothing is sent to a device. |
 | `api`, `web` | `SENTRY_DSN` | **you** | Optional: the DSN of the service's own project in Sentry ([Monitoring](monitoring.md#error-tracking)). Without it nothing is sent. `web` reads it when it is built. |
 | `api` | `GITHUB_APP` | **you** | Optional, `off`. `on` turns on the [GitHub App](github-app.md#turning-it-on); without it nothing of it can be used. |
 | `api` | `GITHUB_API_URL` | nobody | Optional, `https://api.github.com`: where the [GitHub App](github-app.md) asks. Only for another GitHub server; https in production. |
@@ -531,7 +532,7 @@ The pre-deploy step (`node dist/database/migrate.js`) reads `DATABASE_URL` of `a
 
 ## Web push
 
-Push notifications to a browser ([#704](https://github.com/Hagrid862/Thrustq/issues/704)) are off until the server has a VAPID key pair. Nothing requires one: without it the API starts as before, sends nothing, and **Notifications** shows no push switch. Make a pair once:
+Push notifications to a browser (devices of the mobile app are [Mobile push](#mobile-push)) ([#704](https://github.com/Hagrid862/Thrustq/issues/704)) are off until the server has a VAPID key pair. Nothing requires one: without it the API starts as before, sends nothing, and **Notifications** shows no push switch. Make a pair once:
 
 ```bash
 node -e "const e=require('node:crypto').createECDH('prime256v1');e.generateKeys();console.log('VAPID_PUBLIC_KEY='+e.getPublicKey('base64url'));console.log('VAPID_PRIVATE_KEY='+e.getPrivateKey('base64url'))"
@@ -549,6 +550,25 @@ Set both keys or neither: half a pair, or keys that do not belong together, stop
 - **Sending.** `notification.push` runs every minute and sends what was made in the last 10 minutes and is still unread, not snoozed and visible to the person. A notification is tried once. More than 3 at a time for one workspace become one message with their number. That message names the workspace, and so does each single one to someone who is in several (#716). A send waits 5 seconds at most, people take turns, a push service that does not answer is left for the rest of the run, and what a run had no time to try waits for the next one.
 - **Signing out stops it.** A subscription belongs to the session it was made in and gets nothing once that session ends.
 - **The address is the browser's, so it is not trusted.** A request goes through the same guard as a [webhook](#webhooks): public addresses only, `https` in production, no redirects. An address the push service says is gone (`404`, `410`) is removed.
+
+## Mobile push
+
+Push notifications to the [mobile app](mobile.md#push-notifications), through Apple (APNs) and Google (Firebase Cloud Messaging). Off until the server has the keys of one of them: without them the API starts as before and sends nothing to a device. What you have to get from Apple and Google, and how to build the app for it, is in the [mobile guide](mobile.md#turning-it-on).
+
+| Variable | Default | What it is |
+| --- | --- | --- |
+| `APNS_PRIVATE_KEY` | none | The text of the `.p8` key file, with its line breaks (or `\n` written out). Secret. |
+| `APNS_KEY_ID` | none | The key's 10 characters. |
+| `APNS_TEAM_ID` | none | Your Apple team's 10 characters. |
+| `APNS_BUNDLE_ID` | `com.hagrid862.thrustq` | The app's bundle identifier, if you changed it. |
+| `FCM_SERVICE_ACCOUNT` | none | The JSON of a Firebase service account key, or base64 of it. Secret. |
+
+The three `APNS_` variables go together: a part of them, or a key that can't be read, stops the API at start. iOS and Android are on separately.
+
+- **Registering.** The app sends the token Apple or Google gave the device to `PUT /api/push/devices` with its API token, which has to be able to write. A device belongs to that token: it hears only about the token's workspace, and nothing once the token is revoked or expired. A person keeps the newest 10.
+- **Sending** is the job of [web push](#web-push), `notification.push`, with the same rules: every minute, what is new, unread, not snoozed and visible, with more than 3 at once as one message.
+- **What Apple and Google see.** Unlike web push, which is encrypted to the browser, they can read a message: the issue's key and title, what happened, who did it and, for someone in several workspaces, the workspace's name.
+- **Failures.** A token the service says is gone is removed. Others are logged as `push_failed` with the service's own words, for example `InvalidProviderToken` for a wrong key or team id.
 
 ## Webhooks
 

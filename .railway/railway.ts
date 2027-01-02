@@ -40,6 +40,12 @@ export default defineRailway((railway) => {
       VAPID_SUBJECT: preserve(),
       // Optional: the GitHub App stays off unless this is `on` (docs/guides/github-app.md).
       GITHUB_APP: preserve(),
+      // Optional: push to the mobile app stays off without these (docs/guides/setup.md, Mobile push).
+      APNS_PRIVATE_KEY: preserve(),
+      APNS_KEY_ID: preserve(),
+      APNS_TEAM_ID: preserve(),
+      APNS_BUNDLE_ID: preserve(),
+      FCM_SERVICE_ACCOUNT: preserve(),
       SENTRY_DSN: preserve(),
       // Optional: attached files (docs/guides/setup.md, Attachments). Without a bucket they are kept in the database.
       // Set in the dashboard.

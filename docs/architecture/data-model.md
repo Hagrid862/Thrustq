@@ -88,6 +88,8 @@ user ||--o{ issue_reminder : "sets (from #704)"
 issue ||--o{ issue_reminder : "reminds of"
   user ||--o{ push_subscription : "turns push on (#704)"
   session ||--o{ push_subscription : "lasts as long as"
+  user ||--o{ push_device : "gets push in the mobile app"
+  api_token ||--o{ push_device : "lasts as long as"
   user ||--o{ group_collapse : "closes groups"
   user ||--o{ favorite : "keeps"
   user ||--o{ session : has
@@ -905,6 +907,22 @@ One browser a person turned web push on in (#704). Server only, not synced, and 
 
 U `(endpoint)`: a browser that subscribes again, or another person in the same browser, replaces the row. Indexes `(user_id)` and `(session_id)`. A person keeps the newest 10. The endpoint is not trusted: every send goes through the [webhook](../guides/setup.md#webhooks) guard.
 
+#### `push_device`
+
+One device of the mobile app a person gets push on ([Mobile push](../guides/setup.md#mobile-push)). Server only, not synced. The push job sends it the notifications of its API token's workspace.
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `id` | `uuid` | PK |
+| `user_id` | `uuid` | FK `user`, `ON DELETE CASCADE` |
+| `api_token_id` | `uuid` | FK `api_token`, `ON DELETE CASCADE`. The token it was registered with: nothing is sent once that is revoked or expired |
+| `platform` | `text` | `ios` or `android`. Check |
+| `token` | `text` | U. What Apple or Google gave the device. A capability: never logged or sent back. At most 4,096 characters |
+| `apns_environment` | `text` | `development` or `production` for `ios`, null for `android`. Check |
+| `created_at` | `timestamptz` | |
+
+U `(token)`: a device that registers again, or another person on the same installed app, replaces the row. Indexes `(user_id)` and `(api_token_id)`. A person keeps the newest 10.
+
 #### `group_collapse`
 
 Whether one person closed (`true`) or opened (`false`) the group of one issue status in their lists (#449, P6; [group collapse state](group-collapse-state.md)). **One setting for every list** of the person: project, team, My issues and saved views. The board has no groups. **No row for a status means the default**: Done and Canceled closed, the rest open (`isGroupCollapsed` in `packages/shared`). A row is made the first time the person closes or opens that group, so a later change of the default does not touch what they chose.
@@ -1193,6 +1211,7 @@ The [issue API](../guides/api.md#retrying-safely-idempotency-key) also keeps one
 | Issue reminder | Row deleted by `issue.set_reminder` with `null`, or by the reminder job once due |
 | Due notice | Deleted by the cleanup job 90 days after it was made |
 | Push subscription | Deleted when push is turned off, when the push service says it is gone (`404`, `410`), when the person has more than 10, or with its session or account |
+| Push device | Deleted on sign-out, when Apple or Google says the token is gone, when the person has more than 10, or with its API token or account |
 | Issue subscription | Flipped in place by `issue.subscribe` and `issue.unsubscribe`, never deleted |
 | Notification preference | Updated in place by `notification_preference.set`, never deleted |
 | Group collapse | Updated in place by `preference.set_group_collapsed`, never deleted |

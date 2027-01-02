@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { checkSession } from '../lib/auth/session-gate';
+import { checkSignedIn } from '../lib/auth/check-signed-in';
 import { AuthHeading } from './auth-heading';
 import { SignInEmailForm } from './sign-in-email-form';
 import { SignInInviteOnly } from './sign-in-invite-only';
@@ -31,7 +31,7 @@ const replace = (path: string) => window.location.replace(path);
  * `returnTo`. The answer of `GET /api/auth/me` decides; a 401 here redirects nowhere (`redirectToSignIn` ignores the
  * sign-in pages), and without an answer (offline) the form simply stays.
  */
-export function SignInScreen({ returnTo, check = checkSession, navigate = replace }: Props) {
+export function SignInScreen({ returnTo, check = checkSignedIn, navigate = replace }: Props) {
   const [step, setStep] = useState<Step>({ kind: 'email', email: '' });
 
   useEffect(() => {

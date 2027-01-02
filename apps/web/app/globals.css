@@ -1,8 +1,11 @@
 @import "tailwindcss";
 @import "../styles/generated/tokens.css";
 @import "../styles/generated/theme.css";
-/* Lurt's tokens, theme and motion. After ours: ours empties Tailwind's namespaces (`--color-*: initial`), Lurt fills them. */
-@import "@lurtia/lurt/theme.css";
+/*
+ * Lurt's tokens, theme and motion, and the classes of the components we use (scripts/lurt-css.ts). After ours: ours
+ * empties Tailwind's namespaces (`--color-*: initial`), Lurt fills them.
+ */
+@import "../styles/generated/lurt.css";
 
 /* Inter at 400, 500 and 600 only (tokens.md, Typography). The font files are loaded in layout.tsx. */
 @theme {

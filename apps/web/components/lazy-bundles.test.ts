@@ -148,6 +148,17 @@ describe('first load', () => {
     }
   });
 
+  it('has no local database or sync engine on the sign-in pages', () => {
+    const lazy = ['lib/local-db/open.ts', 'lib/sync/engine.ts'];
+    for (const page of ['app/layout.tsx', 'app/sign-in/page.tsx', 'app/sign-in/confirm/page.tsx']) {
+      expect(entries).toContain(page);
+      expect(reach(page).files.filter((file) => lazy.includes(file))).toEqual([]);
+      expect([...packagesOf(page).keys()]).not.toContain('dexie');
+    }
+    // The walk finds them behind the session gate, so an empty answer above means something.
+    expect(reach('lib/auth/session-gate.tsx').files).toEqual(expect.arrayContaining(lazy));
+  });
+
   it('has the board’s drag library on no page', () => {
     expect(bringing(dragLibrary)).toEqual([]);
     expect([...packagesOf('components/issue-board.tsx').keys()]).toContain('@dnd-kit/react');

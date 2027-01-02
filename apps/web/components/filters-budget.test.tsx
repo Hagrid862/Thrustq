@@ -12,6 +12,8 @@
  *   little (measured 1.0 to 1.8 times for 32 times the issues) and an accidental O(n^2) in the filter by a lot (an
  *   injected loop over every pair of a group's issues gave 4.4 and 6.9 times). The limit is `MAX_GROWTH`;
  * - a very generous absolute limit (`HANG_LIMIT_MS`) that only a hang or a pathological slowdown reaches.
+ * The tests that render the list many times have 120 s as a whole: about 20 s alone, and close to 60 s on a busy CI
+ * runner. That time limit checks nothing; the growth and `HANG_LIMIT_MS` per change do.
  * The 100 ms of success criterion 7 is for a real browser, not jsdom: nothing here checks it. It is measured by
  * `perf/measure.ts` and recorded in docs/guides/performance.md (#220); until that is merged it is not checked anywhere.
  * - the selector alone: `selectIssueGroups` over 250 and over 8,000 issues without rendering, which a page's fixed
@@ -173,7 +175,7 @@ describe('a project list', () => {
     expect(rowsInDom).toBeLessThan(MAX_ROWS_IN_DOM);
     expect(growth).toBeLessThan(MAX_GROWTH);
     expect(times.large).toBeLessThan(HANG_LIMIT_MS);
-  }, 60_000);
+  }, 120_000);
 });
 
 describe('the filter selector alone', () => {
@@ -304,5 +306,5 @@ describe('the filters panel', () => {
     );
     expect(growth).toBeLessThan(MAX_GROWTH);
     expect(times.large).toBeLessThan(HANG_LIMIT_MS);
-  }, 60_000);
+  }, 120_000);
 });

@@ -27,15 +27,16 @@ Two facts make the rule matter:
 
 ## What must be green
 
-The [CI workflow](../../.github/workflows/ci.yml) runs on the release pull request. All three jobs must pass.
+The [CI workflow](../../.github/workflows/ci.yml) runs on the release pull request. All its jobs must pass.
 
 | Job | What it proves |
 | --- | --- |
-| `check` | Lint, types, migrations apply to an empty PostgreSQL and match the schema, all Vitest tests, build, [JavaScript bundle budget](performance.md#bundle-budget). Commit messages are not linted on the release pull request: each was in its own pull request. |
+| `check` | Lint, types, migrations apply to an empty PostgreSQL and match the schema, the tests of the packages and scripts, the push budget, build, [JavaScript bundle budget](performance.md#bundle-budget). Commit messages are not linted on the release pull request: each was in its own pull request. |
+| `test-api`, `test-web` | All Vitest tests of the API and the web app. |
 | `images` | The production images start, the web app reaches the API and the database, the security headers are there, the job runner starts. |
 | `e2e` | The [end-to-end tests](setup.md#end-to-end-tests) against the production images, the automated axe checks included. |
 
-Inside `check`:
+Inside them:
 
 - **The leak suite:** [server](leak-suite.md) (`apps/api/src/leak-suite`) and [client](leak-suite-client.md) (`apps/web/lib/leak-suite`), both part of `pnpm test`.
 - **Budgets:** the bundle size, how the work grows with the data (`filters-budget.test.tsx`, `bulk-budget.test.tsx`, `inbox-budget.test.ts`) and the server's first sync (`pull-budget.spec.ts`). Timings in a real browser are **not** in CI ([performance](performance.md#budgets)).

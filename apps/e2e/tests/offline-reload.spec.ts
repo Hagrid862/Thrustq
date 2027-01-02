@@ -51,6 +51,9 @@ test('a reload while offline opens the app and the list, and the changes made of
 test('a new tab opens the page that was kept while offline too', async ({ page, browser }) => {
   const { member } = await ownerAndMember(page, browser);
   const ben = member.page;
+  // The project's name comes with the first pull, and the sync line is quiet once that pull is written to the device.
+  // The line alone says nothing here: it is quiet before sync has started too, and then the new tab finds no copy.
+  await expect(ben.getByRole('banner')).toContainText('Triage');
   await expectSynced(ben);
   await expectShellKept(ben);
   const kept = ben.url();

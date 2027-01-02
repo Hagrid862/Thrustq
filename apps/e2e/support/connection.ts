@@ -39,7 +39,11 @@ export async function expectReadyForChanges(page: Page): Promise<void> {
   await expect(page.getByRole('button', { name: 'Create project in Acme Rockets' })).toBeEnabled();
 }
 
-/** Waits until nothing waits to be sent and the copy is up to date: the sidebar shows neither line. */
+/**
+ * Waits until nothing waits to be sent and the copy is up to date: the sidebar shows neither line. It shows neither
+ * before sync has started either, so on a page just loaded first wait for what only a started sync gives: data that a
+ * pull brought, or `expectReadyForChanges`.
+ */
 export async function expectSynced(page: Page): Promise<void> {
   await expect(syncState(page)).toHaveAttribute('data-sync-state', 'idle');
 }

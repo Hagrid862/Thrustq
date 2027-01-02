@@ -197,7 +197,11 @@ describe.runIf(hasTestDatabase)('POST /api/sync/push', () => {
         body([{ mutation_id: uuid7(), name: 'nothing.here', args: { pad: 'a'.repeat(size) } }]);
       const [result] = await push(userId, big(3_000_000));
       expect(result).toMatchObject({ status: 'rejected', code: 'unknown_mutation' });
-      await expectError(await send(userId, big(SYNC_LIMITS.requestBytes)), 400, 'bad_request');
+      // The answer comes from Content-Length, before the body is read. On a `Connection: close` request (supertest's
+      // default) the server then closes the socket while the body is still being sent, and the sender gets EPIPE
+      // instead of the answer. A browser keeps the connection, and the server reads the rest to nowhere.
+      const tooLarge = await send(userId, big(SYNC_LIMITS.requestBytes)).set('Connection', 'keep-alive');
+      await expectError(tooLarge, 400, 'bad_request');
     });
 
     it('reads the body only of a request that is signed in', async () => {

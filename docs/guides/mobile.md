@@ -8,11 +8,12 @@ It is not published to any store. You build it yourself and install it on your o
 
 - Signs in to any Thrustq instance, yours or self-hosted.
 - **My issues** (open, closed or all), **Projects**, **Teams** and **Search**.
+- **Inbox**: your notifications about issues, newest first under the days they are from, with the unread count on the tab. Tap one to open its issue, which marks it read. Swipe it to mark it read or unread, or to archive it; the **Archive** segment takes it back. **Mark all as read** is in the title bar. Pull to refresh; it also asks again every minute. Notifications about documents and initiatives, snoozing, deleting and filters are in the web app only.
 - An issue with its description, properties, sub-issues, relations and comments; writing a comment.
-- Creating and editing an issue; changing status, priority and assignee in place.
+- Creating and editing an issue; changing status, priority and assignee in place. Leaving an edit with unsaved changes asks first.
 - Light and dark, following the device or set in Settings.
 
-It needs a connection: there is no offline copy, and no push notifications.
+It needs a connection: there is no offline copy, and no push notifications. The archive, marking unread and the time order of the Inbox need an instance as new as the app; an older one lists unread first, and refuses the other two.
 
 ## Signing in
 

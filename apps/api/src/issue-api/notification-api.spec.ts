@@ -137,6 +137,18 @@ describe.runIf(hasTestDatabase)('notification endpoints', () => {
       expect(idsOf(notificationPageSchema.parse((await list('', 'other')).body))).toHaveLength(1);
     });
 
+    it('lists the archive, and only it, with archived=true', async () => {
+      const kept = await note(member);
+      const archived = await note(member, { readAt: new Date(clock), archivedAt: new Date(clock) });
+      await note(member, { issueId: secretIssueId, archivedAt: new Date(clock) });
+      await note(other, { archivedAt: new Date(clock) });
+      const idsFrom = async (query: string) => idsOf(notificationPageSchema.parse((await list(query)).body));
+      expect(await idsFrom('?archived=true')).toEqual([archived.id]);
+      expect(await idsFrom('?archived=false')).toEqual([kept.id]);
+      expect(await idsFrom('')).toEqual([kept.id]);
+      expect((await list('?archived=yes')).status).toBe(400);
+    });
+
     it('lists unread first and read after, each newest first', async () => {
       const oldRead = await note(member, { readAt: new Date(clock) });
       const oldUnread = await note(member);
@@ -145,6 +157,24 @@ describe.runIf(hasTestDatabase)('notification endpoints', () => {
       const page = notificationPageSchema.parse((await list()).body);
       expect(idsOf(page)).toEqual([newUnread.id, oldUnread.id, newRead.id, oldRead.id]);
       expect(page.items.map((item) => item.read_at === null)).toEqual([true, true, false, false]);
+    });
+
+    it('keeps read and unread together by time with order=newest, across pages', async () => {
+      const made: string[] = [];
+      for (let index = 0; index < 5; index++)
+        made.push((await note(member, index % 2 ? { readAt: new Date(clock) } : {})).id);
+      const seen: string[] = [];
+      let cursor: string | null = null;
+      for (let pages = 0; pages < 10; pages++) {
+        const response = await list(`?order=newest&limit=2${cursor ? `&cursor=${cursor}` : ''}`);
+        expect(response.status).toBe(200);
+        const page = notificationPageSchema.parse(response.body);
+        seen.push(...idsOf(page));
+        cursor = page.next_cursor;
+        if (!cursor) break;
+      }
+      expect(seen).toEqual([...made].reverse());
+      expect((await list('?order=oldest')).status).toBe(400);
     });
 
     it('pages with a cursor through both groups, once each, and ends with a null cursor', async () => {

@@ -419,6 +419,28 @@ describe.runIf(hasTestDatabase)('the resource API', () => {
     expect((await get(`/documents/${document.id}/attachments`)).items).toEqual([]);
   });
 
+  it('marks a notification read and unread, and unread brings it back from the archive', async () => {
+    const issue = await newIssue();
+    const note = await createNotification(database.db, {
+      issueId: issue.id,
+      userId,
+      actorId: memberId,
+      type: 'status_changed',
+      data: {},
+    });
+    const listed = async (query = '') => (await get(`${ws()}/notifications${query}`)).items;
+    const found = async (query = '') => (await listed(query)).find((item: { id: string }) => item.id === note.id);
+    expect(await put(`/notifications/${note.id}/read`, { read: true })).toEqual({ id: note.id });
+    expect((await found()).read_at).not.toBeNull();
+    await put(`/notifications/${note.id}/read`, { read: false });
+    expect((await found()).read_at).toBeNull();
+    await put(`/notifications/${note.id}/archived`, { archived: true });
+    expect(await found()).toBeUndefined();
+    expect(await found('?archived=true')).toBeDefined();
+    await put(`/notifications/${note.id}/read`, { read: false });
+    expect((await found()).read_at).toBeNull();
+  });
+
   it('snoozes and deletes a notification', async () => {
     const issue = await newIssue();
     const note = await createNotification(database.db, {

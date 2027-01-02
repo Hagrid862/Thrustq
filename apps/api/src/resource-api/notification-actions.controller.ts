@@ -7,9 +7,11 @@ import {
   doneSchema,
   type NotificationArchivedBody,
   type NotificationParams,
+  type NotificationReadBody,
   type NotificationSnoozeBody,
   notificationArchivedBodySchema,
   notificationParamsSchema,
+  notificationReadBodySchema,
   notificationSnoozeBodySchema,
 } from '@thrustq/shared';
 import type { Response } from 'express';
@@ -20,7 +22,7 @@ import { ResourceController, TokenWrite } from './decorators.js';
 import { ResourceRows } from './resource-rows.service.js';
 import { ResourceWrites } from './resource-writes.service.js';
 
-/** Snoozing, archiving and removing an item of the caller’s own Inbox (#704, #713). Another person’s is not found. */
+/** Snoozing, reading, archiving and removing an item of the caller’s own Inbox (#704, #713). Another person’s is not found. */
 @Controller()
 @ResourceController()
 export class NotificationActionsController {
@@ -43,6 +45,24 @@ export class NotificationActionsController {
     const workspaceId = await this.rows.locate(user, 'notification', notificationId);
     const write = { user, workspaceId, key: keyOf(header), response };
     await this.writes.change(write, 'notification.snooze', { notification_id: notificationId, until });
+    return { id: notificationId };
+  }
+
+  /** Marks a notification read or unread. Unread, an archived one is back in the Inbox. */
+  @Put('notifications/:notificationId/read')
+  @TokenWrite()
+  @ApiOkResponse({ standardSchema: doneSchema })
+  async read(
+    @SignedIn() user: RequestUser,
+    @Param({ schema: notificationParamsSchema }) { notificationId }: NotificationParams,
+    @Body({ schema: notificationReadBodySchema }) { read }: NotificationReadBody,
+    @Headers('idempotency-key') header: string | undefined,
+    @Res({ passthrough: true }) response: Response,
+  ): Promise<Done> {
+    const workspaceId = await this.rows.locate(user, 'notification', notificationId);
+    const write = { user, workspaceId, key: keyOf(header), response };
+    const name = read ? 'notification.mark_read' : 'notification.mark_unread';
+    await this.writes.change(write, name, { notification_id: notificationId });
     return { id: notificationId };
   }
 

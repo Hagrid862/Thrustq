@@ -90,10 +90,15 @@ const pick = async (user: ReturnType<typeof userEvent.setup>, chip: HTMLElement,
   await user.click(within(await findPicker(picker)).getByRole('option', { name: option }));
 };
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
 
 describe('the templates page', () => {
   it('groups the templates and says what repeats', () => {
+    // The year is left out for this year's dates, so the clock is pinned.
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-15T12:00:00') });
     show();
     expect(screen.getByRole('list', { name: 'Workspace templates' }).textContent).toBe('Bug report');
     const web = screen.getByRole('list', { name: 'Web templates' });

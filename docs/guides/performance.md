@@ -645,6 +645,10 @@ Only the issue view has the Markdown renderer in its first load ([#609](https://
 
 The parser's worker ([below](#formatting-a-description-or-a-comment)) has a copy of the parser and the table of named characters of its own, in chunks no route loads: about 27 kB of `total`.
 
+### The stylesheet
+
+There is one stylesheet for all pages, and no budget for it yet. Lurt's `theme.css` tells Tailwind to read every component of the library, so the app imports `styles/generated/lurt.css` instead: the same styles, reading only the folders of the components the app imports and of what those import (`apps/web/scripts/lurt-css.ts`). That took the CSS of a page from about 56 to 48 kB (gzip). After importing a Lurt component the app did not use before, run `pnpm --filter @thrustq/web lurt-css` and commit the file; the web build and `scripts/lurt-css.test.ts` fail while it is stale.
+
 ### When it fails
 
 1. Run `pnpm build && pnpm bundle-size` and read which number is over, and by how much.

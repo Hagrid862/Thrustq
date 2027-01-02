@@ -13,6 +13,8 @@ The web app is drawn with the UI library [Lurt](https://www.npmjs.com/package/@l
 | Layers | `z-dropdown` 100, `z-sticky` 200, `z-modal` 400, `z-toast` 500. |
 | Page | Header card 56 high, content card, 8 px gaps and margins; the content card has 8 px padding. Rows 40 (44 for touch). |
 
+A Lurt component used for the first time needs `pnpm --filter @thrustq/web lurt-css`: the stylesheet has the classes of the imported components only ([performance.md](../guides/performance.md#the-stylesheet)).
+
 ## Content widths
 
 The content card fills the window; what is in it has one of three widths, always in the middle of the card. A page picks it with `width` of `ShellContent` (`apps/web/components/shell-content.tsx`), which is the card's side padding, so the whole card still scrolls. No page sets a width of its own at the left edge.

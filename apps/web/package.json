@@ -3,13 +3,14 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "node scripts/tokens.ts --check && node scripts/api-types.ts --check && next build",
+    "build": "node scripts/tokens.ts --check && node scripts/lurt-css.ts --check && node scripts/api-types.ts --check && next build",
     "dev": "next dev --port 3000",
     "start": "next start",
     "typecheck": "next typegen && tsc -p tsconfig.json --noEmit",
     "test": "vitest run",
     "tokens": "node scripts/tokens.ts",
     "api-types": "node scripts/api-types.ts",
+    "lurt-css": "node scripts/lurt-css.ts",
     "bundle-size": "node scripts/bundle-size.ts"
   },
   "dependencies": {

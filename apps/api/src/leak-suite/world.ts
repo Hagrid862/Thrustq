@@ -15,6 +15,7 @@ import { TEST_USER_HEADER } from '../actor/actor-resolver.js';
 import { configureApp } from '../app.js';
 import { AppModule } from '../app.module.js';
 import { CONFIG, loadConfig } from '../config/config.js';
+import { IMPORT_FETCH } from '../data-import/source-http.js';
 import type { Db } from '../database/database.js';
 import {
   activityEvent,
@@ -224,6 +225,9 @@ export async function startApp(databaseUrl: string): Promise<INestApplication> {
   const module = await Test.createTestingModule({ imports: [AppModule] })
     .overrideProvider(CONFIG)
     .useValue(config)
+    // The import's sources are never reached: every list of theirs is empty.
+    .overrideProvider(IMPORT_FETCH)
+    .useValue(async () => new Response('[]', { status: 200 }))
     .compile();
   const app = configureApp(module.createNestApplication({ logger: false }));
   await app.init();

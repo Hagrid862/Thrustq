@@ -694,3 +694,22 @@ describe('searchIssues with 1,000 issues', () => {
     expect(Math.min(...cold)).toBeLessThan(BUDGET_MS * 6 * factor);
   });
 });
+
+describe('searchIssues with typed filters and typos', () => {
+  it('forgives a typo and marks the word it found', () => {
+    const [hit] = searchIssues(new Query(listStore()), BEN, 'lgoin');
+    expect(hit?.key).toBe('WEB-1');
+    expect(hit?.titleRanges).toHaveLength(1);
+  });
+
+  it('narrows by the filters typed with the words', () => {
+    expect(search(BEN, 'the project:web').sort()).toEqual(['WEB-1', 'WEB-2']);
+    expect(search(BEN, 'the project:nothing')).toEqual([]);
+    expect(search(BEN, 'login assignee:nobody')).toEqual([]);
+  });
+
+  it('lists what the filters keep when no word is typed', () => {
+    expect(search(BEN, 'project:web').sort()).toEqual(['WEB-1', 'WEB-2']);
+    expect(search(BEN, 'project:')).toEqual([]);
+  });
+});

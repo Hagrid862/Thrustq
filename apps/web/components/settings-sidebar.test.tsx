@@ -39,7 +39,7 @@ describe('SettingsSidebar', () => {
 
   it('lists every settings page for an owner, the open one marked', () => {
     const nav = open(ANA);
-    expect(names(nav)).toEqual([...everyone, 'Integrations', 'Webhooks']);
+    expect(names(nav)).toEqual([...everyone, 'Integrations', 'Webhooks', 'Import']);
     expect(nav.getByRole('link', { current: 'page' }).textContent).toBe('Sessions');
     expect(nav.getByRole('link', { name: 'Webhooks' }).getAttribute('href')).toBe('/acme/settings/webhooks');
   });

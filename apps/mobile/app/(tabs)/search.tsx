@@ -1,6 +1,7 @@
-import { EmptyState, SearchInput, Spinner, VirtualList } from '@lurtia/lurt-native';
+import { EmptyState, SearchInput, Spinner, useColor, VirtualList } from '@lurtia/lurt-native';
 import type { SearchHit } from '@thrustq/shared';
 import { useRouter } from 'expo-router';
+import { Search as SearchIcon } from 'lucide-react-native';
 import { useState } from 'react';
 import { View } from 'react-native';
 import { useSearch } from '../../src/api/queries';
@@ -15,13 +16,14 @@ export default function Search() {
   const query = useDebounced(text.trim(), 300);
   const results = useSearch(query);
   const hits = query ? (results.data ?? []) : [];
+  const muted = useColor('text-muted');
 
   return (
     <Screen title="Search">
       <View className="px-3 pb-2">
         <SearchInput
           aria-label="Search issues"
-          placeholder="Title, text or key such as WEB-42"
+          placeholder="Words, WEB-42 or status:done"
           value={text}
           onValueChange={setText}
           autoCapitalize="none"
@@ -42,7 +44,13 @@ export default function Search() {
           contentContainerStyle={{ paddingHorizontal: 12, paddingBottom: 32 }}
           onAction={(hit) => router.push(`/issues/${hit.issue.key}`)}
           renderItem={(hit, props) => (
-            <IssueRow issue={hit.issue} snippet={hit.match?.snippet} onPress={props.onPress} />
+            <IssueRow
+              issue={hit.issue}
+              snippet={hit.match?.snippet}
+              titleRanges={hit.title_ranges}
+              snippetRanges={hit.match?.ranges}
+              onPress={props.onPress}
+            />
           )}
           empty={
             query && results.isPending ? (
@@ -53,8 +61,14 @@ export default function Search() {
               <EmptyState
                 swapKey={query ? 'none' : 'start'}
                 type={query ? 'no-results' : 'no-data'}
+                // Without one `no-data` draws a folder.
+                icon={query ? undefined : <SearchIcon size={24} color={muted} />}
                 title={query ? 'No issues found' : 'Search issues'}
-                description={query ? 'Try other words.' : 'Find an issue by its title, description, comment or key.'}
+                description={
+                  query
+                    ? 'Try other words.'
+                    : 'Find an issue by its title, description, comment or key. Narrow with status:, assignee:, label: and project:.'
+                }
               />
             )
           }

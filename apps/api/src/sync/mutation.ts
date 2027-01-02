@@ -18,8 +18,11 @@ export interface MutationContext {
   readonly direct?: boolean;
   /** The device that pushed it (`client_id` of the request). Saves of one device fold into one document version. */
   readonly clientId?: string;
-  /** Made by the server itself: for an integration's delivery, or on a schedule. Unset: a person asked for it. */
-  readonly origin?: 'integration' | 'schedule';
+  /**
+   * Made by the server itself: for an integration's delivery, on a schedule, or by an import from another system. Unset:
+   * a person asked for it. An import tells nobody, marks nothing as new and adds nothing to the running cycle.
+   */
+  readonly origin?: 'integration' | 'schedule' | 'import';
   /**
    * A change brought over from GitHub (docs/architecture/github-app.md). Its Activity says so, and its text mentions
    * and references nobody: names and keys written there are GitHub's. `actor` is the connected member who made it, or

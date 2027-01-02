@@ -13,8 +13,8 @@ allowBuilds:
 # the line can go when the version is older than that.
 minimumReleaseAgeExclude:
   - "@lurtia/lurt@0.2.0"
-  - "@lurtia/lurt-native@0.1.0"
-  # Lurt Native 0.1.0 asks for lucide ^1.97.0, released the same day.
+  - "@lurtia/lurt-native@0.1.1"
+  # apps/mobile asks for lucide ^1.97.0, released the day it was added.
   - "lucide-react-native@1.97.0"
 # Dev-tool dependencies with advisories (pnpm audit, #223). None is in the production images; each override is the
 # fixed release of the same package, so remove an override when its parent has moved on.

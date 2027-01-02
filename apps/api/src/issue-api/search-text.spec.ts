@@ -5,8 +5,10 @@ import {
   makeSearchEntry,
   searchNeedle,
   searchResultSchema,
+  TYPO_BELOW,
   textMatch,
   titleRank,
+  typoMatch,
 } from '@thrustq/shared';
 import { eq, sql } from 'drizzle-orm';
 import request from 'supertest';
@@ -121,6 +123,17 @@ const queries = [
   'v1.2',
   'ab.1',
   'qa: ok',
+  // With a typo: in a title from four letters, in a description or a comment from six.
+  'zazlocqq',
+  'gęsląqq jaźnqq',
+  'plian titel',
+  'komentraz',
+  'alpahqq betaq',
+  'gamaqq deltqq',
+  'oresudnqq',
+  'mteacharacters slahs',
+  'raedy 100%_qq',
+  'piepline',
 ];
 
 describe.runIf(hasTestDatabase)('search over the stored folded texts', () => {
@@ -211,21 +224,39 @@ describe.runIf(hasTestDatabase)('search over the stored folded texts', () => {
   function ranked(text: string, who: 'owner' | 'member') {
     const needle = searchNeedle(text);
     if (!needle) return [];
-    return seenBy(who)
-      .flatMap((entry): { entry: Stored; rank: number; field: 'description' | 'comment' | null }[] => {
-        const searchEntry = makeSearchEntry(entry.title, entry.prefix, `${entry.prefix}-${entry.number}`);
-        const byTitle = titleRank(searchEntry, String(entry.number), needle);
-        if (byTitle !== null) return [{ entry, rank: byTitle, field: null }];
-        const comments = entry.comments.map((body) => ({ text: body, folded: fold(body) }));
-        // A comment is searched as far as a description: a word further on doesn't make the issue a candidate.
-        const reachable = needle.words.every((word) =>
-          [entry.title, entry.description.slice(0, SEARCHED), ...entry.comments.map((c) => c.slice(0, SEARCHED))]
-            .map(fold)
-            .some((part) => word.length < 2 || part.includes(word)),
-        );
-        const match = textMatch(entry.description.slice(0, SEARCHED), searchEntry, needle.words, comments);
-        return reachable && match ? [{ entry, rank: match.rank, field: match.field }] : [];
-      })
+    type Hit = { entry: Stored; rank: number; field: 'description' | 'comment' | null };
+    const exact = seenBy(who).flatMap((entry): Hit[] => {
+      const searchEntry = makeSearchEntry(entry.title, entry.prefix, `${entry.prefix}-${entry.number}`);
+      const byTitle = titleRank(searchEntry, String(entry.number), needle);
+      if (byTitle !== null) return [{ entry, rank: byTitle, field: null }];
+      const comments = entry.comments.map((body) => ({ text: body, folded: fold(body) }));
+      // A comment is searched as far as a description: a word further on doesn't make the issue a candidate.
+      const reachable = needle.words.every((word) =>
+        [entry.title, entry.description.slice(0, SEARCHED), ...entry.comments.map((c) => c.slice(0, SEARCHED))]
+          .map(fold)
+          .some((part) => word.length < 2 || part.includes(word)),
+      );
+      const match = textMatch(entry.description.slice(0, SEARCHED), searchEntry, needle.words, comments);
+      return reachable && match ? [{ entry, rank: match.rank, field: match.field }] : [];
+    });
+    const found = new Set(exact.map((hit) => hit.entry.id));
+    const typos =
+      exact.length >= TYPO_BELOW
+        ? []
+        : seenBy(who)
+            .filter((entry) => !found.has(entry.id))
+            .flatMap((entry): Hit[] => {
+              const searchEntry = makeSearchEntry(entry.title, entry.prefix, `${entry.prefix}-${entry.number}`);
+              const comments = entry.comments.map((body) => body.slice(0, SEARCHED));
+              const match = typoMatch(
+                entry.description.slice(0, SEARCHED),
+                searchEntry,
+                needle,
+                comments.map((body) => ({ text: body, folded: fold(body) })),
+              );
+              return match ? [{ entry, rank: match.rank, field: match.text?.field ?? null }] : [];
+            });
+    return [...exact, ...typos]
       .sort((a, b) => a.rank - b.rank || newestFirst(a.entry, b.entry))
       .map((hit) => [hit.entry.id, hit.field]);
   }

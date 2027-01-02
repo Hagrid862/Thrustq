@@ -67,6 +67,8 @@ describe.runIf(config)('applyMigrations', { timeout: 30_000 }, () => {
       'issue_alias',
       'issue_git_link',
       'issue_github',
+      'issue_import',
+      'issue_import_link',
       'issue_label',
       'issue_relation',
       'issue_reminder',

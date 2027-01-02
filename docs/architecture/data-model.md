@@ -539,6 +539,17 @@ U `(workspace_id, lower(name))`. Creating and renaming a label are online-only (
 
 U `(issue_id, label_id)`. Index `(label_id)`. Labels change by add and remove operations, never by replacing the set (ADR 0002). Adding a label that is there, or removing one that isn't, is a no-op that succeeds.
 
+#### `issue_import`, `issue_import_link`
+
+The [import from GitHub and Linear](../guides/import-in-app.md) (#57). **Not synced**: the Import page reads them over plain endpoints.
+
+| Table | Columns |
+| --- | --- |
+| `issue_import` | `id` (PK), `workspace_id` (FK, cascade), `created_by` (FK `user`, cascade), `source` (`github`, `linear`), `status`, `token_encrypted` (null once the import has ended: check), `token_expires_at`, `containers`, `container_id`, `project_id` (FK, set null), `mapping`, `preview`, `progress`, `report`, `error_code`, `created_at`, `updated_at`, `finished_at` |
+| `issue_import_link` | PK `(workspace_id, source, kind, external_id)`: what the source's issue or comment became here. `issue_id` (FK, cascade), `comment_id` (no FK: a deleted comment stays deleted), `import_id` (no FK), `created_at` |
+
+One import of a workspace is `scanning` or `importing` at a time (partial unique index).
+
 #### `issue_relation`
 
 A relation between two issues (post-MVP, decision P15 of the [roadmap](../roadmap-post-mvp.md#decisions); glossary: [relation](../product/glossary.md)). One row per pair of issues and type. It is stored once for both sides: the other side reads it turned around.
@@ -1530,6 +1541,7 @@ These run before a local copy exists, or touch data that doesn't sync. All onlin
 | Impact of an access change (F5 confirm, dry run of `project.set_access`) | Owners and admins | Nothing: the change runs in a transaction that is rolled back, and the same D9 rule counts who would lose access and what it would unassign. `POST` with the mutation's arguments, because the "who stays" list can hold 500 ids |
 | Make, list, revoke API tokens (#404) | Signed in, browser session only | `api_token` |
 | Manage webhooks (#440, #446) | Owners, browser session only | `webhook`, `webhook_delivery` |
+| Import from GitHub and Linear (#57) | Owners, browser session only; continued by who started it | `issue_import`; its job writes `issue`, `comment`, `label`, `issue_relation` and `issue_import_link` through the mutations' handlers |
 | One-click unsubscribe (#445) | Anyone with a signed link | `notification_preference` |
 | GitHub settings, branch format, team automation (#693) | Owners, browser session only | `github_integration`, `git_settings`, `team_git_automation` |
 | GitHub webhook delivery (#693) | Anyone with the integration's secret | `github_pull_request`, `issue_git_link`, `issue.status`, `activity_event` |

@@ -7,6 +7,7 @@ import { AttachmentModule } from './attachment/attachment.module.js';
 import { AuthModule } from './auth/auth.module.js';
 import { ApiExceptionFilter, validationPipe } from './common/errors.js';
 import { ConfigModule } from './config/config.module.js';
+import { DataImportModule } from './data-import/import.module.js';
 import { DatabaseModule } from './database/database.module.js';
 import { DocumentModule } from './document/document.module.js';
 import { ExampleModule } from './example/example.module.js';
@@ -65,6 +66,7 @@ import { WorkspaceModule } from './workspace/workspace.module.js';
     GithubModule,
     GithubAppModule,
     SentryModule,
+    DataImportModule,
     WorkspaceModule,
     PictureModule,
     AttachmentModule,

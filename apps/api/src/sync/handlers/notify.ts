@@ -94,9 +94,11 @@ export function candidates(spec: Pick<NotifySpec, 'issueId' | 'to'>): SQL {
  * Call it after the handler's own checks and its no-op return, never for a change that wrote nothing.
  */
 export async function createNotifications(
-  { tx, actor, external }: Pick<MutationContext, 'tx' | 'actor' | 'external'>,
+  { tx, actor, origin, external }: Pick<MutationContext, 'tx' | 'actor' | 'origin' | 'external'>,
   spec: NotifySpec,
 ): Promise<string[]> {
+  // What is imported happened long ago, somewhere else: nobody is told of it.
+  if (origin === 'import') return [];
   const issueId = sql`${spec.issueId}::uuid`;
   const workspaceId = sql`${actor.workspaceId}::uuid`;
   const type = sql`${spec.type}::text`;

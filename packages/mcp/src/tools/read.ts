@@ -296,7 +296,7 @@ export function registerReadTools(server: McpServer, ctx: Context, setup: ToolSe
     {
       title: 'Search issues',
       description:
-        'Search issues like the command menu of the web app: by key (WEB-42, 42), then words in the title, the description and the comments. Best hits first. A hit from the description or a comment has a snippet. At most 8 words. Use list_issues with filters when you need statuses, people or labels.',
+        'Search issues like the command menu of the web app: by key (WEB-42, 42), then words in the title, the description and the comments. Best hits first. A hit from the description or a comment has a snippet. Case and accents do not count, and when few issues have the words as typed, ones with a typo follow. At most 8 words. Narrow with status:done, assignee:me (or a name, or none), label:bug and project:WEB, quoted when a value has spaces (label:"needs design"); filters work without words. Use list_issues with filters for anything else.',
       inputSchema: { q: z.string().trim().min(1).max(200).describe('What to look for'), limit },
       annotations: READ_ONLY,
     },

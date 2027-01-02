@@ -171,6 +171,7 @@ describe.runIf(hasTestDatabase)('the cleanup', () => {
       unclaimedAttachments: 0,
       unlinkedAttachments: 0,
       attachmentFiles: 0,
+      expiredImports: 0,
     });
     expect(await remaining()).toEqual({
       webhookDeliveries: ['recent'],
@@ -217,6 +218,7 @@ describe.runIf(hasTestDatabase)('the cleanup', () => {
       unclaimedAttachments: 0,
       unlinkedAttachments: 0,
       attachmentFiles: 0,
+      expiredImports: 0,
     });
     expect(await remaining()).toEqual(after);
   });

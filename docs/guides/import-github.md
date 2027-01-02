@@ -1,6 +1,6 @@
 # Import the GitHub issues into Thrustq
 
-> Issue: [#407](https://github.com/Hagrid862/Thrustq/issues/407), part of the epic [#403](https://github.com/Hagrid862/Thrustq/issues/403) (plan Thrustq in Thrustq). The script is `scripts/import-github-issues/`. It is the minimum of #57; a general importer for Linear and Jira stays post-MVP.
+> Issue: [#407](https://github.com/Hagrid862/Thrustq/issues/407), part of the epic [#403](https://github.com/Hagrid862/Thrustq/issues/403) (plan Thrustq in Thrustq). The script is `scripts/import-github-issues/`. It is the minimum of #57; a general importer for Linear and Jira stays post-MVP. To import another repository without a terminal, use [the Import page](import-in-app.md). Do not run this script over what that page imported: it does not recognize it.
 
 A one-off, **idempotent** script that copies the issues of this repository (open and closed, with their comments, labels and parent links) into a Thrustq workspace. It reads GitHub with the GitHub CLI and writes to Thrustq **only through the [issue API](api.md)** with a personal access token: it never touches the database. Run it twice and the second run changes nothing.
 

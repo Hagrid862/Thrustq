@@ -55,6 +55,8 @@ export const notificationListQuerySchema = z.strictObject({
   cursor: z.string().min(1).max(512).optional(),
   /** `true` lists the archive instead of the Inbox. */
   archived: z.enum(['true', 'false']).optional(),
+  /** `newest` keeps read and unread together by time, as the web app's Inbox does. The default is `unread` first. */
+  order: z.enum(['unread', 'newest']).optional(),
 });
 export type NotificationListQuery = z.infer<typeof notificationListQuerySchema>;
 

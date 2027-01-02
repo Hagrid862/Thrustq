@@ -15468,6 +15468,7 @@ export interface operations {
                 limit?: string;
                 cursor?: string;
                 archived?: "true" | "false";
+                order?: "unread" | "newest";
             };
             header?: never;
             path: {

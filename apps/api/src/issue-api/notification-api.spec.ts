@@ -159,6 +159,24 @@ describe.runIf(hasTestDatabase)('notification endpoints', () => {
       expect(page.items.map((item) => item.read_at === null)).toEqual([true, true, false, false]);
     });
 
+    it('keeps read and unread together by time with order=newest, across pages', async () => {
+      const made: string[] = [];
+      for (let index = 0; index < 5; index++)
+        made.push((await note(member, index % 2 ? { readAt: new Date(clock) } : {})).id);
+      const seen: string[] = [];
+      let cursor: string | null = null;
+      for (let pages = 0; pages < 10; pages++) {
+        const response = await list(`?order=newest&limit=2${cursor ? `&cursor=${cursor}` : ''}`);
+        expect(response.status).toBe(200);
+        const page = notificationPageSchema.parse(response.body);
+        seen.push(...idsOf(page));
+        cursor = page.next_cursor;
+        if (!cursor) break;
+      }
+      expect(seen).toEqual([...made].reverse());
+      expect((await list('?order=oldest')).status).toBe(400);
+    });
+
     it('pages with a cursor through both groups, once each, and ends with a null cursor', async () => {
       const made: string[] = [];
       for (let index = 0; index < 5; index++)

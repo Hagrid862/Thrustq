@@ -17128,6 +17128,18 @@
                 "false"
               ]
             }
+          },
+          {
+            "name": "order",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "unread",
+                "newest"
+              ]
+            }
           }
         ],
         "responses": {

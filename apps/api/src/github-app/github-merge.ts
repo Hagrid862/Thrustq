@@ -73,10 +73,10 @@ export const plainMentions = (markdown: string): string =>
     name.replace(/\\(.)/g, '$1').replaceAll('&#96;', '`'),
   );
 
-/** `text` for GitHub, with `tail` after it, cut so that both fit in one issue or comment. */
-export function toGithubBody(text: string, tail = ''): string {
+/** `text` for GitHub, with `head` before it and `tail` after it, cut so that all fit in one issue or comment. */
+export function toGithubBody(text: string, tail = '', head = ''): string {
   const end = tail ? `\n\n${tail}` : '';
-  return `${plainMentions(text).slice(0, GITHUB_BODY_MAX - end.length)}${end}`;
+  return `${head}${plainMentions(text).slice(0, GITHUB_BODY_MAX - head.length - end.length)}${end}`;
 }
 
 /** Whether GitHub holds less of this description than Thrustq does (`toGithubBody` adds a marker to it). */

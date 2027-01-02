@@ -101,6 +101,13 @@ describe('text', () => {
     expect(body).toHaveLength(GITHUB_BODY_MAX);
     expect(body.endsWith('\n\ntail')).toBe(true);
   });
+
+  it('keeps the start of a long comment, counting who wrote it in the limit', () => {
+    const body = toGithubBody(`start ${'x'.repeat(GITHUB_BODY_MAX)}`, 'tail', 'Ann commented:\n\n');
+    expect(body).toHaveLength(GITHUB_BODY_MAX);
+    expect(body.startsWith('Ann commented:\n\nstart ')).toBe(true);
+    expect(body.endsWith('\n\ntail')).toBe(true);
+  });
 });
 
 describe('checks and reviews', () => {

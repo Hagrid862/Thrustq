@@ -722,7 +722,7 @@ export class GithubReconcile {
   private async commentBody(mine: typeof comment.$inferSelect): Promise<string> {
     const [author] = await this.database.db.select({ name: user.name }).from(user).where(eq(user.id, mine.authorId));
     const head = `**${shownName(author?.name)}** commented:\n\n`;
-    return `${head}${toGithubBody(mine.body, marker('comment', mine.id)).slice(-(65_536 - head.length))}`;
+    return toGithubBody(mine.body, marker('comment', mine.id), head);
   }
 
   private async takeComment(
